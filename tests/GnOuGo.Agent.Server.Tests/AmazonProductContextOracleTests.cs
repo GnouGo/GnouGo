@@ -175,8 +175,10 @@ public sealed class AmazonProductContextOracleTests
             Assert.Contains("zero-based sourceIndex in the original linkPrefix.links array in both selection branches", prompt);
             Assert.Contains("Read the original link at each sourceIndex with at_index", prompt);
             Assert.Contains("require its href to equal the selected href", prompt);
+            Assert.Contains("Bind its href directly to at_index(links, sourceIndex).href", prompt);
+            Assert.Contains("observationSnapshot.hasTextMatches is true", prompt);
             Assert.Contains("observationSnapshot.textMatches.records", prompt);
-            Assert.Contains("Bind this compact view to the field extraction together with visit status, page identity and any observed error", prompt);
+            Assert.Contains("pass textMatches.records as a distinct extraction input with visit status, page identity and any observed error", prompt);
             Assert.Contains("strictly increasing source positions", prompt);
             Assert.Contains("exactly ten validated entries and zero discrepancies", prompt);
             Assert.Contains("Form each row from name, description and price in that order", prompt);
