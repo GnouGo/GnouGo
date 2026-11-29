@@ -2484,6 +2484,53 @@ public sealed class CompactAcceptedTaskNavigationTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OpenConditionalBranchCanReadTheClosedAlternativesExactExportContract(bool selectingBody)
+    {
+        const string otherwise = "/tasks/container/otherwise";
+        var target = selectingBody ? NestedScope : otherwise;
+        var counterpart = selectingBody ? otherwise : NestedScope;
+        var state = Ready(NestedScope);
+        var owner = state.Plan!.Root.Tasks.Single(task => task.Id == "container");
+        owner.Kind = "conditional";
+        owner.Condition = new() { Kind = "boolean", Boolean = true };
+        owner.Otherwise = new();
+        var other = selectingBody ? owner.Otherwise : owner.Body!;
+        other.Outputs = [new("outcome", new() { Kind = "string", Text = "unavailable" })];
+        var construction = state.Construction!;
+        construction.Candidate = null;
+        construction.OpenScopes = ["/root", target];
+        var step = construction.Compact!.CurrentStep!;
+        step.Scope = target;
+        step.BaseHash = PlanningConstruction.Hash(state.Plan);
+
+        var contract = Assert.IsType<JsonObject>(Navigation(state, review: false)["scopeOwner"]?["contract"]);
+        Assert.Equal(counterpart, contract["matchExportsOfClosedScope"]!.ToString());
+        Assert.Equal(new[] { "outcome" }, contract["names"]!.AsArray().Select(name => name!.ToString()));
+        var address = contract["evidence"]!.ToString();
+        var choices = PlanningConstruction.DraftRequest(state, repair: false).StructuredOutputSchema!["properties"]!["evidenceRequests"]!;
+        Assert.Empty(PlanningContractValidation.ValidateInstanceFindings(new JsonArray(address), choices));
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var original));
+        Assert.Equal(counterpart, original!["scope"]!.ToString());
+        Assert.False(original["consumable"]!.GetValue<bool>());
+        Assert.Equal("string", original["outputs"]![0]!["schema"]!["type"]!.ToString());
+        Assert.Equal(step.BaseHash, PlanningConstruction.Hash(state.Plan));
+        Assert.Null(construction.Candidate);
+
+        var longName = new string('x', 300);
+        other.Outputs = [new(longName, new() { Kind = "string", Text = "unavailable" })];
+        step.BaseHash = PlanningConstruction.Hash(state.Plan);
+        var bounded = Navigation(state, review: false)["scopeOwner"]!["contract"]!;
+        Assert.Null(bounded["names"]);
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, bounded["evidence"]!.ToString(), out var full));
+        Assert.Equal(longName, full!["outputs"]![0]!["name"]!.ToString());
+
+        construction.OpenScopes.Add(counterpart);
+        Assert.Null(Navigation(state, review: false)["scopeOwner"]?["contract"]);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void EmptySelectedScopeExposesItsBoundedOwnerWithoutClaimingItsResult(bool review)

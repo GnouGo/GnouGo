@@ -1,0 +1,53 @@
+{
+  "run": "amazon-workbook-20261129-d",
+  "frozen_source": "a4ae0f90e374443ad23cb646e0f53919295a8f81",
+  "original_logical_request": 45,
+  "original_prompt_sha256": "87d90c1a4609bcf4cb48bc7d64d6b9d807c1e6f786621e7e10297d59879b44ea",
+  "original_prompt_chars": 43821,
+  "original_scope_owner_fields": [
+    "address",
+    "kind",
+    "objective",
+    "objectiveTextComplete",
+    "scope",
+    "task"
+  ],
+  "original_failure": "The true alternative proposed eight intermediate outputs while the closed false alternative exported finalOutcome. The compiler reported nine TASK_BRANCH_OUTPUTS findings.",
+  "replay": "Both Release implementations projected the same retained revision 135. The probe loaded the exact sibling declaration through an address admitted by the draft's structured response schema. The replay programs checked the retained state before and after, without a model call.",
+  "before": {
+    "Revision": 135,
+    "selected": "/tasks/selection_gate/body",
+    "acceptedPlan": "8f7a89a454661c9035ae768727634f4e2a33fca999421271765dc24a8130baa0",
+    "counterpart": null,
+    "names": null,
+    "typedOutputs": null,
+    "physicalRequests": 0,
+    "scopeOwner": "selection_gate",
+    "ownerBytes": 278
+  },
+  "after": {
+    "Revision": 135,
+    "selected": "/tasks/selection_gate/body",
+    "acceptedPlan": "8f7a89a454661c9035ae768727634f4e2a33fca999421271765dc24a8130baa0",
+    "counterpart": "/tasks/selection_gate/otherwise",
+    "names": [
+      "finalOutcome"
+    ],
+    "typedOutputs": [
+      {
+        "name": "finalOutcome",
+        "type": "string"
+      }
+    ],
+    "physicalRequests": 0,
+    "scopeOwner": "selection_gate",
+    "ownerBytes": 561
+  },
+  "tests": {
+    "red": 2,
+    "passing_related": 201,
+    "configuration": "Windows Release, warnings as errors",
+    "baseline": "6dd338c0"
+  },
+  "subsequent_live_progress": "The original owner later closed the branch at checkpoint 10 on its frozen source. Its live plan still required business review and workflow execution."
+}

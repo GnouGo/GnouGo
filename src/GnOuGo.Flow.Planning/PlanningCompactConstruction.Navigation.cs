@@ -328,10 +328,21 @@ internal static partial class PlanningCompactConstruction
     {
         if (state.Plan is null) return null;
         accepted ??= new TaskPlanSymbols(state.Plan);
-        var owner = accepted.Scopes.SingleOrDefault(scope => scope.Path == State(state).CurrentStep!.Scope)?.Owner;
-        if (owner is null) return null;
+        var selected = accepted.Scopes.SingleOrDefault(scope => scope.Path == State(state).CurrentStep!.Scope);
+        if (selected?.Owner is not { } owner) return null;
         var entry = TrimNavigation(TaskNavigation(state, owner, accepted.Tasks[owner.Id].Scope.Path));
         entry["address"] = "task:" + owner.Id;
+        var open = state.Construction!.OpenScopes;
+        if (owner.Kind == "conditional" && open.Contains(selected.Path, StringComparer.Ordinal) &&
+            accepted.Scopes.Find(scope => scope.Owner == owner && scope.Path != selected.Path) is { } other &&
+            !open.Contains(other.Path, StringComparer.Ordinal))
+        {
+            var contract = AcceptedExportDirectory(state, other);
+            contract["matchExportsOfClosedScope"] = other.Path;
+            // The evidence address preserves every exact name and type when names exceed the preview.
+            if (Encoding.UTF8.GetByteCount(contract["names"]!.ToJsonString()) > 256) contract.Remove("names");
+            entry["contract"] = contract;
+        }
         return entry;
     }
 
