@@ -1,0 +1,150 @@
+{
+  "source": "2dfcb25e7d984ed0437eeb5edd6d1813e15fa8d7",
+  "platform": "Windows x64",
+  "sdk": "11.0.100",
+  "client_app_packages_built": 9,
+  "package_manager": "pnpm 10.14.0",
+  "fixture_binaries_rebuilt_for_replays": false,
+  "original_command": "dotnet test GnOuGo.Agent.sln -m:1 -warnaserror -p:SkipModelMetadataGeneration=true -p:SkipClientBuild=true --logger 'trx;LogFilePrefix=full-solution' --results-directory <private TRX directory>",
+  "original_project_count": 33,
+  "original_counts": {
+    "total": 10266,
+    "executed": 10257,
+    "passed": 10250,
+    "failed": 7,
+    "skipped": 9,
+    "error": 0,
+    "aborted": 0,
+    "timeout": 0
+  },
+  "original_skips": [
+    "GnOuGo.Flow.Integrations.Tests.DeckCraftTests.HeadlessCliCreatesEditsReopensAndRenders",
+    "GnOuGo.Agent.Server.Tests.PlanningClarificationBrowserTests.DesignerBrowserUsesRealPersistedQuestionsAndExplicitSubmission",
+    "GnOuGo.Agent.Server.Tests.BenchmarkAdmissionTests.LocalSdkReceivesRetryCreditAfterAToolAndRunsItOnlyOnce(deferred: True)",
+    "GnOuGo.Agent.Server.Tests.BenchmarkAdmissionTests.LocalSdkReceivesRetryCreditAfterAToolAndRunsItOnlyOnce(deferred: False)",
+    "GnOuGo.GithubCopilot.E2E.Tests.LivePullRequestReviewTests.ConfiguredOpenAiProvider_CanReviewExactDiffWithoutPublishing",
+    "GnOuGo.GithubCopilot.E2E.Tests.LiveControlledEditingTests.RealModel_InspectsEditsAndVerifiesResults(managed: True, bounded: False, executeTests: True)",
+    "GnOuGo.GithubCopilot.E2E.Tests.LiveControlledEditingTests.RealModel_InspectsEditsAndVerifiesResults(managed: False, bounded: False, executeTests: True)",
+    "GnOuGo.GithubCopilot.E2E.Tests.LiveControlledEditingTests.RealModel_InspectsEditsAndVerifiesResults(managed: True, bounded: True, executeTests: False)",
+    "GnOuGo.GithubCopilot.E2E.Tests.LiveControlledEditingTests.RealModel_InspectsEditsAndVerifiesResults(managed: True, bounded: True, executeTests: True)"
+  ],
+  "replay_mode": "xUnit -parallelMode none -maxThreads 1",
+  "replays": [
+    {
+      "suite": "browser",
+      "exact_inventory": true,
+      "outcomes": {
+        "Passed": 240
+      },
+      "cases": [
+        {
+          "case": "GnOuGo.Browser.Mcp.Tests.BrowserCompleteObservationTests.ClosureIsNotRetriedAndRedirectedReadsStillRequireAllowedHost",
+          "initial": "Failed",
+          "initial_duration": "00:00:05.9800000",
+          "replay": "Passed",
+          "replay_duration": "00:00:04.7280000",
+          "replay_error": ""
+        },
+        {
+          "case": "GnOuGo.Browser.Mcp.Tests.BrowserEmptyObservationTests.BlankDocumentReloadsOnceAndPublishesOnlyNewGeneration(remainsEmpty: False)",
+          "initial": "Failed",
+          "initial_duration": "00:00:09.4160000",
+          "replay": "Passed",
+          "replay_duration": "00:00:01.5870000",
+          "replay_error": ""
+        },
+        {
+          "case": "GnOuGo.Browser.Mcp.Tests.BrowserSemanticOccurrenceTests.CurrentDocumentResponseSurvivesHistoryQueryEncodingAndObservedSameUrlReplacement(reload: True, redirect: False)",
+          "initial": "Failed",
+          "initial_duration": "00:00:10.5650000",
+          "replay": "Passed",
+          "replay_duration": "00:00:03.7970000",
+          "replay_error": ""
+        }
+      ]
+    },
+    {
+      "suite": "server",
+      "exact_inventory": true,
+      "outcomes": {
+        "Passed": 2,
+        "Failed": 2
+      },
+      "cases": [
+        {
+          "case": "GnOuGo.Agent.Server.Tests.LocalProductOutcomeExecutionTests.DesignerApprovalCompositionWritesExactThreeColumnWorkbook(variant: \"null_href\")",
+          "initial": "Failed",
+          "initial_duration": "00:02:42.2990000",
+          "replay": "Passed",
+          "replay_duration": "00:02:48.5310000",
+          "replay_error": ""
+        },
+        {
+          "case": "GnOuGo.Agent.Server.Tests.LocalProductOutcomeExecutionTests.RealStdioContractsAndLocalBrowserExecutionProduceIndependentlyVerifiedWorkbook(variant: \"pages-compact-complete\")",
+          "initial": "Failed",
+          "initial_duration": "00:00:21.3820000",
+          "replay": "Passed",
+          "replay_duration": "00:00:14.0900000",
+          "replay_error": ""
+        },
+        {
+          "case": "GnOuGo.Agent.Server.Tests.LocalProductOutcomeExecutionTests.RealStdioContractsAndLocalBrowserExecutionProduceIndependentlyVerifiedWorkbook(variant: \"pages-compact-complete-flat\")",
+          "initial": "Failed",
+          "initial_duration": "00:00:15.0600000",
+          "replay": "Failed",
+          "replay_duration": "00:00:09.0910000",
+          "replay_error": "Assert.Equal() Failure: Values differ\nExpected: True\nActual:   False"
+        },
+        {
+          "case": "GnOuGo.Agent.Server.Tests.LocalProductOutcomeExecutionTests.RealStdioContractsAndLocalBrowserExecutionProduceIndependentlyVerifiedWorkbook(variant: \"pages-compact-complete-flat-lookup-indexed\")",
+          "initial": "Failed",
+          "initial_duration": "00:00:20.2640000",
+          "replay": "Failed",
+          "replay_duration": "00:00:18.8190000",
+          "replay_error": "Assert.Equal() Failure: Values differ\nExpected: True\nActual:   False"
+        }
+      ]
+    }
+  ],
+  "deterministic_optin_replays": [
+    {
+      "project": "GnOuGo.Agent.Server.Tests",
+      "executable_sha256": "abd9646cbedbcd37bf75a706b9334daf7540e469fab77c205086c1ce8de77c7c",
+      "cases": [
+        {
+          "testName": "GnOuGo.Agent.Server.Tests.PlanningClarificationBrowserTests.DesignerBrowserUsesRealPersistedQuestionsAndExplicitSubmission",
+          "outcome": "Passed",
+          "duration": "00:01:17.2800000"
+        },
+        {
+          "testName": "GnOuGo.Agent.Server.Tests.BenchmarkAdmissionTests.LocalSdkReceivesRetryCreditAfterAToolAndRunsItOnlyOnce(deferred: True)",
+          "outcome": "Passed",
+          "duration": "00:00:17.7160000"
+        },
+        {
+          "testName": "GnOuGo.Agent.Server.Tests.BenchmarkAdmissionTests.LocalSdkReceivesRetryCreditAfterAToolAndRunsItOnlyOnce(deferred: False)",
+          "outcome": "Passed",
+          "duration": "00:00:04.2870000"
+        }
+      ],
+      "exitCode": 0
+    },
+    {
+      "project": "GnOuGo.Flow.Integrations.Tests",
+      "executable_sha256": "9ccdb84b49a13625371b89edbc78e5b18ecde3b2b087ab08b23cd0b87656fc0a",
+      "cases": [
+        {
+          "testName": "GnOuGo.Flow.Integrations.Tests.DeckCraftTests.HeadlessCliCreatesEditsReopensAndRenders",
+          "outcome": "Passed",
+          "duration": "00:00:19.8810000"
+        }
+      ],
+      "exitCode": 0
+    }
+  ],
+  "unique_across_attempts": {
+    "passed_at_least_once": 10259,
+    "unresolved_on_this_source": 2,
+    "real_model_optins_not_run": 5
+  }
+}

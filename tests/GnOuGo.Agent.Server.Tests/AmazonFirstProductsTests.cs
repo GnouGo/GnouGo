@@ -47,6 +47,13 @@ public sealed class AmazonFirstProductsTests
     }
 
     [Fact]
+    public void FirstProductsBriefSpecifiesValueComparisonForIndependentVisitFlagsAndCells()
+    {
+        var prompt = LiveWorkflowEvaluation.AmazonEvaluationPrompt("workflows/campaign/run", 10, AmazonFirstProductsPolicy.Id);
+        Assert.Contains("ordered visit flags or cell matrices by value, compare json(left) and json(right) with equal", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DetailTextProfileAddsMissingPrefixesAndKeepsExistingConfiguration()
     {
         const string key = "Browser__ObservationTextSelectorPrefixes__";

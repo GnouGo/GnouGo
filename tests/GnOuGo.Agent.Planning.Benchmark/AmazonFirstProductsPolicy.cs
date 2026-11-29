@@ -72,6 +72,7 @@ internal static class AmazonFirstProductsPolicy
         return "Host path arguments by operation: " + arguments.ToJsonString() +
             ". The adaptive selection supplies workspace inside its own agent.run call. Before workflow execution the host deterministically prepares that confined directory. " +
             "Workbook creation uses a direct document_write call with filePath and rows. Document MCP resolves the entire supplied filePath from its workspace root and creates the parent directories during that write. " +
+            "TaskPlan equal compares array identity. To compare independent ordered visit flags or cell matrices by value, compare json(left) and json(right) with equal. Preserve element types, order and the full matrix. " +
             "After independent workbook readback and exact matrix equality, publish the same filePath through one explicit document_publish. Return finalOutcome as JSON text containing verified=true, workbookPath from the verified write and downloadPath from the successful publication receipt. On incomplete selection or failed verification, return verified=false with the observed reason and missing evidence to the caller.";
     }
 }
