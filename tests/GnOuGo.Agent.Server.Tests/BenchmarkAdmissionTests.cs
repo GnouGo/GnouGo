@@ -246,6 +246,11 @@ public sealed partial class BenchmarkAdmissionTests
         Assert.Equal(2L, accounting["calls"]!.GetValue<long>());
         Assert.Equal(0L, accounting["unknown_attempts"]!.GetValue<long>());
         Assert.Equal(.18m, accounting["known_cost_eur"]!.GetValue<decimal>());
+        var audited = await BenchmarkHttpJournal.AccountingAsync(fixture.Campaign, ct: Ct, includeSessions: true);
+        var owner = Assert.Single(audited["sessions"]!.AsArray())!;
+        Assert.Equal(planning.SessionId, owner["sessionId"]!.GetValue<string>());
+        Assert.Equal(20L, owner["knownInputTokens"]!.GetValue<long>());
+        Assert.Equal(4L, owner["knownOutputTokens"]!.GetValue<long>());
         var summary = (await LiveCampaignEvidence.AccountingAsync(fixture.Campaign, planning.SessionId))["planning"]!;
         Assert.Equal(4, summary["warnings"]!.AsArray().Count);
         planning.Options.Remove(PlanningTokenThresholds.OptimizationOptionName);

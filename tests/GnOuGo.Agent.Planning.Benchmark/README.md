@@ -939,7 +939,7 @@ still checks the cumulative spending ceiling.
 
 `--schema-portability financial-audit --workspace <workspace> --campaign <id>` is
 a read-only projection of the existing campaign ledger. It reports the persisted
-ceiling authorization chain, per-session measured-usage tariff estimates, unresolved
+ceiling authorization chain, per-session measured input and output tokens, tariff estimates, unresolved
 reservations, empty-attempt records and potential overlap with legacy attempt IDs.
 It does not construct a provider or settle/release a reservation. The extra projection
 is opt-in so historical accounting values and evidence hashes remain unchanged.

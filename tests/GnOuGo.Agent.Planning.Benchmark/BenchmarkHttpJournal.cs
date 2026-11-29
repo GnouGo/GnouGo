@@ -343,10 +343,13 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
             {
                 var owner = key.Split(':')[0];
                 if (!perSession.TryGetValue(owner, out var item)) perSession[owner] = item = new() { ["sessionId"] = owner,
-                    ["httpAttempts"] = 0L, ["unresolvedAttempts"] = 0L, ["measuredUsageTariffEstimateEur"] = 0m,
+                    ["httpAttempts"] = 0L, ["unresolvedAttempts"] = 0L, ["knownInputTokens"] = 0L, ["knownOutputTokens"] = 0L,
+                    ["measuredUsageTariffEstimateEur"] = 0m,
                     ["unresolvedReservationEur"] = 0m, ["zeroAttemptRequests"] = new JsonArray() };
                 item["httpAttempts"] = item["httpAttempts"]!.GetValue<long>() + row.Attempts;
                 item["unresolvedAttempts"] = item["unresolvedAttempts"]!.GetValue<long>() + pending;
+                item["knownInputTokens"] = checked(item["knownInputTokens"]!.GetValue<long>() + row.InputTokens);
+                item["knownOutputTokens"] = checked(item["knownOutputTokens"]!.GetValue<long>() + row.OutputTokens);
                 item["measuredUsageTariffEstimateEur"] = LLMUsageBudgetScope.SumCostConservatively(item["measuredUsageTariffEstimateEur"]!.GetValue<decimal>(), row.MeasuredCost ?? 0m);
                 item["unresolvedReservationEur"] = LLMUsageBudgetScope.SumCostConservatively(new[] { item["unresolvedReservationEur"]!.GetValue<decimal>() }.Concat(Enumerable.Repeat(row.CostCeiling, pending)).ToArray());
                 if (row.Attempts == 0) item["zeroAttemptRequests"]!.AsArray().Add(key);
