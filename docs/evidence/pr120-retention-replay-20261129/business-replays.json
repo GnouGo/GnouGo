@@ -37,7 +37,8 @@
         "type": "WorkflowRuntimeException",
         "specific_reason_recorded": false
       },
-      "disposition": "Read-only closure preview. Owner and pending request remain open."
+      "disposition": "Read-only closure preview. Owner and pending request remain open.",
+      "closure_preview_evidence_sha256": "20d88becf2402ff4e6d494a9abe67280b297d8268e1d32f9fdf60a8ab0b75d28"
     }
   },
   "amazon": {
@@ -89,7 +90,14 @@
     "products_xlsx": false,
     "independent_workbook_readback": false,
     "browser_cleanup_verified": false,
-    "paid_resume": "held_by_campaign_admission"
+    "paid_resume": "held_by_campaign_admission",
+    "checkpoint_revalidation": {
+      "source": "9ed55646b806dfa65c200c543173e1bce72f8e53",
+      "verified_checkpoint": "469ed3e99b11fe8586f3da3e4669a24b",
+      "journal_revision": 95,
+      "artifact_hash": "cee8bef0cea60a28b975796a8375f8c6b7fc0463d7ad120ba63299ef48a8f117",
+      "provider_dispatches": 0
+    }
   },
   "campaign_accounting": {
     "ceiling_eur": 100,
@@ -109,5 +117,11 @@
     "additional_physical_attempts": 380,
     "additional_known_input_tokens": 5846095,
     "additional_known_output_tokens": 230150
+  },
+  "verification": {
+    "flow_persistence_tests": 38,
+    "files_tests": 12,
+    "campaign_and_checkpoint_tests": 278,
+    "campaign_and_checkpoint_skipped": 0
   }
 }
