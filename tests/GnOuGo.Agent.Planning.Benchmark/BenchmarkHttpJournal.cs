@@ -35,6 +35,9 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
             ["request_body_sha256"] = body is null ? null : PlanningGraphCompiler.Fingerprint(body),
             ["attempts"] = AttemptEvidence(wire), ["unknown_usage_attempts"] = accounting["unknown_attempts"]?.DeepClone(),
             ["reserved_cost_eur"] = accounting["reserved_cost_eur"]?.DeepClone(),
+            ["attempt_cost_ceiling_eur"] = record["cost_ceiling_eur"]?.DeepClone(),
+            ["planning_cost_limit_eur"] = record["effective_transport_policy"]?["planning_cost_limit_eur"]?.DeepClone(),
+            ["enforce_session_limits"] = record["effective_transport_policy"]?["enforce_session_limits"]?.DeepClone(),
             ["measured_cost_eur"] = record["usage"] is null ? null : accounting["known_cost_eur"]?.DeepClone()
         };
     }
@@ -97,6 +100,22 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
     {
         if (await LoadAsync(ct) is null) await SaveAsync(new(), ct, exchangeQuote);
     }
+    internal async Task VerifyFirstPlanningCostAsync(CancellationToken ct)
+    {
+        if (_effectiveTransportPolicy?["enforce_session_limits"]?.GetValue<bool>() != true) return;
+        var prepared = await campaign.LoadAsync(Collection, requestId, ct)
+            ?? throw new InvalidOperationException("A prepared planning journal is required.");
+        var totals = await AccountingAsync(campaign, requestId, prepared, ct);
+        CheckPlanningCost(LLMUsageBudgetScope.SumCostConservatively(totals["session_cost_upper_bound_eur"]!.GetValue<decimal>(), costCeiling));
+    }
+
+    private void CheckPlanningCost(decimal requested)
+    {
+        var limit = _effectiveTransportPolicy!["planning_cost_limit_eur"]!.GetValue<decimal>();
+        if (limit <= 0) throw new InvalidOperationException("Invalid captured planning allowance.");
+        if (requested > limit) throw PlanningLimit("planning_cost_reservation_exhausted", limit, requested);
+    }
+
     public async Task<LLMHttpRetryState?> LoadAsync(CancellationToken ct)
         => (await campaign.LoadAsync(Collection, requestId, ct))?["transport"] is { } state
             ? JsonSerializer.Deserialize(state, LLMHttpRetryJsonContext.Default.LLMHttpRetryState) : null;
@@ -215,10 +234,8 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
             if (hardSession)
             {
                 var reserve = _effectiveTransportPolicy!["execution_verification_reserve_eur"]!.GetValue<decimal>();
-                var sessionCost = _effectiveTransportPolicy["planning_cost_limit_eur"]!.GetValue<decimal>();
-                if (reserve < 0 || sessionCost <= 0) throw new InvalidOperationException("Invalid captured planning allowance.");
-                if (totals["session_cost_upper_bound_eur"]!.GetValue<decimal>() > sessionCost)
-                    throw PlanningLimit("planning_cost_reservation_exhausted", sessionCost, totals["session_cost_upper_bound_eur"]!.GetValue<decimal>());
+                if (reserve < 0) throw new InvalidOperationException("Invalid captured execution reserve.");
+                CheckPlanningCost(totals["session_cost_upper_bound_eur"]!.GetValue<decimal>());
                 if (LLMUsageBudgetScope.CostSumExceeds(ceiling, totals["cost_upper_bound_eur"]!.GetValue<decimal>(), retainedOtherReservations, reserve))
                     throw PlanningLimit("execution_verification_reserve", ceiling,
                         LLMUsageBudgetScope.SumCostConservatively(totals["cost_upper_bound_eur"]!.GetValue<decimal>(), retainedOtherReservations, reserve));

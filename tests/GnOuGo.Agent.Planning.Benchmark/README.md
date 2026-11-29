@@ -751,6 +751,8 @@ the journal, the registered agent, the reusable approval, the selected tool cont
 and the empty run workspace. The new attempt uses its own provider request namespace,
 form receipts and campaign record. The planning and previous execution records remain available.
 
+A fresh hard-capped planning request checks its first physical cost reservation during preflight. A refusal leaves the campaign free to admit another workflow. Every actual HTTP attempt still checks its reservation. For an earlier stopped Server session, `retain-uncertain-request --retention-kind unstarted-server-planning-cost` can preview an exact zero-attempt record where the settled session cost plus the first reservation exceeds its original limit. The preview checks the timestamps, original session, transport, independent Server hold and absence of a response. Permanent application requires an evidence hash and operator authorization for that run. Closure preserves the full Server reservation.
+
 For an interrupted Amazon form with a running journal, use
 `server-live-revalidate --run <original-run> --resume-execution <execution-id> --expected-revision <revision>`
 to check the saved artifact, captured MCP builds, budget admission and recorded reads.

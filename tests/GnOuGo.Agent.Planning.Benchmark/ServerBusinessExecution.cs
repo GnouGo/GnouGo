@@ -365,6 +365,7 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
                 throw new PlanningConflictException("The original form receipt identifies a different execution.");
             BindRun(id);
             report["execution_run_id"] = id;
+            report["result"]!["execution_status"] = "submitted";
             if (checkpointRevision is { } revision)
             {
                 var history = report["checkpoint_resumptions"]?.AsArray();
@@ -374,6 +375,7 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
                 await Save();
                 await runs.CommandAsync(id, "resume", new(revision), ct);
             }
+            else await Save();
             WorkflowRun? journal;
             do
             {

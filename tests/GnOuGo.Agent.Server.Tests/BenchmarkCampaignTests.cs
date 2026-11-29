@@ -801,6 +801,36 @@ public sealed class BenchmarkCampaignTests
         Assert.Equal("exact", recovered.Text);
     }
 
+    [Fact]
+    public async Task FirstPlanningCostRefusalLeavesOtherWorkAdmissible()
+    {
+        var campaign = new BenchmarkCampaign(new Records(), "planning-cap");
+        const string id = "session:1:hash";
+        var request = new LLMRequest { ClientRequestId = id, Model = "test", Prompt = "test" };
+        var journal = new BenchmarkHttpJournal(campaign, id, 10, 20, 6m, effectiveTransportPolicy:
+            new JsonObject { ["enforce_session_limits"] = true, ["planning_cost_limit_eur"] = 5m });
+        var refusal = await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() =>
+            campaign.CallAsync(request, async token =>
+            {
+                await journal.PrepareAsync(token);
+                await journal.VerifyFirstPlanningCostAsync(token);
+            }, _ => throw new InvalidOperationException("Unexpected provider dispatch"), Ct));
+        Assert.Equal("planning_cost_reservation_exhausted", refusal.Details!["reason"]!.ToString());
+        Assert.Equal("not_started", refusal.Details["dispatch_status"]!.ToString());
+        Assert.False(await campaign.HasUncertainRequestAsync(Ct));
+        Assert.Null(await campaign.LoadAsync("planning-evaluation-requests", id, Ct));
+        Assert.Empty((await journal.LoadAsync(Ct))!.Attempts);
+    }
+
+    [Theory]
+    [InlineData(7, 1, 7, true)]
+    [InlineData(7, 1, 8, false)]
+    [InlineData(0, 0, 1, false)]
+    [InlineData(-1, 2, 1, false)]
+    public void CostRetentionRequiresAStrictPositiveReservationOverTheCapturedLimit(int prior, int attempt, int limit, bool expected)
+        => Assert.Equal(expected, BenchmarkCampaign.ExceedsCapturedPlanningCost(JsonValue.Create((decimal)limit),
+            JsonValue.Create((decimal)prior), JsonValue.Create((decimal)attempt)));
+
     [Theory]
     [InlineData(8, 45, "execution_verification_reserve")]
     [InlineData(3, 1, "planning_cost_reservation_exhausted")]

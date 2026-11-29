@@ -1,0 +1,113 @@
+{
+  "campaign": "pr120-agent-routing-20261126-30",
+  "currency": "EUR",
+  "as_of_utc": "2026-11-29T10:36:18.3048497+00:00",
+  "powerpoint": {
+    "run": "deckcraft-8-fr-20261129-c",
+    "source": "79ed0636366b241c387aa436ae865bc67f8c3f9b",
+    "session_id": "30d58ace7133403e95e96fa41836d64e",
+    "revision": 353,
+    "started_utc": "2026-11-29T09:29:25.9689952+00:00",
+    "stopped_utc": "2026-11-29T10:36:18.3048497+00:00",
+    "logical_calls": 142,
+    "corrections": 20,
+    "accepted_tasks": 60,
+    "stop_code": "MODEL_DISPATCH_UNVERIFIABLE",
+    "accounting": {
+      "http_attempts": 141,
+      "unknown_http_attempts": 0,
+      "measured_usage_at_tariff_eur": "7.0230159453302961275626423694"
+    },
+    "execution_started": false,
+    "before_pptx": false,
+    "after_pptx": false,
+    "live_visual_review": false,
+    "last_request": {
+      "id": "30d58ace7133403e95e96fa41836d64e:142:cecd9bb9a5c4055dc031c5d9bb8fef0c787677bff9151960904bbc0bdae2abe6:ddbfb6c610fd56a37b9686c6ced0bb57c9f6d779093fa6f091c8f3684ce5ccb8",
+      "http_attempts": 0,
+      "server_reservations": 1,
+      "new_http_reserved_eur": "0",
+      "server_application_hold_eur": "0.5101122570046545587295792644",
+      "attempt_cost_ceiling_eur": "0.5098587699316628701594533030",
+      "captured_planning_limit_eur": "7.5",
+      "prior_measured_plus_next_reservation_eur": "7.5328747152619589977220956724",
+      "provider_receipt_present": false,
+      "failure_record": {
+        "stage": "dispatch",
+        "type": "WorkflowRuntimeException",
+        "specific_reason_recorded": false
+      },
+      "disposition": "Read-only closure preview. Owner and pending request remain open."
+    }
+  },
+  "amazon": {
+    "run": "amazon-workbook-20261129-b",
+    "source": "f7106d47125e7411381d21345f850d63cc74c09f",
+    "session_id": "5b446ca209f642a6825aa2d9ac1b8696",
+    "reviewed_revision": 196,
+    "approved_revision": 197,
+    "approved_artifact_sha256": "cee8bef0cea60a28b975796a8375f8c6b7fc0463d7ad120ba63299ef48a8f117",
+    "review_origin": "delegated_test_reviewed",
+    "reviewed_tasks": 23,
+    "requirements": 4,
+    "logical_planning_calls": 79,
+    "planning_accounting": {
+      "http_attempts": 79,
+      "unknown_http_attempts": 0,
+      "measured_usage_at_tariff_eur": "2.3406765375854214123006833714"
+    },
+    "execution_accounting": {
+      "http_attempts": 1,
+      "unknown_http_attempts": 0,
+      "measured_usage_at_tariff_eur": "0.0388223234624145785876993166"
+    },
+    "execution_run_id": "469ed3e99b11fe8586f3da3e4669a24b",
+    "submitted_utc": "2026-11-29T09:05:16.9086413+00:00",
+    "http_status": 200,
+    "snapshot": {
+      "recordCount": 1548,
+      "captureTruncated": false,
+      "manifestTruncated": false
+    },
+    "snapshot_pages": 72,
+    "journal_revision": 95,
+    "journal_status": "running",
+    "finalization_complete": false,
+    "settled_external_effects": [
+      {
+        "type": "llm.call",
+        "status": "completed",
+        "external_completion_observed": true
+      },
+      {
+        "type": "mcp.call",
+        "status": "completed",
+        "external_completion_observed": true
+      }
+    ],
+    "original_caller_text": null,
+    "products_xlsx": false,
+    "independent_workbook_readback": false,
+    "browser_cleanup_verified": false,
+    "paid_resume": "held_by_campaign_admission"
+  },
+  "campaign_accounting": {
+    "ceiling_eur": 100,
+    "http_attempts": 2162,
+    "known_input_tokens": 32916361,
+    "known_output_tokens": 1122741,
+    "unknown_http_attempts": 3,
+    "usage_at_tariff_eur": "80.09531435079726651480637915",
+    "uncertain_http_reserved_eur": "0.8634715261958997722095671982",
+    "application_reserved_eur": "0.0463553530751708428246013667",
+    "remaining_after_reservations_eur": "18.9948587699316628701594522833",
+    "invoiced_eur": null,
+    "additional_current_server_hold_eur": "0.5101122570046545587295792644",
+    "all_known_application_holds_eur": "0.5564676100798254015541806311",
+    "remaining_after_all_known_holds_eur": "18.4847465129270083114298730189",
+    "spend_delta_from_pre_replay_audit_eur": "14.365364464692482915717540174",
+    "additional_physical_attempts": 380,
+    "additional_known_input_tokens": 5846095,
+    "additional_known_output_tokens": 230150
+  }
+}

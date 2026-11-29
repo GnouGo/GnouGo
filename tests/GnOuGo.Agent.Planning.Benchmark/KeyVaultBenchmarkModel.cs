@@ -430,6 +430,8 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
         }
         var journal = new BenchmarkHttpJournal(_campaign, requestId, input, output, ConvertCost(price, quote, true), sessionLimit, reviewHeadroom, reviewCount, effectiveTransportPolicy, _time);
         await journal.PrepareAsync(ct, quote);
+        // Record a first-attempt refusal before the campaign publishes a logical spending intent.
+        await journal.VerifyFirstPlanningCostAsync(ct);
         return journal;
     }
 

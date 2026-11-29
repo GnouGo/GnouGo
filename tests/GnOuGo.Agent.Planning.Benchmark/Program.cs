@@ -178,7 +178,14 @@ if (inspectKey is { } inspect)
     {
         var calls = new JsonArray();
         var pending = evidence["session"]?["pendingCall"]?["id"]?.ToString();
-        foreach (var id in evidence["usage_receipts"]!.AsObject().Select(p => p.Key).Concat(pending is null ? [] : [pending]).Distinct(StringComparer.Ordinal))
+        IEnumerable<string> recorded = [];
+        if (evidence["usage_receipts"] is JsonObject usage) recorded = usage.Select(p => p.Key);
+        else if (evidence["session_id"]?.GetValue<string>() is { Length: > 0 } sessionId)
+        {
+            var keys = await evidenceStore.OwnedKeysAsync("planning-evaluation-requests", CancellationToken.None, sessionId + ":");
+            recorded = keys.Select(key => key[(evidenceStore.Id.Length + 1)..]);
+        }
+        foreach (var id in recorded.Concat(pending is null ? [] : [pending]).Distinct(StringComparer.Ordinal))
             calls.Add((JsonNode)new JsonObject { ["request"] = await evidenceStore.LoadAsync("planning-evaluation-requests", id), ["receipt"] = await evidenceStore.LoadAsync("planning-evaluation-receipts", id),
                 ["failure"] = await evidenceStore.LoadAsync("planning-evaluation-failures", id) });
         evidence["model_requests"] = calls;

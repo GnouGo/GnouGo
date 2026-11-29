@@ -702,7 +702,8 @@ internal static class ServerLiveDiagnostics
                 {
                     if (previousForm is not null)
                     {
-                        if (business is null || fundingScope is null || await campaign.HasUncertainRequestAsync(CancellationToken.None))
+                        var inspectCheckpoint = revalidationOnly && checkpointRevision.HasValue;
+                        if (business is null || fundingScope is null || !inspectCheckpoint && await campaign.HasUncertainRequestAsync(CancellationToken.None))
                             throw new PlanningConflictException("A funded business form with settled campaign admission is required.");
                         await campaign.RequireRunNotRetainedAsync(saved["session_id"]!.ToString(), CancellationToken.None);
                         await ContinueSavedFormAsync(app, client, business, campaign, model, saved, previousForm, toolSource, executionTokens, checkpointRevision, root, workspace, revalidationOnly);
