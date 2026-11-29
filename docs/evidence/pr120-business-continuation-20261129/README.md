@@ -10,6 +10,8 @@ The previous independent selection verifier also accepted product records when t
 
 The saved-form fixture displayed the observed failure and missing evidence in the caller's answer. In a separate successful fixture the same caller downloaded a scoped test file and matched its bytes to an independent digest. These fixtures exercised the delivery mechanism with a text file. The Document suite passed 77 managed Release tests and two stdio checks on a Windows x64 Native AOT publication. [Caller receipts and binary hashes](caller-delivery.json)
 
+The fresh Amazon owner `amazon-workbook-20261129-c` reached revision 86 on `e53e7b94`. The reviewer accepted the bounded acquisition step, then rejected a candidate that could return product records without checking each original href and its position. Two operator interventions were accepted. Through that checkpoint, 33 physical planning calls consumed 469,579 input and 38,770 output tokens. The settled campaign receipts totalled €1.246285, leaving €17.238462 after reservations. Agent.Server had not started workflow execution. [Artifact hashes, review and costs by phase](amazon-revision-86.json)
+
 ## Planning and spending
 
 In the closed PowerPoint attempt, a correction inside a loop hard-coded a slide index in its response contract. Subsequent drafts rebuilt seven slide-specific consumers around an existing structural inspection. The new brief asks for one review group and a shared correction body over the actual findings. A compiler/runtime fixture exercised indices 0, 7 and 2 and withheld an edit when the receipt belonged to a different target.
