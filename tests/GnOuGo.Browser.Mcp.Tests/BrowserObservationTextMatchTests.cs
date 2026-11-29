@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -7,6 +8,73 @@ namespace GnOuGo.Browser.Mcp.Tests;
 
 public sealed class BrowserObservationTextMatchTests
 {
+    [Fact]
+    public async Task CompleteSnapshotReportsWhichCompactViewsWerePublished()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var site = await LoopbackTestServer.StartAsync(async context =>
+        {
+            context.Response.ContentType = "text/html";
+            await context.Response.Body.WriteAsync(Encoding.UTF8.GetBytes("<main><p>Observed text</p></main>"), ct);
+        }, ct);
+        var settings = new BrowserServerSettings { AllowedHosts = ["127.0.0.1"], IncludeObservationTextReview = true,
+            ObservationTextSelectorPrefixes = ["#absent"] };
+        await using var host = new PlaywrightBrowserHost(Options.Create(settings), NullLogger<PlaywrightBrowserHost>.Instance);
+        var result = await host.GetContentAsync(site.Origin, "domcontentloaded", null, "main", "observation_complete", null, false, ct);
+        var snapshot = Assert.IsType<BrowserObservationSnapshot>(result.ObservationSnapshot);
+        var wire = JsonSerializer.SerializeToElement(result, BrowserMcpJson.ContentResultTypeInfo).GetProperty("observationSnapshot");
+        Assert.False(wire.GetProperty("hasLinkPrefix").GetBoolean());
+        Assert.False(wire.TryGetProperty("linkPrefix", out _));
+        Assert.True(wire.GetProperty("hasTextReview").GetBoolean());
+        Assert.Equal(snapshot.Id, wire.GetProperty("textReview").GetProperty("snapshotId").GetString());
+        Assert.True(wire.GetProperty("hasTextMatches").GetBoolean());
+        Assert.Equal(0, wire.GetProperty("textMatches").GetProperty("records").GetArrayLength());
+
+        var trimmed = result with { ObservationSnapshot = snapshot with { TextReview = null, TextMatches = null } };
+        wire = JsonSerializer.SerializeToElement(trimmed, BrowserMcpJson.ContentResultTypeInfo).GetProperty("observationSnapshot");
+        Assert.False(wire.GetProperty("hasTextReview").GetBoolean());
+        Assert.False(wire.GetProperty("hasTextMatches").GetBoolean());
+        Assert.False(wire.TryGetProperty("textReview", out _));
+        Assert.False(wire.TryGetProperty("textMatches", out _));
+        Assert.Equal(snapshot.Id, wire.GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task TrimmedSnapshotKeepsItsSourceRecordsAndOnlyReportsPublishedViews()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var paragraphs = string.Concat(Enumerable.Range(0, 6).Select(i =>
+            $"<p id='field-{i}'>{i} {new string('x', 140)}</p>"));
+        await using var site = await LoopbackTestServer.StartAsync(async context =>
+        {
+            context.Response.ContentType = "text/html";
+            await context.Response.Body.WriteAsync(Encoding.UTF8.GetBytes("<main>" + paragraphs + "</main>"), ct);
+        }, ct);
+        var settings = new BrowserServerSettings { AllowedHosts = ["127.0.0.1"], IncludeObservationTextReview = true,
+            ObservationTextSelectorPrefixes = ["#field-"], ObservationAncestorAttributes = ["data-key"], MaxObservationPages = 1 };
+        await using var host = new PlaywrightBrowserHost(Options.Create(settings), NullLogger<PlaywrightBrowserHost>.Instance);
+        Task<BrowserContentResult> Read(int? limit) => host.GetContentAsync(site.Origin, "domcontentloaded", null, "main",
+            "observation_complete", limit, false, ct, prefixAttribute: "data-key", prefixGroups: 1);
+        var full = await Read(null);
+        var snapshot = Assert.IsType<BrowserObservationSnapshot>(full.ObservationSnapshot);
+        Assert.Equal(6, Assert.IsType<BrowserObservationTextMatches>(snapshot.TextMatches).Records.Count);
+        Assert.NotNull(snapshot.TextReview);
+        var noText = full with { ObservationSnapshot = snapshot with { TextReview = null, TextMatches = null } };
+        var limit = JsonSerializer.Serialize(noText, BrowserMcpJson.ContentResultTypeInfo).Length + 100;
+        var trimmed = await Read(limit);
+        var wire = JsonSerializer.SerializeToElement(trimmed, BrowserMcpJson.ContentResultTypeInfo);
+        Assert.InRange(wire.GetRawText().Length, 1, limit);
+        var published = wire.GetProperty("observationSnapshot");
+        Assert.True(published.GetProperty("hasLinkPrefix").GetBoolean());
+        Assert.Equal(0, published.GetProperty("linkPrefix").GetProperty("links").GetArrayLength());
+        Assert.False(published.GetProperty("hasTextMatches").GetBoolean());
+        Assert.False(published.TryGetProperty("textMatches", out _));
+        Assert.False(published.GetProperty("hasTextReview").GetBoolean());
+        Assert.False(published.TryGetProperty("textReview", out _));
+        Assert.Equal(snapshot.RecordCount, published.GetProperty("recordCount").GetInt32());
+        Assert.Contains("0 xxx", published.GetProperty("pages").GetRawText(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task CompleteCaptureReturnsOnlyMatchingTextWithOriginalPositions()
     {

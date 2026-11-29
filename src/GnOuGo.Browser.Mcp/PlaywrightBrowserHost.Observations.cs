@@ -52,6 +52,13 @@ public sealed record BrowserObservationSnapshot(string Id,
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [Description("Complete visible text for a bounded interpretation: distinct exact nonblank labels on each original page, original record counts and snapshot ID. Omitted when unavailable or over 64 KiB. Source records remain available for exact DOM provenance.")]
     public BrowserObservationTextReview? TextReview { get; init; }
+
+    [Description("True when this snapshot includes linkPrefix, including a prefix with no links.")]
+    public bool HasLinkPrefix => LinkPrefix is not null;
+    [Description("True when this snapshot includes textMatches, including a view with zero records.")]
+    public bool HasTextMatches => TextMatches is not null;
+    [Description("True when this snapshot includes textReview after the individual and aggregate size checks.")]
+    public bool HasTextReview => TextReview is not null;
 }
 public sealed record BrowserSnapshotInvalidation(string SnapshotId, long Generation, string Reason, DateTimeOffset AtUtc);
 public sealed record BrowserSnapshotNavigation(long Generation, string Url, string? Title, string? Method, int? StatusCode);

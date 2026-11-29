@@ -362,6 +362,8 @@ escapes. Other destinations can be read from the original record. The route
 field omits the query and serves only as descriptive evidence. The original
 pages and aggregate response allowance apply throughout.
 
+Complete snapshots publish `hasLinkPrefix`, `hasTextMatches` and `hasTextReview`. Each Boolean describes the corresponding field on that same snapshot after size checks. Read the optional field inside its true branch. An empty published view has a true flag. An unavailable view has a false flag and its field is omitted.
+
 A host can enable `Browser:IncludeObservationTextReview` to add `observationSnapshot.textReview` on complete captures. The view retains the snapshot ID, record counts and every distinct nonblank visible label per source page in order. Its serialized limit is 64 KiB. If the view or aggregate response would exceed the allowance, the field is absent. A text-review decision can bind this field, HTTP status, capture flags and any relevant `textMatches`. Exact selectors, action evidence and original URLs remain in the retained records. When the view is absent, consume bounded pages or return an incomplete assessment.
 
 The output schema publishes `maxItems` for both manifests and complete snapshots

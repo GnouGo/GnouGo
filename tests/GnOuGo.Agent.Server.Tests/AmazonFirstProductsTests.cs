@@ -69,6 +69,9 @@ public sealed class AmazonFirstProductsTests
         Assert.Contains("#title", environment.Values);
         Assert.Contains("#apex-pricetopay", environment.Values);
         Assert.Contains("observationSnapshot.textMatches.records", AmazonFirstProductsPolicy.PlanningFacts, StringComparison.Ordinal);
+        Assert.Contains("guard textReview with hasTextReview, textMatches with hasTextMatches and linkPrefix with hasLinkPrefix", AmazonFirstProductsPolicy.PlanningFacts, StringComparison.Ordinal);
+        Assert.Contains("If the view is absent, inspect bounded original records or report insufficient evidence for that visit",
+            AmazonFirstProductsPolicy.PlanningFacts, StringComparison.Ordinal);
     }
 
     private static JsonObject Link(string href, string asin, int ordinal, bool heading = false)

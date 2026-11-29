@@ -34,6 +34,7 @@ internal static class AmazonFirstProductsPolicy
         "Use a conditional to export the active search result for one shared downstream review and selection. Use only the second result after recovery, including its own publication, link indices and detail permissions. A second refusal ends acquisition with the observed reason. " +
         "A successful complete read landing outside the configured search returns observedSourceAccepted=null. Return an incomplete outcome with its observed final URL and missing source publication. Only explicit false on the first search permits another acquisition, and only explicit true permits product selection. " +
         "Assess challenge or error from observationSnapshot.textReview, selector textMatches, capture flags, HTTP status and acquisition metadata. " +
+        "On the same returned snapshot, guard textReview with hasTextReview, textMatches with hasTextMatches and linkPrefix with hasLinkPrefix before binding those fields. A published view can contain zero records. " +
         "Bind only those fields to the decision. The full snapshot and pages contain large source records. Keep them in the receipt. " +
         "If the compact review is absent, inspect exact bounded pages or report insufficient evidence. Never infer clear from missing evidence. " +
         "Return a boolean for a nonempty, entirely clear capture and the observed reason. " +
@@ -53,8 +54,8 @@ internal static class AmazonFirstProductsPolicy
         "Require strictly increasing source positions: index == 0 OR sourceIndex > at_index(proposals, subtract(index, 1)).sourceIndex. The first iteration short-circuits the predecessor lookup. Repeated product hrefs at different positions remain valid. " +
         "In a valid branch return a one-entry batch containing the original href and sourceIndex and an empty discrepancy batch. In the other branch return an empty product batch and the observed discrepancy. Flatten the two collections separately. " +
         "Any discrepancy returns incomplete, its reason and no unverified products. A partial selection can retain only validated entries. Visit products only on complete status, exactly ten validated entries and zero discrepancies. Bind each browser_get_content.url directly to its verified original href. Source resolutions are separate from product visits. " +
-        "Each observation_complete detail GET exposes observationSnapshot.textMatches.records in original page order with text, selector and source reference. " +
-        "Bind this compact view to the field extraction together with visit status, page identity and any observed error. Pass textMatches.records as a distinct input. Reject challenges, errors and incomplete evidence. " +
+        "When a detail GET's observationSnapshot.hasTextMatches is true, observationSnapshot.textMatches.records provides the original page order, text, selector and source reference. " +
+        "In that branch pass textMatches.records as a distinct extraction input with visit status, page identity and any observed error. If the view is absent, inspect bounded original records or report insufficient evidence for that visit. Reject challenges, errors and incomplete evidence. " +
         "A successful, completely observed product visit remains eligible when a field is unavailable. Preserve that field as null and record the observed reason. " +
         "Form each row from name, description and price in that order. Check ten true visit eligibilities before writing. " +
         "The expected matrix starts with a batch containing the single header row, followed by the batch of ten ordered visit rows. " +

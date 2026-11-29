@@ -132,6 +132,19 @@ public sealed class BrowserToolsStructuredOutputTests
     }
 
     [Fact]
+    public void CompleteSnapshotContractRequiresAvailabilityAndKeepsTheViewsOptional()
+    {
+        var snapshot = PublishedContentProperties()["observationSnapshot"]!;
+        var required = snapshot["required"]!.AsArray().Select(name => name!.GetValue<string>()).ToArray();
+        foreach (var (flag, view) in new[] { ("hasLinkPrefix", "linkPrefix"), ("hasTextReview", "textReview"), ("hasTextMatches", "textMatches") })
+        {
+            Assert.Contains(flag, required);
+            Assert.Equal("boolean", snapshot["properties"]![flag]!["type"]!.GetValue<string>());
+            Assert.DoesNotContain(view, required);
+        }
+    }
+
+    [Fact]
     public void AllBrowserMcpTools_DeclareStructuredOutputSchemas()
     {
         var toolMethods = typeof(BrowserTools)

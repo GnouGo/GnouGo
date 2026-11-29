@@ -18,6 +18,9 @@ internal static class BrowserMcpJson
     {
         var schema = JsonNode.Parse(generated.GetRawText())!.AsObject();
         var properties = schema["properties"]!.AsObject();
+        var required = properties["observationSnapshot"]!["required"]!.AsArray();
+        foreach (var flag in new[] { "hasLinkPrefix", "hasTextMatches", "hasTextReview" })
+            if (!required.Any(field => field?.GetValue<string>() == flag)) required.Add(flag);
         var records = properties["observation"]!["properties"]!["records"]!;
         records["maxItems"] = BrowserServerSettings.ObservationRecordsPerPageCeiling;
         records["items"]!["properties"]!["actions"]!["items"] = new JsonObject
