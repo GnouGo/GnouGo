@@ -15,6 +15,8 @@ Evidence actions request at most eight exact addresses, including automatically 
 
 During implementation, the checkpoint directory links the active block’s accepted tasks and closed branch exports. Short previews identify each task’s scope and kind. Exact task declarations, scope outputs and the full historical fragment remain individually retrievable. Checkpoints with invalidated tasks retain their history.
 
+When requirement progress references a checkpoint outside the active block and its selected dependencies, its link opens the relevant four-entry history directory. Each entry identifies the sequence, scope and original fragment so a planner can request the exact historical work it needs.
+
 When an implementation block explicitly depends on an earlier result, its checkpoint directory also links that result’s accepted tasks and closed branch exports. Each page identifies the accepted plan and historical checkpoint. A selected root close can submit the unchanged plan for the current block’s business review when it covers the entire block, cites the exact accepted output ports and has no outstanding prerequisite. The reviewer sees the cited producers and controls and can reject the claim. Subsequent selections see a successful review with its original dependency references while those contributions remain current. Original obligations, root closure and publication retain their own reviews.
 
 Current requests and receipts recover byte-exactly. Retired sessions are rejected unchanged; historical financial inspection does not retain old planning readers. Discovery never widens execution permissions.

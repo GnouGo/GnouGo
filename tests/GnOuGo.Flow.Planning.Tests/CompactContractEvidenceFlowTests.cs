@@ -427,6 +427,48 @@ public sealed class CompactContractEvidenceFlowTests
     }
 
     [Fact]
+    public async Task ImplementationRequirementHistorySharesDirectoriesAndPreservesExplicitFragmentReads()
+    {
+        var state = await ThreeProducerState();
+        state.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var construction = state.Construction!;
+        construction.Compact!.CurrentStep = null;
+        var task = state.Plan!.Root.Tasks[0];
+        construction.Checkpoints = Enumerable.Range(0, 6).Select(index => new PlanningConstructionCheckpoint
+        {
+            Sequence = index + 1, PlanHash = "hash-" + index, TaskIds = [task.Id], RequirementIds = ["req_0"],
+            InvalidatedTaskIds = index == 2 ? [task.Id] : [],
+            Step = new() { Scope = "/root", Kind = index == 3 ? "revision" : "operation",
+                BlockId = index == 2 ? construction.Compact.CurrentBlockId : index == 3 ? null : "earlier" },
+            Fragment = new() { ["scope"] = "/root", ["retained"] = new string((char)('a' + index), 50000) }
+        }).ToList();
+        construction.Requirements[0].Checkpoints = [1, 2, 3, 4, 5, 6];
+        var context = PlanningCompactConstruction.ImplementationContext(state);
+        var items = context["requirements"]![0]!["acceptedProgress"]!["items"]!.AsArray();
+        Assert.Equal(new[] { "page:checkpoint-directory:0", "page:checkpoint-directory:0",
+            "page:checkpoint-directory:4", "page:checkpoint-directory:4" }, items.Select(row => row!["evidence"]!.ToString()));
+        var offered = PlanningCompactConstruction.ImplementationSchema(state, context).ToJsonString();
+        Assert.DoesNotContain("page:checkpoint:", offered, StringComparison.Ordinal);
+        foreach (var link in items.Select(row => row!["evidence"]!.ToString()).Distinct())
+        {
+            Assert.Contains(link, offered, StringComparison.Ordinal);
+            Assert.True(PlanningCompactConstruction.LoadEvidence(state, link, out var directory));
+            Assert.True(directory!.ToJsonString().Length < 2048);
+            var originals = PlanningCompactConstruction.NavigationEvidence([directory]);
+            foreach (var entry in directory["items"]!.AsArray())
+            {
+                var index = entry!["sequence"]!.GetValue<int>() - 1;
+                var detail = entry["evidence"]!.ToString();
+                Assert.Equal("page:checkpoint:" + index, detail);
+                Assert.Contains(detail, originals);
+                Assert.True(PlanningCompactConstruction.LoadEvidence(state, detail, out var retained));
+                Assert.True(JsonNode.DeepEquals(construction.Checkpoints[index].Fragment, retained!["items"]![0]!["fragment"]));
+            }
+        }
+        Assert.Empty(PlanningCompactConstruction.DependencyCompletionBasis(state));
+    }
+
+    [Fact]
     public async Task SelectedPriorResultOffersCurrentTasksAndBothBranchExportsBeforeItsHistoricalFragment()
     {
         var state = await ThreeProducerState();

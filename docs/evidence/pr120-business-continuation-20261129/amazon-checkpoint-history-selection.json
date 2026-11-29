@@ -1,0 +1,37 @@
+{
+  "scenario": "Amazon workbook",
+  "observation": "Offline reconstruction of the implementation request at revision 215",
+  "captured_source": "a4ae0f90",
+  "captured_selection": {
+    "call": 82,
+    "selected_addresses": 17,
+    "historical_checkpoint_indices": [9, 10, 11, 12],
+    "selection_surface": "requirements[].acceptedProgress.items[].evidence",
+    "active_block": "block_3",
+    "selected_business_dependencies": ["result:block_1"],
+    "history": "Indices 9 and 10 had invalidated tasks. Index 11 closed block_2. Index 12 was a scoped revision without a recorded business block."
+  },
+  "issued_request": {
+    "call": 83,
+    "sha256": "dbf0fee92e8766fa94738b2a848039bc360ea54a8a972a0dcfdf22ee79fe84b5",
+    "complete_bytes": 588256,
+    "evidence_bytes": 538581,
+    "estimated_input_tokens": 196342,
+    "outcome": "Financial admission refused before dispatch."
+  },
+  "fresh_offline_selection": {
+    "reused_checkpoint_directory_offsets": [8, 12],
+    "other_selected_evidence_pages": 13,
+    "complete_bytes": 100303,
+    "evidence_bytes": 50916,
+    "estimated_input_tokens": 33691,
+    "provider_dispatches": 0,
+    "method": "Loaded the captured session into memory, followed the same requirement progress rows through the new presentation, and submitted the resulting addresses to ordinary evidence admission and request preparation. The other 13 evidence pages compared equal. All four historical detail links resolved to the original retained pages. The old issued request hash and evidence map also verified."
+  },
+  "validation": {
+    "focused_tests_passed": 44,
+    "included": ["43 CompactContractEvidenceFlowTests", "1 private retained-request reconstruction"],
+    "public_regression": "ImplementationRequirementHistorySharesDirectoriesAndPreservesExplicitFragmentReads",
+    "limitation": "The fresh estimate remains above the captured advisory maximum of 6000 input tokens. The measurement covers one selection and follow-up. End-to-end completion and financial admission of a new live run were not tested."
+  }
+}

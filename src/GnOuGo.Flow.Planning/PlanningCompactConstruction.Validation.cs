@@ -454,7 +454,7 @@ internal static partial class PlanningCompactConstruction
             var checkpoints = state.Construction.Checkpoints;
             var detail = parts[1] == "checkpoint";
             var items = new JsonArray();
-            foreach (var checkpoint in checkpoints.Skip(next).Take(detail ? 1 : 4))
+            foreach (var checkpoint in checkpoints.Skip(next).Take(detail ? 1 : CheckpointDirectoryPageSize))
             {
                 var row = new JsonObject { ["sequence"] = checkpoint.Sequence, ["hash"] = checkpoint.PlanHash };
                 if (parts[1] == "checkpoint-directory")

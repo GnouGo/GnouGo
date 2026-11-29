@@ -406,7 +406,7 @@ internal static partial class PlanningCompactConstruction
                         PlanningConstruction.Node(binding, PlanningJsonContext.Default.TaskOutput)))).ToArray();
                 return (JsonNode)new JsonObject
                 {
-                    ["sequence"] = checkpoint.Sequence, ["evidence"] = CheckpointEvidenceAddress(state, item.index),
+                    ["sequence"] = checkpoint.Sequence, ["evidence"] = CheckpointEvidenceAddress(state, item.index, fromRequirementProgress: true),
                     ["scope"] = scope?.Path, ["scopeOpen"] = scope is null ? null : JsonValue.Create(construction.OpenScopes.Contains(scope.Path, StringComparer.Ordinal)),
                     ["taskCount"] = tasks.Length, ["tasks"] = new JsonArray(tasks.Take(4).Select(id =>
                     {

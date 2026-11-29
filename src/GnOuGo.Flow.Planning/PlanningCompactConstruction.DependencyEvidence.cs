@@ -32,10 +32,20 @@ internal static partial class PlanningCompactConstruction
     private static bool IsCurrentBlockCheckpoint(PlanningSession state, int index) =>
         CurrentBlock(state) is { } current && current.Id == CheckpointBlock(state, index);
 
-    private static string CheckpointEvidenceAddress(PlanningSession state, int index) =>
-        state.Phase == ImplementationPurpose && state.Plan is not null && state.Construction!.Candidate is null &&
-        (IsCurrentBlockCheckpoint(state, index) || SelectedCheckpointResult(state, index) is not null)
-            ? $"page:checkpoint-contribution:{index}:0" : $"page:checkpoint:{index}";
+    private const int CheckpointDirectoryPageSize = 4;
+
+    private static string CheckpointEvidenceAddress(PlanningSession state, int index, bool fromRequirementProgress = false)
+    {
+        if (state.Phase == ImplementationPurpose && state.Plan is not null && state.Construction!.Candidate is null && CurrentBlock(state) is not null)
+        {
+            if (IsCurrentBlockCheckpoint(state, index) || SelectedCheckpointResult(state, index) is not null)
+                return $"page:checkpoint-contribution:{index}:0";
+            // Requirement progress spans business blocks and superseded revisions.
+            // Identify historical entries before selecting their complete fragments.
+            if (fromRequirementProgress) return $"page:checkpoint-directory:{index - index % CheckpointDirectoryPageSize}";
+        }
+        return $"page:checkpoint:{index}";
+    }
 
     private static JsonObject? DependencyCheckpoints(PlanningSession state)
     {
