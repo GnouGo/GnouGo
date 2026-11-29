@@ -5,10 +5,17 @@
   "captured_selection": {
     "call": 82,
     "selected_addresses": 17,
-    "historical_checkpoint_indices": [9, 10, 11, 12],
+    "historical_checkpoint_indices": [
+      9,
+      10,
+      11,
+      12
+    ],
     "selection_surface": "requirements[].acceptedProgress.items[].evidence",
     "active_block": "block_3",
-    "selected_business_dependencies": ["result:block_1"],
+    "selected_business_dependencies": [
+      "result:block_1"
+    ],
     "history": "Indices 9 and 10 had invalidated tasks. Index 11 closed block_2. Index 12 was a scoped revision without a recorded business block."
   },
   "issued_request": {
@@ -20,7 +27,10 @@
     "outcome": "Financial admission refused before dispatch."
   },
   "fresh_offline_selection": {
-    "reused_checkpoint_directory_offsets": [8, 12],
+    "reused_checkpoint_directory_offsets": [
+      8,
+      12
+    ],
     "other_selected_evidence_pages": 13,
     "complete_bytes": 100303,
     "evidence_bytes": 50916,
@@ -30,8 +40,32 @@
   },
   "validation": {
     "focused_tests_passed": 44,
-    "included": ["43 CompactContractEvidenceFlowTests", "1 private retained-request reconstruction"],
+    "included": [
+      "43 CompactContractEvidenceFlowTests",
+      "1 private retained-request reconstruction"
+    ],
     "public_regression": "ImplementationRequirementHistorySharesDirectoriesAndPreservesExplicitFragmentReads",
-    "limitation": "The fresh estimate remains above the captured advisory maximum of 6000 input tokens. The measurement covers one selection and follow-up. End-to-end completion and financial admission of a new live run were not tested."
+    "limitation": "The fresh estimate remains above the captured advisory maximum of 6000 input tokens. The measurement covers one selection and follow-up. End-to-end completion and financial admission of a new live run were not tested.",
+    "cleanWindowsSource": "096f851a0e9404fbe877b293ba0374ce8d53fc07",
+    "integratedSource": "a66514c5f2cdd6aa3b6facad317c674a6e16ab60",
+    "comparedTrees": "Flow.Core, Flow.Planning, Flow.Planning.Tests and tests/Shared compare equal on both commits.",
+    "releaseSdk": "11.0.100",
+    "warningsAsErrors": true,
+    "completeWindowsPlannerRun": {
+      "total": 3437,
+      "passed": 3437,
+      "failed": 0,
+      "started": "2026-11-29T22:26:03.8906022+01:00",
+      "finished": "2026-11-29T22:41:02.2174818+01:00",
+      "sha256": "b8f040479192adcab027e252aec0bb6289b4b0300a2c7164ef5d72a4af033869"
+    },
+    "focusedWindowsRun": {
+      "total": 44,
+      "passed": 44,
+      "failed": 0,
+      "started": "2026-11-29T22:23:55.3145836+01:00",
+      "finished": "2026-11-29T22:25:27.5535132+01:00",
+      "sha256": "548d72c9f436253468106bc3a9675d2c4dc157953b1497a3005f31c30b1a0a30"
+    }
   }
 }

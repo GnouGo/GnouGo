@@ -164,5 +164,94 @@
     "trxSha256": "a626c051554ff992662f7e284e5653d2a309684538aadc12a197e1ca5aa3473e",
     "exitCode": 0
   },
-  "measurementNotes": "Total case duration includes plan preparation, execution and independent workbook verification. The fixture labels executionMs around the workflow invocation. Its elapsedMs diagnostic also includes post-execution journal inspection."
+  "measurementNotes": "Total case duration includes plan preparation, execution and independent workbook verification. The fixture labels executionMs around the workflow invocation. Its elapsedMs diagnostic also includes post-execution journal inspection.",
+  "hostedVerification": {
+    "pr_head": "6dd338c0b4082eac7b010b5c96bfe92452d5b96d",
+    "tested_pr_merge": "693d70da3b0ffe8b647eec14855063a235894855",
+    "workflows": [
+      {
+        "name": "Build ProxyCopilot Native AOT",
+        "id": 46306600941,
+        "status": "success",
+        "url": "https://github.com/GnouGo/GnouGo/actions/runs/46306600941"
+      },
+      {
+        "name": "DeckCraft CLI qualification",
+        "id": 46306600956,
+        "status": "success",
+        "url": "https://github.com/GnouGo/GnouGo/actions/runs/46306600956"
+      },
+      {
+        "name": "Deterministic planner validation",
+        "id": 46306600927,
+        "status": "success",
+        "url": "https://github.com/GnouGo/GnouGo/actions/runs/46306600927"
+      },
+      {
+        "name": "Frontend and Python dependency validation",
+        "id": 46306601006,
+        "status": "success",
+        "url": "https://github.com/GnouGo/GnouGo/actions/runs/46306601006"
+      },
+      {
+        "name": "ProxyCopilot standalone validation",
+        "id": 46306600976,
+        "status": "success",
+        "url": "https://github.com/GnouGo/GnouGo/actions/runs/46306600976"
+      }
+    ],
+    "linux": {
+      "job": 141483261413,
+      "tests": {
+        "GnOuGo.Browser.Mcp.Tests": {
+          "passed": 241,
+          "skipped": 0
+        },
+        "GnOuGo.Document.Mcp.Tests": {
+          "passed": 77,
+          "skipped": 0
+        },
+        "GnOuGo.Files.Server.Tests": {
+          "passed": 12,
+          "skipped": 0
+        },
+        "GnOuGo.Flow.Planning.Tests": {
+          "passed": 3434,
+          "skipped": 0
+        },
+        "GnOuGo.Agent.Server.Tests": {
+          "passed": 2882,
+          "skipped": 1,
+          "by_host": {
+            "remainder": {
+              "Total tests": 2665,
+              "Passed": 2664,
+              "Skipped": 1
+            },
+            "workbooks": {
+              "Total tests": 218,
+              "Passed": 218
+            }
+          }
+        }
+      },
+      "published_server_retention": "Trimmed self-contained linux-x64 Agent.Server. Three process starts covered write, pre-expiry access and recovery, expiration and collection.",
+      "separate_planner_native_aot_smoke": "passed"
+    },
+    "deckcraft_native_cli": {
+      "roundtrip (macos-15)": {
+        "job": 141483261289,
+        "result": "success"
+      },
+      "roundtrip (windows-2025)": {
+        "job": 141483261554,
+        "result": "success"
+      },
+      "roundtrip (ubuntu-24.04)": {
+        "job": 141483261585,
+        "result": "success"
+      }
+    },
+    "business_model_calls": 0
+  }
 }

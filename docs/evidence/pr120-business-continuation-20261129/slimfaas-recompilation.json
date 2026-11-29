@@ -43,6 +43,28 @@
       "yaml_sha256": "1bfdd3d63c8ab900af9fd5ee3eafcdcae1db095dc3e3948dae98214d4c9556af",
       "earlier_execution_passed": true,
       "model_dispatches": 0
+    },
+    {
+      "run": "improve40-code-20261128-002746",
+      "original_source": "2c7699f019598def8513140301edc51e00ef142e",
+      "compiler_version": "1.0.0+a66514c5f2cdd6aa3b6facad317c674a6e16ab60",
+      "compiler_sha256": "01e07a822acb90e91cfa1d92e76c9b6678fd2999d46e914cb2f749bad1537054",
+      "recompiled_graph_equal": true,
+      "recompiled_yaml_equal": true,
+      "yaml_sha256": "1bfdd3d63c8ab900af9fd5ee3eafcdcae1db095dc3e3948dae98214d4c9556af",
+      "earlier_execution_passed": true,
+      "model_dispatches": 0
+    },
+    {
+      "run": "improve40-code-20261128-002746",
+      "original_source": "2c7699f019598def8513140301edc51e00ef142e",
+      "compiler_version": "1.0.0+739ca7823fd6527c5c346d72a93f074bbf3e6cd4",
+      "compiler_sha256": "bcc6744d574978f82b8cc8f28cf70b96662a139f7a24a67c584b4023b8ee5281",
+      "recompiled_graph_equal": true,
+      "recompiled_yaml_equal": true,
+      "yaml_sha256": "1bfdd3d63c8ab900af9fd5ee3eafcdcae1db095dc3e3948dae98214d4c9556af",
+      "earlier_execution_passed": true,
+      "model_dispatches": 0
     }
   ]
 }

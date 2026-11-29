@@ -40,17 +40,17 @@
     "audit_sha256": "d64fab2a49ef77959d41da6f0f6efcd6d54dca142c93031479febfb451dabb9f"
   },
   "closing": {
-    "physical_http_attempts": 2467,
-    "known_input_tokens": 38962531,
-    "known_output_tokens": 1374664,
-    "measured_usage_at_captured_tariffs_eur": "95.01562414578587699316629008",
+    "physical_http_attempts": 2502,
+    "known_input_tokens": 39526906,
+    "known_output_tokens": 1408584,
+    "measured_usage_at_captured_tariffs_eur": "96.45574943052391799544419457",
     "uncertain_http_attempts": 3,
     "retained_http_eur": "0.8634715261958997722095671982",
     "retained_application_eur": "0.5564676100798254015541806311",
     "ceiling_eur": 100,
-    "available_after_reservations_eur": "3.5644367179383978330699620907",
+    "available_after_reservations_eur": "2.1243114332003568307920576007",
     "provider_invoice": null,
-    "audit_sha256": "7d105c72f3ceae738576fe09e513ef785aceb4cf307858b757c6acc999dcb7f4"
+    "audit_sha256": "717c2b70e520a2a0ee932d88f7ba155b5734d0b181fe989c7bce6545bbde48af"
   },
   "planning_sessions": [
     {
@@ -319,6 +319,95 @@
         "unverified_application_entries": 1,
         "unverified_application_reservation_eur": "2.7965318974171762343707219129"
       }
+    },
+    {
+      "run": "amazon-workbook-20261129-e",
+      "source": "a66514c5f2cdd6aa3b6facad317c674a6e16ab60",
+      "session": "6e240df852924548b09ad61271a506fe",
+      "revision": 98,
+      "status": "stopped",
+      "by_phase": {
+        "construction_discovery": {
+          "physical_attempts": 10,
+          "uncertain_attempts": 0,
+          "input_tokens": 141895,
+          "output_tokens": 3039,
+          "campaign_tariff_eur": "0.3370683371298405466970387244",
+          "verified_application_estimate_eur": "0.1433695354567856165008670257",
+          "unverified_application_entries": 0,
+          "unverified_application_reservation_eur": "0"
+        },
+        "construction_draft": {
+          "physical_attempts": 7,
+          "uncertain_attempts": 0,
+          "input_tokens": 146788,
+          "output_tokens": 17871,
+          "campaign_tariff_eur": "0.4157858769931662870159453303",
+          "verified_application_estimate_eur": "0.2155179337409874965775303461",
+          "unverified_application_entries": 0,
+          "unverified_application_reservation_eur": "0"
+        },
+        "construction_implementation": {
+          "physical_attempts": 7,
+          "uncertain_attempts": 0,
+          "input_tokens": 67052,
+          "output_tokens": 3857,
+          "campaign_tariff_eur": "0.1703097949886104783599088838",
+          "verified_application_estimate_eur": "0.0787962033403303824039426850",
+          "unverified_application_entries": 0,
+          "unverified_application_reservation_eur": "0"
+        },
+        "construction_intent": {
+          "physical_attempts": 1,
+          "uncertain_attempts": 0,
+          "input_tokens": 2936,
+          "output_tokens": 2247,
+          "campaign_tariff_eur": "0.0169248291571753986332574032",
+          "verified_application_estimate_eur": "0.0129332846582093638769736242",
+          "unverified_application_entries": 0,
+          "unverified_application_reservation_eur": "0"
+        },
+        "construction_local_judge": {
+          "physical_attempts": 2,
+          "uncertain_attempts": 0,
+          "input_tokens": 44037,
+          "output_tokens": 1829,
+          "campaign_tariff_eur": "0.1086446469248291571753986333",
+          "verified_application_estimate_eur": "0.0485370083051930272884913754",
+          "unverified_application_entries": 0,
+          "unverified_application_reservation_eur": "0"
+        },
+        "construction_select": {
+          "physical_attempts": 2,
+          "uncertain_attempts": 0,
+          "input_tokens": 6980,
+          "output_tokens": 1650,
+          "campaign_tariff_eur": "0.0234168564920273348519362187",
+          "verified_application_estimate_eur": "0.0138997900885278817194487543",
+          "unverified_application_entries": 0,
+          "unverified_application_reservation_eur": "0"
+        },
+        "replan": {
+          "physical_attempts": 6,
+          "uncertain_attempts": 0,
+          "input_tokens": 154687,
+          "output_tokens": 3427,
+          "campaign_tariff_eur": "0.3679749430523917995444191344",
+          "verified_application_estimate_eur": "0.1568148215752486994615314411",
+          "unverified_application_entries": 1,
+          "unverified_application_reservation_eur": "1.3595144656384046728119010678"
+        }
+      },
+      "totals": {
+        "physical_attempts": 35,
+        "uncertain_attempts": 0,
+        "input_tokens": 564375,
+        "output_tokens": 33920,
+        "campaign_tariff_eur": "1.4401252847380410022779043281",
+        "verified_application_estimate_eur": "0.6698685771652824678287852518",
+        "unverified_application_entries": 1,
+        "unverified_application_reservation_eur": "1.3595144656384046728119010678"
+      }
     }
   ],
   "workflow_execution_and_copilot": [
@@ -387,14 +476,36 @@
       "uncertain_attempts": 0,
       "campaign_tariff_eur": "0",
       "unresolved_http_hold_eur": "0"
+    },
+    {
+      "run": "amazon-workbook-20261129-e",
+      "phase": "execution",
+      "owner": "6e240df852924548b09ad61271a506fe-execution",
+      "physical_attempts": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "uncertain_attempts": 0,
+      "campaign_tariff_eur": "0",
+      "unresolved_http_hold_eur": "0"
+    },
+    {
+      "run": "amazon-workbook-20261129-e",
+      "phase": "copilot",
+      "owner": "6e240df852924548b09ad61271a506fe-copilot",
+      "physical_attempts": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "uncertain_attempts": 0,
+      "campaign_tariff_eur": "0",
+      "unresolved_http_hold_eur": "0"
     }
   ],
   "continuation_totals": {
-    "physical_attempts": 305,
-    "input_tokens": 6046170,
-    "output_tokens": 251923,
+    "physical_attempts": 340,
+    "input_tokens": 6610545,
+    "output_tokens": 285843,
     "uncertain_attempts": 0,
-    "campaign_tariff_eur": "14.9203097949886104783599088844"
+    "campaign_tariff_eur": "16.3604350797266514806378132125"
   },
   "accounting_note": "Campaign figures value the observed provider tokens using the estimator and exchange quote pinned to each physical call. The Agent.Server application estimates are a separate journal. A pre-dispatch refusal has zero physical spending. Existing uncertain physical attempts and application holds are included in the available balance.",
   "invoice": null

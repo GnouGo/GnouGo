@@ -302,5 +302,16 @@
     "wire-omission/summary.json": "bcba8f6610d8493a51be0fedfc5f086b7756c351bded2fe298d10489afbd074f",
     "equality/r215-accepted-order.log": "bdcfb6220b99f5ec44e4bec68172adf4dd21aad7729d16ef711b94eca4255b64",
     "equality/r215-accepted-five.log": "e7ef38952454c145dbce50a8762409ded5471e7dd0219030311dd67c83319efe"
+  },
+  "completedProtectedExport": {
+    "logicalCalls": 83,
+    "downloadedExchangeFiles": 83,
+    "eventCount": 362,
+    "firstSequence": 1,
+    "lastSequence": 362,
+    "eventCursorExhausted": true,
+    "callCursorExhausted": true,
+    "eachExchangeHashKeyAndRequestIdMatched": true,
+    "protectedIndexSha256": "3c41cb48f3e02aff830fe61aa9da192d7e24ff723975084845f8333914d298c2"
   }
 }
