@@ -1,7 +1,7 @@
 {
   "campaign": "pr120-agent-routing-20261126-30",
   "currency": "EUR",
-  "as_of_utc": "2026-11-29T10:36:18.3048497+00:00",
+  "as_of_utc": "2026-11-29T11:55:16.9141763+00:00",
   "powerpoint": {
     "run": "deckcraft-8-fr-20261129-c",
     "source": "79ed0636366b241c387aa436ae865bc67f8c3f9b",
@@ -37,8 +37,16 @@
         "type": "WorkflowRuntimeException",
         "specific_reason_recorded": false
       },
-      "disposition": "Read-only closure preview. Owner and pending request remain open.",
+      "disposition": "Permanently closed with explicit operator authorization after verification. The draft and full Server reservation are retained.",
       "closure_preview_evidence_sha256": "20d88becf2402ff4e6d494a9abe67280b297d8268e1d32f9fdf60a8ab0b75d28"
+    },
+    "closure": {
+      "evidence_hash": "20d88becf2402ff4e6d494a9abe67280b297d8268e1d32f9fdf60a8ab0b75d28",
+      "retained_at": "2026-11-29T11:44:29.4272425+00:00",
+      "outcome": "inconclusive",
+      "reservation_retained": true,
+      "request_replay_forbidden": true,
+      "run_continuation_forbidden": true
     }
   },
   "amazon": {
@@ -71,12 +79,17 @@
       "manifestTruncated": false
     },
     "snapshot_pages": 72,
-    "journal_revision": 95,
-    "journal_status": "running",
-    "finalization_complete": false,
+    "journal_revision": 117,
+    "journal_status": "completed",
+    "finalization_complete": true,
     "settled_external_effects": [
       {
         "type": "llm.call",
+        "status": "completed",
+        "external_completion_observed": true
+      },
+      {
+        "type": "mcp.call",
         "status": "completed",
         "external_completion_observed": true
       },
@@ -89,14 +102,51 @@
     "original_caller_text": null,
     "products_xlsx": false,
     "independent_workbook_readback": false,
-    "browser_cleanup_verified": false,
-    "paid_resume": "held_by_campaign_admission",
+    "browser_cleanup_verified": true,
+    "paid_resume": "completed_from_original_revision_95",
     "checkpoint_revalidation": {
       "source": "9ed55646b806dfa65c200c543173e1bce72f8e53",
       "verified_checkpoint": "469ed3e99b11fe8586f3da3e4669a24b",
       "journal_revision": 95,
       "artifact_hash": "cee8bef0cea60a28b975796a8375f8c6b7fc0463d7ad120ba63299ef48a8f117",
       "provider_dispatches": 0
+    },
+    "checkpoint_resumption": {
+      "from_revision": 95,
+      "to_revision": 117,
+      "source": "9ed55646b806dfa65c200c543173e1bce72f8e53",
+      "finished_utc": "2026-11-29T11:55:16.9141763+00:00",
+      "additional_provider_http_attempts": 0,
+      "additional_usage_at_tariff_eur": "0",
+      "additional_workflow_search_reads": 0
+    },
+    "source_publication": {
+      "observedSourceAccepted": false,
+      "acquisition_attempts": 3,
+      "snapshot_invalidations": [
+        "navigation",
+        "navigation"
+      ],
+      "prefix_links": 129,
+      "prefix_ancestors": 12
+    },
+    "business_outcome": {
+      "workflow_verified": false,
+      "selection_status": "incomplete",
+      "selection_reason": "Selection guard failed. clearCapture=true; observedSourceAccepted=false; prefixPresent=true; capture review: The final capture contains nonempty search results, with no observed challenge or error. HTTP status was 200 and no truncation was reported. Two earlier snapshots were invalidated by navigation before the final capture.",
+      "product_visits": 0,
+      "caller_received_text": false,
+      "oracle_passed": false,
+      "oracle_findings": [
+        "public_workbook_outcome_missing_or_different",
+        "independent_workflow_workbook_read_missing",
+        "workbook_missing"
+      ]
+    },
+    "browser_cleanup": {
+      "workflow_close_succeeded": true,
+      "independent_page_probe": "No active page",
+      "probe_close_succeeded": true
     }
   },
   "campaign_accounting": {
@@ -107,12 +157,9 @@
     "unknown_http_attempts": 3,
     "usage_at_tariff_eur": "80.09531435079726651480637915",
     "uncertain_http_reserved_eur": "0.8634715261958997722095671982",
-    "application_reserved_eur": "0.0463553530751708428246013667",
-    "remaining_after_reservations_eur": "18.9948587699316628701594522833",
+    "application_reserved_eur": "0.5564676100798254015541806311",
+    "remaining_after_reservations_eur": "18.4847465129270083114298730189",
     "invoiced_eur": null,
-    "additional_current_server_hold_eur": "0.5101122570046545587295792644",
-    "all_known_application_holds_eur": "0.5564676100798254015541806311",
-    "remaining_after_all_known_holds_eur": "18.4847465129270083114298730189",
     "spend_delta_from_pre_replay_audit_eur": "14.365364464692482915717540174",
     "additional_physical_attempts": 380,
     "additional_known_input_tokens": 5846095,
