@@ -423,7 +423,9 @@ public sealed partial class PlaywrightBrowserHost
                         snapshot.Complete = true;
                         foreach (var pageResult in snapshot.Pages) snapshot.Deliver(pageResult);
                         published = true;
-                        if (_observedNavigation.Publish(result, selector, navigationAuthorityGeneration))
+                        var ownsDocument = _committedMainNavigation is { } committed &&
+                            _sourceAuthorityRead?.ResponseIndexes.ContainsKey(committed) == true;
+                        if (_observedNavigation.Publish(result, selector, navigationAuthorityGeneration, ownsDocument))
                             result = result with { ObservedSourceAccepted = true };
                         Activity.Current?.SetTag("browser.snapshot.attempts", attempt);
                         Activity.Current?.SetTag("browser.snapshot.id", snapshot.Id);

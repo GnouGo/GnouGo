@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - 'src/GnOuGo.Flow.*/**'
+      - 'src/GnOuGo.Files.*/**'
+      - 'tests/GnOuGo.Files.Server.Tests/**'
+      - 'scripts/test-published-owner-retention.py'
       - 'src/GnOuGo.Browser.Mcp/**'
       - 'src/GnOuGo.Document.Mcp/**'
       - 'src/GnOuGo.Mcp.Core/**'
@@ -72,6 +75,7 @@ jobs:
           dotnet test tests/GnOuGo.Mcp.Core.Tests -m:1 -warnaserror
           dotnet test tests/GnOuGo.Browser.Mcp.Tests -m:1 -warnaserror
           dotnet test tests/GnOuGo.Document.Mcp.Tests -m:1 -warnaserror
+          dotnet test tests/GnOuGo.Files.Server.Tests -m:1 -warnaserror
           dotnet test tests/GnOuGo.Git.Mcp.Tests -m:1 -warnaserror
           dotnet test tests/GnOuGo.Flow.Planning.Tests/GnOuGo.Flow.Planning.Tests.csproj -m:1 -warnaserror
           dotnet test tests/GnOuGo.Flow.Integrations.Tests -m:1 -warnaserror
@@ -107,6 +111,10 @@ jobs:
         run: |
           dotnet publish src/GnOuGo.Git.Mcp -c Release -r linux-x64 --self-contained true -warnaserror -o artifacts/git-contract-smoke
           GNOU_GO_GIT_MCP_TEST_EXECUTABLE="$PWD/artifacts/git-contract-smoke/GnOuGo.Git.Mcp" dotnet test tests/GnOuGo.Git.Mcp.Tests --no-build --filter FullyQualifiedName~ActualStdioDiscoveryPublishesTheSameDotNetAndJavaScriptContract
+      - name: Verify owner retention in the trimmed self-contained Server
+        run: |
+          dotnet publish src/GnOuGo.Agent.Server -c Release -r linux-x64 --self-contained true -p:PublishAot=false -p:PublishTrimmed=true -p:SkipModelMetadataGeneration=true -p:SkipClientBuild=true -p:SkipBundledServerTools=true -o artifacts/retention-server
+          python3 scripts/test-published-owner-retention.py artifacts/retention-server/GnOuGo.Agent.Server
 
   windows-server:
     if: github.event_name == 'workflow_dispatch' && inputs.windows_server_filter != ''

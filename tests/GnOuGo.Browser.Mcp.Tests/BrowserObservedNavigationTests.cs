@@ -156,9 +156,74 @@ public sealed class BrowserObservedNavigationTests
         Assert.DoesNotContain(diagnostics.Messages, message => message.Contains(site.Origin, StringComparison.Ordinal) || message.Contains("opaque=", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task ReplacedSearchAndHistoryChangeRequireFreshOwnedSearchBeforeFollowingLinks()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var searches = 0;
+        var visits = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        await using var site = await LoopbackTestServer.StartAsync(async context =>
+        {
+            context.Response.ContentType = "text/html";
+            if (context.Request.Path == "/search")
+            {
+                var item = Interlocked.Increment(ref searches) == 3 ? "fresh" : "stale";
+                await context.Response.WriteAsync($"<main><a href='/item/{item}'>Result</a></main>", ct);
+            }
+            else if (context.Request.Path.StartsWithSegments("/item"))
+            {
+                visits.Enqueue(context.Request.Path.Value!);
+                await context.Response.WriteAsync("<main>Item details</main>", ct);
+            }
+        }, ct);
+        var search = site.Origin + "/search?q=hello%20world";
+        var sourcePattern = Regex.Escape(site.Origin) + @"/search\?q=hello(?:%20|\+)world";
+        var mutations = 0;
+        var diagnostics = new ScopeLogger();
+        await using var host = new PlaywrightBrowserHost(Options.Create(new BrowserServerSettings
+        {
+            AllowedNavigationUrlPatterns = [sourcePattern],
+            ObservedNavigationSourceUrlPatterns = [sourcePattern],
+            ObservedNavigationEntryUrlPatterns = [Regex.Escape(site.Origin) + @"/item/(?:stale|fresh)"]
+        }), diagnostics)
+        {
+            ObservationCheckpoint = async (page, phase, token) =>
+            {
+                if (phase != "publish") return;
+                if (++mutations == 1) await page.ReloadAsync().WaitAsync(token);
+                else if (mutations == 2)
+                    await page.EvaluateAsync("history.replaceState(null, '', '/search?' + new URLSearchParams(location.search))").WaitAsync(token);
+            }
+        };
+        var withheld = await Read(host, search);
+        Assert.False(withheld.ObservedSourceAccepted);
+        Assert.Equal(3, withheld.Acquisition!.Attempts);
+        Assert.Equal(new[] { "navigation", "navigation" }, withheld.Acquisition.Invalidations.Select(i => i.Reason));
+        Assert.Equal(search, withheld.NavigationEvidence!.TerminalResponse!.Url);
+        Assert.Equal(200, withheld.NavigationEvidence.TerminalResponse.StatusCode);
+        Assert.Equal(site.Origin + "/search?q=hello+world", withheld.NavigationEvidence.DocumentUrl);
+        var stale = withheld.ObservationSnapshot!;
+        Assert.False(stale.CaptureTruncated || stale.ManifestTruncated);
+        Assert.Contains(stale.Pages.SelectMany(p => p.Records), r => r.Href == site.Origin + "/item/stale");
+        Assert.Contains(diagnostics.Messages, m => m.Contains("source_changed_during_acquisition", StringComparison.Ordinal) && m.Contains(stale.Id, StringComparison.Ordinal));
+        var currentPage = await Read(host, null);
+        Assert.False(currentPage.ObservedSourceAccepted);
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => Read(host, site.Origin + "/item/stale"));
+
+        var refreshed = await Read(host, search);
+        Assert.True(refreshed.ObservedSourceAccepted);
+        Assert.Equal(3, searches);
+        Assert.NotEqual(stale.Id, refreshed.ObservationSnapshot!.Id);
+        var fresh = Assert.Single(refreshed.ObservationSnapshot.Pages.SelectMany(p => p.Records), r => r.Kind == "link");
+        Assert.Equal(site.Origin + "/item/fresh", fresh.Href);
+        Assert.True((await Read(host, fresh.Href!)).Success);
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => Read(host, site.Origin + "/item/stale"));
+        Assert.Equal(new[] { "/item/fresh" }, visits);
+    }
+
     private static PlaywrightBrowserHost Host(BrowserServerSettings settings)
         => new(Options.Create(settings), NullLogger<PlaywrightBrowserHost>.Instance);
-    private static Task<BrowserContentResult> Read(PlaywrightBrowserHost host, string url, string format = "observation_complete", string? selector = null)
+    private static Task<BrowserContentResult> Read(PlaywrightBrowserHost host, string? url, string format = "observation_complete", string? selector = null)
         => host.GetContentAsync(url, "load", 30000, selector, format, 8000, false, TestContext.Current.CancellationToken);
 
     private sealed class ScopeLogger : ILogger<PlaywrightBrowserHost>

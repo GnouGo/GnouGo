@@ -69,7 +69,7 @@ internal sealed class BrowserObservedNavigationScope
     private static BrowserServerSettings LiteralPolicy(string url) => new()
         { AllowedNavigationUrlPatterns = [Regex.Escape(url)] };
 
-    internal bool Publish(BrowserContentResult result, string? selector, long generation)
+    internal bool Publish(BrowserContentResult result, string? selector, long generation, bool ownsDocument)
     {
         if (!IsSource(result.Url)) return false;
         var evidence = result.NavigationEvidence;
@@ -98,6 +98,7 @@ internal sealed class BrowserObservedNavigationScope
         lock (_sync)
         {
             if (_generation != generation) { Trace("withheld", "source_changed_during_acquisition", generation, snapshot.Id); return false; }
+            if (!ownsDocument) { Trace("withheld", "source_response_not_owned", generation, snapshot.Id); return false; }
             _entries = entries;
             Trace("published", "complete_owned_source", generation, snapshot.Id);
             return true;
