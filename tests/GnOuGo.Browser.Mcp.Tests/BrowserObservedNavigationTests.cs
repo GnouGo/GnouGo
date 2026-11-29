@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using GnOuGo.Browser.Mcp;
 using Microsoft.AspNetCore.Http;
@@ -11,6 +12,31 @@ namespace GnOuGo.Browser.Mcp.Tests;
 
 public sealed class BrowserObservedNavigationTests
 {
+    [Fact]
+    public async Task CompleteSearchRedirectToPermittedNonSourceReportsNullPublication()
+    {
+        await using var site = await Site.Start();
+        site.RedirectSource = true;
+        var settings = site.Settings();
+        settings.ObservationAncestorAttributes = ["data-asin"];
+        await using var host = Host(settings);
+        var tools = new BrowserTools(host, NullLogger<BrowserTools>.Instance);
+        var result = await tools.GetContentAsync(url: site.Origin + "/search?q=1", format: "observation_complete",
+            prefixAttribute: "data-asin", prefixGroups: 10, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(result.Success);
+        Assert.Equal(site.Origin + "/product/one", result.Url);
+        Assert.NotNull(result.ObservationSnapshot!.LinkPrefix);
+        var wire = JsonSerializer.SerializeToElement(result, BrowserMcpJson.ContentResultTypeInfo);
+        Assert.True(wire.TryGetProperty("observedSourceAccepted", out var marker));
+        Assert.Equal(JsonValueKind.Null, marker.ValueKind);
+        Assert.Equal(1, site.SourceHits);
+        var text = await Read(host, null, "text");
+        Assert.False(JsonSerializer.SerializeToElement(text, BrowserMcpJson.ContentResultTypeInfo)
+            .TryGetProperty("observedSourceAccepted", out _));
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => Read(host, site.Entry));
+        Assert.Equal(0, site.EntryHits);
+    }
+
     [Theory]
     [InlineData("source")]
     [InlineData("entry")]
@@ -245,7 +271,7 @@ public sealed class BrowserObservedNavigationTests
         private string EntryOrigin => SeparateHost ? Origin.Replace("127.0.0.1", "localhost", StringComparison.Ordinal) : Origin;
         internal string Entry => EntryOrigin + "/ad/one?opaque=%2F";
         internal int EntryHits, UnobservedHits, SourceHits;
-        internal bool FailSource, UnobservedRedirect, SeparateHost, HoldSecondSource;
+        internal bool FailSource, UnobservedRedirect, SeparateHost, HoldSecondSource, RedirectSource;
         internal TaskCompletionSource LateSourceStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource ReleaseLateSource { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal static async Task<Site> Start()
@@ -262,7 +288,9 @@ public sealed class BrowserObservedNavigationTests
                 if (path == "/ad/unseen") Interlocked.Increment(ref site.UnobservedHits);
                 if (path == "/search")
                 {
-                    if (Interlocked.Increment(ref site.SourceHits) == 2 && site.HoldSecondSource)
+                    var hit = Interlocked.Increment(ref site.SourceHits);
+                    if (site.RedirectSource) { context.Response.Redirect(site.Origin + "/product/one"); return; }
+                    if (hit == 2 && site.HoldSecondSource)
                     {
                         site.LateSourceStarted.TrySetResult();
                         await site.ReleaseLateSource.Task.WaitAsync(context.RequestAborted);

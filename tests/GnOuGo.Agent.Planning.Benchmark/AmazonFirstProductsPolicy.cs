@@ -32,6 +32,7 @@ internal static class AmazonFirstProductsPolicy
         "observedSourceAccepted=true establishes the observed 2xx GET, complete capture and publication of the requested prefix, including an empty link list. " +
         "If the first search explicitly reports observedSourceAccepted=false, perform one fresh browser_get_content with the exact same URL and complete-search arguments. " +
         "Use a conditional to export the active search result for one shared downstream review and selection. Use only the second result after recovery, including its own publication, link indices and detail permissions. A second refusal ends acquisition with the observed reason. " +
+        "A successful complete read landing outside the configured search returns observedSourceAccepted=null. Return an incomplete outcome with its observed final URL and missing source publication. Only explicit false on the first search permits another acquisition, and only explicit true permits product selection. " +
         "Assess challenge or error from observationSnapshot.textReview, selector textMatches, capture flags, HTTP status and acquisition metadata. " +
         "Bind only those fields to the decision. The full snapshot and pages contain large source records. Keep them in the receipt. " +
         "If the compact review is absent, inspect exact bounded pages or report insufficient evidence. Never infer clear from missing evidence. " +

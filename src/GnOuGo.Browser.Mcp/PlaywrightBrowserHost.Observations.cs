@@ -405,14 +405,14 @@ public sealed partial class PlaywrightBrowserHost
                     // Include the longer Boolean representation in the size check.
                     // Only the final publication under the observation lock can set it true.
                     result = result with { Acquisition = Acquisition(), ObservedSourceAccepted = _observedNavigation.IsSource(result.Url) ? false : null };
-                    if (JsonSerializer.Serialize(result, BrowserMcpJsonContext.Default.BrowserContentResult).Length > aggregateLimit)
+                    if (JsonSerializer.Serialize(result, BrowserMcpJson.ContentResultTypeInfo).Length > aggregateLimit)
                     {
                         if (result.ObservationSnapshot!.TextReview is not null)
                             result = result with { ObservationSnapshot = result.ObservationSnapshot with { TextReview = null } };
                         if (result.ObservationSnapshot.TextMatches is not null &&
-                            JsonSerializer.Serialize(result, BrowserMcpJsonContext.Default.BrowserContentResult).Length > aggregateLimit)
+                            JsonSerializer.Serialize(result, BrowserMcpJson.ContentResultTypeInfo).Length > aggregateLimit)
                             result = result with { ObservationSnapshot = result.ObservationSnapshot with { TextMatches = null } };
-                        if (JsonSerializer.Serialize(result, BrowserMcpJsonContext.Default.BrowserContentResult).Length > aggregateLimit)
+                        if (JsonSerializer.Serialize(result, BrowserMcpJson.ContentResultTypeInfo).Length > aggregateLimit)
                             throw new BrowserObservationException("OBSERVATION_INCOMPLETE", "The complete snapshot exceeds the aggregate page allowance. Narrow the requested observation explicitly.", result.Acquisition);
                     }
                     token.ThrowIfCancellationRequested();

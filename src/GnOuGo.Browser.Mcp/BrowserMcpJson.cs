@@ -1,12 +1,15 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace GnOuGo.Browser.Mcp;
 
 internal static class BrowserMcpJson
 {
     public static JsonSerializerOptions SerializerOptions { get; } = CreateSerializerOptions();
+    public static JsonTypeInfo<BrowserContentResult> ContentResultTypeInfo { get; } =
+        (JsonTypeInfo<BrowserContentResult>)SerializerOptions.GetTypeInfo(typeof(BrowserContentResult));
 
     // Publish the same authoritative record contract at both consumer-visible
     // paths. The SDK otherwise emits a collection $ref with an empty items sibling;
@@ -36,7 +39,13 @@ internal static class BrowserMcpJson
     private static JsonSerializerOptions CreateSerializerOptions()
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        options.TypeInfoResolverChain.Insert(0, BrowserMcpJsonContext.Default);
+        options.TypeInfoResolverChain.Insert(0, BrowserMcpJsonContext.Default.WithAddedModifier(info =>
+        {
+            if (info.Type != typeof(BrowserContentResult)) return;
+            var marker = info.Properties.Single(property => property.Name == "observedSourceAccepted");
+            marker.ShouldSerialize = (result, value) =>
+                value is not null || result is BrowserContentResult { Success: true, Format: "observation_complete" };
+        }));
         return options;
     }
 }

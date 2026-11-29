@@ -89,6 +89,9 @@ public sealed class AmazonFirstProductsTests
     [InlineData("fresh", true)]
     [InlineData("reused_capture", false)]
     [InlineData("second_withheld", false)]
+    [InlineData("first_null", false)]
+    [InlineData("first_absent", false)]
+    [InlineData("second_null", false)]
     [InlineData("wrong_query", false)]
     [InlineData("intervening_close", false)]
     [InlineData("third_search", false)]
@@ -96,12 +99,15 @@ public sealed class AmazonFirstProductsTests
     {
         var withheld = Source(Link(Product(First), First, 1, true));
         withheld["result"]!["observedSourceAccepted"] = false;
+        if (change == "first_null") withheld["result"]!["observedSourceAccepted"] = null;
+        if (change == "first_absent") withheld["result"]!.AsObject().Remove("observedSourceAccepted");
         var fresh = Source(Link(Product(Second), Second, 1, true));
         if (change != "reused_capture")
             fresh = JsonNode.Parse(fresh.ToJsonString().Replace("\"search\"", "\"renewed\"", StringComparison.Ordinal)
                 .Replace("search:record:", "renewed:record:", StringComparison.Ordinal))!.AsObject();
         if (change == "wrong_query") fresh["arguments"]!["url"] = "https://www.amazon.fr/s?k=other";
         if (change == "second_withheld") fresh["result"]!["observedSourceAccepted"] = false;
+        if (change == "second_null") fresh["result"]!["observedSourceAccepted"] = null;
         List<JsonObject> events = [withheld];
         Assert.False(Verify(events, 1)["source_prerequisite_qualified"]!.GetValue<bool>());
         Assert.Empty(LiveWorkflowOracles.ResolvedSourceAllowedEntries(events, AmazonFirstProductsPolicy.Id));
