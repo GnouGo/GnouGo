@@ -49,6 +49,8 @@ Agent.Server and Flow.Server run owner collection at startup and then hourly. Th
 
 ### Operator preview
 
+Before the first ordinary startup on an existing workspace, stop its writers and take a consistent backup if recovery of old data is required. Run the preview before starting a host that collects at startup. Use the same vault, key material, Files root, tenant and owner paths as the installation. The preview enumerates current committed roots. An empty result cannot clear an older storage generation for deletion.
+
 Run the installed Agent.Server with `--inspect-retention` in the same configured workspace. Supply an optional UTC timestamp to simulate the cutoff, for example `GnOuGo.Agent.Server --inspect-retention 2026-12-01T08:00:00Z`. The local command starts no server or background collector. It streams JSON lines from bounded pages for the configured tenant's committed execution, designer and nested planning roots. Each entry reports its ID, expected revision, decision, deadline and Files ciphertext bytes. Shared holds and an unexpired temporary grant protect bytes when releasing one owner. Per-owner shared totals overlap. SQLite pages, KeyVault journals, previously purged roots and incomplete writes are outside these byte estimates. A missing or unreadable object yields an unknown reclaimable size. The production collector always checks the live clock and leases.
 
 ## Breaking storage change
@@ -66,6 +68,8 @@ dotnet test GnOuGo.Agent.sln -c Release -m:1 -warnaserror
 dotnet pack src/GnOuGo.Files.Core -c Release -warnaserror
 dotnet pack src/GnOuGo.Flow.Persistence -c Release -warnaserror
 ```
+
+[Dedicated Files and published Agent.Server results](evidence/pr120-retention-replay-20261129/README.md)
 
 The two-process Server retention smoke writes a designer wait and a split execution to a fresh scratch directory. Its second process uses a different default, checks both sides of the captured deadline and rebuilds projections. The Files, run and planning tests exercise cold read, sharing, tamper detection, missing manifests, logical expiry, lease contention, collection and recreation fences.
 

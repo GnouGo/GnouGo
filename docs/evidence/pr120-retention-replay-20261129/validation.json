@@ -1,0 +1,82 @@
+{
+  "source": "e97aeb4b80786f74d2d2abc886ea62e146986b46",
+  "files": {
+    "framework": "net11.0",
+    "configuration": "Release",
+    "passed": 12,
+    "failed": 0,
+    "skipped": 0,
+    "results": [
+      {
+        "case": "GnOuGo.Files.Server.Tests.DurableFileStoreTests.HoldsOutliveUploadAndAreReleasedIndependentlyAfterRestart",
+        "outcome": "Passed"
+      },
+      {
+        "case": "GnOuGo.Files.Server.Tests.DurableFileStoreTests.TamperingAndMissingManifestBlockReadsAndWrongVaultCannotCollect",
+        "outcome": "Passed"
+      },
+      {
+        "case": "GnOuGo.Files.Server.Tests.FileStorageServiceTests.ParseTtl_WhenValueIsInvalid_ThrowsArgumentException(value: \"-00:01:00\")",
+        "outcome": "Passed"
+      },
+      {
+        "case": "GnOuGo.Files.Server.Tests.FileStorageServiceTests.ParseTtl_WhenValueIsInvalid_ThrowsArgumentException(value: \"0\")",
+        "outcome": "Passed"
+      },
+      {
+        "case": "GnOuGo.Files.Server.Tests.FileStorageServiceTests.ParseTtl_WhenValueIsInvalid_ThrowsArgumentException(value: \"not-a-ttl\")",
+        "outcome": "Passed"
+      },
+      {
+        "case": "GnOuGo.Files.Server.Tests.FileStorageServiceTests.ParseTtl_WhenValueIsMissing_ReturnsDefaultTtl",
+        "outcome": "Passed"
+      },
+      {
+        "case": "GnOuGo.Files.Server.Tests.FileStorageServiceTests.ParseTtl_WhenValueIsNumber_ReturnsHours",
+        "outcome": "Passed"
+      },
+      {
+        "case": "GnOuGo.Files.Server.Tests.FileStorageServiceTests.ParseTtl_WhenValueIsTimeSpan_ReturnsParsedTimeSpan",
+        "outcome": "Passed"
+      },
+      {
+        "case": "GnOuGo.Files.Server.Tests.FilesMetadataRepositoryTests.InsertGetListDelete_RoundTripsMetadataWithUtcTimestamps",
+        "outcome": "Passed"
+      },
+      {
+        "case": "GnOuGo.Files.Server.Tests.FilesStoragePathsTests.DatabasePath_WhenAbsoluteOverride_PreservesOverride",
+        "outcome": "Passed"
+      },
+      {
+        "case": "GnOuGo.Files.Server.Tests.FilesStoragePathsTests.DatabasePath_WhenDefault_UsesWorkspaceGnOuGoDataDirectory",
+        "outcome": "Passed"
+      },
+      {
+        "case": "GnOuGo.Files.Server.Tests.FilesStoragePathsTests.StorageRootPath_WhenDefault_UsesWorkspaceGnOuGoFilesDirectory",
+        "outcome": "Passed"
+      }
+    ]
+  },
+  "agent_server": {
+    "platform": "win-x64",
+    "deployment": "trimmed self-contained publish",
+    "scratch_workspace": true,
+    "processes": [
+      "--owner-retention-smoke write",
+      "--inspect-retention 2026-04-03T08:00:00Z",
+      "--owner-retention-smoke verify",
+      "--planning-persistence-smoke"
+    ],
+    "preview": {
+      "eligible_designer": 1,
+      "eligible_execution": 1,
+      "exclusive_file_count": 1
+    },
+    "exit_code": 0,
+    "publish_diagnostic": "IL2101 in Microsoft.AspNetCore.Components.Endpoints"
+  },
+  "original_local_log_sha256": {
+    "gnougo-final-files-focus.log": "f24c4e1838a2daba43f646706996d80456de52b3df5acb3685d708264e68ec83",
+    "gnougo-standard-agent.log": "fe14e11a4e202a29bf293c0948e2cf9e560ccc1e7915b7f36e0a4a86acada45e"
+  }
+}

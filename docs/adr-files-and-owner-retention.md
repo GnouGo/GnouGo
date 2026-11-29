@@ -4,7 +4,7 @@
 
 ## Context
 
-Before this change, chat uploaded documents into Files. Workflow vision separately stored base64-encoded image bytes in encrypted local KeyVault records keyed by tenant, run and SHA-256. A planning session can accumulate hundreds of revisions and model records before an execution run exists. An execution checkpoint can still depend on a block written many revisions earlier. Applying the current temporary-upload timeout to either graph could destroy the only path to recovery. [Source audit and ownership map](files-and-owner-retention.md#current-ownership)
+Before this change, chat uploaded documents into Files. Workflow vision separately stored base64-encoded image bytes in encrypted local KeyVault records keyed by tenant, run and SHA-256. A planning session can accumulate hundreds of revisions and model records before an execution run exists. An execution checkpoint can still depend on a block written many revisions earlier. Applying the current temporary-upload timeout to either graph could destroy the only path to recovery. [Source audit and ownership map](files-and-owner-retention.md#ownership-and-storage)
 
 ## Decision
 
@@ -12,6 +12,12 @@ Before this change, chat uploaded documents into Files. Workflow vision separate
 2. Keep planning state, execution journals, checkpoints, approvals and financial evidence encrypted with local GnOuGo KeyVault. Give each planning session and each execution run its own captured retention policy. A saved agent version or explicitly retained deliverable can hold a file independently.
 3. Default the global operational duration to **two days**. Start the resume window at a durable business wait or the last meaningful checkpoint after loss of an owner. Start the terminal window at a proven terminal transition. An active owner remains protected. Operators can configure a longer window for newly created owners.
 4. Logically expire under the existing owner lease and expected revision. Reclaim bytes later, after a recoverable dependency walk. Retain an encrypted tombstone and independent accounting/effect evidence. Keep uncertain reservations until explicit reconciliation. An operational expiry grants no model replay, spending or permanent campaign closure.
+
+## Why 48 hours
+
+The workspace operator chose two days under disk pressure and explicitly accepted losing older resumable state. This gives a stopped run or a human reviewer 48 hours from its captured anchor while limiting the time abandoned payloads can accumulate. A wait entered on Friday at 16:00 UTC closes on Sunday at 16:00 UTC, including weekends. The value is an operational choice. Disk use also depends on arrival rate, active leases, independent holds and collection cadence. No capacity or performance measurement determined this duration.
+
+The operator also chose a clean storage cutover. Upgrading can permanently discard an older designer draft, an approved workflow that was never saved as a version, and an unfinished execution. There is no grace period for the previous storage generation. A saved workflow version, independently held files and required financial or external-effect evidence have their own lifetimes. Raising the duration later affects newly created owners only. [Operator preview and cutover](files-and-owner-retention.md#operator-preview)
 
 ## Alternatives and consequences
 
