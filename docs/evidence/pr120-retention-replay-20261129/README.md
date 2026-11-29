@@ -6,4 +6,10 @@ The self-contained, trimmed Windows x64 Agent.Server passed the owner-retention 
 
 The managed Server smoke was repeated on `abfe8cf4` after isolating the run-scoped campaign host from tenant-wide startup work. The preview returned 19 reclaimable ciphertext bytes for the execution and zero for the designer. Both subsequent verifications passed. A dedicated host regression also passed. It writes a real encrypted owner to a shared vault, starts the planner with a private run index, and verifies that the index stays empty while the original owner remains readable. It checks the owner and Files collector registrations in both host modes. [Raw preview fields and verifier output](validation.json)
 
+## Live planner diagnosis
+
+The eight-slide replay repeatedly proposed an empty draft containing only a binding to an accepted producer. The cost journal and accepted plan stayed separate. The validator continued to reject the edit, but classified it as generic lack of progress, an advisory condition in this session. A regression now checks that this specific case returns the continuation error with its field path and explains how to select an eligible accepted checkpoint. The plan and suspended consumer remain byte-for-byte unchanged. All 38 suspended-consumer and related no-progress tests passed. [Validator](../../../src/GnOuGo.Flow.Planning/PlanningConstruction.cs) · [Regression](../../../tests/GnOuGo.Flow.Planning.Tests/CompactSuspendedConsumerTests.cs)
+
+## Validation scope
+
 The dedicated suite and published executable exercised disposable stores. Their results do not quantify space recoverable from an existing installation. The ordinary Release solution build completed with zero warnings and errors. [Hosted planner validation](https://github.com/GnouGo/GnouGo/actions/runs/46194821942) · [Packaged DeckCraft checks on three operating systems](https://github.com/GnouGo/GnouGo/actions/runs/46194821965)

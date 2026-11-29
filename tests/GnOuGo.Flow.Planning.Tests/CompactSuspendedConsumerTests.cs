@@ -123,6 +123,25 @@ public sealed class CompactSuspendedConsumerTests
     }
 
     [Fact]
+    public async Task BareDraftBindingToAcceptedProducerPointsBackToResumeSelection()
+    {
+        var run = await PendingPrerequisite();
+        var state = run.State;
+        var waiting = Assert.Single(state.Construction!.Compact!.SuspendedSteps!);
+        var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
+        var exception = Assert.Throws<PlanningResponseException>(() => PlanningConstruction.Apply(state, new()
+        {
+            Scope = "/root", RequirementIds = ["req"], CompleteBlock = false,
+            ContinuationBinding = new() { ContinuationId = waiting.Id, Binding = new() { Kind = "output", Source = "seed" } }
+        }));
+        var diagnostic = Assert.Single(exception.Diagnostics);
+        Assert.Equal("CONSTRUCTION_CONTINUATION_INVALID", diagnostic.Code);
+        Assert.Equal("/extension/continuationBinding", diagnostic.Location);
+        Assert.Contains("resumeStep", diagnostic.Message);
+        Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
+    }
+
+    [Fact]
     public async Task ExplicitResumeComposesRetainedPendingAcceptedWorkBeforeMandatoryBusinessReviews()
     {
         var run = await PendingPrerequisite();

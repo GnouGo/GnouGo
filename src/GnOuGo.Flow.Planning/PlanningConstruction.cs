@@ -72,7 +72,12 @@ internal static partial class PlanningConstruction
             (extension.Groups.Count == 0 && extension.Choices.Count == 0) && !closesRequirement &&
             !PlanningCompactConstruction.CanFinishContinuedBlock(state, extension) &&
             !PlanningCompactConstruction.ExportsAcceptedBlockResults(state, extension))
+        {
+            if (extension.ContinuationBinding is not null)
+                Fail("CONSTRUCTION_CONTINUATION_INVALID", "/extension/continuationBinding",
+                    "An empty fragment cannot supply a continuation producer. To reuse an accepted output, return to implementation selection through an available reselectStep and choose its eligible checkpoint and binding with resumeStep.");
             Fail("REPLAN_NO_PROGRESS", extension.Scope, "An extension must add work, declare an output or close an existing obligation.");
+        }
         if (extension.Choices.Any(c => c.Selected is not null)) Fail("CHOICE_SELECTION_FORBIDDEN", "/choices", "Choice selections remain host-owned.");
         var plan = state.Plan is null ? new TaskPlan { Inputs = state.Requirements?.Inputs ?? [] } : Clone(state.Plan);
         var previous = new TaskPlanSymbols(plan);
