@@ -4,6 +4,7 @@ namespace GnOuGo.Agent.Server.Configuration;
 public sealed class TypedWorkflowPlanningSettings
 {
     public const string SectionName = "TypedWorkflowPlanning";
+    internal bool RebuildTenantIndex { get; set; } = true;
     public bool BackgroundProcessingEnabled { get; set; } = true;
     public bool DiagnosticEnabled { get; set; } = true;
     public bool OpenLocalOperatorBrowser { get; set; } = true;

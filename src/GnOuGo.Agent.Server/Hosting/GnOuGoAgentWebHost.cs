@@ -53,13 +53,18 @@ public static class GnOuGoAgentWebHost
         string? contentRoot = null,
         bool enableHttpsRedirection = true,
         Action<IServiceCollection>? configureServices = null) =>
-        BuildCore(args, urls, contentRoot, enableHttpsRedirection, configureServices, inspectionOnly: false);
+        BuildCore(args, urls, contentRoot, enableHttpsRedirection, configureServices, inspectionOnly: false, ownsTenantIndex: true);
+
+    // A diagnostic host shares the canonical campaign vault but locks only its private planning index.
+    internal static WebApplication BuildForRunIndex(string[] args, string urls, string contentRoot,
+        Action<IServiceCollection> configureServices) =>
+        BuildCore(args, urls, contentRoot, false, configureServices, inspectionOnly: false, ownsTenantIndex: false);
 
     internal static WebApplication BuildForRetentionInspection() =>
-        BuildCore([], null, null, false, null, inspectionOnly: true);
+        BuildCore([], null, null, false, null, inspectionOnly: true, ownsTenantIndex: false);
 
     private static WebApplication BuildCore(string[] args, string? urls, string? contentRoot, bool enableHttpsRedirection,
-        Action<IServiceCollection>? configureServices, bool inspectionOnly)
+        Action<IServiceCollection>? configureServices, bool inspectionOnly, bool ownsTenantIndex)
     {
         WebApplicationBuilder builder;
         var isDesktopHosted = !string.IsNullOrWhiteSpace(contentRoot);
@@ -341,7 +346,7 @@ public static class GnOuGoAgentWebHost
         builder.Services.Configure<LocalLLMOptions>(
             builder.Configuration.GetSection(LocalLLMOptions.SectionName));
         builder.Services.AddOtlpCollectorCore(builder.Configuration);
-        builder.Services.AddGnOuGoFilesServer(builder.Configuration);
+        builder.Services.AddGnOuGoFilesServer(builder.Configuration, collectExpiredFiles: ownsTenantIndex);
 
         var agentDbRelativePath = builder.Configuration["Agent:DatabasePath"]
             ?? AgentMcpHostingExtensions.DefaultDatabasePath;
@@ -507,6 +512,7 @@ public static class GnOuGoAgentWebHost
         builder.Services.AddSingleton<ConfigureAgentsService>();
         builder.Services.Configure<GnOuGo.Agent.Server.Configuration.TypedWorkflowPlanningSettings>(
             builder.Configuration.GetSection(GnOuGo.Agent.Server.Configuration.TypedWorkflowPlanningSettings.SectionName));
+        builder.Services.Configure<GnOuGo.Agent.Server.Configuration.TypedWorkflowPlanningSettings>(s => s.RebuildTenantIndex = ownsTenantIndex);
         var planningSettings = builder.Configuration.GetSection(GnOuGo.Agent.Server.Configuration.TypedWorkflowPlanningSettings.SectionName)
             .Get<GnOuGo.Agent.Server.Configuration.TypedWorkflowPlanningSettings>() ?? new();
         planningSettings.Validate();
@@ -526,16 +532,19 @@ public static class GnOuGoAgentWebHost
                 sp.GetRequiredService<GnOuGo.KeyVault.Core.Services.IKeyVaultRecordStore>(),
                 GnOuGoWorkspace.ResolveDatabasePath(builder.Configuration["Flow:Planning:OwnerPath"], applicationBasePath, ".GnOuGo/data/flow-planning-v11/leases"),
                 null, ownerRetention, sp.GetRequiredService<GnOuGo.Files.Core.DurableFileStore>()));
-        builder.Services.AddHostedService(sp => new GnOuGo.Flow.Persistence.OwnerRetentionWorker(async ct =>
+        if (ownsTenantIndex)
         {
-            var tenant = WorkflowExecutionTenant.Resolve(sp.GetService<Microsoft.Extensions.Options.IOptions<OpenTelemetrySettings>>());
-            await ((GnOuGo.Flow.Persistence.EncryptedWorkflowRunStore)sp.GetRequiredService<IWorkflowRunStore>()).SweepAsync(tenant, ct);
-            var plans = (GnOuGo.Agent.Server.Planning.EfPlanningSessionStore)sp.GetRequiredService<GnOuGo.Flow.Core.Planning.IPlanningSessionStore>();
-            await plans.SweepAsync(tenant, ct);
-            var nested = sp.GetRequiredService<GnOuGo.Flow.Integrations.Planning.WorkflowPlanningRuntimeFactory>();
-            await nested.SweepAsync(tenant, ct);
-            await ChatPlanningService.SweepExpiredOriginsAsync(sp.GetRequiredService<GnOuGo.KeyVault.Core.Services.IKeyVaultRecordStore>(), tenant, ct);
-        }, sp.GetRequiredService<ILogger<GnOuGo.Flow.Persistence.OwnerRetentionWorker>>()));
+            builder.Services.AddHostedService(sp => new GnOuGo.Flow.Persistence.OwnerRetentionWorker(async ct =>
+            {
+                var tenant = WorkflowExecutionTenant.Resolve(sp.GetService<Microsoft.Extensions.Options.IOptions<OpenTelemetrySettings>>());
+                await ((GnOuGo.Flow.Persistence.EncryptedWorkflowRunStore)sp.GetRequiredService<IWorkflowRunStore>()).SweepAsync(tenant, ct);
+                var plans = (GnOuGo.Agent.Server.Planning.EfPlanningSessionStore)sp.GetRequiredService<GnOuGo.Flow.Core.Planning.IPlanningSessionStore>();
+                await plans.SweepAsync(tenant, ct);
+                var nested = sp.GetRequiredService<GnOuGo.Flow.Integrations.Planning.WorkflowPlanningRuntimeFactory>();
+                await nested.SweepAsync(tenant, ct);
+                await ChatPlanningService.SweepExpiredOriginsAsync(sp.GetRequiredService<GnOuGo.KeyVault.Core.Services.IKeyVaultRecordStore>(), tenant, ct);
+            }, sp.GetRequiredService<ILogger<GnOuGo.Flow.Persistence.OwnerRetentionWorker>>()));
+        }
         builder.Services.AddSingleton<GnOuGo.Agent.Server.SmartFlow.WorkflowRunService>();
         builder.Services.AddSingleton<GnOuGo.Flow.Core.Planning.IPlanningSessionStore, GnOuGo.Agent.Server.Planning.EfPlanningSessionStore>();
         builder.Services.AddSingleton<GnOuGo.Flow.Core.Planning.IWorkflowPlanner, GnOuGo.Flow.Planning.HybridWorkflowPlanner>();

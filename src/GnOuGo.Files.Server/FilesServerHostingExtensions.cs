@@ -13,7 +13,10 @@ namespace GnOuGo.Files.Server;
 
 public static class FilesServerHostingExtensions
 {
-    public static IServiceCollection AddGnOuGoFilesServer(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddGnOuGoFilesServer(this IServiceCollection services, IConfiguration configuration) =>
+        AddGnOuGoFilesServer(services, configuration, collectExpiredFiles: true);
+
+    public static IServiceCollection AddGnOuGoFilesServer(this IServiceCollection services, IConfiguration configuration, bool collectExpiredFiles)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -30,7 +33,7 @@ public static class FilesServerHostingExtensions
         });
         services.AddScoped<FilesMetadataRepository>();
         services.AddScoped<FileStorageService>();
-        services.AddHostedService<FilePurgeWorker>();
+        if (collectExpiredFiles) services.AddHostedService<FilePurgeWorker>();
 
         return services;
     }

@@ -241,7 +241,7 @@ public sealed partial class PlanningSessionService(
     {
         await using var db = await contexts.CreateDbContextAsync(ct);
         await db.Database.EnsureCreatedAsync(ct);
-        if (store is EfPlanningSessionStore durable) await durable.RebuildIndexAsync(Tenant, ct);
+        if (settings.Value.RebuildTenantIndex && store is EfPlanningSessionStore durable) await durable.RebuildIndexAsync(Tenant, ct);
         await base.StartAsync(ct);
     }
 
