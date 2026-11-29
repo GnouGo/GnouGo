@@ -127,6 +127,33 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
         };
     }
 
+    internal static bool CanResumeObservedExecution(WorkflowRun journal, JsonObject previous, long revision)
+    {
+        if (previous["scenario"]?.ToString() != "amazon" || previous["execution_run_id"]?.ToString() != journal.RunId ||
+            journal.Revision != revision || journal.Status != WorkflowRunStatus.Running || journal.FinalizationCompleted ||
+            journal.CancelRequested || journal.Result is not null || journal.ModelUsage?.UncertainCalls > 0 ||
+            previous["events"] is not JsonArray events) return false;
+        var reads = new List<WorkflowInvocation>();
+        foreach (var invocation in journal.Invocations.Values.Where(i => i.Recovery == StepRecovery.External))
+        {
+            if (invocation.Status != "completed" || invocation.CompletedAt is null || !invocation.ExternalCompletionObserved) return false;
+            if (invocation.StepType == "llm.call") continue;
+            if (invocation.StepType != "mcp.call" || invocation.ResolvedInput?["server"]?.ToString() != "GnOuGo.Browser.Mcp" ||
+                invocation.ResolvedInput?["method"]?.ToString() != "browser_get_content") return false;
+            reads.Add(invocation);
+        }
+        foreach (var evt in events)
+        {
+            if (evt?["server"]?.ToString() != "GnOuGo.Browser.Mcp" || evt["tool"]?.ToString() != "browser_get_content" ||
+                evt["error"]?.GetValue<bool>() != false || evt["result"]?["success"]?.GetValue<bool>() != true) return false;
+            var index = reads.FindIndex(i => JsonNode.DeepEquals(i.ResolvedInput!["request"], evt["arguments"]) &&
+                JsonNode.DeepEquals(i.Output?["raw_response"] ?? i.Output?["response"], evt["result"]));
+            if (index < 0) return false;
+            reads.RemoveAt(index);
+        }
+        return reads.Count == 0;
+    }
+
     internal static bool FinalizedBrowserRead(WorkflowRun journal, JsonObject previous, long? executionTokens = null)
     {
         if (journal.Status != WorkflowRunStatus.Failed || journal.CancelRequested || journal.Result is not { Success: false } || !journal.FinalizationCompleted ||
@@ -177,7 +204,7 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
 
     internal async Task ExecuteAsync(WebApplication app, HttpClient client, BenchmarkCampaign campaign, KeyVaultBenchmarkModel model,
         PlanningSession state, DelegatedTestReviewAuthority authority, JsonObject report, string workspace, string output, CancellationToken ct,
-        PlanningSession? previouslySaved = null)
+        PlanningSession? previouslySaved = null, long? checkpointRevision = null)
     {
         var scenario = report["scenario"]!.ToString();
         var localReview = report["oracle_version"]?.ToString() == LocalReviewQualification.Version;
@@ -227,7 +254,8 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
         if (Adaptive is not null) authority.PrepareAdaptiveWorkspace(report["run"]!.GetValue<string>());
         model.CaptureTokenPolicy(state.Request);
         var outputLimit = report["execution_model_output_limit"]?.GetValue<int>() ?? 32768;
-        var usageKey = previouslySaved is null ? state.Request.SessionId : recordKey;
+        var usageKey = previouslySaved is null || checkpointRevision is not null && report["form_attempt"] is null
+            ? state.Request.SessionId : recordKey;
         await using var proxy = await CampaignInferenceProxy.StartAsync(model, usageKey,
             report["sdk_chat_tools_reasoning_effort"]?.ToString(), report["sdk_wire_api"]?.ToString(), outputLimit: outputLimit);
         if (localReview) ConfigureReviewExecution(proxy.Endpoint, workspace, relative, report);
@@ -240,8 +268,8 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
         }
         var human = new DelegatedTestReviewAuthority.Input(campaign, state.Request.SessionId, authority);
         await using var transport = new ConfiguredMcpClientFactory(configurations, human, model.Provider, model.Model);
-        var events = new JsonArray();
-        report["events"] = events;
+        var events = checkpointRevision is null ? new JsonArray() : report["events"]!.AsArray();
+        if (checkpointRevision is null) report["events"] = events;
         using var eventLock = new SemaphoreSlim(1);
         var observed = new LiveWorkflowEvaluation.ObservedMcp(transport, async evt =>
         {
@@ -316,25 +344,36 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
             if (!before["absent"]!.GetValue<bool>())
                 throw new PlanningConflictException("The host could not verify a fresh run-owned kind cluster and kubeconfig.");
         }
-        report["execution_started"] = DateTimeOffset.UtcNow;
+        report["execution_started"] ??= DateTimeOffset.UtcNow;
         await Save();
         proxy.ExecutionEnabled = true;
         _executionModel = new LiveWorkflowEvaluation.ExecutionModel(model, usageKey, WorkflowOutputLimit(report));
         _execution = observed;
-        using var browser = ServerLiveDiagnostics.StartObserver(app, report["working_directory"]!.ToString(), client.BaseAddress!.ToString(),
-            state.Request.SessionId, recordKey, _agentName, report["inputs"]!.AsObject());
+        using var browser = checkpointRevision is null ? ServerLiveDiagnostics.StartObserver(app, report["working_directory"]!.ToString(), client.BaseAddress!.ToString(),
+            state.Request.SessionId, recordKey, _agentName, report["inputs"]!.AsObject()) : null;
         try
         {
             var runs = app.Services.GetRequiredService<WorkflowRunService>();
             var receiptPath = Path.Combine(output, "form-invocation.json");
-            while (!File.Exists(receiptPath) && !browser.HasExited) await Task.Delay(300, ct);
+            while (!File.Exists(receiptPath) && browser is { HasExited: false }) await Task.Delay(300, ct);
             if (!File.Exists(receiptPath)) throw new PlanningConflictException("The typed chat form did not start a workflow.");
             var submit = JsonNode.Parse(await File.ReadAllTextAsync(receiptPath, ct))!;
             var id = submit["run"]!.GetValue<string>();
             if (id.Length != 32 || !id.All(char.IsAsciiHexDigit) || submit["agent"]?.ToString() != _agentName)
                 throw new PlanningConflictException("The form submission does not identify the reviewed agent.");
+            if (checkpointRevision is not null && report["execution_run_id"]?.ToString() != id)
+                throw new PlanningConflictException("The original form receipt identifies a different execution.");
             BindRun(id);
             report["execution_run_id"] = id;
+            if (checkpointRevision is { } revision)
+            {
+                var history = report["checkpoint_resumptions"]?.AsArray();
+                if (history is null) report["checkpoint_resumptions"] = history = new JsonArray();
+                history.Add(new JsonObject { ["revision"] = revision, ["utc"] = DateTimeOffset.UtcNow,
+                    ["source"] = SchemaPortabilityCampaign.Git("rev-parse", "HEAD") });
+                await Save();
+                await runs.CommandAsync(id, "resume", new(revision), ct);
+            }
             WorkflowRun? journal;
             do
             {
@@ -368,11 +407,14 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
                         await runs.CommandAsync(id, "answer", new(journal.Revision, wait.Id, Response: answer), ct);
                     }
                 }
-                if (browser.HasExited && journal is null) throw new PlanningConflictException("No Server execution journal was created.");
+                if (browser is not { HasExited: false } && journal is null) throw new PlanningConflictException("No Server execution journal was created.");
                 await Task.Delay(750, ct);
             } while (true);
-            await browser.WaitForExitAsync(ct).WaitAsync(TimeSpan.FromSeconds(45), ct);
-            if (browser.ExitCode != 0) throw new PlanningConflictException("The workflow form reported a browser error.");
+            if (browser is not null)
+            {
+                await browser.WaitForExitAsync(ct).WaitAsync(TimeSpan.FromSeconds(45), ct);
+                if (browser.ExitCode != 0) throw new PlanningConflictException("The workflow form reported a browser error.");
+            }
             report["finished_utc"] = DateTimeOffset.UtcNow;
             report["execution"] = new JsonObject { ["success"] = journal.Status == WorkflowRunStatus.Completed && journal.Result?.Success == true,
                 ["status"] = journal.Status, ["finalization_completed"] = journal.FinalizationCompleted };
@@ -406,7 +448,7 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
                 report["kind_cluster_after"] = await SlimFaasReviewProfile.ObserveClusterAsync(relative, workspace, CancellationToken.None);
             _execution = null;
             _executionModel = null;
-            if (!browser.HasExited) browser.Kill(entireProcessTree: true);
+            if (browser is { HasExited: false }) browser.Kill(entireProcessTree: true);
             await Save();
         }
     }

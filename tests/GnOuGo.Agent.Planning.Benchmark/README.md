@@ -751,6 +751,17 @@ the journal, the registered agent, the reusable approval, the selected tool cont
 and the empty run workspace. The new attempt uses its own provider request namespace,
 form receipts and campaign record. The planning and previous execution records remain available.
 
+For an interrupted Amazon form with a running journal, use
+`server-live-revalidate --run <original-run> --resume-execution <execution-id> --expected-revision <revision>`
+to check the saved artifact, captured MCP builds, budget admission and recorded reads.
+Use the same options with `server-live-execute` to call the ordinary Server resume command
+on that journal. Supply the original campaign and its current application reservations.
+A checkpoint can contain completed model calls and observed browser reads. Each external
+action must have its completion receipt. The Server acquires the execution lease, checks the
+revision again and restores the recorded outputs. The original form identity, inputs,
+event history, inference accounting key and browser navigation policy carry forward.
+The final check still uses the original caller response.
+
 If a finalized form's first inference was refused before dispatch by the Server's total-token
 limit, supply `--execution-total-tokens <allowance>` on the next saved form. The host checks the
 previous journal's required reservation, confirms that no physical inference journal exists for

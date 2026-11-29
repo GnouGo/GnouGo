@@ -149,6 +149,36 @@ public sealed partial class BenchmarkAdmissionTests
         Assert.Equal(expected, ServerBusinessExecution.FinalizedBrowserRead(journal, previous, amended));
     }
 
+    [Theory]
+    [InlineData("observed", true)]
+    [InlineData("stale", false)]
+    [InlineData("uncertain", false)]
+    [InlineData("different_inputs", false)]
+    [InlineData("different_response", false)]
+    [InlineData("write", false)]
+    [InlineData("foreign", false)]
+    [InlineData("terminal", false)]
+    [InlineData("missing_event", false)]
+    public void CheckpointResumesTheSameRevisionWithSettledReadEffects(string variant, bool allowed)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var run = new WorkflowRun { RunId = "execution", Revision = 7, Status = WorkflowRunStatus.Running,
+            FinalizationCompleted = variant == "terminal" };
+        run.Invocations["read"] = new() { Id = "read", StepType = "mcp.call", Recovery = StepRecovery.External,
+            ResolvedInput = new JsonObject { ["server"] = "GnOuGo.Browser.Mcp", ["method"] = variant == "write" ? "writeFile" : "browser_get_content",
+                ["request"] = new JsonObject { ["url"] = "https://example.test/" } }, Status = "completed", CompletedAt = now, ExternalCompletionObserved = true,
+            Output = new JsonObject { ["response"] = new JsonObject { ["success"] = variant != "different_response" } } };
+        run.Invocations["model"] = new() { Id = "model", StepType = "llm.call", Recovery = StepRecovery.External,
+            Status = "completed", CompletedAt = now, ExternalCompletionObserved = variant != "uncertain" };
+        run.Invocations["composite"] = new() { Id = "composite", StepType = "workflow.call", Recovery = StepRecovery.Composite, Status = "dispatched" };
+        var events = new JsonArray();
+        if (variant != "missing_event")
+            events.Add(new JsonObject { ["server"] = "GnOuGo.Browser.Mcp", ["tool"] = "browser_get_content", ["error"] = false,
+                ["result"] = new JsonObject { ["success"] = true }, ["arguments"] = new JsonObject { ["url"] = variant == "different_inputs" ? "other" : "https://example.test/" } });
+        var previous = new JsonObject { ["scenario"] = "amazon", ["execution_run_id"] = variant == "foreign" ? "other" : "execution", ["events"] = events };
+        Assert.Equal(allowed, ServerBusinessExecution.CanResumeObservedExecution(run, previous, variant == "stale" ? 6 : 7));
+    }
+
     [Fact]
     public async Task DiagnosticExecutionCannotExceedProviderCapacityOrReserveHttpAttempt()
     {

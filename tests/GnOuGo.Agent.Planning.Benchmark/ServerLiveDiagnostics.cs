@@ -67,7 +67,17 @@ internal static class ServerLiveDiagnostics
         var revalidationOnly = args.ElementAtOrDefault(1) == "server-live-revalidate";
         var recheckApproval = args.Contains("--recheck-retained-approval", StringComparer.Ordinal);
         var previousForm = SchemaPortabilityCampaign.Option(args, "--after-finalized-read");
+        var checkpoint = SchemaPortabilityCampaign.Option(args, "--resume-execution");
         var toolSource = SchemaPortabilityCampaign.Option(args, "--tool-build-source");
+        long? checkpointRevision = null;
+        if (checkpoint is not null)
+        {
+            if ((!executionOnly && !revalidationOnly) || previousForm is not null || recheckApproval || toolSource is not null ||
+                args.Contains("--execution-total-tokens", StringComparer.Ordinal) || !Guid.TryParseExact(checkpoint, "N", out _) ||
+                !long.TryParse(SchemaPortabilityCampaign.Option(args, "--expected-revision"), out var revision) || revision < 1)
+                throw new ArgumentException("Resuming a saved execution requires its original form ID and current journal revision.");
+            checkpointRevision = revision;
+        }
         long? executionTokens = null;
         if (args.Contains("--execution-total-tokens", StringComparer.Ordinal))
         {
@@ -80,6 +90,7 @@ internal static class ServerLiveDiagnostics
             ((!executionOnly && !revalidationOnly) || recheckApproval || !Guid.TryParseExact(previousForm, "N", out _) ||
              toolSource is not { Length: 40 } || !toolSource.All(char.IsAsciiHexDigit)))
             throw new ArgumentException("Another saved form invocation requires its finalized read-only execution ID and an exact tool build source.");
+        previousForm ??= checkpoint;
         var resumeRevision = SchemaPortabilityCampaign.Option(args, "--resume-scoped-revision");
         var restorePath = SchemaPortabilityCampaign.Option(args, "--verify-restored-slot");
         if (restorePath is not null && resumeRevision is null)
@@ -694,7 +705,7 @@ internal static class ServerLiveDiagnostics
                         if (business is null || fundingScope is null || await campaign.HasUncertainRequestAsync(CancellationToken.None))
                             throw new PlanningConflictException("A funded business form with settled campaign admission is required.");
                         await campaign.RequireRunNotRetainedAsync(saved["session_id"]!.ToString(), CancellationToken.None);
-                        await RepeatSavedFormAsync(app, client, business, campaign, model, saved, previousForm, toolSource!, executionTokens, root, workspace, revalidationOnly);
+                        await ContinueSavedFormAsync(app, client, business, campaign, model, saved, previousForm, toolSource, executionTokens, checkpointRevision, root, workspace, revalidationOnly);
                         return;
                     }
                     if (saved["execution_started"] is not null) throw new PlanningConflictException("Execution was already started; uncertain effects cannot be replayed.");
@@ -1210,8 +1221,8 @@ internal static class ServerLiveDiagnostics
         await campaign.SaveAsync("planning-evaluation-runs", report["run"]!.ToString(), report);
     }
 
-    private static async Task RepeatSavedFormAsync(WebApplication app, HttpClient client, ServerBusinessExecution business,
-        BenchmarkCampaign campaign, KeyVaultBenchmarkModel model, JsonObject previous, string previousForm, string toolSource, long? executionTokens,
+    private static async Task ContinueSavedFormAsync(WebApplication app, HttpClient client, ServerBusinessExecution business,
+        BenchmarkCampaign campaign, KeyVaultBenchmarkModel model, JsonObject previous, string previousForm, string? toolSource, long? executionTokens, long? checkpointRevision,
         string root, string workspace, bool verifyOnly)
     {
         var ct = app.Lifetime.ApplicationStopping;
@@ -1252,7 +1263,9 @@ internal static class ServerLiveDiagnostics
         if (journal is null || journal.RunId != previousForm || journal.TenantId != saved.Request.TenantId ||
             journal.Limits.AgentId != saved.SavedAgentId || journal.WorkflowYaml != saved.Yaml ||
             !ServerBusinessExecution.MatchesSubmittedInputs(previous["inputs"], journal.Inputs) ||
-            !ServerBusinessExecution.FinalizedBrowserRead(journal, previous, executionTokens))
+            !(checkpointRevision is { } revision
+                ? ServerBusinessExecution.CanResumeObservedExecution(journal, previous, revision)
+                : ServerBusinessExecution.FinalizedBrowserRead(journal, previous, executionTokens)))
             throw new PlanningConflictException("The prior execution has unresolved effects or lacks read-only and cleanup evidence.");
         if (executionTokens is not null)
         {
@@ -1281,8 +1294,27 @@ internal static class ServerLiveDiagnostics
         var findings = await runtime.ValidateCatalogAsync(saved.Catalog!, ct);
         if (findings.Count != 0)
             throw new PlanningConflictException("The selected tool contracts changed: " + string.Join(", ", findings.Select(d => d.Code)));
+        if (checkpointRevision is not null)
+        {
+            var output = Path.Combine(root, "artifacts/live-server-20261106", previous["form_attempt"]?.ToString() ?? run);
+            var originalSource = (previous["execution_tool_source"] ?? previous["source"])!.GetValue<string>();
+            var exactBuilds = LiveWorkflowEvaluation.CaptureMcpBuilds(LiveWorkflowEvaluation.Configuration(model.McpServers, scenario, null,
+                "Release", root, previous["browser_observation_policy"]?.ToString(), business.Adaptive is not null), originalSource);
+            if (!JsonNode.DeepEquals(exactBuilds, previous["mcp_builds"]))
+                throw new PlanningConflictException("A checkpoint requires the original observed tool builds.");
+            if (verifyOnly)
+            {
+                Console.WriteLine(new JsonObject { ["verified_checkpoint"] = previousForm, ["journal_revision"] = journal.Revision,
+                    ["artifact_hash"] = saved.ApprovedHash, ["provider_dispatches"] = 0 }.ToJsonString());
+                return;
+            }
+            await business.ExecuteAsync(app, client, campaign, model, reviewed, authority, previous, workspace, output, ct, saved, checkpointRevision);
+            Console.WriteLine(new JsonObject { ["resumed_execution"] = previousForm, ["from_revision"] = checkpointRevision,
+                ["passed"] = previous["passed"]?.DeepClone() }.ToJsonString());
+            return;
+        }
         var builds = LiveWorkflowEvaluation.CaptureMcpBuilds(LiveWorkflowEvaluation.Configuration(model.McpServers, scenario, null,
-            "Release", root, previous["browser_observation_policy"]?.ToString(), business.Adaptive is not null), toolSource);
+            "Release", root, previous["browser_observation_policy"]?.ToString(), business.Adaptive is not null), toolSource!);
         var originalBuilds = previous["mcp_builds"]!.AsObject();
         if (!builds.Select(p => p.Key).ToHashSet(StringComparer.Ordinal).SetEquals(originalBuilds.Select(p => p.Key)) ||
             executionTokens is null && JsonNode.DeepEquals(originalBuilds, builds))
