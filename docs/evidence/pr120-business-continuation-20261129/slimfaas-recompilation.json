@@ -32,6 +32,17 @@
       "yaml_sha256": "1bfdd3d63c8ab900af9fd5ee3eafcdcae1db095dc3e3948dae98214d4c9556af",
       "earlier_execution_passed": true,
       "model_dispatches": 0
+    },
+    {
+      "run": "improve40-code-20261128-002746",
+      "original_source": "2c7699f019598def8513140301edc51e00ef142e",
+      "compiler_version": "1.0.0+a4ae0f90e374443ad23cb646e0f53919295a8f81",
+      "compiler_sha256": "409c300656d971204ac37f33b239004b0f399f9cb34b974cfbe0098eb04285e2",
+      "recompiled_graph_equal": true,
+      "recompiled_yaml_equal": true,
+      "yaml_sha256": "1bfdd3d63c8ab900af9fd5ee3eafcdcae1db095dc3e3948dae98214d4c9556af",
+      "earlier_execution_passed": true,
+      "model_dispatches": 0
     }
   ]
 }

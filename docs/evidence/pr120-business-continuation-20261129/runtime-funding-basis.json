@@ -1,0 +1,66 @@
+{
+  "campaign": "pr120-agent-routing-20261126-30",
+  "tariff_basis": "The pinned campaign estimator applies the greatest declared uncached/cache-write input rate to measured input, and the declared output rate to measured output. Long-context multipliers apply per request. Provider invoice unavailable.",
+  "usd_per_million": {
+    "input_used_by_estimator": "2.5",
+    "output": "5",
+    "long_context_above_input_tokens": 272000,
+    "long_input_multiplier": "2",
+    "long_output_multiplier": "1.5"
+  },
+  "currency_quote": {
+    "source_currency": "USD",
+    "target_currency": "EUR",
+    "rate": "0.9111617312072892938496583144",
+    "as_of_utc": "2026-11-26T00:00:00+00:00",
+    "source": "ecb_reference_rates"
+  },
+  "readiness_declared_metadata_sha256": "aac8b424fe0e483f48b40654b245bd957659f822c9ac0d81bebe4ce2fcf63de4",
+  "prior_vision_controls": [
+    {
+      "owner": "vision-control-16e981003ec91fc1",
+      "output_bound": 1600,
+      "request_body_bytes": 19255,
+      "reserved_eur": "4.7872437357630979498861047839",
+      "settled_eur": "0.0027517084282460136674259681",
+      "uncertain_attempts": 0
+    },
+    {
+      "owner": "vision-control-34392c1885476069",
+      "output_bound": 1600,
+      "request_body_bytes": 24700,
+      "reserved_eur": "4.7872437357630979498861047839",
+      "settled_eur": "0.0015489749430523917995444191",
+      "uncertain_attempts": 0
+    }
+  ],
+  "deck_visual_finish_forecast": {
+    "output_bound": 4096,
+    "input_bound": 1045904,
+    "reservation_eur": "4.792929384966",
+    "basis": "The captured resolver has no model-specific image-token bound for this deployment. Physical admission falls back to the model's verified context allowance after reserving the output.",
+    "model_calls_for_this_calculation": 0,
+    "provider_calculator_checked": "https://developers.openai.com/api/docs/guides/image-cost-calculator",
+    "provider_calculator_offered_gpt_6_1_terra": false
+  },
+  "deck_e_planning_reserve_eur": "3.25",
+  "amazon_b_prior_text_call": {
+    "body_bytes": 61769,
+    "minimum_input_bound": 96000,
+    "output_bound": 32768,
+    "reserved_eur": "0.3679635535307517084282460137",
+    "settled_eur": "0.0388223234624145785876993166"
+  },
+  "amazon_d_funding": {
+    "opening_available_after_holds_eur": "7.1089674696468260790836300607",
+    "planned_cost_cap_eur": "5.25",
+    "runtime_and_verification_reserve_eur": "1.85",
+    "workflow_output_bound": 8192,
+    "minimum_text_request_input_bound": 96000,
+    "minimum_text_call_reservation_with_maximum_output_eur": "0.256000000000",
+    "text_call_reservation_at_250000_input_eur": "0.606797266515",
+    "policy": "Amazon uses observed text and structured data. The actual serialized input size, output allocation, retained holds and campaign balance still govern each physical dispatch."
+  },
+  "provider_invoiced_eur": null,
+  "deck_e_campaign_remaining_after_hypothetical_full_planning_cap_eur": "5.1815210003985345073296446207"
+}
