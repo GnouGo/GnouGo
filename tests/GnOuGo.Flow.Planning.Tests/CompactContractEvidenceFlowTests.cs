@@ -387,6 +387,46 @@ public sealed class CompactContractEvidenceFlowTests
     }
 
     [Fact]
+    public async Task ActiveBusinessBlockInspectsAcceptedWorkBeforeFetchingHistoricalFragments()
+    {
+        var state = await ThreeProducerState();
+        state.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var construction = state.Construction!;
+        var compact = construction.Compact!;
+        compact.CurrentStep = null;
+        var task = state.Plan!.Root.Tasks[0];
+        var checkpoint = new PlanningConstructionCheckpoint
+        {
+            Sequence = 1, PlanHash = PlanningConstruction.Hash(state.Plan), TaskIds = [task.Id], RequirementIds = ["req_0"],
+            Step = new() { BlockId = compact.CurrentBlockId, Scope = "/root" },
+            Fragment = new() { ["scope"] = "/root", ["history"] = new string('h', 38000) }
+        };
+        construction.Checkpoints = [checkpoint];
+        construction.Requirements[0].Checkpoints = [1];
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, "page:checkpoint-directory:0", out var directory));
+        var address = directory!["items"]![0]!["evidence"]!.ToString();
+        Assert.Equal("page:checkpoint-contribution:0:0", address);
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var page));
+        Assert.Equal(compact.CurrentBlockId, page!["currentBlockId"]!.ToString());
+        Assert.Null(page["resultId"]);
+        Assert.Equal(task.Kind, page["items"]![0]!["kind"]!.ToString());
+        Assert.Contains("task:" + task.Id, PlanningCompactConstruction.NavigationEvidence([page]));
+        Assert.True(page.ToJsonString().Length < 2048);
+        var history = page["evidence"]!.ToString();
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, history, out var raw));
+        Assert.True(JsonNode.DeepEquals(checkpoint.Fragment, raw!["items"]![0]!["fragment"]));
+        Assert.Empty(PlanningCompactConstruction.DependencyCompletionBasis(state));
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["dependencyCheckpoints"]);
+        Assert.Equal(checkpoint.PlanHash, PlanningConstruction.Hash(state.Plan));
+
+        checkpoint.InvalidatedTaskIds.Add(task.Id);
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var stale));
+        Assert.Null(stale);
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, "page:checkpoint-directory:0", out var changed));
+        Assert.Equal(history, changed!["items"]![0]!["evidence"]!.ToString());
+    }
+
+    [Fact]
     public async Task SelectedPriorResultOffersCurrentTasksAndBothBranchExportsBeforeItsHistoricalFragment()
     {
         var state = await ThreeProducerState();

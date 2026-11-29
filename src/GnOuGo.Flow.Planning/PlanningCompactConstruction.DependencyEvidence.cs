@@ -6,9 +6,8 @@ namespace GnOuGo.Flow.Planning;
 
 internal static partial class PlanningCompactConstruction
 {
-    private static string? SelectedCheckpointResult(PlanningSession state, int index)
+    private static string? CheckpointBlock(PlanningSession state, int index)
     {
-        if (state.Plan is null || CurrentBlock(state)?.Dependencies is not { Count: > 0 } dependencies) return null;
         var history = state.Construction!.Checkpoints;
         var checkpoint = history[index];
         if (checkpoint.InvalidatedTaskIds.Count != 0) return null;
@@ -23,11 +22,19 @@ internal static partial class PlanningCompactConstruction
                 checkpoint.TaskIds.All(previous.TaskIds.Contains))
                 block = previous.Step?.BlockId;
         }
-        return block is not null && dependencies.Any(dependency => dependency.ResultId == "result:" + block) ? "result:" + block : null;
+        return block;
     }
 
+    private static string? SelectedCheckpointResult(PlanningSession state, int index) =>
+        state.Plan is not null && CheckpointBlock(state, index) is { } block && CurrentBlock(state)?.Dependencies.Any(dependency =>
+            dependency.ResultId == "result:" + block) == true ? "result:" + block : null;
+
+    private static bool IsCurrentBlockCheckpoint(PlanningSession state, int index) =>
+        CurrentBlock(state) is { } current && current.Id == CheckpointBlock(state, index);
+
     private static string CheckpointEvidenceAddress(PlanningSession state, int index) =>
-        state.Phase == ImplementationPurpose && state.Construction!.Candidate is null && SelectedCheckpointResult(state, index) is not null
+        state.Phase == ImplementationPurpose && state.Plan is not null && state.Construction!.Candidate is null &&
+        (IsCurrentBlockCheckpoint(state, index) || SelectedCheckpointResult(state, index) is not null)
             ? $"page:checkpoint-contribution:{index}:0" : $"page:checkpoint:{index}";
 
     private static JsonObject? DependencyCheckpoints(PlanningSession state)
@@ -47,16 +54,18 @@ internal static partial class PlanningCompactConstruction
         };
     }
 
-    // A completed dependency can contribute to a new responsibility. Show the
-    // accepted declarations and branch exports used to assess that claim.
+    // Show the accepted declarations and branch exports of the active block
+    // or its selected dependency. Only the latter is an earlier business result.
     // Historical fragments, including superseded declarations, stay available
     // through their original address. Neither view grants completion authority.
-    private static JsonObject? DependencyCheckpointPage(PlanningSession state, int index, int offset)
+    private static JsonObject? AcceptedCheckpointPage(PlanningSession state, int index, int offset)
     {
-        if (state.Phase != ImplementationPurpose || state.Construction!.Candidate is not null || index < 0 || index >= state.Construction.Checkpoints.Count || offset < 0) return null;
+        if (state.Phase != ImplementationPurpose || state.Plan is null || state.Construction!.Candidate is not null || index < 0 || index >= state.Construction.Checkpoints.Count || offset < 0) return null;
         var checkpoint = state.Construction.Checkpoints[index];
-        if (SelectedCheckpointResult(state, index) is not { } result) return null;
-        var symbols = new TaskPlanSymbols(state.Plan!);
+        var current = IsCurrentBlockCheckpoint(state, index);
+        var result = SelectedCheckpointResult(state, index);
+        if (!current && result is null) return null;
+        var symbols = new TaskPlanSymbols(state.Plan);
         var tasks = checkpoint.TaskIds.Distinct(StringComparer.Ordinal).Where(symbols.Tasks.ContainsKey).ToArray();
         var scopes = checkpoint.ClosedScopes.Concat(symbols.Scopes.Where(scope => scope.Owner is { } owner &&
                 tasks.Contains(owner.Id, StringComparer.Ordinal)).Select(scope => scope.Path)).Distinct(StringComparer.Ordinal)
@@ -65,7 +74,9 @@ internal static partial class PlanningCompactConstruction
         var total = tasks.Length + scopes.Length;
         if (offset > 0 && offset >= total) return null;
         var items = new JsonArray();
-        var remainingBytes = ContinuedScopePreviewBytes;
+        // Selection can traverse many checkpoints of the same responsibility.
+        // Keep a short preview per page; every exact declaration is addressable.
+        var remainingBytes = current ? 1024 : ContinuedScopePreviewBytes;
         for (var i = offset; i < total && items.Count < 8; i++)
         {
             JsonObject row;
@@ -75,6 +86,7 @@ internal static partial class PlanningCompactConstruction
             {
                 var id = tasks[i];
                 row = new() { ["task"] = id, ["scope"] = symbols.Tasks[id].Scope.Path, ["evidence"] = "task:" + id };
+                if (current) row["kind"] = symbols.Tasks[id].Task.Kind;
                 declaration = PlanningConstruction.LocatedTaskNode(symbols, id);
                 field = "declaration";
             }
@@ -93,7 +105,7 @@ internal static partial class PlanningCompactConstruction
             }
             items.Add((JsonNode)row);
         }
-        return new()
+        var page = new JsonObject
         {
             ["basis"] = "current_accepted_plan", ["baseHash"] = PlanningConstruction.Hash(state.Plan),
             ["sequence"] = checkpoint.Sequence, ["checkpointHash"] = checkpoint.PlanHash,
@@ -101,6 +113,8 @@ internal static partial class PlanningCompactConstruction
             ["evidence"] = $"page:checkpoint:{index}", ["items"] = items, ["offset"] = offset, ["total"] = total,
             ["next"] = offset + items.Count < total ? $"page:checkpoint-contribution:{index}:{offset + items.Count}" : null
         };
+        if (current) page["currentBlockId"] = CurrentBlock(state)!.Id;
+        return page;
     }
 
     internal static PlanningConstructionCheckpoint[] DependencyCompletionBasis(PlanningSession state)
