@@ -941,7 +941,8 @@ internal static class ServerLiveDiagnostics
                         {
                             using var window = new CancellationTokenSource(revisionWindow);
                             Console.WriteLine(new JsonObject { ["awaiting_scoped_revision"] = id, ["revision"] = state.Revision,
-                                ["deadline_utc"] = DateTimeOffset.UtcNow.Add(revisionWindow), ["remaining_repairs"] = state.Request.MaxReplanAttempts - state.ReplanAttempts }.ToJsonString());
+                                ["deadline_utc"] = DateTimeOffset.UtcNow.Add(revisionWindow),
+                                ["repair_attempts"] = state.ReplanAttempts, ["repair_target"] = state.Request.MaxReplanAttempts }.ToJsonString());
                             if (await ServerLiveReviewWait.AwaitNewRevisionAsync(state,
                                 () => app.Services.GetRequiredService<PlanningSessionService>().GetAsync(id, CancellationToken.None), window.Token)) continue;
                         }

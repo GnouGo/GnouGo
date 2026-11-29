@@ -1,11 +1,12 @@
 using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Planning;
 
 internal static class ServerLiveReviewWait
 {
     internal static bool CanOfferScopedRevision(PlanningSession state)
     {
         if (state.Status != PlanningStatus.Stopped || state.Plan is null || state.PendingCall is not null ||
-            state.ApprovedHash is not null || state.ReplanAttempts >= state.Request.MaxReplanAttempts ||
+            state.ApprovedHash is not null || !PlanningModelCalls.HasRepairCapacity(state) ||
             state.Diagnostics.Count == 0 || state.Construction is not { } construction) return false;
         if (state.Diagnostics.All(d => d.Code == "REPLAN_NO_PROGRESS"))
             return construction.RebuildTasks.Count > 0 && construction.Invalidations.Count > 0 &&

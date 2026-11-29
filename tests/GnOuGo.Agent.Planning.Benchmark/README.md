@@ -699,7 +699,10 @@ prints the session, revision and number of pending questions. An operator
 can answer through the ordinary planning page or its revision-checked command.
 Add `--await-scoped-revision` to an interactive run to keep the host available
 after a stopped business review. Each eligible finding has a fifteen-minute
-operator window within the captured repair allowance. At expiry the host
+operator window under the planner's captured correction policy. Strict sessions
+and sessions with bounded diagnostic repairs require remaining repair capacity.
+Sessions with advisory repairs can open the window after reaching the correction
+target. The host reports the recorded attempts and target. At expiry the host
 finishes any submitted command and checks the revision before closing it.
 An operator can submit the normal `revise` command for exact editable paths
 with the accepted requirements preserved. The wait consumes no model call.

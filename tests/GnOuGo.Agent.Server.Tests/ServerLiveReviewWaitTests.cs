@@ -117,6 +117,34 @@ public sealed class ServerLiveReviewWaitTests
         Assert.False(ServerLiveReviewWait.CanOfferScopedRevision(state));
     }
 
+    [Theory]
+    [InlineData("diagnostic-v1", "advisory-v1", true)]
+    [InlineData("diagnostic-v1", "bounded-repairs-v1", false)]
+    [InlineData(null, null, false)]
+    public async Task WitnessedStoppedRevisionUsesCapturedCorrectionPolicy(string? optimization, string? progress, bool canResume)
+    {
+        var state = await CurrentPlanningFixture.LiteralAsync("benchmark", "witnessed-correction", null, TestContext.Current.CancellationToken);
+        state.Revision = 86;
+        state.Status = PlanningStatus.Stopped;
+        state.Request.MaxReplanAttempts = 4;
+        state.ReplanAttempts = 7;
+        if (optimization is not null) state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = optimization;
+        if (progress is not null) state.Request.Options["diagnostic_progress_policy"] = progress;
+        state.Diagnostics = [new("BUSINESS_REVIEW_REQUIRED", "/construction/candidate", "The observed link requires a scoped correction.")];
+        state.Construction!.Candidate = new() { Hash = "current", Reviews = [new JsonObject
+            { ["outcome"] = "needs_change", ["candidateHash"] = "current", ["defectWitness"] = new JsonObject() }] };
+        var previous = new JsonObject { ["session_id"] = state.Request.SessionId, ["session"] = JsonNode.Parse(Serialize(state)) };
+
+        Assert.Equal(canResume, ServerLiveReviewWait.CanOfferScopedRevision(state));
+        if (canResume)
+        {
+            ServerLiveDiagnostics.RequireScopedResume(previous, state, "86");
+            state.Construction.Candidate.Hash = "changed";
+            Assert.False(ServerLiveReviewWait.CanOfferScopedRevision(state));
+        }
+        else Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(previous, state, "86"));
+    }
+
     [Fact]
     public async Task ActualScopedRevisionReturnsToRepairWithoutResettingAcceptedWorkOrUsage()
     {
