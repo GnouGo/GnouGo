@@ -133,7 +133,7 @@ public sealed class FrontendStartupBrowserTests
         var content = "Distinct file bytes " + run;
         await File.WriteAllTextAsync(source, content, ct);
         var args = TelemetryTestHostArgs.Create("--OtlpCollector:Enabled=false", "--Logging:LogLevel:Default=Warning",
-            "--TypedWorkflowPlanning:BackgroundProcessingEnabled=false", "--Files:TenantId=delivery-fixture",
+            "--TypedWorkflowPlanning:BackgroundProcessingEnabled=false", "--OpenTelemetry:TenantId=delivery-fixture",
             "--Files:StorageRootPath=" + Path.Combine(output, "files"), "--Files:DatabasePath=" + Path.Combine(output, "files.db"));
         var options = DiagnosticPlanningTests.ModelOptions();
         var config = new FakeKeyVaultRuntimeConfigStore().WithEffectiveOptions(options);
@@ -180,6 +180,9 @@ public sealed class FrontendStartupBrowserTests
             Assert.Equal(journal.Result.Outputs!["finalOutcome"]!.ToString(), downloaded["path"]!.ToString());
             Assert.Equal(200, downloaded["status"]!.GetValue<int>());
             Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(source, ct))), downloaded["sha256"]!.ToString());
+            using var client = new HttpClient { BaseAddress = new Uri(url) };
+            using var wrongTenant = await client.GetAsync(downloaded["path"]!.ToString() + "?tenantId=other", ct);
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, wrongTenant.StatusCode);
         }
         else
         {

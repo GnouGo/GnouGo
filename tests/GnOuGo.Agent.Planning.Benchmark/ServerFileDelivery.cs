@@ -26,13 +26,15 @@ internal static class ServerFileDelivery
                 d["bytes"]?.GetValue<long>() == stream.Length && d["sha256"]?.ToString() == sha256));
     }
 
-    internal static bool VerifiedWorkbookReceived(JsonObject report, string folder)
+    internal static bool VerifiedWorkbookReceived(JsonObject report, string workspace, string folder)
     {
         if (report["execution"]?["outputs"]?["finalOutcome"] is not JsonValue value || !value.TryGetValue<string>(out var json)) return false;
         try
         {
             return JsonNode.Parse(json) is JsonObject outcome && outcome["verified"] is JsonValue verified &&
-                verified.TryGetValue<bool>(out var passed) && passed && Received(report, folder, "products.xlsx", outcome["downloadPath"]?.ToString());
+                verified.TryGetValue<bool>(out var passed) && passed &&
+                LiveWorkflowOracles.SameWorkbook(outcome["workbookPath"], workspace, Path.Combine(folder, "products.xlsx")) &&
+                Received(report, folder, "products.xlsx", outcome["downloadPath"]?.ToString());
         }
         catch (JsonException) { return false; }
     }

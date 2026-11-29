@@ -216,7 +216,6 @@ internal static class ServerLiveDiagnostics
             "--DocsIngestorMcp:VectorDatabasePath=" + Path.Combine(stateRoot, "vectors.sqlite"),
             "--DocsIngestorMcp:OriginalsDirectory=" + Path.Combine(stateRoot, "originals")
         };
-        if (deliverFiles) hostArgs = [.. hostArgs, "--Files:TenantId=benchmark"];
         if (SchemaPortabilityCampaign.Option(args, "--server-repair-limit") is { } repairLimit)
         {
             if (!planning || !int.TryParse(repairLimit, System.Globalization.NumberStyles.None,
@@ -817,12 +816,10 @@ internal static class ServerLiveDiagnostics
             {
                 var scenario = SchemaPortabilityCampaign.Option(args, "--case") ?? "local";
                 var relative = "workflows/" + campaign.Id + "/" + run;
-                var outputTokens = workflowOutputLimit ?? 32768;
                 var prompt = scenario switch { "local" => PlanningBenchmarkCases.Prompt("local"),
                     "collections" => PlanningBenchmarkCases.Prompt("collections"),
-                    "deckcraft" => DeckCraftQualification.Brief(deckcraftRoot!, relative, outputTokens,
-                        await model.InputTokenAllowanceAsync(model.Provider, model.Model, outputTokens, CancellationToken.None)
-                            ?? throw new PlanningConflictException("The configured model has no verified input allowance for visual review.")),
+                    "deckcraft" => DeckCraftQualification.Brief(deckcraftRoot!, relative, await DeckCraftQualification.ReviewCapacityAsync(
+                        model, model.Provider, model.Model, workflowOutputLimit ?? 32768, CancellationToken.None)),
                     ReviewBoundaryQualification.Scenario => ReviewBoundaryQualification.Prompt,
                     "amazon" => LiveWorkflowEvaluation.AmazonEvaluationPrompt(relative, LiveWorkflowEvaluation.QualificationProductCount, browserObservationPolicy),
                     "code" when localReview => await LocalReviewQualification.PromptAsync(relative, business!.Target!, report,

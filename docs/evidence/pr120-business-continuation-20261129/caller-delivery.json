@@ -1,0 +1,66 @@
+{
+  "verification": "Disposable Agent.Server saved-form and Document MCP fixtures on Windows x64",
+  "sdk": "11.0.100",
+  "business_qualification": false,
+  "baseline": {
+    "test": "ConfiguredPublicationIsDiscoverableAndRequiresItsExactAuthorizedFile",
+    "passed": false,
+    "observed_tools": [
+      "document_get_policy",
+      "document_list",
+      "document_read",
+      "document_write"
+    ]
+  },
+  "document_mcp": {
+    "source_commit": "b848b62828175a8dd0ab8b96509d3331fb882dc9",
+    "managed_release_tests_passed": 77,
+    "failed": 0,
+    "skipped": 0,
+    "win_x64_native_aot_tests_passed": 2,
+    "aot_cases": [
+      "ConfiguredPublicationIsDiscoverableAndRequiresItsExactAuthorizedFile",
+      "SuccessfulWriteContractAndErrorsAreDisjointOverStdio"
+    ],
+    "managed_staged_dll_sha256": "c3295371376b91dd77b256302c35dc7d87dcd8f6839248ba3ac4e8771cf9abcf",
+    "native_executable_sha256": "8e810a90ff7d9f8b29caa210afe39ddad9f936b28f89d63dad6d78e48b77cae2"
+  },
+  "delivery_oracle": {
+    "fixture": "WorkbookRequiresMatchingPathPublicationAndDownloadedBytes",
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "variants": ["delivered", "different_file", "different_bytes", "different_reference", "negative_outcome"]
+  },
+  "saved_form": {
+    "fixture": "FormReturnsIncompleteObservationOrDownloadsThePublishedFile",
+    "fixture_file": "verified.txt",
+    "combined_test_filter": "FormReturnsIncompleteObservationOrDownloadsThePublishedFile | DeckCraftQualificationTests | AmazonFirstProductsTests",
+    "passed": 40,
+    "failed": 0,
+    "skipped": 0,
+    "positive_caller_receipt": {
+      "agent": "form-delivery-917b2e8ee83b4b0dacdea0980cc9cf23",
+      "run": "bd179c24d1f1bec65af3327cf6555c30",
+      "text": "{\"finalOutcome\":\"/api/files/22cf9b1adf69492094d6d985aabfe066\"}",
+      "error": null,
+      "downloads": [
+        {
+          "path": "/api/files/22cf9b1adf69492094d6d985aabfe066",
+          "status": 200,
+          "bytes": 66,
+          "sha256": "6fc8df283cb3fe5b38315c994ebaf3723da27501e65b72b113d6724d7fddfff8"
+        }
+      ]
+    },
+    "independently_read_file_sha256": "6fc8df283cb3fe5b38315c994ebaf3723da27501e65b72b113d6724d7fddfff8",
+    "cross_tenant_get_http_status": 404,
+    "incomplete_caller_receipt": {
+      "agent": "form-delivery-7f1e9d495ba74c87b92d04fb9c8262b7",
+      "run": "0f866b3c7a543fa369e1ac129bbdc8c5",
+      "text": "{\"finalOutcome\":\"{\\u0022verified\\u0022:false,\\u0022reason\\u0022:\\u0022The source was withheld. Product visits and workbook verification are missing.\\u0022}\"}",
+      "error": null,
+      "downloads": []
+    }
+  }
+}

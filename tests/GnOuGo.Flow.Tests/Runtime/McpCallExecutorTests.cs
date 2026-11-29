@@ -74,6 +74,7 @@ public class McpCallExecutorTests
         var calls = 0;
         model.Setup(m => m.CallAsync(It.IsAny<LLMRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync((LLMRequest request, CancellationToken _) =>
         {
+            Assert.Equal(BusinessAgentTaskRunner.MaximumDecisionOutputTokens, request.MaxTokens);
             var image = Assert.Single(request.Images!);
             var expected = calls == 0 ? sourceBytes : bytes;
             Assert.Equal(expected, image.Bytes);

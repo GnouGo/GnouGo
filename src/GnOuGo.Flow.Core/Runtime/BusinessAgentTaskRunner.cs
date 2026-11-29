@@ -11,6 +11,8 @@ namespace GnOuGo.Flow.Core.Runtime;
 /// <summary>Observation-driven work with the workflow's model and explicitly approved business tools.</summary>
 public sealed class BusinessAgentTaskRunner : IAgentTaskRunner
 {
+    /// <summary>Maximum output reservation for one observation-driven decision.</summary>
+    public const int MaximumDecisionOutputTokens = 4096;
     private readonly IMcpClientFactory _transport;
     private readonly AgentMcpToolBinding[] _bindings;
 
@@ -139,7 +141,7 @@ public sealed class BusinessAgentTaskRunner : IAgentTaskRunner
             if (available <= 0) break;
             var request = new LLMRequest { Provider = target.Provider, Model = target.Model, Prompt = prompt, Images = pendingImages,
                 StructuredOutputSchema = schema, StructuredOutputStrict = true, RequireOutputTokenLimit = true,
-                DisableTransportRetries = !journaledTransport, MaxTokens = (int)Math.Min(available, 4096), ClientRequestId = Guid.NewGuid().ToString("N") };
+                DisableTransportRetries = !journaledTransport, MaxTokens = (int)Math.Min(available, MaximumDecisionOutputTokens), ClientRequestId = Guid.NewGuid().ToString("N") };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromMinutes(4));
             LLMResponse response;

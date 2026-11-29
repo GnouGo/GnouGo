@@ -1,9 +1,41 @@
 using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
 
 namespace GnOuGo.Agent.Server.Tests;
 
 public sealed class DeckCraftQualificationTests
 {
+    [Theory]
+    [InlineData(32768, 4096)]
+    [InlineData(512, 512)]
+    public async Task VisionInputAllowanceUsesTheActualDecisionOutputLimit(int workflowLimit, int expectedOutput)
+    {
+        var resolver = new VisionResolver(true);
+        var capacity = await DeckCraftQualification.ReviewCapacityAsync(resolver, "fixture", "vision", workflowLimit, TestContext.Current.CancellationToken);
+        Assert.Equal(expectedOutput, capacity.OutputTokens);
+        Assert.Equal(1_050_000 - expectedOutput, capacity.InputTokens);
+        Assert.Equal(expectedOutput, resolver.ReservedOutput);
+        var unavailable = new VisionResolver(false);
+        await Assert.ThrowsAsync<PlanningConflictException>(() =>
+            DeckCraftQualification.ReviewCapacityAsync(unavailable, "fixture", "vision", workflowLimit, TestContext.Current.CancellationToken));
+        Assert.Null(unavailable.ReservedOutput);
+    }
+
+    private sealed class VisionResolver(bool vision) : ILLMCapabilityResolver
+    {
+        internal int? ReservedOutput;
+        public Task<bool?> SupportsVisionAsync(string? provider, string model, CancellationToken ct) => Task.FromResult<bool?>(vision);
+        public Task<int?> InputTokenAllowanceAsync(string? provider, string model, int outputTokens, CancellationToken ct)
+        {
+            ReservedOutput = outputTokens;
+            return Task.FromResult<int?>(1_050_000 - outputTokens);
+        }
+        public Task<bool?> SupportsStructuredOutputAsync(string? provider, string model, CancellationToken ct) => Task.FromResult<bool?>(true);
+        public Task<IReadOnlyList<string>?> SupportedReasoningLevelsAsync(string? provider, string model, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<string>?>([]);
+    }
+
     [Theory]
     [InlineData("verified", true, true, true)]
     [InlineData("missing_initial_image", false, true, true)]

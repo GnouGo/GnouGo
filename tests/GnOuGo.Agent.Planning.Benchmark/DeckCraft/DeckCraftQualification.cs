@@ -30,10 +30,19 @@ internal static class DeckCraftQualification
         return path;
     }
 
-    internal static string Brief(string directory, string relative, int outputTokens, int inputAllowance)
+    internal static async Task<(int OutputTokens, int InputTokens)> ReviewCapacityAsync(ILLMCapabilityResolver resolver,
+        string? provider, string model, int workflowOutputLimit, CancellationToken ct)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(outputTokens);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(inputAllowance);
+        if (await resolver.SupportsVisionAsync(provider, model, ct) != true)
+            throw new PlanningConflictException("The configured model has no verified vision capability for this presentation.");
+        var output = LiveWorkflowEvaluation.BoundExecutionOutput(BusinessAgentTaskRunner.MaximumDecisionOutputTokens, workflowOutputLimit);
+        var input = await resolver.InputTokenAllowanceAsync(provider, model, output, ct);
+        return input is > 0 ? (output, input.Value) :
+            throw new PlanningConflictException("The configured model has no verified input allowance for visual review.");
+    }
+
+    internal static string Brief(string directory, string relative, (int OutputTokens, int InputTokens) capacity)
+    {
         return File.ReadAllText(Fixture("scenario.md")) +
             $"\nThe run owns {directory}. Use absolute file arguments under that directory. The supplied file is illustration.png. " +
             $"Declare a caller output named presentationPath with the delivered workspace path {relative}/after.pptx. " +
@@ -43,7 +52,7 @@ internal static class DeckCraftQualification
             "The specialized insert_table accepts rows, cols and data as rows of strings. " +
             "The configured business agent receives each successful render_slide image in its next multimodal decision. " +
             "Its mcp.result evidence pins the approved tool ID and request; the projected image block contains image.sha256. " +
-            $"The runner can return that observed digest and a structured visual assessment. For each visual review decision capped at {outputTokens} output tokens, the configured deployment has a conservative input allowance of {inputAllowance} tokens for the entire request, including its images. This host fact is available during planning. " +
+            $"The runner can return that observed digest and a structured visual assessment. At its maximum of {capacity.OutputTokens} output tokens per visual decision, the configured deployment has a conservative input allowance of {capacity.InputTokens} tokens for the entire request, including its images. Allow for the image-bearing call and prior decisions in each task budget. Each actual request is admitted at dispatch. " +
             "Keep before.pptx as evidence. Review renders in batches of at most eight. Return a structured findings array, empty if clear. " +
             "Use zero-based slide numbers. Each finding includes slide, sha256, region, problem, severity, proposedCorrection and uncertainty. " +
             "Finish the assessment while its image is in the actual vision request. Select the affected slide before editing. On final inspection, include resolved findings in a resolutions array with slide, beforeSha256, afterSha256, problem and description. Copy the original problem and describe the observed fix. Finish with eight reviewed renders from the reopened delivery.";
