@@ -459,9 +459,12 @@ internal static partial class PlanningCompactConstruction
     }
 
     private static bool CanInspectProducerContractEvidence(PlanningSession state, PlanningCapability capability, string kind, string tail)
-        => (kind == "description" || InputEvidence(kind, tail) || OutputEvidence(kind, tail)) && AcceptedProducerOutput(state, capability);
+    {
+        var output = OutputEvidence(kind, tail);
+        return (output || kind == "description" || InputEvidence(kind, tail)) && AcceptedProducerOutput(state, capability, output);
+    }
 
-    private static bool AcceptedProducerOutput(PlanningSession state, PlanningCapability capability)
+    private static bool AcceptedProducerOutput(PlanningSession state, PlanningCapability capability, bool includeGuardOutputs)
     {
         if (state.Plan is null) return false;
         var compact = State(state);
@@ -489,6 +492,18 @@ internal static partial class PlanningCompactConstruction
         {
             selected = ImportedProducerIds(ImportedInterfaces(state, compact.CurrentStep));
             if (state.Construction!.Candidate is { Diagnostics.Count: 0 }) selected.UnionWith(ImportedProducerIds(ActualImportedInterfaces(state)));
+            if (includeGuardOutputs && compact.CurrentStep.Kind == "revision" && state.Construction.Candidate?.AuthorizedPaths is { } paths)
+            {
+                // A branch result can depend on evidence inspected by its enclosing guard even when the old result is a literal.
+                foreach (var path in paths)
+                {
+                    if (!accepted.Values.TryGetValue(path, out var site)) continue;
+                    for (var scope = site.Scope; scope is not null; scope = scope.Parent)
+                        if (scope.Owner is { Kind: "conditional", Condition: { } guard })
+                            selected.UnionWith(TaskPlanCompiler.Values(guard).Where(v => v.Kind is "output" or "present")
+                                .Select(v => v.Source).OfType<string>());
+                }
+            }
         }
         return selected.Any(id => accepted.Tasks.TryGetValue(id, out var site) && site.Task.Kind == "operation" &&
             site.Task.Operation == TaskOperations.Describe(capability).Id &&

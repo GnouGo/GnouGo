@@ -1629,6 +1629,30 @@ public sealed class CompactAcceptedTaskNavigationTests
     }
 
     [Fact]
+    public async Task ScopedBranchOutputRepairCanReadOnlyTheEnclosingGuardsProducerOutput()
+    {
+        var state = await ArtifactProducerState();
+        const string path = "/tasks/has_file/otherwise/outputs/reason";
+        state.Plan!.Root.Tasks.Add(new PlanTask { Id = "has_file", Kind = "conditional",
+            Condition = new() { Kind = "present", Source = "make", Port = "display" },
+            Body = new(), Otherwise = new() { Outputs = [new("reason", new() { Kind = "string", Text = "Missing." })] } });
+        var construction = state.Construction!;
+        construction.Candidate = new() { Plan = PlanningConstruction.Clone(state.Plan), AuthorizedPaths = [path], TaskIds = ["has_file"],
+            Diagnostics = [new("JUDGE_SCOPED_REVIEW", path, "Report the observed failure.")] };
+        PlanningCompactConstruction.RevisionStep(state, "Preserve the observed failure.");
+        var step = construction.Compact!.CurrentStep!;
+        Assert.Empty(step.OperationIds);
+        PlanningConstruction.LoadEvidence(state, ["schema:allocate@v1:/output"]);
+        Assert.Contains("schema:allocate@v1:/output", construction.Evidence!.Select(pair => pair.Key));
+        Assert.Empty(step.OperationIds);
+        Assert.Empty(step.SchemaPointers);
+        Assert.Equal([path], construction.Candidate.AuthorizedPaths);
+        Assert.Throws<PlanningResponseException>(() => PlanningConstruction.LoadEvidence(state, ["schema:inspect@v1:/output"]));
+        construction.Candidate.AuthorizedPaths = ["/tasks/has_file/condition"];
+        Assert.Throws<PlanningResponseException>(() => PlanningConstruction.LoadEvidence(state, ["schema:allocate@v1:/output"]));
+    }
+
+    [Fact]
     public async Task SelectionCanInspectTheVisibleAcceptedProducerWithoutSelectingAnOperation()
     {
         var state = await ArtifactProducerState();
