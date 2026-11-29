@@ -5,6 +5,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using GnOuGo.Agent.Server.Hosting;
+using GnOuGo.Agent.Server.Planning;
+using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Files.Server.Services;
+using GnOuGo.Flow.Persistence;
 using GnOuGo.Agent.Server.SmartFlow;
 using GnOuGo.KeyVault.Core.Data;
 using GnOuGo.KeyVault.Core.Services;
@@ -22,6 +26,45 @@ namespace GnOuGo.Agent.Server.Tests;
 
 public sealed class GnOuGoAgentWebHostTests
 {
+    [Fact]
+    public async Task RunScopedHostLeavesOtherCampaignOwnersOutOfItsIndex()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var args = TelemetryTestHostArgs.Create("--OtlpCollector:Enabled=false",
+            "--OpenTelemetry:TenantId=benchmark", "--TypedWorkflowPlanning:BackgroundProcessingEnabled=false");
+        var root = GetServerContentRoot();
+        const string url = "http://127.0.0.1:0";
+        string runIndex;
+        await using (var owner = GnOuGoAgentWebHost.Build(args, url, root, false))
+        {
+            var workers = owner.Services.GetServices<IHostedService>().ToArray();
+            Assert.Contains(workers, w => w is OwnerRetentionWorker);
+            Assert.Contains(workers, w => w is FilePurgeWorker);
+            var factory = owner.Services.GetRequiredService<IDbContextFactory<PlanningDbContext>>();
+            await using var db = await factory.CreateDbContextAsync(ct);
+            await db.Database.EnsureCreatedAsync(ct);
+            runIndex = Path.Combine(Path.GetDirectoryName(db.Database.GetDbConnection().DataSource)!, "run-index.db");
+            var plan = new PlanningSession { Request = new() { TenantId = "benchmark", SessionId = "other-run" },
+                Status = PlanningStatus.Clarification, PendingQuestions = [new("q", "Continue?", [], null)] };
+            Assert.True(await owner.Services.GetRequiredService<IPlanningSessionStore>().TrySaveAsync(plan, null, ct));
+        }
+
+        await using var run = GnOuGoAgentWebHost.BuildForRunIndex([.. args, "--TypedWorkflowPlanning:DatabasePath=" + runIndex],
+            url, root, _ => { });
+        var hosted = run.Services.GetServices<IHostedService>().ToArray();
+        Assert.DoesNotContain(hosted, w => w is OwnerRetentionWorker or FilePurgeWorker);
+        var planner = run.Services.GetRequiredService<PlanningSessionService>();
+        await planner.StartAsync(ct);
+        try
+        {
+            var factory = run.Services.GetRequiredService<IDbContextFactory<PlanningDbContext>>();
+            await using var db = await factory.CreateDbContextAsync(ct);
+            Assert.False(await db.Sessions.AnyAsync(ct));
+            Assert.NotNull(await run.Services.GetRequiredService<IPlanningSessionStore>().LoadAsync("benchmark", "other-run", ct));
+        }
+        finally { await planner.StopAsync(ct); }
+    }
+
     [Theory]
     [InlineData("AgentRunners", "AgentTools", "business")]
     [InlineData("CopilotRunners", "CopilotTools", "GnOuGo.GithubCopilot.Mcp")]

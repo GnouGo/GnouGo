@@ -78,5 +78,42 @@
   "original_local_log_sha256": {
     "gnougo-final-files-focus.log": "f24c4e1838a2daba43f646706996d80456de52b3df5acb3685d708264e68ec83",
     "gnougo-standard-agent.log": "fe14e11a4e202a29bf293c0948e2cf9e560ccc1e7915b7f36e0a4a86acada45e"
+  },
+  "managed_server_rerun": {
+    "source": "abfe8cf4",
+    "fixture": "disposable",
+    "write": "Wrote two encrypted retention owners.",
+    "preview": [
+      {
+        "tenant": "retention-smoke",
+        "kind": "Execution",
+        "id": "split",
+        "asOfUtc": "2026-04-03T08:00:00+00:00",
+        "revision": 0,
+        "deadlineUtc": "2026-04-03T08:00:00+00:00",
+        "reason": "eligible",
+        "fileCount": 1,
+        "sharedFileBytes": 0,
+        "temporaryGrantBytes": 0,
+        "exclusiveFileBytes": 19,
+        "reclaimableFileBytes": 19
+      },
+      {
+        "tenant": "retention-smoke",
+        "kind": "Planning",
+        "id": "plan",
+        "asOfUtc": "2026-04-03T08:00:00+00:00",
+        "revision": 0,
+        "deadlineUtc": "2026-04-03T08:00:00+00:00",
+        "reason": "eligible",
+        "fileCount": 0,
+        "sharedFileBytes": 0,
+        "temporaryGrantBytes": 0,
+        "exclusiveFileBytes": 0,
+        "reclaimableFileBytes": 0
+      }
+    ],
+    "verify": "Recovered both owners, rebuilt their indexes and collected them at the deadline.",
+    "planning_persistence": "Format-11 planning persistence and exact receipt recovery passed; execution journal schema 9 is unchanged."
   }
 }
