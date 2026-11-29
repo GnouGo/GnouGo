@@ -1495,7 +1495,15 @@ internal static class ServerLiveDiagnostics
     internal static async Task VerifyFrontendAsync(WebApplication app, string root, string url, string run, CancellationToken ct)
     {
         using var process = StartObserver(app, root, url, null, run);
-        try { await process.WaitForExitAsync(ct).WaitAsync(TimeSpan.FromSeconds(45), ct); }
+        // This deadline covers startup, sign-in, two independent asset requests,
+        // both interactive checks and closing the browser. The observer also bounds its readiness checks.
+        try { await process.WaitForExitAsync(ct).WaitAsync(TimeSpan.FromMinutes(4), ct); }
+        catch (TimeoutException)
+        {
+            throw new PlanningConflictException(
+                "The frontend readiness browser did not complete and exit within four minutes, before session creation or model admission.",
+                "frontend_not_ready");
+        }
         finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
         if (process.ExitCode != 0) throw new PlanningConflictException(
             "Agent.Server frontend readiness failed before session creation or provider admission. Build ClientApp (pnpm run build), verify /ui/app.js and /ui/app.css, and inspect the browser readiness artifacts.",

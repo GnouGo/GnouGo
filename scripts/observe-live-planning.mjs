@@ -15,6 +15,10 @@ const timedOut = error => error?.name === 'TimeoutError' || /^(?:apiRequestConte
 try {
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
+  if (mode === 'readiness') {
+    page.setDefaultTimeout(30_000);
+    page.setDefaultNavigationTimeout(30_000);
+  }
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && /unhandled exception/i.test(m.text())) errors.push(m.text()); });
   stage = 'operator sign-in';
@@ -25,7 +29,7 @@ try {
     assert.equal(response.status(), 200, `Required frontend asset unavailable: ${asset}; build Agent.Server/ClientApp`);
     assert.match(response.headers()['content-type'] ?? '', contentType);
   }
-  await page.waitForFunction(() => document.documentElement.dataset.gnougoReady === 'true', { timeout: 15000 });
+  await page.waitForFunction(() => document.documentElement.dataset.gnougoReady === 'true', undefined, { timeout: 15000 });
   assert.equal(await page.evaluate(() => typeof window.GnOuGo?.Agent?.markdown?.enhance), 'function');
   await page.locator('#planningReview[data-interactive="true"]').waitFor({ timeout: 15000 });
   assert.equal(await page.locator('#app-startup-error:visible').count(), 0);

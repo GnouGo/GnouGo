@@ -1,0 +1,68 @@
+{
+  "run": "deckcraft-8-fr-20261129-d",
+  "source": "22f511e61ed3aec024f67ad0a5414beca3a7a838",
+  "campaign": "pr120-agent-routing-20261126-30",
+  "startedUtc": "2026-11-29T16:07:53.2673184+00:00",
+  "openingPhase": "server_planning",
+  "sessionCreated": false,
+  "plannerStarted": false,
+  "businessExecutionStarted": false,
+  "frontendReceipt": {
+    "assetsDelivered": true,
+    "helperRegistered": true,
+    "interactiveCircuit": true,
+    "errors": [],
+    "sha256": "036f4831a22b6b101e9c01b719a6bcd7c19609714e84dde8f9efdb1334781923"
+  },
+  "retainedRunnerLogSha256": "37dd8251c421ea98e008ee20484541b965d8154a3aade0f42644e956d69a1926",
+  "failure": {
+    "stage": "VerifyFrontendAsync",
+    "exception": "System.TimeoutException",
+    "hostDeadlineSeconds": 45,
+    "browserExit": "unconfirmed",
+    "observed": "Readiness evidence was written before the aggregate watchdog expired while waiting for process exit."
+  },
+  "preflightAccounting": {
+    "dispatchDelta": 0,
+    "physicalHttpAttemptsDelta": 0,
+    "inputTokensDelta": 0,
+    "outputTokensDelta": 0,
+    "estimatedCostDeltaEur": "0",
+    "campaignPhysicalHttpAttempts": 2195,
+    "knownInputTokens": 33385940,
+    "knownOutputTokens": 1161511,
+    "knownEstimatedCostEur": "81.34159908883826879271070735",
+    "uncertainHttpReservationsEur": "0.8634715261958997722095671982",
+    "applicationReservationsEur": "0.5564676100798254015541806311",
+    "campaignCeilingEur": "100",
+    "remainingAgainstRecordedCampaignCeilingEur": "17.23846177488600603352554482"
+  },
+  "repair": {
+    "hostReadinessDeadlineSeconds": 240,
+    "navigationAndAssetDeadlineSeconds": 30,
+    "helperDeadlineSeconds": 15,
+    "interactiveDeadlineSeconds": 15,
+    "requiresSuccessfulObserverExit": true
+  },
+  "regression": {
+    "reproduction": "Real authenticated Server, browser and assets. Delay the app.js navigation request and the independent HTTP check by 23 seconds each. The 45-second host wait raised System.TimeoutException before planning started.",
+    "before": "failed",
+    "passedScenarios": [
+      "normal",
+      "missing_script",
+      "missing_css",
+      "delayed",
+      "slow_valid_assets"
+    ],
+    "focusedRunner": "xUnit v3 in-process, current Release DLL",
+    "focusedDuration": "00:00:45.5840000",
+    "releaseBuild": {
+      "warnings": 0,
+      "errors": 0
+    }
+  },
+  "freshOwnerCheck": {
+    "run": "deckcraft-8-fr-20261129-e",
+    "inspectRun": "absent at the post-failure audit"
+  }
+}

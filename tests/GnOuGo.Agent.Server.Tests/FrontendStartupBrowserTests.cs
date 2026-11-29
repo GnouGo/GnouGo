@@ -22,7 +22,12 @@ public sealed class FrontendStartupBrowserTests
     [InlineData("delayed")]
     [InlineData("missing_script")]
     [InlineData("missing_css")]
-    public async Task ActualHostLoadsHelpersBeforeInteropAndShowsAssetFailures(string scenario)
+    public Task ActualHostLoadsHelpersBeforeInteropAndShowsAssetFailures(string scenario) => VerifyStartupAsync(scenario);
+
+    [Fact]
+    public Task StartupAllowsTwoSlowValidAssetRequests() => VerifyStartupAsync("slow_valid_assets", exerciseSessionPage: false);
+
+    private static async Task VerifyStartupAsync(string scenario, bool exerciseSessionPage = true)
     {
         var ct = TestContext.Current.CancellationToken;
         var root = new DirectoryInfo(AppContext.BaseDirectory);
@@ -48,6 +53,11 @@ public sealed class FrontendStartupBrowserTests
             await Assert.ThrowsAsync<PlanningConflictException>(() => ServerLiveDiagnostics.VerifyFrontendAsync(app, root.FullName, url, "startup-" + scenario, ct));
         else await ServerLiveDiagnostics.VerifyFrontendAsync(app, root.FullName, url, "startup-" + scenario, ct);
         Assert.Equal(initialCount, await db.Sessions.CountAsync(ct));
+        if (!exerciseSessionPage)
+        {
+            await app.StopAsync(ct);
+            return;
+        }
         var service = app.Services.GetRequiredService<PlanningSessionService>();
         var state = await service.StartAsync("startup fixture", "Return the requested result", false, ct, thresholdMode: "strict");
         var count = await db.Sessions.CountAsync(ct);
@@ -272,6 +282,8 @@ public sealed class FrontendStartupBrowserTests
                 if (scenario == "missing_script" && script || scenario == "missing_css" && context.Request.Path == "/ui/app.css")
                 { context.Response.StatusCode = 404; return; }
                 if (scenario == "delayed" && script) await Task.Delay(2000, context.RequestAborted);
+                // The browser loads this asset during navigation and checks it independently by HTTP.
+                if (scenario == "slow_valid_assets" && script) await Task.Delay(23_000, context.RequestAborted);
                 await continuation(context);
             });
             next(app);

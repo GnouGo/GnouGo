@@ -860,6 +860,8 @@ Run the actual command or physical launcher with `tty=true`; do not launch it fr
 a script whose source consumes stdin. Execution repeats preflight and retains
 exact artifact-bound delegated review and each individual invocation confirmation.
 
+Before opening a planning session, the Server qualification signs in a headless browser, checks both frontend assets and waits for an interactive planning page. The four-minute host deadline includes browser startup and shutdown. The observer must exit successfully. An opening campaign report can already exist when readiness fails. Keep that report, check dispatch accounting and use an unused identity for a fresh attempt.
+
 `server-live-mcp-readiness --snapshot-pagination` verifies the configured source through the actual Server runtime, publishes an immutable catalog snapshot in the existing journal and recreates its reader every four pages. It checks exact coverage with zero LLM inference. Use a fresh run identity; ordinary live funding and replay preflight remain mandatory before any later paid planning.
 
 Metadata-readiness and retained-inspection hosts reject planning mutation HTTP endpoints. Their authenticated bootstrap does not authorize inference. The existing campaign retention guard remains registered in every harness mode; snapshot readiness verifies the mutation rejection before reading real metadata.
