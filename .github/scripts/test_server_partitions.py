@@ -1,12 +1,11 @@
 """Run every discovered Server case once against one frozen build.
 
-Only the independently isolated workbook fixture class runs in parallel. Other
-Server tests retain their single-process execution. TRX names must match the
-complete unfiltered discovery inventory, including theory arguments.
+The workbook collection owns one test host for its finite elapsed-time budgets,
+real browser processes and encrypted SQLite checkpoints. TRX names must match
+the complete unfiltered discovery inventory, including theory arguments.
 """
 
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -35,30 +34,19 @@ def inventory_from_output(output):
 
 
 def partition_inventory(inventory):
-    methods = Counter()
+    workbooks = Counter()
     remainder = Counter()
     for name, count in inventory.items():
         if name.startswith(FIXTURE):
-            methods[name.split("(", 1)[0]] += count
+            workbooks[name] += count
         else:
             remainder[name] += count
-    if not methods or not remainder:
+    if not workbooks or not remainder:
         raise ValueError("Both the workbook fixtures and Server remainder must be discovered")
-    groups = [[] for _ in range(min(4, len(methods)))]
-    loads = [0] * len(groups)
-    for method in sorted(methods, key=lambda name: (-methods[name], name)):
-        index = min(range(len(groups)), key=lambda i: (loads[i], i))
-        groups[index].append(method)
-        loads[index] += methods[method]
-    partitions = [{"name": "remainder", "filter": "FullyQualifiedName!~" + FIXTURE,
-                   "expected": remainder}]
-    for index, group in enumerate(groups, 1):
-        expected = Counter({name: count for name, count in inventory.items()
-                            if name.split("(", 1)[0] in group})
-        partitions.append({"name": f"part-{index}", "expected": expected,
-                           "filter": "|".join("FullyQualifiedName=" + method
-                                              for method in sorted(group))})
-    return partitions
+    methods = sorted({name.split("(", 1)[0] for name in workbooks})
+    return [{"name": "remainder", "filter": "FullyQualifiedName!~" + FIXTURE, "expected": remainder},
+            {"name": "workbooks", "filter": "|".join("FullyQualifiedName=" + method for method in methods),
+             "expected": workbooks}]
 
 
 def read_results(path):
@@ -139,10 +127,7 @@ def main():
                      partitions=[{"name": p["name"], "filter": p["filter"],
                                   "expected": dict(p["expected"])} for p in partitions],
                      binaries_sha256=before)
-        results = [run_partition(partitions[0], directory / partitions[0]["name"])]
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            futures = [executor.submit(run_partition, p, directory / p["name"]) for p in partitions[1:]]
-            results.extend(future.result() for future in futures)
+        results = [run_partition(p, directory / p["name"]) for p in partitions]
         all_results = [item for p in partitions
                        for item in read_results(directory / p["name"] / "server.trx")]
         proof.update(results=results, aggregate=validate_results(inventory, all_results),

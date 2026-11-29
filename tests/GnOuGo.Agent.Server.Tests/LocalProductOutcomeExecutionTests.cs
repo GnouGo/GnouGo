@@ -136,7 +136,7 @@ public sealed partial class LocalProductOutcomeExecutionTests(ITestOutputHelper 
             {
                 ["browser"] = Server("Browser", new() { ["Browser__AllowedHosts__0"] = "127.0.0.1", ["Browser__Headless"] = "true", ["Browser__KeepBrowserOpen"] = "false",
                     ["Browser__MaxObservationRecords"] = compact ? "8" : variant is "pages" or "pages-parallel" ? "1" : "80",
-                    ["Browser__SlowMoMs"] = "0", ["Browser__HoldOpenMs"] = "0", ["Browser__NavigationTimeoutMs"] = "3000", ["OpenTelemetry__Enabled"] = "false" }),
+                    ["Browser__SlowMoMs"] = "0", ["Browser__HoldOpenMs"] = "0", ["OpenTelemetry__Enabled"] = "false" }),
                 ["document"] = Server("Document", new() { ["Document__DefaultWorkingDirectory"] = workspace, ["OpenTelemetry__Enabled"] = "false" })
             });
             var model = new ProductTransformationFixture(variant) { ReadMethod = "browser_get_content", WriteMethod = "document_write", CloseMethod = "browser_close" };

@@ -18,6 +18,7 @@ class ServerPartitionTests(unittest.TestCase):
         self.assertEqual(inventory, sum((p["expected"] for p in partitions), Counter()))
         self.assertTrue(all(count == 1 for p in partitions for count in p["expected"].values()))
         a = next(p for p in partitions if FIXTURE + "A(x: 1)" in p["expected"])
+        self.assertEqual({name for name in names if name.startswith(FIXTURE)}, set(a["expected"]))
         self.assertIn("FullyQualifiedName=" + FIXTURE + "A", a["filter"].split("|"))
         self.assertNotIn("~", a["filter"])
 
