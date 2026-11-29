@@ -236,7 +236,7 @@ internal static class DeckCraftQualification
         {
             var tool = evt["tool"]?.ToString();
             if (tool == "go_to_slide") selected = evt["arguments"]?["index"]?.GetValue<int>();
-            if (tool == "inspect_document") selected = evt["result"]?["selection"]?["slide"]?.GetValue<int>() ?? selected;
+            if (tool == "inspect_document") selected = SelectedSlide(evt) ?? selected;
             if (tool is "new_presentation" or "open_presentation" or "add_slide") selected = null;
             if (IsMutation(tool) && selected.HasValue) edits.Add(selected.Value);
         }
@@ -258,6 +258,8 @@ internal static class DeckCraftQualification
         return result;
 
         static bool Complete(JsonArray renders) => renders.Select(r => r!["slide"]!.GetValue<int>()).ToHashSet().SetEquals(Enumerable.Range(0, 8));
+        static int? SelectedSlide(JsonObject evt) => evt["result"] is JsonObject document &&
+            document["selection"] is JsonObject selection && selection["slide"] is JsonValue number && number.TryGetValue<int>(out var index) ? index : null;
 
         bool Collect(JsonArray target, int from, int to, DateTimeOffset? until)
         {
@@ -269,10 +271,11 @@ internal static class DeckCraftQualification
                 switch (evt["tool"]?.ToString())
                 {
                     case "go_to_slide": current = evt["arguments"]?["index"]?.GetValue<int>(); break;
-                    case "inspect_document": current = evt["result"]?["selection"]?["slide"]?.GetValue<int>() ?? current; break;
+                    case "inspect_document": current = SelectedSlide(evt) ?? current; break;
                     case "new_presentation" or "open_presentation" or "add_slide" or "batch" or "run_command": current = null; break;
-                    case "render_slide" when (evt["arguments"]?["slide"]?.GetValue<int>() ?? current) is int slide &&
-                        evt["result"]?["sha256"]?.ToString() is { } sha:
+                    case "render_slide":
+                        if ((evt["arguments"]?["slide"]?.GetValue<int>() ?? current) is not int slide ||
+                            evt["result"]?["sha256"]?.ToString() is not string sha) break;
                         foreach (var review in reviews.Where(r => Reviewed(evt, r) &&
                             (until is null || Timestamp(r, "received") <= until)))
                         {

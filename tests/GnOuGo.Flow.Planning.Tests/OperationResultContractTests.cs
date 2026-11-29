@@ -13,6 +13,18 @@ public sealed class OperationResultContractTests
     public async Task RepeatedTargetInspectionReusesOneBodyAndChecksTheActualTargetBeforeEditing()
     {
         var targets = new[] { 0, 7, 2 };
+        // The original loop used a fixed target in its approved verification schema.
+        var requirement = new AgentVerificationRequirement("read", "mcp.result", "fixture.inspect",
+            Schema("""{"type":"object","required":["request"],"properties":{"request":{"type":"object","required":["target"],"properties":{"target":{"const":0}}}}}"""));
+        var frozen = new AgentTaskContext("tenant", "run", "inspect", new() { Verification = [requirement] });
+        foreach (var target in targets)
+        {
+            var observed = new AgentTaskResult("completed", null, [new("read", "mcp.result", "fixture.inspect",
+                new() { ["request"] = new JsonObject { ["target"] = target } })], [], new(0, 0, 1));
+            var checkedTarget = Assert.Single(await new EvidenceAgentTaskVerifier().VerifyAsync(frozen, observed, PlannerFixture.Ct));
+            Assert.Equal(target == 0, checkedTarget.Passed);
+        }
+
         var inspected = new List<int>();
         var edits = new List<int>();
         var contract = Schema("""{"type":"object","required":["target"],"properties":{"target":{"type":"integer"}}}""");

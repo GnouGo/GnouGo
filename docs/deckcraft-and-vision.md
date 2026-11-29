@@ -44,6 +44,8 @@ For a finite token or cost budget, the runtime and campaign journal use the same
 
 Set `GNOUGO_DECKCRAFT_CLI` to the qualified executable. Use the benchmark's `server-live-plan --case deckcraft` command with the normal Server campaign and planning envelope. The fixed brief specifies the eight slides, table values, initial and revised chart values, French titles and source notes. Review the generated workflow through the Server before executing it. The final checks use the reopened presentation, its rendered slides and the bytes read back from public delivery. [Server campaign commands](../tests/GnOuGo.Agent.Planning.Benchmark/README.md#deckcraft-and-retained-capture-qualifications) · [Eight-slide brief](../tests/GnOuGo.Agent.Planning.Benchmark/DeckCraft/scenario.md)
 
+The eight-slide visual check records the vision request and render digest for each slide of each reopened file. The initial inspection precedes the first edit. A correction links the original problem to an edit on the selected slide, a changed render digest and the review of those revised pixels. All eight final slides need a clear assessment. The independent package reader compares the illustration with the supplied PNG and checks the component sources in the speaker notes. The one-slide distribution roundtrip has its own qualification.
+
 The qualification evidence includes native round trips for three OS targets, a Microsoft PowerPoint edit, a blind two-image review and the retained eight-slide planning session. [PR 120 evidence](evidence/pr120-deckcraft-vision-20261128/README.md)
 
 ## Distribution notices
