@@ -1,7 +1,17 @@
 {
-  "verification": "Disposable Agent.Server saved-form and Document MCP fixtures on Windows x64",
+  "verification": "Disposable Agent.Server saved-form and Document MCP fixtures on Windows x64, plus hosted Linux saved-form tests",
   "sdk": "11.0.100",
   "business_qualification": false,
+  "linux_saved_form_ci": {
+    "job_url": "https://github.com/GnouGo/GnouGo/actions/runs/46279168954/job/141397194792",
+    "pull_request_head": "22f511e61ed3aec024f67ad0a5414beca3a7a838",
+    "tested_source": "63dac24834e97f79e4f6c5f326888a3be2917cb6",
+    "test": "FrontendStartupBrowserTests.FormReturnsIncompleteObservationOrDownloadsThePublishedFile",
+    "publish_false": { "outcome": "passed", "logged_utc": "2026-11-29T15:48:40.8780202Z" },
+    "publish_true": { "outcome": "passed", "logged_utc": "2026-11-29T15:48:43.1672371Z" },
+    "server_partition_aggregate": { "passed": 2871, "skipped": 1, "invalid_outcomes": 0, "exact_coverage": true },
+    "prior_failure": "At e53e7b94 the fixture set Files:TenantId. The embedded Files server reads OpenTelemetry:TenantId, so its tenant did not match the tenant requested by document_publish. The corrected fixture sets the shared tenant and verifies HTTP 404 for another tenant."
+  },
   "baseline": {
     "test": "ConfiguredPublicationIsDiscoverableAndRequiresItsExactAuthorizedFile",
     "passed": false,
