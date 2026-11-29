@@ -8,6 +8,8 @@ The managed Server smoke was repeated on `abfe8cf4` after isolating the run-scop
 
 ## Live planner diagnosis
 
+At revision 186 the planner asked for the vision input reservation. The operator answer used the deployment's 1,050,000-token context window and input maximum. With 32,768 output tokens the per-request input ceiling is 1,017,232. The answer was accepted at revision 187. Fresh DeckCraft briefs now read the ceiling for the selected output allowance directly from the configured capability resolver. The runtime still admits each actual image-bearing request. [Resolver](../../../src/GnOuGo.Flow.Integrations/RoutingLLMClientAdapter.cs) · [Admission](../../../src/GnOuGo.Flow.Core/Runtime/ModelRequestAdmission.cs)
+
 The eight-slide replay repeatedly proposed an empty draft containing only a binding to an accepted producer. The cost journal and accepted plan stayed separate. The validator continued to reject the edit, but classified it as generic lack of progress, an advisory condition in this session. A regression now checks that this specific case returns the continuation error with its field path and explains how to select an eligible accepted checkpoint. The plan and suspended consumer remain byte-for-byte unchanged. All 38 suspended-consumer and related no-progress tests passed. [Validator](../../../src/GnOuGo.Flow.Planning/PlanningConstruction.cs) · [Regression](../../../tests/GnOuGo.Flow.Planning.Tests/CompactSuspendedConsumerTests.cs)
 
 ## Validation scope

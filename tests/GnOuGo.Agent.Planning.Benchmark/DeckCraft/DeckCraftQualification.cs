@@ -30,16 +30,21 @@ internal static class DeckCraftQualification
         return path;
     }
 
-    internal static string Brief(string directory, string relative) => File.ReadAllText(Fixture("scenario.md")) +
-        $"\nThe run owns {directory}. Use absolute file arguments under that directory. The supplied file is illustration.png. " +
-        $"Declare a caller output named presentationPath with the delivered workspace path {relative}/after.pptx. " +
-        "The pinned registry publishes slide.notes (text, zero-based index) and chart.data (categories, series). Use list_commands filtered by the exact ID before run_command or batch. " +
-        "The specialized insert_table accepts rows, cols and data as rows of strings. " +
-        "The configured business agent receives each successful render_slide image in its next multimodal decision. " +
-        "Its mcp.result evidence pins the approved tool ID and request; the projected image block contains image.sha256. " +
-        "The runner can return that observed digest and a structured visual assessment. Use the configured model's input reservation when budgeting image decisions. " +
-        "Keep before.pptx as evidence. Review renders in batches of at most eight. Return a structured findings array, empty if clear. " +
-        "Include each reviewed image digest and slide number. Finish with eight reviewed renders from the reopened delivery.";
+    internal static string Brief(string directory, string relative, int outputTokens, int inputAllowance)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(outputTokens);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(inputAllowance);
+        return File.ReadAllText(Fixture("scenario.md")) +
+            $"\nThe run owns {directory}. Use absolute file arguments under that directory. The supplied file is illustration.png. " +
+            $"Declare a caller output named presentationPath with the delivered workspace path {relative}/after.pptx. " +
+            "The pinned registry publishes slide.notes (text, zero-based index) and chart.data (categories, series). Use list_commands filtered by the exact ID before run_command or batch. " +
+            "The specialized insert_table accepts rows, cols and data as rows of strings. " +
+            "The configured business agent receives each successful render_slide image in its next multimodal decision. " +
+            "Its mcp.result evidence pins the approved tool ID and request; the projected image block contains image.sha256. " +
+            $"The runner can return that observed digest and a structured visual assessment. For each visual review decision capped at {outputTokens} output tokens, the configured deployment has a conservative input allowance of {inputAllowance} tokens for the entire request, including its images. This host fact is available during planning. " +
+            "Keep before.pptx as evidence. Review renders in batches of at most eight. Return a structured findings array, empty if clear. " +
+            "Include each reviewed image digest and slide number. Finish with eight reviewed renders from the reopened delivery.";
+    }
 
     internal static Dictionary<string, McpServerOptions> Configuration(string? directory)
     {

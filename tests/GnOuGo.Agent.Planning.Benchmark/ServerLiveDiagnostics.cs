@@ -802,9 +802,12 @@ internal static class ServerLiveDiagnostics
             {
                 var scenario = SchemaPortabilityCampaign.Option(args, "--case") ?? "local";
                 var relative = "workflows/" + campaign.Id + "/" + run;
+                var outputTokens = workflowOutputLimit ?? 32768;
                 var prompt = scenario switch { "local" => PlanningBenchmarkCases.Prompt("local"),
                     "collections" => PlanningBenchmarkCases.Prompt("collections"),
-                    "deckcraft" => DeckCraftQualification.Brief(deckcraftRoot!, relative),
+                    "deckcraft" => DeckCraftQualification.Brief(deckcraftRoot!, relative, outputTokens,
+                        await model.InputTokenAllowanceAsync(model.Provider, model.Model, outputTokens, CancellationToken.None)
+                            ?? throw new PlanningConflictException("The configured model has no verified input allowance for visual review.")),
                     ReviewBoundaryQualification.Scenario => ReviewBoundaryQualification.Prompt,
                     "amazon" => LiveWorkflowEvaluation.AmazonEvaluationPrompt(relative, LiveWorkflowEvaluation.QualificationProductCount, browserObservationPolicy),
                     "code" when localReview => await LocalReviewQualification.PromptAsync(relative, business!.Target!, report,
