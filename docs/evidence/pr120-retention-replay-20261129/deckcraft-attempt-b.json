@@ -1,0 +1,52 @@
+{
+  "run": "deckcraft-8-fr-20261129-b",
+  "source": "abfe8cf46edc6bbbd8b1dd5425128f979cc2c5c6",
+  "session": "20ca94b6c40640738abc93d56dd9879e",
+  "status": "stopped",
+  "phase": "construction_draft",
+  "revision": 376,
+  "planning_calls": 159,
+  "last_diagnostic": [
+    {
+      "code": "CONSTRUCTION_REVIEW_ALLOWANCE",
+      "message": "Construction needs a draft or correction and the mandatory business review within the saved cumulative allowance. No call was dispatched."
+    }
+  ],
+  "http_attempts": 159,
+  "input_tokens": 2054359,
+  "output_tokens": 62166,
+  "cost_at_tariff_eur": "4.962849658314350797266514866",
+  "new_unknown_http_attempts": 0,
+  "clarification": {
+    "revision": 186,
+    "question": "vision_reservation",
+    "answer_accepted_revision": 187
+  },
+  "execution_started": false,
+  "eight_slide_files": [],
+  "before_continuation": {
+    "ceiling_eur": 70,
+    "http_attempts": 1782,
+    "known_input_tokens": 27070266,
+    "known_output_tokens": 892591,
+    "unknown_http_attempts": 3,
+    "usage_at_tariff_eur": "65.729949886104783599088838976",
+    "uncertain_http_reserved_eur": "0.8634715261958997722095671982",
+    "application_reserved_eur": "0.0463553530751708428246013667",
+    "remaining_after_reservations_eur": "3.3602232346241457858769924583",
+    "invoiced_eur": null
+  },
+  "after_attempt": {
+    "ceiling_eur": 100,
+    "http_attempts": 1941,
+    "known_input_tokens": 29124625,
+    "known_output_tokens": 954757,
+    "unknown_http_attempts": 3,
+    "usage_at_tariff_eur": "70.692799544419134396355353842",
+    "uncertain_http_reserved_eur": "0.8634715261958997722095671982",
+    "application_reserved_eur": "0.0463553530751708428246013667",
+    "remaining_after_reservations_eur": "28.3973735763097949886104775923",
+    "invoiced_eur": null
+  },
+  "single_ceiling_increase_eur": 30
+}

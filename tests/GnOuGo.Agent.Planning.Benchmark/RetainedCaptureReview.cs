@@ -12,10 +12,13 @@ internal static class RetainedCaptureReview
         string form, string execution, string sourceStep, CancellationToken ct)
     {
         var report = await campaign.LoadAsync("planning-evaluation-runs", form, ct);
-        var run = await LiveWorkflowEvaluation.ExecutionStore(workspace).ReadAsync("benchmark", execution, ct);
         if (report?["scenario"]?.ToString() != "amazon" || report["form_attempt"]?.ToString() != form ||
-            report["execution_run_id"]?.ToString() != execution || report["campaign"]?.ToString() != campaign.Id ||
-            run?.RunId != execution || !run.Invocations.TryGetValue(sourceStep, out var source) ||
+            report["execution_run_id"]?.ToString() != execution || report["campaign"]?.ToString() != campaign.Id)
+            throw new InvalidDataException("The retained Amazon form does not own this execution.");
+        var store = LiveWorkflowEvaluation.ExecutionStore(workspace);
+        await using var evidence = model is null ? await store.OpenEvidenceAsync("benchmark", execution, ct) : null;
+        var run = evidence?.Run ?? await store.ReadAsync("benchmark", execution, ct);
+        if (run?.RunId != execution || !run.Invocations.TryGetValue(sourceStep, out var source) ||
             source.StepType != "llm.call" || source.ExternalCompletionObserved || source.ResolvedInput is not JsonObject input)
             throw new InvalidDataException("The retained form and its unresolved model invocation must match.");
 
