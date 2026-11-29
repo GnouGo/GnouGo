@@ -1,0 +1,26 @@
+{
+  "comparisons": [
+    {
+      "run": "improve40-code-20261128-002746",
+      "original_source": "2c7699f019598def8513140301edc51e00ef142e",
+      "compiler_version": "1.0.0+2dfcb25e7d984ed0437eeb5edd6d1813e15fa8d7",
+      "compiler_sha256": "2fc412124af392730ea408dc80679b7eaaf5600a6af07277726ecf99928d3cd1",
+      "recompiled_graph_equal": true,
+      "recompiled_yaml_equal": true,
+      "yaml_sha256": "1bfdd3d63c8ab900af9fd5ee3eafcdcae1db095dc3e3948dae98214d4c9556af",
+      "earlier_execution_passed": true,
+      "model_dispatches": 0
+    },
+    {
+      "run": "improve40-code-20261128-002746",
+      "original_source": "2c7699f019598def8513140301edc51e00ef142e",
+      "compiler_version": "1.0.0+82d8932d03a54edd6abd74fadba745eba8c1b720",
+      "compiler_sha256": "c04ef938a8059a51052b7bddf15411f16792ab08846e77cc9286104a509d1e3c",
+      "recompiled_graph_equal": true,
+      "recompiled_yaml_equal": true,
+      "yaml_sha256": "1bfdd3d63c8ab900af9fd5ee3eafcdcae1db095dc3e3948dae98214d4c9556af",
+      "earlier_execution_passed": true,
+      "model_dispatches": 0
+    }
+  ]
+}

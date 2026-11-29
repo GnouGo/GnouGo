@@ -12,8 +12,14 @@ The saved-form fixture displayed the observed failure and missing evidence in th
 
 The fresh Amazon owner `amazon-workbook-20261129-c` reached revision 86 on `e53e7b94`. The reviewer accepted the bounded acquisition step, then rejected a candidate that could return product records without checking each original href and its position. Two operator interventions were accepted. Through that checkpoint, 33 physical planning calls consumed 469,579 input and 38,770 output tokens. The settled campaign receipts totalled €1.246285, leaving €17.238462 after reservations. Agent.Server had not started workflow execution. [Artifact hashes, review and costs by phase](amazon-revision-86.json)
 
+An offline replay exercised the recorded and revised selection against twelve input cases each on the original compiler. On the revised candidate, ten valid entries passed. Incorrect source positions and hrefs produced an empty selection with the observed discrepancy. New planning sessions on `2dfcb25e` also support checked computed integer positions. [Pinned selection replay](amazon-selection-fixture.json)
+
+The original Amazon session reopened from revision 86 with all 215 frozen Browser and Document files verified. At revision 123, local review accepted the selection, including separate range, href-presence, href-equality and ordering checks. The accepted selection then passed thirteen independent engine cases on its original compiler. [Scoped revisions and exact accepted selection](amazon-selection-revisions.json)
+
 ## Planning and spending
 
 In the closed PowerPoint attempt, a correction inside a loop hard-coded a slide index in its response contract. Subsequent drafts rebuilt seven slide-specific consumers around an existing structural inspection. The new brief asks for one review group and a shared correction body over the actual findings. A compiler/runtime fixture exercised indices 0, 7 and 2 and withheld an edit when the receipt belonged to a different target.
 
 Fresh hard-capped planning checks the next physical reservation against the session's monetary limit and the campaign's execution reserve before publishing a logical spending intent. The exact physical check runs again at dispatch. A targeted regression verified that a first-attempt refusal retained its reason and left a separate eligible request admissible. All 34 focused Amazon and financial tests passed. The Files Release suite passed 12 of 12.
+
+The Release compilers built from clean checkouts of `2dfcb25e` and `82d8932d` recompiled the retained SlimFaas review using its original plan, catalog and request. Both graphs matched the stored graph, and both generated workflows matched the original YAML byte for byte. The original execution qualification therefore carries forward. [Compiler and workflow digests](slimfaas-recompilation.json)
