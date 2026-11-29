@@ -19,6 +19,7 @@ public sealed partial class TaskPlanCompiler
         {
             _plan = plan, _symbols = new(plan), _catalog = catalog,
             _advisoryOptimization = PlanningTokenThresholds.OptimizationAdvisory(request),
+            _integerPositions = UsesIntegerPositions(request),
             _preciseDeclarations = request.Options["planning_diagnostics_version"]?.ToString() == "1",
             _constructionUnavailable = new(StringComparer.Ordinal),
             _constructionAllowsUnboundChoices = openScopes.Count > 0

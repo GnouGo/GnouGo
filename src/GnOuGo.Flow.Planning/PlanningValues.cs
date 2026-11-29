@@ -44,7 +44,7 @@ internal static class PlanningValues
         _ => throw new InvalidOperationException("Unknown typed predicate.")
     };
 
-    internal static JsonObject ComputationContract(PlanningValue value, Func<PlanningValue, JsonObject?> resolve)
+    internal static JsonObject ComputationContract(PlanningValue value, Func<PlanningValue, JsonObject?> resolve, bool integerArithmetic = true)
     {
         if (value.Source is not null || value.ResultChannel is not null || value.Path.Count != 0 || value.Members.Count != 0 ||
             value.Number is not null || value.Boolean is not null)
@@ -123,9 +123,11 @@ internal static class PlanningValues
         {
             _ = ArithmeticOperator(value.Text);
             if (value.Items.Count != (value.Text == "negate" ? 1 : 2)) throw new InvalidOperationException("Arithmetic arity is invalid.");
-            if (value.Items.Any(operand => resolve(operand) is not { } schema || !PlanningContractCompatibility.Fits(schema, new() { ["type"] = "number" })))
+            var operands = value.Items.Select(resolve).ToArray();
+            if (operands.Any(schema => schema is null || !PlanningContractCompatibility.Fits(schema, new() { ["type"] = "number" })))
                 throw new InvalidOperationException("Arithmetic requires established, nonnullable numeric operands.");
-            return new() { ["type"] = "number" };
+            var integral = integerArithmetic && value.Text != "divide" && operands.All(schema => PlanningContractCompatibility.Fits(schema!, new() { ["type"] = "integer" }));
+            return new() { ["type"] = integral ? "integer" : "number" };
         }
         _ = PredicateOperator(value.Text);
         if (value.Items.Count != (value.Text == "not" ? 1 : 2)) throw new InvalidOperationException("Predicate arity is invalid.");

@@ -281,6 +281,8 @@ Indices identify positions in one captured collection. They are not generated bu
 
 Typed projection does not enlarge the allowed input of `mapping.dynamic each`. Its existing host collection bound remains unchanged. Use explicit field bindings for already typed data. Where learned extraction is necessary, retain existing complete bounded producer collections (for example, pages containing records), validate every original item, and explicitly flatten the declared nested result. No automatic batching, truncation or per-batch budget reset occurs. Keep complete observations and authoritative action arguments separately; business selection remains an explicit interpretation followed by deterministic reconnection.
 
+An iteration can compare adjacent records using the predicate `index == 0 OR current.position > at_index(records, subtract(index, 1)).position`. Short-circuiting protects the first iteration. New sessions capture the position binding profile `checked-integer-v1`. Earlier sessions retain their recorded numeric contracts and graph layout. In the new profile, arithmetic on integer operands preserves the integer result contract for addition, subtraction, multiplication, negation and remainder. Division and arithmetic with a fractional operand retain the number contract. The runtime still checks every evaluated array position for a safe integer within bounds.
+
 Artifact review must distinguish a TaskPlan's declared `maxItems` from the actual host limit. If an extraction binding is too large, use an explicit revision to a compatible composition; do not execute it merely because it compiles. A source page or necessary compact view that exceeds its own allowance still fails safely.
 
 ## Normal exports and finalization

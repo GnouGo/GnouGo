@@ -17,6 +17,7 @@ public sealed class ExportGlueCompilationTests(Xunit.ITestOutputHelper output)
         var state = await CurrentPlanningFixture.LiteralAsync("tenant", "current-export-approval", null, PlannerFixture.Ct);
         Assert.Equal(PlanningStatus.FinalReview, state.Status);
         Assert.Equal("compact-bindings-v15", state.Request.Options["compilation_profile"]!.ToString());
+        Assert.Equal("checked-integer-v1", state.Request.Options["position_binding_profile"]!.ToString());
         Assert.Contains("description:", state.Yaml);
         var hash = state.ComputeArtifactHash(); var stored = PlannerFixture.Clone(state);
         var planner = new HybridWorkflowPlanner();

@@ -113,6 +113,9 @@ public sealed partial class TaskPlanCompiler
     internal const string ExplicitExtractionProfile = "adaptive-each-v2";
     internal static bool UsesAdaptiveMappings(string? profile) => profile is AdaptiveMappingProfile or ExplicitExtractionProfile;
     internal const string AssertionValidationProfile = "explicit-assertions-v1";
+    internal const string IntegerPositionProfile = "checked-integer-v1";
+    private static bool UsesIntegerPositions(PlanningRequest request) => request.Options["position_binding_profile"]?.ToString() == IntegerPositionProfile;
+    private bool _integerPositions;
     private string? _mappingProfile;
     private bool _compactBindings;
     private bool _normalExports;
@@ -131,10 +134,11 @@ public sealed partial class TaskPlanCompiler
         => Compile(plan, catalog, UsesCompactBindings(request), UsesNormalExports(request), request.Options["mapping_profile"]?.ToString(),
             request.Options["compilation_profile"]?.ToString() is "compact-bindings-v3" or "compact-bindings-v4" or "compact-bindings-v5" or "compact-bindings-v6" or "compact-bindings-v7" or "compact-bindings-v8" or "compact-bindings-v9" or "compact-bindings-v10" or "compact-bindings-v11" or "compact-bindings-v12" or "compact-bindings-v13" or "compact-bindings-v14" or CompactProfile, UsesFusedBindings(request),
             request.Options["planning_validation_profile"]?.ToString() == AssertionValidationProfile,
-            request.Options["planning_diagnostics_version"]?.ToString() == "1", PlanningTokenThresholds.OptimizationAdvisory(request));
+            request.Options["planning_diagnostics_version"]?.ToString() == "1", PlanningTokenThresholds.OptimizationAdvisory(request), UsesIntegerPositions(request));
 
-    internal TaskCompilation Compile(TaskPlan plan, PlanningCatalog catalog, bool compactBindings, bool normalExports, string? mappingProfile = null, bool indexedProjections = false, bool fusedBindings = false, bool validateAssertions = false, bool preciseDeclarations = false, bool advisoryOptimization = false)
+    internal TaskCompilation Compile(TaskPlan plan, PlanningCatalog catalog, bool compactBindings, bool normalExports, string? mappingProfile = null, bool indexedProjections = false, bool fusedBindings = false, bool validateAssertions = false, bool preciseDeclarations = false, bool advisoryOptimization = false, bool integerPositions = true)
     {
+        _integerPositions = integerPositions;
         _advisoryOptimization = advisoryOptimization;
         _preciseDeclarations = preciseDeclarations;
         _constructionUnavailable = null;
@@ -852,7 +856,7 @@ public sealed partial class TaskPlanCompiler
             Fail("TASK_ARITHMETIC_INVALID", "Arithmetic contains unsupported fields.");
         var operands = value.Items.Select(i => Value(i, scope)).ToArray();
         var computation = new PlanningValue { Kind = "arithmetic", Text = value.Text, Items = operands.Select(o => o.Value).ToList() };
-        try { return new(computation, PlanningValues.ComputationContract(computation, operand => operands.First(o => ReferenceEquals(o.Value, operand)).Schema)); }
+        try { return new(computation, PlanningValues.ComputationContract(computation, operand => operands.First(o => ReferenceEquals(o.Value, operand)).Schema, _integerPositions)); }
         catch (InvalidOperationException ex) { Fail("TASK_ARITHMETIC_INVALID", ex.Message); throw; }
     }
 
@@ -905,7 +909,26 @@ public sealed partial class TaskPlanCompiler
         JsonObject element;
         try { element = PlanningValues.ComputationContract(selection, operand => ReferenceEquals(operand, collection.Value) ? collection.Schema : index.Schema); }
         catch (InvalidOperationException error) { Fail("TASK_INDEX_INVALID", error.Message); throw; }
+        // The checked index helper accepts a structural source. Evaluate a
+        // computed position on the branch that actually performs the lookup.
+        if (_integerPositions && index.Value.Kind is "arithmetic" or "array_length")
+            selection.Items[1] = BindComputation(index, scope).Value;
         return new(selection, element);
+    }
+
+    private Bound BindComputation(Bound bound, Scope scope)
+    {
+        if (!_catalog.AllowedStepTypes.Contains("set")) Fail("TASK_OUTPUT_POLICY", "This computation requires an allowed deterministic binding.");
+        if (scope.Target is null) return bound;
+        var key = Key(scope.PredicateBranch ?? scope.Workflow.Key, "compute:" + _location + ":" + ValueIdentity(bound.Value));
+        if (!scope.Target.Any(node => node.Key == key))
+        {
+            var node = new PlanningNode { Key = key, Type = "set", Input = Object([new("value", bound.Value)]),
+                OutputSchema = Contract(ObjectSchema([("value", bound.Schema)])) };
+            if (scope.Cleanup) GuardCleanup(node);
+            scope.Target.Add(node); _sources[key] = _location;
+        }
+        return Output(key, "set", ["value"], bound.Schema).Retaining(bound) with { TypeLocation = bound.TypeLocation };
     }
 
     private Bound Lookup(TaskValue value, Scope scope)
@@ -939,9 +962,16 @@ public sealed partial class TaskPlanCompiler
 
     private Bound Predicate(TaskValue value, Scope scope)
     {
+        Bound Operand(TaskValue operand, bool requireNonNull = false)
+        {
+            var bound = Value(operand, scope, requireNonNull: requireNonNull);
+            // Checked selections need a complete source binding. Materialize
+            // the indexed scalar before using it in a JavaScript predicate.
+            return _integerPositions && bound.Value.Kind == "at_index" ? BindComputation(bound, scope) : bound;
+        }
         if (ShortCircuits(value))
         {
-            var left = Value(value.Items[0], scope); RequireBoolean(left, value.Items[0]);
+            var left = Operand(value.Items[0]); RequireBoolean(left, value.Items[0]);
             var target = scope.Target;
             var location = _location; var rightNodes = new List<PlanningNode>(); Bound right;
             // A field check belongs to the branch that evaluates it. Sibling
@@ -953,7 +983,7 @@ public sealed partial class TaskPlanCompiler
             try
             {
                 using var facts = EnterRequirement(scope, value.Items[0], whenTrue: value.Predicate == "and");
-                right = Value(value.Items[1], scope); RequireBoolean(right, value.Items[1]);
+                right = Operand(value.Items[1]); RequireBoolean(right, value.Items[1]);
             }
             finally { scope.Target = target; scope.PredicateBranch = parentBranch; _location = location; }
             if (target is null || key is null || rightNodes.Count == 0)
@@ -975,7 +1005,7 @@ public sealed partial class TaskPlanCompiler
             return Output(merged, "set", ["value"], new() { ["type"] = "boolean" });
         }
         var ordering = value.Predicate is "less" or "less_equal" or "greater" or "greater_equal";
-        var operands = value.Items.Select(i => Value(i, scope, requireNonNull: ordering)).ToArray();
+        var operands = value.Items.Select(i => Operand(i, requireNonNull: ordering)).ToArray();
         var unary = value.Predicate == "not";
         if (operands.Length != (unary ? 1 : 2)) Fail("TASK_PREDICATE_INVALID", "Predicate arity is invalid.");
         var op = value.Predicate switch { "not" => "!", "and" => "&&", "or" => "||", "equal" => "===", "not_equal" => "!==", "less" => "<", "less_equal" => "<=", "greater" => ">", "greater_equal" => ">=", _ => null };

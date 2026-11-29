@@ -11,6 +11,56 @@ public sealed class PositionalBindingTests
 {
     private static TaskValue At(TaskValue list, TaskValue index) => new() { Kind = "at_index", Items = [list, index] };
 
+    [Theory]
+    [InlineData("subtract", 1, true, false, true)]
+    [InlineData("subtract", 1, true, true, true)]
+    [InlineData("subtract", 0.5, true, true, false)]
+    [InlineData("divide", 1, true, true, false)]
+    [InlineData("subtract", 1, false, true, false)]
+    public async Task AdjacentCandidatesUseACheckedIntegerPredecessor(string operation, double operand, bool current, bool compact, bool accepted)
+    {
+        var state = PlannerFixture.Session();
+        state.Request.Options["compilation_profile"] = compact ? TaskPlanCompiler.CompactProfile : "compact-bindings-v2";
+        if (!current) state.Request.Options.Remove("position_binding_profile");
+        var engine = new WorkflowEngine();
+        var catalog = await new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask).DiscoverAsync(state.Request, PlannerFixture.Ct);
+        var positions = LookupCompilationTests.Input("positions");
+        var index = new TaskValue { Kind = "index" };
+        var previous = At(positions, new() { Kind = "arithmetic", Text = operation, Items = [index, new() { Kind = "number", Number = operand }] });
+        var ordered = new TaskValue
+        {
+            Kind = "predicate", Predicate = "or", Items = [
+                new() { Kind = "predicate", Predicate = "equal", Items = [index, new() { Kind = "number", Number = 0 }] },
+                new() { Kind = "predicate", Predicate = "greater", Items = [new() { Kind = "item" }, previous] }
+            ]
+        };
+        var plan = new TaskPlan
+        {
+            Inputs = [new() { Name = "positions", Type = LookupCompilationTests.ArrayOf(new() { Kind = "integer" }) }],
+            Root = new()
+            {
+                Tasks = [new() { Id = "compare", Kind = "foreach", Objective = "Check the order of adjacent positions",
+                    Items = positions, Body = new() { Outputs = [new("ordered", ordered)] } }],
+                Outputs = [new("checks", ProductTransformationPlan.Ref("compare", "ordered"))]
+            }
+        };
+        var validation = TaskPlanCompiler.ValidateConstruction(plan, catalog, state.Request, new HashSet<string>());
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog, state.Request);
+        if (!accepted)
+        {
+            Assert.Contains(validation.Diagnostics, d => d.Code == "TASK_INDEX_INVALID");
+            Assert.Contains(compiled.Diagnostics, d => d.Code == "TASK_INDEX_INVALID");
+            return;
+        }
+        Assert.Empty(validation.Diagnostics);
+        Assert.Empty(compiled.Diagnostics);
+        Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph!, catalog));
+        var yaml = Compile(compiled.Graph!, catalog, compact);
+        var result = await LookupCompilationTests.Execute(yaml, JsonNode.Parse("""{"positions":[0,3,2,2,4]}""")!.AsObject(), engine);
+        Assert.True(result.Success, result.Error?.Message);
+        Assert.Equal("[true,true,false,false,true]", result.Outputs!["checks"]!.ToJsonString());
+    }
+
     private static TaskPlan Plan() => new()
     {
         Inputs = [
@@ -50,12 +100,7 @@ public sealed class PositionalBindingTests
         var compilation = new TaskPlanCompiler().Compile(Plan(), state.Catalog, state.Request);
         Assert.Empty(compilation.Diagnostics);
         Assert.Empty(PlanningExecutableValidation.Validate(compilation.Graph!, state.Catalog));
-        var compiler = new PlanningGraphCompiler();
-        var yaml = compact
-            ? compiler.Compile(compilation.Graph!, state.Catalog, "generated", descriptions: true, fuseBindings: true,
-                consumerBindings: true, directProjections: true, nativeMappings: true, readableMappings: true, leanMappings: true,
-                compactProjections: true, inlineConsumers: true, directValues: true, checkedControls: true, readableBranches: true, simplifiedLocals: true)
-            : compiler.Compile(compilation.Graph!, state.Catalog);
+        var yaml = Compile(compilation.Graph!, state.Catalog, compact);
         var inputs = new JsonObject { ["observations"] = new JsonArray("repeat", "repeat", "last"),
             ["flags"] = JsonNode.Parse(shortArray ? """[{"flag":false}]""" : """[{"flag":false},{"flag":true},{"flag":false}]""") };
         var result = await LookupCompilationTests.Execute(yaml, inputs, engine);
@@ -63,6 +108,16 @@ public sealed class PositionalBindingTests
         Assert.True(result.Success, result.Error?.Message);
         Assert.Equal("[false,true,false]", result.Outputs!["flags"]!.ToJsonString());
         Assert.True(JsonNode.DeepEquals(inputs["observations"], result.Outputs["observations"]));
+    }
+
+    private static string Compile(PlanningGraph graph, PlanningCatalog catalog, bool compact)
+    {
+        var compiler = new PlanningGraphCompiler();
+        return compact
+            ? compiler.Compile(graph, catalog, "generated", descriptions: true, fuseBindings: true,
+                consumerBindings: true, directProjections: true, nativeMappings: true, readableMappings: true, leanMappings: true,
+                compactProjections: true, inlineConsumers: true, directValues: true, checkedControls: true, readableBranches: true, simplifiedLocals: true)
+            : compiler.Compile(graph, catalog);
     }
 
     [Theory]

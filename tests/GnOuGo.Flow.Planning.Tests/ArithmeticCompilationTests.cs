@@ -12,6 +12,23 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class ArithmeticCompilationTests
 {
     [Theory]
+    [InlineData(false, "number")]
+    [InlineData(true, "integer")]
+    public async Task RecompilationUsesTheCapturedArithmeticContract(bool current, string expected)
+    {
+        var request = PlannerFixture.Session().Request;
+        if (!current) request.Options.Remove("position_binding_profile");
+        var catalog = await Catalog();
+        var plan = Plan(Formula("subtract", Number(7), Number(3)));
+        var compilation = new TaskPlanCompiler().Compile(plan, catalog, request);
+        Assert.Empty(compilation.Diagnostics);
+        var graph = compilation.Graph!;
+        var output = graph.Workflows.Single(w => w.Key == graph.Entrypoint).Outputs.Single();
+        Assert.Equal(expected, output.Schema.Contract!["type"]!.ToString());
+        Assert.Empty(PlanningExecutableValidation.Validate(graph, catalog));
+    }
+
+    [Theory]
     [InlineData("add", 0.1, 0.2, 0.30000000000000004)]
     [InlineData("subtract", 7, 3, 4)]
     [InlineData("multiply", 1e100, 1e100, 1e200)]
