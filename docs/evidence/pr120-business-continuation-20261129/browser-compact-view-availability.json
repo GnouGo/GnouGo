@@ -1,0 +1,194 @@
+{
+  "source": "c33121a761afe04b820a06d154cff3070426e63b",
+  "browserAssemblySha256": "1f2cca5b127790332c322726a384233e80aada682686729e3ae8fdb21682ef91",
+  "originalOwnerPlanningSource": "a4ae0f90e374443ad23cb646e0f53919295a8f81",
+  "originalPlanningRevision": 178,
+  "originalOmissionReplay": {
+    "missingSearchTextReview": {
+      "status": "CONTRACT_UNSATISFIED",
+      "observedDetailVisits": 0,
+      "cleanupCalls": 1,
+      "documentCalls": 0
+    },
+    "missingDetailTextMatches": {
+      "status": "CONTRACT_UNSATISFIED",
+      "observedDetailVisits": 1,
+      "cleanupCalls": 1,
+      "documentCalls": 0
+    },
+    "independentReproductionSha256": "550df75a563dc3812a135cc89980d48510eb754f4dfe639b3ea69b96bb09a75a"
+  },
+  "oldProductionWire": [
+    {
+      "case": "search",
+      "source": "a4ae0f90e374443ad23cb646e0f53919295a8f81",
+      "http": 200,
+      "published": true,
+      "pageAllowance": 24000,
+      "pageCap": 100,
+      "apiStructuredEqualsText": true,
+      "recordCount": 92,
+      "captureTruncated": false,
+      "manifestTruncated": false,
+      "pageCount": 7,
+      "textReviewPresent": false,
+      "textMatchesPresent": true,
+      "prefixPresent": true,
+      "receiptSha256": "fa9a4169431e43b3b63a8d4ba23bd7e3a16890672652b713d5e3f68264a3bb15"
+    },
+    {
+      "case": "detail",
+      "source": "a4ae0f90e374443ad23cb646e0f53919295a8f81",
+      "http": 200,
+      "published": null,
+      "pageAllowance": 12500,
+      "pageCap": 1,
+      "apiStructuredEqualsText": true,
+      "recordCount": 8,
+      "captureTruncated": false,
+      "manifestTruncated": false,
+      "pageCount": 1,
+      "textReviewPresent": false,
+      "textMatchesPresent": false,
+      "prefixPresent": false,
+      "receiptSha256": "faf70ab6bf30cd13f09652efa30542b8bad954253614d61b8301128bcdf6576b"
+    }
+  ],
+  "freshProductionWire": [
+    {
+      "case": "detail",
+      "maxCharactersPerPage": 12500,
+      "hostMaxPages": 1,
+      "status": 200,
+      "sourcePublication": null,
+      "originalRecordCount": 8,
+      "originalPageCount": 1,
+      "captureTruncated": false,
+      "manifestTruncated": false,
+      "wireFlags": {
+        "hasLinkPrefix": false,
+        "hasTextReview": false,
+        "hasTextMatches": false
+      },
+      "ownKeysPresent": {
+        "textReview": false,
+        "textMatches": false,
+        "linkPrefix": false
+      },
+      "typedConsumerResult": {
+        "textReview": -1,
+        "textMatches": -1,
+        "linkPrefix": -1
+      },
+      "wireReceiptSha256": "5dc1accadb9c39d9e8f2d60c02e8821f6aa92b002ca924fcc68ffbfa917f7b86"
+    },
+    {
+      "case": "detail",
+      "maxCharactersPerPage": 15000,
+      "hostMaxPages": 1,
+      "status": 200,
+      "sourcePublication": null,
+      "originalRecordCount": 8,
+      "originalPageCount": 1,
+      "captureTruncated": false,
+      "manifestTruncated": false,
+      "wireFlags": {
+        "hasLinkPrefix": false,
+        "hasTextReview": false,
+        "hasTextMatches": true
+      },
+      "ownKeysPresent": {
+        "textReview": false,
+        "textMatches": true,
+        "linkPrefix": false
+      },
+      "typedConsumerResult": {
+        "textReview": -1,
+        "textMatches": 8,
+        "linkPrefix": -1
+      },
+      "wireReceiptSha256": "033eb3b1256b7341704d7586104087631bc62e6a570e93ca5e0461def9282b33"
+    },
+    {
+      "case": "detail",
+      "maxCharactersPerPage": 24000,
+      "hostMaxPages": 1,
+      "status": 200,
+      "sourcePublication": null,
+      "originalRecordCount": 8,
+      "originalPageCount": 1,
+      "captureTruncated": false,
+      "manifestTruncated": false,
+      "wireFlags": {
+        "hasLinkPrefix": false,
+        "hasTextReview": true,
+        "hasTextMatches": true
+      },
+      "ownKeysPresent": {
+        "textReview": true,
+        "textMatches": true,
+        "linkPrefix": false
+      },
+      "typedConsumerResult": {
+        "textReview": 1,
+        "textMatches": 8,
+        "linkPrefix": -1
+      },
+      "wireReceiptSha256": "6065b75dbc0489f6732d3d1524e47a3f13cc7683dd6eb824b9d7299cfbd3fbb8"
+    },
+    {
+      "case": "search",
+      "maxCharactersPerPage": 24000,
+      "hostMaxPages": 100,
+      "status": 200,
+      "sourcePublication": true,
+      "originalRecordCount": 92,
+      "originalPageCount": 7,
+      "captureTruncated": false,
+      "manifestTruncated": false,
+      "wireFlags": {
+        "hasLinkPrefix": true,
+        "hasTextReview": false,
+        "hasTextMatches": true
+      },
+      "ownKeysPresent": {
+        "textReview": false,
+        "textMatches": true,
+        "linkPrefix": true
+      },
+      "typedConsumerResult": {
+        "textReview": -1,
+        "textMatches": 10,
+        "linkPrefix": 1
+      },
+      "wireReceiptSha256": "cf3d328a32ada8453fba1a16a592f7e420fcb3a321c64bb77b51d60020730dd9"
+    }
+  ],
+  "contract": {
+    "addedRequiredSnapshotProperties": [
+      "hasLinkPrefix",
+      "hasTextMatches",
+      "hasTextReview"
+    ],
+    "originalOptionalViewSchemasAreIdentical": true,
+    "sourcePublicationAndOriginalLimitsPreserved": true,
+    "freshDescriptorSha256": "c1ca9b72467d1f444f761e6dcd10a8e6c85f07a93846307586940ff93fa304e9"
+  },
+  "consumerVerification": {
+    "compilerSource": "a4ae0f90e374443ad23cb646e0f53919295a8f81",
+    "ordinaryConditional": true,
+    "input": "The exact captured Browser receipts were replayed through an offline MCP adapter using the newly published browser_get_content output schema. Each branch read its own snapshot flag before selecting the optional collection.",
+    "resultMeaning": "The probe returns each observed collection count, or -1 from the explicit unavailable branch. Each result matched an independent comparison with the actual receipt.",
+    "providerCalls": 0,
+    "campaignWrites": 0
+  },
+  "validation": {
+    "preFixWireAndSchemaFailures": 2,
+    "browserChecksPassed": 66,
+    "additionalRealAggregateTrimmingCheckPassed": 1,
+    "freshAmazonPolicyChecksPassed": 34,
+    "releaseBuildWarnings": 0,
+    "releaseBuildErrors": 0
+  },
+  "scope": "The successful search used the default 100-page ceiling. The detail comparison deliberately used the supported one-page ceiling. These local tests do not establish a workbook or caller result for the original diagnostic owner."
+}
