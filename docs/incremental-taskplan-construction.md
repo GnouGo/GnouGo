@@ -448,6 +448,10 @@ call. The view distinguishes offered inputs from actual bound inputs; unrelated
 operations retain ordinary compaction. Bound-input discovery reads the current
 candidate across root, control and reusable-group bodies, preserving repaired
 arguments. Original contracts, owned inputs and typed edit authority remain enforced.
+When an operation argument fails type validation on the current foreach item,
+the repair context follows its collection through named exports. It shows the
+declaration that assembled the item and offers read-only task links for the
+intervening producers. The diagnosed consumer retains its original edit scope.
 If mandatory context exceeds an ordinary profile's enforced input limit, construction
 stops before dispatch. A captured advisory token or diagnostic policy retains that
 context and warns; actual provider capabilities and financial admission still apply.
