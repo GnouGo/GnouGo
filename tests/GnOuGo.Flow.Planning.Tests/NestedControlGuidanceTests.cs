@@ -24,6 +24,8 @@ public sealed class NestedControlGuidanceTests
         Assert.Contains("Each foreach body output becomes an array on the enclosing task", guidance, StringComparison.Ordinal);
         Assert.Contains("array-valued outputs remain nested", guidance, StringComparison.Ordinal);
         Assert.Contains("preserving input order and repetitions", guidance, StringComparison.Ordinal);
+        Assert.Contains("one body for all items", guidance, StringComparison.Ordinal);
+        Assert.Contains("consume the observed result", guidance, StringComparison.Ordinal);
         Assert.Contains("outputs export values across the enclosing task/group boundary", guidance, StringComparison.Ordinal);
         Assert.Contains("both alternatives must export matching names, types, nullability and requiredness", guidance, StringComparison.Ordinal);
         Assert.Contains("Parallel sibling branches are independent", guidance, StringComparison.Ordinal);

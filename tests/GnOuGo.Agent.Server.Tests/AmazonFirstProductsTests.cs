@@ -73,6 +73,7 @@ public sealed class AmazonFirstProductsTests
     private static JsonObject Source(params JsonObject[] links)
     {
         var source = AmazonDealsContextProposalTests.Events()[0];
+        source["result"]!["observedSourceAccepted"] = true;
         var records = Records(source);
         records.Clear();
         foreach (var link in links)
@@ -82,6 +83,36 @@ public sealed class AmazonFirstProductsTests
         }
         source["result"]!["observationSnapshot"]!["recordCount"] = records.Count;
         return source;
+    }
+
+    [Theory]
+    [InlineData("fresh", true)]
+    [InlineData("reused_capture", false)]
+    [InlineData("second_withheld", false)]
+    [InlineData("wrong_query", false)]
+    [InlineData("intervening_close", false)]
+    [InlineData("third_search", false)]
+    public void WithheldSearchCanBeReacquiredOnceWithIndependentPublication(string change, bool expected)
+    {
+        var withheld = Source(Link(Product(First), First, 1, true));
+        withheld["result"]!["observedSourceAccepted"] = false;
+        var fresh = Source(Link(Product(Second), Second, 1, true));
+        if (change != "reused_capture")
+            fresh = JsonNode.Parse(fresh.ToJsonString().Replace("\"search\"", "\"renewed\"", StringComparison.Ordinal)
+                .Replace("search:record:", "renewed:record:", StringComparison.Ordinal))!.AsObject();
+        if (change == "wrong_query") fresh["arguments"]!["url"] = "https://www.amazon.fr/s?k=other";
+        if (change == "second_withheld") fresh["result"]!["observedSourceAccepted"] = false;
+        List<JsonObject> events = [withheld];
+        Assert.False(Verify(events, 1)["source_prerequisite_qualified"]!.GetValue<bool>());
+        Assert.Empty(LiveWorkflowOracles.ResolvedSourceAllowedEntries(events, AmazonFirstProductsPolicy.Id));
+        if (change == "intervening_close") events.Add(new JsonObject { ["tool"] = "browser_close" });
+        events.Add(fresh);
+        if (change == "third_search") events.Add(fresh.DeepClone().AsObject());
+        var report = Verify(events, 1);
+        Assert.Equal(expected, report["source_prerequisite_qualified"]!.GetValue<bool>());
+        if (!expected) return;
+        Assert.Equal(Second, Assert.Single(report["selected_identities"]!.AsArray())!.ToString());
+        Assert.Equal(0, report["visited_product_count"]!.GetValue<int>());
     }
 
     [Fact]
@@ -189,6 +220,7 @@ public sealed class AmazonFirstProductsTests
     public void ResolvedEmptyAsinUsesTheObservedReadsForMembership()
     {
         var events = AmazonDealsContextProposalTests.Events();
+        events[0]["result"]!["observedSourceAccepted"] = true;
         events.RemoveAt(3); // The observed promotion is auxiliary once the card's product is proved.
         var report = Verify(events, 1);
         Assert.True(report["source_prerequisite_qualified"]!.GetValue<bool>(), report.ToJsonString());

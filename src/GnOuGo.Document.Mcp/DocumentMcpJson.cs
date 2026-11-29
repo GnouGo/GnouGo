@@ -67,6 +67,7 @@ internal static class DocumentMcpJson
 [JsonSerializable(typeof(DocumentPolicyInfo))]
 [JsonSerializable(typeof(DocumentReadResult))]
 [JsonSerializable(typeof(DocumentWriteResult))]
+[JsonSerializable(typeof(DocumentPublication))]
 [JsonSerializable(typeof(DocumentListResult))]
 [JsonSerializable(typeof(DocumentSection))]
 [JsonSerializable(typeof(DocumentFileInfo))]

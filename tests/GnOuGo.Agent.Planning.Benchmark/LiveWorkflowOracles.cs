@@ -86,6 +86,8 @@ internal static partial class LiveWorkflowOracles
                 closed["tool"]?.ToString() != "browser_close" || closed["error"]?.GetValue<bool>() != false || closed["result"]?["success"]?.GetValue<bool>() != true))
                 findings.Add("workflow_browser_close_receipt_or_ten_product_contract_missing");
             var path = Path.Combine(folder, "products.xlsx");
+            if (ServerFileDelivery.Required(run) && !ServerFileDelivery.VerifiedWorkbookReceived(run, folder))
+                findings.Add("caller_workbook_download_missing_or_different");
             if (run["oracle_version"]?.ToString() == AmazonFirstProductsVersion && !ReturnedWorkbookOutcome(run))
                 findings.Add("public_workbook_outcome_missing_or_different");
             if (run["workflow_readback_required"]?.GetValue<bool>() == true)

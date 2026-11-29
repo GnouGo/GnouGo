@@ -134,6 +134,27 @@ public sealed class ConstantWorkspaceTests
         Assert.Contains(TaskPlanRevisions.Validate(plan, changed, ["/tasks/work/inputs/objective"], catalog), d => d.Code == "REVISION_SCOPE_CHANGED");
     }
 
+    [Fact]
+    public void RebuildingAnAgentReportsTheExactLiteralThatNeedsScopedRevision()
+    {
+        var (plan, _) = Fixture();
+        var original = plan.Root.Tasks[1];
+        var state = new PlanningSession { Construction = new()
+        {
+            RebuildTasks = [original],
+            RebuildScopes = [new() { Path = "/root", Tasks = [original.Id] }]
+        } };
+        var rebuilt = PlanningConstruction.Clone(plan);
+        var verification = rebuilt.Root.Tasks[1].Inputs.Single(input => input.Name == "verification");
+        var facts = verification.Value.Items[0].Members.Single(member => member.Name == "facts_schema").Value;
+        facts.Members.Add(new("properties", Literal(JsonNode.Parse("""{"index":{"const":1}}"""))));
+        var finding = Assert.Single(PlanningConstruction.RebuildFindings(state, rebuilt, complete: true));
+        Assert.Equal("REVISION_SCOPE_CHANGED", finding.Code);
+        Assert.Equal("/tasks/work", finding.Location);
+        Assert.Contains("/tasks/work/inputs/verification", finding.Message, StringComparison.Ordinal);
+        Assert.Empty(PlanningConstruction.RebuildFindings(state, plan, complete: true));
+    }
+
     private static (TaskPlan, PlanningCatalog) Fixture()
     {
         var definition = JsonNode.Parse("""{"objective":"Inspect project","workspace":"workflows/example/project","capabilities":["project.read"],"budget":{"max_model_calls":1,"max_total_tokens":1000,"max_elapsed_milliseconds":1000},"output_schema":{"type":"object"},"verification":[{"id":"file","kind":"file.content","subject":"result.txt","facts_schema":{"type":"object"}}]}""")!.AsObject();

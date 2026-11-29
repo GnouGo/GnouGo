@@ -1,10 +1,11 @@
 // Observe planning and submit typed inputs to a saved workflow on the local Agent.Server. Bootstrap arrives on stdin, never argv/logs.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
 let input = ''; for await (const chunk of process.stdin) input += chunk;
-const { launch, url, session, output, mode, agent, inputs, awaitPlanningClarification, awaitScopedRevision } = JSON.parse(input);
+const { launch, url, session, output, mode, agent, inputs, awaitPlanningClarification, awaitScopedRevision, fileDownloads = 0 } = JSON.parse(input);
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 const { chromium } = await import(isAbsolute(modulePath) ? pathToFileURL(modulePath).href : modulePath);
 await mkdir(output, { recursive: true });
@@ -69,7 +70,35 @@ try {
     const response = page.locator('article[aria-label="GnOuGo.Agent response"][data-correlation-id="' + run + '"]');
     const answer = response.locator('.gnougo-chat__bubble > .gnougo-chat__bubble-text');
     const text = await answer.isVisible() ? await answer.innerText() : null;
-    await writeFile(output + '/form-response.json', JSON.stringify({ agent, run, text }), { flag: 'wx' });
+    const alert = response.getByRole('alert', { name: 'Workflow execution error' });
+    const error = await alert.isVisible() ? await alert.innerText() : null;
+    const paths = new Set();
+    function observeReference(value) {
+      if (typeof value === 'string') {
+        if (/^\/api\/files\/[0-9a-f]{32}$/.test(value)) paths.add(value);
+        else if (/^\s*[{[]/.test(value)) {
+          let decoded;
+          try { decoded = JSON.parse(value); } catch { return; }
+          observeReference(decoded);
+        }
+      } else if (value && typeof value === 'object') Object.values(value).forEach(observeReference);
+    }
+    if (fileDownloads > 0) {
+      observeReference(text);
+      for (const href of await answer.locator('a[href]').evaluateAll(links => links.map(a => a.href))) {
+        const link = new URL(href);
+        if (link.origin === new URL(url).origin) observeReference(link.pathname + link.search + link.hash);
+      }
+      assert.ok(paths.size <= fileDownloads, 'The answer included more file references than the reviewed delivery.');
+    }
+    const downloads = [];
+    for (const path of paths) {
+      const download = await page.request.get(new URL(path, url).href, { maxRedirects: 0 });
+      const bytes = await download.body();
+      downloads.push({ path, status: download.status(), bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+      await download.dispose();
+    }
+    await writeFile(output + '/form-response.json', JSON.stringify({ agent, run, text, error, downloads }), { flag: 'wx' });
   } else {
   stage = 'planning page';
   await page.goto(`${url}/planning/${session}`);

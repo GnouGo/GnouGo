@@ -8,7 +8,7 @@ using GnOuGo.Flow.Core.Planning;
 
 internal static class DeckCraftQualification
 {
-    internal const string Version = "deckcraft-eight-slides-v1";
+    internal const string Version = "deckcraft-eight-slides-v2";
     private const string Source = "4a980c33ddf37eb64157777fcaeab6d19baa5878";
     private static string Fixture(string name) => Path.Combine("tests", "GnOuGo.Agent.Planning.Benchmark", "DeckCraft", name);
     private static string Hash(string path)
@@ -37,13 +37,16 @@ internal static class DeckCraftQualification
         return File.ReadAllText(Fixture("scenario.md")) +
             $"\nThe run owns {directory}. Use absolute file arguments under that directory. The supplied file is illustration.png. " +
             $"Declare a caller output named presentationPath with the delivered workspace path {relative}/after.pptx. " +
+            $"After final verification use two explicit document_publish calls with filePath {relative}/before.pptx and {relative}/after.pptx. " +
+            "Return beforeDownload and afterDownload to the caller from the two Files downloadPath receipts. " +
             "The pinned registry publishes slide.notes (text, zero-based index) and chart.data (categories, series). Use list_commands filtered by the exact ID before run_command or batch. " +
             "The specialized insert_table accepts rows, cols and data as rows of strings. " +
             "The configured business agent receives each successful render_slide image in its next multimodal decision. " +
             "Its mcp.result evidence pins the approved tool ID and request; the projected image block contains image.sha256. " +
             $"The runner can return that observed digest and a structured visual assessment. For each visual review decision capped at {outputTokens} output tokens, the configured deployment has a conservative input allowance of {inputAllowance} tokens for the entire request, including its images. This host fact is available during planning. " +
             "Keep before.pptx as evidence. Review renders in batches of at most eight. Return a structured findings array, empty if clear. " +
-            "Include each reviewed image digest and slide number. Finish with eight reviewed renders from the reopened delivery.";
+            "Use zero-based slide numbers. Each finding includes slide, sha256, region, problem, severity, proposedCorrection and uncertainty. " +
+            "Finish the assessment while its image is in the actual vision request. Select the affected slide before editing. On final inspection, include resolved findings in a resolutions array with slide, beforeSha256, afterSha256, problem and description. Copy the original problem and describe the observed fix. Finish with eight reviewed renders from the reopened delivery.";
     }
 
     internal static Dictionary<string, McpServerOptions> Configuration(string? directory)
@@ -127,30 +130,22 @@ internal static class DeckCraftQualification
         if (journal.FinalizationCompleted)
             evidence["staged_illustration_released"] = ReleaseIllustration(report, workspace, folder);
         if (journal.Result?.Success != true || !journal.FinalizationCompleted) return evidence;
+        var initialOpen = Array.FindIndex(events, e => e["tool"]?.ToString() == "open_presentation" &&
+            e["arguments"]?["path"]?.ToString() is { } path && Path.GetFullPath(path) == Path.GetFullPath(Path.Combine(folder, "before.pptx")));
         var reopened = Array.FindLastIndex(events, e => e["tool"]?.ToString() == "open_presentation" &&
             e["arguments"]?["path"]?.ToString() is { } path && Path.GetFullPath(path) == Path.GetFullPath(Path.Combine(folder, "after.pptx")));
         var finalRenders = events.Skip(reopened + 1).Where(e => e["tool"]?.ToString() == "render_slide" && e["result"]?["sha256"] is not null).ToArray();
-        var coverage = new HashSet<int>();
-        int? selected = null;
-        foreach (var evt in events.Skip(reopened + 1))
-        {
-            switch (evt["tool"]?.ToString())
-            {
-                case "go_to_slide": selected = evt["arguments"]?["index"]?.GetValue<int>(); break;
-                case "inspect_document": selected = evt["result"]?["selection"]?["slide"]?.GetValue<int>() ?? selected; break;
-                case "render_slide" when (evt["arguments"]?["slide"]?.GetValue<int>() ?? selected) is int slide:
-                    if (evt["result"]?["sha256"] is not null) coverage.Add(slide);
-                    break;
-                case "new_presentation" or "open_presentation" or "add_slide" or "batch" or "run_command": selected = null; break;
-            }
-        }
         var reviews = report["vision_receipts"]?.AsArray().OfType<JsonObject>().ToArray() ?? [];
-        var initialRenders = events.Take(Math.Max(reopened, 0)).Where(e => e["tool"]?.ToString() == "render_slide" && e["result"]?["sha256"] is not null).ToArray();
+        var visual = VisualReview(events, reviews, initialOpen, reopened);
+        evidence["visual_report"] = visual;
         var expected = report["workspace_relative"]!.ToString() + "/after.pptx";
         var caller = report["caller_response"];
         var correctOutput = journal.Result.Outputs?["presentationPath"]?.ToString() == expected &&
             caller?["run"]?.ToString() == journal.RunId && caller["agent"]?.ToString() == report["run"]?.ToString() &&
-            CallerPath(caller["text"]?.ToString()) == expected;
+            CallerPath(caller["text"]?.ToString()) == expected &&
+            (!ServerFileDelivery.Required(report) ||
+             ServerFileDelivery.Received(report, folder, "before.pptx", journal.Result.Outputs?["beforeDownload"]?.ToString()) &&
+             ServerFileDelivery.Received(report, folder, "after.pptx", journal.Result.Outputs?["afterDownload"]?.ToString()));
         var start = new ProcessStartInfo("python") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         start.ArgumentList.Add(Fixture("verify-deck.py")); start.ArgumentList.Add(folder);
         using var process = Process.Start(start)!;
@@ -159,15 +154,15 @@ internal static class DeckCraftQualification
         try { await process.WaitForExitAsync(ct); } catch { if (!process.HasExited) process.Kill(true); throw; }
         evidence["structural"] = process.ExitCode == 0 ? JsonNode.Parse(await output) : JsonValue.Create(await err);
         evidence["caller_output_matches"] = correctOutput;
-        evidence["reopened_slide_coverage"] = coverage.SetEquals(Enumerable.Range(0, 8)) && reopened >= 0;
-        evidence["initial_vision_observed"] = initialRenders.Length > 0 && reopened >= 0 && initialRenders.Any(e =>
-            reviews.Any(r => Reviewed(e, r) && Timestamp(r, "received") <= Timestamp(events[reopened], "started")));
+        evidence["reopened_slide_coverage"] = visual["final_complete"]!.DeepClone();
+        evidence["initial_vision_observed"] = visual["initial_complete"]!.DeepClone();
         evidence["final_vision_coverage"] = finalRenders.Length >= 8 && finalRenders.All(e => reviews.Any(r => Reviewed(e, r)));
         var cycles = CorrectionCycles(events, reviews);
         evidence["correction_cycles"] = cycles;
         var archived = archive.OfType<JsonObject>().Select(r => r["sha256"]!.ToString()).ToHashSet();
-        evidence["passed"] = process.ExitCode == 0 && correctOutput && cycles <= 2 &&
+        evidence["passed"] = process.ExitCode == 0 && correctOutput && cycles is > 0 and <= 2 && visual["corrections_verified"]!.GetValue<bool>() &&
             evidence["staged_illustration_released"]?.GetValue<bool>() == true &&
+            visual["initial"]!.AsArray().Concat(visual["final"]!.AsArray()).All(r => archived.Contains(r!["sha256"]!.ToString())) &&
             finalRenders.All(e => archived.Contains(e["result"]!["sha256"]!.ToString())) && evidence["reopened_slide_coverage"]!.GetValue<bool>() &&
             evidence["initial_vision_observed"]!.GetValue<bool>() && evidence["final_vision_coverage"]!.GetValue<bool>() &&
             finalRenders.All(e => reviews.Any(r => Reviewed(e, r) && Findings(r) is { Count: 0 }));
@@ -217,6 +212,92 @@ internal static class DeckCraftQualification
     private static bool IsMutation(string? tool) => tool is "run_command" or "batch" or "add_slide" or
         "set_text" or "add_text_box" or "add_shape" or "insert_table" or "insert_chart" or "insert_picture";
 
+    internal static JsonObject VisualReview(JsonObject[] events, JsonObject[] reviews, int initialOpen, int finalOpen)
+    {
+        var initial = new JsonArray();
+        var final = new JsonArray();
+        var result = new JsonObject { ["initial"] = initial, ["final"] = final, ["initial_complete"] = false,
+            ["final_complete"] = false, ["corrections_verified"] = false };
+        if (initialOpen < 0 || finalOpen <= initialOpen || finalOpen >= events.Length) return result;
+
+        // A render of a subsequently changed in-memory document cannot attest to the opened file.
+        var firstEdit = Array.FindIndex(events, initialOpen + 1, e => IsMutation(e["tool"]?.ToString()) ||
+            e["tool"]?.ToString() == "open_presentation");
+        if (firstEdit < 0 || firstEdit > finalOpen) return result;
+        var initialValid = Collect(initial, initialOpen + 1, firstEdit, Timestamp(events[firstEdit], "started"));
+        var finalValid = Collect(final, finalOpen + 1, events.Length, null);
+        result["initial_complete"] = initialValid && Complete(initial);
+        result["final_complete"] = finalValid && Complete(final) && final.All(r => r!["findings"]!.AsArray().Count == 0) &&
+            !events.Skip(finalOpen + 1).Any(e => IsMutation(e["tool"]?.ToString()) ||
+            e["tool"]?.ToString() == "open_presentation");
+        var edits = new HashSet<int>();
+        int? selected = null;
+        foreach (var evt in events[(initialOpen + 1)..finalOpen])
+        {
+            var tool = evt["tool"]?.ToString();
+            if (tool == "go_to_slide") selected = evt["arguments"]?["index"]?.GetValue<int>();
+            if (tool == "inspect_document") selected = evt["result"]?["selection"]?["slide"]?.GetValue<int>() ?? selected;
+            if (tool is "new_presentation" or "open_presentation" or "add_slide") selected = null;
+            if (IsMutation(tool) && selected.HasValue) edits.Add(selected.Value);
+        }
+        var findings = initial.OfType<JsonObject>().SelectMany(render =>
+            render["findings"]!.AsArray().Select(finding => (render, finding))).ToArray();
+        result["corrections_verified"] = findings.Length > 0 && findings.All(pair =>
+        {
+            var (render, finding) = pair;
+            var slide = render["slide"]!.GetValue<int>();
+            var digest = render["sha256"]!.ToString();
+            return finding is JsonObject issue && edits.Contains(slide) &&
+                issue["slide"]?.ToString() == render["slide"]!.ToString() && issue["sha256"]?.ToString() == digest &&
+                new[] { "region", "problem", "severity", "proposedCorrection", "uncertainty" }.All(key => !string.IsNullOrWhiteSpace(issue[key]?.ToString())) &&
+                final.OfType<JsonObject>().Any(reviewed => reviewed["slide"]!.GetValue<int>() == slide && reviewed["sha256"]!.ToString() != digest &&
+                    reviewed["resolutions"]!.AsArray().OfType<JsonObject>().Any(resolution => resolution["slide"]?.ToString() == render["slide"]!.ToString() &&
+                        resolution["beforeSha256"]?.ToString() == digest && resolution["afterSha256"]?.ToString() == reviewed["sha256"]!.ToString() &&
+                        resolution["problem"]?.ToString() == issue["problem"]!.ToString() && !string.IsNullOrWhiteSpace(resolution["description"]?.ToString())));
+        });
+        return result;
+
+        static bool Complete(JsonArray renders) => renders.Select(r => r!["slide"]!.GetValue<int>()).ToHashSet().SetEquals(Enumerable.Range(0, 8));
+
+        bool Collect(JsonArray target, int from, int to, DateTimeOffset? until)
+        {
+            var observed = new HashSet<(JsonObject Receipt, int Index)>();
+            var reported = new HashSet<(JsonObject Receipt, int Index)>();
+            int? current = null;
+            foreach (var evt in events[from..to])
+            {
+                switch (evt["tool"]?.ToString())
+                {
+                    case "go_to_slide": current = evt["arguments"]?["index"]?.GetValue<int>(); break;
+                    case "inspect_document": current = evt["result"]?["selection"]?["slide"]?.GetValue<int>() ?? current; break;
+                    case "new_presentation" or "open_presentation" or "add_slide" or "batch" or "run_command": current = null; break;
+                    case "render_slide" when (evt["arguments"]?["slide"]?.GetValue<int>() ?? current) is int slide &&
+                        evt["result"]?["sha256"]?.ToString() is { } sha:
+                        foreach (var review in reviews.Where(r => Reviewed(evt, r) &&
+                            (until is null || Timestamp(r, "received") <= until)))
+                        {
+                            var assessment = Assessment(review)!;
+                            var local = new JsonArray();
+                            var findings = assessment["findings"]!.AsArray();
+                            for (var i = 0; i < findings.Count; i++)
+                            {
+                                if (findings[i] is not JsonObject issue) return false;
+                                reported.Add((review, i));
+                                if (issue["slide"]?.ToString() != slide.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
+                                    issue["sha256"]?.ToString() != sha) continue;
+                                local.Add(issue.DeepClone());
+                                observed.Add((review, i));
+                            }
+                            target.Add(new JsonObject { ["slide"] = slide, ["sha256"] = sha, ["request"] = review["request"]?.DeepClone(),
+                                ["findings"] = local, ["resolutions"] = assessment["resolutions"]?.DeepClone() as JsonArray ?? [] });
+                        }
+                        break;
+                }
+            }
+            return observed.SetEquals(reported);
+        }
+    }
+
     internal static int CorrectionCycles(JsonObject[] events, JsonObject[] reviews)
     {
         // Several findings from the same review pass can precede a single edit pass.
@@ -250,13 +331,15 @@ internal static class DeckCraftQualification
         Timestamp(review, "started") >= Timestamp(render, "started") && Findings(review) is not null &&
         review["images"]?.AsArray().Any(i => i?.ToString() == render["result"]!["sha256"]!.ToString()) == true;
 
-    private static JsonArray? Findings(JsonObject review)
+    private static JsonArray? Findings(JsonObject review) => Assessment(review)?["findings"] as JsonArray;
+
+    private static JsonObject? Assessment(JsonObject review)
     {
         var response = review["response"] as JsonObject;
-        if (response?["findings"] is JsonArray findings) return findings;
+        if (response?["findings"] is JsonArray) return response;
         if (response?["action"]?.ToString() != "finish" || response["payload"] is not JsonValue payload ||
             !payload.TryGetValue<string>(out var json)) return null;
-        try { return (JsonNode.Parse(json) as JsonObject)?["findings"] as JsonArray; }
+        try { return JsonNode.Parse(json) as JsonObject; }
         catch (System.Text.Json.JsonException) { return null; }
     }
 }

@@ -9,6 +9,56 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class OperationResultContractTests
 {
+    [Fact]
+    public async Task RepeatedTargetInspectionReusesOneBodyAndChecksTheActualTargetBeforeEditing()
+    {
+        var targets = new[] { 0, 7, 2 };
+        var inspected = new List<int>();
+        var edits = new List<int>();
+        var contract = Schema("""{"type":"object","required":["target"],"properties":{"target":{"type":"integer"}}}""");
+        var factory = new InMemoryMcpClientFactory();
+        factory.RegisterServer("fixture", new() { Tools =
+        [
+            new() { Name = "inspect", InputSchema = contract, OutputSchema = contract, EffectKind = "read" },
+            new() { Name = "edit", InputSchema = contract, OutputSchema = contract, EffectKind = "write" }
+        ], ToolHandlers = new()
+        {
+            ["inspect"] = args =>
+            {
+                var target = args!["target"]!.GetValue<int>();
+                inspected.Add(target);
+                return new() { Content = new JsonObject { ["target"] = target == 2 ? 3 : target } };
+            },
+            ["edit"] = args =>
+            {
+                edits.Add(args!["target"]!.GetValue<int>());
+                return new() { Content = args.DeepClone() };
+            }
+        } });
+        var engine = new WorkflowEngine { McpClientFactory = factory };
+        var catalog = await Catalog(engine);
+        string Operation(string name) => TaskOperations.Describe(catalog.Capabilities.Single(cap => cap.Method == name)).Id;
+        var expected = new TaskValue { Kind = "input", Source = "target" };
+        var inspectedTarget = Reference("inspect", "target");
+        var plan = new TaskPlan { Groups = [new() { Id = "handle_target", Inputs = [new() { Name = "target", Type = new() { Kind = "integer" } }],
+            Body = new() { Tasks =
+            [
+                new() { Id = "inspect", Kind = "operation", Objective = "Inspect the requested target", Operation = Operation("inspect"),
+                    Inputs = [new("target", expected)] },
+                new() { Id = "guard", Kind = "conditional", Objective = "Edit the matched target",
+                    Condition = new() { Kind = "predicate", Predicate = "equal", Items = [inspectedTarget, expected] },
+                    Body = new() { Tasks = [new() { Id = "edit", Kind = "operation", Objective = "Edit the observed target",
+                        Operation = Operation("edit"), Inputs = [new("target", inspectedTarget)] }] }, Otherwise = new() }
+            ] } }], Root = new() { Tasks = [new() { Id = "each_target", Kind = "foreach", Objective = "Handle each observed target",
+                MaxItems = 3, MaxConcurrency = 1, Items = new() { Kind = "array", Items = targets.Select(n => new TaskValue { Kind = "number", Number = n }).ToList() },
+                Body = new() { Tasks = [new() { Id = "handle", Kind = "call", Group = "handle_target", Objective = "Handle this target",
+                    Inputs = [new("target", new() { Kind = "item" })] }] } }] } };
+        var result = await Execute(plan, catalog, engine, compact: true);
+        Assert.True(result.Success, result.Error?.Message);
+        Assert.Equal(targets, inspected);
+        Assert.Equal(new[] { 0, 7 }, edits);
+    }
+
     [Theory]
     [InlineData("root", false)]
     [InlineData("sequence", false)]

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GnOuGo.Agent.Server.Hosting;
@@ -113,6 +114,80 @@ public sealed class FrontendStartupBrowserTests
         Assert.Equal(run, returned["agent"]!.ToString());
         if (promptOnly) Assert.Equal(journal.Result!.Outputs!["answer"]!.ToString(), returned["text"]!.ToString());
         else Assert.True(JsonNode.DeepEquals(journal.Result!.Outputs, JsonNode.Parse(returned["text"]!.ToString())));
+        await app.StopAsync(ct);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FormReturnsIncompleteObservationOrDownloadsThePublishedFile(bool publish)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "GnOuGo.Agent.sln"))) root = root.Parent;
+        Assert.NotNull(root);
+        var run = "form-delivery-" + Guid.NewGuid().ToString("N");
+        var output = Path.Combine(root.FullName, "artifacts/live-server-20261106", run);
+        Directory.CreateDirectory(output);
+        var source = Path.Combine(output, "verified.txt");
+        var content = "Distinct file bytes " + run;
+        await File.WriteAllTextAsync(source, content, ct);
+        var args = TelemetryTestHostArgs.Create("--OtlpCollector:Enabled=false", "--Logging:LogLevel:Default=Warning",
+            "--TypedWorkflowPlanning:BackgroundProcessingEnabled=false", "--Files:TenantId=delivery-fixture",
+            "--Files:StorageRootPath=" + Path.Combine(output, "files"), "--Files:DatabasePath=" + Path.Combine(output, "files.db"));
+        var options = DiagnosticPlanningTests.ModelOptions();
+        var config = new FakeKeyVaultRuntimeConfigStore().WithEffectiveOptions(options);
+        await using var app = TelemetryTestHostArgs.Build(args, "http://127.0.0.1:0", Path.Combine(root.FullName, "src/GnOuGo.Agent.Server"), false,
+            services => services.AddSingleton<IKeyVaultRuntimeConfigStore>(config));
+        await app.StartAsync(ct);
+        var url = GnOuGoAgentWebHost.ResolvePublishedEndpoints(app).AppBaseAddress!;
+        const string document = "GnOuGo.Document.Mcp";
+        options.McpServers[document] = new() { Type = "stdio",
+            Command = Path.Combine(AppContext.BaseDirectory, "tools", document, document + (OperatingSystem.IsWindows() ? ".exe" : "")),
+            EnvironmentVariables = new() { ["Document__DefaultWorkingDirectory"] = output, ["Document__EnablePublication"] = "true",
+                ["Document__FilesOrigin"] = url, ["Document__FilesTenantId"] = "delivery-fixture", ["Document__PublicationFiles__0"] = "verified.txt" } };
+        const string reason = "The source was withheld. Product visits and workbook verification are missing.";
+        var yaml = """
+            version: 1
+            name: form-delivery
+            skill:
+              description: Deliver a checked file or an observed reason.
+              inputs: { task: { type: string, required: true } }
+              outputs: { finalOutcome: { type: string } }
+            workflows:
+              main:
+                inputs: { task: { type: string, required: true } }
+                steps:
+            """ + "\n" + (publish
+                ? "      - id: send\n        type: mcp.call\n        input:\n          server: GnOuGo.Document.Mcp\n          method: document_publish\n          request: { filePath: verified.txt }"
+                : "      - id: send\n        type: set\n        input:\n          result: '{\"verified\":false,\"reason\":\"" + reason + "\"}'")
+            + "\n    outputs:\n      finalOutcome:\n        type: string\n        expr: \""
+            + (publish ? "${data.steps.send.response.downloadPath}" : "${data.steps.send.result}") + "\"\n";
+        var repository = app.Services.GetRequiredService<GnOuGo.Agent.Mcp.Services.IAgentRepository>();
+        await repository.AddAgentAsync(run, yaml, ct: ct);
+        using var browser = ServerLiveDiagnostics.StartObserver(app, root.FullName, url, null, run, run, new JsonObject { ["task"] = "Return the outcome" }, fileDownloads: 1);
+        try { await browser.WaitForExitAsync(ct).WaitAsync(TimeSpan.FromSeconds(100), ct); }
+        finally { if (!browser.HasExited) browser.Kill(entireProcessTree: true); }
+        Assert.Equal(0, browser.ExitCode);
+        var caller = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(output, "form-response.json"), ct))!;
+        var journal = await app.Services.GetRequiredService<WorkflowRunService>().ReadAsync(caller["run"]!.ToString(), ct);
+        Assert.Equal(WorkflowRunStatus.Completed, journal?.Status);
+        Assert.Null(caller["error"]);
+        Assert.True(JsonNode.DeepEquals(journal!.Result!.Outputs, JsonNode.Parse(caller["text"]!.ToString())));
+        if (publish)
+        {
+            var downloaded = Assert.Single(caller["downloads"]!.AsArray())!;
+            Assert.Equal(journal.Result.Outputs!["finalOutcome"]!.ToString(), downloaded["path"]!.ToString());
+            Assert.Equal(200, downloaded["status"]!.GetValue<int>());
+            Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(source, ct))), downloaded["sha256"]!.ToString());
+        }
+        else
+        {
+            var incomplete = JsonNode.Parse(journal.Result.Outputs!["finalOutcome"]!.ToString())!;
+            Assert.False(incomplete["verified"]!.GetValue<bool>());
+            Assert.Equal(reason, incomplete["reason"]!.ToString());
+            Assert.Empty(caller["downloads"]!.AsArray());
+        }
         await app.StopAsync(ct);
     }
 

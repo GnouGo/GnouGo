@@ -30,6 +30,8 @@ internal static class AmazonFirstProductsPolicy
         "Acquire the encoded input query at amazon.fr/s with browser_get_content, format=observation_complete and no selector. " +
         "Set prefixAttribute=data-asin and prefixGroups=10. The complete search retains observationSnapshot.pages[].records[].ancestorAttributes. " +
         "observedSourceAccepted=true establishes the observed 2xx GET, complete capture and publication of the requested prefix, including an empty link list. " +
+        "If the first search explicitly reports observedSourceAccepted=false, perform one fresh browser_get_content with the exact same URL and complete-search arguments. " +
+        "Use a conditional to export the active search result for one shared downstream review and selection. Use only the second result after recovery, including its own publication, link indices and detail permissions. A second refusal ends acquisition with the observed reason. " +
         "Assess challenge or error from observationSnapshot.textReview, selector textMatches, capture flags, HTTP status and acquisition metadata. " +
         "Bind only those fields to the decision. The full snapshot and pages contain large source records. Keep them in the receipt. " +
         "If the compact review is absent, inspect exact bounded pages or report insufficient evidence. Never infer clear from missing evidence. " +
@@ -64,7 +66,8 @@ internal static class AmazonFirstProductsPolicy
         };
         return "Host path arguments by operation: " + arguments.ToJsonString() +
             ". The adaptive selection supplies workspace inside its own agent.run call. Before workflow execution the host deterministically prepares that confined directory. " +
-            "Workbook delivery uses a direct document_write call with filePath and rows. Document MCP resolves the entire supplied filePath from its own workspace root and creates the parent directories during that write.";
+            "Workbook creation uses a direct document_write call with filePath and rows. Document MCP resolves the entire supplied filePath from its workspace root and creates the parent directories during that write. " +
+            "After independent workbook readback and exact matrix equality, publish the same filePath through one explicit document_publish. Return finalOutcome as JSON text containing verified=true, workbookPath from the verified write and downloadPath from the successful publication receipt. On incomplete selection or failed verification, return verified=false with the observed reason and missing evidence to the caller.";
     }
 }
 

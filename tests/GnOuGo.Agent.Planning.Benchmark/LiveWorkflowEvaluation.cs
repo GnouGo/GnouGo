@@ -339,17 +339,18 @@ internal static class LiveWorkflowEvaluation
         return new HybridWorkflowPlanner().AdvanceAsync(session, command, runtime, ct);
     }
 
-    internal static Dictionary<string, McpServerOptions> Configuration(IReadOnlyDictionary<string, McpServerOptions> configured, string scenario, string? inferenceEndpoint, string buildConfiguration = "Debug", string? sourceRoot = null, string? browserObservationPolicy = null, bool adaptive = false, string? deckcraftRoot = null)
+    internal static Dictionary<string, McpServerOptions> Configuration(IReadOnlyDictionary<string, McpServerOptions> configured, string scenario, string? inferenceEndpoint, string buildConfiguration = "Debug", string? sourceRoot = null, string? browserObservationPolicy = null, bool adaptive = false, string? deckcraftRoot = null, bool deliverFiles = false)
     {
         AmazonObservedRedirectPolicy.Validate(browserObservationPolicy, scenario);
-        if (scenario == "deckcraft") return DeckCraftQualification.Configuration(deckcraftRoot);
+        var result = scenario == "deckcraft" ? DeckCraftQualification.Configuration(deckcraftRoot) : new Dictionary<string, McpServerOptions>(StringComparer.Ordinal);
+        if (scenario == "deckcraft" && !deliverFiles) return result;
         string[] names = scenario switch
         {
             LocalReviewQualification.Scenario => ["Git", "Document", "Cmd"],
             "amazon" or "observed_workbook" => ["Browser", "Document"],
+            "deckcraft" => ["Document"],
             _ => ["Git", "Cmd", "GithubCopilot", "Document"]
         };
-        var result = new Dictionary<string, McpServerOptions>(StringComparer.Ordinal);
         foreach (var name in names)
         {
             var key = "GnOuGo." + name + ".Mcp";
@@ -359,6 +360,8 @@ internal static class LiveWorkflowEvaluation
             if (!File.Exists(assembly)) throw new InvalidOperationException("Build the current MCP first: " + key);
             clone.Type = "stdio"; clone.Command = "dotnet"; clone.Args = [assembly];
             clone.EnvironmentVariables ??= new();
+            if (name == "Document" && deliverFiles)
+                clone.EnvironmentVariables["Document__EnablePublication"] = "true";
             if (name == "Cmd" && scenario is PublishedReviewQualification.Scenario or LocalReviewQualification.Scenario)
             {
                 const string scope = "GNOUGO_CMD_ONLY_COMMAND";

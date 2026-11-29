@@ -190,6 +190,8 @@ internal static class ServerLiveDiagnostics
             discoveryScenario = localReview ? LocalReviewQualification.Scenario : retainedReport["scenario"]?.ToString() == "code" ? PublishedReviewQualification.Scenario : retainedReport["scenario"]?.ToString();
             browserObservationPolicy = retainedReport["browser_observation_policy"]?.ToString();
         }
+        var deliverFiles = (retainedReport ?? previous) is { } capturedDelivery ? ServerFileDelivery.Required(capturedDelivery)
+            : discoveryScenario == "deckcraft" || discoveryScenario == "amazon" && browserObservationPolicy == AmazonFirstProductsPolicy.Id;
         var deckcraftRoot = discoveryScenario == "deckcraft" ? DeckCraftQualification.PrepareDirectory(workspace, campaign.Id, run) : null;
         var capturedAdaptive = retainedReport?["adaptive_runner_profile"]?.ToString();
         var adaptive = localReview || deckcraftRoot is not null || adaptiveRequested || capturedAdaptive is not null
@@ -214,6 +216,7 @@ internal static class ServerLiveDiagnostics
             "--DocsIngestorMcp:VectorDatabasePath=" + Path.Combine(stateRoot, "vectors.sqlite"),
             "--DocsIngestorMcp:OriginalsDirectory=" + Path.Combine(stateRoot, "originals")
         };
+        if (deliverFiles) hostArgs = [.. hostArgs, "--Files:TenantId=benchmark"];
         if (SchemaPortabilityCampaign.Option(args, "--server-repair-limit") is { } repairLimit)
         {
             if (!planning || !int.TryParse(repairLimit, System.Globalization.NumberStyles.None,
@@ -281,7 +284,7 @@ internal static class ServerLiveDiagnostics
                             defaultLlmProvider: model.Provider, defaultLlmModel: model.Model);
                     if (discoveryScenario is not null)
                     {
-                        var configurations = LiveWorkflowEvaluation.Configuration(model.McpServers, discoveryScenario!, null, "Release", browserObservationPolicy: browserObservationPolicy, adaptive: adaptive is not null, deckcraftRoot: deckcraftRoot);
+                        var configurations = LiveWorkflowEvaluation.Configuration(model.McpServers, discoveryScenario!, null, "Release", browserObservationPolicy: browserObservationPolicy, adaptive: adaptive is not null, deckcraftRoot: deckcraftRoot, deliverFiles: deliverFiles);
                         var policyHash = DelegatedDiscoveryPolicyHash();
                         discovery = new DelegatedPlanningDiscovery(new ConfiguredMcpClientFactory(configurations, defaultLlmProvider: model.Provider, defaultLlmModel: model.Model), discoveryScenario!, policyHash,
                             async ct =>
@@ -826,6 +829,7 @@ internal static class ServerLiveDiagnostics
                         CancellationToken.None, app.Configuration.GetValue("Code:AllowWrites", true)),
                     "code" => LiveWorkflowEvaluation.CodeEvaluationPrompt(relative), _ => throw new ArgumentException("Unknown live scenario.") };
                 report["scenario"] = scenario;
+                if (deliverFiles) report["files_delivery"] = true;
                 if (adaptive is not null) report["adaptive_runner_profile"] = adaptive.ProfileVersion;
                 report["workspace_relative"] = relative;
                 if (localKindCleanup) report["kind_cleanup_profile"] = SlimFaasReviewProfile.CleanupProfile;
@@ -857,7 +861,7 @@ internal static class ServerLiveDiagnostics
                         browserObservationPolicy == AmazonResolvedStorePolicy.Id ? LiveWorkflowOracles.AmazonResolvedStoreVersion :
                         browserObservationPolicy == AmazonProductContextPolicy.Id ? LiveWorkflowOracles.AmazonProductContextVersion :
                         browserObservationPolicy == AmazonSponsoredHostPolicy.Id ? LiveWorkflowOracles.AmazonSponsoredHostVersion : LiveWorkflowOracles.AmazonObservedRedirectVersion : localReview ? LocalReviewQualification.Version : PublishedReviewQualification.LocalKindVersion;
-                    report["mcp_builds"] = LiveWorkflowEvaluation.CaptureMcpBuilds(LiveWorkflowEvaluation.Configuration(model.McpServers, discoveryScenario!, null, "Release", browserObservationPolicy: browserObservationPolicy, adaptive: adaptive is not null, deckcraftRoot: deckcraftRoot), (previous ?? report)["source"]!.ToString());
+                    report["mcp_builds"] = LiveWorkflowEvaluation.CaptureMcpBuilds(LiveWorkflowEvaluation.Configuration(model.McpServers, discoveryScenario!, null, "Release", browserObservationPolicy: browserObservationPolicy, adaptive: adaptive is not null, deckcraftRoot: deckcraftRoot, deliverFiles: deliverFiles), (previous ?? report)["source"]!.ToString());
                 }
                 string id;
                 if (previous is null)
@@ -1192,7 +1196,7 @@ internal static class ServerLiveDiagnostics
         await RequireNotCancelledAsync(app, current, CancellationToken.None);
         var discoveryScenario = report["oracle_version"]?.ToString() == LocalReviewQualification.Version ? LocalReviewQualification.Scenario : PublishedReviewQualification.UsesPublicationChecks(report) ? PublishedReviewQualification.Scenario : scenario;
         var adaptive = report["adaptive_runner_profile"]?.ToString() is { } captured ? new AdaptiveLiveProfile(discoveryScenario, captured) : null;
-        var configurations = LiveWorkflowEvaluation.Configuration(model.McpServers, discoveryScenario, null, "Release", report["working_directory"]!.ToString(), report["browser_observation_policy"]?.ToString(), adaptive is not null, report["deckcraft_root"]?.ToString());
+        var configurations = LiveWorkflowEvaluation.Configuration(model.McpServers, discoveryScenario, null, "Release", report["working_directory"]!.ToString(), report["browser_observation_policy"]?.ToString(), adaptive is not null, report["deckcraft_root"]?.ToString(), ServerFileDelivery.Required(report));
         if (!JsonNode.DeepEquals(LiveWorkflowEvaluation.CaptureMcpBuilds(configurations, report["source"]!.ToString()), report["mcp_builds"]))
             throw new PlanningConflictException("The original selected tool binaries changed; exact revalidation is forbidden.");
         await using var metadata = new DelegatedPlanningDiscovery(new ConfiguredMcpClientFactory(configurations), discoveryScenario,
@@ -1300,7 +1304,7 @@ internal static class ServerLiveDiagnostics
             var output = Path.Combine(root, "artifacts/live-server-20261106", previous["form_attempt"]?.ToString() ?? run);
             var originalSource = (previous["execution_tool_source"] ?? previous["source"])!.GetValue<string>();
             var exactBuilds = LiveWorkflowEvaluation.CaptureMcpBuilds(LiveWorkflowEvaluation.Configuration(model.McpServers, scenario, null,
-                "Release", root, previous["browser_observation_policy"]?.ToString(), business.Adaptive is not null), originalSource);
+                "Release", root, previous["browser_observation_policy"]?.ToString(), business.Adaptive is not null, previous["deckcraft_root"]?.ToString(), ServerFileDelivery.Required(previous)), originalSource);
             if (!JsonNode.DeepEquals(exactBuilds, previous["mcp_builds"]))
                 throw new PlanningConflictException("A checkpoint requires the original observed tool builds.");
             if (verifyOnly)
@@ -1315,7 +1319,7 @@ internal static class ServerLiveDiagnostics
             return;
         }
         var builds = LiveWorkflowEvaluation.CaptureMcpBuilds(LiveWorkflowEvaluation.Configuration(model.McpServers, scenario, null,
-            "Release", root, previous["browser_observation_policy"]?.ToString(), business.Adaptive is not null), toolSource!);
+            "Release", root, previous["browser_observation_policy"]?.ToString(), business.Adaptive is not null, previous["deckcraft_root"]?.ToString(), ServerFileDelivery.Required(previous)), toolSource!);
         var originalBuilds = previous["mcp_builds"]!.AsObject();
         if (!builds.Select(p => p.Key).ToHashSet(StringComparer.Ordinal).SetEquals(originalBuilds.Select(p => p.Key)) ||
             executionTokens is null && JsonNode.DeepEquals(originalBuilds, builds))
@@ -1519,7 +1523,7 @@ internal static class ServerLiveDiagnostics
     private static JsonObject AssemblyEvidence(System.Reflection.Assembly assembly) => new() {
         ["path"] = assembly.Location, ["sha256"] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(assembly.Location))) };
 
-    internal static Process StartObserver(WebApplication app, string root, string url, string? id, string run, string? agent = null, JsonObject? inputs = null, bool awaitPlanningClarification = false, bool awaitScopedRevision = false)
+    internal static Process StartObserver(WebApplication app, string root, string url, string? id, string run, string? agent = null, JsonObject? inputs = null, bool awaitPlanningClarification = false, bool awaitScopedRevision = false, int fileDownloads = 0)
     {
         var module = Environment.GetEnvironmentVariable("PLAYWRIGHT_MODULE_PATH") ?? Path.Combine(AppContext.BaseDirectory, "tools/GnOuGo.Browser.Mcp/.playwright/package/index.mjs");
         if (!File.Exists(module)) throw new PlanningConflictException("The staged Playwright module is missing; build bundled browser tools before live qualification.", "frontend_not_ready");
@@ -1534,7 +1538,7 @@ internal static class ServerLiveDiagnostics
         // Drain both pipes; authority-bearing browser input is never logged, including on child failure.
         _ = Task.Run(async () => await File.WriteAllTextAsync(Path.Combine(output, agent is not null ? "execution-form.stdout.log" : id is null ? "readiness.stdout.log" : "observer.stdout.log"), Redact(await process.StandardOutput.ReadToEndAsync())));
         _ = Task.Run(async () => await File.WriteAllTextAsync(Path.Combine(output, agent is not null ? "execution-form.stderr.log" : id is null ? "readiness.stderr.log" : "observer.stderr.log"), Redact(await process.StandardError.ReadToEndAsync())));
-        process.StandardInput.Write(JsonSerializer.Serialize(new { launch = launch.AbsoluteUri, url = url.TrimEnd('/'), session = id, output, agent, inputs, awaitPlanningClarification, awaitScopedRevision, mode = agent is not null ? "execute" : id is null ? "readiness" : "observe" }));
+        process.StandardInput.Write(JsonSerializer.Serialize(new { launch = launch.AbsoluteUri, url = url.TrimEnd('/'), session = id, output, agent, inputs, awaitPlanningClarification, awaitScopedRevision, fileDownloads, mode = agent is not null ? "execute" : id is null ? "readiness" : "observe" }));
         process.StandardInput.Close(); return process;
     }
     private sealed class CampaignClient(KeyVaultBenchmarkModel model, IPlanningSessionStore sessions,

@@ -1,5 +1,6 @@
 """Independently inspect both OOXML files of the eight-slide qualification."""
 import json
+import hashlib
 import runpy
 import sys
 import zipfile
@@ -9,6 +10,8 @@ from xml.etree import ElementTree as ET
 
 chart = runpy.run_path(str(Path(__file__).with_name("verify-chart.py")))
 ns, rid, related, require = (chart[key] for key in ("NS", "RID", "related", "require"))
+components = ("GnOuGo.Flow.Planning", "GnOuGo.Agent.Server", "GnOuGo.Flow.Core",
+              "GnOuGo.Flow.Integrations", "GnOuGo.Flow.Persistence")
 
 
 def inspect(path, title, quantities):
@@ -27,7 +30,11 @@ def inspect(path, title, quantities):
         require(rows == expected, "Wrong native table values or column order")
         picture, = slides[4].findall(".//p:pic/p:blipFill/a:blip", ns)
         image = related(deck, parts[4], picture.attrib["{" + ns["r"] + "}embed"], "image")
-        require(deck.read(image).startswith(b"\x89PNG\r\n\x1a\n"), "Expected embedded illustration")
+        illustration = deck.read(image)
+        require(illustration == Path(__file__).with_name("panel-k.png").read_bytes(), "Expected the supplied illustration")
+        require(any(c in " ".join(texts(slides[5])).lower() for c in "àâçéèêëîôù"), "Missing accented example on slide six")
+        require(len(slides[6].findall(".//p:sp", ns)) >= 2 and any(texts(slides[6])), "Missing editable release diagram or annotations")
+        notes_sources = []
         for part in parts:
             folder, name = part.rsplit("/", 1)
             rels = ET.fromstring(deck.read(folder + "/_rels/" + name + ".rels"))
@@ -35,9 +42,13 @@ def inspect(path, title, quantities):
             note = ET.fromstring(deck.read(related(deck, part, notes.get("Id"), "notesSlide")))
             bodies = [shape for shape in note.findall(".//p:sp", ns)
                       if shape.find("p:nvSpPr/p:nvPr/p:ph[@type='body']", ns) is not None]
-            require(any(any(t.strip() for t in texts(b)) for b in bodies), "Missing speaker notes on " + part)
+            note_text = " ".join(t for body in bodies for t in texts(body))
+            sources = [component for component in components if component in note_text]
+            require(sources, "Missing component source in speaker notes on " + part)
+            notes_sources.append(sources)
     result = chart["verify"](path, 3, None, "Dossiers", ["Nord", "Centre", "Sud"], [Decimal(x) for x in quantities])
-    return dict(result, title=title, table=rows, illustration=image)
+    return dict(result, title=title, table=rows, illustration=image,
+                illustration_sha256=hashlib.sha256(illustration).hexdigest(), notes_sources=notes_sources)
 
 
 if __name__ == "__main__":

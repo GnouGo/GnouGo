@@ -80,8 +80,16 @@ internal static partial class PlanningConstruction
                 original.Inputs.Zip(restored.Inputs).All(pair => JsonNode.DeepEquals(Literals(pair.First.Value), Literals(pair.Second.Value))) &&
                 original.Outputs.Select(i => i.Name).SequenceEqual(restored.Outputs.Select(i => i.Name)) &&
                 original.Outputs.Zip(restored.Outputs).All(pair => JsonNode.DeepEquals(Literals(pair.First.Value), Literals(pair.Second.Value)));
-            if (!preserved) yield return new("REVISION_SCOPE_CHANGED", "/tasks/" + original.Id,
-                "Rollback preserves original objectives, effects, literal arguments, ordered assertions, decisions and iteration limits. Their change requires an explicit implementation or intent revision.");
+            if (!preserved)
+            {
+                var changedInput = original.Inputs.FirstOrDefault(input =>
+                    restored.Inputs.Find(argument => argument.Name == input.Name) is { } next &&
+                    !JsonNode.DeepEquals(Literals(input.Value), Literals(next.Value)));
+                var intervention = changedInput is null ? "" :
+                    $" The retained literal at /tasks/{original.Id}/inputs/{changedInput.Name} differs. Restore it or request a scoped implementation revision of that argument before rebuilding.";
+                yield return new("REVISION_SCOPE_CHANGED", "/tasks/" + original.Id,
+                    "Rollback preserves original objectives, effects, literal arguments, ordered assertions, decisions and iteration limits. Their change requires an explicit implementation or intent revision." + intervention);
+            }
             var required = Node(original.Requires, PlanningJsonContext.Default.TaskValue);
             if (!JsonNode.DeepEquals(required, Node(restored.Requires, PlanningJsonContext.Default.TaskValue)))
             {

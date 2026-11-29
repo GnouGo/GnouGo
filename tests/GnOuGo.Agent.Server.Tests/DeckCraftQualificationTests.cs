@@ -4,6 +4,61 @@ namespace GnOuGo.Agent.Server.Tests;
 
 public sealed class DeckCraftQualificationTests
 {
+    [Theory]
+    [InlineData("verified", true, true, true)]
+    [InlineData("missing_initial_image", false, true, true)]
+    [InlineData("missing_final_image", true, false, true)]
+    [InlineData("wrong_edit_target", true, true, false)]
+    [InlineData("unrelated_resolution", true, true, false)]
+    [InlineData("same_pixels", true, true, false)]
+    [InlineData("misattributed_finding", false, true, false)]
+    public void BothReopenedDecksAndTheCorrectionUseObservedImages(string variation, bool initial, bool final, bool fixedIssue)
+    {
+        static string At(int seconds) => DateTimeOffset.UnixEpoch.AddSeconds(seconds).ToString("O");
+        static string Digest(int value) => value.ToString("x64", System.Globalization.CultureInfo.InvariantCulture);
+        static JsonObject Event(string tool, int time, JsonObject? args = null) => new()
+        {
+            ["tool"] = tool, ["started"] = At(time), ["arguments"] = args ?? new JsonObject()
+        };
+        var events = new List<JsonObject>();
+        var reviews = new List<JsonObject>();
+        void ReviewVersion(bool revised)
+        {
+            var digests = new JsonArray();
+            var findings = new JsonArray();
+            var resolutions = new JsonArray();
+            var start = revised ? 20 : 0;
+            events.Add(Event("open_presentation", start));
+            for (var slide = 0; slide < 8; slide++)
+            {
+                var hash = Digest(revised && slide == 3 && variation != "same_pixels" ? 23 : slide);
+                var render = Event("render_slide", start + 1 + slide, new() { ["slide"] = slide });
+                render["result"] = new JsonObject { ["sha256"] = hash };
+                events.Add(render);
+                if (slide != 2 || variation != (revised ? "missing_final_image" : "missing_initial_image")) digests.Add(hash);
+                if (slide != 3) continue;
+                if (!revised) findings.Add(new JsonObject { ["slide"] = slide, ["sha256"] = variation == "misattributed_finding" ? Digest(2) : hash,
+                    ["region"] = "legend", ["problem"] = "clipping", ["severity"] = "high",
+                    ["proposedCorrection"] = "widen legend", ["uncertainty"] = "low" });
+                else resolutions.Add(new JsonObject { ["slide"] = slide, ["beforeSha256"] = Digest(3), ["afterSha256"] = hash,
+                    ["problem"] = variation == "unrelated_resolution" ? "contrast" : "clipping", ["description"] = "Legend now fits." });
+            }
+            var answer = new JsonObject { ["findings"] = findings, ["resolutions"] = resolutions };
+            reviews.Add(new JsonObject { ["started"] = At(start + 9), ["received"] = At(start + 10),
+                ["request"] = revised ? "review-final" : "review-before", ["images"] = digests,
+                ["response"] = new JsonObject { ["action"] = "finish", ["payload"] = answer.ToJsonString() } });
+        }
+        ReviewVersion(false);
+        events.Add(Event("go_to_slide", 11, new() { ["index"] = variation == "wrong_edit_target" ? 4 : 3 }));
+        events.Add(Event("run_command", 12));
+        var reopened = events.Count;
+        ReviewVersion(true);
+        var evidence = DeckCraftQualification.VisualReview([.. events], [.. reviews], 0, reopened);
+        Assert.Equal(initial, evidence["initial_complete"]!.GetValue<bool>());
+        Assert.Equal(final, evidence["final_complete"]!.GetValue<bool>());
+        Assert.Equal(fixedIssue, evidence["corrections_verified"]!.GetValue<bool>());
+    }
+
     [Fact]
     public void CorrectionPassesGroupFindingsBeforeEditsAndExcludeUnrelatedEarlierMutations()
     {

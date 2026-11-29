@@ -30,5 +30,9 @@ public sealed class DocumentServerSettings
     /// Additional allowed working roots (absolute or relative to workspace).
     /// </summary>
     public List<string> AllowedWorkingRoots { get; set; } = [];
+    public bool EnablePublication { get; set; }
+    public string? FilesOrigin { get; set; }
+    public string? FilesTenantId { get; set; }
+    public List<string> PublicationFiles { get; set; } = [];
 }
 

@@ -25,6 +25,7 @@ internal static partial class LiveWorkflowOracles
         internal string? NextResolution { get; set; }
         internal bool Complete { get; set; }
         internal int ResolutionCount { get; set; }
+        internal JsonObject? WithheldSearch { get; set; }
     }
 
     private static bool SearchAddress(string? value) => AmazonAddress(value, out var uri) && uri.AbsolutePath == "/s";
@@ -42,7 +43,22 @@ internal static partial class LiveWorkflowOracles
         var (first, sourceIndex) = navigations[0];
         var requested = first["arguments"]!["url"]!.ToString();
         if (SearchAddress(requested) && query is null) query = SearchQuery(new Uri(requested));
-        if (reads[0].read != first || !WholeDocumentSearch(first) || deals && !AmazonDealsPolicy.CanAcquireSource(first["arguments"]) ||
+        if (firstProducts && reads[0].read == first && reads.Length >= 2 &&
+            first["result"]?["observedSourceAccepted"]?.GetValue<bool>() == false &&
+            WholeDocumentSearch(first) && AmazonDealsPolicy.CanAcquireSource(first["arguments"]) &&
+            SearchAddress(requested) && JsonNode.DeepEquals(first["arguments"], reads[1].read["arguments"]) &&
+            CaptureId(first) is { } withheldId && CaptureId(reads[1].read) != withheldId &&
+            !events.Skip(sourceIndex + 1).Take(reads[1].index - sourceIndex - 1).Any(e => e["tool"]?.ToString() == "browser_close"))
+        {
+            state.WithheldSearch = first;
+            state.SourceReads.Add(first);
+            state.CaptureIds.Add(withheldId);
+            navigations = navigations[1..];
+            reads = reads[1..];
+            (first, sourceIndex) = navigations[0];
+        }
+        if (reads[0].read != first || firstProducts && first["result"]?["observedSourceAccepted"]?.GetValue<bool>() != true ||
+            !WholeDocumentSearch(first) || deals && !AmazonDealsPolicy.CanAcquireSource(first["arguments"]) ||
             !SearchAddress(requested) || string.IsNullOrWhiteSpace(query) ||
             SearchQuery(new Uri(requested)) != query || !complete.TryGetValue(first, out var source) ||
             !ValidNavigationEvidence(first, observedAax ? AmazonSourceCoveragePolicy.Id : policy) || !SearchAddress(source.Url) || SearchQuery(new Uri(source.Url!)) != query ||
@@ -214,7 +230,7 @@ internal static partial class LiveWorkflowOracles
         if (source.Findings.Count != 0) return [];
         if (policy == AmazonFirstProductsPolicy.Id && source.Complete)
         {
-            var visits = reads.Count(r => r["tool"]?.ToString() == "browser_get_content" && r["arguments"]?["url"] is not null) - 1 - source.ResolutionCount;
+            var visits = reads.Count(r => r != source.WithheldSearch && r["tool"]?.ToString() == "browser_get_content" && r["arguments"]?["url"] is not null) - 1 - source.ResolutionCount;
             return visits >= 0 && visits < source.Products.Count ? source.Products[visits].Urls : [];
         }
         return source.NextResolution is { } next ? [next] : source.Complete ? source.Products.SelectMany(p => p.Urls).Distinct(StringComparer.Ordinal) : [];
@@ -238,7 +254,7 @@ internal static partial class LiveWorkflowOracles
         var complete = CompleteSnapshots(events).ToDictionary(s => s.Read);
         // A failed prefix cannot establish where the business visits begin.
         var visits = policy == AmazonFirstProductsPolicy.Id && !source.Complete ? [] :
-            events.Where(e => e["tool"]?.ToString() == "browser_get_content" && e["arguments"]?["url"] is not null)
+            events.Where(e => e != source.WithheldSearch && e["tool"]?.ToString() == "browser_get_content" && e["arguments"]?["url"] is not null)
             .Skip(1 + source.ResolutionCount).ToArray();
         var expected = source.Products.Take(maximum).ToArray();
         if (visits.Length != expected.Length || expected.Length == 0) findings.Add("first_product_visits_incomplete");
@@ -269,6 +285,7 @@ internal static partial class LiveWorkflowOracles
         if (policy is AmazonSourceCoveragePolicy.Id or AmazonAaxProductPolicy.Id or AmazonDealsPolicy.Id) report["unclassified_heading_contexts"] = source.UnclassifiedContexts.DeepClone();
         if (policy == AmazonFirstProductsPolicy.Id)
         {
+            report["withheld_search_capture"] = source.WithheldSearch is { } withheld ? CaptureId(withheld) : null;
             report["source_resolution_evidence"] = source.ResolutionEvidence.DeepClone();
             report["source_card_membership"] = source.AliasEvidence.DeepClone();
             report["selected_identities"] = new JsonArray(expected.Select(p => (JsonNode)JsonValue.Create(p.Identity)).ToArray());

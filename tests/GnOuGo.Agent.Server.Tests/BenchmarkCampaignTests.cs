@@ -801,25 +801,33 @@ public sealed class BenchmarkCampaignTests
         Assert.Equal("exact", recovered.Text);
     }
 
-    [Fact]
-    public async Task FirstPlanningCostRefusalLeavesOtherWorkAdmissible()
+    [Theory]
+    [InlineData(5, 1, "planning_cost_reservation_exhausted")]
+    [InlineData(7, 45, "execution_verification_reserve")]
+    public async Task FirstPlanningCostRefusalLeavesOtherWorkAdmissible(int sessionLimit, int reserve, string reason)
     {
         var campaign = new BenchmarkCampaign(new Records(), "planning-cap");
         const string id = "session:1:hash";
         var request = new LLMRequest { ClientRequestId = id, Model = "test", Prompt = "test" };
         var journal = new BenchmarkHttpJournal(campaign, id, 10, 20, 6m, effectiveTransportPolicy:
-            new JsonObject { ["enforce_session_limits"] = true, ["planning_cost_limit_eur"] = 5m });
+            new JsonObject { ["enforce_session_limits"] = true, ["planning_cost_limit_eur"] = (decimal)sessionLimit,
+                ["execution_verification_reserve_eur"] = (decimal)reserve });
         var refusal = await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() =>
             campaign.CallAsync(request, async token =>
             {
                 await journal.PrepareAsync(token);
                 await journal.VerifyFirstPlanningCostAsync(token);
             }, _ => throw new InvalidOperationException("Unexpected provider dispatch"), Ct));
-        Assert.Equal("planning_cost_reservation_exhausted", refusal.Details!["reason"]!.ToString());
+        Assert.Equal(reason, refusal.Details!["reason"]!.ToString());
         Assert.Equal("not_started", refusal.Details["dispatch_status"]!.ToString());
         Assert.False(await campaign.HasUncertainRequestAsync(Ct));
         Assert.Null(await campaign.LoadAsync("planning-evaluation-requests", id, Ct));
         Assert.Empty((await journal.LoadAsync(Ct))!.Attempts);
+        var retained = await campaign.LoadAsync("planning-evaluation-failures", id, Ct);
+        Assert.Equal("not_started", retained!["dispatch_status"]!.ToString());
+        var eligible = await campaign.CallAsync(new() { ClientRequestId = "another:1:hash" }, _ => Task.CompletedTask,
+            _ => Task.FromResult(new LLMResponse { Text = "received" }), Ct);
+        Assert.Equal("received", eligible.Text);
     }
 
     [Theory]

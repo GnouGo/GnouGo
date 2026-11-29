@@ -107,6 +107,8 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
             ?? throw new InvalidOperationException("A prepared planning journal is required.");
         var totals = await AccountingAsync(campaign, requestId, prepared, ct);
         CheckPlanningCost(LLMUsageBudgetScope.SumCostConservatively(totals["session_cost_upper_bound_eur"]!.GetValue<decimal>(), costCeiling));
+        var retained = _effectiveTransportPolicy["retained_external_reservations_eur"]?.GetValue<decimal>() ?? 0m;
+        CheckExecutionReserve(await campaign.CostCeilingAsync(ct), totals["cost_upper_bound_eur"]!.GetValue<decimal>(), retained, costCeiling);
     }
 
     private void CheckPlanningCost(decimal requested)
@@ -114,6 +116,15 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
         var limit = _effectiveTransportPolicy!["planning_cost_limit_eur"]!.GetValue<decimal>();
         if (limit <= 0) throw new InvalidOperationException("Invalid captured planning allowance.");
         if (requested > limit) throw PlanningLimit("planning_cost_reservation_exhausted", limit, requested);
+    }
+
+    private void CheckExecutionReserve(decimal ceiling, decimal exposure, decimal retained, decimal additional = 0m)
+    {
+        var reserve = _effectiveTransportPolicy!["execution_verification_reserve_eur"]!.GetValue<decimal>();
+        if (reserve < 0 || retained < 0) throw new InvalidOperationException("Invalid captured financial reserve.");
+        if (LLMUsageBudgetScope.CostSumExceeds(ceiling, exposure, retained, reserve, additional))
+            throw PlanningLimit("execution_verification_reserve", ceiling,
+                LLMUsageBudgetScope.SumCostConservatively(exposure, retained, reserve, additional));
     }
 
     public async Task<LLMHttpRetryState?> LoadAsync(CancellationToken ct)
@@ -233,12 +244,8 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
             var ceiling = await campaign.CostCeilingAsync(ct);
             if (hardSession)
             {
-                var reserve = _effectiveTransportPolicy!["execution_verification_reserve_eur"]!.GetValue<decimal>();
-                if (reserve < 0) throw new InvalidOperationException("Invalid captured execution reserve.");
                 CheckPlanningCost(totals["session_cost_upper_bound_eur"]!.GetValue<decimal>());
-                if (LLMUsageBudgetScope.CostSumExceeds(ceiling, totals["cost_upper_bound_eur"]!.GetValue<decimal>(), retainedOtherReservations, reserve))
-                    throw PlanningLimit("execution_verification_reserve", ceiling,
-                        LLMUsageBudgetScope.SumCostConservatively(totals["cost_upper_bound_eur"]!.GetValue<decimal>(), retainedOtherReservations, reserve));
+                CheckExecutionReserve(ceiling, totals["cost_upper_bound_eur"]!.GetValue<decimal>(), retainedOtherReservations);
             }
             var experimentalForecast = _effectiveTransportPolicy?["financial_forecast_mode"]?.ToString() == "experimental_warning";
             if (experimentalForecast && _effectiveTransportPolicy?["external_accounting_status"]?.ToString() == "unverified_external_holds")

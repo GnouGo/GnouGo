@@ -43,6 +43,9 @@ positions. The markdown and plain formats continue to return section text.
 | `document_list` | Lists allowed files in a directory |
 | `document_read` | Reads document sections as markdown or plain text, or returns ordered XLSX cells |
 | `document_write` | Writes or appends content to a file, creating missing parent directories inside allowed roots (generates DOCX/XLSX for Office formats) |
+| `document_publish` | Publishes an explicitly granted file to the local Files service and returns its download reference and expiry. Available when the host enables publication. |
+
+Set `Document:EnablePublication` to `true` when the host authorizes delivery. Configure `Document:PublicationFiles` with exact file paths, `Document:FilesOrigin` with the receiving loopback HTTP(S) origin, and `Document:FilesTenantId` with the intended Files tenant. Existing workspace, extension and size restrictions apply. A linked file or parent is ineligible. The workflow returns the successful receipt's same-origin `downloadPath` to its caller. The Files service encrypts the upload and sets its expiry.
 
 `document_write` includes the current `document_get_policy` values in its MCP tool description when clients list tools: allowed roots, allowed extensions, default working directory, and max file size. Use those values when selecting a target. Read policy separately when the workflow needs additional or refreshed settings. For XLSX, pass ordered arrays of exact strings or null cells to `rows`, with any requested header as the first row.
 

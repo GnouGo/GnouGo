@@ -212,7 +212,7 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
         var source = (report["execution_tool_source"] ?? report["source"])!.ToString();
         var recordKey = (report["form_attempt"] ?? report["run"])!.ToString();
         var configurations = LiveWorkflowEvaluation.Configuration(model.McpServers, grant, null, "Release",
-            report["working_directory"]!.ToString(), report["browser_observation_policy"]?.ToString(), Adaptive is not null, report["deckcraft_root"]?.ToString());
+            report["working_directory"]!.ToString(), report["browser_observation_policy"]?.ToString(), Adaptive is not null, report["deckcraft_root"]?.ToString(), ServerFileDelivery.Required(report));
         if (!JsonNode.DeepEquals(LiveWorkflowEvaluation.CaptureMcpBuilds(configurations, source), report["mcp_builds"]))
             throw new PlanningConflictException("Execution requires the original tool builds.");
         var service = app.Services.GetRequiredService<PlanningSessionService>();
@@ -232,6 +232,14 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
         var localKind = report["oracle_version"]?.ToString() == PublishedReviewQualification.LocalKindVersion;
         var releaseKind = localKind && report["kind_cleanup_profile"]?.ToString() == SlimFaasReviewProfile.CleanupProfile;
         var relative = report["workspace_relative"]!.ToString();
+        if (ServerFileDelivery.Required(report))
+        {
+            var environment = configurations["GnOuGo.Document.Mcp"].EnvironmentVariables!;
+            environment["Document__FilesOrigin"] = client.BaseAddress!.GetLeftPart(UriPartial.Authority);
+            environment["Document__FilesTenantId"] = state.Request.TenantId;
+            var paths = ServerFileDelivery.Names(scenario);
+            for (var i = 0; i < paths.Length; i++) environment["Document__PublicationFiles__" + i] = relative + "/" + paths[i];
+        }
         RequireInputs(state.Plan, inputs);
         _authority = authority;
         var saved = previouslySaved;
@@ -350,7 +358,8 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
         _executionModel = new LiveWorkflowEvaluation.ExecutionModel(model, usageKey, WorkflowOutputLimit(report));
         _execution = observed;
         using var browser = checkpointRevision is null ? ServerLiveDiagnostics.StartObserver(app, report["working_directory"]!.ToString(), client.BaseAddress!.ToString(),
-            state.Request.SessionId, recordKey, _agentName, report["inputs"]!.AsObject()) : null;
+            state.Request.SessionId, recordKey, _agentName, report["inputs"]!.AsObject(),
+            fileDownloads: ServerFileDelivery.Required(report) ? ServerFileDelivery.Names(scenario).Length : 0) : null;
         try
         {
             var runs = app.Services.GetRequiredService<WorkflowRunService>();

@@ -12,7 +12,8 @@ internal sealed record DelegatedTestAuthorization(string Id, string UserAuthoriz
     string Campaign, string Run, string Scenario, string WorkspaceRoot, string SourceRevision,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WorkspaceRelativePath = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BrowserObservationPolicy = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReuseReviewedAuthority = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReuseReviewedAuthority = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PublishReviewedFiles = null);
 internal sealed record DelegatedRequirementReview(string Id, string RequirementHash, List<string> Obligations, string Assessment,
     string UnverifiedAspects = "Business completeness and successful execution remain unverified.");
 internal sealed record DelegatedTaskReview(string Id, string TaskHash, string Evidence, string Assessment);
@@ -208,9 +209,9 @@ internal sealed class DelegatedTestReviewAuthority(DelegatedTestAuthorization au
 
     internal static bool AllowsTool(string scenario, string server, string tool) => scenario switch
     {
-        "deckcraft" => server == "DeckCraft" && DeckCraftQualification.Allows(tool),
+        "deckcraft" => server == "DeckCraft" && DeckCraftQualification.Allows(tool) || server == "GnOuGo.Document.Mcp" && tool == "document_publish",
         "amazon" => server == "GnOuGo.Browser.Mcp" && tool is "browser_get_content" or "browser_close" ||
-            server == "GnOuGo.Document.Mcp" && tool is "document_write" or "document_read",
+            server == "GnOuGo.Document.Mcp" && tool is "document_write" or "document_read" or "document_publish",
         PublishedReviewQualification.Scenario => server == "Github" && tool is "pull_request_read" or "pull_request_review_write" or "add_comment_to_pending_review" ||
             server != "GnOuGo.Document.Mcp" && AllowsTool("code", server, tool),
         LocalReviewQualification.Scenario => server != "GnOuGo.GithubCopilot.Mcp" && AllowsTool("code", server, tool),
@@ -225,6 +226,8 @@ internal sealed class DelegatedTestReviewAuthority(DelegatedTestAuthorization au
     internal void RequireTool(string server, string tool, JsonNode? arguments, bool inspectOnly = false)
     {
         if (!AllowsTool(scenario, server, tool)) throw new PlanningConflictException("The operation is outside delegated isolated-test authority.");
+        if (tool == "document_publish" && authorization.PublishReviewedFiles != true)
+            throw new PlanningConflictException("The reviewed authorization does not grant Files publication.");
         if (inspectOnly) return;
         if (arguments is not JsonObject args) throw new PlanningConflictException("Concrete operation arguments are required.");
         if (scenario == PlanningBenchmarkCases.ReadGroupProofCase)
@@ -236,6 +239,15 @@ internal sealed class DelegatedTestReviewAuthority(DelegatedTestAuthorization au
             return;
         }
         var relative = authorizedRelativePath ?? "workflows/" + campaign + "/" + run;
+        if (tool == "document_publish")
+        {
+            var path = args["filePath"]?.ToString();
+            var name = Path.GetFileName(path);
+            if (args.Count != 1 || name is null || !ServerFileDelivery.Names(scenario).Contains(name, StringComparer.Ordinal))
+                throw new PlanningConflictException("Only the reviewed deliverable may be published.");
+            RequirePath(path, relative + "/" + name, exact: true);
+            return;
+        }
         if (scenario == "deckcraft")
         {
             DeckCraftQualification.CheckArguments(tool, args, Path.Combine(root, relative));
