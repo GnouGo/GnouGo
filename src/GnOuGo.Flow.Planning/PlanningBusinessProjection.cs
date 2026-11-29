@@ -290,7 +290,7 @@ internal static class PlanningBusinessProjection
         return result;
     }
     private static JsonNode? Value(TaskValue? value) => value is null ? null : PlanningJsonTransport.TaskPlanPart(
-        JsonSerializer.SerializeToNode(value, PlanningJsonContext.Default.TaskValue));
+        JsonSerializer.SerializeToNode(value, PlanningJsonContext.Default.TaskValue), compactReviewedArrays: true);
     private static JsonArray Outputs(IEnumerable<TaskOutput> outputs) => new(outputs.Select(output => (JsonNode)new JsonObject
         { ["name"] = output.Name, ["value"] = Value(output.Value) }).ToArray());
     private static JsonArray Strings(IEnumerable<string> values) => new(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());

@@ -16,12 +16,15 @@ internal static class PlanningJsonTransport
         return TaskPlanPart(JsonSerializer.SerializeToNode(plan, PlanningJsonContext.Default.TaskPlan));
     }
 
-    internal static JsonNode? TaskPlanPart(JsonNode? value)
+    // Checkpoint witnesses retain the existing representation. Reviews can omit the default slots of indexed reads.
+    internal static JsonNode? TaskPlanPart(JsonNode? value) => TaskPlanPart(value, compactReviewedArrays: false);
+
+    internal static JsonNode? TaskPlanPart(JsonNode? value, bool compactReviewedArrays)
     {
         var node = value?.DeepClone();
         Trim(node);
         return node;
-        static void Trim(JsonNode? node)
+        void Trim(JsonNode? node)
         {
             if (node is JsonArray array) { foreach (var child in array) Trim(child); return; }
             if (node is not JsonObject obj) return;
@@ -45,6 +48,7 @@ internal static class PlanningJsonTransport
                 {
                     "null" or "item" or "index" => [], "string" => ["text"], "number" => ["number"], "boolean" => ["boolean"],
                     "object" => ["members"], "array" or "json" => ["items"], "input" or "choice" or "present" => ["source"],
+                    "array_length" or "at_index" when compactReviewedArrays => ["items"],
                     "output" => ["source", "port"], "field" => ["items", "port"], "predicate" => ["predicate", "items"], "arithmetic" or "string_operation" => ["text", "items"], _ => null
                 };
                 if (fields is not null) fields = ["kind", ..fields];

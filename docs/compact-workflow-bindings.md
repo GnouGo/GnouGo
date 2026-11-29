@@ -283,6 +283,8 @@ Typed projection does not enlarge the allowed input of `mapping.dynamic each`. I
 
 An iteration can compare adjacent records using the predicate `index == 0 OR current.position > at_index(records, subtract(index, 1)).position`. Short-circuiting protects the first iteration. New sessions capture the position binding profile `checked-integer-v1`. Earlier sessions retain their recorded numeric contracts and graph layout. In the new profile, arithmetic on integer operands preserves the integer result contract for addition, subtraction, multiplication, negation and remainder. Division and arithmetic with a fractional operand retain the number contract. The runtime still checks every evaluated array position for a safe integer within bounds.
 
+Business review follows the order of the predicate’s `items`. In `in_range AND matches(at_index(rows, position))`, a false range check skips the indexed read. Reversing the operands reaches the read first and an invalid position fails. Reviewers can inspect the exact array and position on each side of the guard in both block and completed-workflow reviews.
+
 Artifact review must distinguish a TaskPlan's declared `maxItems` from the actual host limit. If an extraction binding is too large, use an explicit revision to a compatible composition; do not execute it merely because it compiles. A source page or necessary compact view that exceeds its own allowance still fails safely.
 
 ## Normal exports and finalization
