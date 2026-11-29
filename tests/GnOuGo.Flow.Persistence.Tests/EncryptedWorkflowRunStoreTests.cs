@@ -15,6 +15,29 @@ public sealed class EncryptedWorkflowRunStoreTests : IDisposable
     private EncryptedWorkflowRunStore Store() => new(new KeyVaultRecordStore(Path.Combine(_root, "vault.db")),
         Path.Combine(_root, "index.db"), Path.Combine(_root, "owners"));
 
+    [Fact]
+    public async Task ContendingJournalWriterWaitsForPublicationAndHonorsCancellation()
+    {
+        var store = Store();
+        await store.CreateAsync(NewRun("busy publication"), Ct);
+        await using var lease = await store.AcquireAsync("tenant", "run", 0, Ct);
+        var path = Assert.Single(Directory.GetFiles(Path.Combine(_root, "owners"), "*.write"));
+        Task publication;
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            publication = lease.SaveAsync(Ct);
+            using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            var read = Store().ReadAsync("tenant", "run", cancelled.Token);
+            await cancelled.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);
+            // A large encrypted journal can occupy the publication lock beyond ten seconds.
+            await Task.Delay(TimeSpan.FromSeconds(11), Ct);
+            Assert.False(publication.IsCompleted);
+        }
+        await publication.WaitAsync(TimeSpan.FromSeconds(15), Ct);
+        Assert.Equal(1, (await Store().ReadAsync("tenant", "run", Ct))!.Revision);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

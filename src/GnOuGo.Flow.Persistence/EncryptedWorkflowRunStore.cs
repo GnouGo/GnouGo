@@ -292,12 +292,11 @@ public sealed partial class EncryptedWorkflowRunStore : IWorkflowRunStore, IWork
     private async Task<FileStream> WriteLockAsync(string tenant, string id, CancellationToken ct)
     {
         ValidateKey(tenant, id);
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
         while (true)
         {
             ct.ThrowIfCancellationRequested();
             try { return OpenLock(tenant, id, "write"); }
-            catch (IOException) when (DateTimeOffset.UtcNow < deadline) { await Task.Delay(20, ct); }
+            catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33 or 11) { await Task.Delay(20, ct); }
         }
     }
 
