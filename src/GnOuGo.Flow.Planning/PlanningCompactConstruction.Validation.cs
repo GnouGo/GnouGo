@@ -445,6 +445,9 @@ internal static partial class PlanningCompactConstruction
             (next == 0 || next < (state.Requirements?.Outputs?.Count ?? 0)))
         { compact.OutputOffset = next; value = OutputDirectory(state); return true; }
         if (LoadOperationPage(state, address, out value, issuedSchema)) return true;
+        if (parts is ["page", "checkpoint-contribution", var checkpointIndex, var pageOffset] &&
+            int.TryParse(checkpointIndex, out var index) && int.TryParse(pageOffset, out var offset))
+        { value = DependencyCheckpointPage(state, index, offset); return true; }
         if (parts is ["page", "checkpoint" or "checkpoint-directory" or "checkpoints", var checkpointOffset] &&
             int.TryParse(checkpointOffset, out next) && next >= 0 && next < state.Construction!.Checkpoints.Count)
         {
@@ -456,7 +459,7 @@ internal static partial class PlanningCompactConstruction
                 var row = new JsonObject { ["sequence"] = checkpoint.Sequence, ["hash"] = checkpoint.PlanHash };
                 if (parts[1] == "checkpoint-directory")
                 {
-                    row["evidence"] = "page:checkpoint:" + (next + items.Count);
+                    row["evidence"] = CheckpointEvidenceAddress(state, next + items.Count);
                     row["scope"] = checkpoint.Step?.Scope ?? checkpoint.Fragment["scope"]?.ToString();
                     row["taskCount"] = checkpoint.TaskIds.Count;
                     row["taskIds"] = new JsonArray(checkpoint.TaskIds.Take(4).Select(id => (JsonNode?)JsonValue.Create(id)).ToArray());

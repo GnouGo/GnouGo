@@ -13,6 +13,8 @@ Keep full original MCP contracts intact. Compact descriptors help selection but 
 
 Evidence actions request at most eight exact addresses, including automatically followed pages. Selected-provider navigation retains its bounded four-read batch. Resolve and admit a prospective follow-up on a clone before committing evidence, cursor or accounting state. Measure the complete serialized request, including schema and envelope. An indivisible mandatory closure exceeding the captured ceiling stops explicitly without truncation or mid-session escalation.
 
+When an implementation block explicitly depends on an earlier result, its checkpoint directory links the current accepted tasks and closed branch exports. Each page identifies the accepted plan and historical checkpoint, shows bounded declarations, and links the individual tasks, scopes and complete historical fragment. A selected root close can submit the unchanged plan for the current block’s business review when it covers the entire block, cites the exact accepted output ports and has no outstanding prerequisite. The reviewer sees the cited producers and controls and can reject the claim. Subsequent selections see a successful review with its original dependency references while those contributions remain current. Original obligations, root closure and publication retain their own reviews.
+
 Current requests and receipts recover byte-exactly. Retired sessions are rejected unchanged; historical financial inspection does not retain old planning readers. Discovery never widens execution permissions.
 
 See [incremental construction](incremental-taskplan-construction.md) and [benchmark operation](../tests/GnOuGo.Agent.Planning.Benchmark/README.md).

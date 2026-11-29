@@ -217,6 +217,8 @@ internal static class PlanningBusinessProjection
             : candidate.TaskIds.ToHashSet(StringComparer.Ordinal);
         if (!global)
         {
+            if (PlanningCompactConstruction.ReviewsDependencyCompletion(state, candidate))
+                selected.UnionWith(construction.Compact!.CurrentStep!.DependencyTaskIds);
             var closed = candidate.Extension.CloseScopes.ToHashSet(StringComparer.Ordinal);
             foreach (var scope in symbols.Scopes.Where(scope => closed.Contains(scope.Path)))
                 selected.UnionWith(TaskPlanRevisions.Tasks(scope.Source).Select(task => task.Id));

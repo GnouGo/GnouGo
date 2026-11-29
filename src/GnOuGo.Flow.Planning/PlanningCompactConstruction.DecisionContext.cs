@@ -18,6 +18,8 @@ internal static partial class PlanningCompactConstruction
             instructions += "\nOn workflow completion the runtime returns bound root outputs to the caller. Bind a declared return directly. A separately requested delivery to another destination requires its own effect. A public object declaring its fields is closed. For a structured producer returned directly, match that extra-field policy at every declared object, including array items.";
         if (context["operationCompositions"] is not null || (context["operations"] as JsonArray ?? []).Any(op => op?["composition"] is not null))
             instructions += "\nA complete_operation performs its listed same-provider phases. Bind it once for that result and reuse its outputs. Schedule lower-level operations only for independent work or an explicitly required session lifecycle.";
+        if (context["dependencyCheckpoints"] is not null)
+            instructions += "\nInspect dependencyCheckpoints for accepted tasks and closed branch exports. Each contribution links its complete history. If these satisfy this entire block, select close at the root with closeScopes:[], no requirement closures, and the exact supporting output ports and task dependencies. An outstanding prerequisite keeps the claim open. The current block receives ordinary business review.";
         if ((context["operations"] as JsonArray ?? []).Any(op => op?["artifacts"]?["produces"] is JsonArray { Count: > 0 }))
             instructions += "\nFor a resource that requires cleanup, declare its destination once in the owning scope, use that binding for creation and failure cleanup, and bind successful consumers to the returned artifact. Include setup only when required by the contract.";
         // Original applicability is derived before packing, independently of
@@ -404,7 +406,7 @@ internal static partial class PlanningCompactConstruction
                         PlanningConstruction.Node(binding, PlanningJsonContext.Default.TaskOutput)))).ToArray();
                 return (JsonNode)new JsonObject
                 {
-                    ["sequence"] = checkpoint.Sequence, ["evidence"] = "page:checkpoint:" + item.index,
+                    ["sequence"] = checkpoint.Sequence, ["evidence"] = CheckpointEvidenceAddress(state, item.index),
                     ["scope"] = scope?.Path, ["scopeOpen"] = scope is null ? null : JsonValue.Create(construction.OpenScopes.Contains(scope.Path, StringComparer.Ordinal)),
                     ["taskCount"] = tasks.Length, ["tasks"] = new JsonArray(tasks.Take(4).Select(id =>
                     {

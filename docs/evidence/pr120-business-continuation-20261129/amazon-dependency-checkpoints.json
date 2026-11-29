@@ -1,0 +1,224 @@
+{
+  "source_run": "amazon-workbook-20261129-c",
+  "source": "e53e7b945c5be7d97097dfcad02aff3cd4637e80",
+  "stopped_revision": 207,
+  "accepted_plan_hash": "6c1f8748db47dfd1779346bacfe0849a6c8cad9d877dbc480ab40023d62f72d6",
+  "construction_history": {
+    "original_block_requirements": [
+      "req_0",
+      "req_1",
+      "req_2"
+    ],
+    "original_block_completion_checkpoint": 9,
+    "selected_result_dependency": "result:block_1",
+    "new_block_requirements": [
+      "req_2",
+      "req_6",
+      "req_7",
+      "req_8",
+      "req_9",
+      "req_10"
+    ],
+    "origin": "An earlier operator answer added the four selection-evidence requirements. The later diagnostics clarification added req_10; checkpoint 9 implemented most of that behavior under the original block.",
+    "model_actions": {
+      "73–80": "Implementation evidence reads, including accepted task declarations, historical checkpoint fragments, interfaces and original clauses.",
+      "81": "Selected close at the root with eight original output bindings and a prerequisite explicitly recording a withheld completion claim.",
+      "82": "Returned an empty extension with completeBlock false.",
+      "83": "Requested three producer scopes.",
+      "84": "Draft author withdrew the close step over its missing-prefix concern. The step had no candidate or business-review verdict.",
+      "85–86": "Reselected implementation evidence.",
+      "87": "Financial preflight refused before HTTP dispatch."
+    }
+  },
+  "offline_evidence_replay": {
+    "reconstructed_revision": 194,
+    "method": "Compared the same implementation request before and after selecting paged contributions for four historical checkpoints. All other requested originals remained present. Full raw fragments were independently reloaded and compared for equality.",
+    "historical_evidence_bytes": 244826,
+    "projected_evidence_bytes": 76193,
+    "historical_request_bytes": 263561,
+    "projected_request_bytes": 154183,
+    "historical_estimated_input_tokens": 88110,
+    "projected_estimated_input_tokens": 51651,
+    "checkpoint_pages": [
+      {
+        "index": 7,
+        "raw_bytes": 43699,
+        "contribution_bytes": 7154,
+        "exact_task_and_scope_links": 8
+      },
+      {
+        "index": 8,
+        "raw_bytes": 20504,
+        "contribution_bytes": 8470,
+        "exact_task_and_scope_links": 7
+      },
+      {
+        "index": 3,
+        "raw_bytes": 80273,
+        "contribution_bytes": 14145,
+        "exact_task_and_scope_links": 10
+      },
+      {
+        "index": 6,
+        "raw_bytes": 64838,
+        "contribution_bytes": 10780,
+        "exact_task_and_scope_links": 9
+      }
+    ]
+  },
+  "native_producer_replay": {
+    "source": "e53e7b945c5be7d97097dfcad02aff3cd4637e80",
+    "revision": 207,
+    "method": "Compiled the retained TaskPlan through the pinned planner and WorkflowEngine, adding root observer outputs for select_prefix, resolve_selection, validate_candidates and final_selection. Only the in-memory Browser and model adapters furnished fixture observations. The injected boundary case additionally replaced status and products at resolve_selection.",
+    "scope": "Selection diagnostics and native cleanup only. No network, browser session, paid model, product visit, workbook or published file.",
+    "cases": [
+      {
+        "case": "null_capture",
+        "browser_reads": 2,
+        "cleanups": 1,
+        "resolve_status": "incomplete",
+        "resolve_proposals": 0,
+        "original_prefix_present": false,
+        "final_status": "incomplete",
+        "returned_products": 0,
+        "returned_checks": 0,
+        "reason_observed_status": "incomplete",
+        "reason_proposals": 0,
+        "retained_original_reason": true
+      },
+      {
+        "case": "null_prefix",
+        "browser_reads": 1,
+        "cleanups": 1,
+        "resolve_status": "incomplete",
+        "resolve_proposals": 0,
+        "original_prefix_present": false,
+        "final_status": "incomplete",
+        "returned_products": 0,
+        "returned_checks": 0,
+        "fixture_boundary": "Defensive provider fixture with inconsistent publication metadata.",
+        "reason_observed_status": "incomplete",
+        "reason_proposals": 0,
+        "retained_original_reason": true
+      },
+      {
+        "case": "source_rejected",
+        "browser_reads": 2,
+        "cleanups": 1,
+        "resolve_status": "incomplete",
+        "resolve_proposals": 0,
+        "original_prefix_present": false,
+        "final_status": "incomplete",
+        "returned_products": 0,
+        "returned_checks": 0,
+        "fixture_boundary": "Defensive provider fixture with inconsistent publication metadata.",
+        "reason_observed_status": "incomplete",
+        "reason_proposals": 0,
+        "retained_original_reason": true
+      },
+      {
+        "case": "review_unclear",
+        "browser_reads": 1,
+        "cleanups": 1,
+        "resolve_status": "incomplete",
+        "resolve_proposals": 0,
+        "original_prefix_present": false,
+        "final_status": "incomplete",
+        "returned_products": 0,
+        "returned_checks": 0,
+        "reason_observed_status": "incomplete",
+        "reason_proposals": 0,
+        "retained_original_reason": true
+      },
+      {
+        "case": "prefix_no_candidates",
+        "browser_reads": 1,
+        "cleanups": 1,
+        "resolve_status": "incomplete",
+        "resolve_proposals": 0,
+        "original_prefix_present": true,
+        "final_status": "incomplete",
+        "returned_products": 0,
+        "returned_checks": 0
+      },
+      {
+        "case": "prefix_ten_valid",
+        "browser_reads": 1,
+        "cleanups": 1,
+        "resolve_status": "complete",
+        "resolve_proposals": 10,
+        "original_prefix_present": true,
+        "final_status": "complete",
+        "returned_products": 10,
+        "returned_checks": 10,
+        "exact_href_and_source_order_verified": true
+      },
+      {
+        "case": "prefix_ten_wrong_href",
+        "browser_reads": 1,
+        "cleanups": 1,
+        "resolve_status": "incomplete",
+        "resolve_proposals": 0,
+        "original_prefix_present": true,
+        "final_status": "incomplete",
+        "returned_products": 0,
+        "returned_checks": 0,
+        "reason_observed_status": "complete",
+        "reason_proposals": 10,
+        "reason_checks": 10,
+        "failed_position_flags": {
+          "5": [
+            "exactHref"
+          ]
+        }
+      },
+      {
+        "case": "injected_null_prefix_pair",
+        "browser_reads": 1,
+        "cleanups": 1,
+        "resolve_status": "complete",
+        "resolve_proposals": 1,
+        "original_prefix_present": false,
+        "final_status": "incomplete",
+        "returned_products": 0,
+        "returned_checks": 0,
+        "fixture_boundary": "The fixture deliberately overrides native resolve_selection status and products.",
+        "reason_observed_status": "complete",
+        "reason_proposals": 1,
+        "retained_original_reason": true
+      }
+    ],
+    "finding": "The native select_prefix success guard requires a present original prefix. Otherwise it emits incomplete and zero proposals; resolve_selection only starts adaptive navigation for needs_navigation. The missing-prefix case with nonempty proposals requires an injected contradictory producer output. In that isolated case the empty checks compare equal while the forward status remains incomplete and no products escape.",
+    "source_contract": "With the requested prefixAttribute and prefixGroups, observedSourceAccepted true promises a published linkPrefix. The null_prefix fixture deliberately exercises an inconsistent provider return."
+  },
+  "business_review_regression": {
+    "before": "Both the recorded pending-prerequisite step and the separate counterfactual with eight exact accepted ports and no prerequisite had no prepared candidate; the ordinary empty completeBlock action returned REPLAN_NO_PROGRESS.",
+    "after": "On the same accepted plan the recorded prerequisite still prevented preparation and returned REPLAN_NO_PROGRESS. The counterfactual with an explicit claim and no prerequisite produced the unchanged accepted hash. An independent protocol test sent the cited producer to ordinary current-block review and exercised both acceptance and rejection.",
+    "following_selection": "The subsequent selection retains a successful verification with its original dependency IDs and withdraws it if the supporting checkpoint is invalidated. The verification introduces no new executable output.",
+    "remaining_authority": "An outstanding prerequisite, unoffered dependency, incomplete obligation set or invalid port leaves the claim ineligible. Root closure, original requirement closure and approval retain separate actions."
+  },
+  "issued_request_compatibility": {
+    "revision": 176,
+    "original_request_hash": "66200f95b2025bdb206f83f095951a40062ecfde4d9b3b33d488c249aef02051",
+    "raw_checkpoint_indices": [
+      3,
+      6,
+      7,
+      8
+    ],
+    "check": "The original request retained its byte-equivalent serialization and stored alias map. Canonicalizing the captured schema recovered all four original addresses. Each address returned its full stored fragment and step, with no candidate or approval.",
+    "closure": "The recorded empty completeBlock=false extension remained REPLAN_NO_PROGRESS with or without the historical prerequisite. The explicit positive control prepared an unreviewed unchanged candidate; approvedHash remained absent.",
+    "tests": [
+      "PendingImplementationResumesExactIssuedRequest",
+      "IssuedSelectionRecoversTheFullTypedDirectoryExactly",
+      "NewResponsibilityMaySubmitCitedDependencyOutputsForItsOwnReview",
+      "SelectedPriorResultOffersCurrentTasksAndBothBranchExportsBeforeItsHistoricalFragment"
+    ]
+  },
+  "validation": {
+    "project": "GnOuGo.Flow.Planning.Tests",
+    "configuration": "Release, warnings as errors",
+    "owning_selection_navigation_and_review_tests": 365,
+    "native_offline_cases": 8
+  }
+}

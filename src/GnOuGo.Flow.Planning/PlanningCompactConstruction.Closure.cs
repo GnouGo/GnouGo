@@ -160,8 +160,10 @@ internal static partial class PlanningCompactConstruction
             return null;
         var claims = step.CloseRequirementIds;
         if (claims.Count > 0 && !HasAcceptedClaimInputs(state, step)) return null;
+        var dependency = DependencyCompletionBasis(state);
         var checkpoint = step.ReuseScopeOutputs ? AcceptedScopeCheckpoint(state, step.Scope)
-            : step.CloseScopes.Count == 0 && HasAcceptedCompletionBasis(state) ? BusinessBlockCheckpoints(state).Last() : null;
+            : step.CloseScopes.Count == 0 && HasAcceptedCompletionBasis(state)
+                ? BusinessBlockCheckpoints(state).LastOrDefault() ?? dependency.LastOrDefault() : null;
         if (checkpoint is null) return null;
         ValidateSelectedCloseScopes(state, step);
         var probe = CloneTransitionState(state);
@@ -175,7 +177,7 @@ internal static partial class PlanningCompactConstruction
         if (step.OutputNames.Any(name => probe.Construction.Candidate.Plan.Root.Outputs.Count(output => output.Name == name) != 1))
             return null;
         if (probe.Construction.Candidate.Hash != step.BaseHash) return null;
-        probe.Construction.Candidate.Reviews.Add(new JsonObject
+        var transition = new JsonObject
         {
             ["purpose"] = "construction_transition", ["outcome"] = step.ReuseScopeOutputs ? "selected_scope_closure" : "selected_business_block_completion",
             ["reason"] = step.ReuseScopeOutputs ? "The selection preserves the accepted leaf exports and keeps the business block open for review." :
@@ -183,7 +185,13 @@ internal static partial class PlanningCompactConstruction
             ["baseline"] = step.BaseHash, ["scope"] = step.Scope, ["block"] = step.BlockId,
             ["requirements"] = new JsonArray(probe.Construction.Candidate.Extension.RequirementIds.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()),
             ["checkpoint"] = checkpoint.Sequence
-        });
+        };
+        if (dependency.Length > 0)
+        {
+            transition["dependencyCheckpoints"] = new JsonArray(dependency.Select(item => (JsonNode?)JsonValue.Create(item.Sequence)).ToArray());
+            transition["dependencyTaskIds"] = List(step.DependencyTaskIds);
+        }
+        probe.Construction.Candidate.Reviews.Add(transition);
         return probe;
     }
 

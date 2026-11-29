@@ -387,6 +387,95 @@ public sealed class CompactContractEvidenceFlowTests
     }
 
     [Fact]
+    public async Task SelectedPriorResultOffersCurrentTasksAndBothBranchExportsBeforeItsHistoricalFragment()
+    {
+        var state = await ThreeProducerState();
+        state.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var construction = state.Construction!;
+        var compact = construction.Compact!;
+        compact.CurrentStep = null;
+        var blocks = compact.Blocks!;
+        var previous = blocks.Single();
+        blocks.Add(new() { Id = "verify", RequirementIds = ["req_0"], Dependencies = [new()
+            { ResultId = "result:" + previous.Id, Reason = "Verify the selected result against the new requirement." }] });
+        compact.CurrentBlockId = "verify";
+        state.Plan!.Root.Tasks.Add(new()
+        {
+            Id = "has_source", Kind = "conditional", Condition = new() { Kind = "boolean", Boolean = true },
+            Body = new() { Outputs = [new("checks", new() { Kind = "array", Items = [new() { Kind = "boolean", Boolean = true }] })] },
+            Otherwise = new() { Outputs = [new("checks", new() { Kind = "array" })] }
+        });
+        for (var index = 0; index < 4; index++)
+            state.Plan.Root.Tasks.Add(new() { Id = "extra_" + index, Kind = "value",
+                Outputs = [new("text", new() { Kind = "string", Text = index == 0 ? new string('x', 12000) : "small" })] });
+        var taskIds = state.Plan.Root.Tasks.Select(task => task.Id).ToList();
+        var checkpoint = new PlanningConstructionCheckpoint
+        {
+            Sequence = 1, PlanHash = PlanningConstruction.Hash(state.Plan), RequirementIds = ["req_0"], TaskIds = taskIds,
+            ClosedScopes = ["/tasks/has_source/body", "/tasks/has_source/otherwise"], Step = new() { BlockId = previous.Id, Scope = "/root" },
+            Fragment = new() { ["scope"] = "/root", ["historical"] = new string('x', 65000) }
+        };
+        construction.Checkpoints = [checkpoint];
+        construction.Requirements[0].Checkpoints = [1];
+        var context = PlanningCompactConstruction.ImplementationContext(state);
+        var address = context["dependencyCheckpoints"]!["items"]![0]!["evidence"]!.ToString();
+        Assert.Equal("page:checkpoint-contribution:0:0", address);
+        Assert.Contains(address, PlanningCompactConstruction.ImplementationSchema(state, context).ToJsonString(), StringComparison.Ordinal);
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var page));
+        Assert.Equal(checkpoint.PlanHash, page!["baseHash"]!.ToString());
+        var next = page["next"]!.ToString();
+        Assert.Contains(next, PlanningCompactConstruction.NavigationEvidence([page]));
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, next, out var branches));
+        Assert.Null(branches!["next"]);
+        var items = page["items"]!.AsArray().Concat(branches["items"]!.AsArray()).ToArray();
+        foreach (var path in checkpoint.ClosedScopes)
+        {
+            var info = items.Single(row => row!["closedScope"]?.ToString() == path)!;
+            Assert.True(JsonNode.DeepEquals(PlanningConstruction.ScopeEvidence(state, path)!["outputs"], info["outputs"]));
+            Assert.Contains("scope:" + path, PlanningCompactConstruction.NavigationEvidence([branches]));
+        }
+        var symbols = new TaskPlanSymbols(state.Plan);
+        Assert.All(taskIds.Where(id => id != "extra_0"), id => Assert.True(JsonNode.DeepEquals(PlanningConstruction.LocatedTaskNode(symbols, id),
+            items.Single(row => row!["task"]?.ToString() == id)!["declaration"])));
+        Assert.Null(items.Single(row => row!["task"]?.ToString() == "extra_0")!["declaration"]);
+        Assert.Contains("task:extra_0", PlanningCompactConstruction.NavigationEvidence([page]));
+        Assert.Contains(page["evidence"]!.ToString(), PlanningCompactConstruction.NavigationEvidence([page]));
+        Assert.DoesNotContain("historical", page.ToJsonString(), StringComparison.Ordinal);
+        Assert.True(page.ToJsonString().Length * 5 < checkpoint.Fragment.ToJsonString().Length);
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, page["evidence"]!.ToString(), out var raw));
+        Assert.True(JsonNode.DeepEquals(checkpoint.Fragment, raw!["items"]![0]!["fragment"]));
+        Assert.Null(blocks.Last().CompletionCheckpoint);
+        Assert.Equal(checkpoint.PlanHash, PlanningConstruction.Hash(state.Plan));
+        checkpoint.InvalidatedTaskIds.Add(taskIds[0]);
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["dependencyCheckpoints"]);
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var invalidated));
+        Assert.Null(invalidated);
+        var revision = new PlanningConstructionCheckpoint
+        {
+            Sequence = 2, BaseHash = checkpoint.PlanHash, PlanHash = PlanningConstruction.Hash(state.Plan),
+            Step = new() { Kind = "revision", BaseHash = checkpoint.PlanHash, Scope = "/root" }, TaskIds = [.. taskIds]
+        };
+        construction.Checkpoints.Add(revision);
+        const string revisedAddress = "page:checkpoint-contribution:1:0";
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, revisedAddress, out var replacement));
+        Assert.Equal("result:" + previous.Id, replacement!["resultId"]!.ToString());
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, replacement["next"]!.ToString(), out var replacedBranches));
+        Assert.Contains("scope:/tasks/has_source/otherwise", PlanningCompactConstruction.NavigationEvidence([replacedBranches]));
+        revision.BaseHash = "unrelated-baseline";
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, revisedAddress, out var otherBaseline));
+        Assert.Null(otherBaseline);
+        revision.BaseHash = checkpoint.PlanHash;
+        revision.TaskIds.Add("another_owner");
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, revisedAddress, out var mixedOwners));
+        Assert.Null(mixedOwners);
+        checkpoint.InvalidatedTaskIds.Clear();
+        blocks.Last().Dependencies.Clear();
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["dependencyCheckpoints"]);
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var unrelated));
+        Assert.Null(unrelated);
+    }
+
+    [Fact]
     public async Task SharedOutputDirectoryFitsIterativelyWithoutLosingConsumedOrRequestedOriginals()
     {
         var (state, _) = await Ready();

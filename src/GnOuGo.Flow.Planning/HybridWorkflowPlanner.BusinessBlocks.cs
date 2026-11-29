@@ -12,6 +12,7 @@ public sealed partial class HybridWorkflowPlanner
     internal static bool NeedsBusinessReview(PlanningSession state, PlanningConstructionCandidate candidate)
     {
         if (candidate.Extension.Complete || candidate.AuthorizedPaths is { Count: > 0 }) return true;
+        if (PlanningCompactConstruction.ReviewsDependencyCompletion(state, candidate)) return true;
         if (PlanningCompactConstruction.ReviewedBoundaryAuthority(state, candidate)) return false;
         if (!PlanningCompactConstruction.CandidateCompletesBlock(candidate)) return false;
         var construction = state.Construction!;

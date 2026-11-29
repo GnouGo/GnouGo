@@ -343,6 +343,80 @@ public sealed class BusinessBlockCompletionAffordanceTests
         Assert.Contains(PlanningCompactConstruction.CandidateFindings(state), diagnostic => diagnostic.Code == PlanningCommitments.MissingOperation);
     }
 
+    [Theory]
+    [InlineData("accepted")]
+    [InlineData("judge_rejects")]
+    [InlineData("unresolved_prerequisite")]
+    [InlineData("missing_port")]
+    [InlineData("unrelated_result")]
+    [InlineData("partial_obligations")]
+    [InlineData("unbound")]
+    public async Task NewResponsibilityMaySubmitCitedDependencyOutputsForItsOwnReview(string scenario)
+    {
+        var (state, runtime) = await Partial();
+        var compact = state.Construction!.Compact!;
+        var earlier = compact.CurrentBlockId;
+        var block = new PlanningConstructionBlock
+        {
+            Id = "verification", Objective = "Verify the accepted multiplication against the requested result.",
+            RequirementIds = ["work"], SuccessCriteria = ["The accepted value is the requested doubled result."],
+            Dependencies = [new() { ResultId = "result:" + (scenario == "unrelated_result" ? "elsewhere" : earlier), Reason = "Inspect the earlier result." }]
+        };
+        compact.Blocks!.Add(block);
+        compact.CurrentBlockId = block.Id;
+        var step = compact.CurrentStep!;
+        step.BlockId = block.Id; step.Kind = "close"; step.DiscoveryComplete = scenario != "unbound"; step.CloseScopes = [];
+        step.InputTaskIds = ["compute"]; step.DependencyTaskIds = ["compute"];
+        step.Inputs = [new() { Kind = "output", Source = "compute", Port = scenario == "missing_port" ? "missing" : "result" }];
+        if (scenario == "unresolved_prerequisite") step.Prerequisites = [new() { Need = "An unresolved source needs evidence." }];
+        if (scenario == "partial_obligations") block.RequirementIds.Add("other");
+        if (scenario is not ("accepted" or "judge_rejects"))
+        {
+            Assert.Null(PlanningCompactConstruction.PrepareSelectedClosure(state));
+            Assert.Empty(PlanningCompactConstruction.DependencyCompletionBasis(state));
+            return;
+        }
+
+        state.Phase = PlanningConstruction.DraftPurpose;
+        var original = PlanningConstruction.Hash(state.Plan);
+        var calls = runtime.Calls.Count;
+        runtime.Respond = (_, _) => throw new InvalidOperationException("The selected unchanged claim requires no draft.");
+        state = await BusinessReviewProtocolTests.Advance(state, runtime);
+        var candidate = Assert.IsType<PlanningConstructionCandidate>(state.Construction!.Candidate);
+        Assert.Equal(calls, runtime.Calls.Count);
+        Assert.Equal(original, candidate.Hash);
+        Assert.True(HybridWorkflowPlanner.NeedsBusinessReview(state, candidate));
+        Assert.Contains(PlanningBusinessProjection.Build(state, global: false)["actions"]!.AsArray(), action => action!["id"]?.ToString() == "compute");
+        Assert.Null(state.Construction.Compact!.Blocks!.Single(b => b.Id == block.Id).CompletionCheckpoint);
+        runtime.Respond = (request, purpose) =>
+        {
+            Assert.Equal(PlanningConstruction.LocalPurpose, purpose);
+            Assert.Contains("multiply", request.Prompt, StringComparison.Ordinal);
+            return new() { Json = scenario == "accepted" ? BusinessReviewProtocolTests.Report("ok") : new JsonObject
+            {
+                ["decision"] = new JsonObject { ["verdict"] = "needs_change", ["reason"] = "The observed multiplier differs from the required result.",
+                    ["obligations"] = new JsonArray("work"), ["targets"] = new JsonArray("compute") }
+            } };
+        };
+        state = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Equal(scenario == "accepted", state.Construction!.Compact!.Blocks!.Single(b => b.Id == block.Id).CompletionCheckpoint is not null);
+        Assert.Equal(original, PlanningConstruction.Hash(state.Plan));
+        Assert.Contains("/root", state.Construction.OpenScopes);
+        Assert.All(state.Construction.Requirements, requirement => Assert.False(PlanningCompactConstruction.RequirementCompletionClaimed(state, requirement.Id)));
+        Assert.Null(state.ApprovedHash);
+        if (scenario == "accepted")
+        {
+            var selection = PlanningCompactConstruction.SelectionContext(state);
+            Assert.DoesNotContain(selection["availableResults"]!.AsArray(), item => item!["id"]?.ToString() == "result:" + block.Id);
+            var reviewed = Assert.Single(Assert.IsType<JsonArray>(selection["overallProgress"]!["reviewedDependencyClaims"]))!;
+            Assert.Equal(block.Id, reviewed["block"]!.ToString());
+            Assert.Equal("result:" + earlier, Assert.Single(reviewed["dependencies"]!.AsArray())!.ToString());
+            Assert.False(reviewed["executionObserved"]!.GetValue<bool>());
+            state.Construction.Checkpoints[0].InvalidatedTaskIds.Add("compute");
+            Assert.Null(PlanningCompactConstruction.SelectionContext(state)["overallProgress"]!["reviewedDependencyClaims"]);
+        }
+    }
+
     private static async Task<(PlanningSession State, TestRuntime Runtime)> Partial(bool selectedBoundOutput = false)
     {
         var (state, runtime) = await BusinessReviewProtocolTests.Ready();

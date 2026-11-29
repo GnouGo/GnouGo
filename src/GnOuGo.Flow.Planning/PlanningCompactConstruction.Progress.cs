@@ -138,6 +138,8 @@ internal static partial class PlanningCompactConstruction
             ["globalReview"] = "required", ["globalReviewCurrent"] = HybridWorkflowPlanner.ConstructionArtifactReviewValid(state),
             ["executionObserved"] = false
         };
+        var reviewedClaims = ReviewedDependencyClaims(state);
+        if (reviewedClaims.Count > 0) view["reviewedDependencyClaims"] = reviewedClaims;
         // Complete small pages already carry their counts. Omitted metadata is
         // inferred from those complete arrays; partial pages retain exact totals
         // and existing retrieval links, never silently clipped originals.

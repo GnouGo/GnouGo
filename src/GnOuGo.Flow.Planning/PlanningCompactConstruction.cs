@@ -522,6 +522,7 @@ internal static partial class PlanningCompactConstruction
         var context = new JsonObject
         {
             ["block"] = CurrentBlock(state) is { } block ? BusinessBlockContext(state, block) : null,
+            ["dependencyCheckpoints"] = DependencyCheckpoints(state),
             ["overallProgress"] = OverallProgress(state, progress),
             ["availableResults"] = progress.Results,
             ["baseHash"] = PlanningConstruction.Hash(state.Plan),
