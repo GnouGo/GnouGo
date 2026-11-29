@@ -38,6 +38,8 @@
     "output_bound": 4096,
     "input_bound": 1045904,
     "reservation_eur": "4.792929384966",
+    "one_output_token_lower_bound_eur": "4.783601366742596810933940775",
+    "lower_bound_method": "For an output allowance of o tokens the host reserves 1,050,000 minus o input tokens. In this long-context tier the EUR estimate is (5 times input plus 7.5 times output) times the stored USD to EUR quote divided by 1,000,000. The minimum for a positive output allowance in the supported range occurs at o=1.",
     "basis": "The captured resolver has no model-specific image-token bound for this deployment. Physical admission falls back to the model's verified context allowance after reserving the output.",
     "model_calls_for_this_calculation": 0,
     "provider_calculator_checked": "https://developers.openai.com/api/docs/guides/image-cost-calculator",
