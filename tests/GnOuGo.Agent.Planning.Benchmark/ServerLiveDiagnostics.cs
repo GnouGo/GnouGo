@@ -1136,19 +1136,54 @@ internal static class ServerLiveDiagnostics
         request.ClientRequestId = null;
         request.ClientRequestId = run + ":probe:" + nonce + ":" + PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(request, PlanningJsonContext.Default.LLMRequest));
     }
-    private static async Task ExportInspectionAsync(HttpClient client, string id, string root, string run)
+    internal static async Task ExportInspectionAsync(HttpClient client, string id, string root, string run)
     {
         var output = Path.Combine(root, "artifacts/live-server-20261106", run); Directory.CreateDirectory(output);
-        var summary = await client.GetFromJsonAsync<JsonObject>("/api/planning/" + id + "/inspection") ?? throw new InvalidOperationException("No inspection metadata.");
-        await File.WriteAllTextAsync(Path.Combine(output, "protected-inspection.json"), summary.ToJsonString());
-        foreach (var call in (summary["calls"] as JsonArray ?? []).OfType<JsonObject>())
+        var endpoint = "/api/planning/" + id + "/inspection";
+        var page = await client.GetFromJsonAsync<JsonObject>(endpoint) ?? throw new InvalidDataException("Missing inspection page.");
+        var calls = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        var events = new JsonArray();
+        long lastEvent = 0;
+        JsonNode? callCursor = null;
+        while (true)
         {
-            var key = call["key"]!.ToString();
+            if (page["sessionId"]?.GetValue<string>() != id) throw new InvalidDataException("Inspection belongs to another session.");
+            foreach (var entry in page["calls"]!.AsArray())
+            {
+                var call = entry!.AsObject();
+                calls[call["key"]!.GetValue<string>()] = call;
+            }
+            foreach (var entry in page["events"]!.AsArray()) events.Add(entry!.DeepClone());
+            var moreEvents = page["hasMoreEvents"]!.GetValue<bool>();
+            var moreCalls = page["hasMoreCalls"]!.GetValue<bool>();
+            if (!moreEvents && !moreCalls) break;
+            var nextEvent = page["nextEvent"]!.GetValue<long>();
+            var nextCursor = page["nextCallCursor"] ?? throw new InvalidDataException("Missing inspection call cursor.");
+            if ((moreEvents && nextEvent <= lastEvent) || (moreCalls && JsonNode.DeepEquals(callCursor, nextCursor)))
+                throw new InvalidDataException("Inspection cursor did not advance.");
+            lastEvent = nextEvent;
+            callCursor = nextCursor;
+            var query = "?after=" + lastEvent.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                "&callsAfter=" + Uri.EscapeDataString(callCursor.ToJsonString());
+            page = await client.GetFromJsonAsync<JsonObject>(endpoint + query) ?? throw new InvalidDataException("Missing inspection page.");
+        }
+        foreach (var key in calls.Keys)
+        {
             using var response = await client.GetAsync("/api/planning/" + id + "/calls/export?key=" + Uri.EscapeDataString(key), HttpCompletionOption.ResponseHeadersRead);
             response.EnsureSuccessStatusCode();
-            await using var destination = File.Create(Path.Combine(output, "exchange-" + PlanningGraphCompiler.Fingerprint(key) + ".json"));
-            await response.Content.CopyToAsync(destination);
+            var path = Path.Combine(output, "exchange-" + PlanningGraphCompiler.Fingerprint(key) + ".json");
+            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                await using (var destination = File.Create(temporary)) await response.Content.CopyToAsync(destination);
+                File.Move(temporary, path, overwrite: true);
+            }
+            finally { File.Delete(temporary); }
         }
+        page["calls"] = new JsonArray(calls.Values.Select(call => call.DeepClone()).ToArray());
+        page["events"] = events;
+        page["callCount"] = calls.Count;
+        await File.WriteAllTextAsync(Path.Combine(output, "protected-inspection.json"), page.ToJsonString());
     }
 
     private static void RequireSameProductionSource(string original, bool recheckApproval)

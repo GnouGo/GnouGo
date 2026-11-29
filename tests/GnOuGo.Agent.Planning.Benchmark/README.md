@@ -13,6 +13,8 @@ The local review uses the shared managed Copilot SDK runner. Its catalog inspect
 
 The Server binds the reviewed stage, allowed tools, workspace and limits to its invocation. It records the actual calls and results. An SDK permission request uses the workflow's one-use human-input channel. Business model calls and SDK inference use the campaign's respective admission paths.
 
+The live qualification host follows both inspection cursors when exporting a stopped or review-ready session. Its protected summary includes every returned event and the latest metadata for each call key. It downloads each distinct exchange once per export through the authenticated session endpoint.
+
 ## Responsibilities
 
 Compiler/host validation establishes technical facts: exact contracts and values,
