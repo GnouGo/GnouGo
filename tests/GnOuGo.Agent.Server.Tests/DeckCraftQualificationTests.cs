@@ -42,6 +42,7 @@ public sealed class DeckCraftQualificationTests
     [InlineData("missing_final_image", true, false, true)]
     [InlineData("wrong_edit_target", true, true, false)]
     [InlineData("unrelated_resolution", true, true, false)]
+    [InlineData("detached_text_resolution", true, true, false)]
     [InlineData("same_pixels", true, true, false)]
     [InlineData("misattributed_finding", false, true, false)]
     public void BothReopenedDecksAndTheCorrectionUseObservedImages(string variation, bool initial, bool final, bool fixedIssue)
@@ -75,10 +76,19 @@ public sealed class DeckCraftQualificationTests
                 else resolutions.Add(new JsonObject { ["slide"] = slide, ["beforeSha256"] = Digest(3), ["afterSha256"] = hash,
                     ["problem"] = variation == "unrelated_resolution" ? "contrast" : "clipping", ["description"] = "Legend now fits." });
             }
-            var answer = new JsonObject { ["findings"] = findings, ["resolutions"] = resolutions };
+            var detached = revised && variation == "detached_text_resolution";
+            var answer = new JsonObject { ["findings"] = findings };
+            if (!detached) answer["resolutions"] = resolutions;
             reviews.Add(new JsonObject { ["started"] = At(start + 9), ["received"] = At(start + 10),
                 ["request"] = revised ? "review-final" : "review-before", ["images"] = digests,
                 ["response"] = new JsonObject { ["action"] = "finish", ["payload"] = answer.ToJsonString() } });
+            if (detached)
+            {
+                answer["resolutions"] = resolutions;
+                reviews.Add(new JsonObject { ["started"] = At(start + 11), ["received"] = At(start + 12),
+                    ["request"] = "text-only-summary", ["images"] = new JsonArray(),
+                    ["response"] = new JsonObject { ["action"] = "finish", ["payload"] = answer.ToJsonString() } });
+            }
         }
         ReviewVersion(false);
         events.Add(Event("go_to_slide", 11, new() { ["index"] = variation == "wrong_edit_target" ? 4 : 3 }));

@@ -48,14 +48,17 @@ internal static class DeckCraftQualification
             $"Declare a caller output named presentationPath with the delivered workspace path {relative}/after.pptx. " +
             $"After final verification use two explicit document_publish calls with filePath {relative}/before.pptx and {relative}/after.pptx. " +
             "Return beforeDownload and afterDownload to the caller from the two Files downloadPath receipts. " +
-            "The pinned registry publishes slide.notes (text, zero-based index) and chart.data (categories, series). Use list_commands filtered by the exact ID before run_command or batch. " +
+            "The pinned registry publishes slide.notes (text, zero-based index) and chart.data (optional categories, levels, series and shape id). Use list_commands filtered by the exact command ID before run_command or batch. " +
+            "go_to_slide clears shape selection. For a chart edit, bind chart.data params.id to the native chart shape id observed by inspect_slide on the reopened target slide. " +
             "The specialized insert_table accepts rows, cols and data as rows of strings. " +
             "The configured business agent receives each successful render_slide image in its next multimodal decision. " +
             "Its mcp.result evidence pins the approved tool ID and request; the projected image block contains image.sha256. " +
             $"The runner can return that observed digest and a structured visual assessment. At its maximum of {capacity.OutputTokens} output tokens per visual decision, the configured deployment has a conservative input allowance of {capacity.InputTokens} tokens for the entire request, including its images. Allow for the image-bearing call and prior decisions in each task budget. Each actual request is admitted at dispatch. " +
             "Keep before.pptx as evidence. Review renders in batches of at most eight. Return a structured findings array, empty if clear. " +
             "Use zero-based slide numbers. Each finding includes slide, sha256, region, problem, severity, proposedCorrection and uncertainty. " +
-            "Finish the assessment while its image is in the actual vision request. Select the affected slide before editing. On final inspection, include resolved findings in a resolutions array with slide, beforeSha256, afterSha256, problem and description. Copy the original problem and describe the observed fix. Finish with eight reviewed renders from the reopened delivery.";
+            "Finish the assessment while its image is in the actual vision request. Select the affected slide before editing. " +
+            "Pass each slide's original findings and before-render hashes to the review group that receives its final render, and have that image-bearing decision return a resolutions array in its finish payload with slide, beforeSha256, afterSha256, problem and description. " +
+            "Copy the original problem and describe the observed fix. Finish with eight reviewed renders from the reopened delivery.";
     }
 
     internal static Dictionary<string, McpServerOptions> Configuration(string? directory)
