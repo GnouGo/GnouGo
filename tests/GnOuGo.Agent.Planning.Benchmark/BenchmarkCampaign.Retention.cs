@@ -126,7 +126,7 @@ internal sealed partial class BenchmarkCampaign
             throw new InvalidOperationException("New closures require the active captured-transport retention mode; historical closures remain immutable.");
         var run = await LoadAsync(collection, runKey, ct) ?? throw new InvalidOperationException("No retained planning run.");
         var beforeCampaign = retentionKind is CancelledBeforeCampaignRetention or RefusedBeforeCampaignRetention or StorageFailureBeforeCampaignRetention;
-        var inspectServerHold = beforeCampaign || await InspectCancelledServerHoldAsync(run, requestId, retentionKind, ct);
+        var inspectServerHold = beforeCampaign || await InspectTerminalServerHoldAsync(run, requestId, retentionKind, ct);
         if ((retentionKind is InterruptedProcessRetention or UnstartedServerCostRetention || inspectServerHold) && run["host"]?.ToString() == "GnOuGo.Agent.Server")
         {
             await using var scope = await OpenInterruptedServerAsync(run, collection, runKey, workspace, ct);
@@ -356,7 +356,7 @@ internal sealed partial class BenchmarkCampaign
         }
         var beforeCampaign = retentionKind is CancelledBeforeCampaignRetention or RefusedBeforeCampaignRetention or StorageFailureBeforeCampaignRetention;
         var run = await LoadAsync(collection, runKey, ct);
-        var inspectServerHold = beforeCampaign || run is not null && await InspectCancelledServerHoldAsync(run, requestId, retentionKind, ct);
+        var inspectServerHold = beforeCampaign || run is not null && await InspectTerminalServerHoldAsync(run, requestId, retentionKind, ct);
         var serverRun = retentionKind is InterruptedProcessRetention or FinalizedSdkRetention or UnstartedServerCostRetention || inspectServerHold ? run : null;
         await using var serverScope = serverRun?["host"]?.ToString() == "GnOuGo.Agent.Server"
             ? await OpenInterruptedServerAsync(serverRun, collection, runKey, workspace, ct) : null;
@@ -377,9 +377,10 @@ internal sealed partial class BenchmarkCampaign
         return closure;
     }
 
-    private async Task<bool> InspectCancelledServerHoldAsync(JsonObject run, string requestId, string? retentionKind, CancellationToken ct) =>
-        retentionKind == CancelledPlanningRetention &&
+    private async Task<bool> InspectTerminalServerHoldAsync(JsonObject run, string requestId, string? retentionKind, CancellationToken ct) =>
+        retentionKind is (CancelledPlanningRetention or ExhaustedPlanningRetriesRetention) &&
         (run["session"]?["request"]?["options"]?[PlanningApplicationBudget.OptionName]?["diagnosticFunding"] is JsonObject ||
+         retentionKind == CancelledPlanningRetention &&
          (await LoadAsync(BenchmarkHttpJournal.Collection, requestId, ct))?["transport"]?["Attempts"] is JsonArray { Count: 0 });
 
     private void ValidatePermanentClosure(JsonObject closure, string requestId)
@@ -398,6 +399,10 @@ internal sealed partial class BenchmarkCampaign
                  evidence["failure_hash"]?.ToString() is not { Length: 64 } cancelledFailure || !cancelledFailure.All(Uri.IsHexDigit)) ||
             evidence["retention_kind"]?.ToString() == CancelledPlanningRetention && evidence.ContainsKey("retained_application_reservation_eur") &&
                 (!ValidInterruptedServerEvidence(evidence) || !JsonNode.DeepEquals(evidence["failure_hash"], evidence["cancellation_failure_hash"])) ||
+            evidence["retention_kind"]?.ToString() == ExhaustedPlanningRetriesRetention && evidence.ContainsKey("retained_application_reservation_eur") &&
+                (!ValidInterruptedServerEvidence(evidence) || evidence["outcome_evidence"]?.ToString() != "native_stream_timed_out_without_completion" ||
+                 evidence["application_reservation_in_campaign_http"]?.GetValue<bool>() != true ||
+                 !JsonNode.DeepEquals(evidence["failure_hash"], evidence["cancellation_failure_hash"])) ||
             evidence["retention_kind"]?.ToString() == UnstartedServerCostRetention &&
                 (evidence["outcome_evidence"]?.ToString() != "session_limit_below_first_physical_reservation" ||
                  evidence["source_evidence"]?.ToString() != "server_session_and_frozen_configuration" ||
@@ -679,7 +684,7 @@ internal sealed partial class BenchmarkCampaign
                 .Any(key => last[key] is not null) || last["ProtocolComplete"]?.GetValue<bool>() == true || last["UsageKnown"]?.GetValue<bool>() == true)
             return false;
         if (last["ContentType"] is not null || last["PartialBody"] is not null || last["PartialBodyBase64"] is not null || last["ObservedStatus"] is not null)
-            return allowCancelledAttempt && MatchesCancelledNativePartial(journal, last);
+            return allowCancelledAttempt && MatchesNativePartial(journal, last);
         return
             (last["Failure"] is null || allowCancelledAttempt && last["Failure"]?.ToString() == "cancelled" &&
                 last["RetryDecision"]?.ToString() == "cancelled; no retry" && last["ResponseBodyComplete"]?.GetValue<bool>() == false);
@@ -696,12 +701,12 @@ internal sealed partial class BenchmarkCampaign
             attempt["CompletedAtUtc"]?.GetValue<DateTimeOffset>() is { } completed && completed >= started &&
             next["StartedAtUtc"]?.GetValue<DateTimeOffset>() is { } nextStarted && nextStarted >= completed;
 
-    private static bool MatchesCancelledNativePartial(JsonObject journal, JsonNode attempt)
+    private static bool MatchesNativePartial(JsonObject journal, JsonNode attempt, string failure = "cancelled", string retryDecision = "cancelled; no retry")
     {
         // Headers and incomplete native bytes are evidence to preserve, never a
         // completion, receipt or retry grant. All owner/cancellation checks still apply.
         var transport = journal["transport"]?["Transport"];
-        if (attempt["Failure"]?.ToString() != "cancelled" || attempt["RetryDecision"]?.ToString() != "cancelled; no retry" ||
+        if (attempt["Failure"]?.ToString() != failure || attempt["RetryDecision"]?.ToString() != retryDecision ||
             attempt["ResponseBodyComplete"]?.GetValue<bool>() != false || attempt["ObservedStatus"]?.GetValue<int>() is not (>= 200 and < 300) ||
             attempt["StartedAtUtc"] is null || attempt["CompletedAtUtc"] is null ||
             attempt["CompletedAtUtc"]!.GetValue<DateTimeOffset>() < attempt["StartedAtUtc"]!.GetValue<DateTimeOffset>() ||

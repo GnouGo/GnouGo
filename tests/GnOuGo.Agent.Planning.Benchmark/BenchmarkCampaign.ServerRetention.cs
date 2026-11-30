@@ -45,10 +45,12 @@ internal sealed partial class BenchmarkCampaign
         var refused = retentionKind == RefusedBeforeCampaignRetention;
         var storageFailure = retentionKind == StorageFailureBeforeCampaignRetention;
         var planningCost = retentionKind == UnstartedServerCostRetention;
-        var expectedStatus = refused || storageFailure || planningCost ? PlanningStatus.Stopped : cancelled ? PlanningStatus.Cancelled : PlanningStatus.Generating;
-        if (refused || storageFailure || planningCost)
+        var terminalTimeout = retentionKind == ExhaustedPlanningRetriesRetention && PlanningApplicationBudget.DiagnosticFunding(state.Request) is not null;
+        var stopped = refused || storageFailure || planningCost || terminalTimeout;
+        var expectedStatus = stopped ? PlanningStatus.Stopped : cancelled ? PlanningStatus.Cancelled : PlanningStatus.Generating;
+        if (stopped)
         {
-            var matches = storageFailure || planningCost
+            var matches = terminalTimeout ? state.Diagnostics.Any(d => d.Required && d.Code == "MODEL_DISPATCH_UNVERIFIABLE") : storageFailure || planningCost
                 ? state.Diagnostics is [{ Required: true, Code: "MODEL_DISPATCH_UNVERIFIABLE" }]
                 : state.Diagnostics.Any(d => d.Required && d.Code is (ErrorCodes.LlmBudgetUnverifiable or ErrorCodes.LlmBudgetExceeded)
                     && d.BudgetFailure?.DispatchStatus == "not_started");
@@ -59,7 +61,7 @@ internal sealed partial class BenchmarkCampaign
         }
         if (state.SchemaVersion != 11 || state.Request.TenantId != "benchmark" || state.Request.SessionId != scope.Session ||
             state.Status != expectedStatus ||
-            (cancelled || refused || storageFailure || planningCost) && run["result"]?["status"]?.ToString() != expectedStatus ||
+            (cancelled || stopped) && run["result"]?["status"]?.ToString() != expectedStatus ||
             state.Construction is null || pending is null || pending.Id != requestId ||
             pending.Request.ClientRequestId != requestId || !requestId.StartsWith(scope.Session + ":", StringComparison.Ordinal) ||
             pending.Purpose is not ("construction_intent" or "construction_select" or "construction_implementation" or "construction_discovery" or
@@ -94,9 +96,11 @@ internal sealed partial class BenchmarkCampaign
         var diagnosticCancellation = retentionKind == CancelledPlanningRetention && PlanningApplicationBudget.DiagnosticFunding(state.Request) is not null;
         var interruptedHeaders = (retentionKind == InterruptedProcessRetention || diagnosticCancellation) &&
             MatchesInterruptedHeaders(serverHttp?["transport"], journal?["transport"]);
+        var timedOutAfterNativeProgress = terminalTimeout && MatchesStoppedNativeTimeout(serverHttp?["transport"], journal, failure);
+        var hasPhysicalReservation = interruptedHeaders || timedOutAfterNativeProgress;
         if (await LoadAsync("planning-evaluation-receipts", requestId, ct) is not null ||
             await ServerRecord("agent-planning-model-receipts-v11", key) is not null || journal?["usage"] is not null ||
-            serverHttp?["transport"] is not null && !interruptedHeaders)
+            terminalTimeout && !timedOutAfterNativeProgress || serverHttp?["transport"] is not null && !hasPhysicalReservation)
             throw new InvalidOperationException("Received evidence or a physical transport record requires exact recovery/reconciliation.");
         if (retentionKind is CancelledBeforeCampaignRetention or RefusedBeforeCampaignRetention or StorageFailureBeforeCampaignRetention)
             return await InspectBeforeCampaignServerAsync(run, collection, runKey, requestId, scope, state, pending,
@@ -106,11 +110,13 @@ internal sealed partial class BenchmarkCampaign
         var capture = PlanningTransportPolicies.Read(state.Request);
         var attemptKey = requestId + ":attempt:1";
         var applicationHold = budget?["journaledAttempts"]?[attemptKey];
-        if (request is null || !JsonNode.DeepEquals(request, exactRequest) || !JsonNode.DeepEquals(serverRequest, exactRequest) ||
+        var accounting = terminalTimeout ? await BenchmarkHttpJournal.AccountingAsync(this, requestId, ct: ct) : null;
+        if (failure is null || request is null || !JsonNode.DeepEquals(request, exactRequest) || !JsonNode.DeepEquals(serverRequest, exactRequest) ||
             policy is null || retry is null || capture is null ||
-            journal?["transport"]?["Attempts"] is not JsonArray attempts || attempts.Count != (interruptedHeaders ? 1 : 0) ||
+            journal?["transport"]?["Attempts"] is not JsonArray attempts || attempts.Count != (hasPhysicalReservation ? 1 : 0) ||
             journal["effective_transport_policy"] is not JsonObject effective || journal["effective_transport_policy_hash"]?.ToString() != Hash(effective) ||
-            !MatchesInterruptedPlanning(state, policy, journal, attempts, allowEmptyTransport: true, allowCancelledAttempt: interruptedHeaders) ||
+            !(terminalTimeout ? MatchesCapturedPlanningFailure(state, policy, journal, attempts, failure, accounting!) :
+                MatchesInterruptedPlanning(state, policy, journal, attempts, allowEmptyTransport: true, allowCancelledAttempt: interruptedHeaders)) ||
             !MatchesCapturedTokenAuthority(state.Request, journal["effective_transport_policy"] as JsonObject) ||
             policy["planning_format"]?.GetValue<int>() != 11 || policy["construction_review_headroom"]?.GetValue<int>() is not > 0 ||
             policy["max_physical_attempts"]?.GetValue<int>() != state.Request.MaxModelCalls ||
@@ -122,10 +128,10 @@ internal sealed partial class BenchmarkCampaign
             !JsonNode.DeepEquals(journal["effective_transport_policy"]?[PlanningTokenThresholds.OptimizationOptionName], state.Request.Options[PlanningTokenThresholds.OptimizationOptionName]) ||
             journal["input_ceiling"]?.GetValue<long>() is not { } campaignInput || campaignInput < input ||
             journal["output_ceiling"]?.GetValue<int>() != pending.Request.MaxTokens || !ValidRetainedQuote(journal["exchange_quote"] as JsonObject) ||
-            failure?["stage"]?.ToString() != "dispatch" || (planningCost
+            !terminalTimeout && (failure["stage"]?.ToString() != "dispatch" || (planningCost
                 ? failure["exception_type"]?.ToString() != "WorkflowRuntimeException" || failure["previous_failures"] is not null
                 : failure["exception_type"]?.ToString() is not ("TaskCanceledException" or "OperationCanceledException")) ||
-            new[] { "kind", "status_code", "safe_provider_code", "retryable", "attempt_count", "retry_exhausted", "retry_after_ms" }.Any(k => failure[k] is not null) ||
+                new[] { "kind", "status_code", "safe_provider_code", "retryable", "attempt_count", "retry_exhausted", "retry_after_ms" }.Any(k => failure[k] is not null)) ||
             serverHttp?["version"]?.GetValue<int>() != 1 || serverHttp["tenant"]?.ToString() != "benchmark" || serverHttp["session"]?.ToString() != scope.Session ||
             serverHttp["request_hash"]?.ToString() != Hash(request) || !JsonNode.DeepEquals(serverHttp["policy"], state.Request.Options[PlanningTransportPolicies.OptionName]) ||
             serverHttp["reserved_attempts"]?.GetValue<int>() != 1 || serverHttp["input_ceiling"]?.GetValue<int>() != input ||
@@ -155,11 +161,12 @@ internal sealed partial class BenchmarkCampaign
             ["run_hash"] = Hash(run), ["request_hash"] = Hash(request), ["http_journal_hash"] = Hash(journal),
             ["session_policy_hash"] = Hash(policy), ["campaign_retry_policy_hash"] = Hash(retry), ["configuration_hash"] = Hash(configuration),
             ["retention_kind"] = retentionKind, ["source_evidence"] = "server_session_and_frozen_configuration",
-            ["outcome_evidence"] = cancelled ? "cancelled_reserved_attempt_without_persisted_outcome" : "reserved_attempt_without_persisted_outcome", ["dispatch_certainty"] = "unknown",
+            ["outcome_evidence"] = terminalTimeout ? "native_stream_timed_out_without_completion" :
+                cancelled ? "cancelled_reserved_attempt_without_persisted_outcome" : "reserved_attempt_without_persisted_outcome", ["dispatch_certainty"] = "unknown",
             ["server_session_hash"] = Hash(JsonSerializer.SerializeToNode(state, PlanningJsonContext.Default.PlanningSession)!.AsObject()),
             ["server_http_hash"] = Hash(serverHttp), ["server_budget_hash"] = Hash(budget), ["cancellation_failure_hash"] = Hash(failure),
             ["retained_application_reservation_eur"] = applicationHold["reservedEstimatedCost"]!.DeepClone(),
-            ["application_reservation_in_campaign_http"] = false, ["accounting"] = await BenchmarkHttpJournal.AccountingAsync(this, requestId, ct: ct)
+            ["application_reservation_in_campaign_http"] = false, ["accounting"] = accounting ?? await BenchmarkHttpJournal.AccountingAsync(this, requestId, ct: ct)
         };
         if (planningCost)
         {
@@ -189,19 +196,20 @@ internal sealed partial class BenchmarkCampaign
             evidence["attempt_cost_ceiling_eur"] = ceiling!.DeepClone();
             evidence["physical_attempts"] = 0;
         }
-        if (interruptedHeaders)
+        if (hasPhysicalReservation)
         {
             var covered = LiveCampaignEvidence.Summarize([journal]);
             var reserved = covered["reserved_cost_eur"]?.GetValue<decimal>();
             var applicationReservation = applicationHold["reservedEstimatedCost"]!.GetValue<decimal>();
-            if (covered["unknown_attempts"]?.GetValue<long>() != 1 || reserved is null || !diagnosticCancellation && reserved < applicationReservation)
+            if (covered["unknown_attempts"]?.GetValue<long>() != 1 || reserved is null ||
+                !diagnosticCancellation && !terminalTimeout && reserved < applicationReservation)
                 throw new InvalidOperationException("The interrupted HTTP attempt does not cover the complete application reservation.");
             evidence["application_reservation_in_campaign_http"] = true;
             evidence["exact_http_reservation_eur"] = reserved;
-            if (diagnosticCancellation)
+            if (diagnosticCancellation || terminalTimeout)
                 evidence["uncovered_application_reservation_eur"] = UncoveredApplicationReservation(applicationReservation, reserved.Value);
         }
-        if (cancelled) evidence["failure_hash"] = Hash(failure);
+        if (cancelled || terminalTimeout) evidence["failure_hash"] = Hash(failure);
         if (siblings.Count > 0) evidence["accounted_sibling_reservations"] = siblings;
         return new() { ["evidence"] = evidence, ["evidence_hash"] = Hash(evidence), ["outcome"] = "inconclusive",
             ["reservation_retained"] = true, ["request_replay_forbidden"] = true, ["run_continuation_forbidden"] = true };
@@ -220,6 +228,23 @@ internal sealed partial class BenchmarkCampaign
             new[] { "Status", "ObservedStatus", "ContentType", "Body", "AssembledBody", "PartialBody", "PartialBodyBase64",
                 "ResponseId", "ProviderRequestId", "StreamFailure", "ProviderErrorCode", "TerminationStatus" }.All(k => a[k] is null) &&
             a["ProtocolComplete"]?.GetValue<bool>() != true && a["UsageKnown"]?.GetValue<bool>() != true;
+
+    internal static bool MatchesStoppedNativeTimeout(JsonNode? server, JsonObject? journal, JsonObject? failure)
+        => server is JsonObject && JsonNode.DeepEquals(server, journal?["transport"]) &&
+           server["Attempts"] is JsonArray { Count: 1 } attempts && attempts[0] is JsonObject attempt &&
+           attempt["FailurePhase"]?.ToString() == "response_body" && attempt["CancellationSource"]?.ToString() == "attempt_deadline" &&
+           attempt["DeadlineAtUtc"]?.GetValue<DateTimeOffset>() is { } deadline &&
+           attempt["CompletedAtUtc"]?.GetValue<DateTimeOffset>() >= deadline &&
+           failure?["stage"]?.ToString() == "dispatch" && failure["exception_type"]?.ToString() == "LLMClientException" &&
+           failure["kind"]?.ToString() == "Timeout" && failure["retryable"]?.GetValue<bool>() == true &&
+           failure["attempt_count"]?.GetValue<int>() == 1 && failure["failure_phase"]?.ToString() == "response_body" &&
+           failure["status_code"] is null && failure["retry_exhausted"]?.GetValue<bool>() == false &&
+           JsonNode.DeepEquals(failure["physical_request_id"], attempt["Id"]) &&
+           attempt["ProviderRequestIdHash"]?.ToString() is { Length: 64 } providerHash && providerHash.All(Uri.IsHexDigit) &&
+           JsonNode.DeepEquals(failure["provider_request_id_sha256"], attempt["ProviderRequestIdHash"]) &&
+           new[] { "Status", "Body", "AssembledBody", "StreamFailure", "ProviderErrorCode", "TerminationStatus" }.All(key => attempt[key] is null) &&
+           attempt["ProtocolComplete"]?.GetValue<bool>() != true && attempt["UsageKnown"]?.GetValue<bool>() != true &&
+           MatchesNativePartial(journal!, attempt, "timeout", "blocked; incomplete native stream; exact receipt recovery required");
 
     private async Task<JsonObject> InspectBeforeCampaignServerAsync(JsonObject run, string collection, string runKey, string requestId,
         ServerRetentionScope scope, PlanningSession state, PlanningModelCall pending, JsonObject? serverRequest, JsonObject? serverHttp,
@@ -388,7 +413,7 @@ internal sealed partial class BenchmarkCampaign
              evidence["application_reservation_in_campaign_http"]?.GetValue<bool>() == true &&
              (evidence["retention_kind"]?.ToString() == InterruptedProcessRetention &&
                 evidence["exact_http_reservation_eur"]?.GetValue<decimal>() >= evidence["retained_application_reservation_eur"]!.GetValue<decimal>() ||
-              evidence["retention_kind"]?.ToString() == CancelledPlanningRetention &&
+              evidence["retention_kind"]?.ToString() is (CancelledPlanningRetention or ExhaustedPlanningRetriesRetention) &&
                 evidence["exact_http_reservation_eur"]?.GetValue<decimal>() is >= 0 and var http &&
                 evidence["uncovered_application_reservation_eur"]?.GetValue<decimal>() ==
                     UncoveredApplicationReservation(evidence["retained_application_reservation_eur"]!.GetValue<decimal>(), http))) &&
@@ -459,8 +484,10 @@ internal sealed partial class BenchmarkCampaign
                 continue;
             }
             if (evidence["source_evidence"]?.ToString() != "server_session_and_frozen_configuration" ||
-                evidence["retention_kind"]?.ToString() is not (InterruptedProcessRetention or UnstartedServerCostRetention or CancelledPlanningRetention or CancelledBeforeCampaignRetention or RefusedBeforeCampaignRetention or StorageFailureBeforeCampaignRetention) ||
-                evidence["retention_kind"]?.ToString() == CancelledPlanningRetention && !evidence.ContainsKey("retained_application_reservation_eur")) continue;
+                evidence["retention_kind"]?.ToString() is not (InterruptedProcessRetention or UnstartedServerCostRetention or CancelledPlanningRetention or
+                    ExhaustedPlanningRetriesRetention or CancelledBeforeCampaignRetention or RefusedBeforeCampaignRetention or StorageFailureBeforeCampaignRetention) ||
+                evidence["retention_kind"]?.ToString() is (CancelledPlanningRetention or ExhaustedPlanningRetriesRetention) &&
+                    !evidence.ContainsKey("retained_application_reservation_eur")) continue;
             ValidatePermanentClosure(closure, request);
             var budget = await Records.GetAsync("agent-planning-budgets-v11", "benchmark", evidence["session_id"]!.ToString(), Author, ct);
             if (budget is null || Hash(JsonNode.Parse(budget.Value)!.AsObject()) != evidence["server_budget_hash"]!.ToString())

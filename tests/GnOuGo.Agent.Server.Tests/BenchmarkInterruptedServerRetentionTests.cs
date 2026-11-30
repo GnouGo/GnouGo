@@ -64,6 +64,65 @@ public sealed partial class BenchmarkPermanentRetentionTests
         Assert.Equal(httpReservation, (await BenchmarkHttpJournal.AccountingAsync(cold, ct: Ct))["reserved_cost_eur"]!.GetValue<decimal>());
     }
 
+    [Theory]
+    [InlineData("exact")]
+    [InlineData("different_attempt")]
+    [InlineData("received_usage")]
+    [InlineData("different_wire")]
+    public async Task DiagnosticNativeTimeoutRetainsOnlyTheUncoveredPartOfTheSamePhysicalAttempt(string variant)
+    {
+        var workspace = Path.Combine(Path.GetTempPath(), "GnOuGo.ServerRetention", Guid.NewGuid().ToString("N"));
+        await using var fixture = await PlanningPersistenceTests.StoreFixture.CreateAsync(Path.Combine(workspace, ".GnOuGo/data/live-server", InterruptedServerRun));
+        var campaign = await SeedInterruptedServerAsync(fixture, diagnostic: true);
+        var state = (await fixture.Store.LoadAsync("benchmark", Session, Ct))!;
+        state.Status = PlanningStatus.Stopped;
+        state.Diagnostics.Add(new("MODEL_DISPATCH_UNVERIFIABLE", "/", "The provider stream ended without a completion."));
+        state.Revision++;
+        Assert.True(await fixture.Store.TrySaveAsync(state, state.Revision - 1, Ct));
+        var run = (await campaign.LoadAsync("planning-evaluation-runs", InterruptedServerRun, Ct))!;
+        run["session"] = JsonSerializer.SerializeToNode(state, PlanningJsonContext.Default.PlanningSession);
+        run["result"]!["status"] = PlanningStatus.Stopped;
+        await campaign.SaveAsync("planning-evaluation-runs", InterruptedServerRun, run, Ct);
+
+        var id = RequestId + ":1";
+        var providerHash = new string('b', 64);
+        var finished = DateTimeOffset.UtcNow;
+        var wire = new JsonObject { ["Fingerprint"] = new string('a', 64),
+            ["Transport"] = new JsonObject { ["IsStreaming"] = true, ["EffectiveMode"] = "Streaming", ["Protocol"] = LLMTransportResolver.ChatCompletions },
+            ["Attempts"] = new JsonArray(new JsonObject { ["Id"] = id, ["StartedAtUtc"] = finished.AddMinutes(-4.5),
+                ["DeadlineAtUtc"] = finished, ["CompletedAtUtc"] = finished, ["Failure"] = "timeout", ["FailurePhase"] = "response_body",
+                ["CancellationSource"] = "attempt_deadline", ["ProviderRequestIdHash"] = providerHash, ["ObservedStatus"] = 200,
+                ["ContentType"] = "text/event-stream", ["ResponseBodyComplete"] = false, ["PartialBodyBase64"] = "YQ==",
+                ["UsageKnown"] = variant == "received_usage" ? true : null,
+                ["RetryDecision"] = "blocked; incomplete native stream; exact receipt recovery required" }) };
+        var journal = (await campaign.LoadAsync(BenchmarkHttpJournal.Collection, RequestId, Ct))!;
+        journal["cost_ceiling_eur"] = .90m;
+        journal["transport"] = wire;
+        await campaign.SaveAsync(BenchmarkHttpJournal.Collection, RequestId, journal, Ct);
+        var server = JsonNode.Parse((await fixture.Records.GetAsync("agent-planning-model-http-v11", "benchmark", RequestId, "test", Ct))!.Value)!;
+        server["transport"] = wire.DeepClone();
+        if (variant == "different_wire") server["transport"]!["Fingerprint"] = new string('c', 64);
+        await fixture.Records.UpsertAsync("agent-planning-model-http-v11", "benchmark", RequestId, server.ToJsonString(), "test", Ct);
+        await campaign.SaveAsync("planning-evaluation-failures", RequestId, new() { ["stage"] = "dispatch", ["exception_type"] = "LLMClientException",
+            ["kind"] = "Timeout", ["retryable"] = true, ["attempt_count"] = 1, ["retry_exhausted"] = false, ["failure_phase"] = "response_body",
+            ["physical_request_id"] = variant == "different_attempt" ? RequestId + ":2" : id, ["provider_request_id_sha256"] = providerHash }, Ct);
+        const string retention = BenchmarkCampaign.ExhaustedPlanningRetriesRetention;
+        Task<JsonObject> Inspect() => campaign.InspectPermanentRetentionAsync("planning-evaluation-runs", InterruptedServerRun, RequestId, Ct, retention, workspace);
+        if (variant != "exact")
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(Inspect);
+            return;
+        }
+        var preview = await Inspect();
+        Assert.Equal(.05m, preview["evidence"]!["uncovered_application_reservation_eur"]!.GetValue<decimal>());
+        var prior = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: Ct);
+        await campaign.ApplyPermanentRetentionAsync("planning-evaluation-runs", InterruptedServerRun, RequestId,
+            preview["evidence_hash"]!.ToString(), Operator, Authorization, Ct, retention, workspace);
+        var cold = new BenchmarkCampaign(fixture.Records, "retention");
+        Assert.Equal(.05m, await cold.RetainedApplicationReservationsAsync(Ct));
+        Assert.True(JsonNode.DeepEquals(prior, await BenchmarkHttpJournal.AccountingAsync(cold, ct: Ct)));
+    }
+
     [Fact]
     public async Task FreshServerPlanChecksExternalReservationsBeforeCreatingSessionState()
     {

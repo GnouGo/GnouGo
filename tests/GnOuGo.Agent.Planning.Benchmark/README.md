@@ -633,6 +633,10 @@ The audit verifies the unchanged Server budget and campaign journal. If the Serv
 reservation is larger, it adds only the uncovered amount to external exposure.
 An unresolved diagnostic application hold without exact retained evidence blocks
 fresh admission until reconciled.
+The existing exhausted-retry operation also accepts an exact diagnostic Server
+timeout during an incomplete native stream when both owned HTTP journals and the
+terminal dispatch evidence match. It retains the partial bytes and the larger
+reservation, and forbids replay of that owner and request.
 Interrupted Server generation also uses `interrupted-process` in that same
 preview/apply flow. Inspection holds the session's existing owner lease, reads the
 authoritative encrypted revision and both receipt/HTTP journals, and binds the
