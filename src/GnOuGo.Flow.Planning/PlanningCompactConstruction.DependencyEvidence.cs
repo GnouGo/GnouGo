@@ -133,7 +133,7 @@ internal static partial class PlanningCompactConstruction
         var compact = State(state);
         if (state.Plan is not { } plan || CurrentBlock(state) is not { CompletionCheckpoint: null, Dependencies.Count: > 0 } block ||
             compact.CurrentStep is not { Kind: "close", DiscoveryComplete: true, Scope: "/root", CloseScopes.Count: 0, CloseRequirementIds.Count: 0,
-                OutputNames.Count: 0, Inputs.Count: > 0, OperationIds.Count: 0, GroupId: null, ReuseScopeOutputs: false, ContinuationBinding: null } step ||
+                Inputs.Count: > 0, OperationIds.Count: 0, GroupId: null, ReuseScopeOutputs: false, ContinuationBinding: null } step ||
             step.BlockId != block.Id || step.BaseHash != PlanningConstruction.Hash(plan) || step.Prerequisites?.Count > 0 ||
             state.EditablePaths is not null || compact.ReplacementScope is not null || compact.ResumingStepId is not null ||
             compact.SuspendedSteps?.Any(Active) == true || construction.RebuildTasks.Count != 0 ||
@@ -147,6 +147,12 @@ internal static partial class PlanningCompactConstruction
         if (step.Inputs.Any(input => input is not { Kind: "output", Source: { } id, Port: { } port, SelectedFields: null } ||
             !symbols.Tasks.TryGetValue(id, out var site) || site.Scope.Path != step.Scope ||
             !NavigationPorts(state, site.Task).Contains(port, StringComparer.Ordinal))) return [];
+        foreach (var name in step.OutputNames)
+        {
+            var bindings = plan.Root.Outputs.Where(output => output.Name == name).ToArray();
+            if (bindings is not [{ Value: { Kind: "output", Source: { } source, Port: { } port, SelectedFields: null } }] ||
+                !step.Inputs.Any(input => input.Source == source && input.Port == port)) return [];
+        }
         var contributions = construction.Checkpoints.Where((checkpoint, index) => SelectedCheckpointResult(state, index) is not null &&
             checkpoint.TaskIds.Any(sources.Contains)).ToArray();
         return sources.IsSubsetOf(contributions.SelectMany(checkpoint => checkpoint.TaskIds)) ? contributions : [];

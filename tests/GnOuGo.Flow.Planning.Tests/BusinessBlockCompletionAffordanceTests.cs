@@ -345,6 +345,9 @@ public sealed class BusinessBlockCompletionAffordanceTests
 
     [Theory]
     [InlineData("accepted")]
+    [InlineData("existing_public_output")]
+    [InlineData("unrelated_public_output")]
+    [InlineData("extra_noninput_dependency")]
     [InlineData("judge_rejects")]
     [InlineData("unresolved_prerequisite")]
     [InlineData("missing_port")]
@@ -368,9 +371,19 @@ public sealed class BusinessBlockCompletionAffordanceTests
         step.BlockId = block.Id; step.Kind = "close"; step.DiscoveryComplete = scenario != "unbound"; step.CloseScopes = [];
         step.InputTaskIds = ["compute"]; step.DependencyTaskIds = ["compute"];
         step.Inputs = [new() { Kind = "output", Source = "compute", Port = scenario == "missing_port" ? "missing" : "result" }];
+        if (scenario is "existing_public_output" or "unrelated_public_output")
+        {
+            state.Requirements!.Outputs = [new() { Name = "report", Type = new() { Kind = "number" } }];
+            state.Plan!.Root.Outputs = [new("report", scenario == "existing_public_output"
+                ? new() { Kind = "output", Source = "compute", Port = "result" } : new() { Kind = "number", Number = 1 })];
+            step.BaseHash = PlanningConstruction.Hash(state.Plan);
+            step.OutputNames = ["report"];
+        }
+        if (scenario == "extra_noninput_dependency") step.DependencyTaskIds.Add("cleanup");
         if (scenario == "unresolved_prerequisite") step.Prerequisites = [new() { Need = "An unresolved source needs evidence." }];
         if (scenario == "partial_obligations") block.RequirementIds.Add("other");
-        if (scenario is not ("accepted" or "judge_rejects"))
+        var accepted = scenario is "accepted" or "existing_public_output";
+        if (!accepted && scenario != "judge_rejects")
         {
             Assert.Null(PlanningCompactConstruction.PrepareSelectedClosure(state));
             Assert.Empty(PlanningCompactConstruction.DependencyCompletionBasis(state));
@@ -392,19 +405,19 @@ public sealed class BusinessBlockCompletionAffordanceTests
         {
             Assert.Equal(PlanningConstruction.LocalPurpose, purpose);
             Assert.Contains("multiply", request.Prompt, StringComparison.Ordinal);
-            return new() { Json = scenario == "accepted" ? BusinessReviewProtocolTests.Report("ok") : new JsonObject
+            return new() { Json = accepted ? BusinessReviewProtocolTests.Report("ok") : new JsonObject
             {
                 ["decision"] = new JsonObject { ["verdict"] = "needs_change", ["reason"] = "The observed multiplier differs from the required result.",
                     ["obligations"] = new JsonArray("work"), ["targets"] = new JsonArray("compute") }
             } };
         };
         state = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
-        Assert.Equal(scenario == "accepted", state.Construction!.Compact!.Blocks!.Single(b => b.Id == block.Id).CompletionCheckpoint is not null);
+        Assert.Equal(accepted, state.Construction!.Compact!.Blocks!.Single(b => b.Id == block.Id).CompletionCheckpoint is not null);
         Assert.Equal(original, PlanningConstruction.Hash(state.Plan));
         Assert.Contains("/root", state.Construction.OpenScopes);
         Assert.All(state.Construction.Requirements, requirement => Assert.False(PlanningCompactConstruction.RequirementCompletionClaimed(state, requirement.Id)));
         Assert.Null(state.ApprovedHash);
-        if (scenario == "accepted")
+        if (accepted)
         {
             var selection = PlanningCompactConstruction.SelectionContext(state);
             Assert.DoesNotContain(selection["availableResults"]!.AsArray(), item => item!["id"]?.ToString() == "result:" + block.Id);
