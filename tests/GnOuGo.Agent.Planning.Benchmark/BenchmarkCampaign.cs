@@ -1,4 +1,5 @@
 using GnOuGo.Planning.Examples;
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Security.Cryptography;
@@ -20,6 +21,7 @@ internal sealed partial class BenchmarkCampaign(IKeyVaultRecordStore records, st
     internal string? ConfigurationId { get; private set; }
     internal IKeyVaultRecordStore Records => records;
     internal string? StopReason { get; private set; }
+    private readonly ConcurrentDictionary<(string Collection, string Key), KeyVaultRecordMetadata> _verifiedDispatchEvidence = new();
     private static string ValidateId(string value) => value.Length is >= 1 and <= 80 && value.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')
         ? value : throw new ArgumentException("Invalid campaign identifier.");
     internal Task<KeyVaultRecordValue?> ReadRecordAsync(string collection, string key, CancellationToken ct)
@@ -319,12 +321,52 @@ internal sealed partial class BenchmarkCampaign(IKeyVaultRecordStore records, st
         return proof;
     }
 
-    internal async Task<bool> HasUncertainRequestAsync(CancellationToken ct)
+    internal Task<bool> HasUncertainRequestAsync(CancellationToken ct) => HasUncertainRequestAsync(null, ct);
+
+    private async Task<bool> HasUncertainRequestAsync(string? recoverableKey, CancellationToken ct)
     {
-        foreach (var key in await OwnedKeysAsync("planning-evaluation-requests", ct))
-            if (await records.GetAsync("planning-evaluation-receipts", "benchmark", key, Author, ct) is null &&
-                await records.GetAsync("planning-evaluation-closures", "benchmark", key, Author, ct) is null) return true;
+        const string receipts = "planning-evaluation-receipts";
+        const string closures = "planning-evaluation-closures";
+        var requests = await OwnedKeysAsync("planning-evaluation-requests", ct);
+        if (requests.Count == 0) return false;
+        if (records is not IKeyVaultRecordReader reader)
+        {
+            foreach (var key in requests)
+                if (await records.GetAsync(receipts, "benchmark", key, Author, ct) is null &&
+                    await records.GetAsync(closures, "benchmark", key, Author, ct) is null && key != recoverableKey)
+                    return true;
+            return false;
+        }
+
+        var prefix = Id + ":";
+        var receiptMetadata = (await OwnedMetadataAsync(reader, receipts, prefix, ct)).ToDictionary(row => row.Key, StringComparer.Ordinal);
+        var closureMetadata = (await OwnedMetadataAsync(reader, closures, prefix, ct)).ToDictionary(row => row.Key, StringComparer.Ordinal);
+        foreach (var key in requests)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (receiptMetadata.TryGetValue(key, out var receipt))
+                await VerifyDispatchEvidenceAsync(receipts, receipt, ct);
+            else if (closureMetadata.TryGetValue(key, out var closure))
+                await VerifyDispatchEvidenceAsync(closures, closure, ct);
+            else if (key != recoverableKey)
+                return true;
+        }
         return false;
+    }
+
+    private async Task VerifyDispatchEvidenceAsync(string collection, KeyVaultRecordMetadata revision, CancellationToken ct)
+    {
+        var key = (collection, revision.Key);
+        if (_verifiedDispatchEvidence.TryGetValue(key, out var verified) && verified == revision) return;
+        var row = await ReadOwnedRecordAsync(collection, revision.Key, ct);
+        if (row.UpdatedAt != revision.UpdatedAt || row.CreatedAt != revision.CreatedAt)
+            throw AdmissionFailure("campaign_record_changed_during_inspection");
+        // Legacy records have no trustworthy content version for reuse.
+        if (revision.Version is null) return;
+        if (row.Value.Length != revision.Characters ||
+            !string.Equals(PlanningGraphCompiler.Fingerprint(row.Value), revision.Version, StringComparison.OrdinalIgnoreCase))
+            throw AdmissionFailure("campaign_record_content_version_mismatch");
+        _verifiedDispatchEvidence[key] = revision;
     }
     // A terminal schema rejection proves no generation started. Retain the failure
     // and HTTP receipt; this closes redispatch, never invents a model response.
@@ -700,9 +742,11 @@ internal sealed partial class BenchmarkCampaign(IKeyVaultRecordStore records, st
             recoveryJournal["transport"]?["Attempts"] is JsonArray attempts &&
                 (attempts.Count == 0 || attempts[^1] is JsonObject last && last["Status"] is not null &&
                     last["Body"] is not null && last["Failure"] is null));
-        foreach (var pending in await OwnedKeysAsync("planning-evaluation-requests", ct))
-            if (await records.GetAsync("planning-evaluation-receipts", "benchmark", pending, Author, ct) is null && await records.GetAsync("planning-evaluation-closures", "benchmark", pending, Author, ct) is null && !(pending == Id + ":" + key && resumable))
-            { StopReason = "uncertain_dispatch"; throw new InvalidOperationException("The campaign has an uncertain dispatch without recoverable HTTP evidence."); }
+        if (await HasUncertainRequestAsync(resumable ? Id + ":" + key : null, ct))
+        {
+            StopReason = "uncertain_dispatch";
+            throw new InvalidOperationException("The campaign has an uncertain dispatch without recoverable HTTP evidence.");
+        }
         var stage = "preflight";
         try
         {

@@ -518,6 +518,44 @@ public sealed class BenchmarkCampaignTests
     }
 
     [Fact]
+    public async Task CampaignRechecksReceiptAndClosureMembershipWithoutDecryptingUnchangedPayloads()
+    {
+        const string requests = "planning-evaluation-requests";
+        const string receipts = "planning-evaluation-receipts";
+        const string closures = "planning-evaluation-closures";
+        var records = new Records { ForbidList = true, VersionedDispatchEvidence = true };
+        var campaign = new BenchmarkCampaign(records, "current");
+        await campaign.SaveAsync(requests, "completed:1:hash", new(), Ct);
+        await campaign.SaveAsync(receipts, "completed:1:hash", new() { ["text"] = "received" }, Ct);
+        await campaign.SaveAsync(requests, "closed:1:hash", new(), Ct);
+        await campaign.SaveAsync(closures, "closed:1:hash", new() { ["reason"] = "retained" }, Ct);
+        const string completed = "current:completed:1:hash", closed = "current:closed:1:hash";
+
+        Assert.False(await campaign.HasUncertainRequestAsync(Ct));
+        Assert.Contains(completed, records.ReadKeys);
+        Assert.Contains(closed, records.ReadKeys);
+        records.ReadKeys.Clear();
+        Assert.False(await campaign.HasUncertainRequestAsync(Ct));
+        Assert.DoesNotContain(completed, records.ReadKeys);
+        Assert.DoesNotContain(closed, records.ReadKeys);
+        await campaign.CallAsync(new() { ClientRequestId = "fresh:1:hash" }, _ => Task.CompletedTask,
+            _ => Task.FromResult(new LLMResponse { Text = "new receipt" }), Ct);
+        Assert.DoesNotContain(completed, records.ReadKeys);
+
+        await campaign.SaveAsync(receipts, "completed:1:hash", new() { ["text"] = "changed" }, Ct);
+        records.HideKey = completed;
+        var missing = await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() => campaign.HasUncertainRequestAsync(Ct));
+        Assert.Equal("campaign_record_unavailable", missing.Details!["reason"]!.ToString());
+        records.HideKey = null;
+        Assert.False(await campaign.HasUncertainRequestAsync(Ct));
+        await campaign.SaveAsync(requests, "unresolved:1:hash", new(), Ct);
+        Assert.True(await campaign.HasUncertainRequestAsync(Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => campaign.CallAsync(new() { ClientRequestId = "another:1:hash" },
+            _ => throw new InvalidOperationException("preflight cannot run"), _ => Task.FromResult(new LLMResponse()), Ct));
+        Assert.Equal("uncertain_dispatch", campaign.StopReason);
+    }
+
+    [Fact]
     public async Task RepeatedAdmissionReusesOnlyVerifiedUnchangedHttpContributions()
     {
         var records = new Records { ForbidList = true, VersionedHttpMetadata = true };
@@ -2653,6 +2691,7 @@ public sealed class BenchmarkCampaignTests
         internal string? FailKey;
         internal bool ForbidList;
         internal bool VersionedHttpMetadata;
+        internal bool VersionedDispatchEvidence;
         internal int MetadataQueries;
         internal string? HideKey;
         internal Func<KeyVaultRecordMetadataPage, KeyVaultRecordMetadataPage>? MutateMetadata;
@@ -2669,9 +2708,11 @@ public sealed class BenchmarkCampaignTests
             var rows = _rows.Values.Where(r => r.Collection == c && r.TenantId == t && r.Key.StartsWith(prefix, StringComparison.Ordinal))
                 .Where(r => after is null || r.UpdatedAt.UtcTicks > after.UpdatedAtTicks || r.UpdatedAt.UtcTicks == after.UpdatedAtTicks && string.CompareOrdinal(r.Key, after.Key) > 0)
                 .OrderBy(r => r.UpdatedAt).ThenBy(r => r.Key, StringComparer.Ordinal).Take(count + 1).ToArray();
+            var versioned = VersionedHttpMetadata && c == BenchmarkHttpJournal.Collection ||
+                VersionedDispatchEvidence && c is "planning-evaluation-receipts" or "planning-evaluation-closures";
             var selected = rows.Take(count).Select(r => new KeyVaultRecordMetadata(r.Key, r.CreatedAt, r.UpdatedAt,
-                VersionedHttpMetadata && c == BenchmarkHttpJournal.Collection ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(r.Value))) : null,
-                VersionedHttpMetadata && c == BenchmarkHttpJournal.Collection ? r.Value.Length : null)).ToArray();
+                versioned ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(r.Value))) : null,
+                versioned ? r.Value.Length : null)).ToArray();
             var page = new KeyVaultRecordMetadataPage(selected, selected.Length == 0 ? after : new(selected[^1].UpdatedAt.UtcTicks, selected[^1].Key), rows.Length > count);
             return Task.FromResult(MutateMetadata?.Invoke(page) ?? page);
         }
