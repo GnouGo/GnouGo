@@ -19,36 +19,49 @@ public sealed partial class BenchmarkPermanentRetentionTests
     [InlineData("underfunded")]
     [InlineData("different_wire")]
     [InlineData("received_body")]
+    [InlineData("diagnostic_underfunded")]
+    [InlineData("diagnostic_different_wire")]
+    [InlineData("diagnostic_received_body")]
     public async Task InterruptedHeadersRequireMatchingPhysicalEvidenceAndFullFunding(string variant)
     {
         var workspace = Path.Combine(Path.GetTempPath(), "GnOuGo.ServerRetention", Guid.NewGuid().ToString("N"));
         await using var fixture = await PlanningPersistenceTests.StoreFixture.CreateAsync(Path.Combine(workspace, ".GnOuGo/data/live-server", InterruptedServerRun));
-        var campaign = await SeedInterruptedServerAsync(fixture);
+        var diagnostic = variant.StartsWith("diagnostic_", StringComparison.Ordinal);
+        var campaign = await SeedInterruptedServerAsync(fixture, diagnostic);
+        if (diagnostic) await MarkUnjournaledServerCancelledAsync(campaign, fixture);
         var journal = (await campaign.LoadAsync(BenchmarkHttpJournal.Collection, RequestId, Ct))!;
-        journal["cost_ceiling_eur"] = variant == "underfunded" ? .90m : 1m;
+        var httpReservation = variant.EndsWith("underfunded", StringComparison.Ordinal) ? .90m : 1m;
+        journal["cost_ceiling_eur"] = httpReservation;
         var wire = journal["transport"]!;
         wire["Fingerprint"] = new string('a', 64);
         wire["Attempts"] = new JsonArray(new JsonObject { ["Id"] = RequestId + ":1", ["StartedAtUtc"] = DateTimeOffset.UtcNow.AddSeconds(-1),
             ["CompletedAtUtc"] = DateTimeOffset.UtcNow, ["Failure"] = "cancelled", ["FailurePhase"] = "response_headers",
-            ["RetryDecision"] = "cancelled; no retry", ["ResponseBodyComplete"] = false, ["Body"] = variant == "received_body" ? "{}" : null });
+            ["RetryDecision"] = "cancelled; no retry", ["ResponseBodyComplete"] = false, ["Body"] = variant.EndsWith("received_body", StringComparison.Ordinal) ? "{}" : null });
         await campaign.SaveAsync(BenchmarkHttpJournal.Collection, RequestId, journal, Ct);
         var raw = await fixture.Records.GetAsync("agent-planning-model-http-v11", "benchmark", RequestId, "test", Ct);
         var server = JsonNode.Parse(raw!.Value)!;
         server["transport"] = wire.DeepClone();
-        if (variant == "different_wire") server["transport"]!["Fingerprint"] = new string('b', 64);
+        if (variant.EndsWith("different_wire", StringComparison.Ordinal)) server["transport"]!["Fingerprint"] = new string('b', 64);
         await fixture.Records.UpsertAsync("agent-planning-model-http-v11", "benchmark", RequestId, server.ToJsonString(), "test", Ct);
-        Task<JsonObject> Inspect() => campaign.InspectPermanentRetentionAsync("planning-evaluation-runs", InterruptedServerRun, RequestId, Ct, Interrupted, workspace);
-        if (variant != "covered")
+        var retention = diagnostic ? BenchmarkCampaign.CancelledPlanningRetention : Interrupted;
+        Task<JsonObject> Inspect() => campaign.InspectPermanentRetentionAsync("planning-evaluation-runs", InterruptedServerRun, RequestId, Ct, retention, workspace);
+        if (variant is not ("covered" or "diagnostic_underfunded"))
         {
             await Assert.ThrowsAsync<InvalidOperationException>(Inspect);
             return;
         }
         var preview = await Inspect();
+        if (diagnostic)
+        {
+            var failure = await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() => campaign.RetainedApplicationReservationsAsync(Ct));
+            Assert.Equal("unretained_diagnostic_application_hold", failure.Details?["reason"]?.ToString());
+        }
         await campaign.ApplyPermanentRetentionAsync("planning-evaluation-runs", InterruptedServerRun, RequestId,
-            preview["evidence_hash"]!.ToString(), Operator, Authorization, Ct, Interrupted, workspace);
-        Assert.Equal(1m, preview["evidence"]!["exact_http_reservation_eur"]!.GetValue<decimal>());
-        Assert.Equal(0m, await campaign.RetainedApplicationReservationsAsync(Ct));
-        Assert.Equal(1m, (await BenchmarkHttpJournal.AccountingAsync(campaign, ct: Ct))["reserved_cost_eur"]!.GetValue<decimal>());
+            preview["evidence_hash"]!.ToString(), Operator, Authorization, Ct, retention, workspace);
+        Assert.Equal(httpReservation, preview["evidence"]!["exact_http_reservation_eur"]!.GetValue<decimal>());
+        var cold = new BenchmarkCampaign(fixture.Records, "retention");
+        Assert.Equal(diagnostic ? .05m : 0m, await cold.RetainedApplicationReservationsAsync(Ct));
+        Assert.Equal(httpReservation, (await BenchmarkHttpJournal.AccountingAsync(cold, ct: Ct))["reserved_cost_eur"]!.GetValue<decimal>());
     }
 
     [Fact]
@@ -399,11 +412,20 @@ public sealed partial class BenchmarkPermanentRetentionTests
         Directory.Delete(workspace, true);
     }
 
-    private static async Task<BenchmarkCampaign> SeedInterruptedServerAsync(PlanningPersistenceTests.StoreFixture fixture)
+    private static async Task<BenchmarkCampaign> SeedInterruptedServerAsync(PlanningPersistenceTests.StoreFixture fixture, bool diagnostic = false)
     {
         var campaign = await SeedCancelledServerAsync(fixture.Records);
         var run = (await campaign.LoadAsync("planning-evaluation-runs", CancelledRun, Ct))!;
         var state = run["session"]!.Deserialize(PlanningJsonContext.Default.PlanningSession)!;
+        if (diagnostic)
+        {
+            state.Request.Options[PlanningApplicationBudget.OptionName] = new JsonObject { ["version"] = 1,
+                ["mode"] = "limited", ["origin"] = "fixture", ["diagnosticFunding"] = new JsonObject() };
+            run["session"] = JsonSerializer.SerializeToNode(state, PlanningJsonContext.Default.PlanningSession);
+            var policy = (await campaign.LoadAsync("planning-evaluation-session-policy", Session, Ct))!;
+            policy["diagnostic_funding"] = new JsonObject();
+            await campaign.SaveAsync("planning-evaluation-session-policy", Session, policy, Ct);
+        }
         state.Status = PlanningStatus.Generating; state.Phase = state.PendingCall!.Purpose;
         state.Diagnostics.Clear();
         run["run"] = InterruptedServerRun; run["campaign"] = "retention";

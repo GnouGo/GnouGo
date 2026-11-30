@@ -397,7 +397,8 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
     }
 
     private async Task<BenchmarkHttpJournal> PrepareAdmissionAsync(string requestId, long input, long output, int? sessionLimit, CancellationToken ct,
-        int reviewCount = 0, long reviewInput = 0, int reviewOutput = 0, JsonObject? effectiveTransportPolicy = null)
+        int reviewCount = 0, long reviewInput = 0, int reviewOutput = 0, JsonObject? effectiveTransportPolicy = null,
+        PlanningSession? activePlanning = null)
     {
         if (RetainedExternalReservationsEur < 0) throw new ArgumentOutOfRangeException(nameof(RetainedExternalReservationsEur));
         if (RetainedExternalReservationsEur > 0)
@@ -419,7 +420,7 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
                 existing["cost_ceiling_eur"]!.GetValue<decimal>(), sessionLimit,
                 existing["construction_review_cost_headroom_eur"]?.GetValue<decimal>() ?? 0,
                 existing["construction_review_attempt_headroom"]?.GetValue<int>() ?? 0,
-                existing["effective_transport_policy"]?.AsObject(), _time);
+                existing["effective_transport_policy"]?.AsObject(), _time, activePlanning);
         }
         var price = AdmissionPrice(input, output);
         var quote = await FreshQuoteAsync(price.Currency, ct);
@@ -430,7 +431,8 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
             if (reviewPrice.Currency != price.Currency) throw BenchmarkCampaign.AdmissionFailure("review_price_currency_changed");
             reviewHeadroom = checked(reviewCount * ConvertCost(reviewPrice, quote, true));
         }
-        var journal = new BenchmarkHttpJournal(_campaign, requestId, input, output, ConvertCost(price, quote, true), sessionLimit, reviewHeadroom, reviewCount, effectiveTransportPolicy, _time);
+        var journal = new BenchmarkHttpJournal(_campaign, requestId, input, output, ConvertCost(price, quote, true), sessionLimit,
+            reviewHeadroom, reviewCount, effectiveTransportPolicy, _time, activePlanning);
         await journal.PrepareAsync(ct, quote);
         // Record a first-attempt refusal before the campaign publishes a logical spending intent.
         await journal.VerifyFirstPlanningCostAsync(ct);
@@ -879,7 +881,7 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
             if (retained?["effective_transport_policy"] is JsonObject prior) effective = prior.DeepClone().AsObject();
             BenchmarkHttpJournal? journal = null;
             return await _campaign.CallAsync(request, async token => journal = await PrepareAdmissionAsync(request.ClientRequestId, input, output,
-                    state.Request.MaxModelCalls, token, reviews, reviewInput, reviewOutput, effective),
+                    state.Request.MaxModelCalls, token, reviews, reviewInput, reviewOutput, effective, activePlanning: state),
                 async token => {
                     using var combined = LLMHttpRetryContext.RequireAdditionalJournal(journal!);
                     var response = await _client.CallAsync(request, token);

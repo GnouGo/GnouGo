@@ -91,7 +91,8 @@ internal sealed partial class BenchmarkCampaign
         var budget = await ServerRecord("agent-planning-budgets-v11", scope.Session);
         // Check both authoritative receipt locations before interpreting any empty
         // attempt list. A body/usage requires ordinary exact recovery instead.
-        var interruptedHeaders = retentionKind == InterruptedProcessRetention &&
+        var diagnosticCancellation = retentionKind == CancelledPlanningRetention && PlanningApplicationBudget.DiagnosticFunding(state.Request) is not null;
+        var interruptedHeaders = (retentionKind == InterruptedProcessRetention || diagnosticCancellation) &&
             MatchesInterruptedHeaders(serverHttp?["transport"], journal?["transport"]);
         if (await LoadAsync("planning-evaluation-receipts", requestId, ct) is not null ||
             await ServerRecord("agent-planning-model-receipts-v11", key) is not null || journal?["usage"] is not null ||
@@ -192,10 +193,13 @@ internal sealed partial class BenchmarkCampaign
         {
             var covered = LiveCampaignEvidence.Summarize([journal]);
             var reserved = covered["reserved_cost_eur"]?.GetValue<decimal>();
-            if (covered["unknown_attempts"]?.GetValue<long>() != 1 || reserved is null || reserved < applicationHold["reservedEstimatedCost"]!.GetValue<decimal>())
+            var applicationReservation = applicationHold["reservedEstimatedCost"]!.GetValue<decimal>();
+            if (covered["unknown_attempts"]?.GetValue<long>() != 1 || reserved is null || !diagnosticCancellation && reserved < applicationReservation)
                 throw new InvalidOperationException("The interrupted HTTP attempt does not cover the complete application reservation.");
             evidence["application_reservation_in_campaign_http"] = true;
             evidence["exact_http_reservation_eur"] = reserved;
+            if (diagnosticCancellation)
+                evidence["uncovered_application_reservation_eur"] = UncoveredApplicationReservation(applicationReservation, reserved.Value);
         }
         if (cancelled) evidence["failure_hash"] = Hash(failure);
         if (siblings.Count > 0) evidence["accounted_sibling_reservations"] = siblings;
@@ -381,8 +385,13 @@ internal sealed partial class BenchmarkCampaign
             .All(k => evidence[k]?.ToString() is { Length: 64 } hash && hash.All(Uri.IsHexDigit)) &&
             evidence["retained_application_reservation_eur"]?.GetValue<decimal>() is > 0 &&
             (evidence["application_reservation_in_campaign_http"]?.GetValue<bool>() == false ||
-             evidence["retention_kind"]?.ToString() == InterruptedProcessRetention && evidence["application_reservation_in_campaign_http"]?.GetValue<bool>() == true &&
-             evidence["exact_http_reservation_eur"]?.GetValue<decimal>() >= evidence["retained_application_reservation_eur"]!.GetValue<decimal>()) &&
+             evidence["application_reservation_in_campaign_http"]?.GetValue<bool>() == true &&
+             (evidence["retention_kind"]?.ToString() == InterruptedProcessRetention &&
+                evidence["exact_http_reservation_eur"]?.GetValue<decimal>() >= evidence["retained_application_reservation_eur"]!.GetValue<decimal>() ||
+              evidence["retention_kind"]?.ToString() == CancelledPlanningRetention &&
+                evidence["exact_http_reservation_eur"]?.GetValue<decimal>() is >= 0 and var http &&
+                evidence["uncovered_application_reservation_eur"]?.GetValue<decimal>() ==
+                    UncoveredApplicationReservation(evidence["retained_application_reservation_eur"]!.GetValue<decimal>(), http))) &&
             evidence["dispatch_certainty"]?.ToString() == "unknown";
 
     internal async Task RequireRetainedApplicationHoldsAsync(decimal supplied, CancellationToken ct, bool requireComplete = false,
@@ -406,6 +415,7 @@ internal sealed partial class BenchmarkCampaign
         foreach (var row in await OwnedRecordsAsync("planning-evaluation-session-policy", ct))
         {
             var session = row.Key[(Id.Length + 1)..];
+            var diagnostic = JsonNode.Parse(row.Value)?["diagnostic_funding"] is JsonObject;
             var record = await Records.GetAsync("agent-planning-budgets-v11", "benchmark", session, Author, ct);
             if (record is null) continue;
             var budget = JsonNode.Parse(record.Value)!;
@@ -419,12 +429,14 @@ internal sealed partial class BenchmarkCampaign
                     throw AdmissionFailure("server_application_hold_identity_unverifiable");
                 var request = attempt[..split];
                 if (request == current) continue;
-                if (await LoadAsync("planning-evaluation-requests", request, ct) is not null ||
-                    await LoadAsync(BenchmarkHttpJournal.Collection, request, ct) is not null) continue;
+                if (!diagnostic && (await LoadAsync("planning-evaluation-requests", request, ct) is not null ||
+                    await LoadAsync(BenchmarkHttpJournal.Collection, request, ct) is not null)) continue;
                 var closure = await LoadAsync("planning-evaluation-closures", request, ct);
                 if (closure is null || closure["reason"]?.ToString() != PermanentRetentionReason)
-                    throw AdmissionFailure("unretained_server_application_hold_before_campaign_envelope");
+                    throw AdmissionFailure(diagnostic ? "unretained_diagnostic_application_hold" : "unretained_server_application_hold_before_campaign_envelope");
                 ValidatePermanentClosure(closure, request);
+                if (diagnostic && closure["evidence"]?["retained_application_reservation_eur"] is null)
+                    throw AdmissionFailure("unretained_diagnostic_application_hold");
             }
         }
     }
@@ -459,12 +471,17 @@ internal sealed partial class BenchmarkCampaign
                 if (journal is null || Hash(journal) != evidence["http_journal_hash"]?.ToString() ||
                     !JsonNode.DeepEquals(LiveCampaignEvidence.Summarize([journal])["reserved_cost_eur"], evidence["exact_http_reservation_eur"]))
                     throw AdmissionFailure("retained_application_hold_evidence_changed");
+                retained = LLMUsageBudgetScope.SumCostConservatively(retained,
+                    evidence["uncovered_application_reservation_eur"]?.GetValue<decimal>() ?? 0m);
                 continue;
             }
             retained = LLMUsageBudgetScope.SumCostConservatively(retained, evidence["retained_application_reservation_eur"]!.GetValue<decimal>());
         }
         return retained;
     }
+
+    internal static decimal UncoveredApplicationReservation(decimal application, decimal http) =>
+        application > http ? LLMUsageBudgetScope.SumCostConservatively(application, -http) : 0m;
 
     private async Task<decimal> UnstartedServerReservationAsync(JsonObject evidence, string request, CancellationToken ct)
     {

@@ -627,6 +627,12 @@ Retaining the incident permits independent fresh work and forbids old continuati
 or replay. It never creates a receipt or releases money. A campaign reservation
 already covering that exact Server attempt is counted once; do not add it again to
 `--retained-external-reservations-eur`.
+For new funded diagnostic captures, a cancellation before response headers can
+retain the same attempt across both journals when the complete wire records match.
+The audit verifies the unchanged Server budget and campaign journal. If the Server
+reservation is larger, it adds only the uncovered amount to external exposure.
+An unresolved diagnostic application hold without exact retained evidence blocks
+fresh admission until reconciled.
 Interrupted Server generation also uses `interrupted-process` in that same
 preview/apply flow. Inspection holds the session's existing owner lease, reads the
 authoritative encrypted revision and both receipt/HTTP journals, and binds the
@@ -1630,6 +1636,8 @@ New business form runs in this harness capture application execution calls, toke
 This capture requires an authenticated diagnostic session in the funded Server harness. Strict sessions and existing owners retain their original admission rules. The persisted policy and each issued request's transport policy are verified on reopening. `inspect-http-request` shows the cost target, cost warning, execution reserve and other transport optimization warnings for an issued request.
 
 Repair requests offer new evidence and reconsideration of a retained finding as separate evidence choices. Exact prior evidence remains available for a bounded reconsideration. It cannot be combined with a fresh read that would otherwise return the same retained material in another paid exchange.
+
+A dependency-only step can cite a public output that already binds to an exact selected port. Its input dependencies identify the producers of those ports. Review still checks the existing checkpoint evidence for cleanup and other effects, and the step cannot rebind the output or approve the plan.
 
 A delegated authorization may explicitly set `reuseReviewedAuthority` for its reviewed artifact. The qualification host journals the exact confirmation or authorized local SDK read with its authorization, artifact and request hashes. Recovery checks those identities and the active invocation before reusing a recorded choice.
 

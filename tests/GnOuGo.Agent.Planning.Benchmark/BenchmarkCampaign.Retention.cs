@@ -126,9 +126,8 @@ internal sealed partial class BenchmarkCampaign
             throw new InvalidOperationException("New closures require the active captured-transport retention mode; historical closures remain immutable.");
         var run = await LoadAsync(collection, runKey, ct) ?? throw new InvalidOperationException("No retained planning run.");
         var beforeCampaign = retentionKind is CancelledBeforeCampaignRetention or RefusedBeforeCampaignRetention or StorageFailureBeforeCampaignRetention;
-        var serverHoldWithoutTransport = beforeCampaign || retentionKind == CancelledPlanningRetention &&
-            (await LoadAsync(BenchmarkHttpJournal.Collection, requestId, ct))?["transport"]?["Attempts"] is JsonArray { Count: 0 };
-        if ((retentionKind is InterruptedProcessRetention or UnstartedServerCostRetention || serverHoldWithoutTransport) && run["host"]?.ToString() == "GnOuGo.Agent.Server")
+        var inspectServerHold = beforeCampaign || await InspectCancelledServerHoldAsync(run, requestId, retentionKind, ct);
+        if ((retentionKind is InterruptedProcessRetention or UnstartedServerCostRetention || inspectServerHold) && run["host"]?.ToString() == "GnOuGo.Agent.Server")
         {
             await using var scope = await OpenInterruptedServerAsync(run, collection, runKey, workspace, ct);
             return await InspectInterruptedServerAsync(run, collection, runKey, requestId, scope, ct, retentionKind!);
@@ -356,9 +355,9 @@ internal sealed partial class BenchmarkCampaign
             return existing;
         }
         var beforeCampaign = retentionKind is CancelledBeforeCampaignRetention or RefusedBeforeCampaignRetention or StorageFailureBeforeCampaignRetention;
-        var serverHoldWithoutTransport = beforeCampaign || retentionKind == CancelledPlanningRetention &&
-            (await LoadAsync(BenchmarkHttpJournal.Collection, requestId, ct))?["transport"]?["Attempts"] is JsonArray { Count: 0 };
-        var serverRun = retentionKind is InterruptedProcessRetention or FinalizedSdkRetention or UnstartedServerCostRetention || serverHoldWithoutTransport ? await LoadAsync(collection, runKey, ct) : null;
+        var run = await LoadAsync(collection, runKey, ct);
+        var inspectServerHold = beforeCampaign || run is not null && await InspectCancelledServerHoldAsync(run, requestId, retentionKind, ct);
+        var serverRun = retentionKind is InterruptedProcessRetention or FinalizedSdkRetention or UnstartedServerCostRetention || inspectServerHold ? run : null;
         await using var serverScope = serverRun?["host"]?.ToString() == "GnOuGo.Agent.Server"
             ? await OpenInterruptedServerAsync(serverRun, collection, runKey, workspace, ct) : null;
         await using var execution = retentionKind == FinalizedSdkRetention && serverScope is not null
@@ -377,6 +376,11 @@ internal sealed partial class BenchmarkCampaign
         await SaveAsync("planning-evaluation-closures", requestId, closure, ct);
         return closure;
     }
+
+    private async Task<bool> InspectCancelledServerHoldAsync(JsonObject run, string requestId, string? retentionKind, CancellationToken ct) =>
+        retentionKind == CancelledPlanningRetention &&
+        (run["session"]?["request"]?["options"]?[PlanningApplicationBudget.OptionName]?["diagnosticFunding"] is JsonObject ||
+         (await LoadAsync(BenchmarkHttpJournal.Collection, requestId, ct))?["transport"]?["Attempts"] is JsonArray { Count: 0 });
 
     private void ValidatePermanentClosure(JsonObject closure, string requestId)
     {

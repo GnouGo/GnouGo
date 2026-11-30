@@ -9,7 +9,7 @@ using GnOuGo.Planning.Examples;
 /// <summary>Admission and encrypted evidence only. All retry decisions belong to AI.Core.</summary>
 internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string requestId, long inputCeiling, long outputCeiling, decimal costCeiling,
     int? sessionAttemptLimit = 8, decimal reviewCostHeadroom = 0, int reviewAttemptHeadroom = 0,
-    JsonObject? effectiveTransportPolicy = null, TimeProvider? time = null) : ILLMHttpRetryJournal
+    JsonObject? effectiveTransportPolicy = null, TimeProvider? time = null, PlanningSession? activePlanning = null) : ILLMHttpRetryJournal
 {
     private readonly JsonObject? _effectiveTransportPolicy = effectiveTransportPolicy?.DeepClone().AsObject();
     internal const string Collection = "planning-evaluation-http-attempts";
@@ -254,7 +254,8 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
             }
             var retainedOtherReservations = _effectiveTransportPolicy?["retained_external_reservations_eur"]?.GetValue<decimal>() ?? 0;
             if (retainedOtherReservations < 0) throw new InvalidOperationException("Retained financial headroom cannot be negative.");
-            await campaign.RequireRetainedApplicationHoldsAsync(retainedOtherReservations, ct);
+            await campaign.RequireRetainedApplicationHoldsAsync(retainedOtherReservations, ct, activeState: activePlanning,
+                activeRequest: activePlanning?.PendingCall is { } pending && pending.Id == requestId ? pending.Request : null);
             var ceiling = await campaign.CostCeilingAsync(ct);
             if (hardSession)
                 CheckPlanningCost(totals["session_cost_upper_bound_eur"]!.GetValue<decimal>());
