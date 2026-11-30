@@ -30,7 +30,18 @@ public sealed class PlanningHostPolicy(IKeyVaultRecordStore records, IOptions<Ty
             state.Request.Options[PlanningApplicationBudget.OptionName] = budgetPolicy.Capture();
             var capturedBudget = state.Request.Options[PlanningApplicationBudget.OptionName]!.AsObject();
             capturedBudget["applicationOwnsLimits"] = applicationOwnsLimits;
-            if (settings.Value.EnforceSessionLimits && capturedBudget["mode"]!.ToString() == "limited")
+            var diagnosticFunding = thresholdMode == "diagnostic" && applicationOwnsLimits && settings.Value.DiagnosticPlanningCostTargetEur is not null;
+            if (diagnosticFunding)
+            {
+                if (capturedBudget["mode"]?.ToString() != "limited" || budgetPolicy.PlanningAllowance.Currency != "EUR")
+                    throw new PlanningConflictException("Diagnostic planning funding requires a finite application allowance in EUR.");
+                capturedBudget["diagnosticFunding"] = new JsonObject
+                {
+                    ["planningCostTargetEur"] = settings.Value.DiagnosticPlanningCostTargetEur,
+                    ["executionReserveEur"] = settings.Value.DiagnosticExecutionReserveEur
+                };
+            }
+            else if (settings.Value.EnforceSessionLimits && capturedBudget["mode"]!.ToString() == "limited")
                 capturedBudget["enforceSessionLimits"] = true;
             if (capturedBudget["mode"]!.ToString() == "limited")
                 capturedBudget["planningLimits"] = new JsonObject

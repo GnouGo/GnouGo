@@ -12,6 +12,8 @@ public sealed class TypedWorkflowPlanningSettings
     public bool DiagnosticModelMaximum { get; set; }
     public bool DiagnosticBoundRepairs { get; set; }
     public bool EnforceSessionLimits { get; set; }
+    public decimal? DiagnosticPlanningCostTargetEur { get; set; }
+    public decimal? DiagnosticExecutionReserveEur { get; set; }
     public bool AutomaticCorrectionEnabled { get; set; } = true;
     public int MaxReplanAttempts { get; set; } = 4;
     public int MaxModelCalls { get; set; } = 64;
@@ -47,6 +49,9 @@ public sealed class TypedWorkflowPlanningSettings
         _ = ResolvePreset();
         if (DefaultThresholdMode is not ("strict" or "diagnostic"))
             throw new InvalidOperationException("Invalid default planning threshold mode.");
+        if ((DiagnosticPlanningCostTargetEur is null) != (DiagnosticExecutionReserveEur is null) ||
+            DiagnosticPlanningCostTargetEur is <= 0 || DiagnosticExecutionReserveEur is <= 0)
+            throw new InvalidOperationException("Diagnostic planning funding requires a positive cost target and execution reserve in EUR.");
         if (MaxModelCalls is < 1 or > 1000 || MaxReplanAttempts is < 0 or > 10 ||
             LargeMaxModelCalls is < 1 or > 1000 || LargeMaxReplanAttempts is < 0 or > 64 ||
             LargeMaxStepsTotal < 1 || LargeMaxStepsPerWorkflow < 1 || LargeMaxWorkflows < 1 ||

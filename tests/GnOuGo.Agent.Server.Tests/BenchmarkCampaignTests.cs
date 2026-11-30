@@ -855,6 +855,53 @@ public sealed class BenchmarkCampaignTests
         Assert.Empty((await journal.LoadAsync(Ct))!.Attempts);
     }
 
+    [Fact]
+    public async Task DiagnosticHttpCostTargetWarnsAndSequentialSettlementsStillProtectExecutionFunding()
+    {
+        var records = new Records();
+        var campaign = new BenchmarkCampaign(records, "diagnostic-targets");
+        var policy = new JsonObject { [PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1",
+            ["planning_cost_target_eur"] = 1m, ["execution_verification_reserve_eur"] = 43m };
+        BenchmarkHttpJournal Journal(BenchmarkCampaign owner, string id, decimal cost) =>
+            new(owner, id, 100, 20, cost, sessionAttemptLimit: 1, effectiveTransportPolicy: policy);
+
+        async Task SettleAsync(string id)
+        {
+            var journal = Journal(campaign, id, 6m);
+            await journal.PrepareAsync(Ct);
+            await journal.VerifyFirstPlanningCostAsync(Ct);
+            var state = new LLMHttpRetryState { Attempts = [new() { Id = id + ":1" }] };
+            await journal.SaveAsync(state, Ct);
+            state.Attempts[0].Status = 200;
+            await journal.SaveAsync(state, Ct);
+            await journal.CompleteAsync(new() { ["input_tokens"] = 10L, ["output_tokens"] = 2L, ["benchmark_cost_eur"] = .5m }, Ct);
+        }
+
+        await SettleAsync("session:1:hash");
+        campaign = new BenchmarkCampaign(records, campaign.Id);
+        await SettleAsync("session:2:hash");
+        var evidence = await BenchmarkHttpJournal.InspectRequestAsync(campaign, "session:2:hash", Ct);
+        Assert.Equal(6.5m, evidence["planning_cost_target_warning"]!["session_exposure"]!.GetValue<decimal>());
+        Assert.Contains(evidence["optimization_threshold_warnings"]!.AsArray(), warning => warning?["kind"]?.ToString() == "physical_calls");
+
+        const string refusedId = "session:3:hash";
+        var refused = Journal(campaign, refusedId, 6.01m);
+        await refused.PrepareAsync(Ct);
+        var error = await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() => refused.VerifyFirstPlanningCostAsync(Ct));
+        Assert.Equal("execution_verification_reserve", error.Details!["reason"]!.ToString());
+        Assert.Equal(50.01m, error.Details["required_reservation"]!.GetValue<decimal>());
+        Assert.Empty((await refused.LoadAsync(Ct))!.Attempts);
+
+        var changed = policy.DeepClone().AsObject();
+        changed["execution_verification_reserve_eur"] = 0m;
+        var resumed = new BenchmarkHttpJournal(campaign, refusedId, 100, 20, 6.01m, sessionAttemptLimit: 1, effectiveTransportPolicy: changed);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => resumed.SaveAsync(new() { Attempts = [new() { Id = refusedId + ":1" }] }, Ct));
+        var totals = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: Ct);
+        Assert.Equal(2L, totals["calls"]!.GetValue<long>());
+        Assert.Equal(1m, totals["cost_upper_bound_eur"]!.GetValue<decimal>());
+        Assert.Equal(0m, totals["reserved_cost_eur"]!.GetValue<decimal>());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

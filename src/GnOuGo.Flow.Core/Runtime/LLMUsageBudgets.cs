@@ -131,6 +131,7 @@ public sealed partial class LLMUsageBudgetScope
     /// <summary>Host opt-in: future-call forecasts may warn. Current reservations, settlement and explicit child limits stay mandatory.</summary>
     public bool AdvisoryFinancialForecasts { get; init; }
     private readonly bool _advisoryTokens;
+    private readonly bool _localAdvisoryTokenLimits;
     private readonly bool _advisoryOptimization;
     private readonly bool _advisoryOptimizationLimits;
     private readonly HashSet<string> _thresholdWarnings = new(StringComparer.Ordinal);
@@ -154,7 +155,10 @@ public sealed partial class LLMUsageBudgetScope
         : this(authority._advisoryTokens, limits, snapshot, sink: sink, timeProvider: authority._timeProvider,
             exchangeRateProvider: exchangeRateProvider ?? authority._exchangeRateProvider,
             advisoryOptimization: authority._advisoryOptimizationLimits)
-        => _advisoryOptimization = authority._advisoryOptimization;
+    {
+        _advisoryOptimization = authority._advisoryOptimization;
+        _localAdvisoryTokenLimits = authority._localAdvisoryTokenLimits;
+    }
 
     // Restore accounting under the same trusted host authority. No policy is
     // inferred from warning records, and explicit execution bounds stay explicit.
@@ -176,6 +180,13 @@ public sealed partial class LLMUsageBudgetScope
             PlanningApplicationBudget.Currency(request), PlanningTokenThresholds.Advisory(request), PlanningTokenThresholds.OptimizationAdvisory(request))
             { PolicyOrigin = request.Options[PlanningApplicationBudget.OptionName]?["origin"]?.ToString() ?? "captured_application_policy" };
 
+    internal const string DiagnosticExecutionOrigin = "diagnostic_execution_targets";
+
+    internal static LLMUsageBudgetScope CreateDiagnosticExecutionTargets(LLMUsageBudgetLimits limits,
+        LLMUsageBudgetSnapshot? snapshot = null, ILLMUsageBudgetSink? sink = null, IExchangeRateProvider? exchangeRateProvider = null)
+        => new(limits, snapshot, null, sink, null, exchangeRateProvider, false, "USD", localAdvisoryLimits: true)
+            { PolicyOrigin = DiagnosticExecutionOrigin };
+
     public LLMUsageBudgetScope(
         LLMUsageBudgetLimits limits,
         LLMUsageBudgetSnapshot? initialSnapshot = null,
@@ -187,7 +198,8 @@ public sealed partial class LLMUsageBudgetScope
 
     private LLMUsageBudgetScope(LLMUsageBudgetLimits limits, LLMUsageBudgetSnapshot? initialSnapshot,
         LLMUsageBudgetScope? parent, ILLMUsageBudgetSink? sink, TimeProvider? timeProvider,
-        IExchangeRateProvider? exchangeRateProvider, bool trackingOnly, string currency, bool advisoryTokens = false, bool advisoryOptimization = false)
+        IExchangeRateProvider? exchangeRateProvider, bool trackingOnly, string currency, bool advisoryTokens = false,
+        bool advisoryOptimization = false, bool localAdvisoryLimits = false)
     {
         ArgumentNullException.ThrowIfNull(limits);
         if (!trackingOnly) limits.Validate();
@@ -198,7 +210,8 @@ public sealed partial class LLMUsageBudgetScope
         _parent = parent;
         _advisoryTokens = advisoryTokens || (parent?._advisoryTokens ?? false);
         _advisoryOptimization = advisoryOptimization || (parent?._advisoryOptimization ?? false);
-        _advisoryOptimizationLimits = advisoryOptimization;
+        _advisoryOptimizationLimits = advisoryOptimization || localAdvisoryLimits;
+        _localAdvisoryTokenLimits = localAdvisoryLimits;
         _sink = sink;
         _exchangeRateProvider = exchangeRateProvider ?? parent?._exchangeRateProvider;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -250,7 +263,7 @@ public sealed partial class LLMUsageBudgetScope
     // async request identity reaches parent budget checks and nested observers.
     internal IDisposable? ObserveTokenWarnings(string? requestId = null)
     {
-        if (!_advisoryTokens && !AdvisoryFinancialForecasts) return null;
+        if (!_advisoryTokens && !_localAdvisoryTokenLimits && !AdvisoryFinancialForecasts) return null;
         var previous = WarningRequestId.Value;
         if (requestId is not null) WarningRequestId.Value = requestId;
         return new WarningObservation(PlanningTokenThresholds.Observe(RecordTokenWarning), previous);
@@ -607,7 +620,7 @@ public sealed partial class LLMUsageBudgetScope
     }
 
     private bool WarnTokenThreshold(string stage, string kind, long threshold, long current)
-        => _advisoryTokens && WarnThreshold(stage, kind, threshold, current);
+        => (_advisoryTokens || _localAdvisoryTokenLimits) && WarnThreshold(stage, kind, threshold, current);
 
     private bool WarnOptimizationThreshold(string stage, string kind, long threshold, long current)
         => _advisoryOptimizationLimits && WarnThreshold(stage, kind, threshold, current);

@@ -26,6 +26,7 @@ internal static class PlanningApplicationBudget
     internal static bool ExplicitWorkflowLimits(PlanningRequest request) => request.Options[OptionName]?["explicitWorkflowLimits"]?.GetValue<bool>() == true;
     internal static bool EnforceSessionLimits(PlanningRequest request) =>
         request.Options[OptionName]?["mode"]?.ToString() == "limited" && request.Options[OptionName]?["enforceSessionLimits"]?.GetValue<bool>() == true;
+    internal static JsonObject? DiagnosticFunding(PlanningRequest request) => request.Options[OptionName]?["diagnosticFunding"] as JsonObject;
     internal static string Currency(PlanningRequest request) => request.Options[OptionName]?["currency"]?.GetValue<string>() ?? "USD";
     internal static TimeSpan? HardElapsedLimit(PlanningRequest request)
     {

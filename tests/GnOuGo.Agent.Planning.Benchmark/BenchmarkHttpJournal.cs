@@ -37,7 +37,11 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
             ["reserved_cost_eur"] = accounting["reserved_cost_eur"]?.DeepClone(),
             ["attempt_cost_ceiling_eur"] = record["cost_ceiling_eur"]?.DeepClone(),
             ["planning_cost_limit_eur"] = record["effective_transport_policy"]?["planning_cost_limit_eur"]?.DeepClone(),
+            ["planning_cost_target_eur"] = record["effective_transport_policy"]?["planning_cost_target_eur"]?.DeepClone(),
+            ["execution_verification_reserve_eur"] = record["effective_transport_policy"]?["execution_verification_reserve_eur"]?.DeepClone(),
             ["enforce_session_limits"] = record["effective_transport_policy"]?["enforce_session_limits"]?.DeepClone(),
+            ["planning_cost_target_warning"] = record["planning_cost_target_warning"]?.DeepClone(),
+            ["optimization_threshold_warnings"] = record["optimization_threshold_warnings"]?.DeepClone(),
             ["measured_cost_eur"] = record["usage"] is null ? null : accounting["known_cost_eur"]?.DeepClone()
         };
     }
@@ -102,20 +106,23 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
     }
     internal async Task VerifyFirstPlanningCostAsync(CancellationToken ct)
     {
-        if (_effectiveTransportPolicy?["enforce_session_limits"]?.GetValue<bool>() != true) return;
+        var hardSession = _effectiveTransportPolicy?["enforce_session_limits"]?.GetValue<bool>() == true;
+        if (!hardSession && _effectiveTransportPolicy?["execution_verification_reserve_eur"] is null) return;
         var prepared = await campaign.LoadAsync(Collection, requestId, ct)
             ?? throw new InvalidOperationException("A prepared planning journal is required.");
         var totals = await AccountingAsync(campaign, requestId, prepared, ct);
-        CheckPlanningCost(LLMUsageBudgetScope.SumCostConservatively(totals["session_cost_upper_bound_eur"]!.GetValue<decimal>(), costCeiling));
-        var retained = _effectiveTransportPolicy["retained_external_reservations_eur"]?.GetValue<decimal>() ?? 0m;
+        if (hardSession)
+            CheckPlanningCost(totals["session_cost_upper_bound_eur"]!.GetValue<decimal>(), costCeiling);
+        var retained = _effectiveTransportPolicy?["retained_external_reservations_eur"]?.GetValue<decimal>() ?? 0m;
         CheckExecutionReserve(await campaign.CostCeilingAsync(ct), totals["cost_upper_bound_eur"]!.GetValue<decimal>(), retained, costCeiling);
     }
 
-    private void CheckPlanningCost(decimal requested)
+    private void CheckPlanningCost(decimal exposure, decimal additional = 0m)
     {
         var limit = _effectiveTransportPolicy!["planning_cost_limit_eur"]!.GetValue<decimal>();
         if (limit <= 0) throw new InvalidOperationException("Invalid captured planning allowance.");
-        if (requested > limit) throw PlanningLimit("planning_cost_reservation_exhausted", limit, requested);
+        if (LLMUsageBudgetScope.CostSumExceeds(limit, exposure, additional))
+            throw PlanningLimit("planning_cost_reservation_exhausted", limit, LLMUsageBudgetScope.SumCostConservatively(exposure, additional));
     }
 
     private void CheckExecutionReserve(decimal ceiling, decimal exposure, decimal retained, decimal additional = 0m)
@@ -123,8 +130,15 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
         var reserve = _effectiveTransportPolicy!["execution_verification_reserve_eur"]!.GetValue<decimal>();
         if (reserve < 0 || retained < 0) throw new InvalidOperationException("Invalid captured financial reserve.");
         if (LLMUsageBudgetScope.CostSumExceeds(ceiling, exposure, retained, reserve, additional))
-            throw PlanningLimit("execution_verification_reserve", ceiling,
+        {
+            var failure = PlanningLimit("execution_verification_reserve", ceiling,
                 LLMUsageBudgetScope.SumCostConservatively(exposure, retained, reserve, additional));
+            failure.Details!["campaign_exposure_eur"] = exposure;
+            failure.Details["retained_external_reservations_eur"] = retained;
+            failure.Details["execution_verification_reserve_eur"] = reserve;
+            if (additional > 0) failure.Details["next_attempt_reservation_eur"] = additional;
+            throw failure;
+        }
     }
 
     public async Task<LLMHttpRetryState?> LoadAsync(CancellationToken ct)
@@ -243,9 +257,17 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
             await campaign.RequireRetainedApplicationHoldsAsync(retainedOtherReservations, ct);
             var ceiling = await campaign.CostCeilingAsync(ct);
             if (hardSession)
-            {
                 CheckPlanningCost(totals["session_cost_upper_bound_eur"]!.GetValue<decimal>());
+            if (hardSession || _effectiveTransportPolicy?["execution_verification_reserve_eur"] is not null)
                 CheckExecutionReserve(ceiling, totals["cost_upper_bound_eur"]!.GetValue<decimal>(), retainedOtherReservations);
+            if (_effectiveTransportPolicy?["planning_cost_target_eur"]?.GetValue<decimal>() is { } costTarget)
+            {
+                if (!diagnostic || costTarget <= 0 || _effectiveTransportPolicy["execution_verification_reserve_eur"]?.GetValue<decimal>() is not > 0)
+                    throw new InvalidOperationException("The advisory cost target requires captured diagnostic authority and a protected execution reserve.");
+                var exposure = totals["session_cost_upper_bound_eur"]!.GetValue<decimal>();
+                if (exposure > costTarget)
+                    record["planning_cost_target_warning"] = new JsonObject { ["request_id"] = requestId, ["currency"] = "EUR",
+                        ["target"] = costTarget, ["session_exposure"] = exposure, ["origin"] = "captured_diagnostic_planning_funding" };
             }
             var experimentalForecast = _effectiveTransportPolicy?["financial_forecast_mode"]?.ToString() == "experimental_warning";
             if (experimentalForecast && _effectiveTransportPolicy?["external_accounting_status"]?.ToString() == "unverified_external_holds")
@@ -333,6 +355,8 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
         long reservedInput = 0, reservedOutput = 0, uncertain = 0, sessionCalls = 0, sessionTokens = 0;
         decimal cost = snapshot?.EstimatedCost ?? 0, reservedCost = 0, sessionCost = 0;
         var session = requestId?.Split(':')[0] + ":";
+        var policy = replacement?["effective_transport_policy"];
+        var tracksPlanningCost = policy?["enforce_session_limits"]?.GetValue<bool>() == true || policy?["planning_cost_target_eur"] is not null;
         var perSession = includeSessions ? new Dictionary<string, JsonObject>(StringComparer.Ordinal) : null;
         foreach (var (key, row) in rows)
         {
@@ -358,7 +382,7 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
             {
                 sessionTokens = checked(sessionTokens + pending * checked(row.InputCeiling + row.OutputCeiling) +
                     row.InputTokens + row.OutputTokens);
-                if (replacement?["effective_transport_policy"]?["enforce_session_limits"]?.GetValue<bool>() == true)
+                if (tracksPlanningCost)
                     sessionCost = LLMUsageBudgetScope.SumCostConservatively(new[] { sessionCost, row.MeasuredCost ?? 0 }.Concat(Enumerable.Repeat(row.CostCeiling, pending)).ToArray());
             }
             uncertain += pending;
@@ -392,7 +416,7 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
         // Preserve historical accounting hashes when no new captured policy is being admitted.
         if (replacement is not null && PlanningBenchmarkMeasurements.RetainsAllHttpFailures(replacement))
             result["session_token_upper_bound"] = sessionTokens;
-        if (replacement?["effective_transport_policy"]?["enforce_session_limits"]?.GetValue<bool>() == true)
+        if (tracksPlanningCost)
             result["session_cost_upper_bound_eur"] = sessionCost;
         return result;
     }

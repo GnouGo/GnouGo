@@ -1621,7 +1621,13 @@ For a retained Amazon form, `--schema-portability retained-capture-review --run 
 
 ## Reserving execution funds before Server planning
 
-A fresh funded `server-live-plan` accepts `--planning-envelope Profiles/server-business-planning-budget.json`. The profile caps each session at 160 calls, 9,000,000 tokens, two hours of active planning and €7.50. At session opening it protects one quarter of the audited available campaign balance for execution and verification, rounded up to cents and capped at €6. Every planning HTTP admission enforces the captured reserve. Earlier profiles retain their fixed reserves. The opening accounting includes unresolved liabilities. Execution retains the campaign ceiling and its own runtime controls. Reports capture the profile and effective monetary allowance.
+A fresh funded `server-live-plan` accepts `--planning-envelope Profiles/server-business-planning-budget.json`. The protected diagnostic session captures the profile's calls, tokens, active planning duration and €7.50 as targets. The default profile protects one quarter of the audited available campaign balance for execution and verification, rounded up to cents and capped at €6. A profile can also declare a fixed reserve.
+
+The host gives the planning budget the verified opening balance less that reserve. Before transport the campaign journal checks the next physical reservation against the campaign ceiling, unsettled liabilities and the captured execution reserve. Crossing the session cost target adds a request-bound warning to the HTTP record. Calls, tokens and elapsed targets use the existing diagnostic warning records. Experimental future-review forecasts have their own captured mode.
+
+New business form runs in this harness capture application execution calls, tokens and elapsed time as advisory targets. The full physical vision reservation remains funded and can cross the indicative cumulative token target. The workflow run journal retains the execution policy and usage through restart. Configured monetary limits, provider physical limits, workflow validation and approved `agent.run` resources remain enforced.
+
+This capture requires an authenticated diagnostic session in the funded Server harness. Strict sessions and existing owners retain their original admission rules. The persisted policy and each issued request's transport policy are verified on reopening. `inspect-http-request` shows the cost target, cost warning, execution reserve and other transport optimization warnings for an issued request.
 
 A delegated authorization may explicitly set `reuseReviewedAuthority` for its reviewed artifact. The qualification host journals the exact confirmation or authorized local SDK read with its authorization, artifact and request hashes. Recovery checks those identities and the active invocation before reusing a recorded choice.
 

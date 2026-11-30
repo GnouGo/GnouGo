@@ -64,8 +64,7 @@ public sealed partial class WorkflowEngine
         else if (run.ApplicationLlmBudgetMode is not (null or "limited"))
             throw new WorkflowRunConflictException("The captured application budget mode is invalid.");
         else if (run.ModelBudget is { } budget)
-            LLMUsageBudget = inheritedBudget?.RestoreSnapshot(budget, run.ModelUsage, sink: Journal, exchangeRateProvider: ExchangeRateProvider)
-                ?? new LLMUsageBudgetScope(budget, run.ModelUsage, sink: Journal, exchangeRateProvider: ExchangeRateProvider);
+            LLMUsageBudget = RestoreExecutionBudget(run, budget, Journal);
         else LLMUsageBudget = null; // Historical absence never inherits today's application defaults.
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var polling = new CancellationTokenSource();
@@ -83,6 +82,15 @@ public sealed partial class WorkflowEngine
             Journal = null;
             LLMUsageBudget = inheritedBudget;
         }
+    }
+
+    private LLMUsageBudgetScope RestoreExecutionBudget(WorkflowRun run, LLMUsageBudgetLimits limits, ILLMUsageBudgetSink? sink = null)
+    {
+        if (run.ApplicationLlmBudgetOrigin == LLMUsageBudgetScope.DiagnosticExecutionOrigin)
+            return LLMUsageBudgetScope.CreateDiagnosticExecutionTargets(limits, run.ModelUsage, sink, ExchangeRateProvider);
+        if (LLMUsageBudget is { } authority && authority.PolicyOrigin != LLMUsageBudgetScope.DiagnosticExecutionOrigin)
+            return authority.RestoreSnapshot(limits, run.ModelUsage, sink, ExchangeRateProvider);
+        return new(limits, run.ModelUsage, sink: sink, exchangeRateProvider: ExchangeRateProvider);
     }
 
     private static async Task MonitorCancellationAsync(IWorkflowRunLease lease, CancellationTokenSource execution, CancellationToken ct)
@@ -136,7 +144,7 @@ public sealed partial class WorkflowEngine
             var usage = lease.Run.ApplicationLlmBudgetMode == "unlimited"
                 ? LLMUsageBudgetScope.CreateTrackingOnly(lease.Run.ModelUsage, currency: lease.Run.ModelUsage?.EstimatedCostCurrency ?? "USD")
                 : lease.Run.ModelBudget is { } limits
-                ? LLMUsageBudget?.RestoreSnapshot(limits, lease.Run.ModelUsage) ?? new LLMUsageBudgetScope(limits, lease.Run.ModelUsage)
+                ? RestoreExecutionBudget(lease.Run, limits)
                 : LLMUsageBudget;
             using var warnings = usage?.ObserveTokenWarnings();
             try

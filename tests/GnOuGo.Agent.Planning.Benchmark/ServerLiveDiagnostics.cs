@@ -6,6 +6,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GnOuGo.Agent.Server.Hosting;
+using GnOuGo.Agent.Server.Configuration;
 using GnOuGo.Agent.Mcp.Services;
 using GnOuGo.AI.Core;
 using GnOuGo.Planning.Examples;
@@ -158,6 +159,10 @@ internal static class ServerLiveDiagnostics
                 planningEnvelope["execution_verification_reserve_eur"]?.GetValue<decimal>() is not > 0)
                 throw new ArgumentException("The planning envelope requires calls, tokens, elapsed time, EUR cost and a positive execution/verification reserve.");
         }
+        const string diagnosticEnvelopeMode = "diagnostic_targets_with_execution_reserve";
+        var diagnosticEnvelope = planningEnvelope is not null && previous is null;
+        if (diagnosticEnvelope)
+            await campaign.RequireRetainedApplicationHoldsAsync(model.RetainedExternalReservationsEur, CancellationToken.None, requireComplete: true);
         if (planning && planningAllowance is { } ceiling)
         {
             var accounting = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: CancellationToken.None);
@@ -166,8 +171,9 @@ internal static class ServerLiveDiagnostics
             if (planningEnvelope is not null)
             {
                 model.ExecutionVerificationReserveEur = ExecutionReserve(planningEnvelope, planningAllowance.Value);
-                planningAllowance = Math.Min(PlanningBudgetOptions.Parse(planningEnvelope)!.MaxEstimatedCost!.Amount,
-                    LLMUsageBudgetScope.AvailableCostAllowance(planningAllowance.Value, model.ExecutionVerificationReserveEur));
+                planningAllowance = LLMUsageBudgetScope.AvailableCostAllowance(planningAllowance.Value, model.ExecutionVerificationReserveEur);
+                if (!diagnosticEnvelope)
+                    planningAllowance = Math.Min(PlanningBudgetOptions.Parse(planningEnvelope)!.MaxEstimatedCost!.Amount, planningAllowance.Value);
             }
             if (planningAllowance == 0)
             {
@@ -183,6 +189,8 @@ internal static class ServerLiveDiagnostics
         var retainedReport = executionOnly || previousForm is not null ? await campaign.LoadAsync("planning-evaluation-runs", run) : null;
         var freshOutcome = delegatedScenario is not null || retainedReport?["qualification_profile"]?.ToString() == LiveWorkflowEvaluation.QualificationProfile;
         var business = freshOutcome ? new ServerBusinessExecution() : null;
+        var diagnosticExecution = business is not null && executionTokens is null &&
+            (diagnosticEnvelope || (retainedReport ?? previous)?["planning_envelope_mode"]?.GetValue<string>() == diagnosticEnvelopeMode);
         var localKindCleanup = delegatedScenario == "code" && !localReview || retainedReport?["kind_cleanup_profile"]?.ToString() == SlimFaasReviewProfile.CleanupProfile;
         if (retainedReport is not null && business is not null)
         {
@@ -231,9 +239,14 @@ internal static class ServerLiveDiagnostics
         if (planningEnvelope is not null)
         {
             var limits = PlanningBudgetOptions.Parse(planningEnvelope)!;
-            hostArgs = [.. hostArgs, "--TypedWorkflowPlanning:EnforceSessionLimits=true",
+            hostArgs = [.. hostArgs,
                 $"--TypedWorkflowPlanning:MaxModelCalls={limits.MaxCalls}", $"--TypedWorkflowPlanning:LargeMaxModelCalls={limits.MaxCalls}",
                 $"--TypedWorkflowPlanning:MaxTotalTokens={limits.MaxTotalTokens}", $"--TypedWorkflowPlanning:MaxActiveMilliseconds={(long)limits.MaxElapsed!.Value.TotalMilliseconds}"];
+            hostArgs = diagnosticEnvelope
+                ? [.. hostArgs,
+                    FormattableString.Invariant($"--TypedWorkflowPlanning:DiagnosticPlanningCostTargetEur={limits.MaxEstimatedCost!.Amount:G29}"),
+                    FormattableString.Invariant($"--TypedWorkflowPlanning:DiagnosticExecutionReserveEur={model.ExecutionVerificationReserveEur:G29}")]
+                : [.. hostArgs, "--TypedWorkflowPlanning:EnforceSessionLimits=true"];
         }
         if (planningAllowance is { } amount)
             hostArgs = hostArgs.Concat(new[] { "--WorkflowPlanningBudget:Currency=EUR",
@@ -273,6 +286,10 @@ internal static class ServerLiveDiagnostics
         await using var app = GnOuGoAgentWebHost.BuildForRunIndex(hostArgs, "http://127.0.0.1:0", Path.Combine(root, "src/GnOuGo.Agent.Server"),
             services => {
                 services.AddSingleton<IPlanningDiscoveryRecoveryGuard>(new RetainedDiscoveryGuard(campaign));
+                if (diagnosticExecution)
+                    services.AddSingleton<ILLMUsageBudgetScopeFactory>(sp => new ConfiguredExecutionBudgetFactory(
+                        ConfiguredExecutionBudgetFactory.Read(sp.GetRequiredService<IConfiguration>()),
+                        sp.GetRequiredService<IExchangeRateProvider>(), diagnosticTargets: true));
                 if (!planning && business is null && !observedWorkbook) return;
                 if (business is not null) services.AddSingleton<IPlanningApprovalReviewProvider>(business);
                 services.AddSingleton<SecureWorkflowRuntimeFactory>(sp =>
@@ -360,6 +377,17 @@ internal static class ServerLiveDiagnostics
                 ["server"] = AssemblyEvidence(typeof(GnOuGoAgentWebHost).Assembly) },
             ["configuration_sources"] = model.ConfigurationSources.DeepClone(),
             ["server_model_source"] = app.Services.GetRequiredService<LLMRuntimeOptionsStore>().DefaultModelSource };
+        if (business is not null)
+        {
+            var executionBudget = app.Services.GetRequiredService<ILLMUsageBudgetScopeFactory>().CreateScope();
+            report["effective_execution_budget"] = new JsonObject
+            {
+                ["origin"] = executionBudget?.PolicyOrigin,
+                ["operational_limits"] = diagnosticExecution ? "advisory" : "enforced_when_configured",
+                ["limits"] = JsonSerializer.SerializeToNode(executionBudget?.Limits, WorkflowRunJsonContext.Default.LLMUsageBudgetLimits),
+                ["agent_run_budget"] = "approved_stage_resource_contract_enforced"
+            };
+        }
         if (business?.Target is { } target)
         {
             report["target_head"] = target.Head;
@@ -373,6 +401,7 @@ internal static class ServerLiveDiagnostics
             report["planning_envelope"] = planningEnvelope.DeepClone();
             report["effective_planning_allowance_eur"] = planningAllowance;
             report["effective_execution_verification_reserve_eur"] = model.ExecutionVerificationReserveEur;
+            report["planning_envelope_mode"] = diagnosticEnvelope ? diagnosticEnvelopeMode : "retained_capture";
         }
         if (sdkChatToolsReasoningEffort is not null) report["sdk_chat_tools_reasoning_effort"] = sdkChatToolsReasoningEffort;
         if (sdkWireApi is not null) report["sdk_wire_api"] = sdkWireApi;

@@ -32,7 +32,7 @@ internal static partial class PlanningCompactConstruction
         if (PlanningTokenThresholds.OptimizationAdvisory(state.Request))
         {
             if (purpose == DiscoveryPurpose) displayed = OmitDisplayedDirectoryReads(state, displayed);
-            if (PlanningApplicationBudget.EnforceSessionLimits(state.Request))
+            if (PlanningApplicationBudget.EnforceSessionLimits(state.Request) || PlanningApplicationBudget.DiagnosticFunding(state.Request) is not null)
             {
                 displayed = displayed.DeepClone().AsObject();
                 CompactAuthoringNavigation(displayed, compactCheckpoints: purpose is PlanningConstruction.DraftPurpose or "replan");

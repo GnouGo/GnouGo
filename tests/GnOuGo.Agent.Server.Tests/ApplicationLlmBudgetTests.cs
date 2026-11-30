@@ -4,7 +4,9 @@ using System.Text.Json.Nodes;
 using GnOuGo.Agent.Server.Configuration;
 using GnOuGo.Agent.Server.Planning;
 using GnOuGo.Agent.Server.SmartFlow;
+using GnOuGo.Flow.Core.Expressions;
 using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
 using GnOuGo.Flow.Planning;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -173,6 +175,95 @@ public sealed class ApplicationLlmBudgetTests
         public Task CaptureAsync(PlanningSession session, PlanningSession creation, CancellationToken ct) => policy.CaptureAsync(session, options, "diagnostic", new("operator"), ct, creation);
         public Task VerifyAsync(PlanningSession session, CancellationToken ct) => policy.VerifyAsync(session, ct);
         public Task VerifyCreationAsync(PlanningSession session, CancellationToken ct) => policy.VerifyCreationAsync(session, ct);
+    }
+
+    [Theory]
+    [InlineData("diagnostic", true, false)]
+    [InlineData("diagnostic", true, true)]
+    [InlineData("diagnostic", false, false)]
+    [InlineData("strict", true, false)]
+    public async Task FundedDiagnosticTargetsSurviveReloadWithoutRelaxingMonetaryOrStrictLimits(string mode, bool newPolicy, bool insufficient)
+    {
+        await using var fixture = await PlanningPersistenceTests.StoreFixture.CreateAsync();
+        var allowance = new WorkflowPlanningBudgetSettings { Amount = insufficient ? .000001m : 50m };
+        var budget = new ApplicationLlmBudgetPolicy(fixture.Records,
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["ApplicationLlmBudget:Mode"] = "limited" }).Build(),
+            Options.Create(new OpenTelemetrySettings { TenantId = "planning-tests" }), Options.Create(allowance));
+        var settings = new TypedWorkflowPlanningSettings
+        {
+            BackgroundProcessingEnabled = false, EnforceSessionLimits = true,
+            MaxModelCalls = 1, MaxTotalTokens = 1, MaxActiveMilliseconds = 1,
+            DiagnosticPlanningCostTargetEur = newPolicy ? 1m : null,
+            DiagnosticExecutionReserveEur = newPolicy ? 5m : null
+        };
+        var host = new PlanningHostPolicy(fixture.Records, Options.Create(settings), budget);
+        var options = DiagnosticPlanningTests.ModelOptions();
+        using var model = new JournaledPlanningModel(new GnOuGo.Planning.Examples.CurrentPlanningFixture.LiteralModel(), modelOptions: options);
+        using var server = PlanningSessionLifecycleTests.Create(fixture, new HybridWorkflowPlanner(), PlanningSessionLifecycleTests.AgentCatalog(),
+            model, settings, host, options, allowance);
+        var state = await server.StartAsync("funded-targets", "Return the required public numeric result named result with value 42.", false, Ct,
+            thresholdMode: mode, diagnosticGrant: mode == "diagnostic" ? new("operator") : null);
+        var diagnosticFunding = newPolicy && mode == "diagnostic";
+        Assert.Equal(diagnosticFunding, PlanningApplicationBudget.DiagnosticFunding(state.Request) is not null);
+        Assert.Equal(!diagnosticFunding, PlanningApplicationBudget.EnforceSessionLimits(state.Request));
+        var captured = state.Request.Options.ToJsonString();
+        settings.DiagnosticPlanningCostTargetEur = 100m;
+        settings.DiagnosticExecutionReserveEur = 1m;
+        allowance.Amount = 100m;
+        for (var n = 0; n < 25 && !PlanningStatus.IsTerminal(state.Status) && !PlanningStatus.IsWaiting(state.Status); n++)
+        {
+            state = await server.SubmitAsync(state.Request.SessionId, new() { ExpectedRevision = state.Revision }, Ct);
+            state = (await fixture.Store.LoadAsync("planning-tests", state.Request.SessionId, Ct))!;
+            await host.VerifyAsync(state, Ct);
+        }
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(captured), state.Request.Options));
+        if (diagnosticFunding && !insufficient)
+        {
+            Assert.Equal(PlanningStatus.FinalReview, state.Status);
+            Assert.True(model.Requests.Count > 1);
+            Assert.Equal(model.Requests.Count, state.Usage!.Calls);
+            Assert.Contains(state.ThresholdWarnings!, warning => warning.Kind == "model_calls");
+            Assert.Contains(state.Usage.Warnings!, warning => warning.Kind == "total_tokens");
+        }
+        else
+        {
+            Assert.Equal(PlanningStatus.Stopped, state.Status);
+            Assert.Empty(model.Requests);
+            if (insufficient)
+                Assert.Contains(state.Diagnostics, diagnostic => diagnostic.BudgetFailure is { DispatchStatus: "not_started", Allowance: .000001m });
+        }
+    }
+
+    [Fact]
+    public async Task DiagnosticExecutionAdmitsFullVisionReservationWithoutRelaxingApprovedChildOrMoneyLimits()
+    {
+        var limits = new LLMUsageBudgetLimits { MaxCalls = 1, MaxTotalTokens = 1_000_000, MaxElapsed = TimeSpan.FromMinutes(30) };
+        var request = new LLMRequest { Model = "vision", ClientRequestId = "slide-1" };
+        var factory = new ConfiguredExecutionBudgetFactory(limits, new TestExchangeRateProvider(), diagnosticTargets: true);
+        var runtime = factory.CreateScope()!;
+        const int input = 1_045_904;
+        const int output = 4096;
+        await Assert.ThrowsAsync<WorkflowRuntimeException>(() => new LLMUsageBudgetScope(limits).EnsureAllowanceAsync(request, null, input, [output], "llm.call", Ct));
+        await runtime.ReserveJournaledAttemptAsync("slide-1", request, null, input, output, [], "llm.call", Ct);
+        Assert.False(runtime.AdvisoryTokenThresholds);
+        Assert.False(runtime.AdvisoryOptimizationThresholds);
+        Assert.Contains(runtime.Snapshot.Warnings!, warning => warning.Kind == "total_tokens");
+        var applicationUsage = runtime.Snapshot with { StartedAtUtc = DateTimeOffset.UtcNow - TimeSpan.FromHours(1) };
+        var restored = LLMUsageBudgetScope.CreateDiagnosticExecutionTargets(limits, applicationUsage);
+        await restored.ReserveJournaledAttemptAsync("slide-1", request, null, input, output, [], "llm.call", Ct);
+        Assert.Equal(1, restored.Snapshot.Calls);
+        await restored.SettleJournaledAttemptAsync("slide-1", request, null, new JsonObject { ["input_tokens"] = 100, ["output_tokens"] = 20 }, "llm.call", Ct);
+        var agent = restored.CreateChild(new() { MaxTotalTokens = 50 });
+        await Assert.ThrowsAsync<WorkflowRuntimeException>(() => agent.EnsureAllowanceAsync(request, null, 50, [1], "agent.run", Ct));
+        var next = new LLMRequest { Model = request.Model, ClientRequestId = "slide-2" };
+        await restored.ReserveJournaledAttemptAsync("slide-2", next, null, input, output, [], "llm.call", Ct);
+        Assert.Equal(2, restored.Snapshot.Calls);
+        Assert.Contains(restored.Snapshot.Warnings!, warning => warning.Kind == "calls");
+        Assert.Contains(restored.Snapshot.Warnings!, warning => warning.Kind == "elapsed_ms");
+
+        var unpaid = LLMUsageBudgetScope.CreateDiagnosticExecutionTargets(limits with { MaxEstimatedCostUsd = 1m });
+        await Assert.ThrowsAsync<WorkflowRuntimeException>(() => unpaid.EnsureAllowanceAsync(request, null, input, [output], "llm.call", Ct));
+        Assert.Equal(0, unpaid.Snapshot.Calls);
     }
 
     [Theory]

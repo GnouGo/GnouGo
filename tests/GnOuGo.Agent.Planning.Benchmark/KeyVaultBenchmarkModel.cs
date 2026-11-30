@@ -279,6 +279,8 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
         value["planning_format"] = 11;
         if (request.Options["application_llm_budget"]?["financialForecastMode"]?.ToString() == "experimental_warning")
             value["financial_forecast_mode"] = "experimental_warning";
+        if (PlanningApplicationBudget.DiagnosticFunding(request) is { } funding)
+            value["diagnostic_funding"] = funding.DeepClone();
         if (_campaign.ConfigurationId is { } configurationId) value["campaign_configuration"] = configurationId;
         value["construction_review_headroom"] = 2;
         value["construction_review_output_tokens"] = PlanningConstructionPhasePolicies.Resolve(request, "construction_local_judge").OutputTokens;
@@ -829,9 +831,10 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
                 ?? throw BenchmarkCampaign.AdmissionFailure("physical_input_allowance") : PlanningConstructionInputPolicy.EffectiveLimit(state.Request, request);
             var experimentalForecast = state.Request.Options["application_llm_budget"]?["financialForecastMode"]?.ToString() == "experimental_warning" &&
                 state.Request.Options["application_llm_budget"]?["explicitWorkflowLimits"]?.GetValue<bool>() != true;
+            var diagnosticFunding = PlanningApplicationBudget.DiagnosticFunding(state.Request);
             if (experimentalForecast) input = Math.Max(PlanningConstructionInputPolicy.EffectiveLimit(state.Request, request),
                 checked(JsonSerializer.SerializeToUtf8Bytes(request, PlanningJsonContext.Default.LLMRequest).Length + 256));
-            if (experimentalForecast && RetainedExternalReservationsEur > 0 && !await HasSavedResponseAsync(request, ct))
+            if ((diagnosticFunding is not null || experimentalForecast && RetainedExternalReservationsEur > 0) && !await HasSavedResponseAsync(request, ct))
                 await _campaign.RequireRetainedApplicationHoldsAsync(RetainedExternalReservationsEur, ct, requireComplete: true,
                     activeState: state, activeRequest: request);
             var reviews = request.RequiredReviewCalls ?? 0;
@@ -851,7 +854,13 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
             if (state.Request.Options[PlanningTokenThresholds.OptionName] is { } tokenAuthority)
                 effective[PlanningTokenThresholds.OptionName] = tokenAuthority.DeepClone();
             if (PlanningTokenThresholds.OptimizationAdvisory(state.Request)) effective[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
-            if (PlanningApplicationBudget.EnforceSessionLimits(state.Request))
+            if (diagnosticFunding is not null)
+            {
+                effective["planning_cost_target_eur"] = diagnosticFunding["planningCostTargetEur"]!.GetValue<decimal>();
+                effective["execution_verification_reserve_eur"] = diagnosticFunding["executionReserveEur"]!.GetValue<decimal>();
+                effective["deadline_utc"] = (_time.GetUtcNow() + elapsed - TimeSpan.FromMilliseconds(state.ActiveMilliseconds)).ToString("O");
+            }
+            else if (PlanningApplicationBudget.EnforceSessionLimits(state.Request))
             {
                 effective["enforce_session_limits"] = true;
                 effective["execution_verification_reserve_eur"] = ExecutionVerificationReserveEur;
