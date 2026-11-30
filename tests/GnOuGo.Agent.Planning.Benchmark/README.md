@@ -1629,6 +1629,8 @@ New business form runs in this harness capture application execution calls, toke
 
 This capture requires an authenticated diagnostic session in the funded Server harness. Strict sessions and existing owners retain their original admission rules. The persisted policy and each issued request's transport policy are verified on reopening. `inspect-http-request` shows the cost target, cost warning, execution reserve and other transport optimization warnings for an issued request.
 
+Repair requests offer new evidence and reconsideration of a retained finding as separate evidence choices. Exact prior evidence remains available for a bounded reconsideration. It cannot be combined with a fresh read that would otherwise return the same retained material in another paid exchange.
+
 A delegated authorization may explicitly set `reuseReviewedAuthority` for its reviewed artifact. The qualification host journals the exact confirmation or authorized local SDK read with its authorization, artifact and request hashes. Recovery checks those identities and the active invocation before reusing a recorded choice.
 
 Fresh first-products and DeckCraft qualifications capture `files_delivery`. Their delegated authorization must grant `publishReviewedFiles` for the reviewed workflow to call `document_publish`. The execution host supplies its own Files origin, tenant and exact run paths. The shown response is captured separately from any workflow error shown in the form. The browser follows same-origin Files references received in the answer and records HTTP status, byte count and SHA-256. Qualification compares those bytes with the independently reopened workbook or presentation. The original form receipt remains authoritative after a host restart.

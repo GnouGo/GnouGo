@@ -142,7 +142,7 @@ internal static partial class PlanningCompactConstruction
             }
         }
         ConstrainEvidenceChoices(state, schema, addresses, maximum: HasEvidenceAdmissionLimit(state) ? 1 : 8,
-            supportedRereads: findingEvidence);
+            supportedRereads: findingEvidence, distinguishReconsideration: context["repair"] is JsonObject);
 
         void RemoveDisplayedTasks(JsonObject displayed)
         {
@@ -268,13 +268,25 @@ internal static partial class PlanningCompactConstruction
         address.StartsWith("source:", StringComparison.Ordinal);
 
     private static void ConstrainEvidenceChoices(PlanningSession state, JsonObject schema, HashSet<string> addresses, int maximum,
-        IEnumerable<string>? supportedRereads = null)
+        IEnumerable<string>? supportedRereads = null, bool distinguishReconsideration = false)
     {
         // Retained evidence is already supplied, never a new request or progress.
         addresses.ExceptWith((state.Construction!.Evidence ?? []).Select(item => item.Key));
-        if (supportedRereads is not null) addresses.UnionWith(supportedRereads);
+        var rereads = supportedRereads?.ToArray() ?? [];
+        if (distinguishReconsideration && addresses.Count > 0 && rereads.Any(address => !addresses.Contains(address)))
+        {
+            schema["properties"]!["evidenceRequests"] = new JsonObject
+            {
+                ["anyOf"] = new JsonArray(EvidenceBatch(addresses), EvidenceBatch(rereads), PlanningSchemas.Type("null"))
+            };
+            return;
+        }
+        addresses.UnionWith(rereads);
         schema["properties"]!["evidenceRequests"] = addresses.Count == 0 ? PlanningSchemas.Type("null") :
-            PlanningSchemas.Nullable(PlanningSchemas.Array(PlanningSchemas.Enum(addresses.Order(StringComparer.Ordinal).ToArray()), 1, PlanningOptimizationThresholds.Maximum(state, maximum)));
+            PlanningSchemas.Nullable(EvidenceBatch(addresses));
+
+        JsonObject EvidenceBatch(IEnumerable<string> choices) =>
+            PlanningSchemas.Array(PlanningSchemas.Enum(choices.Order(StringComparer.Ordinal).ToArray()), 1, PlanningOptimizationThresholds.Maximum(state, maximum));
     }
 
     private static HashSet<string> NavigationEvidence(PlanningSession state, IEnumerable<JsonNode?> nodes) =>

@@ -331,6 +331,29 @@ public sealed class BusinessReviewProtocolTests
     }
 
     [Fact]
+    public async Task RepairEvidenceCanReadNewMaterialOrReconsiderAnExistingFindingWithoutMixingThem()
+    {
+        var (state, runtime) = await Ready(advisoryOptimization: true);
+        runtime.Respond = (request, _) => new() { Json = Context(runtime.EvidenceId(request, "task:compute")) };
+        state = await Advance(state, runtime);
+        Assert.NotNull(state.Construction!.Evidence!["task:compute"]);
+        runtime.Respond = (_, _) => new() { Json = Change() };
+        state = await Advance(state, runtime);
+        Assert.Contains(state.Diagnostics, diagnostic => diagnostic.Code == "CONSTRUCTION_BUSINESS_REVIEW");
+
+        var context = new JsonObject
+        {
+            ["repair"] = new JsonObject { ["contracts"] = new JsonArray(new JsonObject { ["evidence"] = "input:x" }) }
+        };
+        var schema = PlanningSchemas.Object(("evidenceRequests", PlanningSchemas.Type("null")));
+        PlanningCompactConstruction.ConstrainDraftEvidence(state, context, schema);
+        Assert.Empty(PlanningModelCalls.ValidateResponseFindings(new JsonObject { ["evidenceRequests"] = new JsonArray("task:compute") }, schema));
+        Assert.Empty(PlanningModelCalls.ValidateResponseFindings(new JsonObject { ["evidenceRequests"] = new JsonArray("input:x") }, schema));
+        Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(new JsonObject { ["evidenceRequests"] = new JsonArray("task:compute", "input:x") }, schema));
+        Assert.True(HybridWorkflowPlanner.TryPrepareBusinessReviewReconsideration(state, ["task:compute"]));
+    }
+
+    [Fact]
     public async Task ContextRetrievalDoesNotSpendSameEvidenceInterpretationReconsideration()
     {
         var (state, runtime) = await Ready();
