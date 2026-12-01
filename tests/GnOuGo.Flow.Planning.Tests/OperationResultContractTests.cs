@@ -339,6 +339,17 @@ public sealed class OperationResultContractTests
         Assert.False(PlanningContractCompatibility.Fits(changed, original));
     }
 
+    [Theory]
+    [InlineData("const")]
+    [InlineData("enum")]
+    public void LiteralSchemaArgumentsCanContainReferenceKeys(string keyword)
+    {
+        var literal = Schema("""{"type":"object","properties":{"finding":{"$ref":"#/$defs/finding"}},"$defs":{"finding":{"type":"string"}}}""");
+        var source = new JsonObject { [keyword] = keyword == "const" ? literal : new JsonArray(literal) };
+        Assert.True(PlanningContractCompatibility.Fits(source, Schema("""{"type":"object"}""")));
+        Assert.False(PlanningContractCompatibility.Fits(source, Schema("""{"type":"object","required":["label"]}""")));
+    }
+
     [Fact]
     public void ImportPreservesConstraintsAndDoesNotInterpretInstanceDataAsSchemas()
     {

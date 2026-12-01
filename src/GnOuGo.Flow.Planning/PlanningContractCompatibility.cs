@@ -83,7 +83,8 @@ internal static class PlanningContractCompatibility
             return sources.Count > 0 && sources.All(s => Contract(s) is { } schema && Fits(Intersect(schema, siblings), expected, sourceRoot, targetRoot, depth + 1, work));
         }
         // Finite domains are checked against the complete target, including oneOf exclusivity.
-        if (Finite(actual) is { Count: <= 256 } finite && !References(actual) && ValidatorComplete(expected))
+        // A standalone const or enum contains instance data and can safely include "$ref" keys.
+        if (Finite(actual) is { Count: <= 256 } finite && (actual.Count == 1 || !References(actual)) && ValidatorComplete(expected))
             return finite.Where(v => PlanningContractValidation.ValidateInstance(v, actual).Count == 0)
                 .All(v => PlanningContractValidation.ValidateInstance(v, expected).Count == 0);
         if ((expected["anyOf"] ?? expected["oneOf"]) is JsonArray targets)
