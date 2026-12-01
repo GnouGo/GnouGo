@@ -20,6 +20,13 @@ returns at most 200 headers without decrypting bodies, and continues by update
 ticks plus exact key. `GetMetadataAsync` addresses one record. Updates use monotonic
 scope timestamps so an updated key remains visible after its cursor.
 
+The SQLite record store includes an opaque `StorageId` in metadata and exact
+reads. After an authenticated read, consumers can reuse that result for the
+same record coordinates and timestamps while the storage identity matches.
+Updates advance the timestamp, and deleting and recreating a key assigns a new
+identity. Inline records can supply this witness without exposing a content hash
+or converting to paged storage.
+
 `ReadRangeAsync` takes a content version and UTF-16 offset/count (2–65,536). Follow
 `NextOffset`: pages never split Unicode scalar pairs. Changed versions fail.
 New large values use independently encrypted chunks; authenticated manifests/chunks
