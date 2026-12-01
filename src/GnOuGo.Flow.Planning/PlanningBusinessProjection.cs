@@ -277,6 +277,8 @@ internal static class PlanningBusinessProjection
     {
         if (type is null) return null;
         var result = Type(type)!.AsObject();
+        // TaskPlanCompiler.TypeSchema always closes a declared business object.
+        if (type.Kind == "object") result["additionalProperties"] = false;
         if (includeValues && type.Enum is { } alternatives) result["enum"] = Strings(alternatives);
         if (type.Items is { } item) result["items"] = ResultShape(item, includeValues);
         if (type.Fields.Count > 0)

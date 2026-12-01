@@ -230,9 +230,12 @@ public sealed class BusinessProjectionBindingsTests
         var input = Assert.Single(group["inputs"]!.AsArray())!;
         Assert.Equal("document", input["name"]!.ToString());
         Assert.Equal("object", input["type"]!["kind"]!.ToString());
+        Assert.False(input["type"]!["additionalProperties"]!.GetValue<bool>());
         var objectField = input["type"]!["fields"]!.AsArray().Single(item => item!["name"]!.ToString() == "observations");
         Assert.Equal("detail", objectField!["type"]!["items"]!["fields"]![0]!["name"]!.ToString());
         Assert.True(objectField["type"]!["items"]!["fields"]![0]!["required"]!.GetValue<bool>());
+        Assert.False(objectField["type"]!["items"]!["additionalProperties"]!.GetValue<bool>());
+        Assert.Null(objectField["type"]!["additionalProperties"]);
         var field = Assert.Single(input["accessedFields"]!.AsArray())!;
         Assert.Equal("content", field["path"]![0]!.ToString());
         Assert.Equal("string", field["type"]!["kind"]!.ToString());
