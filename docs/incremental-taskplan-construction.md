@@ -423,6 +423,10 @@ distinct. Unrelated fields/tasks, operand order, required-condition failure and 
 are preserved. Nonnullable or unknown values gain no guessed condition, and dropping
 the original assertion or substituting another producer remains forbidden.
 
+When a guard leaves a single `anyOf` alternative with no adjacent constraints,
+the compiler can check technical operand bounds against that exact alternative.
+The compiled binding validates the original value before dispatch.
+
 Local requests derive their originals before packing: selected obligations, consumed
 producers and their accepted requirement associations, ancestor controls/groups,
 completion claims, explicit evidence and retained repair witnesses. Linked interface

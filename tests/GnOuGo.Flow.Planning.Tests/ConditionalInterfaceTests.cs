@@ -9,6 +9,62 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class ConditionalInterfaceTests
 {
+    [Fact]
+    public async Task GuardedNullableExportStillChecksNativeOperandConstraints()
+    {
+        var observed = new List<int>();
+        var factory = new InMemoryMcpClientFactory();
+        factory.RegisterServer("bounds", new()
+        {
+            Tools = [new()
+            {
+                Name = "use_index", EffectKind = "none",
+                InputSchema = new JsonObject
+                {
+                    ["type"] = "object", ["required"] = new JsonArray("index"), ["additionalProperties"] = false,
+                    ["properties"] = new JsonObject { ["index"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0 } }
+                }
+            }],
+            ToolHandlers = new() { ["use_index"] = data => { observed.Add(data!["index"]!.GetValue<int>()); return new() { Content = new JsonObject() }; } }
+        });
+        var engine = new WorkflowEngine { McpClientFactory = factory };
+        var catalog = await TaskPlanCompilerTests.Catalog(new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask));
+        var useIndex = catalog.Capabilities.Single(c => c.Server == "bounds").Id;
+        var selected = new TaskValue { Kind = "output", Source = "choose", Port = "index" };
+        var plan = new TaskPlan
+        {
+            Inputs = [new() { Name = "available", Type = new() { Kind = "boolean" } }, new() { Name = "index", Type = new() { Kind = "integer", Nullable = true } }],
+            Root = new() { Tasks = [new()
+            {
+                Id = "choose", Kind = "conditional", Objective = "Keep a verified index when one is available",
+                Condition = new() { Kind = "input", Source = "available" },
+                Body = new() { Outputs = [new("index", new() { Kind = "input", Source = "index" })] },
+                Otherwise = new() { Outputs = [new("index", new() { Kind = "null" })] }
+            }, new()
+            {
+                Id = "when_present", Kind = "conditional", Objective = "Use the observed non-null index",
+                Condition = new() { Kind = "predicate", Predicate = "not_equal", Items = [selected, new() { Kind = "null" }] },
+                Body = new() { Tasks = [new()
+                {
+                    Id = "dispatch", Kind = "operation", Objective = "Send the checked index to the tool",
+                    Operation = useIndex, Inputs = [new("index", selected)]
+                }] }, Otherwise = new()
+            }] }
+        };
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog);
+        Assert.Empty(compiled.Diagnostics);
+        Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph!, catalog));
+        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog);
+        Assert.DoesNotContain("mapping.dynamic", yaml);
+        var workflow = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"];
+
+        Assert.True((await engine.ExecuteAsync(workflow, new JsonObject { ["available"] = true, ["index"] = 17 }, PlannerFixture.Ct)).Success);
+        Assert.True((await engine.ExecuteAsync(workflow, new JsonObject { ["available"] = false, ["index"] = -1 }, PlannerFixture.Ct)).Success);
+        Assert.True((await engine.ExecuteAsync(workflow, new JsonObject { ["available"] = true, ["index"] = null }, PlannerFixture.Ct)).Success);
+        Assert.False((await engine.ExecuteAsync(workflow, new JsonObject { ["available"] = true, ["index"] = -1 }, PlannerFixture.Ct)).Success);
+        Assert.Equal([17], observed);
+    }
+
     private static TaskPlan Fixture(bool corrected, string prefix)
     {
         var json = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "ConditionalInterfaces",

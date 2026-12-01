@@ -45,6 +45,10 @@ internal static class PlanningContractShapes
     internal static bool CanCheckConstraints(JsonObject actual, JsonObject expected)
     {
         if (PlanningContractCompatibility.Fits(actual, expected)) return false;
+        // A non-null guard can leave one alternative in a conditional export.
+        // A bare singleton anyOf has exactly the constraints of that alternative.
+        if (actual.Count == 1 && actual["anyOf"] is JsonArray { Count: 1 } alternatives && alternatives[0] is JsonObject alternative)
+            actual = alternative;
         var relaxed = expected.DeepClone().AsObject(); var changed = false;
         Visit(actual, relaxed);
         return changed && PlanningContractCompatibility.Fits(actual, relaxed);
