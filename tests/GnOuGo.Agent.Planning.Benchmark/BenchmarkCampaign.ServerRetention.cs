@@ -292,7 +292,8 @@ internal sealed partial class BenchmarkCampaign
             hold?["verifiedUsage"] is not null || hold?["inputTokenCeiling"]?.GetValue<int>() != input ||
             hold["outputTokenCeiling"]?.GetValue<int>() != pending.Request.MaxTokens || hold["reservedEstimatedCost"]?.GetValue<decimal>() is not > 0)
             throw new InvalidOperationException("Server-only retention requires exact owned reservation evidence without a logical campaign request.");
-        var siblings = await InspectAccountedSiblingReservationsAsync(scope.Session, requestId, budget!, ct);
+        var siblings = await InspectAccountedSiblingReservationsAsync(scope.Session, requestId, budget!, ct,
+            retainUncovered: retentionKind == RefusedBeforeCampaignRetention && PlanningApplicationBudget.DiagnosticFunding(state.Request) is not null);
         await using var db = await scope.Contexts.CreateDbContextAsync(ct);
         var index = await db.Calls.AsNoTracking().SingleOrDefaultAsync(c => c.TenantId == "benchmark" && c.SessionId == scope.Session && c.RequestHash == requestId, ct);
         if (index?.PayloadKey != scope.Session + ":" + requestId || index.Status != "reserved")
@@ -424,7 +425,8 @@ internal sealed partial class BenchmarkCampaign
         return hash;
     }
 
-    private async Task<JsonArray> InspectAccountedSiblingReservationsAsync(string session, string pendingId, JsonObject budget, CancellationToken ct)
+    private async Task<JsonArray> InspectAccountedSiblingReservationsAsync(string session, string pendingId, JsonObject budget,
+        CancellationToken ct, bool retainUncovered = false)
     {
         if (budget["journaledAttempts"] is not JsonObject attempts)
             throw new InvalidOperationException("The Server reservation journal is unavailable.");
@@ -461,13 +463,31 @@ internal sealed partial class BenchmarkCampaign
             var ceiling = journal["cost_ceiling_eur"]?.GetValue<decimal>() ?? throw new InvalidOperationException("Missing campaign hold.");
             var input = journal["input_ceiling"]?.GetValue<long>() ?? throw new InvalidOperationException("Missing campaign input bound.");
             var output = journal["output_ceiling"]?.GetValue<int>() ?? throw new InvalidOperationException("Missing campaign output bound.");
-            if (amount <= 0 || heldInput <= 0 || heldOutput <= 0 || ceiling < amount || input < heldInput || output < heldOutput ||
+            if (amount <= 0 || heldInput <= 0 || heldOutput <= 0 || !retainUncovered && ceiling < amount || input < heldInput || output < heldOutput ||
                 !PlanningBenchmarkMeasurements.RequiresHttpUsageReservation(physical[number - 1]?["Status"]?.GetValue<int>(), true,
                     PlanningBenchmarkMeasurements.RetainsAllHttpFailures(journal)))
                 throw new InvalidOperationException("An additional Server reservation is not fully retained by its exact completed campaign request.");
-            result.Add(new JsonObject { ["application_attempt_id"] = key, ["http_journal_hash"] = Hash(journal),
+            var evidence = new JsonObject { ["application_attempt_id"] = key, ["http_journal_hash"] = Hash(journal),
                 ["request_hash"] = Hash(request), ["receipt_hash"] = Hash(receipt), ["server_receipt_hash"] = Hash(JsonNode.Parse(serverReceipt.Value)!.AsObject()),
-                ["application_reservation_eur"] = amount, ["campaign_attempt_ceiling_eur"] = ceiling });
+                ["application_reservation_eur"] = amount, ["campaign_attempt_ceiling_eur"] = ceiling };
+            if (ceiling < amount)
+            {
+                // Only an independently recorded, confirmed retry with a settled
+                // completion can explain a shortfall on an earlier physical hold.
+                var serverRecord = await Records.GetAsync("agent-planning-model-http-v11", "benchmark", id, Author, ct);
+                var serverWire = serverRecord is null ? null : JsonNode.Parse(serverRecord.Value)!.AsObject();
+                var rejected = physical[number - 1];
+                if (serverWire is null || !JsonNode.DeepEquals(serverWire["transport"], journal["transport"]) ||
+                    number >= physical.Count || rejected?["Status"]?.GetValue<int>() is not (429 or 500 or 502 or 503 or 504) ||
+                    rejected["ResponseBodyComplete"]?.GetValue<bool>() != true || rejected["FailurePhase"]?.ToString() != "provider_rejection" ||
+                    physical[^1]?["Status"]?.GetValue<int>() is not (>= 200 and < 300) ||
+                    attempts[id + ":attempt:" + physical.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)]?["verifiedUsage"] is null ||
+                    await LoadAsync("planning-evaluation-closures", id, ct) is not null)
+                    throw new InvalidOperationException("The uncovered sibling hold requires matching Server and campaign evidence for a confirmed retry and settled completion.");
+                evidence["server_http_hash"] = Hash(serverWire);
+                evidence["uncovered_application_reservation_eur"] = UncoveredApplicationReservation(amount, ceiling);
+            }
+            result.Add(evidence);
         }
         return result;
     }
@@ -511,7 +531,8 @@ internal sealed partial class BenchmarkCampaign
         if (requireComplete && supplied != retained) throw AdmissionFailure("external_financial_history_incomplete");
     }
 
-    private async Task RequireNoUnretainedPreCampaignHoldsAsync(CancellationToken ct, PlanningSession? activeState, LLMRequest? activeRequest)
+    private async Task RequireNoUnretainedPreCampaignHoldsAsync(IReadOnlySet<string> retainedSiblingAttempts, CancellationToken ct,
+        PlanningSession? activeState, LLMRequest? activeRequest)
     {
         // The Server already owns this exact active dispatch. Its reservation is
         // covered by normal current-request physical admission, not external history.
@@ -537,7 +558,7 @@ internal sealed partial class BenchmarkCampaign
                 if (split <= session.Length || !attempt.StartsWith(session + ":", StringComparison.Ordinal))
                     throw AdmissionFailure("server_application_hold_identity_unverifiable");
                 var request = attempt[..split];
-                if (request == current) continue;
+                if (request == current || retainedSiblingAttempts.Contains(attempt)) continue;
                 if (!diagnostic && (await LoadAsync("planning-evaluation-requests", request, ct) is not null ||
                     await LoadAsync(BenchmarkHttpJournal.Collection, request, ct) is not null)) continue;
                 var closure = await LoadAsync("planning-evaluation-closures", request, ct);
@@ -553,8 +574,8 @@ internal sealed partial class BenchmarkCampaign
     // Share the exact verified, ordered conservative sum with read-only audits.
     internal async Task<decimal> RetainedApplicationReservationsAsync(CancellationToken ct, PlanningSession? activeState = null, LLMRequest? activeRequest = null)
     {
-        await RequireNoUnretainedPreCampaignHoldsAsync(ct, activeState, activeRequest);
         decimal retained = 0;
+        var retainedSiblingAttempts = new HashSet<string>(StringComparer.Ordinal);
         foreach (var row in await OwnedRecordsAsync("planning-evaluation-closures", ct))
         {
             var closure = JsonNode.Parse(row.Value)!.AsObject();
@@ -574,9 +595,27 @@ internal sealed partial class BenchmarkCampaign
                 evidence["retention_kind"]?.ToString() is (CancelledPlanningRetention or ExhaustedPlanningRetriesRetention) &&
                     !evidence.ContainsKey("retained_application_reservation_eur")) continue;
             ValidatePermanentClosure(closure, request);
-            var budget = await Records.GetAsync("agent-planning-budgets-v11", "benchmark", evidence["session_id"]!.ToString(), Author, ct);
-            if (budget is null || Hash(JsonNode.Parse(budget.Value)!.AsObject()) != evidence["server_budget_hash"]!.ToString())
+            var session = evidence["session_id"]!.ToString();
+            var budgetRecord = await Records.GetAsync("agent-planning-budgets-v11", "benchmark", session, Author, ct);
+            var budget = budgetRecord is null ? null : JsonNode.Parse(budgetRecord.Value)!.AsObject();
+            if (budget is null || Hash(budget) != evidence["server_budget_hash"]!.ToString())
                 throw AdmissionFailure("retained_application_hold_evidence_changed");
+            if (evidence["accounted_sibling_reservations"] is JsonArray siblings &&
+                siblings.OfType<JsonObject>().Any(sibling => sibling.ContainsKey("uncovered_application_reservation_eur")))
+            {
+                JsonArray rechecked;
+                try { rechecked = await InspectAccountedSiblingReservationsAsync(session, request, budget, ct, retainUncovered: true); }
+                catch (InvalidOperationException) { throw AdmissionFailure("retained_application_hold_evidence_changed"); }
+                if (kind != RefusedBeforeCampaignRetention || !JsonNode.DeepEquals(siblings, rechecked))
+                    throw AdmissionFailure("retained_application_hold_evidence_changed");
+                foreach (var sibling in rechecked.OfType<JsonObject>())
+                    if (sibling["uncovered_application_reservation_eur"]?.GetValue<decimal>() is { } amount)
+                    {
+                        if (!retainedSiblingAttempts.Add(sibling["application_attempt_id"]!.ToString()))
+                            throw AdmissionFailure("retained_application_hold_evidence_changed");
+                        retained = LLMUsageBudgetScope.SumCostConservatively(retained, amount);
+                    }
+            }
             if (evidence["operator_cancellation_hash"]?.ToString() is { } cancellationHash)
             {
                 var marker = await Records.GetAsync(PlanningSessionService.Cancellations, "benchmark", evidence["session_id"]!.ToString(), Author, ct);
@@ -605,6 +644,7 @@ internal sealed partial class BenchmarkCampaign
             }
             retained = LLMUsageBudgetScope.SumCostConservatively(retained, evidence["retained_application_reservation_eur"]!.GetValue<decimal>());
         }
+        await RequireNoUnretainedPreCampaignHoldsAsync(retainedSiblingAttempts, ct, activeState, activeRequest);
         return retained;
     }
 
