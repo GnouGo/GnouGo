@@ -20,6 +20,7 @@ internal sealed partial class BenchmarkCampaign
     internal const string UnstartedPlanningRetention = "unstarted-planning-request";
     internal const string CancelledPlanningRetention = "cancelled-planning-request";
     internal const string RefusedBeforeCampaignRetention = "admission-refused-before-campaign-envelope";
+    internal const string RefusedAfterCampaignPreparationRetention = "admission-refused-after-campaign-preparation";
     internal const string StorageFailureBeforeCampaignRetention = "storage-failure-before-campaign-envelope";
     internal const string CancelledBeforeCampaignRetention = "cancelled-before-campaign-envelope";
 
@@ -122,18 +123,19 @@ internal sealed partial class BenchmarkCampaign
             return await InspectProviderProbeRetentionAsync(collection, runKey, requestId, ct);
         if (retentionKind == RuntimeDiagnosticRetention)
             return await InspectRuntimeDiagnosticRetentionAsync(collection, runKey, requestId, ct);
-        if (retentionKind is not (InterruptedProcessRetention or ExhaustedPlanningRetriesRetention or UnstartedPlanningRetention or UnstartedServerCostRetention or CancelledPlanningRetention or CancelledBeforeCampaignRetention or RefusedBeforeCampaignRetention or StorageFailureBeforeCampaignRetention))
+        if (retentionKind is not (InterruptedProcessRetention or ExhaustedPlanningRetriesRetention or UnstartedPlanningRetention or UnstartedServerCostRetention or CancelledPlanningRetention) &&
+            !UsesServerOnlyReservation(retentionKind))
             throw new InvalidOperationException("New closures require the active captured-transport retention mode; historical closures remain immutable.");
         var run = await LoadAsync(collection, runKey, ct) ?? throw new InvalidOperationException("No retained planning run.");
-        var beforeCampaign = retentionKind is CancelledBeforeCampaignRetention or RefusedBeforeCampaignRetention or StorageFailureBeforeCampaignRetention;
-        var inspectServerHold = beforeCampaign || await InspectTerminalServerHoldAsync(run, requestId, retentionKind, ct);
+        var serverOnly = UsesServerOnlyReservation(retentionKind);
+        var inspectServerHold = serverOnly || await InspectTerminalServerHoldAsync(run, requestId, retentionKind, ct);
         if ((retentionKind is InterruptedProcessRetention or UnstartedServerCostRetention || inspectServerHold) && run["host"]?.ToString() == "GnOuGo.Agent.Server")
         {
             await using var scope = await OpenInterruptedServerAsync(run, collection, runKey, workspace, ct);
             return await InspectInterruptedServerAsync(run, collection, runKey, requestId, scope, ct, retentionKind!);
         }
         if (retentionKind == UnstartedServerCostRetention) throw new InvalidOperationException("A stopped Server planning owner is required.");
-        if (beforeCampaign) throw new InvalidOperationException("Pre-campaign retention requires the original Server run.");
+        if (serverOnly) throw new InvalidOperationException("Server-only reservation retention requires the original Server run.");
         var state = ReadCurrentSession(run["session"]);
         var pending = state.PendingCall;
         var interrupted = retentionKind == InterruptedProcessRetention;
@@ -354,9 +356,8 @@ internal sealed partial class BenchmarkCampaign
                 throw new InvalidOperationException("The existing closure is immutable and does not match this authorization.");
             return existing;
         }
-        var beforeCampaign = retentionKind is CancelledBeforeCampaignRetention or RefusedBeforeCampaignRetention or StorageFailureBeforeCampaignRetention;
         var run = await LoadAsync(collection, runKey, ct);
-        var inspectServerHold = beforeCampaign || run is not null && await InspectTerminalServerHoldAsync(run, requestId, retentionKind, ct);
+        var inspectServerHold = UsesServerOnlyReservation(retentionKind) || run is not null && await InspectTerminalServerHoldAsync(run, requestId, retentionKind, ct);
         var serverRun = retentionKind is InterruptedProcessRetention or FinalizedSdkRetention or UnstartedServerCostRetention || inspectServerHold ? run : null;
         await using var serverScope = serverRun?["host"]?.ToString() == "GnOuGo.Agent.Server"
             ? await OpenInterruptedServerAsync(serverRun, collection, runKey, workspace, ct) : null;
@@ -372,7 +373,7 @@ internal sealed partial class BenchmarkCampaign
         closure["operator"] = operatorIdentity; closure["authorization"] = authorization;
         closure["authorization_hash"] = authorizationHash;
         closure["retained_at"] = DateTimeOffset.UtcNow.ToString("O");
-        if (retentionKind == FinalizedSdkRetention) ValidatePermanentClosure(closure, requestId);
+        if (retentionKind is FinalizedSdkRetention or RefusedAfterCampaignPreparationRetention) ValidatePermanentClosure(closure, requestId);
         await SaveAsync("planning-evaluation-closures", requestId, closure, ct);
         return closure;
     }
@@ -387,11 +388,11 @@ internal sealed partial class BenchmarkCampaign
     {
         if (closure["reason"]?.ToString() != PermanentRetentionReason ||
             closure["evidence"] is not JsonObject evidence || evidence["version"]?.GetValue<int>() != 1 ||
-            evidence["retention_kind"]?.ToString() is not (null or SingleHttp500Retention or SingleHttp502Retention or SingleHttp504Retention or InterruptedProcessRetention or ExhaustedPlanningRetriesRetention or UnstartedPlanningRetention or UnstartedServerCostRetention or CancelledPlanningRetention or CancelledBeforeCampaignRetention or RefusedBeforeCampaignRetention or StorageFailureBeforeCampaignRetention or ProviderProbeRetention or RuntimeDiagnosticRetention or FinalizedSdkRetention) ||
+            !IsRetentionKind(evidence["retention_kind"]?.ToString()) ||
             evidence["retention_kind"]?.ToString() == FinalizedSdkRetention && !ValidFinalizedSdkEvidence(evidence) ||
             evidence["retention_kind"]?.ToString() == ProviderProbeRetention && !ValidProviderProbeEvidence(evidence) ||
             evidence["retention_kind"]?.ToString() == RuntimeDiagnosticRetention && !ValidRuntimeDiagnosticEvidence(evidence) ||
-            evidence["retention_kind"]?.ToString() is (CancelledBeforeCampaignRetention or RefusedBeforeCampaignRetention or StorageFailureBeforeCampaignRetention) && !ValidBeforeCampaignServerEvidence(evidence) ||
+            UsesServerOnlyReservation(evidence["retention_kind"]?.ToString()) && !ValidServerOnlyReservationEvidence(evidence) ||
             evidence["retention_kind"]?.ToString() == CancelledPlanningRetention &&
                 (evidence["outcome_evidence"]?.ToString() != "cancelled_reserved_attempt_without_persisted_outcome" ||
                  evidence["source_evidence"]?.ToString() != "server_session_and_frozen_configuration" ||
@@ -447,9 +448,14 @@ internal sealed partial class BenchmarkCampaign
 
     private static void ValidateRetentionKind(string? retentionKind)
     {
-        if (retentionKind is not (null or SingleHttp500Retention or SingleHttp502Retention or SingleHttp504Retention or InterruptedProcessRetention or ExhaustedPlanningRetriesRetention or UnstartedPlanningRetention or UnstartedServerCostRetention or CancelledPlanningRetention or CancelledBeforeCampaignRetention or RefusedBeforeCampaignRetention or StorageFailureBeforeCampaignRetention or ProviderProbeRetention or RuntimeDiagnosticRetention or FinalizedSdkRetention))
+        if (!IsRetentionKind(retentionKind))
             throw new ArgumentException("Choose an exact supported permanent-retention kind.", nameof(retentionKind));
     }
+
+    private static bool IsRetentionKind(string? kind) =>
+        kind is null or SingleHttp500Retention or SingleHttp502Retention or SingleHttp504Retention or InterruptedProcessRetention or
+            ExhaustedPlanningRetriesRetention or UnstartedPlanningRetention or UnstartedServerCostRetention or CancelledPlanningRetention or
+            ProviderProbeRetention or RuntimeDiagnosticRetention or FinalizedSdkRetention || UsesServerOnlyReservation(kind);
 
     private static JsonObject? UnfundedRetryEvidence(JsonObject? journal, JsonObject? failure, JsonObject accounting, decimal ceiling)
     {

@@ -143,6 +143,87 @@ public sealed partial class BenchmarkPermanentRetentionTests
     }
 
     [Theory]
+    [InlineData("exact")]
+    [InlineData("started")]
+    [InlineData("wrong_request")]
+    [InlineData("wrong_exposure")]
+    [InlineData("receipt")]
+    [InlineData("changed_after_retention")]
+    public async Task PreparedCampaignRefusalRetainsTheFullServerHoldAtTheHistoricalCeiling(string variant)
+    {
+        var workspace = Path.Combine(Path.GetTempPath(), "GnOuGo.ServerRetention", Guid.NewGuid().ToString("N"));
+        await using var fixture = await PlanningPersistenceTests.StoreFixture.CreateAsync(Path.Combine(workspace, ".GnOuGo/data/live-server", InterruptedServerRun));
+        var campaign = await SeedInterruptedServerAsync(fixture, diagnostic: true);
+        const string collection = "planning-evaluation-runs";
+        const string failures = "planning-evaluation-failures";
+        const string kind = BenchmarkCampaign.RefusedAfterCampaignPreparationRetention;
+        var priorCeiling = await campaign.CostCeilingAsync(Ct);
+        await campaign.ExtendBudgetAsync(priorCeiling, 130m, "original-ceiling", Ct);
+        var state = (await fixture.Store.LoadAsync("benchmark", Session, Ct))!;
+        var funding = state.Request.Options[PlanningApplicationBudget.OptionName]!["diagnosticFunding"]!.AsObject();
+        funding["executionReserveEur"] = 129.5m;
+        state.Status = PlanningStatus.Stopped;
+        state.Diagnostics.Add(new("LLM_BUDGET_EXCEEDED", "/", "The captured planning allowance cannot admit this HTTP attempt.")
+        {
+            BudgetFailure = new(null, null, null, 130m, variant == "wrong_exposure" ? 131m : 130.75m, null, "not_started")
+        });
+        state.Revision++;
+        Assert.True(await fixture.Store.TrySaveAsync(state, state.Revision - 1, Ct));
+        var run = (await campaign.LoadAsync(collection, InterruptedServerRun, Ct))!;
+        run["session"] = JsonSerializer.SerializeToNode(state, PlanningJsonContext.Default.PlanningSession);
+        run["result"]!["status"] = PlanningStatus.Stopped;
+        await campaign.SaveAsync(collection, InterruptedServerRun, run, Ct);
+        var policy = (await campaign.LoadAsync("planning-evaluation-session-policy", Session, Ct))!;
+        policy["diagnostic_funding"] = funding.DeepClone();
+        await campaign.SaveAsync("planning-evaluation-session-policy", Session, policy, Ct);
+
+        var journal = (await campaign.LoadAsync(BenchmarkHttpJournal.Collection, RequestId, Ct))!;
+        journal["cost_ceiling_eur"] = 1m;
+        var effective = journal["effective_transport_policy"]!.AsObject();
+        effective["retained_external_reservations_eur"] = .25m;
+        effective["execution_verification_reserve_eur"] = 129.5m;
+        journal["effective_transport_policy_hash"] = PlanningGraphCompiler.Fingerprint(effective.ToJsonString());
+        if (variant == "started") journal["transport"]!["RequestBody"] = "{}";
+        foreach (var owner in new[] { "planning-evaluation-requests", failures, BenchmarkHttpJournal.Collection })
+            Assert.True(await fixture.Records.DeleteAsync(owner, "benchmark", "retention:" + RequestId, "test", Ct));
+        await campaign.SaveAsync(BenchmarkHttpJournal.Collection, RequestId, journal, Ct);
+        await campaign.SaveAsync(failures, RequestId, new()
+        {
+            ["stage"] = "preflight", ["exception_type"] = "WorkflowRuntimeException", ["reason"] = "execution_verification_reserve",
+            ["dispatch_status"] = "not_started", ["request_hash"] = variant == "wrong_request" ? new string('a', 64) :
+                PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(state.PendingCall!.Request, PlanningJsonContext.Default.LLMRequest))
+        }, Ct);
+        if (variant == "receipt") await campaign.SaveAsync("planning-evaluation-receipts", RequestId, new(), Ct);
+        await campaign.ExtendBudgetAsync(130m, 160m, "supplement", Ct);
+
+        Task<JsonObject> Inspect() => campaign.InspectPermanentRetentionAsync(collection, InterruptedServerRun, RequestId, Ct, kind, workspace);
+        if (variant is not ("exact" or "changed_after_retention"))
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(Inspect);
+            return;
+        }
+
+        var accounting = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: Ct);
+        await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() => campaign.RetainedApplicationReservationsAsync(Ct));
+        var preview = await Inspect();
+        Assert.Equal(130m, preview["evidence"]!["financial_refusal"]!["ceiling_eur"]!.GetValue<decimal>());
+        Assert.Equal("not_started", preview["evidence"]!["dispatch_certainty"]!.ToString());
+        var evidenceHash = preview["evidence_hash"]!.ToString();
+        await campaign.ApplyPermanentRetentionAsync(collection, InterruptedServerRun, RequestId, evidenceHash, Operator, Authorization, Ct, kind, workspace);
+        var cold = new BenchmarkCampaign(new KeyVaultRecordStore(Path.Combine(fixture.Root, "vault.db")), campaign.Id);
+        await cold.ApplyPermanentRetentionAsync(collection, InterruptedServerRun, RequestId, evidenceHash, Operator, Authorization, Ct, kind, workspace);
+        Assert.Equal(.95m, await cold.RetainedApplicationReservationsAsync(Ct));
+        Assert.True(JsonNode.DeepEquals(accounting, await BenchmarkHttpJournal.AccountingAsync(cold, ct: Ct)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => cold.RequireRunNotRetainedAsync(Session, Ct));
+        if (variant == "changed_after_retention")
+        {
+            journal["transport"]!["RequestBody"] = "{}";
+            await campaign.SaveAsync(BenchmarkHttpJournal.Collection, RequestId, journal, Ct);
+            await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() => cold.RetainedApplicationReservationsAsync(Ct));
+        }
+    }
+
+    [Theory]
     [InlineData("valid")]
     [InlineData("receipt")]
     [InlineData("server_receipt")]

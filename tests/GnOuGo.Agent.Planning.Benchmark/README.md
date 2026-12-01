@@ -937,6 +937,15 @@ diagnosis with `dispatchStatus: not_started` in both the run and the Server.
 It requires the original reservation and configuration, an empty transport and
 absent campaign envelope and receipts. Applying that receipt prevents replay.
 
+If the campaign prepared its HTTP journal before refusing the first attempt to
+protect execution funds, use `admission-refused-after-campaign-preparation`.
+This requires the stopped Server diagnosis, the original authorized ceiling and
+matching exposure, the unchanged empty HTTP journal, and a request-bound
+preflight refusal. The logical campaign request and both receipts must be absent.
+The existing preview and apply operation retains the whole Server hold, preserves
+the zero-attempt campaign record, and closes replay and continuation. A supplement
+does not change the ceiling used to verify the historical refusal.
+
 For a funded fresh run, the Server's local planning allowance is the remaining
 campaign ceiling after measured usage, outstanding HTTP reservations and
 separate application holds. The allowance rounds down to a representable
