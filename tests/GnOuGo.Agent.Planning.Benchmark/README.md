@@ -687,6 +687,13 @@ Its content hash is retained before session creation. `server-live-inspect --run
 reopens the actual host with background processing disabled and exports the existing
 protected inspection reader's redacted evidence; it maps no inference endpoint.
 
+The explicit fresh-session transport profile
+[`server-proxy-600s-confirmed.json`](Profiles/server-proxy-600s-confirmed.json)
+uses the standard ten-minute planning attempt deadline for diagnostics with a
+confirmed local deadline during streaming. It preserves the same confirmed
+retry policy and prohibits retry of uncertain attempts. The original owner
+keeps its captured transport and receipts.
+
 For the real-provider native `local` case, `--await-delegated-review` waits after
 global review for `authorization.json` and `review.json` in that run's private artifact
 directory. Use the existing delegated review schema: exact source, session, revision,

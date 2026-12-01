@@ -51,11 +51,13 @@ internal static class DeckCraftQualification
             "Return beforeDownload and afterDownload to the caller from the two Files downloadPath receipts. " +
             "The pinned registry publishes slide.notes (text, zero-based index) and chart.data (optional categories, levels, series and shape id). Use list_commands filtered by the exact command ID before run_command or batch. " +
             "go_to_slide clears shape selection. For a chart edit, bind chart.data params.id to the native chart shape id observed by inspect_slide on the reopened target slide. " +
+            "Extract the observed chart's typed data, check the exact category order and original Dossiers values with deterministic guards, and assemble the replacement series deterministically from the two unchanged observed values and the requested Centre value. " +
+            "Keep opaque inspections available as evidence. To index a collection of these observations, encode each item as JSON text in the collecting loop and retain its order, or inspect a slide directly by its known index for an explicit edit. " +
             "The specialized insert_table accepts rows, cols and data as rows of strings. " +
             "The configured business agent receives each successful render_slide image in its next multimodal decision. " +
             "Its mcp.result evidence pins the approved tool ID and request; the projected image block contains image.sha256. " +
             $"The runner can return that observed digest and a structured visual assessment. At its maximum of {capacity.OutputTokens} output tokens per visual decision, the configured deployment has a conservative input allowance of {capacity.InputTokens} tokens for the entire request, including its images. Allow for the image-bearing call and prior decisions in each task budget. Each actual request is admitted at dispatch. " +
-            "Keep before.pptx as evidence. Review renders in batches of at most eight. Return a structured findings array, empty if clear. " +
+            "Keep before.pptx as evidence. In each pass render each slide once in its review iteration. Compare the observed palette, typography and layout recorded by the eight image-bearing decisions to assess cross-slide consistency. Return a structured findings array, empty if clear. " +
             "Use zero-based slide numbers. Each finding includes slide, sha256, region, problem, severity, proposedCorrection and uncertainty. " +
             "Use the same closed finding object in the review runner's output schema and the review group's original findings input. Set additionalProperties to false on each findings item so the initial decision's observed findings bind directly into final review. " +
             "Finish the assessment while its image is in the actual vision request. Select the affected slide before editing. " +
