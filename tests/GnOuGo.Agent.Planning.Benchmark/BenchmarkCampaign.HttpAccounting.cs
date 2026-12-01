@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json.Nodes;
 using GnOuGo.KeyVault.Core.Services;
 using GnOuGo.Planning.Examples;
@@ -42,14 +40,9 @@ internal sealed partial class BenchmarkCampaign
                 contributions.Add(revision.Key[prefix.Length..], cached.Contribution);
                 continue;
             }
-            var row = await ReadOwnedRecordAsync(collection, revision.Key, ct);
-            if (row.UpdatedAt != revision.UpdatedAt || row.CreatedAt != revision.CreatedAt)
-                throw AdmissionFailure("campaign_record_changed_during_inspection");
-            if (revision.Version is { } version && (row.Value.Length != revision.Characters ||
-                !string.Equals(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(row.Value))), version, StringComparison.OrdinalIgnoreCase)))
-                throw AdmissionFailure("campaign_record_content_version_mismatch");
+            var row = await ReadVerifiedOwnedRecordAsync(collection, revision, ct);
             var contribution = HttpContribution.From(JsonNode.Parse(row.Value)!.AsObject());
-            if (revision.Version is not null) _httpContributions[revision.Key] = (revision, contribution);
+            if (CanReuseVerifiedRead(revision)) _httpContributions[revision.Key] = (revision, contribution);
             contributions.Add(revision.Key[prefix.Length..], contribution);
         }
         return contributions;

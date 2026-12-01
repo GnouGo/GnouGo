@@ -237,7 +237,7 @@ public sealed partial class KeyVaultRecordStoreTests
     {
         using var db = new TemporaryKeyVaultDatabase(); var ct = TestContext.Current.CancellationToken;
         var store = new KeyVaultRecordStore(db.DatabasePath);
-        await store.UpsertAsync(Collection, "tenant-a", "session:a", "first", Author, ct);
+        var original = await store.UpsertAsync(Collection, "tenant-a", "session:a", "first", Author, ct);
         await store.UpsertAsync(Collection, "tenant-a", "other:bad", "secret", Author, ct);
         await using var connection = db.CreateConnection(); await connection.OpenAsync(ct);
         await using var command = connection.CreateCommand();
@@ -245,9 +245,21 @@ public sealed partial class KeyVaultRecordStoreTests
         await command.ExecuteNonQueryAsync(ct);
         var page = await store.QueryMetadataAsync(Collection, "tenant-a", "session:", Author, count: 1, ct: ct);
         Assert.Single(page.Records); Assert.False(page.HasMore);
+        Assert.Null(page.Records[0].Version);
+        Assert.NotNull(original.StorageId);
+        Assert.Equal(original.StorageId, page.Records[0].StorageId);
         await store.UpsertAsync(Collection, "tenant-a", "session:a", "updated", Author, ct);
         var delta = await store.QueryMetadataAsync(Collection, "tenant-a", "session:", Author, page.Next, ct: ct);
         Assert.Single(delta.Records); Assert.Equal("session:a", delta.Records[0].Key);
+        var cold = new KeyVaultRecordStore(db.DatabasePath);
+        var updated = (await cold.GetAsync(Collection, "tenant-a", "session:a", Author, ct))!;
+        Assert.Equal(updated.StorageId, delta.Records[0].StorageId);
+        Assert.Equal(updated.UpdatedAt, delta.Records[0].UpdatedAt);
+        Assert.Equal(original.StorageId, updated.StorageId);
+        Assert.True(updated.UpdatedAt > original.UpdatedAt);
+        Assert.True(await cold.DeleteAsync(Collection, "tenant-a", "session:a", Author, ct));
+        var recreated = await cold.UpsertAsync(Collection, "tenant-a", "session:a", "updated", Author, ct);
+        Assert.NotEqual(updated.StorageId, recreated.StorageId);
         Assert.Empty((await store.QueryMetadataAsync(Collection, "tenant-b", "session:", Author, ct: ct)).Records);
     }
 

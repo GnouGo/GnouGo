@@ -963,6 +963,13 @@ reservations, empty-attempt records and potential overlap with legacy attempt ID
 It does not construct a provider or settle/release a reservation. The extra projection
 is opt-in so historical accounting values and evidence hashes remain unchanged.
 
+An open campaign verifies its owned receipt and HTTP journal inventory on every
+admission. It reuses an authenticated read only while the storage publication
+identity and timestamps still match, or while the verified paged content version
+and timestamps match. Stores without either witness require an exact read. Inline
+receipts stay inline. Deletion, replacement and updates invalidate reuse without
+changing the underlying accounting or replay checks.
+
 `server-live-probe` / `server-live-plan` accept
 `--financial-forecast-mode experimental_warning` for fresh captures. The existing
 Limited ceiling remains mandatory for the current request and retained liabilities;

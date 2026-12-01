@@ -96,7 +96,7 @@ public sealed partial class KeyVaultRecordStore : IKeyVaultRecordStore, IKeyVaul
             await using var command = connection.CreateCommand();
             command.Transaction = snapshot;
             command.CommandText = """
-                SELECT EncryptedValue, CreatedAtTicks, UpdatedAtTicks
+                SELECT EncryptedValue, CreatedAtTicks, UpdatedAtTicks, Id
                 FROM KeyVaultRecords
                 WHERE Collection = $collection AND TenantId = $tenantId AND RecordKey = $recordKey
                 LIMIT 1;
@@ -112,13 +112,14 @@ public sealed partial class KeyVaultRecordStore : IKeyVaultRecordStore, IKeyVaul
             var encryptedValue = reader.GetString(0);
             var createdAtTicks = reader.GetInt64(1);
             var updatedAtTicks = reader.GetInt64(2);
+            var storageId = reader.GetString(3);
             await reader.DisposeAsync();
 
             var payload = await ReadEncryptedPayloadAsync(connection, collection, tenantId, key, encryptedValue, ct, snapshot);
             await snapshot.CommitAsync(ct);
             await WriteAuditAsync(connection, collection, tenantId, key, "GetRecord", author, null, ct);
             var value = DecryptPayload(payload, privateKeyPem);
-            return ToValue(collection, tenantId, key, value, createdAtTicks, updatedAtTicks);
+            return ToValue(collection, tenantId, key, value, createdAtTicks, updatedAtTicks, storageId);
         }
         finally
         {
@@ -194,7 +195,7 @@ public sealed partial class KeyVaultRecordStore : IKeyVaultRecordStore, IKeyVaul
                 ct);
             await transaction.CommitAsync(ct);
 
-            return ToValue(collection, tenantId, key, value, timestamps.CreatedAtTicks, timestamps.UpdatedAtTicks);
+            return ToValue(collection, tenantId, key, value, timestamps.CreatedAtTicks, timestamps.UpdatedAtTicks, id);
         }
         finally
         {
@@ -217,7 +218,7 @@ public sealed partial class KeyVaultRecordStore : IKeyVaultRecordStore, IKeyVaul
             await using var command = connection.CreateCommand();
             command.Transaction = snapshot;
             command.CommandText = """
-                SELECT RecordKey, EncryptedValue, CreatedAtTicks, UpdatedAtTicks
+                SELECT RecordKey, EncryptedValue, CreatedAtTicks, UpdatedAtTicks, Id
                 FROM KeyVaultRecords
                 WHERE Collection = $collection AND TenantId = $tenantId
                 ORDER BY RecordKey COLLATE NOCASE;
@@ -234,7 +235,8 @@ public sealed partial class KeyVaultRecordStore : IKeyVaultRecordStore, IKeyVaul
                         reader.GetString(0),
                         reader.GetString(1),
                         reader.GetInt64(2),
-                        reader.GetInt64(3)));
+                        reader.GetInt64(3),
+                        reader.GetString(4)));
                 }
             }
 
@@ -252,7 +254,7 @@ public sealed partial class KeyVaultRecordStore : IKeyVaultRecordStore, IKeyVaul
                 $"Returned {encryptedRecords.Count} record(s)",
                 ct);
             var records = encryptedRecords.Select((record, index) => ToValue(collection, tenantId, record.Key,
-                DecryptPayload(payloads[index], privateKeyPem), record.CreatedAtTicks, record.UpdatedAtTicks)).ToList();
+                DecryptPayload(payloads[index], privateKeyPem), record.CreatedAtTicks, record.UpdatedAtTicks, record.StorageId)).ToList();
             return records;
         }
         finally
@@ -562,14 +564,15 @@ public sealed partial class KeyVaultRecordStore : IKeyVaultRecordStore, IKeyVaul
         string key,
         string value,
         long createdAtTicks,
-        long updatedAtTicks)
+        long updatedAtTicks,
+        string storageId)
         => new(
             collection,
             tenantId,
             key,
             value,
             new DateTimeOffset(createdAtTicks, TimeSpan.Zero),
-            new DateTimeOffset(updatedAtTicks, TimeSpan.Zero));
+            new DateTimeOffset(updatedAtTicks, TimeSpan.Zero)) { StorageId = storageId };
 
     private static async Task<T> ExecuteAsync<T>(Func<Task<T>> action, string operation, CancellationToken ct)
     {
@@ -626,5 +629,6 @@ public sealed partial class KeyVaultRecordStore : IKeyVaultRecordStore, IKeyVaul
         string Key,
         string EncryptedValue,
         long CreatedAtTicks,
-        long UpdatedAtTicks);
+        long UpdatedAtTicks,
+        string StorageId);
 }

@@ -16,7 +16,12 @@ public interface IKeyVaultRecordReader
 public sealed record KeyVaultRecordCursor(
     [property: JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)] long UpdatedAtTicks, string Key);
 public sealed record KeyVaultRecordMetadata(string Key, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    string? Version, int? Characters);
+    string? Version, int? Characters)
+{
+    /// <summary>With UpdatedAt, identifies a publication when the store can witness writes and replacement.</summary>
+    [JsonIgnore]
+    public string? StorageId { get; init; }
+}
 public sealed record KeyVaultRecordMetadataPage(IReadOnlyList<KeyVaultRecordMetadata> Records, KeyVaultRecordCursor? Next, bool HasMore);
 public sealed record KeyVaultRecordRange(string Version, int Offset, int NextOffset, int TotalCharacters, string Text)
 {

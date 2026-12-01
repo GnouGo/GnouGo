@@ -76,6 +76,20 @@ internal sealed partial class BenchmarkCampaign(IKeyVaultRecordStore records, st
         if (row.Key != key || row.Collection != collection || row.TenantId != "benchmark") throw AdmissionFailure("campaign_record_owner_mismatch");
         return row;
     }
+
+    private async Task<KeyVaultRecordValue> ReadVerifiedOwnedRecordAsync(string collection, KeyVaultRecordMetadata revision, CancellationToken ct)
+    {
+        var row = await ReadOwnedRecordAsync(collection, revision.Key, ct);
+        if (row.UpdatedAt != revision.UpdatedAt || row.CreatedAt != revision.CreatedAt ||
+            revision.StorageId is not null && revision.StorageId != row.StorageId)
+            throw AdmissionFailure("campaign_record_changed_during_inspection");
+        if (revision.Version is not null && (row.Value.Length != revision.Characters ||
+            !string.Equals(PlanningGraphCompiler.Fingerprint(row.Value), revision.Version, StringComparison.OrdinalIgnoreCase)))
+            throw AdmissionFailure("campaign_record_content_version_mismatch");
+        return row;
+    }
+
+    private static bool CanReuseVerifiedRead(KeyVaultRecordMetadata revision) => revision.Version is not null || revision.StorageId is not null;
     internal static WorkflowRuntimeException AdmissionFailure(string reason) => new(ErrorCodes.LlmBudgetUnverifiable,
         "Inference admission could not verify " + reason + "; no provider attempt was started.", retryable: false,
         details: new JsonObject { ["dispatch_status"] = "not_started", ["reason"] = reason });
@@ -358,15 +372,8 @@ internal sealed partial class BenchmarkCampaign(IKeyVaultRecordStore records, st
     {
         var key = (collection, revision.Key);
         if (_verifiedDispatchEvidence.TryGetValue(key, out var verified) && verified == revision) return;
-        var row = await ReadOwnedRecordAsync(collection, revision.Key, ct);
-        if (row.UpdatedAt != revision.UpdatedAt || row.CreatedAt != revision.CreatedAt)
-            throw AdmissionFailure("campaign_record_changed_during_inspection");
-        // Legacy records have no trustworthy content version for reuse.
-        if (revision.Version is null) return;
-        if (row.Value.Length != revision.Characters ||
-            !string.Equals(PlanningGraphCompiler.Fingerprint(row.Value), revision.Version, StringComparison.OrdinalIgnoreCase))
-            throw AdmissionFailure("campaign_record_content_version_mismatch");
-        _verifiedDispatchEvidence[key] = revision;
+        await ReadVerifiedOwnedRecordAsync(collection, revision, ct);
+        if (CanReuseVerifiedRead(revision)) _verifiedDispatchEvidence[key] = revision;
     }
     // A terminal schema rejection proves no generation started. Retain the failure
     // and HTTP receipt; this closes redispatch, never invents a model response.

@@ -517,13 +517,15 @@ public sealed class BenchmarkCampaignTests
         Assert.NotNull(await current.LoadAsync("planning-evaluation-receipts", "new:1:hash", Ct));
     }
 
-    [Fact]
-    public async Task CampaignRechecksReceiptAndClosureMembershipWithoutDecryptingUnchangedPayloads()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CampaignRechecksReceiptAndClosureMembershipWithoutDecryptingUnchangedPayloads(bool paged)
     {
         const string requests = "planning-evaluation-requests";
         const string receipts = "planning-evaluation-receipts";
         const string closures = "planning-evaluation-closures";
-        var records = new Records { ForbidList = true, VersionedDispatchEvidence = true };
+        var records = new Records { ForbidList = true, VersionedDispatchEvidence = paged, StorageIdentity = !paged };
         var campaign = new BenchmarkCampaign(records, "current");
         await campaign.SaveAsync(requests, "completed:1:hash", new(), Ct);
         await campaign.SaveAsync(receipts, "completed:1:hash", new() { ["text"] = "received" }, Ct);
@@ -555,10 +557,12 @@ public sealed class BenchmarkCampaignTests
         Assert.Equal("uncertain_dispatch", campaign.StopReason);
     }
 
-    [Fact]
-    public async Task RepeatedAdmissionReusesOnlyVerifiedUnchangedHttpContributions()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RepeatedAdmissionReusesOnlyVerifiedUnchangedHttpContributions(bool paged)
     {
-        var records = new Records { ForbidList = true, VersionedHttpMetadata = true };
+        var records = new Records { ForbidList = true, VersionedHttpMetadata = paged, StorageIdentity = !paged };
         var campaign = new BenchmarkCampaign(records, "current");
         var writer = new BenchmarkCampaign(records, "current");
         var journal = new BenchmarkHttpJournal(writer, "session:1:hash", 10, 10, 3m);
@@ -2692,13 +2696,26 @@ public sealed class BenchmarkCampaignTests
         internal bool ForbidList;
         internal bool VersionedHttpMetadata;
         internal bool VersionedDispatchEvidence;
+        internal bool StorageIdentity;
         internal int MetadataQueries;
         internal string? HideKey;
         internal Func<KeyVaultRecordMetadataPage, KeyVaultRecordMetadataPage>? MutateMetadata;
         internal readonly List<string> ReadKeys = [];
         private readonly Dictionary<string, KeyVaultRecordValue> _rows = [];
         public Task<KeyVaultRecordValue?> GetAsync(string c, string t, string k, string a, CancellationToken ct = default) { ct.ThrowIfCancellationRequested(); ReadKeys.Add(k); return Task.FromResult(k == HideKey ? null : _rows.GetValueOrDefault(c + t + k)); }
-        public Task<KeyVaultRecordValue> UpsertAsync(string c, string t, string k, string v, string a, CancellationToken ct = default) { ct.ThrowIfCancellationRequested(); if (c == FailCollection || k == FailKey) throw new IOException("Injected store failure"); Writes++; var row = new KeyVaultRecordValue(c, t, k, v, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow); _rows[c + t + k] = row; return Task.FromResult(row); }
+        public Task<KeyVaultRecordValue> UpsertAsync(string c, string t, string k, string v, string a, CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (c == FailCollection || k == FailKey) throw new IOException("Injected store failure");
+            Writes++;
+            var old = _rows.GetValueOrDefault(c + t + k);
+            var now = DateTimeOffset.UtcNow;
+            if (old is not null && old.UpdatedAt >= now) now = old.UpdatedAt.AddTicks(1);
+            var row = new KeyVaultRecordValue(c, t, k, v, old?.CreatedAt ?? now, now)
+                { StorageId = StorageIdentity ? old?.StorageId ?? Guid.NewGuid().ToString() : null };
+            _rows[c + t + k] = row;
+            return Task.FromResult(row);
+        }
         public Task<IReadOnlyList<KeyVaultRecordValue>> ListAsync(string c, string t, string a, CancellationToken ct = default) => ForbidList
             ? throw new InvalidOperationException("Tenant-wide history hydration is forbidden.")
             : Task.FromResult<IReadOnlyList<KeyVaultRecordValue>>(_rows.Values.Where(r => r.Collection == c && r.TenantId == t).ToArray());
@@ -2712,7 +2729,7 @@ public sealed class BenchmarkCampaignTests
                 VersionedDispatchEvidence && c is "planning-evaluation-receipts" or "planning-evaluation-closures";
             var selected = rows.Take(count).Select(r => new KeyVaultRecordMetadata(r.Key, r.CreatedAt, r.UpdatedAt,
                 versioned ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(r.Value))) : null,
-                versioned ? r.Value.Length : null)).ToArray();
+                versioned ? r.Value.Length : null) { StorageId = r.StorageId }).ToArray();
             var page = new KeyVaultRecordMetadataPage(selected, selected.Length == 0 ? after : new(selected[^1].UpdatedAt.UtcTicks, selected[^1].Key), rows.Length > count);
             return Task.FromResult(MutateMetadata?.Invoke(page) ?? page);
         }

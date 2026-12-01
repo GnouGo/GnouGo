@@ -145,7 +145,7 @@ public sealed partial class KeyVaultRecordStore
     {
         var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT r.RecordKey,r.CreatedAtTicks,r.UpdatedAtTicks,p.Version,p.Characters
+            SELECT r.RecordKey,r.CreatedAtTicks,r.UpdatedAtTicks,p.Version,p.Characters,r.Id
             FROM KeyVaultRecords r INDEXED BY IX_KeyVaultRecords_Collection_TenantId_RecordKey
             LEFT JOIN KeyVaultRecordPayloads p ON p.RecordId=r.Id
             WHERE r.Collection=$collection AND r.TenantId=$tenant
@@ -155,7 +155,8 @@ public sealed partial class KeyVaultRecordStore
         return command;
     }
     private static KeyVaultRecordMetadata Metadata(SqliteDataReader r) => new(r.GetString(0), new(r.GetInt64(1), TimeSpan.Zero),
-        new(r.GetInt64(2), TimeSpan.Zero), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetInt32(4));
+        new(r.GetInt64(2), TimeSpan.Zero), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetInt32(4))
+        { StorageId = r.GetString(5) };
 
     private static string? PrefixSuccessor(string prefix)
     {
