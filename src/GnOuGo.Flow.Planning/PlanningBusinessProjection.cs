@@ -123,9 +123,16 @@ internal static class PlanningBusinessProjection
             ["actions"] = actions, ["scopes"] = scopes,
             ["groups"] = new JsonArray(plan.Groups.Where(group => groups.Contains(group.Id)).Select(group => (JsonNode)new JsonObject
             {
-                ["id"] = group.Id, ["evidence"] = "group:" + group.Id, ["inputs"] = new JsonArray(group.Inputs.Select(input => (JsonNode)Declaration(input,
+                ["id"] = group.Id, ["evidence"] = "group:" + group.Id, ["inputs"] = new JsonArray(group.Inputs.Select(input =>
+                {
+                    var declaration = Declaration(input,
                     symbols.Tasks.Where(pair => selected.Contains(pair.Key) && pair.Value.Scope.Path.StartsWith("/groups/" + group.Id + "/", StringComparison.Ordinal))
-                        .SelectMany(pair => TaskPlanCompiler.Values(pair.Value.Task)))).ToArray()),
+                        .SelectMany(pair => TaskPlanCompiler.Values(pair.Value.Task)));
+                    // A call can pass a whole object, so accessed fields alone
+                    // do not describe the group's declared interface.
+                    declaration["type"] = ResultShape(input.Type, includeValues: false);
+                    return (JsonNode)declaration;
+                }).ToArray()),
                 ["body"] = "/groups/" + group.Id + "/body"
             }).ToArray()),
             ["publicOutputs"] = Outputs(plan.Root.Outputs),
@@ -266,17 +273,17 @@ internal static class PlanningBusinessProjection
 
     // Extraction/interpretation targets are executable behavior, unlike an
     // unrelated input schema. Keep their complete semantic field structure.
-    private static JsonNode? ResultShape(TaskType? type)
+    private static JsonNode? ResultShape(TaskType? type, bool includeValues = true)
     {
         if (type is null) return null;
         var result = Type(type)!.AsObject();
-        if (type.Enum is { } alternatives) result["enum"] = Strings(alternatives);
-        if (type.Items is { } item) result["items"] = ResultShape(item);
+        if (includeValues && type.Enum is { } alternatives) result["enum"] = Strings(alternatives);
+        if (type.Items is { } item) result["items"] = ResultShape(item, includeValues);
         if (type.Fields.Count > 0)
             result["fields"] = new JsonArray(type.Fields.Select(field =>
             {
-                var value = new JsonObject { ["name"] = field.Name, ["required"] = field.Required, ["type"] = ResultShape(field.Type) };
-                if (field.Default is not null) value["default"] = Value(field.Default);
+                var value = new JsonObject { ["name"] = field.Name, ["required"] = field.Required, ["type"] = ResultShape(field.Type, includeValues) };
+                if (includeValues && field.Default is not null) value["default"] = Value(field.Default);
                 return (JsonNode)value;
             }).ToArray());
         return result;

@@ -208,6 +208,8 @@ public sealed class BusinessProjectionBindingsTests
         candidate.Plan.Inputs.Add(new() { Name = "document", Type = new() { Kind = "number" } });
         candidate.Plan.Groups = [new() { Id = "normalize", Inputs = [new() { Name = "document", Type = new() { Kind = "object",
             Fields = [new() { Name = "content", Type = new() { Kind = "string", Nullable = true } },
+                new() { Name = "observations", Type = new() { Kind = "array", Items = new() { Kind = "object",
+                    Fields = [new() { Name = "detail", Type = new() { Kind = "string" } }] } } },
                 new() { Name = "unused", Type = new() { Kind = "string", Enum = [new string('z', 40_000)] } }] } }],
             Body = new() { Tasks = [new() { Id = "normalize_content", Kind = "value", Objective = "Return the supplied document contents.",
                 Outputs = [new("content", new() { Kind = "field", Port = "content", Items = [new() { Kind = "input", Source = "document" }] })] }],
@@ -228,6 +230,9 @@ public sealed class BusinessProjectionBindingsTests
         var input = Assert.Single(group["inputs"]!.AsArray())!;
         Assert.Equal("document", input["name"]!.ToString());
         Assert.Equal("object", input["type"]!["kind"]!.ToString());
+        var objectField = input["type"]!["fields"]!.AsArray().Single(item => item!["name"]!.ToString() == "observations");
+        Assert.Equal("detail", objectField!["type"]!["items"]!["fields"]![0]!["name"]!.ToString());
+        Assert.True(objectField["type"]!["items"]!["fields"]![0]!["required"]!.GetValue<bool>());
         var field = Assert.Single(input["accessedFields"]!.AsArray())!;
         Assert.Equal("content", field["path"]![0]!.ToString());
         Assert.Equal("string", field["type"]!["kind"]!.ToString());

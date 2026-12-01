@@ -20,6 +20,11 @@ including nested tasks, and keep the original IDs in accepted references.
 The compiler still validates the entire namespace. An already issued draft
 recovers its exact prompt and schema.
 
+Business review of a visible reusable group includes its declared parameter
+shapes, including nested fields and array items. A whole-object binding can
+consume these declarations even when its body does not project individual
+fields. Detailed value constraints remain available through exact group evidence.
+
 An implementation selection can close a non-root leaf with
 `reuseScopeOutputs: true` when the current block has an accepted contribution at
 that boundary and the scope already exports its results. The host preserves the
