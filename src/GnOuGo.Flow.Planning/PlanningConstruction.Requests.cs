@@ -16,7 +16,14 @@ internal static partial class PlanningConstruction
         }
         var schema = PlanningCompactConstruction.DraftSchema(state, out var controlGuidance);
         PlanningCompactConstruction.ConstrainDraftEvidence(state, context, schema);
-        var instructions = PlanningCompactConstruction.DraftGuidance(state) + controlGuidance + (repair
+        var prefix = "step_" + state.Construction!.Checkpoints.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + "_";
+        if (state.Plan is { } accepted)
+        {
+            var occupied = TaskPlanCompiler.Declarations(accepted).Select(declaration => declaration.Id).ToArray();
+            while (occupied.Any(id => id.StartsWith(prefix, StringComparison.Ordinal))) prefix += "_";
+        }
+        var instructions = PlanningCompactConstruction.DraftGuidance(state) + controlGuidance +
+            $"\nUse the available prefix {prefix} for distinct new task, group and choice IDs, including nested declarations. Keep existing IDs in references to accepted work." + (repair
             ? "\nFor a replacement extension, preserve its target scope and accepted requirements; the accepted TaskPlan is immutable."
             : "");
         return PlanningCompactConstruction.Request(state, instructions, context, schema,

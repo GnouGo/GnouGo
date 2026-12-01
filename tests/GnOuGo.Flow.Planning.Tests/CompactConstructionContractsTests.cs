@@ -872,6 +872,28 @@ public sealed class CompactConstructionContractsTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DraftOffersAPrefixOutsideAcceptedTaskGroupAndChoiceIdentities(bool repair)
+    {
+        var state = State();
+        state.Plan = new TaskPlan
+        {
+            Root = new() { Tasks = [new() { Id = "step_0_task", Kind = "value", Objective = "An accepted task." }] },
+            Groups = [new() { Id = "step_0__group" }],
+            Choices = [new() { Id = "step_0___choice" }]
+        };
+        var original = PlanningConstruction.Hash(state.Plan);
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.BaseHash = original;
+        var request = PlanningConstruction.DraftRequest(state, repair);
+        Assert.Contains("Use the available prefix step_0____ for distinct new task, group and choice IDs", request.Prompt, StringComparison.Ordinal);
+        Assert.Contains("Keep existing IDs in references to accepted work.", request.Prompt, StringComparison.Ordinal);
+        Assert.Equal(original, PlanningConstruction.Hash(state.Plan));
+        Assert.Empty(PlanningContractValidation.ValidateSchema(request.StructuredOutputSchema!.AsObject(), strict: true));
+    }
+
+    [Theory]
     [InlineData("transform")]
     [InlineData("value")]
     public void CompactDraftDistinguishesTaskPresenceFromBusinessValueNullability(string kind)

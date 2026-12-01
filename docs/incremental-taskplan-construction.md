@@ -14,6 +14,12 @@ Use `flatten` on a singleton header matrix and the collected matrix when the
 deliverable calls for a header. Extraction and business interpretation remain
 separate operations wherever the original observations require them.
 
+Each fresh draft and replacement extension offers a short prefix unused by
+accepted task, group and choice declarations. Use it for distinct new IDs,
+including nested tasks, and keep the original IDs in accepted references.
+The compiler still validates the entire namespace. An already issued draft
+recovers its exact prompt and schema.
+
 An implementation selection can close a non-root leaf with
 `reuseScopeOutputs: true` when the current block has an accepted contribution at
 that boundary and the scope already exports its results. The host preserves the
