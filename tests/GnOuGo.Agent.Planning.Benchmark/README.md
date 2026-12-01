@@ -1641,7 +1641,7 @@ This capture requires an authenticated diagnostic session in the funded Server h
 
 Repair requests offer new evidence and reconsideration of a retained finding as separate evidence choices. Exact prior evidence remains available for a bounded reconsideration. It cannot be combined with a fresh read that would otherwise return the same retained material in another paid exchange.
 
-A dependency-only step can cite a public output that already binds to an exact selected port. Its input dependencies identify the producers of those ports. Review still checks the existing checkpoint evidence for cleanup and other effects, and the step cannot rebind the output or approve the plan.
+A dependency-only step can cite a public output that already binds to an exact selected port. It can also cite a `present` input for an accepted task whose effect supports the block. The ordinary business review checks the exact checkpoint evidence and effect scope. The existing public binding and approval checks still apply.
 
 A delegated authorization may explicitly set `reuseReviewedAuthority` for its reviewed artifact. The qualification host journals the exact confirmation or authorized local SDK read with its authorization, artifact and request hashes. Recovery checks those identities and the active invocation before reusing a recorded choice.
 

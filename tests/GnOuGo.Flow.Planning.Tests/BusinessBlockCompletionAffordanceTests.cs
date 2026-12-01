@@ -348,13 +348,16 @@ public sealed class BusinessBlockCompletionAffordanceTests
     [InlineData("existing_public_output")]
     [InlineData("unrelated_public_output")]
     [InlineData("extra_noninput_dependency")]
+    [InlineData("present_effect")]
+    [InlineData("present_with_port")]
+    [InlineData("present_cannot_cite_existing_output")]
     [InlineData("judge_rejects")]
     [InlineData("unresolved_prerequisite")]
     [InlineData("missing_port")]
     [InlineData("unrelated_result")]
     [InlineData("partial_obligations")]
     [InlineData("unbound")]
-    public async Task NewResponsibilityMaySubmitCitedDependencyOutputsForItsOwnReview(string scenario)
+    public async Task NewResponsibilityMaySubmitCitedDependencyEvidenceForItsOwnReview(string scenario)
     {
         var (state, runtime) = await Partial();
         var compact = state.Construction!.Compact!;
@@ -371,18 +374,20 @@ public sealed class BusinessBlockCompletionAffordanceTests
         step.BlockId = block.Id; step.Kind = "close"; step.DiscoveryComplete = scenario != "unbound"; step.CloseScopes = [];
         step.InputTaskIds = ["compute"]; step.DependencyTaskIds = ["compute"];
         step.Inputs = [new() { Kind = "output", Source = "compute", Port = scenario == "missing_port" ? "missing" : "result" }];
-        if (scenario is "existing_public_output" or "unrelated_public_output")
+        if (scenario is "present_effect" or "present_with_port" or "present_cannot_cite_existing_output")
+            step.Inputs = [new() { Kind = "present", Source = "compute", Port = scenario == "present_with_port" ? "result" : null }];
+        if (scenario is "existing_public_output" or "unrelated_public_output" or "present_cannot_cite_existing_output")
         {
             state.Requirements!.Outputs = [new() { Name = "report", Type = new() { Kind = "number" } }];
-            state.Plan!.Root.Outputs = [new("report", scenario == "existing_public_output"
-                ? new() { Kind = "output", Source = "compute", Port = "result" } : new() { Kind = "number", Number = 1 })];
+            state.Plan!.Root.Outputs = [new("report", scenario == "unrelated_public_output"
+                ? new() { Kind = "number", Number = 1 } : new() { Kind = "output", Source = "compute", Port = "result" })];
             step.BaseHash = PlanningConstruction.Hash(state.Plan);
             step.OutputNames = ["report"];
         }
         if (scenario == "extra_noninput_dependency") step.DependencyTaskIds.Add("cleanup");
         if (scenario == "unresolved_prerequisite") step.Prerequisites = [new() { Need = "An unresolved source needs evidence." }];
         if (scenario == "partial_obligations") block.RequirementIds.Add("other");
-        var accepted = scenario is "accepted" or "existing_public_output";
+        var accepted = scenario is "accepted" or "existing_public_output" or "present_effect";
         if (!accepted && scenario != "judge_rejects")
         {
             Assert.Null(PlanningCompactConstruction.PrepareSelectedClosure(state));

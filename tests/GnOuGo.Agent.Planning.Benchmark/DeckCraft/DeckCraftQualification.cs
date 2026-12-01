@@ -44,6 +44,7 @@ internal static class DeckCraftQualification
     internal static string Brief(string directory, string relative, (int OutputTokens, int InputTokens) capacity)
     {
         return File.ReadAllText(Fixture("scenario.md")) +
+            "\nConstruct the eight editable slides and save before.pptx in the same business block. Evaluate cross-slide visual consistency in the image-bearing review passes of the reopened deck. " +
             $"\nThe run owns {directory}. Use absolute file arguments under that directory. The supplied file is illustration.png. " +
             $"Declare a caller output named presentationPath with the delivered workspace path {relative}/after.pptx. " +
             $"After final verification use two explicit document_publish calls with filePath {relative}/before.pptx and {relative}/after.pptx. " +

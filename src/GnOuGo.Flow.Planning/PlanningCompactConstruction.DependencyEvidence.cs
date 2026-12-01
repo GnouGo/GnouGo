@@ -144,9 +144,14 @@ internal static partial class PlanningCompactConstruction
         var sources = step.Inputs.Select(input => input.Source).OfType<string>().ToHashSet(StringComparer.Ordinal);
         if (!sources.SetEquals(step.DependencyTaskIds) || !sources.SetEquals(step.InputTaskIds)) return [];
         var symbols = new TaskPlanSymbols(plan);
-        if (step.Inputs.Any(input => input is not { Kind: "output", Source: { } id, Port: { } port, SelectedFields: null } ||
-            !symbols.Tasks.TryGetValue(id, out var site) || site.Scope.Path != step.Scope ||
-            !NavigationPorts(state, site.Task).Contains(port, StringComparer.Ordinal))) return [];
+        foreach (var input in step.Inputs)
+        {
+            if (input is not { Source: { } id, SelectedFields: null } || !symbols.Tasks.TryGetValue(id, out var site) || site.Scope.Path != step.Scope)
+                return [];
+            if (input is { Kind: "present", Port: null }) continue;
+            if (input is not { Kind: "output", Port: { } port } || !NavigationPorts(state, site.Task).Contains(port, StringComparer.Ordinal))
+                return [];
+        }
         foreach (var name in step.OutputNames)
         {
             var bindings = plan.Root.Outputs.Where(output => output.Name == name).ToArray();
