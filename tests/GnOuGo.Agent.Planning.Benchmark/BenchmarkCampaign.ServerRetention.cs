@@ -445,51 +445,81 @@ internal sealed partial class BenchmarkCampaign
             var id = key[..marker];
             if (id == pendingId || !id.StartsWith(session + ":", StringComparison.Ordinal))
                 throw new InvalidOperationException("An additional reservation belongs to another or still-pending request.");
-            var request = await LoadAsync("planning-evaluation-requests", id, ct);
-            var journal = await LoadAsync(BenchmarkHttpJournal.Collection, id, ct);
-            var receipt = await LoadAsync("planning-evaluation-receipts", id, ct);
-            var serverRequest = await Records.GetAsync("agent-planning-model-requests-v11", "benchmark", session + ":" + id, Author, ct);
-            var serverReceipt = await Records.GetAsync("agent-planning-model-receipts-v11", "benchmark", session + ":" + id, Author, ct);
-            if (request is null || journal is null || receipt is null || hold is not JsonObject reservation ||
-                request["clientRequestId"]?.ToString() != id || request["tools"] is JsonArray { Count: > 0 } ||
-                serverRequest is null || !JsonNode.DeepEquals(request, JsonNode.Parse(serverRequest.Value)) || serverReceipt is null ||
-                journal["transport"]?["Attempts"] is not JsonArray physical || physical.Count < number ||
-                receipt["usage"] is not JsonObject usage || !JsonNode.DeepEquals(usage, journal["usage"]) ||
-                usage["benchmark_cost_eur"]?.GetValue<decimal>() is not >= 0)
-                throw new InvalidOperationException("An additional Server reservation has no exact completed campaign request.");
-            var amount = reservation["reservedEstimatedCost"]?.GetValue<decimal>() ?? throw new InvalidOperationException("Missing application hold.");
-            var heldInput = reservation["inputTokenCeiling"]?.GetValue<long>() ?? throw new InvalidOperationException("Missing input hold.");
-            var heldOutput = reservation["outputTokenCeiling"]?.GetValue<int>() ?? throw new InvalidOperationException("Missing output hold.");
-            var ceiling = journal["cost_ceiling_eur"]?.GetValue<decimal>() ?? throw new InvalidOperationException("Missing campaign hold.");
-            var input = journal["input_ceiling"]?.GetValue<long>() ?? throw new InvalidOperationException("Missing campaign input bound.");
-            var output = journal["output_ceiling"]?.GetValue<int>() ?? throw new InvalidOperationException("Missing campaign output bound.");
-            if (amount <= 0 || heldInput <= 0 || heldOutput <= 0 || !retainUncovered && ceiling < amount || input < heldInput || output < heldOutput ||
-                !PlanningBenchmarkMeasurements.RequiresHttpUsageReservation(physical[number - 1]?["Status"]?.GetValue<int>(), true,
-                    PlanningBenchmarkMeasurements.RetainsAllHttpFailures(journal)))
-                throw new InvalidOperationException("An additional Server reservation is not fully retained by its exact completed campaign request.");
-            var evidence = new JsonObject { ["application_attempt_id"] = key, ["http_journal_hash"] = Hash(journal),
-                ["request_hash"] = Hash(request), ["receipt_hash"] = Hash(receipt), ["server_receipt_hash"] = Hash(JsonNode.Parse(serverReceipt.Value)!.AsObject()),
-                ["application_reservation_eur"] = amount, ["campaign_attempt_ceiling_eur"] = ceiling };
-            if (ceiling < amount)
-            {
-                // Only an independently recorded, confirmed retry with a settled
-                // completion can explain a shortfall on an earlier physical hold.
-                var serverRecord = await Records.GetAsync("agent-planning-model-http-v11", "benchmark", id, Author, ct);
-                var serverWire = serverRecord is null ? null : JsonNode.Parse(serverRecord.Value)!.AsObject();
-                var rejected = physical[number - 1];
-                if (serverWire is null || !JsonNode.DeepEquals(serverWire["transport"], journal["transport"]) ||
-                    number >= physical.Count || rejected?["Status"]?.GetValue<int>() is not (429 or 500 or 502 or 503 or 504) ||
-                    rejected["ResponseBodyComplete"]?.GetValue<bool>() != true || rejected["FailurePhase"]?.ToString() != "provider_rejection" ||
-                    physical[^1]?["Status"]?.GetValue<int>() is not (>= 200 and < 300) ||
-                    attempts[id + ":attempt:" + physical.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)]?["verifiedUsage"] is null ||
-                    await LoadAsync("planning-evaluation-closures", id, ct) is not null)
-                    throw new InvalidOperationException("The uncovered sibling hold requires matching Server and campaign evidence for a confirmed retry and settled completion.");
-                evidence["server_http_hash"] = Hash(serverWire);
-                evidence["uncovered_application_reservation_eur"] = UncoveredApplicationReservation(amount, ceiling);
-            }
-            result.Add(evidence);
+            result.Add(await InspectSiblingReservationAsync(session, id, key, number, hold, attempts, ct, retainUncovered));
         }
         return result;
+    }
+
+    private async Task<JsonObject> InspectSiblingReservationAsync(string session, string id, string key, int number,
+        JsonNode? hold, JsonObject attempts, CancellationToken ct, bool retainUncovered, bool requireCompletedRetry = false)
+    {
+        var request = await LoadAsync("planning-evaluation-requests", id, ct);
+        var journal = await LoadAsync(BenchmarkHttpJournal.Collection, id, ct);
+        var receipt = await LoadAsync("planning-evaluation-receipts", id, ct);
+        var serverRequest = await Records.GetAsync("agent-planning-model-requests-v11", "benchmark", session + ":" + id, Author, ct);
+        var serverReceipt = await Records.GetAsync("agent-planning-model-receipts-v11", "benchmark", session + ":" + id, Author, ct);
+        if (request is null || journal is null || receipt is null || hold is not JsonObject reservation ||
+            request["clientRequestId"]?.ToString() != id || request["tools"] is JsonArray { Count: > 0 } ||
+            serverRequest is null || !JsonNode.DeepEquals(request, JsonNode.Parse(serverRequest.Value)) || serverReceipt is null ||
+            journal["transport"]?["Attempts"] is not JsonArray physical || physical.Count < number ||
+            receipt["usage"] is not JsonObject usage || !JsonNode.DeepEquals(usage, journal["usage"]) ||
+            usage["benchmark_cost_eur"]?.GetValue<decimal>() is not >= 0)
+            throw new InvalidOperationException("An additional Server reservation has no exact completed campaign request.");
+        var amount = reservation["reservedEstimatedCost"]?.GetValue<decimal>() ?? throw new InvalidOperationException("Missing application hold.");
+        var heldInput = reservation["inputTokenCeiling"]?.GetValue<long>() ?? throw new InvalidOperationException("Missing input hold.");
+        var heldOutput = reservation["outputTokenCeiling"]?.GetValue<int>() ?? throw new InvalidOperationException("Missing output hold.");
+        var ceiling = journal["cost_ceiling_eur"]?.GetValue<decimal>() ?? throw new InvalidOperationException("Missing campaign hold.");
+        var input = journal["input_ceiling"]?.GetValue<long>() ?? throw new InvalidOperationException("Missing campaign input bound.");
+        var output = journal["output_ceiling"]?.GetValue<int>() ?? throw new InvalidOperationException("Missing campaign output bound.");
+        if (amount <= 0 || heldInput <= 0 || heldOutput <= 0 || !retainUncovered && ceiling < amount || input < heldInput || output < heldOutput ||
+            !PlanningBenchmarkMeasurements.RequiresHttpUsageReservation(physical[number - 1]?["Status"]?.GetValue<int>(), true,
+                PlanningBenchmarkMeasurements.RetainsAllHttpFailures(journal)))
+            throw new InvalidOperationException("An additional Server reservation is not fully retained by its exact completed campaign request.");
+        var evidence = new JsonObject { ["application_attempt_id"] = key, ["http_journal_hash"] = Hash(journal),
+            ["request_hash"] = Hash(request), ["receipt_hash"] = Hash(receipt), ["server_receipt_hash"] = Hash(JsonNode.Parse(serverReceipt.Value)!.AsObject()),
+            ["application_reservation_eur"] = amount, ["campaign_attempt_ceiling_eur"] = ceiling };
+        if (ceiling < amount || requireCompletedRetry)
+        {
+            // Only an independently recorded, confirmed retry with a settled
+            // completion can explain a shortfall on an earlier physical hold.
+            var serverRecord = await Records.GetAsync("agent-planning-model-http-v11", "benchmark", id, Author, ct);
+            var serverWire = serverRecord is null ? null : JsonNode.Parse(serverRecord.Value)!.AsObject();
+            var rejected = physical[number - 1];
+            if (serverWire is null || !JsonNode.DeepEquals(serverWire["transport"], journal["transport"]) ||
+                number >= physical.Count || rejected?["Status"]?.GetValue<int>() is not (429 or 500 or 502 or 503 or 504) ||
+                rejected["ResponseBodyComplete"]?.GetValue<bool>() != true || rejected["FailurePhase"]?.ToString() != "provider_rejection" ||
+                physical[^1]?["Status"]?.GetValue<int>() is not (>= 200 and < 300) ||
+                attempts[id + ":attempt:" + physical.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)]?["verifiedUsage"] is null ||
+                await LoadAsync("planning-evaluation-closures", id, ct) is not null)
+                throw new InvalidOperationException("The uncovered sibling hold requires matching Server and campaign evidence for a confirmed retry and settled completion.");
+            if (requireCompletedRetry)
+            {
+                var completed = physical[^1]!;
+                var settled = attempts[id + ":attempt:" + physical.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)]!["verifiedUsage"]!;
+                var serverResponse = JsonNode.Parse(serverReceipt.Value)!.AsObject();
+                var campaignResponse = receipt.DeepClone().AsObject();
+                // The Server augments the same response with its own reservation bounds.
+                foreach (var field in new[] { "transport_attempts", "unknown_attempts", "reserved_input_tokens", "reserved_output_tokens" })
+                {
+                    (serverResponse["usage"] as JsonObject)?.Remove(field);
+                    (campaignResponse["usage"] as JsonObject)?.Remove(field);
+                }
+                if (rejected["Body"] is null || completed["Body"] is null || completed["Failure"] is not null ||
+                    completed["ResponseBodyComplete"]?.GetValue<bool>() != true ||
+                    completed["ProtocolComplete"]?.GetValue<bool>() == false || completed["UsageKnown"]?.GetValue<bool>() == false ||
+                    !JsonNode.DeepEquals(serverResponse, campaignResponse) ||
+                    usage["input_tokens"]?.GetValue<long>() is not >= 0 ||
+                    usage["output_tokens"]?.GetValue<long>() is not >= 0 ||
+                    usage["total_tokens"]?.GetValue<long>() is not >= 0 ||
+                    !JsonNode.DeepEquals(usage["input_tokens"], settled["inputTokens"]) ||
+                    !JsonNode.DeepEquals(usage["output_tokens"], settled["outputTokens"]) ||
+                    !JsonNode.DeepEquals(usage["total_tokens"], settled["totalTokens"]))
+                    throw new InvalidOperationException("The completed retry has no matching verified response and usage.");
+            }
+            evidence["server_http_hash"] = Hash(serverWire);
+            evidence["uncovered_application_reservation_eur"] = UncoveredApplicationReservation(amount, ceiling);
+        }
+        return evidence;
     }
 
     private static bool ValidServerOnlyReservationEvidence(JsonObject evidence)
@@ -523,15 +553,18 @@ internal sealed partial class BenchmarkCampaign
                     UncoveredApplicationReservation(evidence["retained_application_reservation_eur"]!.GetValue<decimal>(), http))) &&
             evidence["dispatch_certainty"]?.ToString() == "unknown";
 
-    internal async Task RequireRetainedApplicationHoldsAsync(decimal supplied, CancellationToken ct, bool requireComplete = false,
+    internal async Task<decimal> RequireRetainedApplicationHoldsAsync(decimal supplied, CancellationToken ct, bool requireComplete = false,
         PlanningSession? activeState = null, LLMRequest? activeRequest = null)
     {
-        var retained = await RetainedApplicationReservationsAsync(ct, activeState, activeRequest);
-        if (supplied < retained) throw AdmissionFailure("retained_application_hold_understated");
-        if (requireComplete && supplied != retained) throw AdmissionFailure("external_financial_history_incomplete");
+        var (external, active) = await ApplicationReservationsAsync(ct, activeState, activeRequest);
+        var retained = LLMUsageBudgetScope.SumCostConservatively(external, active);
+        if (supplied < external) throw AdmissionFailure("retained_application_hold_understated");
+        if (requireComplete && supplied > retained) throw AdmissionFailure("external_financial_history_incomplete");
+        return Math.Max(supplied, retained);
     }
 
-    private async Task RequireNoUnretainedPreCampaignHoldsAsync(IReadOnlySet<string> retainedSiblingAttempts, CancellationToken ct,
+    private async Task<(decimal External, decimal Active)> AccountOpenServerReservationsAsync(
+        IReadOnlySet<string> retainedSiblingAttempts, decimal external, CancellationToken ct,
         PlanningSession? activeState, LLMRequest? activeRequest)
     {
         // The Server already owns this exact active dispatch. Its reservation is
@@ -542,6 +575,7 @@ internal sealed partial class BenchmarkCampaign
                 JsonSerializer.SerializeToNode(pending.Request, PlanningJsonContext.Default.LLMRequest)) ? pending.Id : null;
         // Session-policy keys are existing campaign-owned associations. Read only
         // their bounded budget metadata, never unrelated sessions or request bodies.
+        decimal active = 0;
         foreach (var row in await OwnedRecordsAsync("planning-evaluation-session-policy", ct))
         {
             var session = row.Key[(Id.Length + 1)..];
@@ -551,7 +585,8 @@ internal sealed partial class BenchmarkCampaign
             var budget = JsonNode.Parse(record.Value)!;
             if (budget["uncertainCalls"]?.GetValue<int>() is > 0 && budget["journaledAttempts"] is not JsonObject)
                 throw AdmissionFailure("server_application_hold_identity_unverifiable");
-            foreach (var (attempt, value) in budget["journaledAttempts"] as JsonObject ?? [])
+            var attempts = budget["journaledAttempts"] as JsonObject ?? [];
+            foreach (var (attempt, value) in attempts.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             {
                 if (value?["verifiedUsage"] is not null) continue;
                 var split = attempt.LastIndexOf(":attempt:", StringComparison.Ordinal);
@@ -562,6 +597,24 @@ internal sealed partial class BenchmarkCampaign
                 if (!diagnostic && (await LoadAsync("planning-evaluation-requests", request, ct) is not null ||
                     await LoadAsync(BenchmarkHttpJournal.Collection, request, ct) is not null)) continue;
                 var closure = await LoadAsync("planning-evaluation-closures", request, ct);
+                if (closure is null && diagnostic && budget["estimatedCostCurrency"]?.ToString() == "EUR" &&
+                    int.TryParse(attempt.AsSpan(split + 9), out var number) && number > 0 &&
+                    attempt == request + ":attempt:" + number.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                {
+                    JsonObject evidence;
+                    try
+                    {
+                        evidence = await InspectSiblingReservationAsync(session, request, attempt, number, value, attempts, ct,
+                            retainUncovered: true, requireCompletedRetry: true);
+                    }
+                    catch (InvalidOperationException) { throw AdmissionFailure("unretained_diagnostic_application_hold"); }
+                    var difference = evidence["uncovered_application_reservation_eur"]!.GetValue<decimal>();
+                    if (current is not null && session == activeState!.Request.SessionId)
+                        active = LLMUsageBudgetScope.SumCostConservatively(active, difference);
+                    else
+                        external = LLMUsageBudgetScope.SumCostConservatively(external, difference);
+                    continue;
+                }
                 if (closure is null || closure["reason"]?.ToString() != PermanentRetentionReason)
                     throw AdmissionFailure(diagnostic ? "unretained_diagnostic_application_hold" : "unretained_server_application_hold_before_campaign_envelope");
                 ValidatePermanentClosure(closure, request);
@@ -569,10 +622,15 @@ internal sealed partial class BenchmarkCampaign
                     throw AdmissionFailure("unretained_diagnostic_application_hold");
             }
         }
+        return (external, active);
     }
 
     // Share the exact verified, ordered conservative sum with read-only audits.
-    internal async Task<decimal> RetainedApplicationReservationsAsync(CancellationToken ct, PlanningSession? activeState = null, LLMRequest? activeRequest = null)
+    internal async Task<decimal> RetainedApplicationReservationsAsync(CancellationToken ct)
+        => (await ApplicationReservationsAsync(ct, null, null)).External;
+
+    private async Task<(decimal External, decimal Active)> ApplicationReservationsAsync(CancellationToken ct,
+        PlanningSession? activeState, LLMRequest? activeRequest)
     {
         decimal retained = 0;
         var retainedSiblingAttempts = new HashSet<string>(StringComparer.Ordinal);
@@ -644,8 +702,7 @@ internal sealed partial class BenchmarkCampaign
             }
             retained = LLMUsageBudgetScope.SumCostConservatively(retained, evidence["retained_application_reservation_eur"]!.GetValue<decimal>());
         }
-        await RequireNoUnretainedPreCampaignHoldsAsync(retainedSiblingAttempts, ct, activeState, activeRequest);
-        return retained;
+        return await AccountOpenServerReservationsAsync(retainedSiblingAttempts, retained, ct, activeState, activeRequest);
     }
 
     internal static decimal UncoveredApplicationReservation(decimal application, decimal http) =>

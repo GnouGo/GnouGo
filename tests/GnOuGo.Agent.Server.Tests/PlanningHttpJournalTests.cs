@@ -246,6 +246,132 @@ public sealed class PlanningHttpJournalTests
     }
 
     [Fact]
+    public async Task CampaignContinuationUsesCompletedRetryOnceAndRestoresBothLedgers()
+    {
+        await using var host = await Host.CreateAsync(false, [500, 200, 200], streaming: true);
+        host.Handler.NativeBody = NativeBody(truncated: false);
+        await host.OpenAsync();
+        host.Planning.TenantId = "benchmark";
+        host.Planning.Options["generator"] = new JsonObject { ["provider"] = "fixture", ["model"] = "journal-fixture" };
+        var state = new PlanningSession { Request = host.Planning, Status = PlanningStatus.Generating, Construction = new() };
+        const string purpose = "construction_intent";
+        const decimal httpHold = .001m;
+        const decimal measured = .0001m;
+        var campaign = new BenchmarkCampaign(host.Fixture.Records, "retry-continuation");
+        await campaign.SaveAsync("planning-evaluation-session-policy", state.Request.SessionId,
+            new() { ["diagnostic_funding"] = new JsonObject() }, Ct);
+        var policy = new JsonObject
+        {
+            ["version"] = 2, ["allow_http_recovery"] = true, ["execution_verification_reserve_eur"] = 8.75m,
+            ["effective_retry_policy"] = new JsonObject { ["MaxAttempts"] = 3 },
+            ["max_total_tokens"] = 15_000_000L, ["review_token_headroom"] = 0L,
+            ["deadline_utc"] = DateTimeOffset.UtcNow.AddMinutes(5).ToString("O")
+        };
+        var schema = JsonNode.Parse("""{"type":"object","properties":{"value":{"type":"string"}},"required":["value"],"additionalProperties":false}""")!.AsObject();
+        var accepted = new List<string>();
+        var estimator = new Estimator();
+        var budget = new LLMUsageBudgetScope(new() { MaxCalls = 8, MaxEstimatedCost = new(50m, "EUR") },
+            sink: new PlanningBudgetSink(host.Fixture.Records, "benchmark", state.Request.SessionId),
+            exchangeRateProvider: new TestExchangeRateProvider());
+
+        PlanningModelJournal OpenJournal(PlanningSession session, LLMUsageBudgetScope usage)
+        {
+            var client = new CampaignClient(async (request, ct) =>
+            {
+                var journal = new BenchmarkHttpJournal(campaign, request.ClientRequestId!, 32768, request.MaxTokens!.Value, httpHold,
+                    effectiveTransportPolicy: policy, activePlanning: session);
+                return await campaign.CallAsync(request, async token =>
+                {
+                    await campaign.RequireRetainedApplicationHoldsAsync(0m, token, requireComplete: true,
+                        activeState: session, activeRequest: request);
+                    await journal.PrepareAsync(token);
+                    await journal.VerifyFirstPlanningCostAsync(token);
+                }, async token =>
+                {
+                    using var combined = LLMHttpRetryContext.RequireAdditionalJournal(journal);
+                    var response = await host.Client.CallAsync(request, token);
+                    response.Usage = await journal.CompleteAsync(new() { ["input_tokens"] = 10L, ["output_tokens"] = 5L,
+                        ["total_tokens"] = 15L, ["benchmark_cost_eur"] = measured }, CancellationToken.None);
+                    return response;
+                }, ct, allowHttpRecovery: true);
+            });
+            return new(client, host.Fixture, host.Fixture.Records, "benchmark", session.Request.SessionId, usage, estimator,
+                session.Request.Generation, capabilities: host.Client, planning: session.Request);
+        }
+
+        async Task<LLMRequest> AdvanceAsync(PlanningModelJournal journal, string prompt)
+        {
+            LLMRequest? issued = null;
+            var runtime = new WorkflowPlanningRuntime(new WorkflowEngine { LLMClient = journal, LLMCapabilities = host.Client },
+                (_, _) => Task.CompletedTask);
+            await PlanningModelCalls.CallAsync(state, runtime, purpose, prompt, schema, Ct, received: (call, result) =>
+            {
+                issued = call.Request;
+                accepted.Add(result["value"]!.GetValue<string>());
+            });
+            return Assert.IsType<LLMRequest>(issued);
+        }
+
+        var first = await AdvanceAsync(OpenJournal(state, budget), "first");
+        Assert.Equal(1, state.ModelCalls);
+        Assert.Null(state.PendingCall);
+        Assert.Single(accepted);
+        Assert.Equal(2, host.Handler.Bodies.Count);
+        var held = Assert.Single(budget.Snapshot.JournaledAttempts!.Values, attempt => attempt.VerifiedUsage is null);
+        var difference = held.ReservedEstimatedCost - httpHold;
+        Assert.True(difference > 0);
+        Assert.Equal(difference, await campaign.RetainedApplicationReservationsAsync(Ct));
+        var accounted = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: Ct);
+        Assert.Equal(httpHold, accounted["reserved_cost_eur"]!.GetValue<decimal>());
+        Assert.Equal(measured, accounted["known_cost_eur"]!.GetValue<decimal>());
+
+        Assert.True(await host.Fixture.Store.TrySaveAsync(state, null, Ct));
+        state = (await host.Fixture.Store.LoadAsync("benchmark", state.Request.SessionId, Ct))!;
+        var savedBudget = (await host.Fixture.Records.GetAsync(PlanningBudgetSink.Collection, "benchmark", state.Request.SessionId, "test", Ct))!;
+        budget = new LLMUsageBudgetScope(budget.Limits,
+            JsonSerializer.Deserialize(savedBudget.Value, PlanningJsonContext.Default.LLMUsageBudgetSnapshot),
+            sink: new PlanningBudgetSink(host.Fixture.Records, "benchmark", state.Request.SessionId),
+            exchangeRateProvider: new TestExchangeRateProvider());
+        campaign = new BenchmarkCampaign(host.Fixture.Records, campaign.Id);
+        Assert.Equal(difference, await campaign.RetainedApplicationReservationsAsync(Ct));
+        var reopened = OpenJournal(state, budget);
+        Assert.Equal("secret result", (await reopened.CallAsync(first, Ct)).Json!["value"]!.GetValue<string>());
+        Assert.Single(accepted);
+        Assert.Equal(2, host.Handler.Bodies.Count);
+
+        await AdvanceAsync(reopened, "next");
+        Assert.Equal(2, state.ModelCalls);
+        Assert.Equal(new[] { "secret result", "secret result" }, accepted);
+        Assert.Equal(3, host.Handler.Bodies.Count);
+        Assert.Equal(3, budget.Snapshot.Calls);
+        Assert.Equal(difference, await campaign.RetainedApplicationReservationsAsync(Ct));
+        var after = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: Ct);
+        Assert.Equal(httpHold, after["reserved_cost_eur"]!.GetValue<decimal>());
+        Assert.Equal(2 * measured, after["known_cost_eur"]!.GetValue<decimal>());
+
+        var third = PlanningModelCalls.PrepareRequest(state, purpose, "over available funding", schema);
+        state.PendingCall = new() { Id = third.ClientRequestId!, Purpose = purpose, Request = third };
+        var allowanceBeforeDifference = 50m - 8.75m - httpHold - 2 * measured;
+        var unaffordable = new BenchmarkHttpJournal(campaign, third.ClientRequestId!, 32768, third.MaxTokens!.Value,
+            allowanceBeforeDifference, effectiveTransportPolicy: policy, activePlanning: state);
+        await unaffordable.PrepareAsync(Ct);
+        var refusal = await Assert.ThrowsAsync<WorkflowRuntimeException>(() => unaffordable.VerifyFirstPlanningCostAsync(Ct));
+        Assert.Equal(ErrorCodes.LlmBudgetExceeded, refusal.Code);
+        Assert.Equal(difference, refusal.Details!["retained_external_reservations_eur"]!.GetValue<decimal>());
+
+        var damaged = (await campaign.LoadAsync(BenchmarkHttpJournal.Collection, first.ClientRequestId!, Ct))!;
+        damaged["transport"]!["Attempts"]![1]!["ProtocolComplete"] = false;
+        await campaign.SaveAsync(BenchmarkHttpJournal.Collection, first.ClientRequestId!, damaged, Ct);
+        var unverifiable = await Assert.ThrowsAsync<WorkflowRuntimeException>(() => campaign.RetainedApplicationReservationsAsync(Ct));
+        Assert.Equal(ErrorCodes.LlmBudgetUnverifiable, unverifiable.Code);
+    }
+
+    private sealed class CampaignClient(Func<LLMRequest, CancellationToken, Task<LLMResponse>> call) : ILLMClient
+    {
+        public Task<LLMResponse> CallAsync(LLMRequest request, CancellationToken ct) => call(request, ct);
+    }
+
+    [Fact]
     public async Task ExpiredDispatchDeadlineDoesNotReserveOrSend()
     {
         await using var host = await Host.CreateAsync(false, [200]);

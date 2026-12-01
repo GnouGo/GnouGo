@@ -114,6 +114,9 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
         if (hardSession)
             CheckPlanningCost(totals["session_cost_upper_bound_eur"]!.GetValue<decimal>(), costCeiling);
         var retained = _effectiveTransportPolicy?["retained_external_reservations_eur"]?.GetValue<decimal>() ?? 0m;
+        if (activePlanning is not null)
+            retained = await campaign.RequireRetainedApplicationHoldsAsync(retained, ct, activeState: activePlanning,
+                activeRequest: activePlanning.PendingCall is { } pending && pending.Id == requestId ? pending.Request : null);
         CheckExecutionReserve(await campaign.CostCeilingAsync(ct), totals["cost_upper_bound_eur"]!.GetValue<decimal>(), retained, costCeiling);
     }
 
@@ -254,7 +257,7 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
             }
             var retainedOtherReservations = _effectiveTransportPolicy?["retained_external_reservations_eur"]?.GetValue<decimal>() ?? 0;
             if (retainedOtherReservations < 0) throw new InvalidOperationException("Retained financial headroom cannot be negative.");
-            await campaign.RequireRetainedApplicationHoldsAsync(retainedOtherReservations, ct, activeState: activePlanning,
+            retainedOtherReservations = await campaign.RequireRetainedApplicationHoldsAsync(retainedOtherReservations, ct, activeState: activePlanning,
                 activeRequest: activePlanning?.PendingCall is { } pending && pending.Id == requestId ? pending.Request : null);
             var ceiling = await campaign.CostCeilingAsync(ct);
             if (hardSession)

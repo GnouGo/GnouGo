@@ -94,10 +94,13 @@ internal static class ServerLiveDiagnostics
         previousForm ??= checkpoint;
         var resumeRevision = SchemaPortabilityCampaign.Option(args, "--resume-scoped-revision");
         var restorePath = SchemaPortabilityCampaign.Option(args, "--verify-restored-slot");
+        var verifyBaseline = SchemaPortabilityCampaign.Option(args, "--verify-scoped-baseline");
         if (restorePath is not null && resumeRevision is null)
             throw new ArgumentException("Verifying a restored slot requires an exact scoped resumption.");
+        if (verifyBaseline is not null && (resumeRevision is null || restorePath is not null))
+            throw new ArgumentException("Verifying an accepted baseline requires an exact scoped resumption without slot restoration.");
         if (resumeRevision is not null && (!planning || !args.Contains("--await-scoped-revision", StringComparer.Ordinal) ||
-            SchemaPortabilityCampaign.Option(args, "--case") is not ("amazon" or "code")))
+            SchemaPortabilityCampaign.Option(args, "--case") is not ("amazon" or "code" or "deckcraft")))
             throw new ArgumentException("Scoped resumption requires interactive business planning with --await-scoped-revision.");
         if (recheckApproval && !executionOnly) throw new ArgumentException("Approval rechecking requires server-live-execute.");
         var retained = inspectionOnly || executionOnly || revalidationOnly;
@@ -185,6 +188,7 @@ internal static class ServerLiveDiagnostics
             }
         }
         var root = Directory.GetCurrentDirectory();
+        var scopedToolRoot = previous?["working_directory"]?.GetValue<string>();
         var stateRoot = Path.Combine(workspace, ".GnOuGo", "data", "live-server", run); Directory.CreateDirectory(stateRoot);
         var retainedReport = executionOnly || previousForm is not null ? await campaign.LoadAsync("planning-evaluation-runs", run) : null;
         var freshOutcome = delegatedScenario is not null || retainedReport?["qualification_profile"]?.ToString() == LiveWorkflowEvaluation.QualificationProfile;
@@ -200,7 +204,8 @@ internal static class ServerLiveDiagnostics
         }
         var deliverFiles = (retainedReport ?? previous) is { } capturedDelivery ? ServerFileDelivery.Required(capturedDelivery)
             : discoveryScenario == "deckcraft" || discoveryScenario == "amazon" && browserObservationPolicy == AmazonFirstProductsPolicy.Id;
-        var deckcraftRoot = discoveryScenario == "deckcraft" ? DeckCraftQualification.PrepareDirectory(workspace, campaign.Id, run) : null;
+        var deckcraftRoot = discoveryScenario == "deckcraft"
+            ? DeckCraftQualification.PrepareDirectory(workspace, campaign.Id, run, requireExisting: previous is not null) : null;
         var capturedAdaptive = retainedReport?["adaptive_runner_profile"]?.ToString();
         var adaptive = localReview || deckcraftRoot is not null || adaptiveRequested || capturedAdaptive is not null
             ? new AdaptiveLiveProfile(discoveryScenario!, capturedAdaptive) : null;
@@ -300,7 +305,7 @@ internal static class ServerLiveDiagnostics
                             defaultLlmProvider: model.Provider, defaultLlmModel: model.Model);
                     if (discoveryScenario is not null)
                     {
-                        var configurations = LiveWorkflowEvaluation.Configuration(model.McpServers, discoveryScenario!, null, "Release", browserObservationPolicy: browserObservationPolicy, adaptive: adaptive is not null, deckcraftRoot: deckcraftRoot, deliverFiles: deliverFiles);
+                        var configurations = LiveWorkflowEvaluation.Configuration(model.McpServers, discoveryScenario!, null, "Release", scopedToolRoot, browserObservationPolicy, adaptive is not null, deckcraftRoot, deliverFiles);
                         var policyHash = DelegatedDiscoveryPolicyHash();
                         discovery = new DelegatedPlanningDiscovery(new ConfiguredMcpClientFactory(configurations, defaultLlmProvider: model.Provider, defaultLlmModel: model.Model), discoveryScenario!, policyHash,
                             async ct =>
@@ -680,6 +685,7 @@ internal static class ServerLiveDiagnostics
             await campaign.SaveAsync("planning-evaluation-runs", run, report, CancellationToken.None);
             return Results.Json(report);
         });
+        PlanningSession? baselineToVerify = null;
         if (previous is not null)
         {
             var snapshot = previous["session"]!.Deserialize(PlanningJsonContext.Default.PlanningSession)!;
@@ -687,7 +693,20 @@ internal static class ServerLiveDiagnostics
                 snapshot.Request.SessionId, CancellationToken.None) ?? throw new PlanningConflictException("Stopped planning session missing.");
             RequireScopedResume(previous, current, resumeRevision!);
             var original = previous["source"]!.GetValue<string>();
-            if (restorePath is null) RequireSameProductionSource(original, recheckApproval: false);
+            if (SchemaPortabilityCampaign.Git("diff", "--name-only", "HEAD", "--", "src").Length != 0)
+                throw new PlanningConflictException("Scoped resumption requires a clean production source checkout.");
+            if (verifyBaseline is not null)
+            {
+                if (original.Length != 40 || !original.All(char.IsAsciiHexDigit) ||
+                    SchemaPortabilityCampaign.Git("diff", "--name-only", original, "HEAD", "--", "src",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningBusinessProjection.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningContractShapes.cs").Length != 0)
+                    throw new PlanningConflictException("Accepted baseline verification permits only planner projection, operation selection and shape-check changes.");
+                VerifyScopedBaseline(current, verifyBaseline);
+                baselineToVerify = current;
+            }
+            else if (restorePath is null) RequireSameProductionSource(original, recheckApproval: false);
             else
             {
                 if (original.Length != 40 || !original.All(char.IsAsciiHexDigit) ||
@@ -887,7 +906,7 @@ internal static class ServerLiveDiagnostics
                         browserObservationPolicy == AmazonResolvedStorePolicy.Id ? LiveWorkflowOracles.AmazonResolvedStoreVersion :
                         browserObservationPolicy == AmazonProductContextPolicy.Id ? LiveWorkflowOracles.AmazonProductContextVersion :
                         browserObservationPolicy == AmazonSponsoredHostPolicy.Id ? LiveWorkflowOracles.AmazonSponsoredHostVersion : LiveWorkflowOracles.AmazonObservedRedirectVersion : localReview ? LocalReviewQualification.Version : PublishedReviewQualification.LocalKindVersion;
-                    report["mcp_builds"] = LiveWorkflowEvaluation.CaptureMcpBuilds(LiveWorkflowEvaluation.Configuration(model.McpServers, discoveryScenario!, null, "Release", browserObservationPolicy: browserObservationPolicy, adaptive: adaptive is not null, deckcraftRoot: deckcraftRoot, deliverFiles: deliverFiles), (previous ?? report)["source"]!.ToString());
+                    report["mcp_builds"] = LiveWorkflowEvaluation.CaptureMcpBuilds(LiveWorkflowEvaluation.Configuration(model.McpServers, discoveryScenario!, null, "Release", scopedToolRoot, browserObservationPolicy, adaptive is not null, deckcraftRoot, deliverFiles), (previous ?? report)["source"]!.ToString());
                 }
                 string id;
                 if (previous is null)
@@ -910,9 +929,22 @@ internal static class ServerLiveDiagnostics
                 {
                     foreach (var key in new[] { "campaign", "campaign_configuration", "provider", "model", "financial_forecast_mode",
                         "scenario", "planning_envelope", "workflow_model_output_limit", "workspace_relative", "inputs", "mcp_builds",
+                        "deckcraft_root", "files_delivery",
                         "adaptive_runner_profile", "qualification_profile", "oracle_version", "phase_policy_sha256", "browser_scope_approval",
                         "browser_observation_policy", "target_head", "target_base", "sdk_wire_api", "sdk_chat_tools_reasoning_effort" })
                         if (!JsonNode.DeepEquals(previous[key], report[key])) throw new PlanningConflictException("Scoped resumption changed " + key + ".");
+                    if (baselineToVerify is not null)
+                    {
+                        await using var secureRuntime = await app.Services.GetRequiredService<SecureWorkflowRuntimeFactory>().CreateAsync(CancellationToken.None);
+                        var runtime = ServerLiveArtifactValidation.Runtime(secureRuntime.McpClientFactory,
+                            baselineToVerify.Request.Policy, (_, _) => Task.CompletedTask, adaptive);
+                        var diagnostics = await runtime.ValidateCatalogAsync(baselineToVerify.Catalog!, CancellationToken.None);
+                        if (diagnostics.Count != 0)
+                            throw new PlanningConflictException("Scoped resumption could not verify the retained tool contracts: " +
+                                string.Join(", ", diagnostics.Select(d => d.Code).Distinct()));
+                        report["rechecked_baseline"] = new JsonObject { ["plan_sha256"] = verifyBaseline,
+                            ["revision"] = baselineToVerify.Revision, ["contract_count"] = baselineToVerify.Catalog!.Capabilities.Count };
+                    }
                     var resumes = previous["scoped_resumptions"] as JsonArray;
                     if (resumes is null) previous["scoped_resumptions"] = resumes = [];
                     resumes.Add(new JsonObject { ["revision"] = previous["session"]!["revision"]!.DeepClone(),
@@ -920,7 +952,8 @@ internal static class ServerLiveDiagnostics
                         ["prior_session_sha256"] = PlanningGraphCompiler.Fingerprint(previous["session"]!.ToJsonString()),
                         ["started_utc"] = report["started_utc"]!.DeepClone(), ["harness_source"] = report["source"]!.DeepClone(),
                         ["assemblies"] = report["loaded_assemblies"]!.DeepClone(), ["external_reservations_eur"] = model.RetainedExternalReservationsEur,
-                        ["execution_reserve_eur"] = model.ExecutionVerificationReserveEur, ["rechecked_rollback"] = report["rechecked_rollback"]?.DeepClone() });
+                        ["execution_reserve_eur"] = model.ExecutionVerificationReserveEur, ["rechecked_rollback"] = report["rechecked_rollback"]?.DeepClone(),
+                        ["rechecked_baseline"] = report["rechecked_baseline"]?.DeepClone() });
                     report = previous;
                     report.Remove("finished_utc");
                     id = report["session_id"]!.GetValue<string>();
@@ -1232,6 +1265,18 @@ internal static class ServerLiveDiagnostics
             !ServerLiveReviewWait.CanOfferScopedRevision(current) ||
             !JsonNode.DeepEquals(previous["session"], JsonSerializer.SerializeToNode(current, PlanningJsonContext.Default.PlanningSession)))
             throw new PlanningConflictException("Scoped resumption requires the exact unexecuted, stopped planning revision.");
+    }
+
+    internal static void VerifyScopedBaseline(PlanningSession state, string expectedHash)
+    {
+        if (state.Plan is null || state.Catalog is null || state.Construction is null ||
+            PlanningConstruction.Hash(state.Plan) != expectedHash)
+            throw new PlanningConflictException("Scoped resumption requires the exact accepted TaskPlan and catalog.");
+        var diagnostics = TaskPlanCompiler.ValidateConstruction(PlanningConstruction.Clone(state.Plan), state.Catalog,
+            state.Request, state.Construction.OpenScopes.ToHashSet(StringComparer.Ordinal)).Diagnostics;
+        if (diagnostics.Any(d => d.Required))
+            throw new PlanningConflictException("The accepted baseline does not compile with the current planner: " +
+                string.Join(", ", diagnostics.Where(d => d.Required).Select(d => d.Code).Distinct()));
     }
 
     private static async Task RequireNotCancelledAsync(WebApplication app, PlanningSession state, CancellationToken ct)

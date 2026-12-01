@@ -6,6 +6,27 @@ namespace GnOuGo.Agent.Server.Tests;
 
 public sealed class DeckCraftQualificationTests
 {
+    [Fact]
+    public void ScopedResumptionRequiresTheExistingIllustration()
+    {
+        var workspace = Directory.CreateTempSubdirectory("deckcraft-resumption-");
+        try
+        {
+            Assert.Throws<PlanningConflictException>(() => DeckCraftQualification.PrepareDirectory(
+                workspace.FullName, "campaign", "run", requireExisting: true));
+            Assert.Empty(workspace.EnumerateFileSystemInfos());
+
+            var directory = DeckCraftQualification.PrepareDirectory(workspace.FullName, "campaign", "run");
+            Assert.Equal(directory, DeckCraftQualification.PrepareDirectory(workspace.FullName, "campaign", "run", requireExisting: true));
+            var illustration = Path.Combine(directory, "illustration.png");
+            File.WriteAllText(illustration, "changed image");
+            Assert.Throws<PlanningConflictException>(() => DeckCraftQualification.PrepareDirectory(
+                workspace.FullName, "campaign", "run", requireExisting: true));
+            Assert.Equal("changed image", File.ReadAllText(illustration));
+        }
+        finally { workspace.Delete(recursive: true); }
+    }
+
     [Theory]
     [InlineData(32768, 4096)]
     [InlineData(512, 512)]

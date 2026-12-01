@@ -17,15 +17,19 @@ internal static class DeckCraftQualification
         return Convert.ToHexStringLower(SHA256.HashData(input));
     }
 
-    internal static string PrepareDirectory(string workspace, string campaign, string run)
+    internal static string PrepareDirectory(string workspace, string campaign, string run, bool requireExisting = false)
     {
         var path = Path.GetFullPath(Path.Combine(workspace, "workflows", campaign, run));
-        var directory = Directory.CreateDirectory(path);
+        var directory = requireExisting ? new DirectoryInfo(path) : Directory.CreateDirectory(path);
         for (var p = directory; p is not null; p = p.Parent)
             if (p.LinkTarget is not null) throw new PlanningConflictException("A linked DeckCraft workspace is outside the run grant.");
         var source = Fixture("panel-k.png");
         var owned = Path.Combine(path, "illustration.png");
-        if (!File.Exists(owned)) File.Copy(source, owned, false);
+        if (!File.Exists(owned))
+        {
+            if (requireExisting) throw new PlanningConflictException("The captured DeckCraft illustration is missing.");
+            File.Copy(source, owned, false);
+        }
         if (Hash(owned) != Hash(source)) throw new PlanningConflictException("The illustration changed.");
         return path;
     }

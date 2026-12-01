@@ -107,6 +107,10 @@ public sealed class ServerLiveReviewWaitTests
         var previous = new JsonObject { ["session_id"] = state.Request.SessionId, ["session"] = JsonNode.Parse(Serialize(state)) };
         var revision = state.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture);
         ServerLiveDiagnostics.RequireScopedResume(previous, state, revision);
+        var saved = Serialize(state);
+        ServerLiveDiagnostics.VerifyScopedBaseline(state, PlanningConstruction.Hash(state.Plan));
+        Assert.Equal(saved, Serialize(state));
+        Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.VerifyScopedBaseline(state, new string('0', 64)));
         Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(previous, state, "-1"));
         previous["execution_started"] = true;
         Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(previous, state, revision));

@@ -795,12 +795,21 @@ The campaign still reserves each physical attempt against the cumulative monetar
 `server-live-plan --await-scoped-revision --resume-scoped-revision <revision>`
 reopens the original stopped Server session for an operator's scoped revision.
 Supply the original run and planning profile and the current audited application
-holds. The host verifies the entire stored session, production source, tool builds,
+holds. Amazon, Code and DeckCraft use the same path. The host verifies the entire stored session, production source, tool builds,
 scenario inputs, revision and cancellation state. It also verifies that execution
 has never started. A repeated strategy can open the revision window when its
 journal identifies the invalidated tasks that still need to be rebuilt. The
 normal revision command selects the editable paths. Accepted work, request
 receipts, session ceilings and cumulative usage carry forward.
+
+Use `--verify-scoped-baseline <plan-sha256>` when moving an exact stopped
+revision to a planner with changes confined to business projection, cached
+operation selection or contract shape checks. It recompiles the accepted
+TaskPlan with its original scopes and policy, resolves the captured catalog
+against the frozen tool builds, and records the reviewed hash and source in
+the scoped resumption. DeckCraft also verifies the existing staged illustration.
+The normal scoped revision command still selects the paths to edit and the
+revised artifact goes through its usual validation, business review and approval.
 
 When a rollback removed the operator's target, `--verify-restored-slot <path>`
 checks the recorded before and after hashes and the original placements with the
@@ -1199,6 +1208,13 @@ existing campaign-owned session-policy index bounds the metadata reads. The
 Server's exact active issued request remains subject to normal current-request
 physical admission; cancelled history cannot use that exception. Cold audits
 verify every retained Server budget hash and use the existing conservative sum.
+
+For an open diagnostic session with a verified successful retry, admission
+and audits compare the exact Server and campaign request, completion and
+transport records. The failed physical attempt remains reserved. The campaign
+accounts for its HTTP reservation and adds any excess from the matching Server
+reservation before enforcing the ceiling and protected execution reserve. This
+uses the persisted journals after restart and needs no session closure.
 
 An interrupted Server session can also retain an earlier uncertain physical attempt
 whose logical request subsequently completed. Permanent retention verifies every
