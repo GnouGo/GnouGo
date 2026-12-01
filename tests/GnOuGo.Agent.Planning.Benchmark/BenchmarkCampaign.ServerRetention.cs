@@ -97,8 +97,17 @@ internal sealed partial class BenchmarkCampaign
         var diagnosticCancellation = retentionKind == CancelledPlanningRetention && PlanningApplicationBudget.DiagnosticFunding(state.Request) is not null;
         var interruptedHeaders = (retentionKind == InterruptedProcessRetention || diagnosticCancellation) &&
             MatchesInterruptedHeaders(serverHttp?["transport"], journal?["transport"]);
+        JsonObject? nativeCancellation = null;
+        if (diagnosticCancellation && MatchesCancelledNativePartial(serverHttp?["transport"], journal))
+        {
+            nativeCancellation = await ServerRecord(PlanningSessionService.Cancellations, scope.Session);
+            if (nativeCancellation?["requestId"]?.ToString() != requestId ||
+                nativeCancellation?["revision"]?.GetValue<long>() != state.Revision - 1)
+                throw new InvalidOperationException("The cancelled native response requires its exact operator cancellation marker.");
+        }
         var timedOutAfterNativeProgress = terminalTimeout && MatchesStoppedNativeTimeout(serverHttp?["transport"], journal, failure);
-        var hasPhysicalReservation = interruptedHeaders || timedOutAfterNativeProgress;
+        var cancelledAttempt = interruptedHeaders || nativeCancellation is not null;
+        var hasPhysicalReservation = cancelledAttempt || timedOutAfterNativeProgress;
         if (await LoadAsync("planning-evaluation-receipts", requestId, ct) is not null ||
             await ServerRecord("agent-planning-model-receipts-v11", key) is not null || journal?["usage"] is not null ||
             terminalTimeout && !timedOutAfterNativeProgress || serverHttp?["transport"] is not null && !hasPhysicalReservation)
@@ -117,7 +126,7 @@ internal sealed partial class BenchmarkCampaign
             journal?["transport"]?["Attempts"] is not JsonArray attempts || attempts.Count != (hasPhysicalReservation ? 1 : 0) ||
             journal["effective_transport_policy"] is not JsonObject effective || journal["effective_transport_policy_hash"]?.ToString() != Hash(effective) ||
             !(terminalTimeout ? MatchesCapturedPlanningFailure(state, policy, journal, attempts, failure, accounting!) :
-                MatchesInterruptedPlanning(state, policy, journal, attempts, allowEmptyTransport: true, allowCancelledAttempt: interruptedHeaders)) ||
+                MatchesInterruptedPlanning(state, policy, journal, attempts, allowEmptyTransport: true, allowCancelledAttempt: cancelledAttempt)) ||
             !MatchesCapturedTokenAuthority(state.Request, journal["effective_transport_policy"] as JsonObject) ||
             policy["planning_format"]?.GetValue<int>() != 11 || policy["construction_review_headroom"]?.GetValue<int>() is not > 0 ||
             policy["max_physical_attempts"]?.GetValue<int>() != state.Request.MaxModelCalls ||
@@ -169,6 +178,7 @@ internal sealed partial class BenchmarkCampaign
             ["retained_application_reservation_eur"] = applicationHold["reservedEstimatedCost"]!.DeepClone(),
             ["application_reservation_in_campaign_http"] = false, ["accounting"] = accounting ?? await BenchmarkHttpJournal.AccountingAsync(this, requestId, ct: ct)
         };
+        if (nativeCancellation is not null) evidence["operator_cancellation_hash"] = Hash(nativeCancellation);
         if (planningCost)
         {
             // Compare only known, settled calls from this planning owner with its immutable limit.
@@ -246,6 +256,13 @@ internal sealed partial class BenchmarkCampaign
            new[] { "Status", "Body", "AssembledBody", "StreamFailure", "ProviderErrorCode", "TerminationStatus" }.All(key => attempt[key] is null) &&
            attempt["ProtocolComplete"]?.GetValue<bool>() != true && attempt["UsageKnown"]?.GetValue<bool>() != true &&
            MatchesNativePartial(journal!, attempt, "timeout", "blocked; incomplete native stream; exact receipt recovery required");
+
+    private static bool MatchesCancelledNativePartial(JsonNode? server, JsonObject? journal)
+        => server is JsonObject && JsonNode.DeepEquals(server, journal?["transport"]) &&
+           server["Attempts"] is JsonArray { Count: 1 } attempts && attempts[0] is JsonObject attempt &&
+           attempt["FailurePhase"]?.ToString() == "response_body" && attempt["CancellationSource"]?.ToString() == "caller" &&
+           attempt["ProviderResponseId"] is null && attempt["ReceiptRetrievals"] is null or JsonArray { Count: 0 } &&
+           MatchesNativePartial(journal!, attempt);
 
     private async Task<JsonObject> InspectServerOnlyReservationAsync(JsonObject run, string collection, string runKey, string requestId,
         ServerRetentionScope scope, PlanningSession state, PlanningModelCall pending, JsonObject? serverRequest, JsonObject? serverHttp,
@@ -560,6 +577,12 @@ internal sealed partial class BenchmarkCampaign
             var budget = await Records.GetAsync("agent-planning-budgets-v11", "benchmark", evidence["session_id"]!.ToString(), Author, ct);
             if (budget is null || Hash(JsonNode.Parse(budget.Value)!.AsObject()) != evidence["server_budget_hash"]!.ToString())
                 throw AdmissionFailure("retained_application_hold_evidence_changed");
+            if (evidence["operator_cancellation_hash"]?.ToString() is { } cancellationHash)
+            {
+                var marker = await Records.GetAsync(PlanningSessionService.Cancellations, "benchmark", evidence["session_id"]!.ToString(), Author, ct);
+                if (marker is null || Hash(JsonNode.Parse(marker.Value)!.AsObject()) != cancellationHash)
+                    throw AdmissionFailure("retained_application_hold_evidence_changed");
+            }
             if (kind == RefusedAfterCampaignPreparationRetention)
             {
                 var journal = await LoadAsync(BenchmarkHttpJournal.Collection, request, ct);

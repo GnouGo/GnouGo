@@ -400,6 +400,10 @@ internal sealed partial class BenchmarkCampaign
                  evidence["failure_hash"]?.ToString() is not { Length: 64 } cancelledFailure || !cancelledFailure.All(Uri.IsHexDigit)) ||
             evidence["retention_kind"]?.ToString() == CancelledPlanningRetention && evidence.ContainsKey("retained_application_reservation_eur") &&
                 (!ValidInterruptedServerEvidence(evidence) || !JsonNode.DeepEquals(evidence["failure_hash"], evidence["cancellation_failure_hash"])) ||
+            evidence.ContainsKey("operator_cancellation_hash") &&
+                (evidence["retention_kind"]?.ToString() != CancelledPlanningRetention ||
+                 evidence["application_reservation_in_campaign_http"]?.GetValue<bool>() != true ||
+                 evidence["operator_cancellation_hash"]?.ToString() is not { Length: 64 } markerHash || !markerHash.All(Uri.IsHexDigit)) ||
             evidence["retention_kind"]?.ToString() == ExhaustedPlanningRetriesRetention && evidence.ContainsKey("retained_application_reservation_eur") &&
                 (!ValidInterruptedServerEvidence(evidence) || evidence["outcome_evidence"]?.ToString() != "native_stream_timed_out_without_completion" ||
                  evidence["application_reservation_in_campaign_http"]?.GetValue<bool>() != true ||

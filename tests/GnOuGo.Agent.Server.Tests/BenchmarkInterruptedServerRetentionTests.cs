@@ -22,21 +22,42 @@ public sealed partial class BenchmarkPermanentRetentionTests
     [InlineData("diagnostic_underfunded")]
     [InlineData("diagnostic_different_wire")]
     [InlineData("diagnostic_received_body")]
-    public async Task InterruptedHeadersRequireMatchingPhysicalEvidenceAndFullFunding(string variant)
+    [InlineData("diagnostic_partial")]
+    [InlineData("diagnostic_partial_wrong_marker")]
+    [InlineData("diagnostic_partial_different_wire")]
+    [InlineData("diagnostic_partial_completion_id")]
+    [InlineData("diagnostic_partial_received_body")]
+    public async Task InterruptedTransportRequiresMatchingPhysicalEvidenceAndFullFunding(string variant)
     {
         var workspace = Path.Combine(Path.GetTempPath(), "GnOuGo.ServerRetention", Guid.NewGuid().ToString("N"));
         await using var fixture = await PlanningPersistenceTests.StoreFixture.CreateAsync(Path.Combine(workspace, ".GnOuGo/data/live-server", InterruptedServerRun));
         var diagnostic = variant.StartsWith("diagnostic_", StringComparison.Ordinal);
+        var partial = variant.StartsWith("diagnostic_partial", StringComparison.Ordinal);
         var campaign = await SeedInterruptedServerAsync(fixture, diagnostic);
         if (diagnostic) await MarkUnjournaledServerCancelledAsync(campaign, fixture);
         var journal = (await campaign.LoadAsync(BenchmarkHttpJournal.Collection, RequestId, Ct))!;
-        var httpReservation = variant.EndsWith("underfunded", StringComparison.Ordinal) ? .90m : 1m;
+        var httpReservation = partial || variant.EndsWith("underfunded", StringComparison.Ordinal) ? .90m : 1m;
         journal["cost_ceiling_eur"] = httpReservation;
         var wire = journal["transport"]!;
         wire["Fingerprint"] = new string('a', 64);
-        wire["Attempts"] = new JsonArray(new JsonObject { ["Id"] = RequestId + ":1", ["StartedAtUtc"] = DateTimeOffset.UtcNow.AddSeconds(-1),
+        var attempt = new JsonObject { ["Id"] = RequestId + ":1", ["StartedAtUtc"] = DateTimeOffset.UtcNow.AddSeconds(-1),
             ["CompletedAtUtc"] = DateTimeOffset.UtcNow, ["Failure"] = "cancelled", ["FailurePhase"] = "response_headers",
-            ["RetryDecision"] = "cancelled; no retry", ["ResponseBodyComplete"] = false, ["Body"] = variant.EndsWith("received_body", StringComparison.Ordinal) ? "{}" : null });
+            ["RetryDecision"] = "cancelled; no retry", ["ResponseBodyComplete"] = false, ["Body"] = variant.EndsWith("received_body", StringComparison.Ordinal) ? "{}" : null };
+        wire["Attempts"] = new JsonArray(attempt);
+        if (partial)
+        {
+            wire["Transport"] = new JsonObject { ["IsStreaming"] = true, ["EffectiveMode"] = "Streaming", ["Protocol"] = LLMTransportResolver.ChatCompletions };
+            attempt["FailurePhase"] = "response_body";
+            attempt["CancellationSource"] = "caller";
+            attempt["ObservedStatus"] = 200;
+            attempt["ContentType"] = "text/event-stream";
+            attempt["PartialBodyBase64"] = "YQ==";
+            if (variant == "diagnostic_partial_completion_id") attempt["ProviderResponseId"] = "completion-as-recovery-evidence";
+            var stopped = (await fixture.Store.LoadAsync("benchmark", Session, Ct))!;
+            var marker = new JsonObject { ["revision"] = stopped.Revision - 1,
+                ["requestId"] = variant == "diagnostic_partial_wrong_marker" ? "another-request" : RequestId };
+            await fixture.Records.UpsertAsync(PlanningSessionService.Cancellations, "benchmark", Session, marker.ToJsonString(), "test", Ct);
+        }
         await campaign.SaveAsync(BenchmarkHttpJournal.Collection, RequestId, journal, Ct);
         var raw = await fixture.Records.GetAsync("agent-planning-model-http-v11", "benchmark", RequestId, "test", Ct);
         var server = JsonNode.Parse(raw!.Value)!;
@@ -45,12 +66,13 @@ public sealed partial class BenchmarkPermanentRetentionTests
         await fixture.Records.UpsertAsync("agent-planning-model-http-v11", "benchmark", RequestId, server.ToJsonString(), "test", Ct);
         var retention = diagnostic ? BenchmarkCampaign.CancelledPlanningRetention : Interrupted;
         Task<JsonObject> Inspect() => campaign.InspectPermanentRetentionAsync("planning-evaluation-runs", InterruptedServerRun, RequestId, Ct, retention, workspace);
-        if (variant is not ("covered" or "diagnostic_underfunded"))
+        if (variant is not ("covered" or "diagnostic_underfunded" or "diagnostic_partial"))
         {
             await Assert.ThrowsAsync<InvalidOperationException>(Inspect);
             return;
         }
         var preview = await Inspect();
+        if (partial) Assert.Equal(64, preview["evidence"]!["operator_cancellation_hash"]!.ToString().Length);
         if (diagnostic)
         {
             var failure = await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() => campaign.RetainedApplicationReservationsAsync(Ct));
@@ -62,6 +84,12 @@ public sealed partial class BenchmarkPermanentRetentionTests
         var cold = new BenchmarkCampaign(fixture.Records, "retention");
         Assert.Equal(diagnostic ? .05m : 0m, await cold.RetainedApplicationReservationsAsync(Ct));
         Assert.Equal(httpReservation, (await BenchmarkHttpJournal.AccountingAsync(cold, ct: Ct))["reserved_cost_eur"]!.GetValue<decimal>());
+        if (partial)
+        {
+            await fixture.Records.UpsertAsync(PlanningSessionService.Cancellations, "benchmark", Session,
+                new JsonObject { ["revision"] = 1, ["requestId"] = "different-request" }.ToJsonString(), "test", Ct);
+            await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() => cold.RetainedApplicationReservationsAsync(Ct));
+        }
     }
 
     [Theory]

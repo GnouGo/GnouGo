@@ -50,7 +50,8 @@ internal static class DeckCraftQualification
             $"After final verification use two explicit document_publish calls with filePath {relative}/before.pptx and {relative}/after.pptx. " +
             "Return beforeDownload and afterDownload to the caller from the two Files downloadPath receipts. " +
             "The pinned registry publishes slide.notes (text, zero-based index) and chart.data (optional categories, levels, series and shape id). Use list_commands filtered by the exact command ID before run_command or batch. " +
-            "go_to_slide clears shape selection. inspect_slide returns native shape IDs as integers. Preserve that type when binding chart.data params.id or set_text id to a shape on the reopened target slide. " +
+            "When selecting a correction step, select go_to_slide together with its edit operations. inspect_slide reads by index without selecting that slide. go_to_slide selects the slide and clears shape selection. " +
+            "Use the integer native shape IDs returned by inspect_slide. Bind chart.data params.id and set_text id to the observed integer. For shape.fill, shape.move and shape.resize, discover the exact command and pass the observed integers in params.ids. " +
             "Extract the observed chart's typed data, check the exact category order and original Dossiers values with deterministic guards, and assemble the replacement series deterministically from the two unchanged observed values and the requested Centre value. " +
             "Keep opaque inspections available as evidence. To index a collection of these observations, encode each item as JSON text in the collecting loop and retain its order, or inspect a slide directly by its known index for an explicit edit. " +
             "The specialized insert_table accepts rows, cols and data as rows of strings. " +
@@ -61,7 +62,7 @@ internal static class DeckCraftQualification
             "Use zero-based slide numbers. Each finding includes slide, sha256, region, problem, severity, proposedCorrection and uncertainty. " +
             "Use the same closed finding object in the review runner's output schema and the review group's original findings input. Set additionalProperties to false on each findings item so the initial decision's observed findings bind directly into final review. " +
             "Finish the assessment while its image is in the actual vision request. Select the affected slide before editing. " +
-            "Pass each slide's original findings and before-render hashes to the review group that receives its final render, and have that image-bearing decision return a resolutions array in its finish payload with slide, beforeSha256, afterSha256, problem and description. " +
+            "Use a nullable prior digest in the reusable review context. The initial pass supplies null and empty original findings. The final pass supplies each slide's observed before-render digest and original findings, and its image-bearing decision returns a resolutions array in its finish payload with slide, beforeSha256, afterSha256, problem and description. " +
             "Copy the original problem and describe the observed fix. Finish with eight reviewed renders from the reopened delivery.";
     }
 
