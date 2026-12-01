@@ -427,6 +427,11 @@ When a guard leaves a single `anyOf` alternative with no adjacent constraints,
 the compiler can check technical operand bounds against that exact alternative.
 The compiled binding validates the original value before dispatch.
 
+A replacement decision can see the exact cached contract pages for companion
+operations named in the current rejection. These pages use the existing bounded
+preview and the same catalog identity and permission checks as the first page.
+The planner still selects the operation and requests any required contract detail.
+
 Local requests derive their originals before packing: selected obligations, consumed
 producers and their accepted requirement associations, ancestor controls/groups,
 completion claims, explicit evidence and retained repair witnesses. Linked interface

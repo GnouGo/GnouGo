@@ -43,6 +43,35 @@ public sealed partial class CompactDiscoveryProtocolTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReplacementShowsNamedCachedCompanionsFromLaterPages(bool allowed)
+    {
+        var (state, _) = await Ready();
+        AddOperations(state, 12);
+        var catalog = new InspectionCatalog();
+        state.Discovery.Resolved.AddRange(state.Discovery.Pages[0].Capabilities.Select(catalog.Contract));
+        state.Construction!.Compact!.CurrentStep!.OperationIds = ["operation_0"];
+        if (!allowed) state.Catalog!.Policy.DeniedCapabilityIds.Add("operation_8");
+        var planHash = PlanningConstruction.Hash(state.Plan);
+        state.Diagnostics = [new("CONSTRUCTION_RESELECTION_REQUIRED", "/step", "The tentative step is missing its companion operations.")];
+        PlanningCompactConstruction.Reselect(state, "The replacement needs read_4 and read_8 before completing the same step.");
+
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        var context = Context(request);
+        var firstPage = context["knownOperations"]!["items"]!.AsArray();
+        Assert.DoesNotContain(firstPage, row => row?["name"]?.ToString() == "read_4");
+        var operations = PlanningCompactConstruction.SelectionOperationIds(state);
+        Assert.Contains("operation_4", operations);
+        Assert.Equal(allowed, operations.Contains("operation_8"));
+        PlanningCompactConstruction.ValidateKnownSelection(state, ["operation_4"], request);
+        if (allowed) PlanningCompactConstruction.ValidateKnownSelection(state, ["operation_8"], request);
+        else Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ValidateKnownSelection(state, ["operation_8"], request));
+        Assert.True(state.Construction.Evidence is null or { Count: 0 });
+        Assert.Equal(planHash, PlanningConstruction.Hash(state.Plan));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ContractInspectionJournalsEachReadWithoutBindingOrChangingAcceptedWork(bool interrupt)

@@ -418,8 +418,8 @@ internal static partial class PlanningCompactConstruction
     internal static string[] SelectionOperationIds(PlanningSession state)
     {
         var pages = KnownOperationPages(state);
-        var replacement = ReplacementOperationPage(state, pages);
-        return pages.Where((page, index) => index == 0 || page.Address == replacement?.Address ||
+        var replacement = ReplacementOperationPages(state, pages).Select(page => page.Address).ToHashSet(StringComparer.Ordinal);
+        return pages.Where((page, index) => index == 0 || replacement.Contains(page.Address) ||
                 JsonNode.DeepEquals(state.Construction!.Evidence?[page.Address], page.Page))
             .SelectMany(page => page.Page["items"]!.AsArray()).Select(item => item!["id"]!.ToString()).Distinct(StringComparer.Ordinal).ToArray();
     }
@@ -437,21 +437,48 @@ internal static partial class PlanningCompactConstruction
                 PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/operationIds", "The selected cached contract no longer matches the exact identity presented in this selection request.");
     }
 
-    // A repair can change a control while keeping its already inspected operations.
-    // Include one small canonical continuation in the request without recording a read.
-    private static (string Address, JsonObject Page)? ReplacementOperationPage(PlanningSession state,
+    // Replacement decisions can reference known companion operations from later pages.
+    // Show exact canonical pages in the request without recording a read or selecting a capability.
+    private static IEnumerable<(string Address, JsonObject Page)> ReplacementOperationPages(PlanningSession state,
         List<(string Address, JsonObject Page)> pages)
     {
-        if (pages.Count < 2 || ReselectionContext(state) is null ||
-            State(state).RejectedSteps[^1]["step"]?["operationIds"] is not JsonArray { Count: > 0 } previous)
-            return null;
+        if (pages.Count < 2 || MatchingRejectedStep(state) is not { } rejected) yield break;
+        var available = pages.Skip(1).Where(page => state.Construction!.Evidence?.ContainsKey(page.Address) != true).ToArray();
+        var reason = rejected["reason"]!.ToString();
+        var remaining = ContinuedScopePreviewBytes;
+        var shown = false;
+        foreach (var page in available.Where(page => page.Page["items"]!.AsArray().Any(row =>
+            row?["name"]?.ToString() is { Length: > 0 } name && MentionsOperation(reason, name))))
+        {
+            var size = System.Text.Encoding.UTF8.GetByteCount(page.Page.ToJsonString());
+            if (size > remaining) continue;
+            remaining -= size;
+            shown = true;
+            yield return page;
+        }
+        if (shown || rejected["step"]?["operationIds"] is not JsonArray { Count: > 0 } previous) yield break;
         var ids = previous.Select(id => id!.ToString()).ToHashSet(StringComparer.Ordinal);
-        foreach (var page in pages.Skip(1))
-            if (state.Construction!.Evidence?.ContainsKey(page.Address) != true &&
-                (pages.Count == 2 || page.Page["items"]!.AsArray().Any(row => ids.Contains(row!["id"]!.ToString()))) &&
+        foreach (var page in available)
+            if ((pages.Count == 2 || page.Page["items"]!.AsArray().Any(row => ids.Contains(row!["id"]!.ToString()))) &&
                 System.Text.Encoding.UTF8.GetByteCount(page.Page.ToJsonString()) <= ContractDescriptionPageSize)
-                return page;
-        return null;
+            {
+                yield return page;
+                yield break;
+            }
+
+        static bool MentionsOperation(string reason, string name)
+        {
+            for (var start = reason.IndexOf(name, StringComparison.Ordinal); start >= 0;
+                 start = reason.IndexOf(name, start + name.Length, StringComparison.Ordinal))
+            {
+                var end = start + name.Length;
+                if ((start == 0 || !Identifier(reason[start - 1])) && (end == reason.Length || !Identifier(reason[end])))
+                    return true;
+            }
+            return false;
+
+            static bool Identifier(char value) => char.IsAsciiLetterOrDigit(value) || value is '_' or '-';
+        }
     }
 
     private static JsonNode? LoadKnownOperationPage(PlanningSession state, string address) =>
@@ -582,7 +609,7 @@ internal static partial class PlanningCompactConstruction
         }
         var operationPages = KnownOperationPages(state);
         context["knownOperations"] = operationPages.FirstOrDefault().Page;
-        if (ReplacementOperationPage(state, operationPages) is { } replacementPage)
+        foreach (var replacementPage in ReplacementOperationPages(state, operationPages))
         {
             context["evidence"] ??= new JsonObject();
             context["evidence"]![replacementPage.Address] = replacementPage.Page;
