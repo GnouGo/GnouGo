@@ -50,7 +50,7 @@ internal static class DeckCraftQualification
             $"After final verification use two explicit document_publish calls with filePath {relative}/before.pptx and {relative}/after.pptx. " +
             "Return beforeDownload and afterDownload to the caller from the two Files downloadPath receipts. " +
             "The pinned registry publishes slide.notes (text, zero-based index) and chart.data (optional categories, levels, series and shape id). Use list_commands filtered by the exact command ID before run_command or batch. " +
-            "go_to_slide clears shape selection. For a chart edit, bind chart.data params.id to the native chart shape id observed by inspect_slide on the reopened target slide. " +
+            "go_to_slide clears shape selection. inspect_slide returns native shape IDs as integers. Preserve that type when binding chart.data params.id or set_text id to a shape on the reopened target slide. " +
             "Extract the observed chart's typed data, check the exact category order and original Dossiers values with deterministic guards, and assemble the replacement series deterministically from the two unchanged observed values and the requested Centre value. " +
             "Keep opaque inspections available as evidence. To index a collection of these observations, encode each item as JSON text in the collecting loop and retain its order, or inspect a slide directly by its known index for an explicit edit. " +
             "The specialized insert_table accepts rows, cols and data as rows of strings. " +
