@@ -596,12 +596,13 @@ public sealed class BenchmarkCampaignTests
         Assert.Equal(6m, projected["reserved_cost_eur"]!.GetValue<decimal>());
         Assert.Equal(updated.ToJsonString(), (await BenchmarkHttpJournal.AccountingAsync(campaign, ct: Ct, includeSessions: true)).ToJsonString());
 
-        records.MutateMetadata = page => page with { Records = [page.Records[0] with { Version = new string('A', 64) }] };
+        records.MutateMetadata = page => page with { Records = [paged
+            ? page.Records[0] with { Version = new string('A', 64) }
+            : page.Records[0] with { StorageId = "unexpected-publication" }] };
         var error = await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() =>
             BenchmarkHttpJournal.AccountingAsync(campaign, ct: Ct));
         Assert.Equal("LLM_BUDGET_UNVERIFIABLE", error.Code);
-        records.MutateMetadata = null;
-        records.VersionedHttpMetadata = false;
+        records.MutateMetadata = page => page with { Records = [page.Records[0] with { Version = null, StorageId = null }] };
         records.HideKey = key;
         await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() =>
             BenchmarkHttpJournal.AccountingAsync(campaign, ct: Ct));
