@@ -272,6 +272,8 @@ retrievable in bounded pages. The replay schema passed strict validation. The
 estimated first campaign reservation was **€0.395487** at the original captured
 tariff and exchange rate, compared with **€2.665804** for request 146. The
 corresponding Server estimate was **€0.397841**.
+The refusal followed 176 boundary references. Request 146 contained no selected
+MCP contract. It was still an implementation selection.
 
 Using the exact detached publication plan, five replacements went through the
 normal scoped reconstruction in a detached planner. They moved the opaque native
@@ -282,6 +284,11 @@ first campaign reservation of **€0.598522** at the earlier quote. The complete
 detached publication candidate also used the hash-matched `document_publish`
 contract and retained the publication and public-result bindings for subsequent
 planning. Its compilation is preparatory evidence.
+The detached global review preparation used that exact contract, the final
+reopen and quality guard, both `filePath` arguments and their `downloadPath`
+returns. Its estimated input was **85,266 tokens** from 255,030 serialized
+bytes, with zero schema findings. The estimate uses the candidate after
+the scoped revision clears the previous selection's evidence.
 
 The existing campaign ceiling is €160. With the verified release, the retained
 campaign exposure of €147.14522779043280182232347067 and separate Server holds of
@@ -289,3 +296,21 @@ campaign exposure of €147.14522779043280182232347067 and separate Server holds
 €8.75 execution and verification reserve. The planning envelope available before
 new consumption is **€2.1422956610024990728905850021**. The eight previously
 uncertain campaign attempts remain included in exposure.
+
+The post-disposition financial audit confirmed 3,432 campaign HTTP attempts,
+eight unknown outcomes, and the same €1.9624765485646991047859443279 of separate
+Server exposure.
+
+The live Server revalidated the stopped revision and tool contracts, then
+saved the five scoped replacements as a candidate at revision 385. Request 147
+used the ordinary local review at 82,293 estimated input tokens. It returned
+`ok` and checkpoint **21** retained the five reconstructed paths and
+12 nested or top-level declarations. The accepted plan hash is
+`82fea4dfe74220b16302d44e60b91f92f851e829312ab5189979de5d0cce654c`.
+The receipt settled one physical attempt at €0.1102984054669703872437357631.
+The next live implementation request at revision 389 used **21,386 estimated
+tokens** after the scoped review.
+
+Validation passed 3,455 planner tests, 58 related Server tests including all
+six request-disposition cases, and the published Windows Server encrypted
+persistence and receipt recovery smoke.
