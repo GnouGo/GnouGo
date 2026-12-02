@@ -114,13 +114,35 @@ internal static partial class PlanningCompactConstruction
 
     private static bool AcceptedCheckpointPageAvailable(PlanningSession state, int index) =>
         state.Phase == ImplementationPurpose && state.Plan is not null && state.Construction!.Candidate is null &&
-        (IsCurrentBlockCheckpoint(state, index) || SelectedCheckpointResult(state, index) is not null);
+        (IsCurrentBlockCheckpoint(state, index) || SelectedCheckpointResult(state, index) is not null || IsLatestReviewedReconstruction(state, index));
+
+    private static bool IsLatestReviewedReconstruction(PlanningSession state, int index)
+    {
+        var checkpoints = state.Construction!.Checkpoints;
+        if (index != checkpoints.Count - 1 || index < 0 || state.Plan is null) return false;
+        var checkpoint = checkpoints[index];
+        return checkpoint.Step?.Kind == "revision" && checkpoint.InvalidatedTaskIds.Count == 0 &&
+            checkpoint.Fragment["reconstructedTasks"] is JsonArray { Count: > 0 } &&
+            checkpoint.Reviews.Any(review => review["outcome"]?.ToString() == "ok") &&
+            checkpoint.PlanHash == PlanningConstruction.Hash(state.Plan);
+    }
+
+    private static JsonObject? LatestReviewedReconstruction(PlanningSession state)
+    {
+        var index = state.Construction!.Checkpoints.Count - 1;
+        if (!IsLatestReviewedReconstruction(state, index)) return null;
+        var page = AcceptedCheckpointPage(state, index, 0);
+        // The exact history is available from the checkpoint directory. Start
+        // the next decision with the declarations that now execute.
+        page?.Remove("evidence");
+        return page;
+    }
 
     private static string CheckpointEvidenceAddress(PlanningSession state, int index, bool fromRequirementProgress = false)
     {
         if (state.Phase == ImplementationPurpose && state.Plan is not null && state.Construction!.Candidate is null && CurrentBlock(state) is not null)
         {
-            if (IsCurrentBlockCheckpoint(state, index) || SelectedCheckpointResult(state, index) is not null)
+            if (AcceptedCheckpointPageAvailable(state, index))
                 return $"page:checkpoint-contribution:{index}:0";
             // Requirement progress spans business blocks and superseded revisions.
             // Identify historical entries before selecting their complete fragments.
@@ -156,9 +178,13 @@ internal static partial class PlanningCompactConstruction
         var checkpoint = state.Construction.Checkpoints[index];
         var current = IsCurrentBlockCheckpoint(state, index);
         var result = SelectedCheckpointResult(state, index);
-        if (!current && result is null) return null;
+        var reconstruction = IsLatestReviewedReconstruction(state, index);
+        if (!current && result is null && !reconstruction) return null;
         var symbols = new TaskPlanSymbols(state.Plan);
-        var tasks = checkpoint.TaskIds.Distinct(StringComparer.Ordinal).Where(symbols.Tasks.ContainsKey).ToArray();
+        var roots = reconstruction ? checkpoint.Fragment["reconstructedTasks"]!.AsArray()
+            .Select(path => path!.ToString()).Where(path => path.StartsWith("/tasks/", StringComparison.Ordinal))
+            .Select(path => path["/tasks/".Length..]) : [];
+        var tasks = roots.Concat(checkpoint.TaskIds).Distinct(StringComparer.Ordinal).Where(symbols.Tasks.ContainsKey).ToArray();
         var scopes = checkpoint.ClosedScopes.Concat(symbols.Scopes.Where(scope => scope.Owner is { } owner &&
                 tasks.Contains(owner.Id, StringComparer.Ordinal)).Select(scope => scope.Path)).Distinct(StringComparer.Ordinal)
             .Where(path => !state.Construction.OpenScopes.Contains(path, StringComparer.Ordinal))
@@ -168,7 +194,7 @@ internal static partial class PlanningCompactConstruction
         var items = new JsonArray();
         // Selection can traverse many checkpoints of the same responsibility.
         // Keep a short preview per page; every exact declaration is addressable.
-        var remainingBytes = current ? 1024 : ContinuedScopePreviewBytes;
+        var remainingBytes = current || reconstruction ? 1024 : ContinuedScopePreviewBytes;
         for (var i = offset; i < total && items.Count < 8; i++)
         {
             JsonObject row;
@@ -178,7 +204,9 @@ internal static partial class PlanningCompactConstruction
             {
                 var id = tasks[i];
                 row = new() { ["task"] = id, ["scope"] = symbols.Tasks[id].Scope.Path, ["evidence"] = "task:" + id };
-                if (current) row["kind"] = symbols.Tasks[id].Task.Kind;
+                if (current || reconstruction) row["kind"] = symbols.Tasks[id].Task.Kind;
+                if (reconstruction)
+                    row["outputs"] = List(NavigationPorts(state, symbols.Tasks[id].Task).Take(8));
                 declaration = PlanningConstruction.LocatedTaskNode(symbols, id);
                 field = "declaration";
             }
@@ -206,6 +234,7 @@ internal static partial class PlanningCompactConstruction
             ["next"] = offset + items.Count < total ? $"page:checkpoint-contribution:{index}:{offset + items.Count}" : null
         };
         if (current) page["currentBlockId"] = CurrentBlock(state)!.Id;
+        if (reconstruction) page["reviewedReconstruction"] = true;
         return page;
     }
 

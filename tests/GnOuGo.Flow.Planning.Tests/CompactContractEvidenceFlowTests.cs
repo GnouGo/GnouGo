@@ -425,6 +425,35 @@ public sealed class CompactContractEvidenceFlowTests
     }
 
     [Fact]
+    public async Task SelectionStartsWithTheLatestReviewedReconstruction()
+    {
+        var state = await ThreeProducerState();
+        state.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var construction = state.Construction!;
+        construction.Compact!.CurrentStep = null;
+        var task = state.Plan!.Root.Tasks[0];
+        var checkpoint = new PlanningConstructionCheckpoint
+        {
+            Sequence = 1, PlanHash = PlanningConstruction.Hash(state.Plan), TaskIds = [task.Id], RequirementIds = ["req_0"],
+            Step = new() { Kind = "revision", Scope = "/root" },
+            Fragment = new() { ["scope"] = "/root", ["reconstructedTasks"] = new JsonArray("/tasks/" + task.Id) },
+            Reviews = [new() { ["outcome"] = "ok" }]
+        };
+        construction.Checkpoints = [checkpoint];
+        var context = PlanningCompactConstruction.ImplementationContext(state);
+        var current = context["acceptedRevision"]!;
+        Assert.True(current["reviewedReconstruction"]!.GetValue<bool>());
+        Assert.Null(current["currentBlockId"]);
+        Assert.Equal(task.Id, current["items"]![0]!["task"]!.ToString());
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        Assert.Contains("task:" + task.Id, request.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, "page:checkpoint:0", out var history));
+        Assert.True(JsonNode.DeepEquals(checkpoint.Fragment, history!["items"]![0]!["fragment"]));
+        checkpoint.PlanHash = "an_earlier_baseline";
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["acceptedRevision"]);
+    }
+
+    [Fact]
     public async Task ActiveBusinessBlockInspectsAcceptedWorkBeforeFetchingHistoricalFragments()
     {
         var state = await ThreeProducerState();

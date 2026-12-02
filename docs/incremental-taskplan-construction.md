@@ -991,5 +991,8 @@ Fresh authoring requests use the same navigation fitting in warning and strict
 mode. Large retained checkpoint fragments appear through bounded history pages.
 Exact fragments still reconstruct from those pages. Current accepted contributions
 and their task or scope links remain available independently of the history view.
+After a reviewed scoped reconstruction, implementation selection starts with the
+latest accepted replacement tasks and their output ports. That view retains its
+original scope and leaves business completion to the existing review rules.
 Warning mode continues to issue requests whose necessary context crosses a token
 target when physical and financial admission permit it.

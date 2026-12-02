@@ -550,6 +550,7 @@ internal static partial class PlanningCompactConstruction
         {
             ["block"] = CurrentBlock(state) is { } block ? BusinessBlockContext(state, block) : null,
             ["dependencyCheckpoints"] = DependencyCheckpoints(state),
+            ["acceptedRevision"] = LatestReviewedReconstruction(state),
             ["overallProgress"] = OverallProgress(state, progress),
             ["availableResults"] = progress.Results,
             ["baseHash"] = PlanningConstruction.Hash(state.Plan),
