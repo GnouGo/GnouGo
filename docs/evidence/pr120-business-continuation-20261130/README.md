@@ -234,3 +234,58 @@ The pending request must first receive an eligible disposition that preserves th
 The workflow has not reached global business review, artifact-bound approval, save or business execution. E's run-owned directory still contains only its staged illustration. Workflow-generated presentation files, live image-bearing reviews, a reopened `after.pptx` and Files download receipts are pending. Amazon → XLSX remains pending behind DeckCraft. PR 120 remains in Draft.
 
 The cancelled macOS roundtrip at the previous head passed on attempt 2. The reconstruction commit's native matrix passed on Linux, Windows and macOS. The deterministic planner integration run was still in progress at the closing check. [DeckCraft native matrix on the previous head](https://github.com/GnouGo/GnouGo/actions/runs/46759298136/attempts/2) · [DeckCraft native matrix on the reconstruction commit](https://github.com/GnouGo/GnouGo/actions/runs/46849546657) · [Planner integration on the reconstruction commit](https://github.com/GnouGo/GnouGo/actions/runs/46849546594)
+
+## DeckCraft E request disposition and context replay
+
+The read-only checks reproduced the revision 383 proof hash
+`9864245d953fc2cb059f9d822371b5649c6b238bf35a60f585e29198ffe25932` and both
+zero-attempt journals. The authenticated Agent.Server command `resolve_unsent`
+then saved revision **384**. The first reservation of
+€2.6844501560492013952634477695 moved into the budget's release history. The
+original issued request, refusal and HTTP journals remain attributable to request
+146. Its identity cannot be dispatched. E retained all 20 checkpoints and
+accepted plan hash
+`5b4cffde4db0d33adea20d352e9d1e37dece26550d867079a158f912fdfe17c1`.
+
+The original planner prepared the exact retained request from the saved model
+call boundary. The fresh planner used the same accepted plan and retained evidence
+with request identity 147. Preparation dispatched no model calls. The complete
+estimate fell from **178,835 to 36,199 tokens**. The table uses serialized bytes
+for component attribution.
+
+| Component | Request 146 | Fresh implementation replay |
+| --- | ---: | ---: |
+| Instructions | 5,969 | 5,969 |
+| Evidence and history | 472,182 | 46,771 |
+| Requirements and originals | 32,273 | 32,273 |
+| Planning context | 10,481 | 9,668 |
+| Interfaces | 3,726 | 3,335 |
+| Response schema | 10,603 | 9,310 |
+| Request envelope | 502 | 501 |
+| Total | 535,736 | 107,827 |
+
+The full retained checkpoint 20 view was the largest single item. Advisory
+optimization skipped both navigation fitters. Enabling the fitters also required
+an explicit history projection because the fitters preserve retrieved evidence.
+Current contributions use task and scope links. Exact historical fragments stay
+retrievable in bounded pages. The replay schema passed strict validation. The
+estimated first campaign reservation was **€0.395487** at the original captured
+tariff and exchange rate, compared with **€2.665804** for request 146. The
+corresponding Server estimate was **€0.397841**.
+
+Using the exact detached publication plan, five replacements went through the
+normal scoped reconstruction in a detached planner. They moved the opaque native
+inspections into the reopened-deck branch with their typed projection and exposed
+the sufficient-quality guard. Technical validation produced zero diagnostics.
+The ordinary local review preparation measured 82,293 estimated tokens and a
+first campaign reservation of **€0.598522** at the earlier quote. The complete
+detached publication candidate also used the hash-matched `document_publish`
+contract and retained the publication and public-result bindings for subsequent
+planning. Its compilation is preparatory evidence.
+
+The existing campaign ceiling is €160. With the verified release, the retained
+campaign exposure of €147.14522779043280182232347067 and separate Server holds of
+€1.9624765485646991047859443279 leave €10.8922956610024990728905850021 before the
+€8.75 execution and verification reserve. The planning envelope available before
+new consumption is **€2.1422956610024990728905850021**. The eight previously
+uncertain campaign attempts remain included in exposure.
