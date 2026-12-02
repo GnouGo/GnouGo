@@ -127,6 +127,40 @@ internal static partial class PlanningCompactConstruction
             checkpoint.PlanHash == PlanningConstruction.Hash(state.Plan);
     }
 
+    private static PlanningConstructionCheckpoint? ReviewedCurrentBlockReconstruction(PlanningSession state)
+    {
+        var history = state.Construction!.Checkpoints;
+        var index = history.Count - 1;
+        if (CurrentBlock(state) is not { CompletionCheckpoint: null } block || index < 1 ||
+            !IsLatestReviewedReconstruction(state, index)) return null;
+        var repair = history[index];
+        if (repair.Step is not { BlockId: null } step || step.BaseHash != repair.BaseHash ||
+            HybridWorkflowPlanner.ReviewedCheckpoint(state, repair) is null ||
+            !repair.RequirementIds.All(block.RequirementIds.Contains)) return null;
+
+        var symbols = new TaskPlanSymbols(state.Plan!);
+        var rebuilt = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in repair.Fragment["reconstructedTasks"]!.AsArray())
+        {
+            var address = path?.ToString() ?? "";
+            if (!TaskPlanRevisions.IsReconstructedTask(address)) return null;
+            var id = address["/tasks/".Length..];
+            if (!repair.TaskIds.Contains(id, StringComparer.Ordinal) || !symbols.Tasks.TryGetValue(id, out var site)) return null;
+
+            // Follow the unchanged hash chain back to the original block's
+            // declaration. A later owner or a break in history ends that proof.
+            var owner = index - 1;
+            while (owner >= 0 && history[owner + 1].BaseHash == history[owner].PlanHash &&
+                (history[owner].Step?.BlockId is null || !history[owner].TaskIds.Contains(id, StringComparer.Ordinal))) owner--;
+            if (owner < 0 || history[owner + 1].BaseHash != history[owner].PlanHash ||
+                history[owner].Step?.BlockId != block.Id || !history[owner].InvalidatedTaskIds.Contains(id, StringComparer.Ordinal)) return null;
+            rebuilt.UnionWith(TaskPlanRevisions.Tasks(new TaskScope { Tasks = [site.Task] }).Select(task => task.Id));
+        }
+        // A repair crossing block boundaries stays available as evidence. Only
+        // directly owned, reviewed declarations can support this completion claim.
+        return repair.TaskIds.All(rebuilt.Contains) ? repair : null;
+    }
+
     private static JsonObject? LatestReviewedReconstruction(PlanningSession state)
     {
         var index = state.Construction!.Checkpoints.Count - 1;
@@ -135,6 +169,8 @@ internal static partial class PlanningCompactConstruction
         // The exact history is available from the checkpoint directory. Start
         // the next decision with the declarations that now execute.
         page?.Remove("evidence");
+        if (page is not null && ReviewedCurrentBlockReconstruction(state) is not null)
+            page["currentBlockId"] = CurrentBlock(state)!.Id;
         return page;
     }
 

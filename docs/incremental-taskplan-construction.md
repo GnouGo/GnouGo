@@ -992,8 +992,11 @@ mode. Large retained checkpoint fragments appear through bounded history pages.
 Exact fragments still reconstruct from those pages. Current accepted contributions
 and their task or scope links remain available independently of the history view.
 After a reviewed scoped reconstruction, implementation selection starts with the
-latest accepted replacement tasks and their output ports. That view retains its
-original scope and leaves business completion to the existing review rules.
+latest accepted replacement tasks and their output ports. A repair can support
+an ordinary completion claim for the active block when its exact local review
+still applies and the retained hash chain ties every replacement root to the
+block's invalidated original declarations. A repair that spans blocks remains
+available as evidence. Block completion still requires ordinary review.
 An explicit preserve-requirements revision without replacement tasks or editable
 paths keeps its latest guidance in fresh implementation requests. The original
 requirements and ordinary validation still govern every selected action.

@@ -62,6 +62,55 @@ public sealed class ScopedReconstructionTests
     }
 
     [Fact]
+    public async Task AReviewedReconstructionCanSupportAnOrdinaryClaimForItsOriginalBlock()
+    {
+        var state = await StoppedAsync();
+        var original = Assert.Single(state.Construction!.Checkpoints);
+        var compact = state.Construction.Compact!;
+        var block = Assert.Single(compact.Blocks!);
+        block.CompletionCheckpoint = null;
+        compact.CurrentBlockId = block.Id;
+        original.PlanHash = PlanningConstruction.Hash(state.Plan);
+        var runtime = new WorkflowPlanningRuntime(new WorkflowEngine
+        {
+            LLMClient = new CurrentPlanningFixture.LiteralModel()
+        }, (_, _) => Task.CompletedTask);
+        var planner = new HybridWorkflowPlanner();
+        state = await planner.AdvanceAsync(state, Reconstruct(state, Conditional()), runtime, PlannerFixture.Ct);
+        for (var tick = 0; tick < 3 && state.Construction!.Candidate is not null; tick++)
+            state = await planner.AdvanceAsync(PlannerFixture.Clone(state), new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+
+        state = PlannerFixture.Clone(state);
+        state.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var history = state.Construction!.Checkpoints;
+        Assert.Equal(2, history.Count);
+        Assert.Contains("result", history[0].InvalidatedTaskIds);
+        Assert.Same(history[1], Assert.Single(PlanningCompactConstruction.BusinessBlockCheckpoints(state)));
+        Assert.Equal(block.Id, PlanningCompactConstruction.ImplementationContext(state)["acceptedRevision"]?["currentBlockId"]?.ToString());
+
+        state.Construction.Compact!.CurrentStep = new()
+        {
+            BlockId = block.Id, Kind = "close", Scope = "/root", BaseHash = history[1].PlanHash,
+            RequirementIds = block.RequirementIds, CloseScopes = [], DiscoveryComplete = true
+        };
+        var candidate = Assert.IsType<PlanningSession>(PlanningCompactConstruction.PrepareSelectedClosure(state)).Construction!.Candidate!;
+        Assert.Equal(history[1].PlanHash, candidate.Hash);
+        Assert.True(candidate.Extension.CompleteBlock);
+        Assert.False(candidate.BusinessReviewed);
+
+        var originalStep = history[0].Step!;
+        originalStep.BlockId = "another-block";
+        Assert.Empty(PlanningCompactConstruction.BusinessBlockCheckpoints(state));
+        Assert.Null(PlanningCompactConstruction.PrepareSelectedClosure(state));
+        originalStep.BlockId = block.Id;
+        history[1].TaskIds.Add("independent");
+        Assert.Empty(PlanningCompactConstruction.BusinessBlockCheckpoints(state));
+        history[1].TaskIds.Remove("independent");
+        history[1].Reviews.Clear();
+        Assert.Empty(PlanningCompactConstruction.BusinessBlockCheckpoints(state));
+    }
+
+    [Fact]
     public async Task RejectsUnknownAndCollidingReplacementIdentitiesWithoutChangingAcceptedWork()
     {
         var state = await StoppedAsync();

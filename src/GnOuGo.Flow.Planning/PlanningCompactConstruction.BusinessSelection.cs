@@ -15,9 +15,14 @@ internal static partial class PlanningCompactConstruction
     internal static PlanningConstructionBlock? CurrentBlock(PlanningSession state) => State(state).Blocks?
         .SingleOrDefault(block => block.Id == State(state).CurrentBlockId);
 
-    internal static IEnumerable<PlanningConstructionCheckpoint> BusinessBlockCheckpoints(PlanningSession state) =>
-        state.Construction!.Checkpoints.Where(checkpoint => checkpoint.Step?.BlockId is { } block && block == State(state).CurrentBlockId &&
-            checkpoint.InvalidatedTaskIds.Count == 0);
+    internal static IEnumerable<PlanningConstructionCheckpoint> BusinessBlockCheckpoints(PlanningSession state)
+    {
+        var active = State(state).CurrentBlockId;
+        foreach (var checkpoint in state.Construction!.Checkpoints)
+            if (checkpoint.Step?.BlockId is { } block && block == active && checkpoint.InvalidatedTaskIds.Count == 0)
+                yield return checkpoint;
+        if (ReviewedCurrentBlockReconstruction(state) is { } repair) yield return repair;
+    }
 
     internal static bool CandidateCompletesBlock(PlanningSession state) => state.Construction?.Candidate is { } candidate && CandidateCompletesBlock(candidate);
 

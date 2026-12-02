@@ -716,6 +716,7 @@ internal static partial class ServerLiveDiagnostics
                         ":(exclude)src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.Reconstruction.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningBusinessProjection.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.BusinessSelection.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DecisionContext.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DependencyEvidence.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Navigation.cs",
