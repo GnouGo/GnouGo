@@ -10,6 +10,79 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class BusinessReviewProtocolTests
 {
     [Theory]
+    [InlineData("current_block", PlanningConstruction.LocalPurpose)]
+    [InlineData("completed_workflow", PlanningConstruction.GlobalPurpose)]
+    public async Task IssuedReviewPacksValuesWithoutChangingEvidenceOrVerdictSchema(string review, string purpose)
+    {
+        var (state, _) = await Ready();
+        var guard = JsonNode.Parse("""
+            {"kind":"predicate","predicate":"and","items":[
+                {"kind":"present","source":"reopened"},
+                {"kind":"predicate","predicate":"equal","items":[
+                    {"kind":"field","port":"digest","items":[{"kind":"output","source":"reopened","port":null}]},
+                    {"kind":"at_index","items":[{"kind":"input","source":"digests"},{"kind":"index"}]}
+                ]}
+            ]}
+            """)!;
+        var renderedGuard = JsonNode.Parse("""
+            ["predicate","and",[["present","reopened"],["predicate","equal",[
+                ["field","digest",[["output","reopened",null]]],["at_index",[["input","digests"],["index"]]]
+            ]]]]
+            """)!;
+        var options = JsonNode.Parse("""{"kind":"object","members":[{"name":"enabled","value":{"kind":"boolean","boolean":false}},{"name":"digest","value":{"kind":"null"}}]}""")!;
+        var unusual = JsonNode.Parse("""{"kind":"number","number":0,"otherSlot":"retained"}""")!;
+        var actions = new JsonArray(Enumerable.Range(0, 36).Select(index => (JsonNode)new JsonObject
+        {
+            ["id"] = $"publish_{index}", ["kind"] = "value", ["scope"] = "/root",
+            ["evidence"] = $"task:publish_{index}", ["after"] = new JsonArray("reopened"),
+            ["requires"] = guard.DeepClone(), ["condition"] = guard.DeepClone(),
+            ["arguments"] = new JsonArray(new JsonObject { ["name"] = "options", ["value"] = options.DeepClone() },
+                new JsonObject { ["name"] = "unusual", ["value"] = unusual.DeepClone() })
+        }).ToArray());
+        var context = new JsonObject
+        {
+            ["review"] = review, ["actions"] = actions,
+            ["requirements"] = new JsonArray(new JsonObject { ["id"] = "work", ["original"] = "Publish after verified reopening.", ["evidence"] = "requirement:work" }),
+            ["scopes"] = new JsonArray(new JsonObject { ["id"] = "/root", ["evidence"] = "scope:/root",
+                ["open"] = false, ["cleanup"] = new JsonArray("dispose"), ["outputs"] = new JsonArray() }),
+            ["publicOutputs"] = new JsonArray(new JsonObject { ["name"] = "download", ["value"] = new JsonObject
+                { ["kind"] = "output", ["source"] = "publish_0", ["port"] = "downloadPath" } }),
+            ["evidence"] = new JsonObject { ["task:reopened"] = new JsonObject { ["exact"] = guard.DeepClone() } }
+        };
+        var schema = HybridWorkflowPlanner.ConstructionReviewSchema(context);
+        var serialized = context.ToJsonString();
+        var original = PlanningCompactConstruction.Request("Review the behavior.", context, schema, purpose);
+        var compact = PlanningModelCalls.PrepareRequest(state, purpose, original.Prompt, schema, null, null, out var map);
+        var canonical = PlanningModelCalls.CanonicalEvidenceRequest(new() { Id = compact.ClientRequestId!, Request = compact, EvidenceAddresses = map });
+        var issued = JsonNode.Parse(compact.Prompt[(compact.Prompt.LastIndexOf('\n') + 1)..])!;
+        var shown = JsonNode.Parse(canonical.Prompt[(canonical.Prompt.LastIndexOf('\n') + 1)..])!;
+
+        Assert.Equal(serialized, context.ToJsonString());
+        Assert.Equal(PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).OutputTokens, compact.MaxTokens);
+        Assert.True(compact.Prompt.Length < original.Prompt.Length);
+        Assert.Empty(PlanningContractValidation.ValidateSchema(compact.StructuredOutputSchema!.AsObject(), strict: true));
+        Assert.Equal(issued["actions"]![0]!["id"]!.ToString(), issued["publicOutputs"]![0]!["value"]![1]!.ToString());
+        Assert.Equal("task:reopened", map!.Addresses[issued["actions"]![0]!["requires"]![2]![0]![1]!.ToString()]);
+        Assert.True(JsonNode.DeepEquals(renderedGuard, shown["actions"]![0]!["requires"]));
+        Assert.True(JsonNode.DeepEquals(renderedGuard, shown["actions"]![0]!["condition"]));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""["object",[["enabled",["boolean",false]],["digest",["null"]]]]"""),
+            shown["actions"]![0]!["arguments"]![0]!["value"]));
+        Assert.True(JsonNode.DeepEquals(unusual, shown["actions"]![0]!["arguments"]![1]!["value"]));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""["output","publish_0","downloadPath"]"""), shown["publicOutputs"]![0]!["value"]));
+        Assert.True(JsonNode.DeepEquals(context["evidence"], shown["evidence"]));
+        Assert.Equal("reopened", shown["actions"]![0]!["after"]![0]!.ToString());
+        Assert.Equal("dispose", shown["scopes"]![0]!["cleanup"]![0]!.ToString());
+        Assert.Equal("Publish after verified reopening.", shown["requirements"]![0]!["original"]!.ToString());
+    }
+
+    [Fact]
+    public void SmallReviewKeepsItsNamedValues()
+    {
+        const string prompt = "Review the behavior.\n" + """{"review":"current_block","actions":[{"condition":{"kind":"boolean","boolean":true}}]}""";
+        Assert.Equal(prompt, PlanningBusinessReviewPresentation.CompactValues(prompt));
+    }
+
+    [Theory]
     [InlineData("current_block")]
     [InlineData("completed_workflow")]
     public void RepeatedOperationMeaningAndPortsAreShownOnceInTheIssuedReview(string review)

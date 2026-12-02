@@ -126,7 +126,16 @@ internal static partial class PlanningModelCalls
         { if (node is JsonObject consumer) { Field(consumer, "scope", "scope"); Values(consumer["inputs"]); } }
         void Values(JsonNode? node)
         {
-            if (node is JsonArray array) { foreach (var item in array) Values(item); return; }
+            if (node is JsonArray array)
+            {
+                if (array.Count is 2 or 3 && array[0] is JsonValue tag && tag.TryGetValue<string>(out var kind) &&
+                    (kind == "present" && array.Count == 2 || kind == "output" && array.Count == 3) &&
+                    array[1] is JsonValue id && id.TryGetValue<string>(out var source))
+                    array[1] = replace("task", source);
+                else
+                    foreach (var item in array) Values(item);
+                return;
+            }
             if (node is not JsonObject value) return;
             if (value["kind"]?.ToString() is "output" or "present") Field(value, "source", "task");
             // Literal data is represented by text/number/boolean, not traversed as metadata.

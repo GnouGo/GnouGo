@@ -25,6 +25,14 @@ shapes, including nested fields and array items. A whole-object binding can
 consume these declarations even when its body does not project individual
 fields. Detailed value constraints remain available through exact group evidence.
 
+Fresh local and global reviews above their configured input threshold can pack
+action and output values into tagged arrays when this reduces the serialized
+request. The prompt describes the field order. Producer and port identities,
+operand order, literal values and control scopes stay visible. The same
+evidence links retrieve exact declarations, and the host retains the full
+review context for findings and repairs. Issued requests recover with their
+frozen prompt, evidence map and verdict schema.
+
 An implementation selection can close a non-root leaf with
 `reuseScopeOutputs: true` when the current block has an accepted contribution at
 that boundary and the scope already exports its results. The host preserves the

@@ -86,6 +86,9 @@ internal static partial class PlanningModelCalls
                     (purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose ? 1 : 0));
         request.Prompt = PlanningPromptPresentation.ShareDuplicateContractSchemas(request.Prompt);
         evidenceAddresses = PrepareEvidenceAddresses(state, request);
+        if (purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose &&
+            ModelRequestAdmission.EstimateTokens(request) > PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose))
+            request.Prompt = PlanningBusinessReviewPresentation.CompactValues(request.Prompt);
         if (request.StructuredOutputSchema?["$defs"] is JsonObject)
             request.StructuredOutputSchema = PlanningSchemas.Compact(request.StructuredOutputSchema.AsObject(), preserveDescriptions: true);
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose)

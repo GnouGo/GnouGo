@@ -414,3 +414,88 @@ PR 120 remains in Draft.
 The focused validation passed 85 planning tests. The final full planner suite
 passed all 3,458 tests, including the reconstruction ownership regression.
 The Release benchmark build reported zero compiler warnings and zero errors.
+
+### Revision 443 closure preparation and financial check
+
+The encrypted Server head and campaign run agree on revision **443**, stopped
+in implementation selection, with **172 logical calls, 21 checkpoints and no
+pending request**. The accepted plan SHA-256 is
+`82fea4dfe74220b16302d44e60b91f92f851e829312ab5189979de5d0cce654c`.
+The persisted disposition entries, released Server reservations, empty
+physical-attempt journals and absent receipts agree for requests 146, 158, 166
+and 172. The unchanged snapshot still recognizes checkpoint 21 as the active
+block's latest reviewed contribution, including the final inspections and
+quality eligibility predicate.
+
+The detached replay used the normal `revise` command with
+`PreserveRequirements=true` and the persisted revision and artifact identity.
+The planner validated the issued selection schema, accepted the offline
+`close` response fixture for `/root` with both closure lists empty, and
+technically validated the resulting unchanged-plan candidate. The replay
+captured its ordinary local Judge request without supplying a verdict. The
+global Judge estimate uses the separately compiled publication candidate
+`4e5b1ff9bce84c6d4073fec2089073daf042910b8bd2acf764d99273000f123a`,
+whose two guarded publications and public returns bind the previously verified
+`document_publish` contract. The replay used zero provider calls and saved
+neither transition to the Server.
+
+| Serialized component | Local before | Local compact | Global before | Global compact |
+| --- | ---: | ---: | ---: | ---: |
+| Actions and bindings | 179,913 | 136,949 | 182,184 | 139,099 |
+| Construction context | 43,718 | 35,475 | 47,943 | 39,299 |
+| Interfaces | 2,576 | 2,470 | 3,151 | 2,886 |
+| Requirements and global constraints | 9,967 | 9,967 | 9,967 | 9,967 |
+| Instructions | 2,948 | 3,588 | 3,403 | 4,043 |
+| Response schema | 7,618 | 7,618 | 7,886 | 7,886 |
+| Request envelope | 495 | 495 | 496 | 496 |
+| **Total bytes** | **247,235** | **196,562** | **255,030** | **203,676** |
+| **Estimated input tokens** | **82,668** | **65,777** | **85,266** | **68,148** |
+| **First campaign attempt reservation** | **€0.601082** | **€0.485654** | **€0.618838** | **€0.501859** |
+
+Expanding the packed values reproduced both complete review contexts and the
+same strict verdict schemas after normalizing the replay-specific evidence
+prefixes. The local view retained 120 actions and 55 scopes. The global view
+retained 123 actions and 57 scopes. Each kept 13 requirements and six global
+constraints, including the render and inspection evidence, failure paths,
+cleanup and applicable public returns. Fresh requests pack repeated value keys.
+The retained review context and exact evidence records use their original
+representation. Selection stayed at 23,829 estimated input tokens and
+**€0.310954**. The captured OpenAI `gpt-6.1-terra` allocations remain
+32,768 output tokens for selection and 8,192 for each review.
+
+The read-only audit counted **3,455 physical attempts** and
+**€142.520219** in settled usage at captured tariffs. It retained **€6.221328**
+across eight unknown outcomes and **€1.962477** in separate Server exposure.
+The combined estimate leaves **€9.295977** of the €160 ceiling, including the
+protected **€8.75** for execution and verification. The provider invoice is
+unavailable. The replay added **€0** and left **€0.545977** for planning.
+Reservations use the campaign's captured conservative input allowance and
+USD-to-EUR quote. They are temporary admission amounts. An actual resumption
+requires the existing current quote and ledger checks. The captured forecast
+policy can warn on future reviews. The present physical reservation and
+protected funds still govern admission.
+
+The next selection fits on its own. Local review would then fit only if
+selection settles at **€0.060323** or less. Funding the two first-attempt
+ceilings requires **€0.250632** more, rounded up to six decimal places, if
+selection settles at its full reservation. The three measured first-attempt
+ceilings together total **€1.298467**, with publication planning still to
+price. Using the mean settlement from requests 167–171 for selection and
+request 147's settlement for local review, the global review alone would
+require **€0.121581** more. An illustrative three to five publication decisions
+settling at €0.04–€0.12 each raises that projected planning shortfall to
+**€0.24–€0.72**. This assumes one attempt per decision, no additional evidence
+rounds or repair, and a single favorable final review. Execution and
+verification retain their separate reserve.
+
+The paid host stayed off and the encrypted owner remained at revision 443.
+The captured run directory lacked its input illustration. The pinned fixture
+was restored byte for byte and verified against SHA-256
+`34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548`.
+Only that input is present. Live block closure, publication bindings, global
+review, approval, save, execution, visual checks and both downloads remain
+pending. Amazon/XLSX remains queued behind DeckCraft. PR 120 remains Draft.
+
+All 85 focused planner tests passed, including issued evidence aliases, operand
+ordering, and reconstruction ownership. The Release benchmark build passed
+with zero warnings and zero errors.
