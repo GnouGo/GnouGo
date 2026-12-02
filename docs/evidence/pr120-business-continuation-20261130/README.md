@@ -596,3 +596,13 @@ left €37.500218 after these commitments. Reserving €8.75 for execution and
 verification left €28.750218 for planning. Release generated the Server on
 `d84c3261` with zero warnings and errors. The full planner suite at
 `a425f214` passed all 3,472 tests.
+
+The Server on `d84c3261` resumed the same session through an ordinary
+requirement-preserving revision at 505. It prepared the previously checked
+candidate at revision 506. Live local Judge 202 returned `ok` for the
+reconstructed failure branch. Checkpoint 23 records that decision against
+`52c72ef854c92c4e18dec9583c662da19f190113b338d6a65d4701d5d07de1e5`.
+Implementation selection then inspected the current creation and save
+declarations. Request 216 selected a root-level block-completion claim for
+the original eight slide obligations, with the existing inspection and save
+as inputs. The workflow root stayed open for publication.
