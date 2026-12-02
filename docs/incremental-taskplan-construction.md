@@ -48,6 +48,16 @@ This establishes neither defect resolution nor wider edit authority. Cosmetic or
 unrelated changes, missing or mismatched review context, and repeated ineffective
 patches do not supply that progress.
 
+A single finding can compare a read and two extractions of the same output. A
+change to a cited extraction's declared result can reopen review of that
+comparison. The planner checks the exact source and port, enclosing scope,
+cited obligations and retained review context. The Judge assesses the
+revised composition and any outstanding failure behavior.
+
+If a scoped repair invalidates only part of a checkpoint, business selection
+can still see its surviving task contributions. Reachability uses those task
+identities. Completion continues to require the applicable business review.
+
 A diagnosed whole-container reference with no declared exports also offers that
 producer's empty output boundary through the existing typed repair slots. The
 repair must expose an actual child result and retarget the diagnosed consumer to

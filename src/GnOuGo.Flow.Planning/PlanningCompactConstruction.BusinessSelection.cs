@@ -224,8 +224,7 @@ internal static partial class PlanningCompactConstruction
     {
         reached ??= state.Plan is { } plan ? new CommitmentBindings(plan).ReachableTaskIds : new HashSet<string>(StringComparer.Ordinal);
         return new((State(state).Blocks ?? [])
-        .Where(block => state.Construction!.Checkpoints.Any(checkpoint => checkpoint.Step?.BlockId == block.Id &&
-            checkpoint.InvalidatedTaskIds.Count == 0 && checkpoint.TaskIds.Count > 0))
+        .Where(block => SurvivingBlockTasks(state, block).Any())
         .Select(block => (JsonNode)new JsonObject
         {
             ["id"] = "result:" + block.Id, ["objective"] = block.Objective, ["plannedResults"] = List(block.ExpectedResults),
@@ -242,13 +241,17 @@ internal static partial class PlanningCompactConstruction
     private static string BusinessConnectionStatus(PlanningSession state, PlanningConstructionBlock block, IReadOnlySet<string>? reached = null)
     {
         if (state.Plan is null) return "undetermined";
-        var tasks = state.Construction!.Checkpoints.Where(checkpoint => checkpoint.Step?.BlockId == block.Id &&
-            checkpoint.InvalidatedTaskIds.Count == 0).SelectMany(checkpoint => checkpoint.TaskIds).Distinct(StringComparer.Ordinal).ToArray();
+        var tasks = SurvivingBlockTasks(state, block).ToArray();
         reached ??= new CommitmentBindings(state.Plan).ReachableTaskIds;
         var connected = tasks.Count(reached.Contains);
         return tasks.Length == 0 ? "undetermined" : connected == 0 ? "not_reachable" :
             connected == tasks.Length ? "structurally_reachable" : "partially_reachable";
     }
+
+    private static IEnumerable<string> SurvivingBlockTasks(PlanningSession state, PlanningConstructionBlock block) =>
+        state.Construction!.Checkpoints.Where(checkpoint => checkpoint.Step?.BlockId == block.Id)
+            .SelectMany(checkpoint => checkpoint.TaskIds.Except(checkpoint.InvalidatedTaskIds, StringComparer.Ordinal))
+            .Distinct(StringComparer.Ordinal);
 
     internal static JsonObject? BusinessBlockReview(PlanningSession state, PlanningConstructionBlock block)
     {

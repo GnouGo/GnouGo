@@ -184,6 +184,13 @@ internal static partial class PlanningConstruction
             if (entry["selector"] is not JsonArray boundary ||
                 !DefectRead(prior, boundary, out var before, out _) || !DefectRead(current, boundary, out var after, out _) ||
                 before is not JsonObject original || after is not JsonObject revised) continue;
+            // A single verdict can cite a read and two extracts of that same output.
+            // Changing one extract's declared result changes that comparison, even
+            // when the read and the reference extract correctly keep their behavior.
+            if (boundary.Count == 2 && selector.Count == 2 && boundary[0]?.ToString() == "actions" &&
+                SameDefectFinding(entry, concern) &&
+                DefectRead(current, selector, out var other, out _) && other is JsonObject cited &&
+                ComparedExtractionChanged(original, revised, cited)) return true;
             if (boundary.Count == 2 && boundary[0]?.ToString() == "actions" && revised["id"]?.ToString() != task &&
                 original["requires"] is null && References(revised["requires"])) return true;
             if (boundary.FirstOrDefault()?.ToString() != "scopes" ||
@@ -205,6 +212,26 @@ internal static partial class PlanningConstruction
         };
     }
 
+    private static bool SameDefectFinding(JsonObject left, JsonObject right) =>
+        JsonNode.DeepEquals(left["explanation"], right["explanation"]) &&
+        JsonNode.DeepEquals(left["obligationPointer"], right["obligationPointer"]) &&
+        JsonNode.DeepEquals(left["obligations"], right["obligations"]);
+
+    private static bool ComparedExtractionChanged(JsonObject original, JsonObject revised, JsonObject cited)
+    {
+        if (original["scope"] is not JsonValue || original["result"] is null || revised["result"] is null || JsonNode.DeepEquals(original["result"], revised["result"]) ||
+            !JsonNode.DeepEquals(original["scope"], revised["scope"]) || !JsonNode.DeepEquals(revised["scope"], cited["scope"])) return false;
+        var source = ExtractSource(original);
+        return source is not null && JsonNode.DeepEquals(source, ExtractSource(revised)) &&
+            (source["source"]?.ToString() == cited["id"]?.ToString() || JsonNode.DeepEquals(source, ExtractSource(cited)));
+
+        static JsonObject? ExtractSource(JsonObject action) =>
+            action["kind"]?.ToString() == "transform" && action["mode"]?.ToString() == "extract" &&
+            action["arguments"] is JsonArray { Count: 1 } arguments &&
+            arguments[0]?["value"] is JsonObject value && value["kind"]?.ToString() == "output" && value["source"] is JsonValue
+                ? value : null;
+    }
+
     private static bool ScopeBehaviorChanged(JsonObject witness, JsonObject concern, JsonArray selector, JsonObject prior, JsonObject current)
     {
         // Scope projections list task identities. A member's assertion can stop
@@ -213,9 +240,7 @@ internal static partial class PlanningConstruction
         foreach (var cited in (witness["findings"] as JsonArray ?? []).OfType<JsonObject>())
         {
             if (cited["selector"] is not JsonArray { Count: 2 } action || action[0]?.ToString() != "actions" ||
-                !JsonNode.DeepEquals(cited["explanation"], concern["explanation"]) ||
-                !JsonNode.DeepEquals(cited["obligationPointer"], concern["obligationPointer"]) ||
-                !JsonNode.DeepEquals(cited["obligations"], concern["obligations"]) ||
+                !SameDefectFinding(cited, concern) ||
                 !DefectRead(prior, action, out var before, out _) || !DefectRead(current, action, out var after, out _) ||
                 before is not JsonObject original || after is not JsonObject revised) continue;
             // An unchanged binding can now return a different value. Require the exact

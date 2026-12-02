@@ -211,6 +211,52 @@ public sealed class ConstructionDefectProgressTests
         Assert.False(candidate.BusinessReviewed);
     }
 
+    [Theory]
+    [InlineData("changed_type", "composition_changed", "composition_changed")]
+    [InlineData("different_port", "composition_changed", "unchanged")]
+    [InlineData("different_concern", "unchanged", "unchanged")]
+    [InlineData("unchanged", "unchanged", "unchanged")]
+    public async Task ComparedExtractsRetainTheirReadAndReferenceProjection(string change, string readStatus, string referenceStatus)
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        var candidate = state.Construction!.Candidate!;
+        var source = candidate.Plan.Root.Tasks.Single().Id;
+        var projection = Extract("projection", "string", "value");
+        var reference = Extract("reference", "integer", change == "different_port" ? "other" : "value");
+        candidate.Plan.Root.Tasks.AddRange([projection, reference]);
+        candidate.TaskIds.AddRange([projection.Id, reference.Id]);
+        candidate.Hash = PlanningConstruction.Hash(candidate.Plan);
+        var context = PlanningBusinessProjection.Build(state, false);
+        var findings = new JsonArray();
+        foreach (var (action, index) in context["actions"]!.AsArray().Select((action, index) => (action!, index)))
+        {
+            var location = "/actions/" + index;
+            findings.Add(new JsonObject { ["kind"] = "business_fulfillment", ["location"] = location,
+                ["evidence"] = new JsonArray("/requirements/0", location), ["uncertainty"] = "",
+                ["explanation"] = change == "different_concern" && action["id"]!.ToString() == projection.Id
+                    ? "The first extraction has the wrong type." : "Check the two result types against the observed output." });
+        }
+        var witness = PlanningConstruction.DefectWitness(state, context, findings);
+        Assert.NotNull(witness);
+        candidate.Reviews.Add(new() { ["outcome"] = "needs_change", ["defectWitness"] = witness, ["context"] = context });
+        if (change != "unchanged") projection.ResultType!.Kind = "integer";
+        candidate.Hash = PlanningConstruction.Hash(candidate.Plan);
+        var progress = PlanningConstruction.DefectProgressContext(state, PlanningBusinessProjection.Build(state, false))!;
+        Check(source, readStatus);
+        Check(reference.Id, referenceStatus);
+        Assert.False(candidate.BusinessReviewed);
+
+        PlanTask Extract(string id, string type, string port) => new() { Id = id, Kind = "transform", Mode = "extract",
+            Objective = "Extract the observed field.", Inputs = [new("observation", new() { Kind = "output", Source = source, Port = port })],
+            ResultType = new() { Kind = type } };
+        void Check(string id, string expected)
+        {
+            var row = Assert.Single(progress, item => item!["targets"]![0]!.ToString() == id)!;
+            Assert.Equal(expected, row["status"]!.ToString());
+            Assert.Null(row["resolved"]);
+        }
+    }
+
     private static void Reject(PlanningSession state, string? task = null, string suffix = "")
     {
         var context = PlanningBusinessProjection.Build(state, false);

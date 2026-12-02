@@ -246,6 +246,26 @@ public sealed class BusinessSelectionArchitectureTests
     }
 
     [Fact]
+    public async Task PartialCheckpointInvalidationKeepsOnlySurvivingBusinessContributionsVisible()
+    {
+        var (state, runtime) = await BusinessReviewProtocolTests.Ready();
+        var candidate = state.Construction!.Candidate!;
+        candidate.Plan.Root.Tasks.Add(new() { Id = "other", Kind = "value",
+            Outputs = [new("result", new() { Kind = "number", Number = 7 })] });
+        candidate.TaskIds.Add("other");
+        candidate.Hash = PlanningConstruction.Hash(candidate.Plan);
+        runtime.Respond = (_, _) => new() { Json = BusinessReviewProtocolTests.Report("ok") };
+        state = await BusinessReviewProtocolTests.Advance(state, runtime);
+        var checkpoint = Assert.Single(state.Construction!.Checkpoints);
+        checkpoint.InvalidatedTaskIds.Add("other");
+        var result = Assert.Single(PlanningCompactConstruction.SelectionContext(state)["availableResults"]!.AsArray())!;
+        Assert.Equal("structurally_reachable", result["connectionStatus"]!.ToString());
+        Assert.Equal("accepted_contribution_pending_business_completion", result["reviewStatus"]!.ToString());
+        checkpoint.InvalidatedTaskIds.Add("compute");
+        Assert.Empty(PlanningCompactConstruction.SelectionContext(state)["availableResults"]!.AsArray());
+    }
+
+    [Fact]
     public async Task ScopedRepairWithdrawsAffectedBusinessResultReviewButPreservesIndependentBlock()
     {
         var (state, runtime) = await BusinessReviewProtocolTests.Ready();
