@@ -12,6 +12,11 @@ internal static partial class PlanningCompactConstruction
     {
         if (purpose is not (ImplementationPurpose or DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan"))
             return Request(instructions, context, schema, purpose);
+        if (state.Construction?.RevisionGuidance is { } guidance)
+        {
+            context["revisionGuidance"] = guidance;
+            instructions += "\nUse revisionGuidance to focus implementation within the original requirements and available actions.";
+        }
         if (purpose == DiscoveryPurpose && DiscoveryNameMenu(state, out _) is { } names)
             context["bindByName"] = names;
         if (purpose is not ImplementationPurpose && state.Construction?.Compact?.CurrentStep?.OutputNames is { Count: > 0 })

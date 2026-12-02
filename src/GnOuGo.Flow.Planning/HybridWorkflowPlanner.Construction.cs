@@ -40,6 +40,7 @@ public sealed partial class HybridWorkflowPlanner
         else if (construction.Compact is { } compactRevision)
         { compactRevision.CurrentStep = null; compactRevision.PendingCommitments.Clear(); }
         construction.Candidate = null;
+        construction.RevisionGuidance = null;
         construction.PendingReviewContext = null; construction.PendingReviewHash = null;
         construction.Evidence = null; construction.EvidenceRequests.Clear(); construction.Complete = false;
         state.PendingQuestions = null; state.ApprovedHash = null; state.Graph = null; Invalidate(state);
@@ -95,6 +96,7 @@ public sealed partial class HybridWorkflowPlanner
             return;
         }
         if (!construction.OpenScopes.Contains("/root", StringComparer.Ordinal)) construction.OpenScopes.Add("/root");
+        construction.RevisionGuidance = command.Text;
     }
 
     private static async Task AdvanceConstructionAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)

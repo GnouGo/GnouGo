@@ -706,6 +706,7 @@ internal static partial class ServerLiveDiagnostics
                         ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningSessionService.Unsent.cs",
                         ":(exclude)src/GnOuGo.Agent.Shared/PlanningDtos.cs",
                         ":(exclude)src/GnOuGo.Flow.Core/Planning/PlanningContracts.cs",
+                        ":(exclude)src/GnOuGo.Flow.Core/Planning/PlanningConstruction.cs",
                         ":(exclude)src/GnOuGo.Flow.Core/Runtime/LLMFinancialProjection.cs",
                         ":(exclude)src/GnOuGo.Flow.Core/Runtime/LLMUsageBudgets.cs",
                         ":(exclude)src/GnOuGo.Flow.Core/Runtime/LLMUsageBudgetScope.JournaledAttempts.cs",

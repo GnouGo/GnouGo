@@ -9,6 +9,27 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class ScopedReconstructionTests
 {
     [Fact]
+    public async Task ResumedImplementationCarriesTheOperatorsFocusAndPreservesRequirements()
+    {
+        var state = await StoppedAsync();
+        const string guidance = "Continue from the retained result and focus on the outstanding delivery.";
+        var runtime = new TestRuntime();
+        var revised = await new HybridWorkflowPlanner().AdvanceAsync(state, new()
+        {
+            Kind = "revise", ExpectedRevision = state.Revision, ArtifactHash = state.ComputeArtifactHash(),
+            PreserveRequirements = true, Text = guidance
+        }, runtime, PlannerFixture.Ct);
+        Assert.Empty(runtime.Calls);
+        Assert.Equal(PlanningConstruction.Hash(state.Plan), PlanningConstruction.Hash(revised.Plan));
+        Assert.Equal(JsonSerializer.Serialize(state.Requirements, PlanningJsonContext.Default.PlanningRequirements),
+            JsonSerializer.Serialize(revised.Requirements, PlanningJsonContext.Default.PlanningRequirements));
+        var reloaded = PlannerFixture.Clone(revised);
+        reloaded.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var request = PlanningCompactConstruction.ImplementationRequest(reloaded);
+        Assert.Equal(guidance, PlanningRepairPatch.RequestContext(request)["revisionGuidance"]?.ToString());
+    }
+
+    [Fact]
     public async Task ReconstructsInPlaceOnlyAfterOrdinaryReview()
     {
         var state = await StoppedAsync();

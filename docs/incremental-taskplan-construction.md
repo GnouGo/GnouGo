@@ -994,5 +994,8 @@ and their task or scope links remain available independently of the history view
 After a reviewed scoped reconstruction, implementation selection starts with the
 latest accepted replacement tasks and their output ports. That view retains its
 original scope and leaves business completion to the existing review rules.
+An explicit preserve-requirements revision without replacement tasks or editable
+paths keeps its latest guidance in fresh implementation requests. The original
+requirements and ordinary validation still govern every selected action.
 Warning mode continues to issue requests whose necessary context crosses a token
 target when physical and financial admission permit it.

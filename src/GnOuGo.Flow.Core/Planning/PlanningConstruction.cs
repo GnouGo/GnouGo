@@ -42,6 +42,8 @@ public sealed class PlanningConstructionState
     public List<PlanningConstructionInvalidation> Invalidations { get; set; } = [];
     public int DraftCorrections { get; set; }
     public string? LastProposalHash { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RevisionGuidance { get; set; }
 }
 
 public sealed class PlanningConstructionRebuildScope
