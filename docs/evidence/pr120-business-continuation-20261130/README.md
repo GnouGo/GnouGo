@@ -325,3 +325,13 @@ selection evidence cleared, the prepared context used **22,740 estimated input
 tokens** and passed strict schema validation. The exact history remains
 available through its directory. The 45 contract-evidence tests passed with
 this change.
+
+The finalized proof hash
+`95958eb18ebd34393021663c2f23d02d8625a0ad2b39a15f7a0f493ed1689c79` verified
+request 158's refusal and two zero-attempt journals. The same authenticated
+Server disposition released its independent €1.4821094180282724435469065541
+hold and saved revision **411** with no pending request. It preserved checkpoint
+21, the plan hash and the earlier disposition for request 146. Eleven physical
+attempts from requests 147–157 had settled at €0.8189111617312072892938496584.
+That left **€1.3233844992712917835967352737** for planning while keeping €8.75
+protected. The first focused decision's estimated reservation was **€0.303513**.
