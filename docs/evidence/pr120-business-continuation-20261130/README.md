@@ -587,3 +587,12 @@ prepared candidate `52c72ef854c92c4e18dec9583c662da19f190113b338d6a65d4701d5d07d
 for ordinary local review, preserving the original requirements, 22 checkpoints
 and 201 logical requests. The focused run covering reconstruction guidance,
 selection, evidence navigation and repair passed all 124 cases.
+
+The stable revision-505 campaign audit counted 3,484 physical attempts.
+Measured spend was €144.315977, an increase of €1.795759 across 29 physical
+attempts since the supplement. The eight uncertain attempts still held
+€6.221328 and the retained Server holds were €1.962477. The €190 ceiling
+left €37.500218 after these commitments. Reserving €8.75 for execution and
+verification left €28.750218 for planning. Release generated the Server on
+`d84c3261` with zero warnings and errors. The full planner suite at
+`a425f214` passed all 3,472 tests.
