@@ -335,3 +335,22 @@ hold and saved revision **411** with no pending request. It preserved checkpoint
 attempts from requests 147–157 had settled at €0.8189111617312072892938496584.
 That left **€1.3233844992712917835967352737** for planning while keeping €8.75
 protected. The first focused decision's estimated reservation was **€0.303513**.
+
+The focused live request 159 matched the 22,740-token replay. It showed the
+accepted final structure ports and the `eligible` guard. The seven requests
+159–165 settled at €0.50040546697038724373576318 and continued evidence
+retrieval without closing the review block. Request 166 reached 92,686
+estimated input tokens and was refused before dispatch at revision 428.
+Both transport journals had zero attempts. The benchmark host's repeated
+inspection export was stopped after this durable terminal revision.
+The encrypted journals remained available for the independent proof.
+
+The authenticated Server applied the request 166 proof
+`e36de16da4032fd8b8b29d42ad2e122a1202c4dc49cb5cf417d4ed840e797b63`. It
+released that request's €1.4982559206902882320543418396 Server hold and saved
+revision **429**, with checkpoint 21 and the same plan hash. Remaining
+planning room was **€0.8229790323009045398609721021** after the €8.75
+protected reserve. The latest operator guidance now reaches fresh
+implementation prompts. A detached replay with that guidance estimated
+**23,106** input tokens and a **€0.306014** first campaign reservation.
+The follow-up passed 48 targeted tests and a warning-free Release build.
