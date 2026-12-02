@@ -24,19 +24,22 @@ public sealed class RuntimePrerequisiteGuidanceTests
         Assert.Equal(before, schema.ToJsonString());
     }
 
-    [Fact]
-    public async Task FreshDiagnosticDraftBindsGuidanceBeforeIdentityAndPreservesAcceptedCandidate()
+    [Theory]
+    [InlineData(PlanningConstruction.DraftPurpose, "suspend", true)]
+    [InlineData(PlanningCompactConstruction.DiscoveryPurpose, "suspend", true)]
+    [InlineData(PlanningCompactConstruction.DiscoveryPurpose, "abandon", false)]
+    public async Task FreshRequestBindsOfferedPrerequisiteGuidanceBeforeIdentity(string purpose, string disposition, bool expected)
     {
         var (state, _) = await BusinessReviewProtocolTests.Ready();
         state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
         var candidate = state.Construction!.Candidate;
         var schema = PlanningSchemas.Object(("reselectStep", PlanningSchemas.Nullable(
-            PlanningSchemas.Object(("disposition", PlanningSchemas.Enum("suspend"))))));
+            PlanningSchemas.Object(("disposition", PlanningSchemas.Enum(disposition))))));
         const string prompt = "Preserve the original obligations.\n{\"source\":\"Exact user text\"}";
-        var request = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.DraftPurpose, prompt, schema);
-        Assert.Contains("planning evidence, not missing runtime values", request.Prompt, StringComparison.Ordinal);
+        var request = PlanningModelCalls.PrepareRequest(state, purpose, prompt, schema);
+        Assert.Equal(expected, request.Prompt.Contains("planning evidence, not missing runtime values", StringComparison.Ordinal));
         Assert.EndsWith(prompt[prompt.LastIndexOf('\n')..], request.Prompt, StringComparison.Ordinal);
-        Assert.Equal(request.ClientRequestId, PlanningModelCalls.PrepareRequest(state, PlanningConstruction.DraftPurpose, prompt, schema).ClientRequestId);
+        Assert.Equal(request.ClientRequestId, PlanningModelCalls.PrepareRequest(state, purpose, prompt, schema).ClientRequestId);
         Assert.Same(candidate, state.Construction.Candidate);
         Assert.Null(state.PendingCall);
         Assert.Empty(PlanningContractValidation.ValidateInstance(new JsonObject { ["reselectStep"] = null }, request.StructuredOutputSchema!));

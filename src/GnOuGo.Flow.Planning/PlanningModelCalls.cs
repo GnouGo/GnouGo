@@ -114,12 +114,13 @@ internal static partial class PlanningModelCalls
             request.Prompt = PlanningPromptPresentation.PresentDiscoveryResponseFields(request.Prompt, request.StructuredOutputSchema!);
         var compactJson = purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose;
         if (compactJson) request.Prompt = PlanningPromptPresentation.PresentCompactJsonGuidance(request.Prompt);
-        if (purpose is PlanningConstruction.DraftPurpose or "replan")
+        if (purpose is PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan")
         {
             var beforeInputGuidance = request.Prompt;
             if (PlanningPromptPresentation.OffersRuntimePrerequisite(request.StructuredOutputSchema!))
                 request.Prompt = PlanningPromptPresentation.PresentRuntimePrerequisiteGuidance(request.Prompt);
-            request.Prompt = PlanningPromptPresentation.PresentInferenceInputGuidance(request.Prompt, state.Catalog?.MaxLoopIterations);
+            if (purpose != PlanningCompactConstruction.DiscoveryPurpose)
+                request.Prompt = PlanningPromptPresentation.PresentInferenceInputGuidance(request.Prompt, state.Catalog?.MaxLoopIterations);
             if (!PlanningTokenThresholds.OptimizationAdvisory(state.Request) &&
                 ModelRequestAdmission.EstimateTokens(request) > PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).TargetInputTokens)
                 request.Prompt = beforeInputGuidance;
