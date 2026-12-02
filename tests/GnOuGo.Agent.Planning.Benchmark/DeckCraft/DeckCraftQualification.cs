@@ -175,19 +175,33 @@ internal static class DeckCraftQualification
         try { await process.WaitForExitAsync(ct); } catch { if (!process.HasExited) process.Kill(true); throw; }
         evidence["structural"] = process.ExitCode == 0 ? JsonNode.Parse(await output) : JsonValue.Create(await err);
         evidence["caller_output_matches"] = correctOutput;
+        var requiresStructuredQuality = report["session"]?["construction"]?["checkpoints"] is JsonArray checkpoints &&
+            checkpoints.Any(checkpoint => checkpoint?["fragment"]?["reconstructedTasks"] is JsonArray paths &&
+                paths.Any(path => path?.ToString() == "/tasks/step_17_final_quality"));
+        var reportedQuality = StructuredQuality(journal.Result.Outputs?["qualityReport"]);
+        if (requiresStructuredQuality || reportedQuality is not null) evidence["workflow_quality"] = reportedQuality?.DeepClone();
         evidence["reopened_slide_coverage"] = visual["final_complete"]!.DeepClone();
         evidence["initial_vision_observed"] = visual["initial_complete"]!.DeepClone();
         evidence["final_vision_coverage"] = finalRenders.Length >= 8 && finalRenders.All(e => reviews.Any(r => Reviewed(e, r)));
         var cycles = CorrectionCycles(events, reviews);
         evidence["correction_cycles"] = cycles;
         var archived = archive.OfType<JsonObject>().Select(r => r["sha256"]!.ToString()).ToHashSet();
-        evidence["passed"] = process.ExitCode == 0 && correctOutput && cycles is > 0 and <= 2 && visual["corrections_verified"]!.GetValue<bool>() &&
+        evidence["passed"] = process.ExitCode == 0 && correctOutput &&
+            (!requiresStructuredQuality && reportedQuality is null || reportedQuality?["status"]?.ToString() == "sufficient") &&
+            cycles is > 0 and <= 2 && visual["corrections_verified"]!.GetValue<bool>() &&
             evidence["staged_illustration_released"]?.GetValue<bool>() == true &&
             visual["initial"]!.AsArray().Concat(visual["final"]!.AsArray()).All(r => archived.Contains(r!["sha256"]!.ToString())) &&
             finalRenders.All(e => archived.Contains(e["result"]!["sha256"]!.ToString())) && evidence["reopened_slide_coverage"]!.GetValue<bool>() &&
             evidence["initial_vision_observed"]!.GetValue<bool>() && evidence["final_vision_coverage"]!.GetValue<bool>() &&
             finalRenders.All(e => reviews.Any(r => Reviewed(e, r) && Findings(r) is { Count: 0 }));
         return evidence;
+    }
+
+    internal static JsonObject? StructuredQuality(JsonNode? output)
+    {
+        if (output is not JsonValue value || !value.TryGetValue<string>(out var text) || !text.TrimStart().StartsWith('{')) return null;
+        try { return JsonNode.Parse(text) as JsonObject; }
+        catch (System.Text.Json.JsonException) { return null; }
     }
 
     private static bool ReleaseIllustration(JsonObject report, string workspace, string folder)

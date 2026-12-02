@@ -52,6 +52,7 @@ public sealed partial class HybridWorkflowPlanner
     {
         var construction = state.Construction!; var candidate = construction.Candidate!;
         if (candidate.BaseHash != PlanningConstruction.Hash(state.Plan) || state.EditablePaths is not null) return;
+        if (candidate.AuthorizedPaths?.Any(TaskPlanRevisions.IsReconstructedTask) == true) return;
         var currentReview = review["candidateHash"]?.ToString() == candidate.Hash &&
             review["claimsHash"]?.ToString() == ConstructionClaimsHash(state) && BusinessSourcesAndContractsValid(state, review);
         var global = currentReview && candidate.Extension.Complete && review["purpose"]?.ToString() == PlanningConstruction.GlobalPurpose;

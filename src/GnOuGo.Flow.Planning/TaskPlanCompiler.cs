@@ -854,7 +854,7 @@ public sealed partial class TaskPlanCompiler
         if (value.Source is not null || value.Port is not null || value.Predicate is not null || value.Number is not null ||
             value.Boolean is not null || value.Members.Count != 0)
             Fail("TASK_ARITHMETIC_INVALID", "Arithmetic contains unsupported fields.");
-        var operands = value.Items.Select(i => Value(i, scope)).ToArray();
+        var operands = value.Items.Select(i => Value(i, scope, requireNonNull: true)).ToArray();
         var computation = new PlanningValue { Kind = "arithmetic", Text = value.Text, Items = operands.Select(o => o.Value).ToList() };
         try { return new(computation, PlanningValues.ComputationContract(computation, operand => operands.First(o => ReferenceEquals(o.Value, operand)).Schema, _integerPositions)); }
         catch (InvalidOperationException ex) { Fail("TASK_ARITHMETIC_INVALID", ex.Message); throw; }

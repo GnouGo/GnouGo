@@ -804,12 +804,22 @@ receipts, session ceilings and cumulative usage carry forward.
 
 Use `--verify-scoped-baseline <plan-sha256>` when moving an exact stopped
 revision to a planner with changes confined to business projection, cached
-operation selection or contract shape checks. It recompiles the accepted
+operation selection, contract shape checks and the scoped revision modules. It recompiles the accepted
 TaskPlan with its original scopes and policy, resolves the captured catalog
 against the frozen tool builds, and records the reviewed hash and source in
 the scoped resumption. DeckCraft also verifies the existing staged illustration.
 The normal scoped revision command still selects the paths to edit and the
 revised artifact goes through its usual validation, business review and approval.
+
+A stopped, unapproved construction may submit concrete `reconstructedTasks` in
+the normal `revise` command with `preserveRequirements: true`, the current
+revision and artifact hash. Each replacement keeps one existing task ID and its
+original slot. Replacements can rebuild nested bodies within those slots. The
+command checks the complete candidate with the retained catalog and open scopes
+before saving it for ordinary business review. Failed review keeps the accepted
+plan and prior checkpoints available for a changed proposal. Successful review
+records the replacement paths and invalidates affected dependencies. Execution
+still requires the ordinary final review and artifact-bound approval.
 
 When a rollback removed the operator's target, `--verify-restored-slot <path>`
 checks the recorded before and after hashes and the original placements with the

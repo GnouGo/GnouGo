@@ -15,6 +15,8 @@ public sealed record PlanningCommandDto(string Kind, long ExpectedRevision, stri
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? EditablePaths { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public JsonArray? ReconstructedTasks { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PlanningDiscoveryRecoveryDto? DiscoveryRecovery { get; init; }
 }
 public sealed record PlanningDiscoveryRecoveryDto(string FailureId, string Resolution);

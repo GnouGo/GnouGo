@@ -83,6 +83,8 @@ public sealed class PlanningCommand
     public bool? PreserveRequirements { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? EditablePaths { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<PlanTask>? ReconstructedTasks { get; set; }
     public JsonObject? Selections { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<PlanningAnswer>? Answers { get; set; }

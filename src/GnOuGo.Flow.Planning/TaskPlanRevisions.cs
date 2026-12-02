@@ -6,6 +6,22 @@ namespace GnOuGo.Flow.Planning;
 /// <summary>Only diagnosed semantic slots are editable. Revalidation never grants edit permission.</summary>
 internal static class TaskPlanRevisions
 {
+    internal static bool IsReconstructedTask(string path) => path.Split('/') is ["", "tasks", { Length: > 0 }];
+
+    internal static bool PreservesOutsideReconstruction(TaskPlan baseline, TaskPlan candidate, IReadOnlyList<string> paths)
+    {
+        var before = JsonSerializer.SerializeToNode(baseline, PlanningJsonContext.Default.TaskPlan)!;
+        var after = JsonSerializer.SerializeToNode(candidate, PlanningJsonContext.Default.TaskPlan)!;
+        var original = PlanningRepairPatch.Index(before);
+        var revised = PlanningRepairPatch.Index(after);
+        foreach (var path in paths)
+        {
+            if (!IsReconstructedTask(path) || !original.TryGetValue(path, out var from) || !revised.TryGetValue(path, out var to)) return false;
+            to.Set(from.Node!.DeepClone());
+        }
+        return JsonNode.DeepEquals(before, after);
+    }
+
     internal static void ValidateEditablePaths(PlanningSession state, IReadOnlyList<string> paths, TaskPlan? baseline = null)
     {
         var plan = baseline ?? state.Plan;

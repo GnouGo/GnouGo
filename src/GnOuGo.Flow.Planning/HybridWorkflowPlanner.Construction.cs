@@ -76,6 +76,11 @@ public sealed partial class HybridWorkflowPlanner
             construction.Requirements.Clear(); construction.RebuildTasks.Clear(); construction.RebuildScopes.Clear(); construction.OpenScopes = ["/root"];
             return;
         }
+        if (command.ReconstructedTasks is { } replacements)
+        {
+            PrepareReconstruction(state, replacements, command.Text!);
+            return;
+        }
         if (command.EditablePaths is { Count: > 0 } paths && state.Plan is { } accepted)
         {
             construction.Candidate = new()
@@ -359,6 +364,12 @@ public sealed partial class HybridWorkflowPlanner
     private static async Task CorrectConstructionAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)
     {
         var construction = state.Construction!; var draft = construction.Candidate!;
+        if (draft.AuthorizedPaths?.Any(TaskPlanRevisions.IsReconstructedTask) == true)
+        {
+            state.Diagnostics = draft.Diagnostics;
+            Stop(state);
+            return;
+        }
         if (draft.Diagnostics.Count > 0 && draft.Diagnostics.All(diagnostic => diagnostic.Code == "BUSINESS_REVIEW_REQUIRED"))
         { await RetrieveBusinessFindingEvidenceAsync(state, runtime, ct); return; }
         if (state.PendingCall is null && (!PlanningModelCalls.HasDraftRepairCapacity(state, draft.Corrections) || !PlanningModelCalls.HasRepairCapacity(state) ||
@@ -478,6 +489,9 @@ public sealed partial class HybridWorkflowPlanner
         if (draft.Diagnostics.Count > 0 || NeedsBusinessReview(state, draft) && !reviewed)
             throw new PlanningConflictException("The candidate has not completed its required deterministic and advisory reviews.");
         PlanningConstruction.PreserveAccepted(state, draft.Plan);
+        var acceptedClaimsHash = ConstructionClaimsHash(state);
+        if (draft.AuthorizedPaths?.Any(TaskPlanRevisions.IsReconstructedTask) == true)
+            PlanningConstruction.InvalidateRevisedCheckpoints(state);
         var symbols = new TaskPlanSymbols(draft.Plan);
         var retainedTasks = draft.TaskIds.AsEnumerable();
         retainedTasks = retainedTasks.Concat(draft.Extension.CloseScopes.SelectMany(path => symbols.Scopes
@@ -502,6 +516,8 @@ public sealed partial class HybridWorkflowPlanner
                 ["businessReviewPending"] = !reviewed
             }
         };
+        if (draft.AuthorizedPaths?.Any(TaskPlanRevisions.IsReconstructedTask) == true)
+            checkpoint.Fragment["reconstructedTasks"] = new JsonArray(draft.AuthorizedPaths.Select(path => (JsonNode?)JsonValue.Create(path)).ToArray());
         {
             checkpoint.Fragment["complete"] = draft.Extension.Complete;
             if (draft.Extension.CompleteBlock is { } completeBlock) checkpoint.Fragment["completeBlock"] = completeBlock;
@@ -511,7 +527,6 @@ public sealed partial class HybridWorkflowPlanner
             if (draft.Extension.Choices.Count > 0)
                 checkpoint.Fragment["choices"] = new JsonArray(draft.Extension.Choices.Select(c => (JsonNode?)JsonValue.Create(c.Id)).ToArray());
         }
-        var acceptedClaimsHash = ConstructionClaimsHash(state);
         state.Plan = draft.Plan; construction.OpenScopes = draft.OpenScopes; construction.Checkpoints.Add(checkpoint);
         foreach (var requirement in construction.Requirements.Where(r => draft.Extension.RequirementIds.Contains(r.Id, StringComparer.Ordinal)))
         { requirement.Checkpoints.Add(checkpoint.Sequence); }

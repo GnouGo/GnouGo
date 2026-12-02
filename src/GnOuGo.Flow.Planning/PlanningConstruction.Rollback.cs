@@ -285,7 +285,10 @@ internal static partial class PlanningConstruction
         var candidate = state.Construction!.Candidate!;
         if (candidate.AuthorizedPaths is null || state.Plan is null) return;
         var previous = new TaskPlanSymbols(state.Plan); var revised = new TaskPlanSymbols(candidate.Plan);
-        var changed = previous.Tasks.Where(pair => revised.Tasks.TryGetValue(pair.Key, out var next) &&
+        var reconstruction = candidate.AuthorizedPaths.Where(TaskPlanRevisions.IsReconstructedTask)
+            .Select(path => path["/tasks/".Length..]).ToHashSet(StringComparer.Ordinal);
+        var changed = previous.Tasks.Where(pair => (reconstruction.Count == 0 || reconstruction.Contains(pair.Key)) &&
+            revised.Tasks.TryGetValue(pair.Key, out var next) &&
             !JsonNode.DeepEquals(TaskNode(pair.Value.Task), TaskNode(next.Task))).Select(pair => pair.Key).ToArray();
         if (changed.Length == 0) return;
         var (affected, _) = DependentTaskRegion(state.Plan, changed);
@@ -298,7 +301,7 @@ internal static partial class PlanningConstruction
             foreach (var requirement in state.Construction.Requirements.Where(requirement => checkpoint.RequirementIds.Contains(requirement.Id)))
                 requirement.Status = "in_progress";
         }
-        candidate.TaskIds = candidate.TaskIds.Concat(affected).Distinct(StringComparer.Ordinal).ToList();
+        candidate.TaskIds = candidate.TaskIds.Concat(affected.Where(revised.Tasks.ContainsKey)).Distinct(StringComparer.Ordinal).ToList();
         candidate.Extension.ContinuationBinding = null; candidate.Extension.BoundaryTransitions = null;
         state.ApprovedHash = null; state.ApprovalReview = null;
     }

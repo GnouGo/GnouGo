@@ -359,6 +359,12 @@ internal static partial class PlanningConstruction
         if (state.Plan is null) return;
         if (state.Construction?.Candidate?.AuthorizedPaths is { } authorized)
         {
+            if (authorized.Any(TaskPlanRevisions.IsReconstructedTask))
+            {
+                if (!TaskPlanRevisions.PreservesOutsideReconstruction(state.Plan, candidate, authorized))
+                    Fail("REVISION_SCOPE_CHANGED", "/construction/candidate", "Reconstruction must preserve every task slot outside the explicit replacement region.");
+                return;
+            }
             // A pending business-block repair can coexist with its unchanged new
             // fragment. Compare accepted structure separately; the typed patch
             // verifier still compares the complete candidate before/after.

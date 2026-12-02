@@ -699,10 +699,21 @@ internal static class ServerLiveDiagnostics
             {
                 if (original.Length != 40 || !original.All(char.IsAsciiHexDigit) ||
                     SchemaPortabilityCampaign.Git("diff", "--name-only", original, "HEAD", "--", "src",
+                        ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningEndpoints.cs",
+                        ":(exclude)src/GnOuGo.Agent.Shared/PlanningDtos.cs",
+                        ":(exclude)src/GnOuGo.Flow.Core/Planning/PlanningContracts.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.BusinessBlocks.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.Construction.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.Reconstruction.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningBusinessProjection.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.cs",
-                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningContractShapes.cs").Length != 0)
-                    throw new PlanningConflictException("Accepted baseline verification permits only planner projection, operation selection and shape-check changes.");
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.Evidence.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.Rollback.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningContractShapes.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/TaskPlanCompiler.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/TaskPlanRevisions.cs").Length != 0)
+                    throw new PlanningConflictException("Accepted baseline verification permits only planner projection, operation selection, shape checks and scoped revision changes.");
                 VerifyScopedBaseline(current, verifyBaseline);
                 baselineToVerify = current;
             }

@@ -32,6 +32,10 @@ public sealed partial class HybridWorkflowPlanner(TimeProvider? timeProvider = n
         PlanningGenerationPolicy.Validate(session.Request.Generation, PlanningTokenThresholds.OptimizationAdvisory(session.Request));
         if (command.EditablePaths is not null && (command.Kind != "revise" || command.PreserveRequirements != true))
             throw new ArgumentException("EditablePaths requires an explicit implementation revision with preserveRequirements: true.");
+        if (command.ReconstructedTasks is not null && (command.Kind != "revise" || command.PreserveRequirements != true ||
+            command.EditablePaths is not null || session.Construction is not { Complete: false } ||
+            session.Status != PlanningStatus.Stopped || session.Plan is null || session.ApprovedHash is not null))
+            throw new PlanningConflictException("Reconstruction requires an unapproved stopped construction and explicit replacement tasks.");
         if (command.Kind == "advance" && (PlanningStatus.IsWaiting(session.Status) || PlanningStatus.IsTerminal(session.Status))) return session;
         if (session.Status is PlanningStatus.Saved or PlanningStatus.Saving or PlanningStatus.Cancelled)
             throw new PlanningConflictException("This planning session is closed.");
@@ -155,6 +159,12 @@ public sealed partial class HybridWorkflowPlanner(TimeProvider? timeProvider = n
                     {
                         ReviseConstruction(state, command);
                         PlanningProgress.RecordOriginal(state, command.Text!);
+                        if (command.ReconstructedTasks is not null)
+                        {
+                            await ValidateConstructionCandidateAsync(state, runtime, deadline.Token);
+                            if (state.Diagnostics.Count > 0) throw new PlanningConflictException(
+                                "Reconstruction failed validation. " + string.Join(" ", state.Diagnostics.Select(d => $"{d.Code} {d.Location}: {d.Message}")));
+                        }
                         break;
                     }
                     PlanningClarifications.Revise(state, command.PreserveRequirements == true, command.EditablePaths); break;

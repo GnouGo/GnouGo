@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using GnOuGo.Agent.Shared;
 using GnOuGo.Flow.Core.Planning;
@@ -143,6 +144,7 @@ internal static class PlanningEndpoints
                     Text = request.Text,
                     PreserveRequirements = request.PreserveRequirements,
                     EditablePaths = request.EditablePaths?.ToList(),
+                    ReconstructedTasks = request.ReconstructedTasks?.Deserialize(PlanningJsonContext.Default.ListPlanTask),
                     Selections = request.Selections,
                     Answers = request.Answers?.Select(a => a is null ? throw new ArgumentException("Invalid planner answer.") : new PlanningAnswer(a.QuestionId, a.AlternativeId, a.Text)).ToList(),
                     Generation = request.Generation is { } options ? new() { Reasoning = options.Reasoning, MaxInputTokensPerRequest = options.MaxInputTokensPerRequest, MaxOutputTokens = options.MaxOutputTokens } : null
@@ -152,6 +154,7 @@ internal static class PlanningEndpoints
             catch (PlanningConflictException ex) { return Results.Conflict(ex.Message); }
             catch (KeyNotFoundException) { return Results.NotFound(); }
             catch (ArgumentException) { return Results.BadRequest("Invalid planning command."); }
+            catch (System.Text.Json.JsonException) { return Results.BadRequest("Invalid planning command."); }
             catch (UnauthorizedAccessException) { return Results.Forbid(); }
         });
     }
