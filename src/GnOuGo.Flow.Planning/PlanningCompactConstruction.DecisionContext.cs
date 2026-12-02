@@ -27,25 +27,19 @@ internal static partial class PlanningCompactConstruction
         AddOriginalDecisionContext(state, context);
         var displayed = CompactAcceptedProgressContext(purpose == ImplementationPurpose
             ? SelectionProducerPageContext(state, context, schema) : context);
-        // A diagnostic token target cannot remove useful context or force an
-        // evidence round trip. Exact duplicate metadata can still share a view.
-        if (PlanningTokenThresholds.OptimizationAdvisory(state.Request))
-        {
-            if (purpose == DiscoveryPurpose) displayed = OmitDisplayedDirectoryReads(state, displayed);
-            if (PlanningApplicationBudget.EnforceSessionLimits(state.Request) || PlanningApplicationBudget.DiagnosticFunding(state.Request) is not null)
-            {
-                displayed = displayed.DeepClone().AsObject();
-                CompactAuthoringNavigation(displayed, compactCheckpoints: purpose is PlanningConstruction.DraftPurpose or "replan");
-            }
-            return Render(purpose == SelectPurpose ? displayed : CompactSelectedProducerContractMetadata(displayed));
-        }
+        displayed = PageCheckpointHistory(state, displayed);
+        if (purpose == DiscoveryPurpose && PlanningTokenThresholds.OptimizationAdvisory(state.Request))
+            displayed = OmitDisplayedDirectoryReads(state, displayed);
         var request = Render(displayed);
-        var target = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).TargetInputTokens;
-        if (ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state, purpose, request.Prompt,
-                request.StructuredOutputSchema!.AsObject(), state.Construction!.Limits.DraftOutputTokens)) > target)
+        var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
+        var estimate = ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state, purpose, request.Prompt,
+            request.StructuredOutputSchema!.AsObject(), state.Construction!.Limits.DraftOutputTokens));
+        if (estimate > phase.TargetInputTokens && (!PlanningTokenThresholds.OptimizationAdvisory(state.Request) ||
+            estimate > phase.MaxInputTokens || PlanningApplicationBudget.EnforceSessionLimits(state.Request) ||
+            PlanningApplicationBudget.DiagnosticFunding(state.Request) is not null))
         {
             displayed = displayed.DeepClone().AsObject();
-            CompactAuthoringNavigation(displayed, compactCheckpoints: purpose is PlanningConstruction.DraftPurpose or "replan");
+            CompactAuthoringNavigation(displayed, compactCheckpoints: purpose != DiscoveryPurpose);
         }
         if (purpose == ImplementationPurpose) return FitSelectionNavigation(state, instructions, displayed);
         if (purpose is DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan")
@@ -143,10 +137,10 @@ internal static partial class PlanningCompactConstruction
                 var probe = page.DeepClone().AsObject(); probe.Remove("bindByName");
                 Consider("bindByName", probe);
             }
-            if (page.ContainsKey("scopeContext"))
+            if (page.ContainsKey("scopeContext") && !PlanningTokenThresholds.OptimizationAdvisory(state.Request))
             {
-                // Empty-scope details are redundant with the scope directory.
-                // Keep the exact original retrieval link under strict packing.
+                // Preserve the current scope and cleanup in advisory mode.
+                // Strict admission can move their original behind its evidence link.
                 var probe = page.DeepClone().AsObject(); probe.Remove("scopeContext");
                 Consider("scopeContext", probe);
             }

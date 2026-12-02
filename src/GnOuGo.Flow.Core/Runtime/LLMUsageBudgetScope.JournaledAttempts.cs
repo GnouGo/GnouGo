@@ -55,6 +55,8 @@ public sealed partial class LLMUsageBudgetScope
             var prepared = new List<(LLMJournaledAttempt Entry, (decimal Total, decimal Current) Allowance)>();
             foreach (var scope in scopes)
             {
+                if (scope.Snapshot.ReleasedBeforeDispatch?.ContainsKey(id) == true)
+                    throw scope.CreateUnverifiable(safeStage, "released_before_dispatch", scope.Snapshot);
                 if (scope.Snapshot.JournaledAttempts?.TryGetValue(id, out var retained) == true)
                 {
                     scope.ValidateJournaledBounds(retained, inputTokenCeiling, outputTokenCeiling, safeStage);
@@ -284,8 +286,41 @@ public sealed partial class LLMUsageBudgetScope
         return new ReadOnlyDictionary<string, LLMJournaledAttempt>(values);
     }
 
+    /// <summary>Moves one pre-dispatch reservation out of active accounting. The leased journal owner must first verify non-dispatch.</summary>
+    public static LLMUsageBudgetSnapshot ReleaseUnsentJournaledAttempt(LLMUsageBudgetSnapshot snapshot, string id)
+    {
+        _ = ValidateJournaledAttempts(snapshot);
+        if (snapshot.ReleasedBeforeDispatch?.ContainsKey(id) == true) return snapshot;
+        if (snapshot.JournaledAttempts is not { } attempts || !attempts.TryGetValue(id, out var entry) ||
+            entry.VerifiedUsage is not null || snapshot.UncertainCalls <= 0 ||
+            attempts.Values.LongCount(attempt => attempt.VerifiedUsage is null) > snapshot.UncertainCalls)
+            throw new InvalidOperationException("An active, uncommitted reservation is required.");
+        var active = new Dictionary<string, LLMJournaledAttempt>(attempts, StringComparer.Ordinal);
+        active.Remove(id);
+        var released = new Dictionary<string, LLMJournaledAttempt>(
+            snapshot.ReleasedBeforeDispatch ?? new Dictionary<string, LLMJournaledAttempt>(), StringComparer.Ordinal) { [id] = entry };
+        var updated = snapshot with
+        {
+            Calls = snapshot.Calls - 1, UncertainCalls = snapshot.UncertainCalls - 1,
+            InputTokens = snapshot.InputTokens - entry.InputTokenCeiling,
+            OutputTokens = snapshot.OutputTokens - entry.OutputTokenCeiling,
+            TotalTokens = snapshot.TotalTokens - entry.InputTokenCeiling - entry.OutputTokenCeiling,
+            EstimatedCost = SumCostConservatively(snapshot.EstimatedCost, -entry.ReservedEstimatedCost),
+            EstimatedCostUsd = SumCostConservatively(snapshot.EstimatedCostUsd, -entry.ReservedEstimatedCostUsd),
+            JournaledAttempts = new ReadOnlyDictionary<string, LLMJournaledAttempt>(active),
+            ReleasedBeforeDispatch = new ReadOnlyDictionary<string, LLMJournaledAttempt>(released)
+        };
+        _ = ValidateJournaledAttempts(updated);
+        return updated;
+    }
+
     private static IReadOnlyDictionary<string, LLMJournaledAttempt>? ValidateJournaledAttempts(LLMUsageBudgetSnapshot snapshot)
     {
+        if (snapshot.ReleasedBeforeDispatch?.Any(pair => string.IsNullOrWhiteSpace(pair.Key) ||
+            pair.Value is not { VerifiedUsage: null, InputTokenCeiling: >= 0, OutputTokenCeiling: >= 0,
+                ReservedEstimatedCost: >= 0, ReservedEstimatedCostUsd: >= 0 } ||
+            snapshot.JournaledAttempts?.ContainsKey(pair.Key) == true) == true)
+            throw new ArgumentException("The released LLM reservations are invalid.", nameof(snapshot));
         if (snapshot.JournaledAttempts is null) return null;
         long input = 0, output = 0, total = 0;
         System.Numerics.BigInteger cost = 0, usd = 0;

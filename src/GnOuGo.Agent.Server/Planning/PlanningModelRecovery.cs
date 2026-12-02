@@ -50,7 +50,9 @@ internal static class PlanningModelRecovery
         var usage = JsonSerializer.Deserialize(saved.Value, PlanningJsonContext.Default.LLMUsageBudgetSnapshot)
             ?? throw new PlanningConflictException("The durable dispatch accounting is invalid.");
         if (PlanningTransportPolicies.Read(state.Request) is null || usage.JournaledAttempts is null ||
-            usage.JournaledAttempts.Count != usage.Calls || usage.Calls < state.ModelCalls ||
+            usage.JournaledAttempts.Count != usage.Calls ||
+            usage.Calls + (usage.ReleasedBeforeDispatch?.Count ?? 0) < state.ModelCalls ||
+            state.PendingCall is { } pending && usage.ReleasedBeforeDispatch?.ContainsKey(pending.Id + ":attempt:1") == true ||
             usage.JournaledAttempts.Keys.Any(id => !id.StartsWith(state.Request.SessionId + ":", StringComparison.Ordinal)) ||
             state.Usage is { } earlier && (usage.Calls < earlier.Calls || earlier.JournaledAttempts is { } retained &&
                 retained.Any(pair => !usage.JournaledAttempts.TryGetValue(pair.Key, out var actual) ||

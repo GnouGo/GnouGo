@@ -97,6 +97,7 @@
     <Compile Include="../GnOuGo.Agent.Planning.Benchmark/ServerBusinessExecution.cs" Link="ServerBusinessExecution.cs" />
     <Compile Include="../GnOuGo.Agent.Planning.Benchmark/ServerFileDelivery.cs" Link="ServerFileDelivery.cs" />
     <Compile Include="../GnOuGo.Agent.Planning.Benchmark/ServerLiveDiagnostics.cs" Link="ServerLiveDiagnostics.cs" />
+    <Compile Include="../GnOuGo.Agent.Planning.Benchmark/ServerLiveDiagnostics.Unsent.cs" Link="ServerLiveDiagnostics.Unsent.cs" />
     <Compile Include="../GnOuGo.Agent.Planning.Benchmark/ReviewBoundaryQualification.cs" Link="ReviewBoundaryQualification.cs" />
     <Compile Include="../GnOuGo.Agent.Planning.Benchmark/ServerLiveArtifactValidation.cs" Link="ServerLiveArtifactValidation.cs" />
     <Compile Include="../GnOuGo.Agent.Planning.Benchmark/ServerLiveReviewWait.cs" Link="ServerLiveReviewWait.cs" />

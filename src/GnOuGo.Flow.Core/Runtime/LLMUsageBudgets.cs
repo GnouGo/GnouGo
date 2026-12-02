@@ -91,6 +91,8 @@ public sealed record LLMUsageBudgetSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, LLMJournaledAttempt>? JournaledAttempts { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, LLMJournaledAttempt>? ReleasedBeforeDispatch { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<PlanningThresholdWarning>? Warnings { get; init; }
 }
 

@@ -69,6 +69,13 @@ internal static class SchemaPortabilityCampaign
         var records = KeyVaultBenchmarkModel.WorkspaceRecords(root);
         var campaignId = Option(args, "--campaign") ?? throw new ArgumentException("Supply a new --campaign.");
         var campaign = new BenchmarkCampaign(records, campaignId);
+        if (phase == "resolve-unsent-server-request")
+        {
+            await ServerLiveDiagnostics.ResolveUnsentAsync(campaign, root, RequiredOption(args, "--run"),
+                RequiredOption(args, "--request-id"), long.Parse(RequiredOption(args, "--expected-revision"),
+                    System.Globalization.CultureInfo.InvariantCulture), RequiredOption(args, "--expected-evidence"));
+            return;
+        }
         if (phase == "inspect-http-request")
         {
             Console.WriteLine((await BenchmarkHttpJournal.InspectRequestAsync(campaign, RequiredOption(args, "--request-id"), CancellationToken.None)).ToJsonString());

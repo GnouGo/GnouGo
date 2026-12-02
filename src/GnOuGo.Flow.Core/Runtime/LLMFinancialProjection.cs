@@ -29,6 +29,7 @@ public static class LLMFinancialProjection
             ["availableForAdmission"] = null, // This local projection cannot establish global funding or external liabilities.
             ["allowance"] = allowance?.Amount, ["allowanceCurrency"] = allowance?.Currency,
             ["settledAttempts"] = settled.Length, ["unpricedCompletedAttempts"] = unpriced.Length, ["unresolvedAttempts"] = pending.Length,
+            ["releasedBeforeDispatchCount"] = snapshot.ReleasedBeforeDispatch?.Count ?? 0,
             ["indexedAttempts"] = attempts.Length, ["calls"] = snapshot.Calls,
             ["measuredInputTokens"] = attempts.Where(a => a.VerifiedUsage is not null).Sum(a => a.VerifiedUsage!.InputTokens),
             ["measuredOutputTokensIncludingReasoning"] = attempts.Where(a => a.VerifiedUsage is not null).Sum(a => a.VerifiedUsage!.OutputTokens),

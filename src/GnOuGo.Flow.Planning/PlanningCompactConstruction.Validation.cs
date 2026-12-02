@@ -448,6 +448,9 @@ internal static partial class PlanningCompactConstruction
         if (parts is ["page", "checkpoint-contribution", var checkpointIndex, var pageOffset] &&
             int.TryParse(checkpointIndex, out var index) && int.TryParse(pageOffset, out var offset))
         { value = AcceptedCheckpointPage(state, index, offset); return true; }
+        if (parts is ["page", "checkpoint-fragment", var fragmentIndex, var fragmentOffset] &&
+            int.TryParse(fragmentIndex, out var historyIndex) && int.TryParse(fragmentOffset, out var historyOffset))
+        { value = CheckpointFragmentPage(state, historyIndex, historyOffset); return true; }
         if (parts is ["page", "checkpoint" or "checkpoint-directory" or "checkpoints", var checkpointOffset] &&
             int.TryParse(checkpointOffset, out next) && next >= 0 && next < state.Construction!.Checkpoints.Count)
         {

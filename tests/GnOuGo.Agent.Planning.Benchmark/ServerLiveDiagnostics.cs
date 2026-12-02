@@ -30,7 +30,7 @@ using Microsoft.EntityFrameworkCore;
 
 // Explicit live harness: actual Agent.Server, actual configured provider, existing campaign ledger.
 // No credentials or bootstrap links are exported. The campaign lease is held by the caller.
-internal static class ServerLiveDiagnostics
+internal static partial class ServerLiveDiagnostics
 {
     internal static decimal ExecutionReserve(JsonObject envelope, decimal available)
     {
@@ -700,14 +700,25 @@ internal static class ServerLiveDiagnostics
                 if (original.Length != 40 || !original.All(char.IsAsciiHexDigit) ||
                     SchemaPortabilityCampaign.Git("diff", "--name-only", original, "HEAD", "--", "src",
                         ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningEndpoints.cs",
+                        ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningModelJournal.cs",
+                        ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningModelRecovery.cs",
+                        ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningSessionService.cs",
+                        ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningSessionService.Unsent.cs",
                         ":(exclude)src/GnOuGo.Agent.Shared/PlanningDtos.cs",
                         ":(exclude)src/GnOuGo.Flow.Core/Planning/PlanningContracts.cs",
+                        ":(exclude)src/GnOuGo.Flow.Core/Runtime/LLMFinancialProjection.cs",
+                        ":(exclude)src/GnOuGo.Flow.Core/Runtime/LLMUsageBudgets.cs",
+                        ":(exclude)src/GnOuGo.Flow.Core/Runtime/LLMUsageBudgetScope.JournaledAttempts.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.BusinessBlocks.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.Construction.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.Reconstruction.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningBusinessProjection.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DecisionContext.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DependencyEvidence.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Navigation.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Validation.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.Evidence.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.Rollback.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningContractShapes.cs",
@@ -949,7 +960,7 @@ internal static class ServerLiveDiagnostics
                         await using var secureRuntime = await app.Services.GetRequiredService<SecureWorkflowRuntimeFactory>().CreateAsync(CancellationToken.None);
                         var runtime = ServerLiveArtifactValidation.Runtime(secureRuntime.McpClientFactory,
                             baselineToVerify.Request.Policy, (_, _) => Task.CompletedTask, adaptive);
-                        var diagnostics = await runtime.ValidateCatalogAsync(baselineToVerify.Catalog!, CancellationToken.None);
+                    var diagnostics = await runtime.ValidateCatalogAsync(baselineToVerify.Catalog!, CancellationToken.None);
                         if (diagnostics.Count != 0)
                             throw new PlanningConflictException("Scoped resumption could not verify the retained tool contracts: " +
                                 string.Join(", ", diagnostics.Select(d => d.Code).Distinct()));

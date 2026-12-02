@@ -205,8 +205,8 @@ public sealed partial class PlanningSessionService(
 
     public async Task<PlanningSession> SubmitAsync(string id, PlanningCommand command, CancellationToken ct, PlanningDiagnosticGrant? operatorGrant = null)
     {
-        if (command.Kind is "recover_discovery" or "resume_discovery" && operatorGrant is null)
-            throw new UnauthorizedAccessException("Discovery recovery requires authenticated local operator access.");
+        if (command.Kind is "recover_discovery" or "resume_discovery" or ResolveUnsentCommand && operatorGrant is null)
+            throw new UnauthorizedAccessException("Planning recovery requires authenticated local operator access.");
         if (command.Kind == "cancel") return await RequestCancellationAsync(id, command, ct);
         var gate = _locks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct);
@@ -216,6 +216,11 @@ public sealed partial class PlanningSessionService(
             await using var lease = await AcquireOwnerAsync(id, ct)
                 ?? throw new PlanningConflictException("This planning session is active in another worker. Reload it after processing completes.");
             var current = await store.LoadAsync(Tenant, id, ct) ?? throw new KeyNotFoundException("Planning session not found.");
+            if (command.Kind == ResolveUnsentCommand)
+            {
+                if (await IsCancellationRequestedAsync(current, ct)) throw new PlanningConflictException("Cancellation is pending for this revision.");
+                return await ResolveUnsentAsync(current, command, ct);
+            }
             if (current.Revision != command.ExpectedRevision) throw new PlanningConflictException("The session changed; reload its current revision.");
             if (await IsCancellationRequestedAsync(current, ct)) throw new PlanningConflictException("Cancellation is pending for this revision.");
             if (command.Kind is "recover_discovery" or "resume_discovery")

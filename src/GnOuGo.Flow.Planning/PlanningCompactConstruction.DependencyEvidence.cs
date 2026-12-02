@@ -33,6 +33,88 @@ internal static partial class PlanningCompactConstruction
         CurrentBlock(state) is { } current && current.Id == CheckpointBlock(state, index);
 
     private const int CheckpointDirectoryPageSize = 4;
+    private const int CheckpointFragmentPageCharacters = 2048;
+
+    // Historical reconstruction commands and proofs can dwarf the current accepted
+    // plan. Keep the original in the journal and offer its exact, bounded pages.
+    private static JsonObject PageCheckpointHistory(PlanningSession state, JsonObject context)
+    {
+        var checkpoints = state.Construction!.Checkpoints;
+        var large = checkpoints.Select((checkpoint, index) => (checkpoint, index)).Where(item =>
+            Encoding.UTF8.GetByteCount(PlanningJsonTransport.Prompt(item.checkpoint.Fragment)) > CheckpointFragmentPageCharacters * 2)
+            .Select(item => item.index).ToHashSet();
+        if (large.Count == 0) return context;
+        var page = context.DeepClone().AsObject();
+        if (page["evidence"] is JsonObject evidence)
+        {
+            foreach (var (address, value) in evidence.ToArray())
+            {
+                if (address.Split(':') is ["page", "checkpoint" or "checkpoints", var start] &&
+                    int.TryParse(start, out var index) && index >= 0 &&
+                    value?["items"] is JsonArray items && items.Count <= state.Construction.Checkpoints.Count - index)
+                    for (var item = 0; item < items.Count; item++)
+                    {
+                        if (!large.Contains(index + item)) continue;
+                        var checkpoint = state.Construction.Checkpoints[index + item];
+                        items[item] = new JsonObject
+                        {
+                            ["sequence"] = checkpoint.Sequence, ["hash"] = checkpoint.PlanHash,
+                            ["taskCount"] = checkpoint.TaskIds.Count,
+                            ["evidence"] = $"page:checkpoint-fragment:{index + item}:0",
+                            ["address"] = AcceptedCheckpointPageAvailable(state, index + item)
+                                ? $"page:checkpoint-contribution:{index + item}:0" : null
+                        };
+                    }
+                else if (address.StartsWith("page:checkpoint-directory:", StringComparison.Ordinal) ||
+                    address.StartsWith("page:checkpoint-contribution:", StringComparison.Ordinal))
+                    ReplaceLinks(value);
+            }
+        }
+        ReplaceLinks(page);
+        return page;
+
+        void ReplaceLinks(JsonNode? node)
+        {
+            if (node is JsonArray rows)
+                foreach (var row in rows) ReplaceLinks(row);
+            if (node is not JsonObject fields) return;
+            // These are host-produced navigation shapes. Do not rewrite evidence
+            // data, task arguments, contracts, ordinary strings or requirement text.
+            foreach (var (key, value) in fields.ToArray())
+                if (key == "evidence" && value is JsonValue scalar && scalar.TryGetValue<string>(out var address) &&
+                    address.Split(':') is ["page", "checkpoint", var index] && int.TryParse(index, out var offset) && large.Contains(offset))
+                    fields[key] = $"page:checkpoint-fragment:{index}:0";
+                else if (key is "requirements" or "acceptedProgress" or "items" or "acceptedCheckpoints" or
+                    "continuation" or "dependencyCheckpoints")
+                    ReplaceLinks(value);
+        }
+    }
+
+    private static JsonObject? CheckpointFragmentPage(PlanningSession state, int index, int offset)
+    {
+        var checkpoints = state.Construction!.Checkpoints;
+        if (index < 0 || index >= checkpoints.Count || offset < 0) return null;
+        var checkpoint = checkpoints[index];
+        var original = PlanningJsonTransport.Prompt(new JsonObject
+        {
+            ["sequence"] = checkpoint.Sequence, ["hash"] = checkpoint.PlanHash,
+            ["fragment"] = checkpoint.Fragment.DeepClone(),
+            ["step"] = PlanningConstruction.Node(checkpoint.Step, PlanningJsonContext.Default.PlanningConstructionStep)
+        });
+        if (offset >= original.Length || char.IsLowSurrogate(original[offset])) return null;
+        var end = Math.Min(offset + CheckpointFragmentPageCharacters, original.Length);
+        if (end < original.Length && char.IsLowSurrogate(original[end])) end--;
+        return new JsonObject
+        {
+            ["sequence"] = checkpoint.Sequence, ["offset"] = offset, ["totalCharacters"] = original.Length,
+            ["jsonText"] = original[offset..end],
+            ["next"] = end < original.Length ? $"page:checkpoint-fragment:{index}:{end}" : null
+        };
+    }
+
+    private static bool AcceptedCheckpointPageAvailable(PlanningSession state, int index) =>
+        state.Phase == ImplementationPurpose && state.Plan is not null && state.Construction!.Candidate is null &&
+        (IsCurrentBlockCheckpoint(state, index) || SelectedCheckpointResult(state, index) is not null);
 
     private static string CheckpointEvidenceAddress(PlanningSession state, int index, bool fromRequirementProgress = false)
     {

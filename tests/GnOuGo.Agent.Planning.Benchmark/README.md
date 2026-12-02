@@ -775,6 +775,17 @@ form receipts and campaign record. The planning and previous execution records r
 
 A fresh hard-capped planning request checks its first physical cost reservation during preflight. A refusal leaves the campaign free to admit another workflow. Every actual HTTP attempt still checks its reservation. For an earlier stopped Server session, `retain-uncertain-request --retention-kind unstarted-server-planning-cost` can preview an exact zero-attempt record where the settled session cost plus the first reservation exceeds its original limit. The preview checks the timestamps, original session, transport, independent Server hold and absence of a response. Permanent application requires an evidence hash and operator authorization for that run. Closure preserves the full Server reservation.
 
+For a Server run whose first physical attempt was refused after preparing its
+campaign envelope, `resolve-unsent-server-request` accepts the existing
+`--workspace` and `--campaign`, plus `--run`, `--request-id`,
+`--expected-revision` and `--expected-evidence`. Use the evidence hash from
+the read-only `admission-refused-after-campaign-preparation` preview. The
+command holds the campaign lease, rechecks both journals and uses the
+authenticated Server planning command. It preserves the stopped plan and
+checkpoints for scoped resumption. Run `financial-audit` again before any paid
+work. The original ceiling, external reservations and execution reserve still
+apply.
+
 For an interrupted Amazon form with a running journal, use
 `server-live-revalidate --run <original-run> --resume-execution <execution-id> --expected-revision <revision>`
 to check the saved artifact, captured MCP builds, budget admission and recorded reads.

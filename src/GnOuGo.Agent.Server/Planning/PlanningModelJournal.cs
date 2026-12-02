@@ -52,6 +52,8 @@ internal sealed class PlanningModelJournal(
         var key = request.ClientRequestId;
         if (string.IsNullOrWhiteSpace(key) || !key.StartsWith(sessionId + ":", StringComparison.Ordinal))
             throw new InvalidOperationException("A session-owned durable request identity is required before dispatch.");
+        if (budget.Snapshot.ReleasedBeforeDispatch?.ContainsKey(key + ":attempt:1") == true)
+            throw new PlanningConflictException("This undelivered planning request was closed before dispatch.");
         request.ClientRequestId = null;
         var requestHash = PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(request, PlanningJsonContext.Default.LLMRequest));
         request.ClientRequestId = key;

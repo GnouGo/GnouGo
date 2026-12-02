@@ -973,3 +973,23 @@ A draft that offers independent extraction describes `each.input` and
 `each.output` in its issued grammar. One mapping can extract related fields
 from each observation in source order. Nested results keep their page
 boundaries. The runtime checks every item using the configured mapping budget.
+### Financial refusal before the first physical attempt
+
+The authenticated local operator can submit a `resolve_unsent` planning command
+with the stopped session revision and exact request ID. Agent.Server verifies the
+typed refusal, issued request, owned call index, explicitly empty HTTP journal
+and absence of a completion receipt under the session lease. It moves only that
+request's first reservation into the budget's release history. The same durable
+write prevents dispatch under the old identity if publishing the new session
+revision is interrupted. Retrying the same command can finish that publication.
+
+The stopped session keeps the accepted plan, checkpoints, request bytes, refusal
+and journal. An explicit revision can continue with a fresh request identity.
+The disposition provides no funding for other uncertain reservations.
+
+Fresh authoring requests use the same navigation fitting in warning and strict
+mode. Large retained checkpoint fragments appear through bounded history pages.
+Exact fragments still reconstruct from those pages. Current accepted contributions
+and their task or scope links remain available independently of the history view.
+Warning mode continues to issue requests whose necessary context crosses a token
+target when physical and financial admission permit it.

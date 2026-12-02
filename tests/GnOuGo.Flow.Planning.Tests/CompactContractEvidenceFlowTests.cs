@@ -387,6 +387,44 @@ public sealed class CompactContractEvidenceFlowTests
     }
 
     [Fact]
+    public async Task AdvisoryDecisionPaginatesRetainedCheckpointHistoryAndKeepsExactPages()
+    {
+        var state = await ThreeProducerState();
+        state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
+        state.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var construction = state.Construction!;
+        construction.Compact!.CurrentStep = null;
+        var task = state.Plan!.Root.Tasks[0];
+        var history = new string('h', 50_000) + "📎";
+        construction.Checkpoints = [new()
+        {
+            Sequence = 1, PlanHash = PlanningConstruction.Hash(state.Plan), TaskIds = [task.Id], RequirementIds = ["req_0"],
+            Step = new() { BlockId = construction.Compact.CurrentBlockId, Scope = "/root" },
+            Fragment = new() { ["scope"] = "/root", ["retained"] = history }
+        }];
+        construction.Requirements[0].Checkpoints = [1];
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, "page:checkpoint:0", out var retained));
+        construction.Evidence = new() { ["page:checkpoint:0"] = retained };
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        Assert.DoesNotContain(history, request.Prompt, StringComparison.Ordinal);
+        Assert.Contains("page:checkpoint-fragment:0:0", request.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Contains("page:checkpoint-contribution:0:0", request.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+        Assert.True(JsonNode.DeepEquals(construction.Checkpoints[0].Fragment, construction.Evidence["page:checkpoint:0"]!["items"]![0]!["fragment"]));
+
+        string? address = "page:checkpoint-fragment:0:0";
+        var original = new System.Text.StringBuilder();
+        while (address is not null)
+        {
+            Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var page));
+            Assert.NotNull(page);
+            Assert.Equal(original.Length, page["offset"]!.GetValue<int>());
+            original.Append(page["jsonText"]!.GetValue<string>());
+            address = page["next"]?.GetValue<string>();
+        }
+        Assert.True(JsonNode.DeepEquals(retained!["items"]![0], JsonNode.Parse(original.ToString())));
+    }
+
+    [Fact]
     public async Task ActiveBusinessBlockInspectsAcceptedWorkBeforeFetchingHistoricalFragments()
     {
         var state = await ThreeProducerState();

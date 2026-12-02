@@ -28,7 +28,7 @@ internal static partial class PlanningCompactConstruction
         addresses.UnionWith(ProgressEvidence(state, context));
         addresses.UnionWith(NavigationEvidence(state, new[] { "nextRequirements", "requirementsDirectory", "nextScopes", "scopes", "interfaces",
             "nextInterfaces", "publicOutputs", "rebuild", "reselection", "reselectionHistory", "dependencyCheckpoints" }.Select(name => context[name])
-            .Concat((state.Construction!.Evidence ?? []).Select(item => item.Value).Where(value => value is JsonObject or JsonArray))));
+            .Concat((context["evidence"] as JsonObject ?? []).Select(item => item.Value).Where(value => value is JsonObject or JsonArray))));
         {
             addresses.UnionWith(NavigationEvidence(state, [context["interfacesDirectory"], context["continuation"]]));
             addresses.UnionWith(NavigationEvidence(state, (context["continuation"]?["acceptedCheckpoints"] as JsonArray ?? []).Cast<JsonNode?>()));
@@ -98,7 +98,7 @@ internal static partial class PlanningCompactConstruction
         addresses.UnionWith(NavigationEvidence(state, new[] { "scopeEvidence", "interfacesDirectory", "reusableInterfaces", "taskEvidence", "scopeInterface",
             "operations", "companionOperations", "rebuild", "continuation", "reselection" }.Select(name => context[name])
             .Append(context["taskEvidence"]?["scopeOwner"])
-            .Concat((state.Construction!.Evidence ?? []).Select(item => item.Value).Where(value => value is JsonObject or JsonArray))));
+            .Concat((context["evidence"] as JsonObject ?? []).Select(item => item.Value).Where(value => value is JsonObject or JsonArray))));
         addresses.UnionWith(NavigationEvidence(state, [context["interfaces"]]));
         if (context["taskEvidence"]?["descendantTaskAddresses"] is JsonArray nested)
             addresses.UnionWith(NavigationEvidence(state, nested));
@@ -128,11 +128,11 @@ internal static partial class PlanningCompactConstruction
                     JsonNode.DeepEquals(loaded, PlanningConstruction.ScopeEvidence(state, loadedPath)))
                 {
                     RemoveDisplayedTasks(loaded);
-                    if (state.Construction.Evidence?.ContainsKey(address) != true && CompleteScopePage(loaded))
+                    if (state.Construction!.Evidence?.ContainsKey(address) != true && CompleteScopePage(loaded))
                         addresses.Remove(address);
                 }
                 if (!address.StartsWith("task:", StringComparison.Ordinal) || value is not JsonObject declaration ||
-                    state.Construction.Candidate is not null || state.Plan is null || !PlanningTokenThresholds.OptimizationAdvisory(state.Request) ||
+                    state.Construction!.Candidate is not null || state.Plan is null || !PlanningTokenThresholds.OptimizationAdvisory(state.Request) ||
                     declaration["id"]?.ToString() is not { } id || address != "task:" + id ||
                     !addresses.Contains(address) || state.Construction.Evidence?.ContainsKey(address) == true) continue;
                 accepted ??= new TaskPlanSymbols(state.Plan);
