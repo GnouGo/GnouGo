@@ -354,3 +354,63 @@ protected reserve. The latest operator guidance now reaches fresh
 implementation prompts. A detached replay with that guidance estimated
 **23,106** input tokens and a **€0.306014** first campaign reservation.
 The follow-up passed 48 targeted tests and a warning-free Release build.
+
+### Guided continuation and review of the reconstructed block
+
+The live request 167 included the operator guidance and the accepted quality
+guard at **23,334 estimated input tokens**. Requests 167–171 all selected evidence
+retrieval. Their five physical attempts settled at
+€0.2770022779043280182232346242. The campaign then refused request 172 at
+**65,371 estimated input tokens** before the first physical attempt. The
+projected campaign total with the execution reserve was
+€160.04886834810911823918230811 against the €160 ceiling. The durable Server
+session stopped at revision **442**, with 21 checkpoints and no candidate.
+
+The latest reviewed reconstruction had been visible to selection, but carried
+no block identity of its own. Earlier work from the active block was marked
+invalidated after reconstruction. The ordinary unchanged-plan closure had no
+accepted task contribution to use as its basis. The planner now recognizes the
+latest reconstruction when the existing local review still matches and the
+retained hash chain proves that every replacement root belonged to the active
+block. The existing closure path still requires ordinary business review.
+
+Offline replays on the accepted plan recovered checkpoint 21 as the active
+review block's task contribution. Fresh selection prepared **23,455 estimated
+input tokens** from the earlier stop and **24,054** from revision 442.
+A detached closure proposal preserved the plan hash and
+prepared its ordinary local review at **82,668 estimated input tokens**. Both
+strict schemas passed validation. The proposal and its review preparation used
+zero provider calls and made no changes to the live session.
+
+At the captured campaign tariff and exchange rate, the prepared first physical
+attempt for the local block review would reserve **€0.601082**. The previously
+prepared global review for the complete detached publication plan would reserve
+**€0.618838**. These are admission estimates for those exact prepared requests.
+The provider invoice is unavailable.
+
+Both journals for request 172 contained zero physical attempts, and both
+receipt collections were empty for that identity. The optional redacted
+inspection export was interrupted after the durable stop and transport checks.
+The authenticated Server disposition used proof
+`fd7799284411948f35dc3465969b7343ddeb3e081d9d8b9ab6ff1ab20e59e982`
+and released this request's €0.5986804663117312281990086286 hold. DeckCraft E
+now rests at revision **443**, with no pending request and all 21 checkpoints
+and the accepted plan unchanged from revision 442. The release entries for
+requests 146, 158 and 166 remain present.
+
+After the release, captured campaign exposure of
+€148.74154669703872437357631822 and separate Server exposure of
+€1.9624765485646991047859443279 leave **€0.5459767543965765216377374521**
+for planning with **€8.75** protected. The independent audit counted 3,455
+campaign HTTP attempts and preserved the eight unresolved outcomes and their
+reservations. The next local block review exceeds
+the available balance by approximately **€0.055105**. DeckCraft E is resumable
+from checkpoint 21. The block completion review, live publication bindings,
+global review, exact approval, save and execution are pending. The run workspace
+contains the staged illustration only. Native deck creation, reopening, image
+reviews, edit comparisons and Files downloads still depend on that execution.
+PR 120 remains in Draft.
+
+The focused validation passed 85 planning tests. The reconstruction ownership
+regression also passed on the final code, and the Release benchmark build
+reported zero compiler warnings and zero errors.
