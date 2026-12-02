@@ -465,20 +465,39 @@ internal static partial class PlanningCompactConstruction
                 yield return page;
                 yield break;
             }
+    }
 
-        static bool MentionsOperation(string reason, string name)
+    private static bool MentionsOperation(string text, string name)
+    {
+        for (var start = text.IndexOf(name, StringComparison.Ordinal); start >= 0;
+             start = text.IndexOf(name, start + name.Length, StringComparison.Ordinal))
         {
-            for (var start = reason.IndexOf(name, StringComparison.Ordinal); start >= 0;
-                 start = reason.IndexOf(name, start + name.Length, StringComparison.Ordinal))
-            {
-                var end = start + name.Length;
-                if ((start == 0 || !Identifier(reason[start - 1])) && (end == reason.Length || !Identifier(reason[end])))
-                    return true;
-            }
-            return false;
-
-            static bool Identifier(char value) => char.IsAsciiLetterOrDigit(value) || value is '_' or '-';
+            var end = start + name.Length;
+            if ((start == 0 || !Identifier(text[start - 1])) && (end == text.Length || !Identifier(text[end])))
+                return true;
         }
+        return false;
+
+        static bool Identifier(char value) => char.IsAsciiLetterOrDigit(value) || value is '_' or '-';
+    }
+
+    private static void ShowListedOperationsForDiscovery(PlanningSession state, JsonObject context)
+    {
+        if (CurrentBlock(state) is not { } block || state.Discovery.Pages.Count == 0) return;
+        var known = state.Catalog!.Capabilities.Concat(state.Discovery.Resolved)
+            .Select(capability => capability.Operation?.Id ?? capability.Id).ToHashSet(StringComparer.Ordinal);
+        var pages = PlanningDiscoveryFocus.VisiblePages(state).Where(page => page.UnavailableReason is null && page.FailureId is null);
+        var requested = block.ExpectedResults.Prepend(block.Objective).Concat(block.InformationNeeds).Concat(block.SuccessCriteria).ToArray();
+        var names = DescriptorCandidates(state, pages)
+            .Where(item => !string.IsNullOrEmpty(item.Name) && !known.Contains(item.Operation!.Id) &&
+                item.Operation.Version == item.Version && state.Discovery.Sources.Any(source => source.Id == item.SourceId) &&
+                requested.Any(text => MentionsOperation(text, item.Name)))
+            .Select(item => item.Name).Distinct(StringComparer.Ordinal).Take(CompactContractDescriptorPageSize).ToArray();
+        if (names.Length > 0) context["listedOperationsForDiscovery"] = new JsonObject
+        {
+            ["names"] = List(names),
+            ["nextAction"] = "Select kind:null with empty operationIds to inspect the contract for a listed operation."
+        };
     }
 
     private static JsonNode? LoadKnownOperationPage(PlanningSession state, string address) =>
@@ -610,6 +629,7 @@ internal static partial class PlanningCompactConstruction
         }
         var operationPages = KnownOperationPages(state);
         context["knownOperations"] = operationPages.FirstOrDefault().Page;
+        ShowListedOperationsForDiscovery(state, context);
         foreach (var replacementPage in ReplacementOperationPages(state, operationPages))
         {
             context["evidence"] ??= new JsonObject();

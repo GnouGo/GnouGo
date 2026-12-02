@@ -10,6 +10,43 @@ public sealed class CompactDeferredBindingTests
 {
     private const string Objective = "Produce the requested exact record without external changes.";
 
+    [Theory]
+    [InlineData("listed")]
+    [InlineData("resolved")]
+    [InlineData("denied")]
+    [InlineData("superseded")]
+    [InlineData("different_name")]
+    public async Task SelectionCanLocateANamedListedOperationBeforeBindingItsContract(string condition)
+    {
+        var (state, runtime) = ReadyKnown();
+        var capability = Contract();
+        capability.Method = "read_record";
+        var summary = new CapabilitySummary(capability.Id, "source", capability.Method, capability.Description,
+            capability.StepType, capability.EffectKind, capability.Version, Operation: TaskOperations.Describe(capability));
+        state.Discovery.Pages.Add(new("source", null, [summary], null, Query: Objective) { ActionId = "first" });
+        var requested = condition == "different_name" ? "read_record_extended" : "read_record";
+        PlanningCompactConstruction.CurrentBlock(state)!.ExpectedResults.Add("Use " + requested + " for the exact record.");
+        if (condition == "denied") state.Catalog!.Policy.DeniedCapabilityIds.Add(capability.Id);
+        if (condition == "resolved") AddContract(state, capability);
+        if (condition == "superseded") state.Discovery.ActiveSourceActions = new()
+        {
+            [PlanningDiscoveryFocus.SourceKey("source", Objective, null)] = "second"
+        };
+        runtime.Respond = (request, _) =>
+        {
+            var hint = OriginalContext(request)["listedOperationsForDiscovery"];
+            if (condition == "listed")
+                Assert.Equal("read_record", Assert.Single(hint!["names"]!.AsArray())!.ToString());
+            else Assert.Null(hint);
+            Assert.Equal(condition == "resolved", PlanningCompactConstruction.SelectionOperationIds(state).Contains(capability.Id));
+            return Wire(request, SelectKnown(state, null));
+        };
+        state = await Advance(state, runtime);
+        Assert.Empty(state.Diagnostics);
+        Assert.False(state.Construction!.Compact!.CurrentStep!.DiscoveryComplete);
+        Assert.Empty(state.Construction.Compact.CurrentStep.OperationIds);
+    }
+
     [Fact]
     public async Task KnownClosedGroupAndRelatedCachedOperationBindInOneSelection()
     {

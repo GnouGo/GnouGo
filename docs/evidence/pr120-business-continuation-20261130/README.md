@@ -606,3 +606,24 @@ Implementation selection then inspected the current creation and save
 declarations. Request 216 selected a root-level block-completion claim for
 the original eight slide obligations, with the existing inspection and save
 as inputs. The workflow root stayed open for publication.
+
+Request 221 submitted the unchanged completion candidate. Live local Judge
+222 accepted it. At revision 550, checkpoint 24 closed the first eight
+original requirements. The authenticated plan still had two public bindings,
+`qualityReport` and `findings`. Request 223 selected delivery of both
+presentation versions with three outstanding public bindings, and request
+229 selected discovery of the publication contract.
+
+The retained Document source had already listed `document_publish`. At
+request 227 it remained outside the 17 resolved operations. The selector
+had inspected three pages of resolved operations without seeing the listed
+method. The implementation selection context now identifies exact method
+names in the active business block that match an available, policy-allowed
+listing and still require discovery. The model must resolve the contract
+normally before selecting it for execution.
+An offline projection of the retained revision 559 showed `document_publish`
+under this hint and kept its ID out of the bindable selection. The plan hash
+was unchanged, and 123 focused planner tests passed. On the existing live
+host, request 230 selected the Document source and the Server retrieved
+the exact contract at revision 569. The response declares `downloadPath`,
+`fileName`, `sizeBytes` and `expiresUtc`.
