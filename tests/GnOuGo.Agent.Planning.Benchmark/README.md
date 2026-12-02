@@ -821,6 +821,9 @@ against the frozen tool builds, and records the reviewed hash and source in
 the scoped resumption. DeckCraft also verifies the existing staged illustration.
 The normal scoped revision command still selects the paths to edit and the
 revised artifact goes through its usual validation, business review and approval.
+When the reviewed change to business prompt packing affects model-call preparation
+and evidence addressing, the resumption check matches both files to their exact
+Git tree entries before and after that change.
 
 A stopped, unapproved construction may submit concrete `reconstructedTasks` in
 the normal `revise` command with `preserveRequirements: true`, the current
