@@ -53,8 +53,9 @@ public sealed partial class PlanningSessionService
             throw UnsentEvidenceConflict();
 
         await using var db = await contexts.CreateDbContextAsync(ct);
+        var queryCancellation = ct;
         if (!await db.Calls.AnyAsync(call => call.TenantId == tenant && call.SessionId == session && call.RequestHash == id &&
-                call.PayloadKey == key && call.Status == "reserved", ct))
+                call.PayloadKey == key && call.Status == "reserved", queryCancellation))
             throw UnsentEvidenceConflict();
         var http = await records.GetAsync(PlanningModelJournal.HttpCollection, tenant, pending.Id, author, ct);
         var saved = await records.GetAsync(PlanningBudgetSink.Collection, tenant, session, author, ct);
