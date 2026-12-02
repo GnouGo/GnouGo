@@ -457,6 +457,7 @@ internal static partial class PlanningCompactConstruction
             var checkpoints = state.Construction.Checkpoints;
             var detail = parts[1] == "checkpoint";
             var items = new JsonArray();
+            string[]? currentTaskOrder = null;
             foreach (var checkpoint in checkpoints.Skip(next).Take(detail ? 1 : CheckpointDirectoryPageSize))
             {
                 var row = new JsonObject { ["sequence"] = checkpoint.Sequence, ["hash"] = checkpoint.PlanHash };
@@ -466,6 +467,19 @@ internal static partial class PlanningCompactConstruction
                     row["scope"] = checkpoint.Step?.Scope ?? checkpoint.Fragment["scope"]?.ToString();
                     row["taskCount"] = checkpoint.TaskIds.Count;
                     row["taskIds"] = new JsonArray(checkpoint.TaskIds.Take(4).Select(id => (JsonNode?)JsonValue.Create(id)).ToArray());
+                    if (checkpoint.InvalidatedTaskIds.Count > 0 && state.Phase == ImplementationPurpose &&
+                        state.Plan is not null && CurrentBlock(state) is { } block && checkpoint.RequirementIds.Any(block.RequirementIds.Contains))
+                    {
+                        // The historical fragment may describe superseded work. Link to the current
+                        // declarations at either end, including the final consumer or effect.
+                        currentTaskOrder ??= TaskPlanRevisions.Tasks(state.Plan).Select(task => task.Id).ToArray();
+                        var ids = currentTaskOrder.Intersect(checkpoint.TaskIds, StringComparer.Ordinal).ToArray();
+                        row["tasks"] = new JsonArray(ids.Take(2).Concat(ids.TakeLast(2)).Distinct(StringComparer.Ordinal).Select(id => (JsonNode)new JsonObject
+                        {
+                            ["task"] = id, ["evidence"] = "task:" + id,
+                            ["historicalContributionInvalidated"] = checkpoint.InvalidatedTaskIds.Contains(id, StringComparer.Ordinal)
+                        }).ToArray());
+                    }
                 }
                 else
                 {

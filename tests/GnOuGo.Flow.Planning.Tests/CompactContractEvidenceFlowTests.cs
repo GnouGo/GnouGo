@@ -494,6 +494,36 @@ public sealed class CompactContractEvidenceFlowTests
     }
 
     [Fact]
+    public async Task WithdrawnHistoryLinksToCurrentDeclarationsIncludingTheLastEffect()
+    {
+        var state = await ThreeProducerState();
+        state.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var construction = state.Construction!;
+        construction.Compact!.CurrentStep = null;
+        var first = state.Plan!.Root.Tasks.First();
+        var last = state.Plan.Root.Tasks.Last();
+        Assert.NotEqual(first.Id, last.Id);
+        construction.Checkpoints = [new()
+        {
+            Sequence = 1, PlanHash = "historical", RequirementIds = ["req_0"],
+            TaskIds = [last.Id, "removed", "middle", first.Id], InvalidatedTaskIds = ["removed", last.Id],
+            Step = new() { Scope = "/root", BlockId = "earlier" }
+        }];
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, "page:checkpoint-directory:0", out var directory));
+        var row = Assert.Single(directory!["items"]!.AsArray())!;
+        Assert.Equal("page:checkpoint:0", row["evidence"]!.ToString());
+        var tasks = row["tasks"]!.AsArray();
+        Assert.Equal(new[] { first.Id, last.Id }, tasks.Select(item => item!["task"]!.ToString()));
+        Assert.False(tasks[0]!["historicalContributionInvalidated"]!.GetValue<bool>());
+        Assert.True(tasks[1]!["historicalContributionInvalidated"]!.GetValue<bool>());
+        var link = tasks[1]!["evidence"]!.ToString();
+        Assert.Contains(link, PlanningCompactConstruction.NavigationEvidence([directory]));
+        PlanningConstruction.LoadEvidence(state, [link]);
+        Assert.Equal(last.Id, construction.Evidence![link]!["id"]!.ToString());
+        Assert.Empty(PlanningCompactConstruction.DependencyCompletionBasis(state));
+    }
+
+    [Fact]
     public async Task ImplementationRequirementHistorySharesDirectoriesAndPreservesExplicitFragmentReads()
     {
         var state = await ThreeProducerState();

@@ -57,6 +57,15 @@ revised composition and any outstanding failure behavior.
 If a scoped repair invalidates only part of a checkpoint, business selection
 can still see its surviving task contributions. Reachability uses those task
 identities. Completion continues to require the applicable business review.
+When the active block shares a requirement with a withdrawn checkpoint, its
+directory entry links to its first and last declarations in the current plan's
+task order. Each link indicates whether the earlier contribution
+was invalidated. The complete historical fragment remains available.
+If a selected block closure covers every current action and every requirement
+of the block, its authenticated local verdict can cover an implementation
+that retired earlier tasks. The selection must identify an accepted baseline,
+the reviewed plan hash must still match, and all withdrawals must precede the
+closure.
 
 A diagnosed whole-container reference with no declared exports also offers that
 producer's empty output boundary through the existing typed repair slots. The

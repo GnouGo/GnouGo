@@ -559,3 +559,15 @@ closure claim for the eight original content requirements and cited the existing
 phase was drafting that claim. At `5e337132`, 69 focused planner tests passed
 for partial checkpoint visibility and extraction repair evidence. Scoped
 resumption checks the repair-evidence source against both sides of that commit.
+
+A read-only replay of live revision 480 reproduced two navigation issues.
+The history directory showed historical IDs in alphabetical order. The current
+accepted plan placed `step_2_save` last among the original checkpoint 3
+declarations. The directory now exposes that exact current task and identifies
+its withdrawn historical association. In the same revision, block 2's signed
+review context covered all 120 current actions and all four block requirements.
+Selection marked it pending because the repaired plan had retired eight earlier
+actions. The updated selector recognizes the exact reviewed replacement and
+continues to show the original creation block as pending. The replay preserved
+the plan hash. The 120 focused planner cases passed. The live host remained on
+`734b0c04` throughout these offline checks.

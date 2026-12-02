@@ -263,9 +263,22 @@ internal static partial class PlanningCompactConstruction
         if (withdrawn.Length == 0) return review;
 
         // A later review of the exact rebuilt plan can supersede withdrawn work.
-        // Each affected task must have a new accepted contribution in this block.
         if (completion.PlanHash != PlanningConstruction.Hash(state.Plan) || review["reviewedTaskIds"] is not JsonArray reviewed) return null;
         var reviewedIds = reviewed.Select(id => id!.ToString()).ToHashSet(StringComparer.Ordinal);
+        // An explicitly selected whole-block closure may review a replacement
+        // implementation whose retired tasks no longer exist. Bind this route
+        // to the accepted baseline, all block claims and every current action.
+        if (completion.Step is { Kind: "close" } && completion.Fragment["completeBlock"]?.GetValue<bool>() == true &&
+            withdrawn.All(old => old.Sequence < sequence) &&
+            block.RequirementIds.ToHashSet(StringComparer.Ordinal).SetEquals(completion.RequirementIds) &&
+            completion.Reviews.Any(row => row["purpose"]?.ToString() == "construction_transition" &&
+                row["outcome"]?.ToString() == "selected_business_block_completion" && row["block"]?.ToString() == block.Id &&
+                row["baseline"]?.ToString() == completion.BaseHash && row["checkpoint"] is JsonValue referenced &&
+                referenced.TryGetValue<int>(out var prior) && prior < sequence &&
+                state.Construction!.Checkpoints.Any(checkpoint => checkpoint.Sequence == prior && checkpoint.PlanHash == completion.BaseHash)) &&
+            review["context"]?["actions"] is JsonArray actions &&
+            reviewedIds.SetEquals(actions.Select(action => action!["id"]!.ToString())) &&
+            reviewedIds.SetEquals(TaskPlanRevisions.Tasks(state.Plan!).Select(task => task.Id))) return review;
         return withdrawn.All(old => old.InvalidatedTaskIds.All(id => reviewedIds.Contains(id) &&
             history.Any(next => next.Sequence > old.Sequence && next.Sequence <= sequence &&
                 next.InvalidatedTaskIds.Count == 0 && next.TaskIds.Contains(id, StringComparer.Ordinal)))) ? review : null;

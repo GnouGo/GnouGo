@@ -298,6 +298,38 @@ public sealed class BusinessSelectionArchitectureTests
     }
 
     [Theory]
+    [InlineData("reviewed_closure", true)]
+    [InlineData("changed_plan", false)]
+    [InlineData("later_invalidation", false)]
+    [InlineData("unknown_baseline", false)]
+    [InlineData("missing_transition", false)]
+    public async Task SelectedClosureReviewsTheCurrentReplacementAfterARetiredTask(string change, bool eligible)
+    {
+        var (state, runtime) = await BusinessReviewProtocolTests.Ready();
+        var construction = state.Construction!;
+        var block = Assert.Single(construction.Compact!.Blocks!);
+        var candidate = construction.Candidate!;
+        construction.Compact.CurrentStep!.Kind = "close";
+        construction.Checkpoints.Add(new() { Sequence = 1, PlanHash = candidate.BaseHash,
+            Step = new() { BlockId = block.Id }, TaskIds = ["retired"], InvalidatedTaskIds = ["retired"] });
+        if (change != "missing_transition") candidate.Reviews.Add(new()
+        {
+            ["purpose"] = "construction_transition", ["outcome"] = "selected_business_block_completion",
+            ["block"] = block.Id, ["baseline"] = candidate.BaseHash, ["checkpoint"] = change == "unknown_baseline" ? 9 : 1
+        });
+        runtime.Respond = (_, _) => new() { Json = BusinessReviewProtocolTests.Report("ok") };
+        state = await BusinessReviewProtocolTests.Advance(state, runtime);
+        construction = state.Construction!;
+        block = Assert.Single(construction.Compact!.Blocks!);
+        Assert.Equal(2, block.CompletionCheckpoint);
+        Assert.NotNull(HybridWorkflowPlanner.ReviewedCheckpoint(state, construction.Checkpoints[^1]));
+        if (change == "changed_plan") state.Plan!.Root.Tasks[0].Objective += " Changed after the review.";
+        if (change == "later_invalidation") construction.Checkpoints.Add(new() { Sequence = 3,
+            Step = new() { BlockId = block.Id }, TaskIds = ["compute"], InvalidatedTaskIds = ["compute"] });
+        Assert.Equal(eligible, PlanningCompactConstruction.BusinessBlockReview(state, block) is not null);
+    }
+
+    [Theory]
     [InlineData("rebuilt", true)]
     [InlineData("unreplaced", false)]
     [InlineData("later_invalidation", false)]
