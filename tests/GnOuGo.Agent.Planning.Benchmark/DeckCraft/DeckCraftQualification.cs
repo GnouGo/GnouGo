@@ -53,6 +53,8 @@ internal static class DeckCraftQualification
             $"Declare a caller output named presentationPath with the delivered workspace path {relative}/after.pptx. " +
             $"After final verification use two explicit document_publish calls with filePath {relative}/before.pptx and {relative}/after.pptx. " +
             "Return beforeDownload and afterDownload to the caller from the two Files downloadPath receipts. " +
+            "The qualification caller uses those references to download both files from the same-origin Files endpoint. " +
+            "It accepts delivery only when each HTTP 200 response has the same byte count and SHA-256 as its corresponding run-owned presentation. " +
             "The pinned registry publishes slide.notes (text, zero-based index) and chart.data (optional categories, levels, series and shape id). Use list_commands filtered by the exact command ID before run_command or batch. " +
             "When selecting a correction step, select go_to_slide together with its edit operations. inspect_slide reads by index without selecting that slide. go_to_slide selects the slide and clears shape selection. " +
             "Use the integer native shape IDs returned by inspect_slide. Bind chart.data params.id and set_text id to the observed integer. For shape.fill, shape.move and shape.resize, discover the exact command and pass the observed integers in params.ids. " +

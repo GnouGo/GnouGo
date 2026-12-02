@@ -627,3 +627,20 @@ was unchanged, and 123 focused planner tests passed. On the existing live
 host, request 230 selected the Document source and the Server retrieved
 the exact contract at revision 569. The response declares `downloadPath`,
 `fileName`, `sizeBytes` and `expiresUtc`.
+
+Request 236 bound the publication operation inside a conditional. Request
+237 withdrew that selection to look for an operation that verifies the
+downloaded bytes. The captured tool grant covers publication. The existing
+qualification caller follows both returned references with a same-origin GET
+and records the response length and SHA-256. `ServerFileDelivery.Received`
+matches each download to its source bytes and publication receipt. The brief
+for fresh DeckCraft runs now describes this caller responsibility. Session E
+retains its original request.
+
+All 19 focused Server tests passed, including a real browser-form download
+and rejection of mismatched bytes. These tests use separate fixture files.
+Through request 241, E's 69 new physical attempts with measured receipts
+totalled €4.420679. Together with the opening audit, they account for
+€146.940897 of measured campaign cost. The eight uncertainty holds and the
+separate retained Server holds were still in place. At that boundary the
+remaining €34.875298 included the €8.75 execution and verification reserve.
