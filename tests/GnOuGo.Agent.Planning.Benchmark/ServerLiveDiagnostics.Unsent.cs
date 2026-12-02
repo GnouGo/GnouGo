@@ -74,6 +74,8 @@ internal static partial class ServerLiveDiagnostics
                 ["checkpoints"] = current.Construction!.Checkpoints.Count, ["physical_attempts"] = 0
             };
             previous["session"] = JsonSerializer.SerializeToNode(current, PlanningJsonContext.Default.PlanningSession);
+            if (previous["unsent_resolution"] is { } priorResolution)
+                (previous["unsent_resolution_history"] ??= new JsonArray()).AsArray().Add(priorResolution.DeepClone());
             previous["unsent_resolution"] = resolution;
             await campaign.SaveAsync(collection, run, previous, ct);
             Console.WriteLine(resolution.ToJsonString());

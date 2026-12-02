@@ -314,3 +314,14 @@ tokens** after the scoped review.
 Validation passed 3,455 planner tests, 58 related Server tests including all
 six request-disposition cases, and the published Windows Server encrypted
 persistence and receipt recovery smoke.
+
+The implementation selection continued retrieving old checkpoint pages while
+checkpoint 21 remained accepted. At revision 410 the campaign refused request
+158 before the first physical attempt. The request estimated 91,513 input
+tokens. Its size triggered the captured long-context pricing multiplier.
+Fresh implementation selection now begins with the latest reviewed replacement
+tasks and their actual output ports. On a detached replay with the earlier
+selection evidence cleared, the prepared context used **22,740 estimated input
+tokens** and passed strict schema validation. The exact history remains
+available through its directory. The 45 contract-evidence tests passed with
+this change.
