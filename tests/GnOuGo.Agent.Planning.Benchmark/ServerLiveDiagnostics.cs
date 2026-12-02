@@ -32,6 +32,13 @@ using Microsoft.EntityFrameworkCore;
 // No credentials or bootstrap links are exported. The campaign lease is held by the caller.
 internal static partial class ServerLiveDiagnostics
 {
+    private const string DiagnosticEnvelopeMode = "diagnostic_targets_with_execution_reserve";
+
+    internal static bool UsesDiagnosticEnvelope(JsonObject? envelope, JsonObject? previous) =>
+        envelope is not null && (previous is null ||
+            previous["planning_envelope_mode"]?.GetValue<string>() == DiagnosticEnvelopeMode &&
+            JsonNode.DeepEquals(previous["planning_envelope"], envelope));
+
     internal static decimal ExecutionReserve(JsonObject envelope, decimal available)
     {
         var maximum = envelope["execution_verification_reserve_eur"]!.GetValue<decimal>();
@@ -162,8 +169,7 @@ internal static partial class ServerLiveDiagnostics
                 planningEnvelope["execution_verification_reserve_eur"]?.GetValue<decimal>() is not > 0)
                 throw new ArgumentException("The planning envelope requires calls, tokens, elapsed time, EUR cost and a positive execution/verification reserve.");
         }
-        const string diagnosticEnvelopeMode = "diagnostic_targets_with_execution_reserve";
-        var diagnosticEnvelope = planningEnvelope is not null && previous is null;
+        var diagnosticEnvelope = UsesDiagnosticEnvelope(planningEnvelope, previous);
         if (diagnosticEnvelope)
             await campaign.RequireRetainedApplicationHoldsAsync(model.RetainedExternalReservationsEur, CancellationToken.None, requireComplete: true);
         if (planning && planningAllowance is { } ceiling)
@@ -194,7 +200,7 @@ internal static partial class ServerLiveDiagnostics
         var freshOutcome = delegatedScenario is not null || retainedReport?["qualification_profile"]?.ToString() == LiveWorkflowEvaluation.QualificationProfile;
         var business = freshOutcome ? new ServerBusinessExecution() : null;
         var diagnosticExecution = business is not null && executionTokens is null &&
-            (diagnosticEnvelope || (retainedReport ?? previous)?["planning_envelope_mode"]?.GetValue<string>() == diagnosticEnvelopeMode);
+            (diagnosticEnvelope || (retainedReport ?? previous)?["planning_envelope_mode"]?.GetValue<string>() == DiagnosticEnvelopeMode);
         var localKindCleanup = delegatedScenario == "code" && !localReview || retainedReport?["kind_cleanup_profile"]?.ToString() == SlimFaasReviewProfile.CleanupProfile;
         if (retainedReport is not null && business is not null)
         {
@@ -406,7 +412,7 @@ internal static partial class ServerLiveDiagnostics
             report["planning_envelope"] = planningEnvelope.DeepClone();
             report["effective_planning_allowance_eur"] = planningAllowance;
             report["effective_execution_verification_reserve_eur"] = model.ExecutionVerificationReserveEur;
-            report["planning_envelope_mode"] = diagnosticEnvelope ? diagnosticEnvelopeMode : "retained_capture";
+            report["planning_envelope_mode"] = diagnosticEnvelope ? DiagnosticEnvelopeMode : "retained_capture";
         }
         if (sdkChatToolsReasoningEffort is not null) report["sdk_chat_tools_reasoning_effort"] = sdkChatToolsReasoningEffort;
         if (sdkWireApi is not null) report["sdk_wire_api"] = sdkWireApi;
@@ -980,6 +986,9 @@ internal static partial class ServerLiveDiagnostics
                         ["prior_session_sha256"] = PlanningGraphCompiler.Fingerprint(previous["session"]!.ToJsonString()),
                         ["started_utc"] = report["started_utc"]!.DeepClone(), ["harness_source"] = report["source"]!.DeepClone(),
                         ["assemblies"] = report["loaded_assemblies"]!.DeepClone(), ["external_reservations_eur"] = model.RetainedExternalReservationsEur,
+                        ["campaign_ceiling_eur"] = fundingScope?["current_authorized_ceiling_eur"]?.DeepClone(),
+                        ["available_planning_allowance_eur"] = planningAllowance,
+                        ["captured_session_cost_limit"] = previous["session"]?["request"]?["options"]?["llm_budget"]?["max_estimated_cost"]?.DeepClone(),
                         ["execution_reserve_eur"] = model.ExecutionVerificationReserveEur, ["rechecked_rollback"] = report["rechecked_rollback"]?.DeepClone(),
                         ["rechecked_baseline"] = report["rechecked_baseline"]?.DeepClone() });
                     report = previous;

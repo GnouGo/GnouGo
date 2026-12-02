@@ -13,6 +13,20 @@ public sealed class BenchmarkCampaignTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public void ResumedDiagnosticFundingRequiresTheOriginalEnvelopeAndMode()
+    {
+        var envelope = new JsonObject { ["execution_verification_reserve_eur"] = 8.75m };
+        var previous = new JsonObject { ["planning_envelope"] = envelope.DeepClone() };
+        Assert.True(ServerLiveDiagnostics.UsesDiagnosticEnvelope(envelope, null));
+        Assert.False(ServerLiveDiagnostics.UsesDiagnosticEnvelope(envelope, previous));
+        previous["planning_envelope_mode"] = "diagnostic_targets_with_execution_reserve";
+        Assert.True(ServerLiveDiagnostics.UsesDiagnosticEnvelope(envelope, previous));
+        Assert.False(ServerLiveDiagnostics.UsesDiagnosticEnvelope(null, previous));
+        envelope["execution_verification_reserve_eur"] = 1m;
+        Assert.False(ServerLiveDiagnostics.UsesDiagnosticEnvelope(envelope, previous));
+    }
+
     [Theory]
     [InlineData("24.409364", "6")]
     [InlineData("4.01", "1.01")]

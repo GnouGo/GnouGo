@@ -812,6 +812,10 @@ has never started. A repeated strategy can open the revision window when its
 journal identifies the invalidated tasks that still need to be rebuilt. The
 normal revision command selects the editable paths. Accepted work, request
 receipts, session ceilings and cumulative usage carry forward.
+Resuming a captured diagnostic envelope recalculates the host allowance from
+the current campaign ceiling, audited exposure and protected execution reserve.
+The resumption receipt records that allowance alongside the original Server
+session limit. Each physical attempt still needs admission under both scopes.
 
 Use `--verify-scoped-baseline <plan-sha256>` when moving an exact stopped
 revision to a planner with changes confined to business projection, cached
