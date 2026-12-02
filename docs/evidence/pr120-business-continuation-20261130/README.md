@@ -564,10 +564,26 @@ A read-only replay of live revision 480 reproduced two navigation issues.
 The history directory showed historical IDs in alphabetical order. The current
 accepted plan placed `step_2_save` last among the original checkpoint 3
 declarations. The directory now exposes that exact current task and identifies
-its withdrawn historical association. In the same revision, block 2's signed
+its withdrawn historical association. In the same revision, block 2's fingerprinted
 review context covered all 120 current actions and all four block requirements.
 Selection marked it pending because the repaired plan had retired eight earlier
 actions. The updated selector recognizes the exact reviewed replacement and
 continues to show the original creation block as pending. The replay preserved
 the plan hash. The 120 focused planner cases passed. The live host remained on
 `734b0c04` throughout these offline checks.
+
+Request 198 proposed completion of the original creation block using the
+unchanged accepted plan. Judge 199 found that an unsupported correction's
+specific diagnosis was replaced by a generic native-inspection message.
+Request 200 asked for additional evidence. Judge 201 reconsidered that evidence
+and confirmed the finding. Session E stopped at revision 505, with 201
+logical requests, 22 accepted checkpoints and no request in flight.
+
+A detached validation of a requirement-preserving Server revision replaced
+only `/tasks/correct_confirmed_shape`. Its false branch keeps `applied=false`
+and returns the observed reason for an unsupported action. Other unconfirmed
+targets retain the existing native-inspection explanation. The coordinator
+prepared candidate `52c72ef854c92c4e18dec9583c662da19f190113b338d6a65d4701d5d07de1e5`
+for ordinary local review, preserving the original requirements, 22 checkpoints
+and 201 logical requests. The focused run covering reconstruction guidance,
+selection, evidence navigation and repair passed all 124 cases.

@@ -43,7 +43,8 @@ public sealed class ScopedReconstructionTests
         }, (_, _) => Task.CompletedTask);
         var planner = new HybridWorkflowPlanner();
 
-        var prepared = await planner.AdvanceAsync(state, Reconstruct(state, Conditional()), runtime, PlannerFixture.Ct);
+        var command = Reconstruct(state, Conditional());
+        var prepared = await planner.AdvanceAsync(state, command, runtime, PlannerFixture.Ct);
         Assert.Empty(requests);
         Assert.Equal(baseline, PlanningConstruction.Hash(prepared.Plan));
         Assert.Equal(state.ModelCalls, prepared.ModelCalls);
@@ -59,6 +60,10 @@ public sealed class ScopedReconstructionTests
         Assert.Equal(state.Construction.Checkpoints.Count + 1, reviewed.Construction!.Checkpoints.Count);
         Assert.Equal("/tasks/result", reviewed.Construction.Checkpoints[^1].Fragment["reconstructedTasks"]![0]!.ToString());
         Assert.Null(reviewed.ApprovedHash);
+        var resumed = PlannerFixture.Clone(reviewed);
+        resumed.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var next = PlanningCompactConstruction.ImplementationRequest(resumed);
+        Assert.Equal(command.Text, PlanningRepairPatch.RequestContext(next)["revisionGuidance"]?.ToString());
     }
 
     [Fact]

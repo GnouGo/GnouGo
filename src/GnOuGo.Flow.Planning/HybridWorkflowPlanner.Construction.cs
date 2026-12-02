@@ -77,6 +77,7 @@ public sealed partial class HybridWorkflowPlanner
             construction.Requirements.Clear(); construction.RebuildTasks.Clear(); construction.RebuildScopes.Clear(); construction.OpenScopes = ["/root"];
             return;
         }
+        construction.RevisionGuidance = command.Text;
         if (command.ReconstructedTasks is { } replacements)
         {
             PrepareReconstruction(state, replacements, command.Text!);
@@ -96,7 +97,6 @@ public sealed partial class HybridWorkflowPlanner
             return;
         }
         if (!construction.OpenScopes.Contains("/root", StringComparer.Ordinal)) construction.OpenScopes.Add("/root");
-        construction.RevisionGuidance = command.Text;
     }
 
     private static async Task AdvanceConstructionAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)

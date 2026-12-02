@@ -67,6 +67,10 @@ that retired earlier tasks. The selection must identify an accepted baseline,
 the reviewed plan hash must still match, and all withdrawals must precede the
 closure.
 
+An operator revision that preserves the requirements retains its implementation
+guidance across the review of a scoped task replacement. The following
+implementation request can use that guidance for the remaining work.
+
 A diagnosed whole-container reference with no declared exports also offers that
 producer's empty output boundary through the existing typed repair slots. The
 repair must expose an actual child result and retarget the diagnosed consumer to
