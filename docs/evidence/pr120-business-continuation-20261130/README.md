@@ -185,3 +185,52 @@ The read-only audit on `438fb565` verified the €160 ceiling and one occurrence
 | Available for planning | €2.7820838158999933781297649921 |
 
 The provider invoice is unavailable. The continuation added no unresolved attempts or funding. The normal workflow has yet to reach approval, save or business execution. The E workspace contained only `illustration.png`. There is no workflow-produced `before.pptx`, `after.pptx`, or Files download to link. Amazon product visits and XLSX delivery remain pending behind DeckCraft. The PR remains in Draft.
+
+## DeckCraft E scoped reconstruction on 2 December
+
+The opening KeyVault audit confirmed the €160 ceiling, €11.5320838158999933781297649921 available, and €8.75 protected for execution and download verification. The resulting planning allowance was €2.7820838158999933781297649921. No authorization was added or credited again. E was still stopped at revision 359, with 138 logical calls, 19 checkpoints and no pending request. G remained closed at revision 324.
+
+The clean Windows Release benchmark at `0f693e658126c253324f41eb739da0ced7254f5c` built with zero warnings and errors. Its accepted baseline check verified the original TaskPlan hash `c09aaab6349cc0f1373d391df0cb40b991ce5530bc57b59b68fa06ad282c406e` and all 16 retained tool contracts. The original Document MCP was rebuilt at `0ec8885247a7aa79f9e39c600c88367006a449c9` and matched the captured binary hash. All 74 focused planning, targeted revision and projection tests passed.
+
+A native replay of the retained revision 359 construction reopened eight editable slides and verified the original table, the original chart series and the notes. The reconstruction was then compiled against the unchanged accepted plan. The checked candidate hash was `a26ab24cff3208b3dfddf3572cf143045a76e1335f19013bd4fa7e54bca12a6e`. The no-model execution replay used native snapshot fields for the typed extraction fixtures and supplied a fixed visual verdict. The actual workflow engine ran the retained predicates, conditionals and native edits against disposable copies. The success case made the title change and updated Centre to 20. The independent OOXML verifier confirmed eight slides, both explicit changes and the retained table. Missing IDs caused no edits to these native objects. A mismatched render digest skipped the finding correction and preserved the cause. The wrong-series fixture and both skipped-correction cases reported insufficient quality even with a passing visual fixture. A separate native replay verified text, fill, move and resize with the observed integer shape ID after save and reopen.
+
+The normal Server revision command staged the reconstruction in E at revision 360 with its original 138 logical calls and 19 checkpoints. The accepted plan stayed at the revision 359 hash pending business review. The replacements covered the mandatory title and chart edits, the finding loop, and their affected review and final assessment steps. The new assessment keeps an unapplied required edit or correction unsatisfied while retaining its reason and continuing independent checks.
+
+The first live review returned a new finding. The shared review group could still abort on an unexpected slide number, and the final quality report needed both passes' per-slide image hashes and resolution records. Request 139 settled on HTTP 200 at €0.1020091116173120728929384966. The owner stopped at revision 363 with the same accepted plan and checkpoints. The revised candidate turns the shared group's assertion into a recorded Boolean, independently schedules all eight final indices and reports unmatched evidence. It retains the full structured initial and final assessments in the quality report. Replays exercised both outcomes of the changed group check and verified that independent reporting continued after a mismatch. The same normal revision command staged candidate `9d6815a13a3c0a9fc87b51462ad02f08c7a90f837a96d6d8b7f533b6fec4003f` at revision 364.
+
+Request 140 required a separate check on the delivery path. When either mandatory edit is inapplicable, the revised plan leaves `after.pptx` unwritten and skips its dependent reopen, renders and inspections. The final report still identifies the unsuccessful edit and its cause. Replays independently omitted the chart and title observations. Each run performed the other applicable edit, left `after.pptx` absent and reported insufficient quality. The success replay saved and reopened the revised file. This candidate was staged at revision 368.
+
+Request 141 required cross-slide consistency assessment before the correction pass and correlation with the host's actual render request and SHA-256. The next candidate uses the retained image assessments to produce consistency findings before the correction loop. It correlates the reviewer's slide and digest with the host-recorded MCP request and projected native image and keeps failed correlations insufficient. The reusable review group, original rendering operation and external contracts stay in use. The no-model compile and execution replays exercised the updated branches with fixture assessments and existing native inspection evidence. Candidate `5b4cffde4db0d33adea20d352e9d1e37dece26550d867079a158f912fdfe17c1` was staged at revision 372.
+
+Request 142 accepted this candidate in the ordinary local business review. Revision 375 added checkpoint 20 with the 17 exact replacement paths and retained the earlier checkpoint and receipt history. The accepted fragments preserve the slide construction, the original save and reopen, and the shared image-bearing review runner. The scope remains open for publication, cleanup and global review.
+
+### Current stop and audited funding
+
+E stopped at revision 383 with 146 logical calls, 20 accepted checkpoints and planning request 146 pending. Implementation selection issued that request after reading 176 boundary references. Its estimated input was 178,835 tokens. The campaign refused the first physical reservation before dispatch. The exact attempted reservation was €2.6658041002277904328018223236. With campaign exposure, previously retained Server exposure and the €8.75 execution reserve, admission required €160.52350843922529135991123733 under the €160 ceiling.
+
+The closing audit and read-only refusal preview verified both empty physical-attempt journals, the absence of a model receipt for request 146, and the separate €2.6844501560492013952634477695 Server hold. The preview evidence hash is `8b1c2e3f1ffb2daa14b30a8501e83226a68bbdf700ead68466fec7255973459a`. Applying that permanent retention would forbid continuation of E. The owner and the hold remain preserved.
+
+| Campaign measure | Amount |
+| --- | ---: |
+| Ceiling | €160 |
+| Physical attempts across the campaign | 3,432 |
+| Campaign measured usage at captured tariffs | €140.92389977220956719817768479 |
+| Settled planning receipts added in this continuation | €0.6397881548974943052391799545 |
+| Reservations for eight unresolved campaign HTTP attempts | €6.2213280182232346241457858774 |
+| Previously retained separate Server exposure | €1.9624765485646991047859443279 |
+| New separate Server hold for request 146 | €2.6844501560492013952634477695 |
+| Arithmetic remainder after all identified exposure | €8.2078455049532976776271372326 |
+| Protected execution and verification | €8.75 |
+| Audited admissible balance | Unavailable while the new Server hold lacks a disposition |
+
+Seven new physical calls settled and the provider invoice remains unavailable. The verified arithmetic remainder falls below the protected reserve. Request 146 has no eligible confirmed-transient retry or saved response. The normal revision command also requires that pending request to be reconciled before another revision.
+
+### Remaining publication and delivery work
+
+A detached revision 383 replay resolved the exact `document_publish` metadata from the rebuilt, hash-matched Document binary. The first complete graph check caught opaque native inspections being exported through three final conditionals. Keeping those inspections and their typed projection in the same reopened-deck branch removed the three projection diagnostics. The detached plan then passed complete compilation and executable validation with both publications gated on sufficient quality and the final reopen. The accepted plan stayed at checkpoint 20. The detached candidate and compiled YAML hashes are `4e5b1ff9bce84c6d4073fec2089073daf042910b8bd2acf764d99273000f123a` and `0c328346f2319774acdd84c82c39e5a88a0ded2a6ef71eca90b8b65b0caa5e36`. The replay dispatched zero model calls and performed zero MCP writes.
+
+The pending request must first receive an eligible disposition that preserves the required session history and funding controls. E still needs the ordinary scoped reconstruction of the final inspection branch, publication bindings, and their global review. The final save, approved form execution, structural and visual checks, and same-origin download byte comparisons then belong to the normal workflow.
+
+The workflow has not reached global business review, artifact-bound approval, save or business execution. E's run-owned directory still contains only its staged illustration. Workflow-generated presentation files, live image-bearing reviews, a reopened `after.pptx` and Files download receipts are pending. Amazon → XLSX remains pending behind DeckCraft. PR 120 remains in Draft.
+
+The cancelled macOS roundtrip at the previous head passed on attempt 2. The reconstruction commit's native matrix passed on Linux, Windows and macOS. The deterministic planner integration run was still in progress at the closing check. [DeckCraft native matrix on the previous head](https://github.com/GnouGo/GnouGo/actions/runs/46759298136/attempts/2) · [DeckCraft native matrix on the reconstruction commit](https://github.com/GnouGo/GnouGo/actions/runs/46849546657) · [Planner integration on the reconstruction commit](https://github.com/GnouGo/GnouGo/actions/runs/46849546594)
