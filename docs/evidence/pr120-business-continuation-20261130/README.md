@@ -208,7 +208,7 @@ Request 142 accepted this candidate in the ordinary local business review. Revis
 
 E stopped at revision 383 with 146 logical calls, 20 accepted checkpoints and planning request 146 pending. Implementation selection issued that request after reading 176 boundary references. Its estimated input was 178,835 tokens. The campaign refused the first physical reservation before dispatch. The exact attempted reservation was €2.6658041002277904328018223236. With campaign exposure, previously retained Server exposure and the €8.75 execution reserve, admission required €160.52350843922529135991123733 under the €160 ceiling.
 
-The closing audit and read-only refusal preview verified both empty physical-attempt journals, the absence of a model receipt for request 146, and the separate €2.6844501560492013952634477695 Server hold. The preview evidence hash is `8b1c2e3f1ffb2daa14b30a8501e83226a68bbdf700ead68466fec7255973459a`. Applying that permanent retention would forbid continuation of E. The owner and the hold remain preserved.
+The closing audit and read-only refusal preview verified both empty physical-attempt journals, the absence of a model receipt for request 146, and the separate €2.6844501560492013952634477695 Server hold. The finalized preview evidence hash is `9864245d953fc2cb059f9d822371b5649c6b238bf35a60f585e29198ffe25932`. The finalized run hash was the only change from the first preview. Applying that permanent retention would forbid continuation of E. The owner and the hold remain preserved.
 
 | Campaign measure | Amount |
 | --- | ---: |
