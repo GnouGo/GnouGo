@@ -728,6 +728,7 @@ internal static partial class ServerLiveDiagnostics
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DependencyEvidence.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Navigation.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Validation.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.DefectProgress.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.Evidence.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.Rollback.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningContractShapes.cs",
@@ -736,7 +737,11 @@ internal static partial class ServerLiveDiagnostics
                         ":(exclude)src/GnOuGo.Flow.Planning/TaskPlanCompiler.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/TaskPlanRevisions.cs").Length != 0)
                     throw new PlanningConflictException("Accepted baseline verification permits only planner projection, operation selection, shape checks and scoped revision changes.");
-                RequireReviewedModelCallSources(original);
+                RequireReviewedSources(original, "78255d664694899daee8d56c330778e10a66e5cd",
+                    "model call prompt packing", "src/GnOuGo.Flow.Planning/PlanningModelCalls.cs",
+                    "src/GnOuGo.Flow.Planning/PlanningModelCalls.Evidence.cs");
+                RequireReviewedSources(original, "5e337132c826120c8bc6ab4512f64f2aa4c7dc5f",
+                    "extraction repair evidence", "src/GnOuGo.Flow.Planning/PlanningConstruction.DefectProgress.cs");
                 VerifyScopedBaseline(current, verifyBaseline);
                 baselineToVerify = current;
             }
@@ -1285,17 +1290,14 @@ internal static partial class ServerLiveDiagnostics
         await File.WriteAllTextAsync(Path.Combine(output, "protected-inspection.json"), page.ToJsonString());
     }
 
-    private static void RequireReviewedModelCallSources(string original)
+    private static void RequireReviewedSources(string original, string reviewedRevision, string subject, params string[] paths)
     {
-        // These files also govern admission and issued evidence. Only the reviewed prompt
-        // packing change may cross this boundary when reopening an accepted baseline.
-        const string reviewPacking = "78255d664694899daee8d56c330778e10a66e5cd";
-        static string Sources(string revision) => SchemaPortabilityCampaign.Git("ls-tree", revision, "--",
-            "src/GnOuGo.Flow.Planning/PlanningModelCalls.cs", "src/GnOuGo.Flow.Planning/PlanningModelCalls.Evidence.cs");
+        // Compare both sides of the reviewed change before reopening an accepted baseline.
+        string Sources(string revision) => SchemaPortabilityCampaign.Git(["ls-tree", revision, "--", .. paths]);
         var before = Sources(original);
         var after = Sources("HEAD");
-        if (before != after && (before != Sources(reviewPacking + "^") || after != Sources(reviewPacking)))
-            throw new PlanningConflictException("Scoped resumption requires unchanged model call sources or their exact reviewed prompt packing change.");
+        if (before != after && (before != Sources(reviewedRevision + "^") || after != Sources(reviewedRevision)))
+            throw new PlanningConflictException($"Scoped resumption requires unchanged sources or the exact reviewed change to {subject}.");
     }
 
     private static void RequireSameProductionSource(string original, bool recheckApproval)

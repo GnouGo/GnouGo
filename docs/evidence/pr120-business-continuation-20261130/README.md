@@ -1,4 +1,4 @@
-# PR 120 live qualification, 30 November–1 December 2026
+# PR 120 live qualification, 30 November–2 December 2026
 
 ## Campaign authorization and captured limits
 
@@ -499,3 +499,63 @@ pending. Amazon/XLSX remains queued behind DeckCraft. PR 120 remains Draft.
 All 85 focused planner tests passed, including issued evidence aliases, operand
 ordering, and reconstruction ownership. The Release benchmark build passed
 with zero warnings and zero errors.
+
+### 2 December supplement and DeckCraft E resumption
+
+The campaign recorded `gnougo-pr120-2026-12-02-supplement-30-eur-post-78255d66`
+once at 20:08:29 UTC. Its ceiling moved from €160 to €190. The opening audit
+and the accounting attached to the leased extension agreed on 3,455 physical
+attempts, €142.520219 in settled tariff estimates, and eight uncertain attempts
+with €6.221328 reserved. Separate Server reservations were €1.962477. The
+campaign had **€39.295977 available**, including the protected €8.75 for
+execution and verification. The resulting planning allowance was **€30.545977**.
+The provider invoice was unavailable.
+
+The encrypted owner was stopped at revision 443 with 172 logical calls, 21
+checkpoints and the accepted plan hash `82fea4dfe74220b16302d44e60b91f92f851e829312ab5189979de5d0cce654c`.
+The original dispositions for requests 146, 158, 166 and 172 remained in the
+ledger. The restored 16,412-byte PNG matched its pinned digest. Rebuilding the
+original Document MCP from `0ec88852` reproduced the recorded DLL SHA-256
+`34fd60bb760ca0034912bbab2a792d917f9206c5570e2722dfe3ff1d85e7af75`.
+
+The current deployment passed all five configuration and authority checks and
+matched the captured model metadata. The admitted ECB quote was €0.9111617312
+per USD. Repricing the three prepared requests gave €0.310954 for selection,
+€0.485654 for local review and €0.501859 for global review. Each first-attempt
+estimate used the complete serialized request, its conservative input allowance
+and its captured output allocation. The historical Server capture retained its
+€23.398279 session limit.
+
+At `734b0c04` the resumption harness verifies the two model-call source files
+against the reviewed packing change and recognizes the original diagnostic
+funding envelope when recalculating the host allowance. The Release benchmark
+build completed with zero warnings and errors. All 301 focused Server funding
+and review-wait tests passed.
+
+The normal Server accepted the requirement-preserving revision at 444. Its
+resumption receipt recorded the €190 campaign ceiling, €30.545977 available
+for planning, €8.75 reserved for execution and verification, and the original
+€23.398279 session capture. Requests 173–176 retrieved scoped evidence.
+Request 177 selected closure of block 2 with the accepted plan unchanged.
+The engine prepared that candidate and the live business judge reviewed it.
+Request 178 found that a title extraction required a string for an observed
+integer shape ID. Request 181 found that a subsequent repair would fail before
+the workflow could report insufficient quality. Request 182 made the observed
+fields nullable so that the quality assessment could report the problem.
+Request 183 returned `ok`. At revision 468, accepted checkpoint 22 closed
+block 2 with plan SHA-256
+`ea4c8c2f0088f203aea81011aa2910daf424b712640fd0b1a7edd32fd5a07536`.
+These were live, metered planning decisions.
+
+Request 184 selected initial deck creation again. The selection had exposed only
+the result of block 2. In block 1, checkpoint 1 still had eight surviving
+contributions among its ten tasks. Two had been invalidated. At checkpoint 22
+the plan had public bindings for `findings` and `qualityReport`. The outstanding
+bindings were `presentationPath`, `beforeDownload` and `afterDownload`.
+
+Requests 185–190 paged through the original work. Request 191 selected a
+closure claim for the eight original content requirements and cited the existing
+`step_2_save` effect. The planner had preserved the accepted tasks. Its next
+phase was drafting that claim. At `5e337132`, 69 focused planner tests passed
+for partial checkpoint visibility and extraction repair evidence. Scoped
+resumption checks the repair-evidence source against both sides of that commit.
