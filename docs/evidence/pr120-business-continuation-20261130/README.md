@@ -644,3 +644,72 @@ totalled €4.420679. Together with the opening audit, they account for
 €146.940897 of measured campaign cost. The eight uncertainty holds and the
 separate retained Server holds were still in place. At that boundary the
 remaining €34.875298 included the €8.75 execution and verification reserve.
+
+## DeckCraft E stopped during publication planning
+
+The last live host used `d84c3261`. At revision 601, session
+`1e79a5b9fd6c40479286183f7c987f1a` retained 246 logical requests and 24
+accepted checkpoints. Its accepted TaskPlan hash was
+`52c72ef854c92c4e18dec9583c662da19f190113b338d6a65d4701d5d07de1e5`.
+The original eight slide obligations had passed local review. The delivery
+block remained open with two root bindings, `qualityReport` and `findings`.
+The approved hash, saved workflow and execution ID were absent.
+
+Request 246 had a 34,649-token input estimate and a 32,768-token output
+allowance. Its single physical POST started at 23:23:04 UTC on 2 December.
+The host saw HTTP 200 and retained 4,633,794 bytes of partial response.
+The emitted JSON began to request a typed suspension to obtain a byte
+verification operation or a host check. Its last 65,918
+characters were whitespace. The captured ten-minute deadline expired during
+the response body at 23:33:05 UTC. The transport retained neither a final
+response nor usage. The Server recorded `MODEL_DISPATCH_UNVERIFIABLE` with
+246 still pending. The captured transport permits zero uncertain retries.
+Two GETs for the exact provider completion returned 404 and dispatched zero
+generations. The four earlier requests proved unsent remain resolved.
+
+Discovery had offered typed suspension without the contract-discovery
+guidance already supplied during drafting. `1557bff3` supplies that guidance
+when the issued discovery schema offers suspension. A detached projection of
+revision 601 verified the new guidance, the exact original pending request,
+the same accepted plan and all 24 checkpoints. It made zero model calls.
+The full planner suite passed 3,477 tests at `470d766e` and 3,479 tests at
+`1557bff3`, with zero failures or skips at both revisions.
+
+| Campaign at revision 601 | EUR |
+| --- | ---: |
+| Authorized ceiling, including the single December 2 supplement | 190.000000 |
+| Measured usage at captured tariffs across 3,520 settled physical attempts | 147.123292 |
+| Increase since the supplement, 73 newly measured attempts | 4.603073 |
+| Eight earlier unresolved HTTP reservations | 6.221328 |
+| Additional HTTP reservation for request 246 | 0.384897 |
+| Earlier separate Server reservations | 1.962477 |
+| Additional Server exposure above the HTTP reservation for 246 | 0.002274 |
+| Balance after all known commitments | 34.305732 |
+| Protected for execution and download verification | 8.750000 |
+| Balance above the protected reserve | 25.555732 |
+
+The audit counted 3,529 physical attempts including nine with unknown usage.
+The Server retained €0.387172 for the same attempt as the €0.384897 HTTP
+hold. The balance counts only the excess once. The audit returned
+`unretained_diagnostic_application_hold` and withheld fresh admission.
+The provider invoice is unavailable. The machine-readable record links the
+three local review receipts to their accepted plans and records both provider
+GET results, the two journal hashes and the exact amounts.
+[Revision 601 evidence](deckcraft-e-601.json)
+
+The E workspace contained only its original 16,412-byte `illustration.png`
+(SHA-256 `34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548`).
+Global review, artifact-bound approval, save, execution, native reopening,
+image-bearing visual review, verification of the revised title and Centre
+value, and both Files downloads remain pending. Amazon
+`amazon-first-products-20261130-a` remains at its retained November
+revision 232, with 91 logical requests and 12 checkpoints. This continuation
+produced no PPTX or XLSX.
+
+The read-only `exhausted-planning-retries` preview matched the frozen policy,
+the tool-free request, both HTTP journals and the Server budget. Applying it
+would preserve the full hold and permanently close this run and request.
+The campaign's eleven prior retention authorizations cover other requests.
+E remains available for exact receipt recovery. Permanently retaining E and
+starting an independent DeckCraft owner requires an operator decision under
+the existing €190 ceiling.
