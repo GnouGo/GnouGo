@@ -411,6 +411,6 @@ contains the staged illustration only. Native deck creation, reopening, image
 reviews, edit comparisons and Files downloads still depend on that execution.
 PR 120 remains in Draft.
 
-The focused validation passed 85 planning tests. The reconstruction ownership
-regression also passed on the final code, and the Release benchmark build
-reported zero compiler warnings and zero errors.
+The focused validation passed 85 planning tests. The final full planner suite
+passed all 3,458 tests, including the reconstruction ownership regression.
+The Release benchmark build reported zero compiler warnings and zero errors.
