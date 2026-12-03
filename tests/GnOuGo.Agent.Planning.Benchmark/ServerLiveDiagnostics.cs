@@ -784,7 +784,12 @@ internal static partial class ServerLiveDiagnostics
                     "src/GnOuGo.Flow.Planning/PlanningConstruction.OriginalSubtree.cs");
                 RequireReviewedSources(original, prerequisiteRevision, "preserved replacement selection",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Validation.cs");
-                RequireReviewedSources(original, "7cd97ac503ac0f3ba64a2f562e0af289c9a9001d", "restored task evidence and dependency review",
+                RequireReviewedSourceHistory(original, [
+                    "0a2ffa970fb3523127544ff6060f035393412300", "e5cace450ec05e904a8a033cc4c4e3faf23d77fe",
+                    "7393215e44a8a59694c97da179f060f622edaa61", "929544dd9d55d5f9be893404649ddedd8c6a5586",
+                    subtreeRevision, prerequisiteRevision, "923336efc7aa8c3aa15763ad6f866ca90ff65115", restoredReviewRevision,
+                    "913da5f492225de99267703cf5bb80acd5c3b6cb", "7cd97ac503ac0f3ba64a2f562e0af289c9a9001d"
+                ], "restored task evidence and dependency review",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.cs",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Navigation.cs",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DependencyEvidence.cs",
