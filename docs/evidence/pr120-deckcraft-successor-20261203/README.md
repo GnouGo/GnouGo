@@ -257,3 +257,23 @@ rollback history had blocked this route after all restoration checks passed.
 The updated planner submitted the same plan for fresh block review. No
 original requirements were claimed and the replay made zero model calls.
 [Dependency review replay](restored-dependency-review.json)
+
+Live request 217 selected the original eight slide-content requirements and
+cited 38 existing creation and save tasks. The ordinary draft at request 223
+reached fresh business review. Request 224 accepted the claim and checkpoint
+15 closed all eight requirements with the same plan hash and zero added tasks.
+All 3,517 planner tests passed on the updated sources.
+[Creation requirement review](reviewed-creation-requirements.json)
+
+Live request 229 selected seven producers from the earlier review block,
+twelve inputs and the existing `findings` binding. The running Server rejected
+the unchanged draft with `REPLAN_NO_PROGRESS` in a replay of this selection.
+Replays at revisions 488 and 496 on the updated Server reached ordinary
+business review with zero technical findings. Both preserved the accepted
+plan hash. [Selected dependency and both replay results](selected-dependency-review.json)
+
+The Server resumed F at revision 496 after rechecking 16 contracts. All 233
+physical F attempts had measured usage. The campaign balance after its nine
+unknown-usage holds and separate Server exposure was €21.992035, including
+the €8.75 execution and verification reserve.
+[Reconciled ledger and resumption](settled-revision-496.json)
