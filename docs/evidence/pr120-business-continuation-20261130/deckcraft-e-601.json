@@ -52,6 +52,18 @@
   "savedWorkflow": null,
   "executionStatus": "not_started",
   "filesDownloads": [],
+  "terminalInspection": {
+    "calls": 246,
+    "events": 958,
+    "fileSha256": "46eadff90377fdcecc5c245b8ec5838086b10590d597bd2ca3e13b007187a963"
+  },
+  "retentionPreview": {
+    "evidenceSha256": "0adb15f410747ccb479745fac7642d9ac28017464d639c51bd81846f48545aa0",
+    "runSha256": "6d52018b8219a669158d18ef0c9dc41412e40a40d4767a5ccf63c97cc59e64b1",
+    "outcome": "inconclusive",
+    "applied": false,
+    "applyingForbidsRunContinuation": true
+  },
   "lastRequest": {
     "logical": 246,
     "purpose": "construction_discovery",
@@ -78,6 +90,14 @@
     "emittedTextCharacters": 66647,
     "trailingWhitespaceCharacters": 65918,
     "storedCompletionLookups": [
+      {
+        "method": "GET",
+        "status": 404,
+        "response_sha256": "f6f7db0719eaef233b053123100b2d346f5e49b5e5c81c70f3d1dec57d05d786",
+        "exact_completion": false,
+        "usage_available": false,
+        "generation_dispatches": 0
+      },
       {
         "method": "GET",
         "status": 404,

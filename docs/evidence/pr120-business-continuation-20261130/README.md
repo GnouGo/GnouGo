@@ -664,8 +664,10 @@ characters were whitespace. The captured ten-minute deadline expired during
 the response body at 23:33:05 UTC. The transport retained neither a final
 response nor usage. The Server recorded `MODEL_DISPATCH_UNVERIFIABLE` with
 246 still pending. The captured transport permits zero uncertain retries.
-Two GETs for the exact provider completion returned 404 and dispatched zero
-generations. The four earlier requests proved unsent remain resolved.
+Three GETs for the exact provider completion returned 404 and dispatched zero
+generations. The last lookup followed the complete Server export of 246
+request records and 958 inspection events. The four earlier requests proved
+unsent remain resolved.
 
 Discovery had offered typed suspension without the contract-discovery
 guidance already supplied during drafting. `1557bff3` supplies that guidance
@@ -693,7 +695,7 @@ The Server retained €0.387172 for the same attempt as the €0.384897 HTTP
 hold. The balance counts only the excess once. The audit returned
 `unretained_diagnostic_application_hold` and withheld fresh admission.
 The provider invoice is unavailable. The machine-readable record links the
-three local review receipts to their accepted plans and records both provider
+three local review receipts to their accepted plans and records all three provider
 GET results, the two journal hashes and the exact amounts.
 [Revision 601 evidence](deckcraft-e-601.json)
 
@@ -709,6 +711,8 @@ produced no PPTX or XLSX.
 The read-only `exhausted-planning-retries` preview matched the frozen policy,
 the tool-free request, both HTTP journals and the Server budget. Applying it
 would preserve the full hold and permanently close this run and request.
+The preview against the finalized run has evidence SHA-256
+`0adb15f410747ccb479745fac7642d9ac28017464d639c51bd81846f48545aa0`.
 The campaign's eleven prior retention authorizations cover other requests.
 E remains available for exact receipt recovery. Permanently retaining E and
 starting an independent DeckCraft owner requires an operator decision under
