@@ -139,3 +139,13 @@ candidate now exposes the original inspection on the same rebuild page and
 reopens the missing child's scope and its ancestors. The offline replay
 confirmed both behaviors on the encrypted revision 220 snapshot. All 67
 focused planner checks passed.
+
+At revision 235 the observer and owner agreed on all 114 measured attempts.
+Three local request estimates shared ordinals with later admitted requests.
+Their exact identities had no request, transport or receipt record in either
+store. Across the campaign, measured usage at captured tariffs reached
+€153.679675. After the nine unknown-usage holds and separate Server exposure,
+€27.749348 remained, including €8.75 for execution and verification.
+The replacement host revalidated the accepted plan and its 16 current
+contracts, retained the same session and started request 115 at revision
+236. [Settled ledger and resumption](settled-revision-235.json)
