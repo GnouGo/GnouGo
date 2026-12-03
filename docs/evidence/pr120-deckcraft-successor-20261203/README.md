@@ -132,3 +132,10 @@ missing review. The operator supplied the checked placement and the original
 failure behavior through the normal planning dialog. F recorded the answer
 at revision 231 and issued request 113. The two offline checks and the
 live answer are recorded separately. [Inspection rebuild and clarification](inspection-rebuild.json)
+
+The first outstanding original was a child of a scope that checkpoint 4 had
+already closed. Its sibling replacement used a new identity. The next root
+candidate now exposes the original inspection on the same rebuild page and
+reopens the missing child's scope and its ancestors. The offline replay
+confirmed both behaviors on the encrypted revision 220 snapshot. All 67
+focused planner checks passed.

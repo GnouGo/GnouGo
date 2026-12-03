@@ -993,16 +993,20 @@ internal static partial class PlanningCompactConstruction
         var existing = new TaskPlanSymbols(state.Plan ?? new TaskPlan()).Tasks.Keys.ToHashSet(StringComparer.Ordinal);
         var remaining = construction.RebuildTasks.Where(t => !existing.Contains(t.Id)).ToArray();
         var remainingInputBytes = 4096;
+        var checkedPlacementShown = false;
         var result = new JsonObject { ["remaining"] = remaining.Length,
-            ["items"] = new JsonArray(remaining.Take(4).Select((t, index) =>
+            ["items"] = new JsonArray(remaining.Take(4).Select(t =>
             {
                 var placement = construction.RebuildScopes.Single(s => s.Tasks.Contains(t.Id, StringComparer.Ordinal) || s.Always.Contains(t.Id, StringComparer.Ordinal));
                 var original = construction.Invalidations.Last(i => i.Tasks.Any(old => old.Id == t.Id));
                 var item = new JsonObject { ["id"] = t.Id, ["kind"] = t.Kind, ["objective"] = t.Objective,
                     ["scope"] = placement.Path, ["phase"] = placement.Always.Contains(t.Id, StringComparer.Ordinal) ? "always" : "tasks",
                     ["evidence"] = "original:" + original.Sequence + ":" + t.Id };
-                if (index == 0 && CheckOriginalPlacement(state, t, placement) is { } checkedPlacement)
+                if (!checkedPlacementShown && CheckOriginalPlacement(state, t, placement) is { } checkedPlacement)
+                {
                     item["checkedPlacement"] = checkedPlacement;
+                    checkedPlacementShown = true;
+                }
                 {
                     var inputs = PlanningConstruction.TaskNode(t)["inputs"]?.DeepClone() ?? new JsonArray();
                     var bytes = System.Text.Encoding.UTF8.GetByteCount(inputs.ToJsonString());

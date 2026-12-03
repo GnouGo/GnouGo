@@ -90,10 +90,16 @@ internal static partial class PlanningConstruction
         var symbols = new TaskPlanSymbols(plan);
         var open = construction.OpenScopes.Concat(symbols.Scopes.Where(s => previous.Scopes.All(p => p.Path != s.Path)).Select(s => s.Path))
             .Distinct(StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
-        CompleteNewBusinessScopes(state, extension, previous, symbols);
+        var rebuilding = OutstandingRebuildScopes(construction, symbols);
+        open.UnionWith(rebuilding);
+        CompleteNewBusinessScopes(state, extension, previous, symbols, rebuilding);
         foreach (var path in extension.CloseScopes)
+        {
+            if (rebuilding.Contains(path))
+                Fail("CONSTRUCTION_REBUILD_REMAINING", path, "Restore the missing original tasks in this scope before closing it.");
             if ((!issued.Contains(path) && previous.Scopes.Any(s => s.Path == path)) || !open.Remove(path))
                 Fail("CONSTRUCTION_SCOPE_INVALID", path, "Only an issued open scope or a newly introduced child may close, once.");
+        }
         foreach (var closed in extension.CloseScopes)
             if (open.Any(p => IsDescendantScope(symbols, p, closed))) Fail("CONSTRUCTION_SCOPE_OPEN", closed, "Close child scopes before their parent.");
         if (extension.Complete && open.Count > 0)

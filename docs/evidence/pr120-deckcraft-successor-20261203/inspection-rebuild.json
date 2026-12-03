@@ -10,6 +10,12 @@
     "originalSubtree": ["step_16_inspect_final_slides", "step_16_inspect_final_slide"],
     "collection": "step_15_final_reviews.reviews",
     "guardSharedWithProducer": "present(step_14_reopen_after)",
+    "selectedOperation": "cap_48b2b6dfb2ed37598b895229",
+    "openScopesAfterApplyingTrial": [
+      "/tasks/record_review_evidence_result/body",
+      "/tasks/step_15_final_reviews/body",
+      "/root"
+    ],
     "constructionDiagnostics": [],
     "rebuildDiagnostics": [],
     "providerCalls": 0,

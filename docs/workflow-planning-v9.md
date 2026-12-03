@@ -59,11 +59,14 @@ presence check.
 Typed repair preserves requirements, effects, executable literals and unrelated work.
 If rollback removes a child and reopens its original scope, the block that
 created the surviving container can continue rebuilding in that scope.
-For the first missing task, the planner can check a copy of the exact
+For the first available task on the rebuild page, the planner can check a copy of the exact
 retained subtree in its original placement against the current plan and
 catalog. When compilation and rebuild validation succeed, the implementation
 selector and draft see its original guard, collection, dependencies and
 operations together.
+When a candidate reconstructs a control with a retained child still missing,
+the child's scope and its ancestors stay open. The next candidate also
+recovers that scope for an older partial rebuild.
 The invalidated fragment still needs business review.
 Explicit accepted-work revision invalidates affected approval. Code checks contracts,
 references, scope isolation, dependencies, permission/provenance, final graph and YAML.

@@ -447,6 +447,36 @@ public sealed class CompactConstructionTests
         Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MissingRetainedChildKeepsItsOwnScopeOpenAcrossPartialRebuilds(bool alreadyRebuilt)
+    {
+        var state = Fresh();
+        state.Catalog = new();
+        state.Requirements = new() { Outcomes = [new("req_0", "Preserve both values.")] };
+        var container = new PlanTask { Id = "container", Kind = "sequence", Objective = "Provide both values.",
+            Body = new() { Tasks = [Value("first"), Value("second")] } };
+        state.Plan = new() { Root = new() { Tasks = [container] } };
+        state.Construction!.OpenScopes = ["/root"];
+        PlanningConstruction.Rollback(state, "container", "Rebuild the retained sequence.");
+        var partial = PlanningConstruction.Clone(new TaskPlan { Root = new() { Tasks = [container] } }).Root.Tasks[0];
+        partial.Body!.Tasks.RemoveAt(1);
+        const string body = "/tasks/container/body";
+        if (alreadyRebuilt) state.Plan.Root.Tasks.Add(partial);
+        state.Construction.Compact!.CurrentStep = new() { Scope = "/root", Kind = "sequence",
+            BaseHash = PlanningConstruction.Hash(state.Plan), Id = "repair" };
+        var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
+        var extension = new PlanningConstructionExtension { Scope = "/root", Tasks = [alreadyRebuilt ? Value("independent") : partial] };
+        var candidate = PlanningConstruction.Apply(state, extension);
+        Assert.Contains(body, candidate.OpenScopes);
+        Assert.DoesNotContain(body, candidate.Extension.CloseScopes);
+        extension.CloseScopes = [body];
+        var error = Assert.Throws<PlanningResponseException>(() => PlanningConstruction.Apply(state, extension));
+        Assert.Contains(error.Diagnostics, finding => finding.Code == "CONSTRUCTION_REBUILD_REMAINING" && finding.Location == body);
+        Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
+    }
+
     [Fact]
     public async Task UnrelatedContractDoesNotEnterNextDraftOrBusinessReview()
     {
