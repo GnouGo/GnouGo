@@ -89,3 +89,11 @@ test reproduced admission of this exact revision to the replacement host,
 including the plan check and preparation of the unchanged candidate for
 fresh review. The associated Server test run passed all 41 checks.
 [Settled revision and financial audit](settled-revision-111.json)
+
+The replacement Server resumed F at revision 111 on `ebd00926`. It
+rechecked the candidate and 16 referenced contracts before the worker
+continued. Request 56 was the next issued request. Its independent local
+judge accepted the creation-and-save block, and F persisted checkpoint 3
+on the original candidate hash. The review included 120 actions and
+closed no additional requirements. F then requested the next business
+selection. [Checkpoint 3 and review receipt](resumed-creation-review.json)
