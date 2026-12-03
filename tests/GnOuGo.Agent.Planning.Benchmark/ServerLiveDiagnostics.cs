@@ -750,6 +750,8 @@ internal static partial class ServerLiveDiagnostics
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DependencyEvidence.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Navigation.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Validation.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.BusinessBlocks.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.DefectProgress.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.Evidence.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.Rollback.cs",
@@ -764,6 +766,9 @@ internal static partial class ServerLiveDiagnostics
                     "src/GnOuGo.Flow.Planning/PlanningModelCalls.Evidence.cs");
                 RequireReviewedSources(original, "5e337132c826120c8bc6ab4512f64f2aa4c7dc5f",
                     "extraction repair evidence", "src/GnOuGo.Flow.Planning/PlanningConstruction.DefectProgress.cs");
+                RequireReviewedSources(original, "929544dd9d55d5f9be893404649ddedd8c6a5586",
+                    "retained rebuild scope ownership", "src/GnOuGo.Flow.Planning/PlanningConstruction.cs",
+                    "src/GnOuGo.Flow.Planning/PlanningConstruction.BusinessBlocks.cs");
                 VerifyScopedBaseline(current, verifyBaseline);
                 baselineToVerify = current;
             }
