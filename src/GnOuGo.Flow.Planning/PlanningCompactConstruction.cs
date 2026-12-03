@@ -994,13 +994,15 @@ internal static partial class PlanningCompactConstruction
         var remaining = construction.RebuildTasks.Where(t => !existing.Contains(t.Id)).ToArray();
         var remainingInputBytes = 4096;
         var result = new JsonObject { ["remaining"] = remaining.Length,
-            ["items"] = new JsonArray(remaining.Take(4).Select(t =>
+            ["items"] = new JsonArray(remaining.Take(4).Select((t, index) =>
             {
                 var placement = construction.RebuildScopes.Single(s => s.Tasks.Contains(t.Id, StringComparer.Ordinal) || s.Always.Contains(t.Id, StringComparer.Ordinal));
                 var original = construction.Invalidations.Last(i => i.Tasks.Any(old => old.Id == t.Id));
                 var item = new JsonObject { ["id"] = t.Id, ["kind"] = t.Kind, ["objective"] = t.Objective,
                     ["scope"] = placement.Path, ["phase"] = placement.Always.Contains(t.Id, StringComparer.Ordinal) ? "always" : "tasks",
                     ["evidence"] = "original:" + original.Sequence + ":" + t.Id };
+                if (index == 0 && CheckOriginalPlacement(state, t, placement) is { } checkedPlacement)
+                    item["checkedPlacement"] = checkedPlacement;
                 {
                     var inputs = PlanningConstruction.TaskNode(t)["inputs"]?.DeepClone() ?? new JsonArray();
                     var bytes = System.Text.Encoding.UTF8.GetByteCount(inputs.ToJsonString());
@@ -1018,6 +1020,35 @@ internal static partial class PlanningCompactConstruction
         }
         if (remaining.Length > 0) result["semantics"] = RollbackSemantics;
         return result;
+    }
+
+    private static JsonObject? CheckOriginalPlacement(PlanningSession state, PlanTask original, PlanningConstructionRebuildScope placement)
+    {
+        if (state.Plan is null || state.Catalog is null || state.Construction!.Candidate is not null ||
+            !state.Construction.OpenScopes.Contains(placement.Path, StringComparer.Ordinal)) return null;
+        var plan = PlanningConstruction.Clone(state.Plan);
+        var symbols = new TaskPlanSymbols(plan);
+        if (symbols.Scopes.SingleOrDefault(scope => scope.Path == placement.Path) is not { } target) return null;
+        var subtree = PlanningConstruction.Clone(new TaskPlan { Root = new() { Tasks = [original] } }).Root;
+        var tasks = TaskPlanRevisions.Tasks(subtree).ToArray();
+        var ids = tasks.Select(task => task.Id).ToHashSet(StringComparer.Ordinal);
+        if (ids.Any(symbols.Tasks.ContainsKey)) return null;
+        var destination = placement.Always.Contains(original.Id, StringComparer.Ordinal) ? target.Source.Always : target.Source.Tasks;
+        destination.Add(subtree.Tasks[0]);
+        try { PlanningConstruction.RestoreRebuildPositions(state, plan, ids); }
+        catch (PlanningResponseException) { return null; }
+        if (PlanningConstruction.RebuildFindings(state, plan, complete: false).Any(finding => finding.Required) ||
+            TaskPlanCompiler.ValidateConstruction(plan, state.Catalog, state.Request, state.Construction.OpenScopes.ToHashSet(StringComparer.Ordinal))
+                .Diagnostics.Any(finding => finding.Required)) return null;
+        var declaration = PlanningConstruction.TaskNode(original);
+        return new JsonObject
+        {
+            ["scope"] = placement.Path, ["requires"] = declaration["requires"]?.DeepClone(),
+            ["items"] = declaration["items"]?.DeepClone(), ["dependsOn"] = declaration["dependsOn"]?.DeepClone(),
+            ["operations"] = new JsonArray(tasks.Select(task => task.Operation).OfType<string>().Distinct(StringComparer.Ordinal)
+                .Select(operation => (JsonNode?)JsonValue.Create(operation)).ToArray()),
+            ["semantics"] = "The current TaskPlan compiled with this exact retained subtree in its original placement and passed the rebuild checks. Choose its original kind and placement when they meet the requirement. Keep its guard, collection and ordering. The candidate still needs business review."
+        };
     }
 
     internal static JsonArray InterfaceDirectory(PlanningSession state, IEnumerable<string>? selected, int offset)

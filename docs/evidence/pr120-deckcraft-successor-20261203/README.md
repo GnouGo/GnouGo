@@ -123,3 +123,12 @@ both original branch bindings and preserved the candidate hash. All 216
 focused checks passed, including this replay and rejection of a stale
 declaration. F was running on `ebd00926` at this checkpoint.
 [Reopen branches, checkpoint 4 and measured receipts](reopen-branch-navigation.json)
+
+F twice proposed moving the final inspection loop into a new branch. At
+revision 220, the exact retained inspection subtree compiled at its original
+root placement against F's current catalog. The review and inspection loops
+share the same guard. At revision 230 the planner asked how to handle a
+missing review. The operator supplied the checked placement and the original
+failure behavior through the normal planning dialog. F recorded the answer
+at revision 231 and issued request 113. The two offline checks and the
+live answer are recorded separately. [Inspection rebuild and clarification](inspection-rebuild.json)

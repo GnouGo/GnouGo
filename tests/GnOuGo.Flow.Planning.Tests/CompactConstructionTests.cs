@@ -425,6 +425,28 @@ public sealed class CompactConstructionTests
         Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RebuildChecksTheFirstOriginalSubtreeAgainstTheCurrentPlan(bool available)
+    {
+        var state = await PlannerFixture.RunAsync(new TestRuntime { Respond = Simple }, Fresh());
+        PlanningConstruction.Rollback(state, "greet", "Rebuild the original producer and preserve its interface.");
+        state.Construction!.Compact!.CurrentStep = new() { Id = "repair", Scope = "/root", Kind = "value",
+            BaseHash = PlanningConstruction.Hash(state.Plan), BlockId = state.Construction.Compact.CurrentBlockId! };
+        if (!available) state.Construction.RebuildTasks.Single().DependsOn.Add("missing_producer");
+        var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
+        var entry = PlanningCompactConstruction.Context(state)["rebuild"]!["items"]![0]!;
+        Assert.Equal("greet", entry["id"]!.ToString());
+        if (available)
+        {
+            Assert.Equal("/root", entry["checkedPlacement"]!["scope"]!.ToString());
+            Assert.Empty(entry["checkedPlacement"]!["operations"]!.AsArray());
+        }
+        else Assert.Null(entry["checkedPlacement"]);
+        Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
+    }
+
     [Fact]
     public async Task UnrelatedContractDoesNotEnterNextDraftOrBusinessReview()
     {
