@@ -97,3 +97,12 @@ judge accepted the creation-and-save block, and F persisted checkpoint 3
 on the original candidate hash. The review included 120 actions and
 closed no additional requirements. F then requested the next business
 selection. [Checkpoint 3 and review receipt](resumed-creation-review.json)
+
+An offline copy of F's revision 111 compiled with the three delivery
+outputs. The trial used the revalidated `document_publish` contract and
+the existing `step_17_final_quality.eligible` predicate. Its success branch
+published each run-owned path and mapped the corresponding `downloadPath`
+to the caller. The completion validator returned zero diagnostics. The
+trial made zero model or tool calls. F still needs its own accepted
+publication bindings, workflow approval and execution, followed by both
+caller downloads. [Offline compilation result](offline-publication-compile.json)
