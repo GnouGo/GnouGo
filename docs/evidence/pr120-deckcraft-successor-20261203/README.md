@@ -222,3 +222,16 @@ Live request 169 selected `inspect_slide`, and request 170 used the typed
 original-task action. Checkpoint 6 accepted the inspection loop and its
 child at revision 352. The block's business review remained pending.
 [Selection, draft and checkpoint](checked-operation-selection.json)
+
+Live checkpoints 7 through 13 accepted the findings, visual assessment,
+title, table, chart, structural inspection and final quality steps.
+At revision 402 the accepted plan returned `qualityReport` and `findings`.
+All 25 historical rebuild declarations were present, with zero restoration
+findings. Request 192 selected the inspection loop a second time.
+The host still treated the retained rollback history as unfinished work.
+
+On the saved revisions before and after that selection, the updated selector
+offered an unchanged-plan claim for fresh block review. Submitting the claim
+in isolation reached the ordinary business judge with the same plan hash and
+zero technical findings. Both replays made zero model calls. All 176 focused
+tests passed. [Restored contributions and review eligibility](restored-block-review.json)

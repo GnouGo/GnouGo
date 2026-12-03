@@ -775,7 +775,8 @@ internal static partial class ServerLiveDiagnostics
                     "src/GnOuGo.Flow.Planning/PlanningConstruction.BusinessBlocks.cs");
                 const string prerequisiteRevision = "6a9c670c156ba44cbf9e002d756b60b085cf8a3a";
                 const string exportRevision = "29fad0283057de00eec0ac71acf0c4069ef5eb84";
-                RequireReviewedSourceHistory(original, [subtreeRevision, prerequisiteRevision, exportRevision], "exact original subtree reuse",
+                const string restoredReviewRevision = "838454bbaf3e6846acbee6ce90ea4a312c06aab5";
+                RequireReviewedSourceHistory(original, [subtreeRevision, prerequisiteRevision, exportRevision, restoredReviewRevision], "exact original subtree reuse",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Closure.cs",
                     "src/GnOuGo.Flow.Planning/PlanningConstruction.Evidence.cs",
                     "src/GnOuGo.Flow.Planning/PlanningConstruction.Requests.cs",
