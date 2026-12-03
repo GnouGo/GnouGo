@@ -171,3 +171,16 @@ physical attempts had measured usage. A fourth undispatched estimate at
 ordinal 116 had no Server or campaign receipt, request or HTTP entry for
 its exact identity. The audited balance was €26.589485, including the
 €8.75 execution reserve. [Revision 279 and replay evidence](settled-revision-279.json)
+
+The replacement Server revalidated 16 contracts and resumed F at request
+137. The full planner suite passed 3,498 tests. A detached replay also
+restored the outstanding originals and compiled publication of both files
+behind `step_17_final_quality.eligible`. The two references used the
+publisher's `downloadPath` fields. The replay made zero model calls.
+
+The live selector asked to restore the missing nested conditional before
+the next inspection. An operator revision at 283 received HTTP 409 because
+the worker owned the session. Replaying revisions 279 and 295 showed that
+the host could submit precisely that conditional for fresh local review
+while preserving the root reselection and its requirements. All 96 focused
+checks passed. [Recorded selection and review boundary](retained-child-selection.json)

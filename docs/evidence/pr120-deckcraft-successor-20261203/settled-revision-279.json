@@ -91,5 +91,41 @@
       "requestId": "0015537bda1744818123b640c9765a08:116:4432f8a36f9ff70612413867a9b5924dcc6197634790b19d1c4ec59f2632539a:f1f8ad3bb6380d0b5dfd869f74290f9eebba3c7674b641f8fd7dd4e1c300a539",
       "exactRecordsInServerOrCampaignRequestsHttpReceipts": 0
     }
-  ]
+  ],
+  "resumption": {
+    "harnessCommit": "d6ea20d0fbc30ec4476d939116cfccf932e796e9",
+    "startedUtc": "2026-12-03T14:22:36.7247604+00:00",
+    "priorSessionSha256": "567b99d4d256c760a5d47b53f7530d518c65b6f72415c0518d62a14be6d3f21d",
+    "recheckedContracts": 16,
+    "firstNewLogicalRequest": 137,
+    "firstNewRevision": 280
+  },
+  "offlinePublicationAfterRestoringRemainingOriginals": {
+    "session": "0015537bda1744818123b640c9765a08",
+    "snapshotRevision": 279,
+    "baselineHash": "37ba8702d2ccdb30ddd0a91980de154cb862e9d6e022782a0cc78b5ee3536662",
+    "candidateHash": "0d34dc176f68d4ed248878fc388c54138fad19aee7aa8aca40077796a411f614",
+    "compiledHash": "15e5297b65736214456362d0a2838c0fe7119e15a70637bc137d94b48a4e9236",
+    "publicationContractVersion": "json-v1:e628b8b7213b3ce00e32e9a595a61b9a8f21991f29c5b4981a9e46e3a3ae7fff",
+    "deliveryGate": "step_17_final_quality.eligible",
+    "beforeFilePath": "workflows/pr120-agent-routing-20261126-30/deckcraft-8-fr-20261203-f/before.pptx",
+    "afterFilePath": "workflows/pr120-agent-routing-20261126-30/deckcraft-8-fr-20261203-f/after.pptx",
+    "resultPort": "downloadPath",
+    "rootOutputs": [
+      "qualityReport",
+      "findings",
+      "presentationPath",
+      "beforeDownload",
+      "afterDownload"
+    ],
+    "completionDiagnostics": 0,
+    "modelCallsMadeByProbe": 0,
+    "executionStarted": false
+  },
+  "validation": {
+    "plannerTestsPassed": 3498,
+    "focusedPlannerTestsPassed": 82,
+    "cleanReleaseBuildWarnings": 0,
+    "cleanReleaseBuildErrors": 0
+  }
 }
