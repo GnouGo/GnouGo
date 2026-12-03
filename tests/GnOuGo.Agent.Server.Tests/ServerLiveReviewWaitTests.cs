@@ -248,6 +248,10 @@ public sealed class ServerLiveReviewWaitTests
     [InlineData("wrong_source")]
     [InlineData("wrong_workspace")]
     [InlineData("other_receipt")]
+    [InlineData("local_preview")]
+    [InlineData("preview_with_usage")]
+    [InlineData("preview_after_last")]
+    [InlineData("ordinal_gap")]
     [InlineData("finished")]
     [InlineData("different_observation")]
     public void ImportedHostRestartRequiresTheExactSettledOwner(string scenario)
@@ -267,6 +271,10 @@ public sealed class ServerLiveReviewWaitTests
             } },
             PendingCall = scenario == "pending" ? new() { Id = requestId } : null
         };
+        if (scenario is "local_preview" or "preview_with_usage" or "ordinal_gap")
+            state.RequestMeasurements.Insert(0, new() { RequestId = scenario == "ordinal_gap" ? "successor:2:preview" : "successor:1:preview",
+                InputTokens = scenario == "preview_with_usage" ? 1 : null });
+        if (scenario == "preview_after_last") state.RequestMeasurements.Add(new() { RequestId = "successor:2:preview" });
         state.Request.Options["accepted_plan_source"] = new JsonObject
             { ["session"] = "original", ["revision"] = 5, ["sourcePlanHash"] = hash, ["baselineHash"] = hash, ["destinationDirectory"] = "workflows/campaign/successor-run" };
         var previous = new JsonObject
@@ -278,9 +286,49 @@ public sealed class ServerLiveReviewWaitTests
         };
         if (scenario == "finished") previous["finished_utc"] = "2026-01-01";
         if (scenario == "different_observation") previous["session"]!["revision"] = 10;
-        if (scenario == "settled") ServerLiveDiagnostics.RequireScopedResume(previous, state, "11", settledImport: true);
+        if (scenario is "settled" or "local_preview") ServerLiveDiagnostics.RequireScopedResume(previous, state, "11", settledImport: true);
         else Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(previous, state, "11", settledImport: true));
         Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(previous, state, "11"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("agent-planning-model-requests-v11")]
+    [InlineData("agent-planning-model-http-v11")]
+    [InlineData("agent-planning-model-receipts-v11")]
+    [InlineData("planning-evaluation-requests")]
+    [InlineData("planning-evaluation-http-attempts")]
+    [InlineData("planning-evaluation-receipts")]
+    public async Task SettledPreviewRequiresAbsenceFromEveryDispatchStore(string? occupiedCollection)
+    {
+        const string owner = "successor";
+        const string preview = "successor:1:preview:schema";
+        const string admitted = "successor:1:request:schema";
+        var ct = TestContext.Current.CancellationToken;
+        var state = new PlanningSession
+        {
+            Request = new() { TenantId = "benchmark", SessionId = owner },
+            RequestMeasurements = [new() { RequestId = preview }, new() { RequestId = admitted, Admission = "admitted" }],
+            Usage = new() { JournaledAttempts = new Dictionary<string, LLMJournaledAttempt>
+            {
+                [admitted + ":attempt:1"] = new(20, 20, 1, 1, new(2, 1, 3, 0.1m, 0.1m, new string('a', 64)))
+            } }
+        };
+        var records = new BenchmarkCampaignTests.Records();
+        var campaign = new BenchmarkCampaign(records, "campaign");
+        await campaign.SaveAsync("planning-evaluation-receipts", admitted, new()
+        {
+            ["usage"] = new JsonObject { ["benchmark_usage_bounded"] = true }, ["json"] = new JsonObject()
+        }, ct);
+        if (occupiedCollection is null)
+        {
+            await ServerLiveDiagnostics.VerifySettledExchangesAsync(campaign, state, ct);
+            return;
+        }
+        if (occupiedCollection.StartsWith("agent-", StringComparison.Ordinal))
+            await records.UpsertAsync(occupiedCollection, "benchmark", owner + ":" + preview, "{}", "test", ct);
+        else await campaign.SaveAsync(occupiedCollection, preview, new(), ct);
+        await Assert.ThrowsAsync<PlanningConflictException>(() => ServerLiveDiagnostics.VerifySettledExchangesAsync(campaign, state, ct));
     }
 
     private static string Serialize(PlanningSession state) => JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);

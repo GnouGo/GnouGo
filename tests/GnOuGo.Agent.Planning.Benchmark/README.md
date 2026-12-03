@@ -391,6 +391,11 @@ after a host replacement at a settled revision. Use
 with the original run, workspace and transport profile. The observer snapshot
 and encrypted owner must agree exactly. Every journaled attempt must have
 verified usage and the last request must have a complete measured receipt.
+A preparation estimate may share an ordinal with the measured request that
+followed it. Resumption checks the estimate's exact identity against the
+Server and campaign request, transport and receipt stores. It accepts a
+local estimate only when all six records are absent and it has no result,
+usage or duration.
 The benchmark holds the Server owner lease while checking provenance, the
 current plan, configuration and MCP builds. Recovery continues the same
 session with its captured limits and cumulative usage.

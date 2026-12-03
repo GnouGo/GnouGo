@@ -718,11 +718,7 @@ internal static partial class ServerLiveDiagnostics
                 if (selectedTransport is null || !JsonNode.DeepEquals(current.Request.Options[PlanningTransportPolicies.OptionName],
                         JsonSerializer.SerializeToNode(selectedTransport, PlanningJsonContext.Default.PlanningTransportPolicy)))
                     throw new PlanningConflictException("The selected transport must match the imported owner's original capture.");
-                var last = current.RequestMeasurements![^1];
-                var receipt = await campaign.LoadAsync("planning-evaluation-receipts", last.RequestId, CancellationToken.None);
-                if (receipt?["usage"]?["benchmark_usage_bounded"]?.GetValue<bool>() != true ||
-                    receipt["json"] is null && receipt["text"] is null)
-                    throw new PlanningConflictException("The last imported-owner request lacks its complete, measured response.");
+                await VerifySettledExchangesAsync(campaign, current, CancellationToken.None);
             }
             var original = previous["source"]!.GetValue<string>();
             if (SchemaPortabilityCampaign.Git("diff", "--name-only", "HEAD", "--", "src").Length != 0)
@@ -1369,10 +1365,54 @@ internal static partial class ServerLiveDiagnostics
             previous["workspace_relative"]?.ToString() is { Length: > 0 } directory && directory == provenance["destinationDirectory"]?.ToString() &&
             current.Construction?.Checkpoints.FirstOrDefault() is { Sequence: 1, Step: null } first &&
             first.Fragment["transition"]?.ToString() == "accepted_plan_baseline" && first.PlanHash == provenance["baselineHash"]?.ToString() &&
-            current.ModelCalls > 0 && current.RequestMeasurements is { Count: > 0 } calls && calls.Count == current.ModelCalls &&
-            current.Usage is { UncertainCalls: 0, JournaledAttempts.Count: > 0 } usage &&
-            usage.JournaledAttempts.Keys.Any(key => key.StartsWith(calls[^1].RequestId + ":attempt:", StringComparison.Ordinal)) &&
-            usage.JournaledAttempts.Values.All(attempt => attempt.VerifiedUsage is not null);
+            HasSettledRequestSequence(current);
+    }
+
+    private static bool HasSettledRequestSequence(PlanningSession state)
+    {
+        if (state.ModelCalls <= 0 || state.RequestMeasurements is not { Count: > 0 } measurements ||
+            state.Usage is not { UncertainCalls: 0, JournaledAttempts.Count: > 0 } usage) return false;
+        var physical = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (key, attempt) in usage.JournaledAttempts)
+        {
+            var split = key.LastIndexOf(":attempt:", StringComparison.Ordinal);
+            if (split <= 0 || attempt.VerifiedUsage is null || !int.TryParse(key.AsSpan(split + 9), out var number) || number < 1 ||
+                key != key[..split] + ":attempt:" + number.ToString(System.Globalization.CultureInfo.InvariantCulture)) return false;
+            physical.Add(key[..split]);
+        }
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var ordinal = 1;
+        foreach (var row in measurements)
+        {
+            var prefix = state.Request.SessionId + ":" + ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":";
+            if (ordinal > state.ModelCalls || !row.RequestId.StartsWith(prefix, StringComparison.Ordinal) || !seen.Add(row.RequestId)) return false;
+            if (physical.Remove(row.RequestId)) ordinal++;
+            else if (row.Admission != "prepared" || row.Result is not null || row.InputTokens is not null ||
+                row.OutputTokens is not null || row.DurationMilliseconds is not null) return false;
+        }
+        return ordinal - 1 == state.ModelCalls && physical.Count == 0;
+    }
+
+    internal static async Task VerifySettledExchangesAsync(BenchmarkCampaign campaign, PlanningSession state, CancellationToken ct)
+    {
+        var calls = state.RequestMeasurements!;
+        foreach (var row in calls.Where(row => row.Admission == "prepared" &&
+            !state.Usage!.JournaledAttempts!.Keys.Any(key => key.StartsWith(row.RequestId + ":attempt:", StringComparison.Ordinal))))
+        {
+            // A local preview can share the next logical ordinal with the eventual
+            // admitted request. Even one durable record disqualifies this shortcut.
+            var serverKey = state.Request.SessionId + ":" + row.RequestId;
+            foreach (var collection in new[] { PlanningModelJournal.RequestCollection, PlanningModelJournal.HttpCollection, PlanningModelJournal.Collection })
+                if (await campaign.Records.GetAsync(collection, state.Request.TenantId, serverKey, BenchmarkCampaign.Author, ct) is not null)
+                    throw new PlanningConflictException("A prepared request has Server dispatch history.");
+            foreach (var collection in new[] { "planning-evaluation-requests", BenchmarkHttpJournal.Collection, "planning-evaluation-receipts" })
+                if (await campaign.LoadAsync(collection, row.RequestId, ct) is not null)
+                    throw new PlanningConflictException("A prepared request has campaign dispatch history.");
+        }
+        var receipt = await campaign.LoadAsync("planning-evaluation-receipts", calls[^1].RequestId, ct);
+        if (receipt?["usage"]?["benchmark_usage_bounded"]?.GetValue<bool>() != true ||
+            receipt["json"] is null && receipt["text"] is null)
+            throw new PlanningConflictException("The last imported-owner request lacks its complete, measured response.");
     }
 
     internal static void VerifyScopedBaseline(PlanningSession state, string expectedHash)
