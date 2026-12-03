@@ -346,7 +346,10 @@ internal static partial class PlanningCompactConstruction
             compact.CurrentBlockId = null;
         }
         compact.PendingCommitments.Clear();
-        compact.ReplacementScope = null; compact.ReplacementRequirements = null;
+        if (!state.Construction.Candidate.Reviews.Any(review => review["purpose"]?.ToString() == "retained_prerequisite" &&
+            review["baseline"]?.ToString() == state.Construction.Candidate.BaseHash &&
+            review["replacementScope"]?.ToString() == compact.ReplacementScope))
+        { compact.ReplacementScope = null; compact.ReplacementRequirements = null; }
         compact.RequirementPageRequested = false; compact.RequirementOffset = 0;
     }
 

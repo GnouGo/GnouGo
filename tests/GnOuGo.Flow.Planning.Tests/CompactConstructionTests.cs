@@ -549,6 +549,9 @@ public sealed class CompactConstructionTests
     [InlineData("exact")]
     [InlineData("different-block")]
     [InlineData("replacement")]
+    [InlineData("matching-reselection")]
+    [InlineData("different-requirements")]
+    [InlineData("outside-replacement")]
     [InlineData("effect")]
     [InlineData("existing")]
     public void ClosedRebuildRestoresOnlyAnOriginalPureChildOfTheActiveBlock(string scenario)
@@ -570,12 +573,26 @@ public sealed class CompactConstructionTests
         construction.Compact!.CurrentBlockId = "active";
         construction.Compact.Blocks = [new() { Id = "active", Objective = "Provide both values.", RequirementIds = ["req_0"] }];
         if (scenario == "replacement") construction.Compact.ReplacementScope = "/root";
+        if (scenario is "matching-reselection" or "different-requirements" or "outside-replacement")
+        {
+            var scope = scenario == "outside-replacement" ? "/tasks/unrelated/body" : "/root";
+            if (scenario == "outside-replacement")
+            {
+                state.Plan.Root.Tasks.Add(new() { Id = "unrelated", Kind = "sequence", Objective = "Another scope.", Body = new() });
+                construction.OpenScopes.Add(scope);
+            }
+            construction.Compact.ReplacementScope = scope;
+            construction.Compact.ReplacementRequirements = [scenario == "different-requirements" ? "unrelated" : "req_0"];
+            construction.Compact.RejectedSteps.Add(new JsonObject { ["reason"] = "Restore the missing value before continuing.",
+                ["step"] = new JsonObject { ["scope"] = scope, ["blockId"] = "active", ["baseHash"] = PlanningConstruction.Hash(state.Plan),
+                    ["requirementIds"] = new JsonArray(construction.Compact.ReplacementRequirements[0]) } });
+        }
         construction.Checkpoints.Add(new() { Sequence = 1, PlanHash = PlanningConstruction.Hash(state.Plan),
             TaskIds = ["container", "first"], ClosedScopes = ["/tasks/container/body"],
             Step = new() { BlockId = scenario == "different-block" ? "unrelated" : "active" } });
         var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
         var result = PlanningCompactConstruction.PrepareMissingRetainedChild(state);
-        if (scenario == "exact")
+        if (scenario is "exact" or "matching-reselection")
         {
             var candidate = result!.Construction!.Candidate!;
             Assert.Equal(["second"], candidate.TaskIds);
@@ -583,6 +600,15 @@ public sealed class CompactConstructionTests
             Assert.Equal(["/root"], candidate.OpenScopes);
             Assert.True(HybridWorkflowPlanner.NeedsBusinessReview(result, candidate));
             Assert.False(candidate.BusinessReviewed);
+            if (scenario == "matching-reselection")
+            {
+                Assert.Equal("second", candidate.Reviews.Single()["taskId"]!.ToString());
+                result.Plan = candidate.Plan;
+                PlanningCompactConstruction.Accept(result, reviewed: true);
+                Assert.Equal("/root", result.Construction.Compact!.ReplacementScope);
+                Assert.Equal(["req_0"], result.Construction.Compact.ReplacementRequirements);
+                Assert.Null(result.Construction.Compact.CurrentStep);
+            }
         }
         else Assert.Null(result);
         Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));

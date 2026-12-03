@@ -76,6 +76,9 @@ When its owning business block is active and free to select its next step,
 the planner can prepare a scoped reconstruction of the saved child. It checks
 the ordering and exports of every accepted scope and submits the exact
 changed owner slot for a fresh business review.
+During reselection the same repair may restore a child inside the recorded
+replacement scope when the active block still owns the same requirements.
+After review, selection resumes in that recorded scope.
 Explicit accepted-work revision invalidates affected approval. Code checks contracts,
 references, scope isolation, dependencies, permission/provenance, final graph and YAML.
 A favorable Judge or successful compilation never grants execution authority.

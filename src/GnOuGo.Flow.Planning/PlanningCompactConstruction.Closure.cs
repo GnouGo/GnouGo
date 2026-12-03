@@ -289,7 +289,13 @@ internal static partial class PlanningCompactConstruction
     private static IEnumerable<AcceptedTransition> AcceptedTransitions(PlanningSession state)
     {
         if (state.PendingCall is not null || state.Construction!.Candidate is not null || State(state).CurrentStep is not null ||
-            state.EditablePaths is not null || State(state).ReplacementScope is not null || state.Diagnostics.Any(item => item.Required)) yield break;
+            state.EditablePaths is not null || state.Diagnostics.Any(item => item.Required)) yield break;
+        if (State(state).ReplacementScope is not null)
+        {
+            if (PrepareMissingRetainedChild(state) is { } prerequisite)
+                yield return new("reconstruction", "missing_original_inside_replacement_scope", null, prerequisite);
+            yield break;
+        }
         var resumed = CloneTransitionState(state);
         ReconcileContinuations(resumed);
         if (!JsonNode.DeepEquals(PlanningConstruction.Node(State(state), PlanningJsonContext.Default.PlanningCompactConstructionState),
@@ -332,12 +338,17 @@ internal static partial class PlanningCompactConstruction
         if (state.Plan is not { } plan || state.Catalog is null || state.EditablePaths is not null ||
             state.PendingCall is not null || state.ApprovedHash is not null || state.Diagnostics.Any(d => d.Required) ||
             state.Construction is not { Candidate: null, RebuildTasks.Count: > 0,
-                Compact: { CurrentStep: null, ReplacementScope: null, ResumingStepId: null } compact } construction ||
+                Compact: { CurrentStep: null, ResumingStepId: null } compact } construction ||
             compact.SuspendedSteps?.Any(Active) == true || CurrentBlock(state) is not { CompletionCheckpoint: null } block) return null;
+        var replacement = compact.ReplacementScope;
+        if (replacement is not null && (MatchingRejectedStep(state) is null || !construction.OpenScopes.Contains(replacement) ||
+            compact.ReplacementRequirements is not { } requirements ||
+            !requirements.ToHashSet(StringComparer.Ordinal).SetEquals(block.RequirementIds))) return null;
         var symbols = new TaskPlanSymbols(plan);
         foreach (var placement in construction.RebuildScopes.Where(scope => !construction.OpenScopes.Contains(scope.Path)))
         {
-            if (symbols.Scopes.FirstOrDefault(scope => scope.Path == placement.Path)?.Owner is not { } owner ||
+            if (replacement is not null && !ScopeWithin(plan, placement.Path, replacement) ||
+                symbols.Scopes.FirstOrDefault(scope => scope.Path == placement.Path)?.Owner is not { } owner ||
                 !construction.Checkpoints.Any(checkpoint => checkpoint.Step?.BlockId == block.Id && checkpoint.InvalidatedTaskIds.Count == 0 &&
                     checkpoint.TaskIds.Contains(owner.Id) && checkpoint.ClosedScopes.Contains(placement.Path))) continue;
             foreach (var id in placement.Tasks.Concat(placement.Always).Where(id => !symbols.Tasks.ContainsKey(id)))
@@ -368,6 +379,9 @@ internal static partial class PlanningCompactConstruction
                         TaskPlanCompiler.ValidateConstruction(candidate.Plan, state.Catalog, state.Request, candidate.OpenScopes.ToHashSet(StringComparer.Ordinal),
                             declaredOutputs: state.Requirements?.Outputs).Diagnostics.Any(finding => finding.Required)) continue;
                     candidate.AuthorizedPaths = ["/tasks/" + owner.Id];
+                    if (replacement is not null)
+                        candidate.Reviews.Add(new JsonObject { ["purpose"] = "retained_prerequisite", ["taskId"] = id,
+                            ["replacementScope"] = replacement, ["baseline"] = candidate.BaseHash });
                     probe.Construction!.Candidate = candidate;
                     PlanningConstruction.PreserveAccepted(probe, candidate.Plan);
                     return probe;

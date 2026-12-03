@@ -593,6 +593,13 @@ internal static partial class PlanningCompactConstruction
         };
         // Historical evidence remains retrievable even when a changed baseline
         // makes its old finding inapplicable to this decision.
+        if (compact.ReplacementScope is { } retryScope && state.Construction.Checkpoints.LastOrDefault() is { } latest &&
+            latest.Step?.BlockId == compact.CurrentBlockId && latest.PlanHash == PlanningConstruction.Hash(state.Plan) &&
+            latest.Reviews.FirstOrDefault(review => review["purpose"]?.ToString() == "retained_prerequisite" &&
+                review["replacementScope"]?.ToString() == retryScope && review["baseline"]?.ToString() == latest.BaseHash) is { } restored)
+            context["restoredPrerequisite"] = new JsonObject { ["task"] = restored["taskId"]?.DeepClone(),
+                ["checkpoint"] = latest.Sequence, ["scope"] = retryScope,
+                ["next"] = "The original child has returned to its recorded scope. Continue the retained selection using the current rebuild directory." };
         if (context["reselection"] is null && compact.ReplacementScope is not null && compact.RejectedSteps.Count > 0)
             context["reselectionHistory"] = new JsonObject { ["evidence"] = "rejected:" + (compact.RejectedSteps.Count - 1) };
         if (progress.Findings.Count > 0) context["currentPlanFindings"] = progress.Findings;
