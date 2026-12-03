@@ -1,0 +1,67 @@
+{
+  "run": "deckcraft-8-fr-20261203-f",
+  "session": "0015537bda1744818123b640c9765a08",
+  "sourceCommit": "be108a46",
+  "capturedProvenance": {
+    "session": "1e79a5b9fd6c40479286183f7c987f1a",
+    "revision": 601,
+    "checkpoint": 24,
+    "sourcePlanHash": "52c72ef854c92c4e18dec9583c662da19f190113b338d6a65d4701d5d07de1e5",
+    "baselineHash": "9ac88eba6957b30f2b7e9e3fcddf7a0590b4da425a68061b581f6dd357694c02",
+    "sourceDirectory": "workflows/pr120-agent-routing-20261126-30/deckcraft-8-fr-20261201-e",
+    "destinationDirectory": "workflows/pr120-agent-routing-20261126-30/deckcraft-8-fr-20261203-f"
+  },
+  "transport": {
+    "version": 2,
+    "maxAttempts": 3,
+    "maxUncertainRetries": 1,
+    "attemptTimeoutMilliseconds": 600000,
+    "baseDelayMilliseconds": 1000,
+    "maxDelayMilliseconds": 30000,
+    "maxTotalDelayMilliseconds": 60000,
+    "independentGenerationMaxElapsedMilliseconds": 1260000
+  },
+  "planningLimits": {
+    "max_calls": 230,
+    "max_total_tokens": 9000000,
+    "max_elapsed_ms": 7200000,
+    "max_estimated_cost": {
+      "amount": "25.55573202374924938956821456",
+      "currency": "EUR"
+    }
+  },
+  "diagnosticFunding": {
+    "planningCostTargetEur": 6,
+    "executionReserveEur": "8.75"
+  },
+  "firstTechnicalCheckpoint": {
+    "hash": "9ac88eba6957b30f2b7e9e3fcddf7a0590b4da425a68061b581f6dd357694c02",
+    "tasks": 121,
+    "associatedRequirements": [
+      "req_0",
+      "req_1",
+      "req_10",
+      "req_8",
+      "req_9",
+      "req_12",
+      "req_2",
+      "req_3",
+      "req_4",
+      "req_5",
+      "req_6",
+      "req_7"
+    ],
+    "closed": [],
+    "reviews": []
+  },
+  "resolvedPublication": {
+    "method": "document_publish",
+    "version": "json-v1:e628b8b7213b3ce00e32e9a595a61b9a8f21991f29c5b4981a9e46e3a3ae7fff"
+  },
+  "originalOutputs": [
+    "qualityReport",
+    "findings"
+  ],
+  "approvedAtStart": null,
+  "savedWorkflowAtStart": null
+}

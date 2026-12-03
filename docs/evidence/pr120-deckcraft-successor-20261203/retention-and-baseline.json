@@ -1,0 +1,108 @@
+{
+  "sourceRun": "deckcraft-8-fr-20261201-e",
+  "sourceSession": "1e79a5b9fd6c40479286183f7c987f1a",
+  "revision": 601,
+  "checkpoint": 24,
+  "sourcePlanHash": "52c72ef854c92c4e18dec9583c662da19f190113b338d6a65d4701d5d07de1e5",
+  "request": 246,
+  "requestBodyHash": "67fdb2d5520ac8a8d7bab79da9c7b3839d9316d10a6b8c8c6622067a43174c50",
+  "serverJournalHash": "65e42c96aff5337eb891874ab4b02303dea2edda4bdc973c6d3712ef2a6124a4",
+  "campaignJournalHash": "9233dd76419751842ebd45c205d16ca94b4997b6a0f3cf73959f83ba2ca0d665",
+  "partialResponseBytes": 4633794,
+  "originalAttempts": [
+    {
+      "physical_id_sha256": "ed516d0d03951d54db198983c897b89df33d841b0122b0139d6762b1ce3510c3",
+      "provider_request_id_sha256": "e9c4346e49a7df61dd2fbe95a112700db68363f7f1f2d5d40243fb126947f4d9",
+      "status": null,
+      "started_utc": "2026-12-02T23:23:04.9830447+00:00",
+      "completed_utc": "2026-12-02T23:33:05.6041214+00:00",
+      "failure_phase": "response_body",
+      "retry_header": null,
+      "requested_delay_ms": null,
+      "retry_not_before_utc": null,
+      "observed_status": 200,
+      "protocol_complete": null,
+      "usage_known": null,
+      "response_id_available": true,
+      "body_available": false,
+      "partial_body_available": true,
+      "receipt_retrievals": []
+    }
+  ],
+  "exactStoredCompletionGets": [
+    {
+      "method": "GET",
+      "status": 404,
+      "response_sha256": "f6f7db0719eaef233b053123100b2d346f5e49b5e5c81c70f3d1dec57d05d786",
+      "exact_completion": false,
+      "usage_available": false,
+      "generation_dispatches": 0
+    },
+    {
+      "method": "GET",
+      "status": 404,
+      "response_sha256": "f6f7db0719eaef233b053123100b2d346f5e49b5e5c81c70f3d1dec57d05d786",
+      "exact_completion": false,
+      "usage_available": false,
+      "generation_dispatches": 0
+    }
+  ],
+  "retention": {
+    "evidence_hash": "0adb15f410747ccb479745fac7642d9ac28017464d639c51bd81846f48545aa0",
+    "authorization_hash": "4ee869063c1e2ae0a84e3453a00dced3d716a09f962fc15dee293bdd670915c4",
+    "retained_at": "2026-12-03T08:45:36.8136467+00:00",
+    "outcome": "inconclusive",
+    "reservation_retained": true,
+    "request_replay_forbidden": true,
+    "run_continuation_forbidden": true
+  },
+  "capturedHttpHoldEur": "0.3848974943052391799544419135",
+  "capturedServerHoldEur": "0.3871718377088305489260143198",
+  "incrementalServerHoldEur": "0.0022743434035913689715724063",
+  "isolatedValidation": {
+    "target": "deckcraft-8-fr-20261203-f",
+    "baseline": "9ac88eba6957b30f2b7e9e3fcddf7a0590b4da425a68061b581f6dd357694c02",
+    "technicalTasks": 121,
+    "requirementCount": 13,
+    "associatedRequirements": [
+      "req_0",
+      "req_1",
+      "req_10",
+      "req_8",
+      "req_9",
+      "req_12",
+      "req_2",
+      "req_3",
+      "req_4",
+      "req_5",
+      "req_6",
+      "req_7"
+    ],
+    "reviewCount": 0,
+    "contracts": 18,
+    "publishContractVersion": "json-v1:e628b8b7213b3ce00e32e9a595a61b9a8f21991f29c5b4981a9e46e3a3ae7fff",
+    "modelCalls": 0,
+    "policy": {
+      "Version": 2,
+      "MaxAttempts": 3,
+      "MaxUncertainRetries": 1,
+      "AttemptTimeoutMilliseconds": 600000,
+      "BaseDelayMilliseconds": 1000,
+      "MaxDelayMilliseconds": 30000,
+      "MaxTotalDelayMilliseconds": 60000,
+      "IndependentGenerationMaxElapsedMilliseconds": 1260000
+    }
+  },
+  "budgetAfterRetention": {
+    "ceilingEur": 190,
+    "physicalAttempts": 3529,
+    "unknownAttempts": 9,
+    "tariffEstimateEur": "147.1232915717539863325740409",
+    "httpReservationsEur": "6.6062255125284738041002277909",
+    "retainedServerExcessEur": "1.9647508919682904737575167342",
+    "balanceEur": "34.3057320237492493895682145749",
+    "executionVerificationReserveEur": "8.75",
+    "availablePlanningEur": "25.5557320237492493895682145749",
+    "providerInvoiceEur": null
+  }
+}
