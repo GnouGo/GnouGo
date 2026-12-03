@@ -11,6 +11,41 @@ using GnOuGo.Planning.Examples;
 namespace GnOuGo.Agent.Server.Tests;
 public sealed class BenchmarkCampaignTests
 {
+    [Theory]
+    [InlineData("unsent", true)]
+    [InlineData("other_payload", false)]
+    [InlineData("other_tenant", false)]
+    [InlineData("other_policy", false)]
+    [InlineData("attempt", false)]
+    [InlineData("wire", false)]
+    [InlineData("receipt", false)]
+    [InlineData("closed", false)]
+    [InlineData("failure_after_send", false)]
+    public async Task FirstSendEvidenceRequiresTheExactCancelledEmptyTransport(string scenario, bool expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var campaign = new BenchmarkCampaign(new Records(), "campaign");
+        var owner = new PlanningRequest { TenantId = "benchmark", SessionId = "owner" };
+        PlanningTransportPolicies.Capture(owner, new() { Version = 2, MaxUncertainRetries = 1, IndependentGenerationMaxElapsedMilliseconds = 1260000 });
+        var request = new LLMRequest { ClientRequestId = "owner:1:original", Model = "fixture", Prompt = "Original" };
+        var id = request.ClientRequestId;
+        var issued = JsonSerializer.SerializeToNode(request, PlanningJsonContext.Default.LLMRequest)!.AsObject();
+        await campaign.SaveAsync("planning-evaluation-requests", id, issued, ct);
+        var policy = new JsonObject { ["allow_http_recovery"] = true, ["planning_transport_policy"] = owner.Options[PlanningTransportPolicies.OptionName]!.DeepClone() };
+        var wire = new JsonObject { ["Fingerprint"] = "", ["Attempts"] = new JsonArray(), ["DelayMilliseconds"] = 0 };
+        if (scenario == "attempt") wire["Attempts"]!.AsArray().Add(new JsonObject { ["Id"] = id + ":1" });
+        if (scenario == "wire") wire["Fingerprint"] = new string('a', 64);
+        await campaign.SaveAsync(BenchmarkHttpJournal.Collection, id, new JsonObject { ["transport"] = wire, ["effective_transport_policy"] = policy,
+            ["effective_transport_policy_hash"] = scenario == "other_policy" ? "changed" : PlanningGraphCompiler.Fingerprint(policy.ToJsonString()) }, ct);
+        await campaign.SaveAsync("planning-evaluation-failures", id, new JsonObject { ["stage"] = "dispatch", ["exception_type"] = "TaskCanceledException",
+            ["attempt_count"] = scenario == "failure_after_send" ? 1 : (int?)null }, ct);
+        if (scenario == "receipt") await campaign.SaveAsync("planning-evaluation-receipts", id, new(), ct);
+        if (scenario == "closed") await campaign.SaveAsync("planning-evaluation-closures", id, new(), ct);
+        if (scenario == "other_payload") request.Prompt = "Changed";
+        if (scenario == "other_tenant") owner.TenantId = "another";
+        Assert.Equal(expected, await campaign.IsUnsentPlanningRequestAsync(owner, request, ct));
+    }
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]

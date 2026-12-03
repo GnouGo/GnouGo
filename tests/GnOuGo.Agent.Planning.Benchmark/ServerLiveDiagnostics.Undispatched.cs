@@ -40,12 +40,14 @@ internal static partial class ServerLiveDiagnostics
             record["version"]?.GetValue<int>() != 1 || record["request_hash"]?.ToString() != fingerprint ||
             !JsonNode.DeepEquals(record["policy"], owner.Options[PlanningTransportPolicies.OptionName]) ||
             !record.ContainsKey("transport") || record["transport"] is not null || record["reserved_attempts"]?.GetValue<int>() != 1 ||
-            record["deadline_utc"]?.GetValue<DateTimeOffset>() is not { } deadline || deadline <= DateTimeOffset.UtcNow ||
+            record["deadline_utc"]?.GetValue<DateTimeOffset>() is not { } deadline ||
             reservation is null || reservation["verifiedUsage"] is not null ||
             !JsonNode.DeepEquals(record["input_ceiling"], reservation["inputTokenCeiling"]) ||
             !JsonNode.DeepEquals(record["output_ceiling"], reservation["outputTokenCeiling"]) ||
             attempts!.Any(p => p.Key.StartsWith(pending.Id + ":attempt:", StringComparison.Ordinal) && p.Key != pending.Id + ":attempt:1") ||
             budget?["releasedBeforeDispatch"]?[pending.Id + ":attempt:1"] is not null)
             throw new PlanningConflictException("The issued request, original reservation and independent pre-dispatch journals must agree.");
+        if (deadline <= DateTimeOffset.UtcNow)
+            throw new PlanningConflictException($"The original first-send deadline expired at {deadline:O}. The request and reservation are preserved.");
     }
 }
