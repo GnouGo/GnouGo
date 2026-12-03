@@ -49,3 +49,21 @@ At startup the full campaign audit counted 3,529 physical attempts with
 reservations totaling €6.606226. Separate or excess Server exposure added
 €1.964751 after deduplication. The balance was €34.305732, including €8.75
 protected for execution and verification.
+
+## Fresh review of the initial presentation
+
+F's local judge accepted the creation and save responsibility at checkpoint 2.
+The selection cited 38 existing producers. The review saw 120 actions and
+closed the eight slide-content claims. The plan hash stayed unchanged.
+The only public bindings at this point were `qualityReport` and `findings`.
+[Receipt and scope](creation-review.json)
+
+The next business selection repeated the creation responsibility. The
+selection context omitted the completed block because it had added zero
+tasks. A focused planner change shows fresh, verified reviews of surviving
+imported producers to subsequent selections. It also includes explicitly
+cited imported producers in the local judge's input when a block reuses
+them without changing the plan. The follow-up passed 48 isolated checks,
+including reproduction of F's persisted revision 46 and withdrawal of
+the projected result after producer invalidation. F's live run began on
+`be108a46`.

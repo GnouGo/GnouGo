@@ -95,16 +95,17 @@ internal static partial class PlanningCompactConstruction
             ["evidence"] = BusinessSelectionEvidence(state)
         };
         var pageOrder = VisibleOriginalPageOrder(state, context);
-        if (state.Construction!.Checkpoints.FirstOrDefault() is { } imported &&
-            imported.Fragment["transition"]?.ToString() == "accepted_plan_baseline" && state.Plan is { } current)
+        if (ImportedBaseline(state) is { } imported && state.Plan is { } current)
         {
-            var tasks = new TaskPlanSymbols(current).Tasks;
+            var surviving = imported.TaskIds.Except(imported.InvalidatedTaskIds, StringComparer.Ordinal)
+                .Intersect(new TaskPlanSymbols(current).Tasks.Keys, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
             context["importedBaseline"] = new JsonObject
             {
-                ["survivingTaskCount"] = imported.TaskIds.Except(imported.InvalidatedTaskIds).Count(tasks.ContainsKey),
+                ["survivingTaskCount"] = surviving.Count,
                 ["associatedRequirements"] = List(imported.RequirementIds),
                 ["publicBindings"] = List(current.Root.Outputs.Select(o => o.Name)),
-                ["guidance"] = "Reuse the existing planned tasks to finish the missing deliverables. Associations indicate technical contributions. Business completion and execution require fresh evidence."
+                ["reviewedBlocks"] = ReviewedBaselineBlocks(state, surviving),
+                ["guidance"] = "Reuse the existing tasks. Continue from freshly reviewed blocks to the remaining obligations and missing deliverable bindings. A planned result still requires execution."
             };
         }
         if (pageOrder.Count > 0) context["originalPageClauseOrder"] = pageOrder;
@@ -129,6 +130,33 @@ internal static partial class PlanningCompactConstruction
         if (findings.Count > 0) context["actionFindings"] = findings;
         if (!string.IsNullOrWhiteSpace(state.Request.Policy.Instructions)) context["instructions"] = state.Request.Policy.Instructions;
         return context;
+    }
+
+    internal static PlanningConstructionCheckpoint? ImportedBaseline(PlanningSession state) =>
+        state.Construction!.Checkpoints.FirstOrDefault() is { Sequence: 1, Step: null } first &&
+        first.Fragment["transition"]?.ToString() == "accepted_plan_baseline" ? first : null;
+
+    private static JsonArray ReviewedBaselineBlocks(PlanningSession state, IReadOnlySet<string> surviving)
+    {
+        var result = new JsonArray();
+        foreach (var block in State(state).Blocks ?? [])
+        {
+            if (block.CompletionCheckpoint is not { } sequence) continue;
+            var checkpoint = state.Construction!.Checkpoints.SingleOrDefault(item => item.Sequence == sequence);
+            if (checkpoint is not { TaskIds.Count: 0, Step: { Kind: "close", DependencyTaskIds.Count: > 0 } step } ||
+                step.BlockId != block.Id || checkpoint.PlanHash != checkpoint.BaseHash ||
+                checkpoint.Fragment["completeBlock"]?.GetValue<bool>() != true ||
+                !step.DependencyTaskIds.All(surviving.Contains) ||
+                BusinessBlockReview(state, block)?["reviewedTaskIds"] is not JsonArray reviewed ||
+                step.DependencyTaskIds.Except(reviewed.Select(id => id!.ToString()), StringComparer.Ordinal).Any()) continue;
+            result.Add((JsonNode)new JsonObject
+            {
+                ["objective"] = block.Objective, ["plannedResults"] = List(block.ExpectedResults),
+                ["requirementIds"] = List(checkpoint.RequirementIds), ["completionClaims"] = List(checkpoint.ClosedRequirementIds ?? []),
+                ["checkpoint"] = sequence, ["reviewedProducerCount"] = step.DependencyTaskIds.Count, ["executionObserved"] = false
+            });
+        }
+        return result;
     }
 
     private static JsonObject VisibleOriginalPageOrder(PlanningSession state, JsonObject context)

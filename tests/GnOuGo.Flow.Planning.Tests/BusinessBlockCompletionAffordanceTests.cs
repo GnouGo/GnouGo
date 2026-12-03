@@ -435,6 +435,46 @@ public sealed class BusinessBlockCompletionAffordanceTests
         }
     }
 
+    [Fact]
+    public async Task SelectionShowsFreshReviewOfSurvivingImportedProducers()
+    {
+        var (state, runtime) = await Partial();
+        var construction = state.Construction!;
+        var imported = Assert.Single(construction.Checkpoints);
+        imported.Step = null;
+        imported.Reviews.Clear();
+        imported.Fragment = new() { ["transition"] = "accepted_plan_baseline" };
+        var step = construction.Compact!.CurrentStep!;
+        step.Kind = "close";
+        step.DiscoveryComplete = true;
+        step.CloseScopes = [];
+        step.CloseRequirementIds = ["work"];
+        step.DependencyTaskIds = ["compute"];
+        step.InputTaskIds = ["compute"];
+        step.Inputs = [new() { Kind = "output", Source = "compute", Port = "result" }];
+        construction.Candidate = PlanningConstruction.Apply(state, new()
+        {
+            Scope = "/root", CompleteBlock = true, RequirementIds = ["work"]
+        });
+        state.Phase = PlanningConstruction.LocalPurpose;
+        static JsonArray Blocks(PlanningSession session) =>
+            PlanningCompactConstruction.SelectionContext(session)["importedBaseline"]!["reviewedBlocks"]!.AsArray();
+        Assert.Empty(Blocks(state));
+        runtime.Respond = (_, _) => new() { Json = BusinessReviewProtocolTests.Report("ok") };
+        state = await BusinessReviewProtocolTests.Advance(state, runtime);
+        var reviewed = Assert.Single(Blocks(state))!;
+        Assert.Equal(2, reviewed["checkpoint"]!.GetValue<int>());
+        Assert.Equal(1, reviewed["reviewedProducerCount"]!.GetValue<int>());
+        Assert.False(reviewed["executionObserved"]!.GetValue<bool>());
+        Assert.Null(state.ApprovedHash);
+        state.Construction!.Checkpoints[0].InvalidatedTaskIds.Add("compute");
+        Assert.Empty(Blocks(state));
+        state.Construction.Checkpoints[0].InvalidatedTaskIds.Clear();
+        var completion = state.Construction!.Checkpoints[^1];
+        completion.Reviews.Clear();
+        Assert.Empty(Blocks(state));
+    }
+
     private static async Task<(PlanningSession State, TestRuntime Runtime)> Partial(bool selectedBoundOutput = false)
     {
         var (state, runtime) = await BusinessReviewProtocolTests.Ready();

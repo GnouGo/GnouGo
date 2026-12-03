@@ -226,6 +226,11 @@ internal static class PlanningBusinessProjection
         {
             if (PlanningCompactConstruction.ReviewsDependencyCompletion(state, candidate))
                 selected.UnionWith(construction.Compact!.CurrentStep!.DependencyTaskIds);
+            if (PlanningCompactConstruction.CandidateCompletesBlock(candidate) && candidate.Hash == candidate.BaseHash &&
+                construction.Compact?.CurrentStep is { Kind: "close" } step && step.BaseHash == candidate.BaseHash &&
+                PlanningCompactConstruction.ImportedBaseline(state) is { } imported)
+                selected.UnionWith(step.DependencyTaskIds.Intersect(imported.TaskIds.Except(imported.InvalidatedTaskIds, StringComparer.Ordinal),
+                    StringComparer.Ordinal).Where(symbols.Tasks.ContainsKey));
             var closed = candidate.Extension.CloseScopes.ToHashSet(StringComparer.Ordinal);
             foreach (var scope in symbols.Scopes.Where(scope => closed.Contains(scope.Path)))
                 selected.UnionWith(TaskPlanRevisions.Tasks(scope.Source).Select(task => task.Id));
