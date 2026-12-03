@@ -311,6 +311,23 @@ original table. Request 252 selected public delivery of both presentations.
 Request 261 selected the verified publication operation and all three delivery
 outputs. Requests 265 and 279 then abandoned their selections while looking
 for a workflow tool to perform the caller’s independent verification. The
-accepted plan still exposed only `qualityReport` and `findings`. Neither
-presentation had been executed or downloaded at this boundary.
+accepted plan still exposed only `qualityReport` and `findings`. Workflow
+execution and both downloads were still pending.
 [Local review and delivery block selection](final-inspection-block-review.json)
+
+The qualification observer encountered SQLite write contention while auditing
+its read of F at revision 616. The Server had issued request 283 and reserved
+€0.626170. The separate campaign journal recorded cancellation during dispatch
+with an empty wire journal. Both stores retained the same issued payload.
+The updated Server supports a first send when both journals establish that
+the original request remains unsent and its deadline is still open.
+
+The first-send deadline expired at 21:50:15 Paris time on December 3.
+The replacement host refused the request. A fresh comparison after expiry
+found the same revision, zero physical attempts for request 283, and no
+response. All 361 campaign, Server journal and review-boundary tests passed,
+including nine cases for independent evidence of an interrupted first send.
+All 17 checkpoints and the reservation are intact. The campaign
+had €18.035941 remaining after measured usage and commitments, including
+the €8.75 execution and verification reserve. The run folder contained only
+the staged illustration. [Request, ledger and post-deadline evidence](interrupted-first-send.json)

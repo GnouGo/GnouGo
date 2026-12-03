@@ -1,0 +1,106 @@
+{
+  "session": "0015537bda1744818123b640c9765a08",
+  "revision": 616,
+  "request": "0015537bda1744818123b640c9765a08:283:48b2aae12dd63e02873365a3166e5fe8920bdb544b4d530871b85a338190cf5d:1e84308bbab18fe139e0f9890d9c18e17b8ec6dda3c2425cd93b9f7a8038c188",
+  "acceptedCheckpoints": 17,
+  "acceptedPlanHash": "a97b7182159b41c9a313df9a56686576365ac90a34156c23e673bc9972f80d9d",
+  "observation": {
+    "serverMatchesQualificationObserver": true,
+    "status": "generating",
+    "requestStatus": "pending",
+    "executionStarted": false,
+    "publicOutputsAtRevision": [
+      "qualityReport",
+      "findings"
+    ],
+    "observerError": "SQLite busy while writing the audit entry for the planning-head read",
+    "campaignFailure": {
+      "stage": "dispatch",
+      "exception_type": "TaskCanceledException",
+      "kind": null,
+      "status_code": null,
+      "safe_provider_code": null,
+      "retryable": null,
+      "attempt_count": null,
+      "retry_exhausted": null,
+      "retry_after_ms": null
+    },
+    "requestSha256": "82c35256da5a2af5a21ec05d2e8d44be55c704e72e717fddab784989daa5f9cc",
+    "serverHttpSha256": "582c484fdc20f249a43dd1b1202cac77fd866ee26f025f1f0e621f4f25a3dd72",
+    "campaignHttpSha256": "9dcbbd7ca26e10fbd8030938da763e3bed2b0169273a6302697944f4f8e4ea4c",
+    "capturedDeadlineUtc": "2026-12-03T20:50:15.3634077+00:00",
+    "serverReservedAttempts": 1,
+    "serverTransport": null,
+    "campaignPhysicalAttempts": 0,
+    "campaignJournalCreatedUtc": "2026-12-03T20:20:18.0816158+00:00",
+    "campaignJournalLastUpdatedUtc": "2026-12-03T20:20:18.0816158+00:00",
+    "wireFingerprint": null,
+    "providerReceipt": null,
+    "revisionApproval": null
+  },
+  "financialAudit": {
+    "basis": "Measured usage at captured tariffs and outstanding reservations. No provider invoice.",
+    "ceilingEur": "190",
+    "physicalAttempts": 3811,
+    "measuredSuccessorPhysicalAttempts": 282,
+    "measuredUsageEur": "162.76691261081072914760720406",
+    "unknownUsageAttempts": 9,
+    "httpReservationsEur": "6.6062255125284738041002277909",
+    "retainedSeparateServerExposureEur": "1.9647508919682904737575167342",
+    "pendingFirstServerReservationEur": "0.6261698599852616064848931466",
+    "balanceEur": "18.035941124707244968050158259",
+    "executionReserveEur": "8.75",
+    "planningAllowanceEur": "9.285941124707244968050158259"
+  },
+  "offlineVerification": {
+    "source": "2fbef3929dd08752c897bee80b8327e7daaa9617",
+    "focusedServerTestsPassed": 77,
+    "buildWarnings": 0,
+    "buildErrors": 0,
+    "realRecordChecks": [
+      "owner and independent observer",
+      "accepted TaskPlan",
+      "same issued request and policy",
+      "initialized campaign journal",
+      "original Server reservation",
+      "live deadline at inspection"
+    ],
+    "combinedServerTestsIncludingCampaignEvidence": 86,
+    "campaignAndServerTests": {
+      "source": "f6a758e5b5c72b0d9f1751f38a9caffb66edbde7",
+      "passed": 361,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "postDeadlineInspection": {
+    "boundEvidence": {
+      "sessionId": "0015537bda1744818123b640c9765a08",
+      "revision": 616,
+      "requestId": "0015537bda1744818123b640c9765a08:283:48b2aae12dd63e02873365a3166e5fe8920bdb544b4d530871b85a338190cf5d:1e84308bbab18fe139e0f9890d9c18e17b8ec6dda3c2425cd93b9f7a8038c188",
+      "ownerSha256": "29ec86a0e150e03443d50f6d98b21dd2fac1af38fa65f5365b3b60710e43725b",
+      "observerSha256": "239b9390e4732026b2522d02d59500f56fa720473dd78258030d22752479a700",
+      "serverRequestSha256": "82c35256da5a2af5a21ec05d2e8d44be55c704e72e717fddab784989daa5f9cc",
+      "campaignRequestSha256": "82c35256da5a2af5a21ec05d2e8d44be55c704e72e717fddab784989daa5f9cc",
+      "serverJournalSha256": "582c484fdc20f249a43dd1b1202cac77fd866ee26f025f1f0e621f4f25a3dd72",
+      "campaignJournalSha256": "9dcbbd7ca26e10fbd8030938da763e3bed2b0169273a6302697944f4f8e4ea4c",
+      "campaignFailureSha256": "7a86d091721e48fe6aeeaf773ab910e5dee36d8cd35b1752b4ce29e882660f70",
+      "serverBudgetSha256": "a8e7820b98b668bd533eefb0a42a0b32889e1666298a287d8f26e9d21590654d",
+      "elapsedDeadlineUtc": "2026-12-03T20:50:15.3634077+00:00",
+      "physicalAttempts": 0,
+      "receiptPresent": false,
+      "originalFirstReservationEur": "0.6261698599852616064848931466"
+    },
+    "sha256OfCompactUtf8Evidence": "583054a6416fbfcc0a148d1401c8f4da3d1b9c2f456c14e8e08d3eca4861407a",
+    "ownerUnchanged": true,
+    "independentObserverAgrees": true,
+    "replacementRefusedBeforeDispatch": true,
+    "providerAttemptsAdded": 0,
+    "fundsReleasedEur": "0",
+    "sessionClosed": false,
+    "operatorDispositionApplied": false,
+    "verificationSource": "f6a758e5b5c72b0d9f1751f38a9caffb66edbde7",
+    "offlineVerificationUtc": "2026-12-03T20:54:09.9868597Z",
+    "rejection": "The original first-send deadline expired at 2026-12-03T20:50:15.3634077+00:00. The request and reservation are preserved."
+  }
+}
