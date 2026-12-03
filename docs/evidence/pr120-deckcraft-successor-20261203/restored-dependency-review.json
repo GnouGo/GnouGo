@@ -1,0 +1,35 @@
+{
+  "session": "0015537bda1744818123b640c9765a08",
+  "sourceRevision": 449,
+  "sourceBlock": "block_4",
+  "scenario": "Replayed the five selected inputs and 38 surviving imported producer citations from checkpoint 3 against the active block and accepted plan. This replay claims no original requirements.",
+  "recordedHost": {
+    "revision": 449,
+    "block": "block_4",
+    "replayedSelectionFromCheckpoint": 3,
+    "selectedInputs": 5,
+    "survivingCitations": 38,
+    "remainingRebuildFindings": 0,
+    "reusedEvidenceCheckpoint": null,
+    "samePlanProposal": false,
+    "planHash": "7ca166a2c2e4ad0b3d87078cffef5385a93e36900ef12979fe10a094d9e66809",
+    "needsFreshBusinessReview": false,
+    "modelCalls": 0
+  },
+  "updatedHost": {
+    "revision": 449,
+    "block": "block_4",
+    "replayedSelectionFromCheckpoint": 3,
+    "selectedInputs": 5,
+    "survivingCitations": 38,
+    "remainingRebuildFindings": 0,
+    "reusedEvidenceCheckpoint": 1,
+    "samePlanProposal": true,
+    "planHash": "7ca166a2c2e4ad0b3d87078cffef5385a93e36900ef12979fe10a094d9e66809",
+    "needsFreshBusinessReview": true,
+    "modelCalls": 0
+  },
+  "focusedTestsPassed": 125,
+  "modelCalls": 0,
+  "businessExecutionStarted": false
+}

@@ -250,3 +250,10 @@ The workflow still had to finish publication and cleanup. Two offline replays
 also verified that the eight restored root tasks and the two IDs in the
 rejected duplicate draft link to their accepted declarations.
 [Live review and offline navigation checks](accepted-inspection-review.json)
+
+In an offline replay at revision 449, the new block cited five inputs and
+38 surviving imported creation tasks from F's earlier selection. The retained
+rollback history had blocked this route after all restoration checks passed.
+The updated planner submitted the same plan for fresh block review. No
+original requirements were claimed and the replay made zero model calls.
+[Dependency review replay](restored-dependency-review.json)

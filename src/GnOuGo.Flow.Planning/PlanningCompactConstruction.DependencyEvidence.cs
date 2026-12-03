@@ -283,7 +283,7 @@ internal static partial class PlanningCompactConstruction
                 Inputs.Count: > 0, OperationIds.Count: 0, GroupId: null, ReuseScopeOutputs: false, ContinuationBinding: null } step ||
             step.BlockId != block.Id || step.BaseHash != PlanningConstruction.Hash(plan) ||
             state.EditablePaths is not null || compact.ReplacementScope is not null || compact.ResumingStepId is not null ||
-            compact.SuspendedSteps?.Any(Active) == true || construction.RebuildTasks.Count != 0 ||
+            compact.SuspendedSteps?.Any(Active) == true || HasUnfinishedRebuild(state) ||
             compact.PendingCommitments.Any(item => item.Value.Count > 0) || !construction.OpenScopes.SequenceEqual(["/root"]) ||
             !step.RequirementIds.ToHashSet(StringComparer.Ordinal).SetEquals(block.RequirementIds) ||
             BusinessBlockCheckpoints(state).Any(checkpoint => checkpoint.TaskIds.Count > 0)) return [];

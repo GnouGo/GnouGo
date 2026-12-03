@@ -451,6 +451,8 @@ public sealed class BusinessBlockCompletionAffordanceTests
     [InlineData("unrelated_public_output")]
     [InlineData("extra_noninput_dependency")]
     [InlineData("present_effect")]
+    [InlineData("restored_dependency")]
+    [InlineData("unfinished_rebuild")]
     [InlineData("present_with_port")]
     [InlineData("present_cannot_cite_existing_output")]
     [InlineData("judge_rejects")]
@@ -489,7 +491,14 @@ public sealed class BusinessBlockCompletionAffordanceTests
         if (scenario == "extra_noninput_dependency") step.DependencyTaskIds.Add("cleanup");
         if (scenario == "unresolved_prerequisite") step.Prerequisites = [new() { Need = "An unresolved source needs evidence." }];
         if (scenario == "partial_obligations") block.RequirementIds.Add("other");
-        var accepted = scenario is "accepted" or "existing_public_output" or "present_effect";
+        if (scenario is "restored_dependency" or "unfinished_rebuild")
+        {
+            var retainedTask = PlanningConstruction.Clone(state.Plan!).Root.Tasks.Single();
+            if (scenario == "unfinished_rebuild") retainedTask.Id = "missing";
+            state.Construction.RebuildTasks = [retainedTask];
+            state.Construction.RebuildScopes = [new() { Path = "/root", Tasks = [retainedTask.Id] }];
+        }
+        var accepted = scenario is "accepted" or "existing_public_output" or "present_effect" or "restored_dependency";
         if (!accepted && scenario != "judge_rejects")
         {
             Assert.Null(PlanningCompactConstruction.PrepareSelectedClosure(state));
