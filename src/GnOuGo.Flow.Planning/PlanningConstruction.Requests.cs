@@ -16,6 +16,8 @@ internal static partial class PlanningConstruction
         }
         var schema = PlanningCompactConstruction.DraftSchema(state, out var controlGuidance);
         PlanningCompactConstruction.ConstrainDraftEvidence(state, context, schema);
+        if (!repair && OfferOriginalSubtree(state, context, schema))
+            controlGuidance += "\nUse reuseOriginal to contribute the checked, selected original subtree exactly as retained. Set other actions to null. Its ordinary validation and review still apply.";
         var prefix = "step_" + state.Construction!.Checkpoints.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + "_";
         if (state.Plan is { } accepted)
         {
@@ -64,6 +66,7 @@ internal static partial class PlanningConstruction
             foreach (var group in (contribution["groups"] as JsonArray ?? []).OfType<JsonObject>())
                 if (group["body"] is JsonObject body) RestoreTaskDeclarations(body);
         }
+        ExpandOriginalSubtree(state, normalized.AsObject(), issuedContext!, properties);
         return normalized;
 
         // Only task declarations from the validated wire response are visited.

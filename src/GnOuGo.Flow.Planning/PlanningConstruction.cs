@@ -91,7 +91,8 @@ internal static partial class PlanningConstruction
         var open = construction.OpenScopes.Concat(symbols.Scopes.Where(s => previous.Scopes.All(p => p.Path != s.Path)).Select(s => s.Path))
             .Distinct(StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
         var rebuilding = OutstandingRebuildScopes(construction, symbols);
-        open.UnionWith(rebuilding);
+        // A retained missing child keeps a newly rebuilt scope open. Reopening an
+        // already accepted producer here would invalidate unrelated consumers.
         CompleteNewBusinessScopes(state, extension, previous, symbols, rebuilding);
         foreach (var path in extension.CloseScopes)
         {

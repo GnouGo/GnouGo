@@ -1008,7 +1008,10 @@ internal static partial class PlanningCompactConstruction
                     checkedPlacementShown = true;
                 }
                 {
-                    var inputs = PlanningConstruction.TaskNode(t)["inputs"]?.DeepClone() ?? new JsonArray();
+                    var declaration = PlanningConstruction.TaskNode(t);
+                    var scopes = PlanningConstruction.OriginalScopeLinks(original.Sequence, declaration);
+                    if (scopes.Count > 0) item["scopes"] = scopes;
+                    var inputs = declaration["inputs"]?.DeepClone() ?? new JsonArray();
                     var bytes = System.Text.Encoding.UTF8.GetByteCount(inputs.ToJsonString());
                     if (bytes <= remainingInputBytes) { item["originalInputs"] = inputs; remainingInputBytes -= bytes; }
                     else item["originalInputsOmitted"] = true;

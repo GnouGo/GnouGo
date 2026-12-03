@@ -63,11 +63,19 @@ For the first available task on the rebuild page, the planner can check a copy o
 retained subtree in its original placement against the current plan and
 catalog. When compilation and rebuild validation succeed, the implementation
 selector and draft see its original guard, collection, dependencies and
-operations together.
-When a candidate reconstructs a control with a retained child still missing,
-the child's scope and its ancestors stay open. The next candidate also
-recovers that scope for an older partial rebuild.
-The invalidated fragment still needs business review.
+operations together. Original scope links expose the saved children and export
+bindings, including the outputs of an empty branch. When the draft selects
+the original kind, scope and contracts, `reuseOriginal` proposes the exact
+subtree. The issued baseline, task hash, invalidation and placement bind that
+choice. The resulting proposal follows ordinary candidate validation.
+
+A newly reconstructed control stays open while a retained child is missing.
+Previously accepted closed producers remain available to their consumers.
+An older checkpoint may have closed a control before restoring a pure child.
+When its owning business block is active and free to select its next step,
+the planner can prepare a scoped reconstruction of the saved child. It checks
+the ordering and exports of every accepted scope and submits the exact
+changed owner slot for a fresh business review.
 Explicit accepted-work revision invalidates affected approval. Code checks contracts,
 references, scope isolation, dependencies, permission/provenance, final graph and YAML.
 A favorable Judge or successful compilation never grants execution authority.

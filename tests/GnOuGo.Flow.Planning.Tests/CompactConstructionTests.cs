@@ -448,9 +448,51 @@ public sealed class CompactConstructionTests
     }
 
     [Theory]
+    [InlineData("exact")]
+    [InlineData("stale")]
+    [InlineData("unissued")]
+    [InlineData("mixed")]
+    [InlineData("wrong-phase")]
+    public async Task OriginalSubtreeReuseBindsTheIssuedTaskAndPlacement(string scenario)
+    {
+        var state = await PlannerFixture.RunAsync(new TestRuntime { Respond = Simple }, Fresh());
+        PlanningConstruction.Rollback(state, "greet", "Rebuild the original producer and preserve its interface.");
+        var construction = state.Construction!;
+        construction.Compact!.CurrentStep = new() { Id = "repair", Scope = "/root", Kind = "value",
+            BaseHash = PlanningConstruction.Hash(state.Plan), BlockId = construction.Compact.CurrentBlockId!, RequirementIds = ["req_0"] };
+        construction.IssuedBaseHash = construction.Compact.CurrentStep.BaseHash;
+        var request = PlanningConstruction.DraftRequest(state, repair: false);
+        Assert.NotNull(request.StructuredOutputSchema!["properties"]!["reuseOriginal"]);
+        var response = new JsonObject { ["reuseOriginal"] = "greet" };
+        if (scenario == "stale") construction.Invalidations[^1].Tasks.Single().Objective += "Changed.";
+        if (scenario == "unissued") request.StructuredOutputSchema["properties"]!.AsObject().Remove("reuseOriginal");
+        if (scenario == "mixed") response["clarifications"] = new JsonArray();
+        if (scenario == "wrong-phase")
+        {
+            var placement = construction.Invalidations[^1].Scopes.Single(scope => scope.Tasks.Contains("greet"));
+            placement.Tasks.Remove("greet");
+            placement.Always.Add("greet");
+        }
+        var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
+        if (scenario == "exact")
+        {
+            var normalized = PlanningConstruction.NormalizeDraftResponse(state, response, request);
+            var extension = normalized["extension"]!.Deserialize(PlanningJsonContext.Default.PlanningConstructionExtension)!;
+            Assert.False(extension.CompleteBlock);
+            Assert.Empty(extension.RequirementIds);
+            Assert.Empty(extension.Always);
+            var candidate = PlanningConstruction.Apply(state, extension);
+            Assert.Equal(PlanningConstruction.TaskNode(construction.Invalidations[^1].Tasks.Single()).ToJsonString(),
+                PlanningConstruction.TaskNode(Assert.Single(candidate.Plan.Root.Tasks)).ToJsonString());
+        }
+        else Assert.Throws<PlanningConflictException>(() => PlanningConstruction.NormalizeDraftResponse(state, response, request));
+        Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void MissingRetainedChildKeepsItsOwnScopeOpenAcrossPartialRebuilds(bool alreadyRebuilt)
+    public void MissingRetainedChildKeepsNewScopesOpenAndPreservesAcceptedBoundaries(bool alreadyRebuilt)
     {
         var state = Fresh();
         state.Catalog = new();
@@ -469,11 +511,80 @@ public sealed class CompactConstructionTests
         var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
         var extension = new PlanningConstructionExtension { Scope = "/root", Tasks = [alreadyRebuilt ? Value("independent") : partial] };
         var candidate = PlanningConstruction.Apply(state, extension);
-        Assert.Contains(body, candidate.OpenScopes);
+        Assert.Equal(!alreadyRebuilt, candidate.OpenScopes.Contains(body));
         Assert.DoesNotContain(body, candidate.Extension.CloseScopes);
         extension.CloseScopes = [body];
         var error = Assert.Throws<PlanningResponseException>(() => PlanningConstruction.Apply(state, extension));
         Assert.Contains(error.Diagnostics, finding => finding.Code == "CONSTRUCTION_REBUILD_REMAINING" && finding.Location == body);
+        Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
+    }
+
+    [Fact]
+    public void OriginalScopeEvidenceIncludesOutputOnlyBranchesAndScopedChildLinks()
+    {
+        var state = Fresh();
+        state.Catalog = new();
+        state.Requirements = new() { Outcomes = [new("req_0", "Preserve the conditional.")] };
+        var control = new PlanTask { Id = "check", Kind = "conditional", Objective = "Check the value.",
+            Condition = new() { Kind = "boolean", Boolean = true }, Body = new() { Tasks = [Value("first")] },
+            Otherwise = new() { Outputs = [new("message", new() { Kind = "string", Text = "fallback" })] } };
+        state.Plan = new() { Root = new() { Tasks = [control] } };
+        state.Construction!.OpenScopes = ["/root"];
+        PlanningConstruction.Rollback(state, "check", "Rebuild the original conditional.");
+        state.Construction.Requirements = [new() { Id = "req_0" }];
+        state.Construction.Compact!.CurrentStep = new() { Id = "repair", Kind = "conditional", Scope = "/root",
+            BaseHash = PlanningConstruction.Hash(state.Plan), RequirementIds = ["req_0"] };
+        var shown = PlanningCompactConstruction.Context(state)["rebuild"]!["items"]!.AsArray().Single(row => row!["id"]!.ToString() == "check")!;
+        var body = "originalScope:1:/tasks/check/body";
+        var otherwise = "originalScope:1:/tasks/check/otherwise";
+        Assert.Equal(new[] { body, otherwise }, shown["scopes"]!.AsArray().Select(node => node!.ToString()));
+        PlanningConstruction.LoadEvidence(state, [body, otherwise]);
+        var evidence = state.Construction.Evidence!;
+        Assert.Equal("original:1:first", evidence[body]!["items"]![0]!["evidence"]!.ToString());
+        Assert.Equal("fallback", evidence[otherwise]!["outputs"]![0]!["value"]!["text"]!.ToString());
+        Assert.Throws<PlanningResponseException>(() => PlanningConstruction.LoadEvidence(state, ["originalScope:2:/tasks/check/otherwise"]));
+    }
+
+    [Theory]
+    [InlineData("exact")]
+    [InlineData("different-block")]
+    [InlineData("replacement")]
+    [InlineData("effect")]
+    [InlineData("existing")]
+    public void ClosedRebuildRestoresOnlyAnOriginalPureChildOfTheActiveBlock(string scenario)
+    {
+        var state = Fresh();
+        state.Catalog = new();
+        state.Requirements = new() { Outcomes = [new("req_0", "Preserve both values.")] };
+        var second = Value("second");
+        if (scenario == "effect") { second.Kind = "operation"; second.Operation = "unselected"; }
+        var container = new PlanTask { Id = "container", Kind = "sequence", Objective = "Provide both values.",
+            Body = new() { Tasks = [Value("first"), second] } };
+        state.Plan = new() { Root = new() { Tasks = [container] } };
+        var construction = state.Construction!;
+        construction.OpenScopes = ["/root"];
+        PlanningConstruction.Rollback(state, "container", "Rebuild the retained sequence.");
+        var partial = PlanningConstruction.Clone(new TaskPlan { Root = new() { Tasks = [container] } }).Root.Tasks[0];
+        if (scenario != "existing") partial.Body!.Tasks.RemoveAt(1);
+        state.Plan.Root.Tasks.Add(partial);
+        construction.Compact!.CurrentBlockId = "active";
+        construction.Compact.Blocks = [new() { Id = "active", Objective = "Provide both values.", RequirementIds = ["req_0"] }];
+        if (scenario == "replacement") construction.Compact.ReplacementScope = "/root";
+        construction.Checkpoints.Add(new() { Sequence = 1, PlanHash = PlanningConstruction.Hash(state.Plan),
+            TaskIds = ["container", "first"], ClosedScopes = ["/tasks/container/body"],
+            Step = new() { BlockId = scenario == "different-block" ? "unrelated" : "active" } });
+        var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
+        var result = PlanningCompactConstruction.PrepareMissingRetainedChild(state);
+        if (scenario == "exact")
+        {
+            var candidate = result!.Construction!.Candidate!;
+            Assert.Equal(["second"], candidate.TaskIds);
+            Assert.Equal(["/tasks/container"], candidate.AuthorizedPaths);
+            Assert.Equal(["/root"], candidate.OpenScopes);
+            Assert.True(HybridWorkflowPlanner.NeedsBusinessReview(result, candidate));
+            Assert.False(candidate.BusinessReviewed);
+        }
+        else Assert.Null(result);
         Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
     }
 

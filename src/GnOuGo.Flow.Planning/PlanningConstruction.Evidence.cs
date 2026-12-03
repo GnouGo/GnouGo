@@ -9,6 +9,24 @@ internal static partial class PlanningConstruction
 {
     internal const int TaskDirectoryPageSize = 8;
 
+    internal static JsonArray OriginalScopeLinks(int sequence, JsonNode declaration) => new(
+        (declaration["scopes"] as JsonArray ?? []).Select(path => (JsonNode?)JsonValue.Create(
+            FormattableString.Invariant($"originalScope:{sequence}:{path}"))).ToArray());
+
+    private static PlanningConstructionRebuildScope? FindOriginalScope(PlanningConstructionInvalidation history, string path)
+    {
+        if (history.Scopes.SingleOrDefault(scope => scope.Path == path) is { } recorded) return recorded;
+        // A branch with only output bindings has no removed child placement.
+        // Its full body is still part of the immutable original control.
+        var parts = path.Split('/');
+        if (parts.Length < 4 || parts[0] != "" || parts[1] != "tasks" ||
+            history.Tasks.SingleOrDefault(task => task.Id == parts[2]) is not { } owner) return null;
+        var symbols = new TaskPlanSymbols(new TaskPlan { Root = new() { Tasks = [owner] } });
+        if (symbols.Scopes.SingleOrDefault(scope => scope.Path == path && scope.Owner == owner) is not { } child) return null;
+        return new() { Path = path, Tasks = child.Source.Tasks.Select(task => task.Id).ToList(),
+            Always = child.Source.Always.Select(task => task.Id).ToList(), Outputs = child.Source.Outputs };
+    }
+
     internal static GnOuGo.Flow.Core.Runtime.LLMRequest RepairRequest(PlanningSession state, PlanningSession authority, string? guidance = null)
     {
         var schema = PlanningSchemas.RepairSchema(authority);
@@ -269,11 +287,17 @@ internal static partial class PlanningConstruction
                     var scopeAddress = id.Split(':', 2);
                     if (scopeAddress.Length == 2 && int.TryParse(scopeAddress[0], out var originalEvent) &&
                         construction.Invalidations.SingleOrDefault(i => i.Sequence == originalEvent) is { } scopeEvent &&
-                        scopeEvent.Scopes.SingleOrDefault(s => s.Path == scopeAddress[1]) is { } originalScope)
+                        FindOriginalScope(scopeEvent, scopeAddress[1]) is { } originalScope)
+                    {
                         value = new JsonObject { ["path"] = originalScope.Path, ["outputs"] = Node(originalScope.Outputs, PlanningJsonContext.Default.ListTaskOutput),
                             ["tasks"] = new JsonArray(originalScope.Tasks.Take(8).Select(t => (JsonNode?)JsonValue.Create(t)).ToArray()), ["taskCount"] = originalScope.Tasks.Count,
                             ["always"] = new JsonArray(originalScope.Always.Take(8).Select(t => (JsonNode?)JsonValue.Create(t)).ToArray()), ["alwaysCount"] = originalScope.Always.Count,
                             ["originalEvidence"] = "original:" + originalEvent + ":<task-id>" };
+                        var shown = originalScope.Tasks.Take(8).Concat(originalScope.Always.Take(8)).ToHashSet(StringComparer.Ordinal);
+                        value["items"] = new JsonArray(scopeEvent.Tasks.Where(task => shown.Contains(task.Id))
+                            .Select(task => (JsonNode)new JsonObject { ["id"] = task.Id, ["evidence"] = "original:" + originalEvent + ":" + task.Id,
+                                ["scopes"] = OriginalScopeLinks(originalEvent, TaskNode(task)) }).ToArray());
+                    }
                     break;
                 case "task":
                     if (symbols.Tasks.ContainsKey(id)) value = LocatedTaskNode(symbols, id);
