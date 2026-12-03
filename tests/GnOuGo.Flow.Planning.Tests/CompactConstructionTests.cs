@@ -358,9 +358,19 @@ public sealed class CompactConstructionTests
         var candidate = PlanningConstruction.Apply(state, extension);
         Assert.Equal(frozen, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
         Assert.Empty(extension.Outputs);
+        PlanningConstruction.PreserveAccepted(state, candidate.Plan);
         if (restored)
         {
             Assert.Equal(original, JsonSerializer.Serialize(candidate.Plan, PlanningJsonContext.Default.TaskPlan));
+            var changed = PlanningConstruction.Clone(candidate.Plan);
+            changed.Root.Outputs[1] = Export("changed", "last");
+            Assert.Throws<PlanningResponseException>(() => PlanningConstruction.PreserveAccepted(state, changed));
+            var reordered = PlanningConstruction.Clone(candidate.Plan);
+            reordered.Root.Outputs.Reverse();
+            Assert.Throws<PlanningResponseException>(() => PlanningConstruction.PreserveAccepted(state, reordered));
+            var inserted = PlanningConstruction.Clone(candidate.Plan);
+            inserted.Root.Outputs.Insert(1, Export("unrelated", "first"));
+            Assert.Throws<PlanningResponseException>(() => PlanningConstruction.PreserveAccepted(state, inserted));
             Assert.Empty(PlanningConstruction.RebuildFindings(state, candidate.Plan, complete: true));
             Assert.Empty(TaskPlanCompiler.ValidateConstruction(candidate.Plan, state.Catalog!, state.Request, candidate.OpenScopes.ToHashSet()).Diagnostics);
             candidate.Plan.Root.Tasks.Single(t => t.Id == "middle").Outputs[0] = new("wrong", new() { Kind = "string", Text = "Hello" });

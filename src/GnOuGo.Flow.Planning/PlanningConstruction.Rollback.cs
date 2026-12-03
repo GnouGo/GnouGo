@@ -149,15 +149,7 @@ internal static partial class PlanningConstruction
             // Rollback removes exports that consume invalidated producers. Once
             // those exact producers return, reuse their retained bindings rather
             // than asking an append-only fragment to insert them between survivors.
-            foreach (var original in placement.Outputs)
-                if (scope.Outputs.All(o => o.Name != original.Name) &&
-                    TaskPlanCompiler.Values(original.Value).Where(v => v.Kind is "output" or "present")
-                        .All(v => v.Source is not null && symbols.Tasks.ContainsKey(v.Source)))
-                    scope.Outputs.Add(Clone(new TaskPlan { Root = new() { Outputs = [original] } }).Root.Outputs[0]);
-            var restored = placement.Outputs.Select(original => scope.Outputs.SingleOrDefault(o => o.Name == original.Name))
-                .OfType<TaskOutput>().ToList();
-            restored.AddRange(scope.Outputs.Where(o => placement.Outputs.All(original => original.Name != o.Name)));
-            scope.Outputs = restored;
+            scope.Outputs = RebuildScopeOutputs(scope.Outputs, placement, symbols);
         }
         void Restore(List<PlanTask> tasks, List<string> order)
         {
@@ -174,6 +166,20 @@ internal static partial class PlanningConstruction
                 }
             }
         }
+    }
+
+    private static List<TaskOutput> RebuildScopeOutputs(List<TaskOutput> existing, PlanningConstructionRebuildScope placement, TaskPlanSymbols symbols)
+    {
+        var restored = new List<TaskOutput>();
+        foreach (var original in placement.Outputs)
+        {
+            if (existing.SingleOrDefault(output => output.Name == original.Name) is { } accepted) restored.Add(accepted);
+            else if (TaskPlanCompiler.Values(original.Value).Where(v => v.Kind is "output" or "present")
+                .All(v => v.Source is not null && symbols.Tasks.ContainsKey(v.Source)))
+                restored.Add(Clone(new TaskPlan { Root = new() { Outputs = [original] } }).Root.Outputs[0]);
+        }
+        restored.AddRange(existing.Where(output => placement.Outputs.All(original => original.Name != output.Name)));
+        return restored;
     }
 
     internal static void Rollback(PlanningSession state, string taskId, string? reason)

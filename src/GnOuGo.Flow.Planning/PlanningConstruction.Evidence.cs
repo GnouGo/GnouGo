@@ -429,8 +429,20 @@ internal static partial class PlanningConstruction
             var rebuilding = state.Construction!.RebuildTasks.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
             if (current is null || !scope.Source.Tasks.Select(t => t.Id).SequenceEqual(current.Tasks.Where(t => !rebuilding.Contains(t.Id) || scope.Source.Tasks.Any(old => old.Id == t.Id)).Take(scope.Source.Tasks.Count).Select(t => t.Id)) ||
                 !scope.Source.Always.Select(t => t.Id).SequenceEqual(current.Always.Where(t => !rebuilding.Contains(t.Id) || scope.Source.Always.Any(old => old.Id == t.Id)).Take(scope.Source.Always.Count).Select(t => t.Id)) ||
-                !JsonNode.DeepEquals(Node(scope.Source.Outputs, PlanningJsonContext.Default.ListTaskOutput), Node(current.Outputs.Take(scope.Source.Outputs.Count).ToList(), PlanningJsonContext.Default.ListTaskOutput)))
+                !PreservesExports(scope, current.Outputs))
                 Fail("REVISION_SCOPE_CHANGED", scope.Path, "Construction must preserve accepted ordering, exports and cleanup.");
+        }
+        bool PreservesExports(TaskPlanSymbols.Scope scope, List<TaskOutput> outputs)
+        {
+            var accepted = scope.Source.Outputs;
+            if (MatchesPrefix(accepted)) return true;
+            if (state.Construction!.RebuildScopes.SingleOrDefault(placement => placement.Path == scope.Path) is not { } placement) return false;
+            var restored = RebuildScopeOutputs(accepted, placement, after);
+            // Only exact original bindings may be inserted between accepted outputs.
+            return restored.Where(output => accepted.Contains(output)).SequenceEqual(accepted) && MatchesPrefix(restored);
+
+            bool MatchesPrefix(List<TaskOutput> expected) => JsonNode.DeepEquals(Node(expected, PlanningJsonContext.Default.ListTaskOutput),
+                Node(outputs.Take(expected.Count).ToList(), PlanningJsonContext.Default.ListTaskOutput));
         }
         foreach (var choice in state.Plan.Choices)
             if (!JsonNode.DeepEquals(Node(choice, PlanningJsonContext.Default.PlanningChoice), Node(candidate.Choices.SingleOrDefault(c => c.Id == choice.Id), PlanningJsonContext.Default.PlanningChoice)))

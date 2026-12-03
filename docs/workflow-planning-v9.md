@@ -71,6 +71,9 @@ empty branch. When the draft selects
 the original kind, scope and contracts, `reuseOriginal` proposes the exact
 subtree. The issued baseline, task hash, invalidation and placement bind that
 choice. The resulting proposal follows ordinary candidate validation.
+If an original export returns after a later export has already been accepted,
+the planner restores its original position and binding. Accepted exports keep
+their values and relative order.
 
 A newly reconstructed control stays open while a retained child is missing.
 Previously accepted closed producers remain available to their consumers.
