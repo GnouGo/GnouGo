@@ -750,6 +750,7 @@ internal static partial class ServerLiveDiagnostics
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DecisionContext.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DependencyEvidence.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Navigation.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/README.md",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Validation.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.BusinessBlocks.cs",
@@ -783,6 +784,11 @@ internal static partial class ServerLiveDiagnostics
                     "src/GnOuGo.Flow.Planning/PlanningConstruction.OriginalSubtree.cs");
                 RequireReviewedSources(original, prerequisiteRevision, "preserved replacement selection",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Validation.cs");
+                RequireReviewedSources(original, "7cd97ac503ac0f3ba64a2f562e0af289c9a9001d", "restored task evidence and dependency review",
+                    "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.cs",
+                    "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Navigation.cs",
+                    "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DependencyEvidence.cs",
+                    "src/GnOuGo.Flow.Planning/README.md");
                 VerifyScopedBaseline(current, verifyBaseline);
                 baselineToVerify = current;
             }
