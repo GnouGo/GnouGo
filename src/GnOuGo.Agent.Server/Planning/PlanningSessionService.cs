@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using GnOuGo.Agent.Server.Configuration;
 using GnOuGo.Agent.Server.SmartFlow;
+using GnOuGo.Agent.Shared;
 using GnOuGo.Flow.Core.Expressions;
 using GnOuGo.Flow.Core.Models;
 using GnOuGo.Flow.Core.Planning;
@@ -108,13 +109,21 @@ public sealed partial class PlanningSessionService(
     public Task<PlanningSession> StartAsync(string name, string prompt, bool reviseExisting, CancellationToken ct, JsonObject? failureEvidence = null, string mode = PlanningMode.Interactive, string? constructionPreset = null, string thresholdMode = "strict", PlanningDiagnosticGrant? diagnosticGrant = null)
         => StartCoreAsync(name, prompt, reviseExisting, ct, failureEvidence, mode, null, null, constructionPreset, thresholdMode, diagnosticGrant);
 
+    internal Task<PlanningSession> StartAsync(PlanningStartDto request, string thresholdMode, PlanningDiagnosticGrant? grant, CancellationToken ct)
+        => StartCoreAsync(request.Name, request.Prompt, request.ReviseExisting, ct, null, request.Mode, null, null,
+            request.ConstructionPreset, thresholdMode, grant, request.AcceptedPlanSource);
+
     internal Task<PlanningSession> StartFailureRevisionAsync(string name, string prompt, string runId, string artifactHash,
         JsonObject evidence, string mode, CancellationToken ct)
         => StartCoreAsync(name, prompt, true, ct, evidence, mode, runId, artifactHash);
 
     private async Task<PlanningSession> StartCoreAsync(string name, string prompt, bool reviseExisting, CancellationToken ct,
-        JsonObject? failureEvidence, string mode, string? runId, string? artifactHash, string? constructionPreset = null, string thresholdMode = "strict", PlanningDiagnosticGrant? diagnosticGrant = null)
+        JsonObject? failureEvidence, string mode, string? runId, string? artifactHash, string? constructionPreset = null, string thresholdMode = "strict", PlanningDiagnosticGrant? diagnosticGrant = null, AcceptedPlanSourceDto? acceptedPlanSource = null)
     {
+        if (acceptedPlanSource is not null && diagnosticGrant is null)
+            throw new UnauthorizedAccessException("Starting from another session requires authenticated operator access.");
+        if (acceptedPlanSource is not null && (reviseExisting || failureEvidence is not null))
+            throw new ArgumentException("An accepted plan source needs a new, independent workflow.");
         PlanningMode.Validate(mode);
         var preset = settings.Value.ResolvePreset(constructionPreset);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -187,10 +196,29 @@ public sealed partial class PlanningSessionService(
                 state.PendingQuestions = [new("preserve_authored_intent", "Describe the intended behavior and outputs to preserve when revising this authored workflow. The original will remain unchanged.", [], null)];
             }
         }
-        if (hostPolicy is not null) await hostPolicy.CaptureAsync(state, runtime.Options, thresholdMode, diagnosticGrant, ct, applicationOwnsLimits: true);
-        else if (thresholdMode != "strict") throw new UnauthorizedAccessException("This host has no diagnostic authority.");
+        IReadOnlyList<string>? baselineRequirements = null;
+        if (acceptedPlanSource is not null)
+        {
+            if (!Guid.TryParseExact(acceptedPlanSource.SessionId, "N", out _)) throw new ArgumentException("Invalid source session.");
+            var source = await store.LoadAsync(Tenant, acceptedPlanSource.SessionId, ct) ?? throw new KeyNotFoundException();
+            baselineRequirements = AcceptedPlanningBaseline.Prepare(state, source, acceptedPlanSource, GnOuGo.Workspace.GnOuGoWorkspace.ResolveDefaultWorkingDirectory());
+        }
+        Task ValidateBaselineAsync()
+        {
+            var validation = new WorkflowPlanningRuntime(runtime.ConfigureAgentRunners(new WorkflowEngine
+                { McpClientFactory = runtime.McpClientFactory, PlanningPolicy = state.Request.Policy }), (_, _) => Task.CompletedTask);
+            return AcceptedPlanningBaseline.ValidateAsync(state, baselineRequirements!, validation, ct);
+        }
+        if (hostPolicy is not null)
+            await hostPolicy.CaptureAsync(state, runtime.Options, thresholdMode, diagnosticGrant, ct, applicationOwnsLimits: true,
+                validateCreation: baselineRequirements is null ? null : ValidateBaselineAsync);
+        else
+        {
+            if (thresholdMode != "strict") throw new UnauthorizedAccessException("This host has no diagnostic authority.");
+            PlanningSessionCreation.Capture(state);
+            if (baselineRequirements is not null) await ValidateBaselineAsync();
+        }
         PlanningGenerationPolicy.Validate(state.Request.Generation, PlanningTokenThresholds.OptimizationAdvisory(state.Request));
-        PlanningSessionCreation.Capture(state);
         if (!await store.TrySaveAsync(state, expectedRevision: null, ct))
         {
             if (automaticId is not null && await store.LoadAsync(Tenant, automaticId, ct) is { } winner) return winner;

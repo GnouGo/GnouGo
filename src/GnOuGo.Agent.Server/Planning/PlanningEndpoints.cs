@@ -120,9 +120,10 @@ internal static class PlanningEndpoints
             try
             {
                 var selection = await access.ResolveAsync(request.ThresholdMode);
-                return Results.Json(ToDto(await service.StartAsync(request.Name, request.Prompt, request.ReviseExisting, ct, mode: request.Mode, constructionPreset: request.ConstructionPreset, thresholdMode: selection.Mode,
-                    diagnosticGrant: selection.Grant)), ChatJsonContext.Default.PlanningSessionDto);
+                var grant = request.AcceptedPlanSource is null ? selection.Grant : await access.GrantAsync();
+                return Results.Json(ToDto(await service.StartAsync(request, selection.Mode, grant, ct)), ChatJsonContext.Default.PlanningSessionDto);
             }
+            catch (KeyNotFoundException) { return Results.NotFound(); }
             catch (UnauthorizedAccessException) { return Results.Forbid(); }
             catch (ArgumentException) { return Results.BadRequest("Invalid planning request."); }
             catch (InvalidOperationException ex) { return Results.Conflict(ex.Message); }

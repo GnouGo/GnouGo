@@ -100,6 +100,9 @@ internal static partial class ServerLiveDiagnostics
             throw new ArgumentException("Another saved form invocation requires its finalized read-only execution ID and an exact tool build source.");
         previousForm ??= checkpoint;
         var resumeRevision = SchemaPortabilityCampaign.Option(args, "--resume-scoped-revision");
+        var sourceFile = SchemaPortabilityCampaign.Option(args, "--accepted-plan-source");
+        if (sourceFile is not null && (!planning || resumeRevision is not null))
+            throw new ArgumentException("An accepted plan source applies only to a fresh planning run.");
         var restorePath = SchemaPortabilityCampaign.Option(args, "--verify-restored-slot");
         var verifyBaseline = SchemaPortabilityCampaign.Option(args, "--verify-scoped-baseline");
         if (restorePath is not null && resumeRevision is null)
@@ -950,8 +953,17 @@ internal static partial class ServerLiveDiagnostics
                 string id;
                 if (previous is null)
                 {
-                    using var started = await client.PostAsJsonAsync("/api/planning", new JsonObject { ["name"] = run, ["prompt"] = prompt,
-                        ["mode"] = "auto", ["thresholdMode"] = "diagnostic" });
+                    var start = new JsonObject { ["name"] = run, ["prompt"] = prompt, ["mode"] = "auto", ["thresholdMode"] = "diagnostic" };
+                    if (sourceFile is not null)
+                    {
+                        var source = JsonNode.Parse(await File.ReadAllTextAsync(sourceFile))!.AsObject();
+                        if (source["workspaceParent"]?.ToString() != "workflows/" + campaign.Id)
+                            throw new ArgumentException("The destination workspace must be owned by this campaign.");
+                        start["acceptedPlanSource"] = source;
+                        report["accepted_plan_source"] = source.DeepClone();
+                        if (scenario == "deckcraft") start["prompt"] = DeckCraftQualification.PublicationContinuation(relative);
+                    }
+                    using var started = await client.PostAsJsonAsync("/api/planning", start);
                     if (!started.IsSuccessStatusCode)
                     {
                         var detail = app.Services.GetRequiredService<LlmTraceContentStore>().Redact(await started.Content.ReadAsStringAsync());

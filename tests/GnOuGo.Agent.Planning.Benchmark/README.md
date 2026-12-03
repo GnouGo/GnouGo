@@ -109,6 +109,12 @@ All failed-attempt reservations remain unknown usage until independently verifie
 a later successful attempt does not release them.
 
 The explicit `--server-transport-policy Profiles/server-independent-generation.json`
+can be combined with `--accepted-plan-source <file>` on a fresh `server-live-plan`
+run. The file contains the Server's `acceptedPlanSource` fields in camel case.
+Use `workflows/<campaign>` as its workspace parent. The source session, revision,
+plan hash and destination-bound baseline hash are retained in the session.
+
+The `server-independent-generation.json`
 profile captures version 2 for a fresh actual Server session: three physical
 attempts total, at most one independent attempt after observed tool-free transport
 loss, unchanged 600-second attempt deadlines/backoff, and a hard 1,260,000 ms total

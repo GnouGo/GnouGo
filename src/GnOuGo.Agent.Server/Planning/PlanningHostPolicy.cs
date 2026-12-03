@@ -18,7 +18,8 @@ public sealed class PlanningHostPolicy(IKeyVaultRecordStore records, IOptions<Ty
     internal const string CaptureOption = "agent_host_policy";
 
     internal async Task CaptureAsync(PlanningSession state, GnOuGo.AI.Core.LLMOptions options,
-        string thresholdMode, PlanningDiagnosticGrant? grant, CancellationToken ct, PlanningSession? creation = null, bool applicationOwnsLimits = false)
+        string thresholdMode, PlanningDiagnosticGrant? grant, CancellationToken ct, PlanningSession? creation = null, bool applicationOwnsLimits = false,
+        Func<Task>? validateCreation = null)
     {
         if (thresholdMode is not ("strict" or "diagnostic")) throw new ArgumentException("Unknown threshold mode.");
         PlanningTokenThresholds.RejectReserved(state.Request.Options);
@@ -109,6 +110,7 @@ public sealed class PlanningHostPolicy(IKeyVaultRecordStore records, IOptions<Ty
         PlanningSessionCreation.Capture(state, creation);
         state.Request.Options["agent_generation_at_creation"] = JsonSerializer.SerializeToNode(state.Request.Generation, PlanningJsonContext.Default.PlanningGenerationOptions);
         state.Request.Options[CaptureOption] = new JsonObject { ["version"] = 1, ["thresholdMode"] = thresholdMode };
+        if (validateCreation is not null) await validateCreation();
         await records.UpsertAsync(Collection, state.Request.TenantId, state.Request.SessionId,
             CaptureDocument(state).ToJsonString(), EfPlanningSessionStore.Author, ct);
     }
@@ -146,6 +148,8 @@ public sealed class PlanningHostPolicy(IKeyVaultRecordStore records, IOptions<Ty
             capture[PlanningApplicationBudget.OptionName] = options[PlanningApplicationBudget.OptionName]?.DeepClone();
         if (PlanningTransportPolicies.Read(request)?.Version == 2)
             capture[PlanningTransportPolicies.OptionName] = options[PlanningTransportPolicies.OptionName]!.DeepClone();
+        if (options.ContainsKey(AcceptedPlanningBaseline.SourceOption))
+            capture[AcceptedPlanningBaseline.SourceOption] = options[AcceptedPlanningBaseline.SourceOption]!.DeepClone();
         return capture;
     }
 }

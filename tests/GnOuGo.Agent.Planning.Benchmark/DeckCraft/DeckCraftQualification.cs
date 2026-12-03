@@ -45,6 +45,12 @@ internal static class DeckCraftQualification
             throw new PlanningConflictException("The configured model has no verified input allowance for visual review.");
     }
 
+    internal static string PublicationContinuation(string relative) =>
+        "Reuse the imported creation, review, revision and save tasks. Preserve their original requirements and verify the completed workflow through fresh reviews. " +
+        $"Complete the public delivery after final verification. Publish {relative}/before.pptx and {relative}/after.pptx with document_publish. " +
+        $"Return presentationPath as {relative}/after.pptx and return beforeDownload and afterDownload from the respective downloadPath receipts. " +
+        "The qualification caller then downloads both references, verifies the same origin, HTTP success, size and SHA-256 against the run-owned files, and records that evidence.";
+
     internal static string Brief(string directory, string relative, (int OutputTokens, int InputTokens) capacity)
     {
         return File.ReadAllText(Fixture("scenario.md")) +

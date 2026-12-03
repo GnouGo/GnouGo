@@ -95,6 +95,18 @@ internal static partial class PlanningCompactConstruction
             ["evidence"] = BusinessSelectionEvidence(state)
         };
         var pageOrder = VisibleOriginalPageOrder(state, context);
+        if (state.Construction!.Checkpoints.FirstOrDefault() is { } imported &&
+            imported.Fragment["transition"]?.ToString() == "accepted_plan_baseline" && state.Plan is { } current)
+        {
+            var tasks = new TaskPlanSymbols(current).Tasks;
+            context["importedBaseline"] = new JsonObject
+            {
+                ["survivingTaskCount"] = imported.TaskIds.Except(imported.InvalidatedTaskIds).Count(tasks.ContainsKey),
+                ["associatedRequirements"] = List(imported.RequirementIds),
+                ["publicBindings"] = List(current.Root.Outputs.Select(o => o.Name)),
+                ["guidance"] = "Reuse the existing planned tasks to finish the missing deliverables. Associations indicate technical contributions. Business completion and execution require fresh evidence."
+            };
+        }
         if (pageOrder.Count > 0) context["originalPageClauseOrder"] = pageOrder;
         var feasibility = BusinessFeasibilityObservations(state);
         if (feasibility.Count > 0) context["feasibilityObservations"] = feasibility;

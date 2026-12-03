@@ -879,6 +879,18 @@ Technical corrections can pause for a material business question through the exi
 
 `POST /api/planning` accepts `mode`. Planning commands use `choose`, `expectedRevision` and `selections: { "choice_id": "alternative_id" }`; `configure_mode` changes the mode. Stale revisions conflict. Final approval requires the exact artifact hash. Chat clients use `GET /api/chat/conversations/{conversationId}/planning` and `POST /api/chat/conversations/{conversationId}/planning/{id}/commands`.
 
+An authenticated local operator can create an independent plan using the optional
+`acceptedPlanSource` object on this endpoint. Supply the source designer session's
+`sessionId`, current `revision`, last accepted checkpoint's `planHash` and a portable
+`workspaceParent` under `workflows`. The source and destination directories under
+that parent use the respective workflow names. Use a distinct destination name and
+put any additional instructions in `prompt`. Provision the destination inputs and
+its MCP grants before starting. The Server retrieves the tenant-owned source,
+rebinds its workspace literals and original requirements, resolves the operation
+contracts against the destination host, and validates the partial TaskPlan. Its
+first technical checkpoint records contributing tasks. The new session owns its
+planning requests, review decisions, approval, save and execution.
+
 Semantic preflight runs inside the deterministic compiler before lowering. It collects independent errors at business task/port locations. Repairs can change diagnosed bindings and the explicit exports needed by their consumers; invalidating dependent tasks grants no edit permission. Rejected repairs preserve the baseline, discovery receipts, choices and cumulative budgets. The model never repairs generated executor plumbing.
 
 A correction that needs a new conditional or cleanup task uses the existing explicit structural revision rather than extending diagnostic binding slots. If cleanup adds an accepted requirement, review that sole addition through the requirement-changing revision path; preserve all previous interfaces, operations and destinations. Discover and inspect any newly needed capability before proposing it. See the [offline Designer composition correction](../../docs/evidence/designer-composition-2026-10-13/README.md) for paired TaskPlans, compiled v15 YAML and exact workbook/recovery checks. The evidence does not apply a revision to its retained session or authorize execution.
