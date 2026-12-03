@@ -717,3 +717,8 @@ The campaign's eleven prior retention authorizations cover other requests.
 E remains available for exact receipt recovery. Permanently retaining E and
 starting an independent DeckCraft owner requires an operator decision under
 the existing €190 ceiling.
+
+On December 3 the operator authorized conditional retention. After isolated
+successor validation and two fresh provider lookups, E closed with its hold
+preserved and a new Server session started from checkpoint 24.
+[December 3 evidence](../pr120-deckcraft-successor-20261203/README.md)
