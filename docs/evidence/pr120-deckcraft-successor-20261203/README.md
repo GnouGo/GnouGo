@@ -296,3 +296,10 @@ loops. An offline replay of this selection on the running Server build returned
 ordinary draft reached a fresh business judge with zero technical findings at
 revisions 524 and 534. The replay made no model calls. All 115 focused tests passed.
 [Reopen input, consumers and replay results](mixed-reopen-input-review.json)
+
+The Server resumed the same F owner at revision 534 after rechecking 16
+contracts. It submitted the retained selection for local judgment at request
+251. The full planner suite passed all 3,523 tests and the replacement Server
+build completed with zero warnings. The reconciled balance at the settled boundary was €20.810706,
+including the €8.75 reserved for execution and verification.
+[Request 250 ledger and Server resumption](settled-revision-534.json)
