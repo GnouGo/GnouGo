@@ -241,6 +241,48 @@ public sealed class ServerLiveReviewWaitTests
             () => Task.CompletedTask, TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData("settled")]
+    [InlineData("pending")]
+    [InlineData("unsettled")]
+    [InlineData("wrong_source")]
+    [InlineData("wrong_workspace")]
+    [InlineData("other_receipt")]
+    [InlineData("finished")]
+    [InlineData("different_observation")]
+    public void ImportedHostRestartRequiresTheExactSettledOwner(string scenario)
+    {
+        const string requestId = "successor:1:request:schema";
+        var hash = new string('a', 64);
+        var state = new PlanningSession
+        {
+            Request = new() { TenantId = "benchmark", SessionId = "successor", Name = "successor-run" },
+            Revision = 11, Status = PlanningStatus.Generating, ModelCalls = 1,
+            RequestMeasurements = [new() { RequestId = requestId }],
+            Construction = new() { Checkpoints = [new() { Sequence = 1, PlanHash = hash, Fragment = new() { ["transition"] = "accepted_plan_baseline" } }] },
+            Usage = new() { JournaledAttempts = new Dictionary<string, LLMJournaledAttempt>
+            {
+                [(scenario == "other_receipt" ? "unrelated" : requestId) + ":attempt:1"] = new(20, 20, 1, 1,
+                    scenario == "unsettled" ? null : new(2, 1, 3, 0.1m, 0.1m, hash))
+            } },
+            PendingCall = scenario == "pending" ? new() { Id = requestId } : null
+        };
+        state.Request.Options["accepted_plan_source"] = new JsonObject
+            { ["session"] = "original", ["revision"] = 5, ["sourcePlanHash"] = hash, ["baselineHash"] = hash, ["destinationDirectory"] = "workflows/campaign/successor-run" };
+        var previous = new JsonObject
+        {
+            ["run"] = state.Request.Name, ["session_id"] = state.Request.SessionId, ["session"] = JsonNode.Parse(Serialize(state)),
+            ["workspace_relative"] = scenario == "wrong_workspace" ? "workflows/sibling" : "workflows/campaign/successor-run",
+            ["result"] = new JsonObject { ["status"] = state.Status },
+            ["accepted_plan_source"] = new JsonObject { ["sessionId"] = scenario == "wrong_source" ? "another" : "original", ["revision"] = 5, ["planHash"] = hash }
+        };
+        if (scenario == "finished") previous["finished_utc"] = "2026-01-01";
+        if (scenario == "different_observation") previous["session"]!["revision"] = 10;
+        if (scenario == "settled") ServerLiveDiagnostics.RequireScopedResume(previous, state, "11", settledImport: true);
+        else Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(previous, state, "11", settledImport: true));
+        Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(previous, state, "11"));
+    }
+
     private static string Serialize(PlanningSession state) => JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
     private static PlanningSession Clone(PlanningSession state) => JsonSerializer.Deserialize(Serialize(state), PlanningJsonContext.Default.PlanningSession)!;
 }

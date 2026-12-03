@@ -79,3 +79,13 @@ candidate with the exact original hash and all 38 selected producers visible
 to the judge. The candidate still required a fresh review. Invalidating
 the imported save producer prevented preparation. The regression group and
 the two exact-session reproductions passed all 51 checks without paid calls.
+
+At revision 111 the operator acquired F's normal Server write lease after
+request 55 settled. The durable owner and observer agreed on the complete
+revision. All 55 requests had measured receipts, no request was pending,
+and the workflow had neither approval nor execution. The full audit found
+€31.310022 after commitments, including the protected €8.75. An isolated
+test reproduced admission of this exact revision to the replacement host,
+including the plan check and preparation of the unchanged candidate for
+fresh review. The associated Server test run passed all 41 checks.
+[Settled revision and financial audit](settled-revision-111.json)

@@ -385,6 +385,16 @@ schema, saved receipt and cumulative accounting; it never rebuilds a pending
 request from newer context. A successful saved HTTP response may be parsed without
 another dispatch. A reservation with no durable outcome stops.
 
+An unexecuted qualification started with `--accepted-plan-source` can resume
+after a host replacement at a settled revision. Use
+`--settled-import --resume-scoped-revision <revision> --verify-scoped-baseline <plan-sha256>`
+with the original run, workspace and transport profile. The observer snapshot
+and encrypted owner must agree exactly. Every journaled attempt must have
+verified usage and the last request must have a complete measured receipt.
+The benchmark holds the Server owner lease while checking provenance, the
+current plan, configuration and MCP builds. Recovery continues the same
+session with its captured limits and cumulative usage.
+
 Failures inside OIDC authentication resolution retain `provider_stage: authentication`
 through the provider-neutral client adapter, runtime diagnostics and campaign failure
 record. This optional field supplements the existing `stage` and failure kind; it

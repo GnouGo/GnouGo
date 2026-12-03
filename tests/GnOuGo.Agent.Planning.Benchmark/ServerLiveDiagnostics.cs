@@ -100,11 +100,14 @@ internal static partial class ServerLiveDiagnostics
             throw new ArgumentException("Another saved form invocation requires its finalized read-only execution ID and an exact tool build source.");
         previousForm ??= checkpoint;
         var resumeRevision = SchemaPortabilityCampaign.Option(args, "--resume-scoped-revision");
+        var settledImport = args.Contains("--settled-import", StringComparer.Ordinal);
         var sourceFile = SchemaPortabilityCampaign.Option(args, "--accepted-plan-source");
         if (sourceFile is not null && (!planning || resumeRevision is not null))
             throw new ArgumentException("An accepted plan source applies only to a fresh planning run.");
         var restorePath = SchemaPortabilityCampaign.Option(args, "--verify-restored-slot");
         var verifyBaseline = SchemaPortabilityCampaign.Option(args, "--verify-scoped-baseline");
+        if (settledImport && (resumeRevision is null || verifyBaseline is null))
+            throw new ArgumentException("Resuming a settled imported owner requires its exact revision and accepted plan hash.");
         if (restorePath is not null && resumeRevision is null)
             throw new ArgumentException("Verifying a restored slot requires an exact scoped resumption.");
         if (verifyBaseline is not null && (resumeRevision is null || restorePath is not null))
@@ -269,11 +272,13 @@ internal static partial class ServerLiveDiagnostics
         var phaseFile = SchemaPortabilityCampaign.Option(args, "--server-phase-policy");
         var transportFile = SchemaPortabilityCampaign.Option(args, "--server-transport-policy");
         int? attemptTimeoutLimitMilliseconds = null;
+        PlanningTransportPolicy? selectedTransport = null;
         if (transportFile is not null)
         {
             var transport = JsonSerializer.Deserialize(await File.ReadAllTextAsync(transportFile), PlanningJsonContext.Default.PlanningTransportPolicy)
                 ?? throw new ArgumentException("Missing transport policy.");
             PlanningTransportPolicies.Validate(transport);
+            selectedTransport = transport;
             attemptTimeoutLimitMilliseconds = transport.AttemptTimeoutMilliseconds;
             hostArgs = hostArgs.Concat(new[] {
                 $"--TypedWorkflowPlanning:TransportPolicy:Version={transport.Version}",
@@ -695,12 +700,30 @@ internal static partial class ServerLiveDiagnostics
             return Results.Json(report);
         });
         PlanningSession? baselineToVerify = null;
+        // Hold the normal owner lease through the MCP and configuration checks. Automatic
+        // recovery may otherwise run a generating session as soon as the host starts.
+        await using var importLease = settledImport
+            ? await PlanningSessionLease.TryAcquireAsync(app.Services.GetRequiredService<IDbContextFactory<PlanningDbContext>>(),
+                previous!["session"]!["request"]!["tenantId"]!.ToString(), previous["session_id"]!.ToString(), CancellationToken.None)
+                ?? throw new PlanningConflictException("The imported session still has an active owner.")
+            : null;
         if (previous is not null)
         {
             var snapshot = previous["session"]!.Deserialize(PlanningJsonContext.Default.PlanningSession)!;
             var current = await app.Services.GetRequiredService<IPlanningSessionStore>().LoadAsync(snapshot.Request.TenantId,
                 snapshot.Request.SessionId, CancellationToken.None) ?? throw new PlanningConflictException("Stopped planning session missing.");
-            RequireScopedResume(previous, current, resumeRevision!);
+            RequireScopedResume(previous, current, resumeRevision!, settledImport);
+            if (settledImport)
+            {
+                if (selectedTransport is null || !JsonNode.DeepEquals(current.Request.Options[PlanningTransportPolicies.OptionName],
+                        JsonSerializer.SerializeToNode(selectedTransport, PlanningJsonContext.Default.PlanningTransportPolicy)))
+                    throw new PlanningConflictException("The selected transport must match the imported owner's original capture.");
+                var last = current.RequestMeasurements![^1];
+                var receipt = await campaign.LoadAsync("planning-evaluation-receipts", last.RequestId, CancellationToken.None);
+                if (receipt?["usage"]?["benchmark_usage_bounded"]?.GetValue<bool>() != true ||
+                    receipt["json"] is null && receipt["text"] is null)
+                    throw new PlanningConflictException("The last imported-owner request lacks its complete, measured response.");
+            }
             var original = previous["source"]!.GetValue<string>();
             if (SchemaPortabilityCampaign.Git("diff", "--name-only", "HEAD", "--", "src").Length != 0)
                 throw new PlanningConflictException("Scoped resumption requires a clean production source checkout.");
@@ -1008,9 +1031,11 @@ internal static partial class ServerLiveDiagnostics
                         ["captured_session_cost_limit"] = previous["session"]?["request"]?["options"]?["llm_budget"]?["max_estimated_cost"]?.DeepClone(),
                         ["execution_reserve_eur"] = model.ExecutionVerificationReserveEur, ["rechecked_rollback"] = report["rechecked_rollback"]?.DeepClone(),
                         ["rechecked_baseline"] = report["rechecked_baseline"]?.DeepClone() });
+                    if (settledImport) resumes[^1]!["settled_import"] = true;
                     report = previous;
                     report.Remove("finished_utc");
                     id = report["session_id"]!.GetValue<string>();
+                    if (importLease is not null) await importLease.DisposeAsync();
                     var marker = Path.Combine(root, "artifacts/live-server-20261106", run, "observer-terminal-revision.txt");
                     if (File.Exists(marker))
                         File.Move(marker, marker + "." + Guid.NewGuid().ToString("N"));
@@ -1321,14 +1346,33 @@ internal static partial class ServerLiveDiagnostics
             throw new PlanningConflictException("Retained execution requires unchanged production source and the original frozen tools.");
     }
 
-    internal static void RequireScopedResume(JsonObject previous, PlanningSession current, string expectedRevision)
+    internal static void RequireScopedResume(JsonObject previous, PlanningSession current, string expectedRevision, bool settledImport = false)
     {
         if (previous["execution_started"] is not null || previous["saved_agent_id"] is not null ||
             previous["session_id"]?.ToString() != current.Request.SessionId ||
             expectedRevision != current.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
-            !ServerLiveReviewWait.CanOfferScopedRevision(current) ||
+            !(settledImport ? CanResumeSettledImport(previous, current) : ServerLiveReviewWait.CanOfferScopedRevision(current)) ||
             !JsonNode.DeepEquals(previous["session"], JsonSerializer.SerializeToNode(current, PlanningJsonContext.Default.PlanningSession)))
-            throw new PlanningConflictException("Scoped resumption requires the exact unexecuted, stopped planning revision.");
+            throw new PlanningConflictException("Scoped resumption requires the exact unexecuted revision at the selected recovery boundary.");
+    }
+
+    private static bool CanResumeSettledImport(JsonObject previous, PlanningSession current)
+    {
+        var provenance = current.Request.Options["accepted_plan_source"];
+        var source = previous["accepted_plan_source"];
+        return current.Request.TenantId == "benchmark" && current.Status == PlanningStatus.Generating && current.PendingCall is null && current.PendingQuestions is null &&
+            current.ApprovedHash is null && current.SavedAgentId is null && previous["finished_utc"] is null &&
+            previous["result"]?["status"]?.ToString() == current.Status && previous["run"]?.ToString() == current.Request.Name &&
+            source?["sessionId"]?.ToString() is { Length: > 0 } sourceId && sourceId == provenance?["session"]?.ToString() &&
+            source["planHash"]?.ToString() is { Length: 64 } sourceHash && sourceHash == provenance!["sourcePlanHash"]?.ToString() &&
+            source["revision"] is not null && JsonNode.DeepEquals(source["revision"], provenance["revision"]) &&
+            previous["workspace_relative"]?.ToString() is { Length: > 0 } directory && directory == provenance["destinationDirectory"]?.ToString() &&
+            current.Construction?.Checkpoints.FirstOrDefault() is { Sequence: 1, Step: null } first &&
+            first.Fragment["transition"]?.ToString() == "accepted_plan_baseline" && first.PlanHash == provenance["baselineHash"]?.ToString() &&
+            current.ModelCalls > 0 && current.RequestMeasurements is { Count: > 0 } calls && calls.Count == current.ModelCalls &&
+            current.Usage is { UncertainCalls: 0, JournaledAttempts.Count: > 0 } usage &&
+            usage.JournaledAttempts.Keys.Any(key => key.StartsWith(calls[^1].RequestId + ":attempt:", StringComparison.Ordinal)) &&
+            usage.JournaledAttempts.Values.All(attempt => attempt.VerifiedUsage is not null);
     }
 
     internal static void VerifyScopedBaseline(PlanningSession state, string expectedHash)
