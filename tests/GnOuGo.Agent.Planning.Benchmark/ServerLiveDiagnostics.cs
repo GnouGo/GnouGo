@@ -773,11 +773,14 @@ internal static partial class ServerLiveDiagnostics
                 RequireReviewedSourceHistory(original, ["929544dd9d55d5f9be893404649ddedd8c6a5586", subtreeRevision],
                     "retained rebuild scope ownership", "src/GnOuGo.Flow.Planning/PlanningConstruction.cs",
                     "src/GnOuGo.Flow.Planning/PlanningConstruction.BusinessBlocks.cs");
-                RequireReviewedSources(original, subtreeRevision, "exact original subtree reuse",
+                const string prerequisiteRevision = "6a9c670c156ba44cbf9e002d756b60b085cf8a3a";
+                RequireReviewedSourceHistory(original, [subtreeRevision, prerequisiteRevision], "exact original subtree reuse",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Closure.cs",
                     "src/GnOuGo.Flow.Planning/PlanningConstruction.Evidence.cs",
                     "src/GnOuGo.Flow.Planning/PlanningConstruction.Requests.cs",
                     "src/GnOuGo.Flow.Planning/PlanningConstruction.OriginalSubtree.cs");
+                RequireReviewedSources(original, prerequisiteRevision, "preserved replacement selection",
+                    "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Validation.cs");
                 VerifyScopedBaseline(current, verifyBaseline);
                 baselineToVerify = current;
             }
