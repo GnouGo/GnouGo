@@ -452,6 +452,12 @@ public sealed class BusinessBlockCompletionAffordanceTests
     [InlineData("extra_noninput_dependency")]
     [InlineData("present_effect")]
     [InlineData("restored_dependency")]
+    [InlineData("baseline_input")]
+    [InlineData("baseline_invalidated")]
+    [InlineData("baseline_changed")]
+    [InlineData("baseline_unused")]
+    [InlineData("baseline_unrecorded")]
+    [InlineData("baseline_only")]
     [InlineData("unfinished_rebuild")]
     [InlineData("present_with_port")]
     [InlineData("present_cannot_cite_existing_output")]
@@ -491,6 +497,26 @@ public sealed class BusinessBlockCompletionAffordanceTests
         if (scenario == "extra_noninput_dependency") step.DependencyTaskIds.Add("cleanup");
         if (scenario == "unresolved_prerequisite") step.Prerequisites = [new() { Need = "An unresolved source needs evidence." }];
         if (scenario == "partial_obligations") block.RequirementIds.Add("other");
+        if (scenario.StartsWith("baseline_", StringComparison.Ordinal))
+        {
+            var source = new PlanTask { Id = "source", Kind = "value", Objective = "Retain the source measurement.",
+                Outputs = [new("measurement", new() { Kind = "number", Number = 2 })] };
+            state.Request.Baseline = PlanningConstruction.Clone(new TaskPlan { Root = new() { Tasks = [source] } });
+            var checkpoint = Assert.Single(state.Construction.Checkpoints);
+            checkpoint.Sequence = 2;
+            checkpoint.BaseHash = PlanningConstruction.Hash(state.Request.Baseline);
+            if (scenario != "baseline_unrecorded") checkpoint.ImportedTaskIds.Add(source.Id);
+            if (scenario != "baseline_unused") state.Plan!.Root.Tasks.Single().DependsOn.Add(source.Id);
+            if (scenario == "baseline_changed") source.Outputs[0] = new("measurement", new() { Kind = "number", Number = 3 });
+            state.Plan!.Root.Tasks.Insert(0, source);
+            checkpoint.PlanHash = step.BaseHash = PlanningConstruction.Hash(state.Plan);
+            state.Construction.Checkpoints.Insert(0, new() { Sequence = 1, PlanHash = checkpoint.BaseHash, TaskIds = [source.Id],
+                InvalidatedTaskIds = scenario == "baseline_invalidated" ? [source.Id] : [],
+                Fragment = new() { ["transition"] = "accepted_plan_baseline" } });
+            if (scenario == "baseline_only") { step.Inputs.Clear(); step.InputTaskIds.Clear(); step.DependencyTaskIds.Clear(); }
+            step.Inputs.Add(new() { Kind = "output", Source = source.Id, Port = "measurement" });
+            step.InputTaskIds.Add(source.Id); step.DependencyTaskIds.Add(source.Id);
+        }
         if (scenario is "restored_dependency" or "unfinished_rebuild")
         {
             var retainedTask = PlanningConstruction.Clone(state.Plan!).Root.Tasks.Single();
@@ -498,7 +524,7 @@ public sealed class BusinessBlockCompletionAffordanceTests
             state.Construction.RebuildTasks = [retainedTask];
             state.Construction.RebuildScopes = [new() { Path = "/root", Tasks = [retainedTask.Id] }];
         }
-        var accepted = scenario is "accepted" or "existing_public_output" or "present_effect" or "restored_dependency";
+        var accepted = scenario is "accepted" or "existing_public_output" or "present_effect" or "restored_dependency" or "baseline_input";
         if (!accepted && scenario != "judge_rejects")
         {
             Assert.Null(PlanningCompactConstruction.PrepareSelectedClosure(state));
@@ -541,7 +567,8 @@ public sealed class BusinessBlockCompletionAffordanceTests
             Assert.Equal(block.Id, reviewed["block"]!.ToString());
             Assert.Equal("result:" + earlier, Assert.Single(reviewed["dependencies"]!.AsArray())!.ToString());
             Assert.False(reviewed["executionObserved"]!.GetValue<bool>());
-            state.Construction.Checkpoints[0].InvalidatedTaskIds.Add("compute");
+            if (scenario == "baseline_input") state.Construction.Checkpoints[0].InvalidatedTaskIds.Add("source");
+            else state.Construction.Checkpoints[0].InvalidatedTaskIds.Add("compute");
             Assert.Null(PlanningCompactConstruction.SelectionContext(state)["overallProgress"]!["reviewedDependencyClaims"]);
         }
     }

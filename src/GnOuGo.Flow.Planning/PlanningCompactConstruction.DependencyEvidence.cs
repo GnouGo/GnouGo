@@ -322,7 +322,25 @@ internal static partial class PlanningCompactConstruction
         if (imported is not null) return [imported];
         var contributions = construction.Checkpoints.Where((checkpoint, index) => SelectedCheckpointResult(state, index) is not null &&
             checkpoint.TaskIds.Any(sources.Contains)).ToArray();
-        return sources.IsSubsetOf(contributions.SelectMany(checkpoint => checkpoint.TaskIds)) ? contributions : [];
+        return CoversDependencyInputs(state, sources, contributions) ? contributions : [];
+    }
+
+    private static bool CoversDependencyInputs(PlanningSession state, HashSet<string> inputs, PlanningConstructionCheckpoint[] contributions)
+    {
+        var additional = inputs.Except(contributions.SelectMany(checkpoint => checkpoint.TaskIds), StringComparer.Ordinal).ToArray();
+        if (additional.Length == 0) return true;
+        if (contributions.Length == 0 || state.Plan is null || state.Request.Baseline is not { } baseline || ImportedBaseline(state) is not { } import)
+            return false;
+        // A selected result can consume an unchanged baseline producer alongside
+        // its own work. Require the recorded import and a current reference from
+        // a cited contributor in that same checkpoint.
+        var original = new TaskPlanSymbols(baseline);
+        var current = new TaskPlanSymbols(state.Plan);
+        return additional.All(id => import.TaskIds.Contains(id) && !import.InvalidatedTaskIds.Contains(id) &&
+            original.Tasks.TryGetValue(id, out var from) && from.Scope.Path == "/root" &&
+            current.Tasks.TryGetValue(id, out var to) && to.Scope.Path == from.Scope.Path && TaskHash(from.Task) == TaskHash(to.Task) &&
+            contributions.Any(checkpoint => checkpoint.ImportedTaskIds.Contains(id) && checkpoint.TaskIds.Any(task =>
+                inputs.Contains(task) && current.Tasks.TryGetValue(task, out var producer) && PlanningConstruction.References(producer.Task).Contains(id))));
     }
 
     internal static bool ReviewsDependencyCompletion(PlanningSession state, PlanningConstructionCandidate candidate) =>
@@ -341,9 +359,9 @@ internal static partial class PlanningCompactConstruction
             var block = State(state).Blocks?.SingleOrDefault(item => item.Id == step.BlockId && item.CompletionCheckpoint == completion.Sequence);
             if (block is not { Dependencies.Count: > 0 } || BusinessBlockReview(state, block) is null) continue;
             var contributions = sources.Select(item => checkpoints.SingleOrDefault(checkpoint =>
-                checkpoint.Sequence == item!.GetValue<int>() && checkpoint.Sequence < completion.Sequence && checkpoint.InvalidatedTaskIds.Count == 0)).ToArray();
-            if (contributions.Any(item => item is null) ||
-                !step.DependencyTaskIds.ToHashSet(StringComparer.Ordinal).IsSubsetOf(contributions.SelectMany(item => item!.TaskIds))) continue;
+                checkpoint.Sequence == item!.GetValue<int>() && checkpoint.Sequence < completion.Sequence && checkpoint.InvalidatedTaskIds.Count == 0))
+                .OfType<PlanningConstructionCheckpoint>().ToArray();
+            if (contributions.Length != sources.Count || !CoversDependencyInputs(state, step.DependencyTaskIds.ToHashSet(StringComparer.Ordinal), contributions)) continue;
             claims.Add((JsonNode)new JsonObject { ["block"] = block.Id, ["objective"] = block.Objective,
                 ["requirementIds"] = List(block.RequirementIds), ["dependencies"] = List(block.Dependencies.Select(item => item.ResultId)),
                 ["executionObserved"] = false });

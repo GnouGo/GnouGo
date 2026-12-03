@@ -199,6 +199,10 @@ continuation or boundary authority; the final global review still covers every o
 Their completion claims also leave requirements in progress and visible to selection.
 A consumed closed control retains its actual child actions, calls, exports and cleanup
 in the review projection, including previously reviewed producers.
+A business block can cite a selected dependency's work together with a root input
+from an imported baseline. The input must still match its original declaration.
+The same dependency checkpoint must record the import, and a cited task from that
+checkpoint must still reference it. The resulting claim goes to fresh business review.
 A later loop can independently verify the same original collection. Identity
 includes the output producer, port and complete sequence of field selections.
 Evidence-only prerequisite notes do not veto host preparation of an already selected

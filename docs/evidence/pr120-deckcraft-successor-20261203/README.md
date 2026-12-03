@@ -287,3 +287,12 @@ An isolated run of the conditional using F's captured compiler settings checked
 all four Boolean input combinations. The double failure produced both reasons.
 DeckCraft had yet to run or publish a presentation at this checkpoint.
 [Review receipts and four observed branch results](dual-slide-failure-review.json)
+
+Request 245 then cited the reopen result alongside six tasks from the previous
+review block. The reopen task exactly matched F's imported declaration. Eight
+checkpoints recorded its use, including those for the final review and inspection
+loops. An offline replay of this selection on the running Server build returned
+`REPLAN_NO_PROGRESS`. On the updated planner, both the selected draft and the
+ordinary draft reached a fresh business judge with zero technical findings at
+revisions 524 and 534. The replay made no model calls. All 115 focused tests passed.
+[Reopen input, consumers and replay results](mixed-reopen-input-review.json)
