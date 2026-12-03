@@ -303,3 +303,14 @@ contracts. It submitted the retained selection for local judgment at request
 build completed with zero warnings. The reconciled balance at the settled boundary was €20.810706,
 including the €8.75 reserved for execution and verification.
 [Request 250 ledger and Server resumption](settled-revision-534.json)
+
+At checkpoint 17, request 251 accepted the final inspection block. The review
+traced the per-slide inspections to the reopened presentation and checked how
+the plan retained failure reasons, the revised title, the chart values and the
+original table. Request 252 selected public delivery of both presentations.
+Request 261 selected the verified publication operation and all three delivery
+outputs. Requests 265 and 279 then abandoned their selections while looking
+for a workflow tool to perform the caller’s independent verification. The
+accepted plan still exposed only `qualityReport` and `findings`. Neither
+presentation had been executed or downloaded at this boundary.
+[Local review and delivery block selection](final-inspection-block-review.json)
