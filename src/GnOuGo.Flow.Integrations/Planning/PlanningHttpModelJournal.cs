@@ -10,11 +10,18 @@ using GnOuGo.KeyVault.Core.Services;
 
 namespace GnOuGo.Flow.Integrations.Planning;
 
+/// <summary>Independent, durable evidence from a transport that journals every attempt before sending it.</summary>
+public interface IPlanningPreDispatchEvidence
+{
+    Task<bool> IsUnsentAsync(PlanningRequest owner, LLMRequest issued, CancellationToken ct);
+}
+
 /// <summary>Encrypted physical attempts beneath the existing leased planning request journal.</summary>
 public sealed class PlanningHttpModelJournal(
     IKeyVaultRecordStore records, LLMUsageBudgetScope budget, PlanningRequest planning,
     LLMRequest request, IModelUsageCostEstimator? estimator, string collection, string author,
-    DateTimeOffset deadlineUtc, IPlanningJournalObserver? observer = null) : ILLMHttpRetryJournal
+    DateTimeOffset deadlineUtc, IPlanningJournalObserver? observer = null,
+    IPlanningPreDispatchEvidence? preDispatchEvidence = null) : ILLMHttpRetryJournal
 {
     private string Key => request.ClientRequestId ?? throw Conflict();
     private PlanningTransportPolicy Policy => PlanningTransportPolicies.Read(planning) ?? throw Conflict();
@@ -69,7 +76,10 @@ public sealed class PlanningHttpModelJournal(
             for (var index = 1; index <= record["reserved_attempts"]!.GetValue<int>(); index++)
                 await ReserveAsync(index, ct);
             var retained = Transport(record);
-            if (retained?.Attempts.LastOrDefault() is not { Status: not null }) throw Unknown();
+            if (retained?.Attempts.LastOrDefault() is not { Status: not null } &&
+                !(record.ContainsKey("transport") && record["transport"] is null && record["reserved_attempts"]!.GetValue<int>() == 1 &&
+                  request is { UseBackgroundMode: false, Tools: null or { Count: 0 } } && preDispatchEvidence is not null &&
+                  await preDispatchEvidence.IsUnsentAsync(planning, request, ct))) throw Unknown();
         }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var remaining = record["deadline_utc"]!.GetValue<DateTimeOffset>() - DateTimeOffset.UtcNow;

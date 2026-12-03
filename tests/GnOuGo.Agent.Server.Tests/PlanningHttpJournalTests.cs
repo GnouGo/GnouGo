@@ -371,6 +371,43 @@ public sealed class PlanningHttpJournalTests
         public Task<LLMResponse> CallAsync(LLMRequest request, CancellationToken ct) => call(request, ct);
     }
 
+    private sealed class DispatchWitness(bool confirmed) : IPlanningPreDispatchEvidence
+    {
+        public Task<bool> IsUnsentAsync(PlanningRequest owner, LLMRequest issued, CancellationToken ct) => Task.FromResult(confirmed);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InterruptedBeforeFirstSendRequiresIndependentEvidenceAndReusesOriginalReservation(bool confirmed)
+    {
+        await using var host = await Host.CreateAsync(false, [200], independent: true);
+        await host.OpenAsync();
+        var request = host.Issue();
+        var budget = new LLMUsageBudgetScope(new() { MaxCalls = 4 });
+        var deadline = DateTimeOffset.UtcNow.AddMinutes(2);
+        PlanningHttpModelJournal Journal(IPlanningPreDispatchEvidence? witness) => new(host.Records, budget, host.Planning, request,
+            new Estimator(), "cold-before-send", "test", deadline, preDispatchEvidence: witness);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Journal(null).CallAsync(
+            new CampaignClient((_, _) => throw new OperationCanceledException()), true, Ct));
+        Assert.Empty(host.Handler.Bodies);
+        if (confirmed)
+        {
+            var result = await Journal(new DispatchWitness(true)).CallAsync(host.Client, false, Ct);
+            Assert.NotNull(result.Usage);
+            Assert.Single(host.Handler.Bodies);
+            Assert.NotNull(Assert.Single(budget.Snapshot.JournaledAttempts!).Value.VerifiedUsage);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<WorkflowRuntimeException>(() => Journal(new DispatchWitness(false)).CallAsync(host.Client, false, Ct));
+            Assert.Equal(ErrorCodes.LlmBudgetUnverifiable, error.Code);
+            Assert.Empty(host.Handler.Bodies);
+            Assert.Null(Assert.Single(budget.Snapshot.JournaledAttempts!).Value.VerifiedUsage);
+        }
+        Assert.Equal(1, budget.Snapshot.Calls);
+    }
+
     [Fact]
     public async Task ExpiredDispatchDeadlineDoesNotReserveOrSend()
     {

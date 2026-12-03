@@ -42,7 +42,8 @@ internal sealed class PlanningModelJournal(
 
     private PlanningHttpModelJournal HttpJournal(LLMRequest request) => new(records, budget, planning!, request, estimator,
         HttpCollection, EfPlanningSessionStore.Author,
-        planningDeadlineUtc ?? DateTimeOffset.UtcNow + (PlanningBudgetOptions.Parse(planning!.Options)?.MaxElapsed ?? TimeSpan.FromHours(5)), observer);
+        planningDeadlineUtc ?? DateTimeOffset.UtcNow + (PlanningBudgetOptions.Parse(planning!.Options)?.MaxElapsed ?? TimeSpan.FromHours(5)),
+        observer, inner as IPlanningPreDispatchEvidence);
 
     public async Task<LLMResponse> CallAsync(LLMRequest request, CancellationToken ct)
     {
