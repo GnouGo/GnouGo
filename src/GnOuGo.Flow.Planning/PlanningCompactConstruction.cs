@@ -606,6 +606,10 @@ internal static partial class PlanningCompactConstruction
             ["reselection"] = ReselectionContext(state),
             ["budget"] = new JsonObject { ["remainingCalls"] = PlanningModelCalls.RemainingCalls(state) }
         };
+        if (context["rebuild"] is JsonObject rebuilt && rebuilt["remaining"]!.GetValue<int>() == 0 &&
+            compact.CurrentStep is null && RebuiltBlockContribution(state) is { } contribution)
+            rebuilt["acceptedContribution"] = new JsonObject { ["checkpoint"] = contribution.Sequence,
+                ["next"] = "The original tasks, placement and exports passed restoration checks. If accepted work fulfills the active block, select kind:close with closeScopes:[] and closeRequirementIds:[] to request fresh business review. Other business blocks and public results remain open." };
         // Historical evidence remains retrievable even when a changed baseline
         // makes its old finding inapplicable to this decision.
         if (compact.ReplacementScope is { } retryScope && state.Construction.Checkpoints.LastOrDefault() is { } latest &&

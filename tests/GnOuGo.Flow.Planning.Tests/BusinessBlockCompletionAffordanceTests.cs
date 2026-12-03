@@ -7,6 +7,53 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class BusinessBlockCompletionAffordanceTests
 {
     [Theory]
+    [InlineData("restored")]
+    [InlineData("missing")]
+    [InlineData("changed")]
+    [InlineData("export")]
+    [InlineData("matching-reselection")]
+    [InlineData("stale-reselection")]
+    [InlineData("claim-requirement")]
+    public async Task RebuiltContributionsCanRequestReviewAfterAllOriginalChecksPass(string scenario)
+    {
+        var (state, _) = await Partial(selectedBoundOutput: true);
+        var construction = state.Construction!;
+        var compact = construction.Compact!;
+        var step = compact.CurrentStep!;
+        var original = PlanningConstruction.Clone(state.Plan!).Root;
+        construction.RebuildTasks = original.Tasks;
+        construction.RebuildScopes = [new() { Path = "/root", Tasks = original.Tasks.Select(t => t.Id).ToList(), Outputs = original.Outputs }];
+        construction.Invalidations.Add(new() { Sequence = 1, Tasks = original.Tasks, Scopes = construction.RebuildScopes });
+        if (scenario == "missing") state.Plan!.Root.Tasks.Clear();
+        if (scenario == "changed") state.Plan!.Root.Tasks[0].Objective += " Different.";
+        if (scenario == "export") state.Plan!.Root.Outputs.Clear();
+        compact.CurrentStep = null;
+        if (scenario is "matching-reselection" or "stale-reselection" or "claim-requirement")
+        {
+            compact.ReplacementScope = "/root"; compact.ReplacementRequirements = step.RequirementIds.ToList();
+            compact.RejectedSteps.Add(new JsonObject { ["reason"] = "Select the accepted work for review.", ["step"] = new JsonObject {
+                ["scope"] = "/root", ["blockId"] = compact.CurrentBlockId, ["baseHash"] = scenario == "stale-reselection" ? "old" : step.BaseHash,
+                ["requirementIds"] = new JsonArray(step.RequirementIds.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()) } });
+        }
+        var selection = PlanningCompactConstruction.ImplementationContext(state);
+        Assert.Equal(scenario is "restored" or "matching-reselection" or "claim-requirement", selection["rebuild"]?["acceptedContribution"] is not null);
+        compact.CurrentStep = step;
+        step.BaseHash = PlanningConstruction.Hash(state.Plan);
+        step.Kind = "close"; step.DiscoveryComplete = true; step.CloseScopes = [];
+        if (scenario is "matching-reselection" or "claim-requirement") step.OutputNames.Clear();
+        if (scenario == "claim-requirement") step.CloseRequirementIds = step.RequirementIds.ToList();
+        var result = PlanningCompactConstruction.PrepareSelectedClosure(state);
+        if (scenario is not ("restored" or "matching-reselection")) { Assert.Null(result); return; }
+        var proposed = result!.Construction!.Candidate!;
+        Assert.Equal(step.BaseHash, proposed.Hash);
+        Assert.True(proposed.Extension.CompleteBlock);
+        Assert.Empty(proposed.Extension.CloseScopes);
+        Assert.True(HybridWorkflowPlanner.NeedsBusinessReview(result, proposed));
+        Assert.Null(construction.Candidate);
+        Assert.NotEmpty(construction.RebuildTasks);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task RejectedPlanRemembersWhetherItsFailureDependedOnTheOperationSelection(bool independentFailure)

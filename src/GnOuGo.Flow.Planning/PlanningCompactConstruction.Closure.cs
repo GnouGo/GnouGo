@@ -94,8 +94,7 @@ internal static partial class PlanningCompactConstruction
             compact.PendingCommitments.Any(item => item.Value.Count > 0)) return null;
         // Evidence notes remain attached to the selected claim for business review.
         // They do not add executable content for another model call to generate.
-        if (construction.RebuildTasks.Count > 0 && (state.Plan is null ||
-            construction.RebuildTasks.Any(task => !new TaskPlanSymbols(state.Plan).Tasks.ContainsKey(task.Id)))) return null;
+        if (HasUnfinishedRebuild(state)) return null;
         ValidateSelectedCloseScopes(state, step);
         if (step.CloseScopes.Count == 0 && !step.CloseRequirementIds.Any(id => CanClaimRequirementCompletion(state, id))) return null;
         var probe = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession),
@@ -133,8 +132,8 @@ internal static partial class PlanningCompactConstruction
         if (path == "/root" || state.Plan is not { } plan || CurrentBlock(state) is not { CompletionCheckpoint: null } ||
             state.EditablePaths is not null || state.Diagnostics.Any(item => item.Required) ||
             compact.ReplacementScope is not null || compact.ResumingStepId is not null || compact.SuspendedSteps?.Any(Active) == true ||
-            compact.PendingCommitments.Any(item => item.Value.Count > 0) || state.Construction!.RebuildTasks.Count > 0 ||
-            !state.Construction.OpenScopes.Contains(path, StringComparer.Ordinal)) return null;
+            compact.PendingCommitments.Any(item => item.Value.Count > 0) ||
+            !state.Construction!.OpenScopes.Contains(path, StringComparer.Ordinal) || HasUnfinishedRebuild(state)) return null;
         var symbols = new TaskPlanSymbols(plan);
         var scope = symbols.Scopes.SingleOrDefault(scope => scope.Path == path);
         if (scope is null || scope.Source.Outputs.Count == 0 || OpenDescendants(state, symbols, path) != 0) return null;
@@ -144,19 +143,42 @@ internal static partial class PlanningCompactConstruction
 
     private static bool CanReviewAcceptedBlock(PlanningSession state, TaskPlan? proposedOutputs = null) =>
         (proposedOutputs is null ? CanClaimCurrentBlockCompletion(state) : HasAcceptedCompletionBasis(state)) && state.EditablePaths is null &&
-        state.Construction is { RebuildTasks.Count: 0, Compact: { ReplacementScope: null, ResumingStepId: null,
+        state.Construction is { Compact: { ResumingStepId: null,
             CurrentStep: { ContinuationBinding: null } step } compact } &&
+        (compact.ReplacementScope is null || proposedOutputs is null && ClaimsRebuiltReplacement(state, step)) &&
         !compact.PendingCommitments.Any(item => item.Value.Count > 0) &&
-        step.OutputNames.All(name => (proposedOutputs ?? state.Plan!).Root.Outputs.Count(output => output.Name == name) == 1);
+        step.OutputNames.All(name => (proposedOutputs ?? state.Plan!).Root.Outputs.Count(output => output.Name == name) == 1) &&
+        !HasUnfinishedRebuild(state);
+
+    // Historical declarations survive completion. Only outstanding restoration
+    // findings prevent a claim from being submitted to the normal business judge.
+    private static bool HasUnfinishedRebuild(PlanningSession state) => state.Construction!.RebuildTasks.Count > 0 &&
+        (state.Plan is null || PlanningConstruction.RebuildFindings(state, state.Plan, complete: true).Any(finding => finding.Required));
+
+    private static PlanningConstructionCheckpoint? RebuiltBlockContribution(PlanningSession state)
+    {
+        var compact = State(state);
+        if (state.Construction!.RebuildTasks.Count == 0 || state.EditablePaths is not null || state.Diagnostics.Any(finding => finding.Required) ||
+            compact.ResumingStepId is not null || compact.SuspendedSteps?.Any(Active) == true || compact.PendingCommitments.Any(item => item.Value.Count > 0) ||
+            CurrentBlock(state) is not { CompletionCheckpoint: null } block ||
+            compact.ReplacementScope is not null && (compact.ReplacementScope != "/root" || MatchingRejectedStep(state) is null ||
+                compact.ReplacementRequirements is not { } requirements || !requirements.ToHashSet(StringComparer.Ordinal).SetEquals(block.RequirementIds))) return null;
+        var checkpoint = BusinessBlockCheckpoints(state).Where(item => item.TaskIds.Count > 0).MaxBy(item => item.Sequence);
+        return checkpoint?.PlanHash == PlanningConstruction.Hash(state.Plan) && !HasUnfinishedRebuild(state) ? checkpoint : null;
+    }
+
+    private static bool ClaimsRebuiltReplacement(PlanningSession state, PlanningConstructionStep step) =>
+        step is { Kind: "close", Scope: "/root", CloseScopes.Count: 0, CloseRequirementIds.Count: 0, OutputNames.Count: 0 } &&
+        RebuiltBlockContribution(state) is not null;
 
     private static PlanningSession? PrepareSelectedBusinessBlockClosure(PlanningSession state)
     {
         var construction = state.Construction!; var compact = State(state);
         if (compact.CurrentStep is not { Kind: "close", DiscoveryComplete: true, CloseScopes: not null } step ||
             step.BaseHash != PlanningConstruction.Hash(state.Plan) ||
-            compact.ReplacementScope is not null && !WithdrewTentativeRequirementClosure(state) ||
+            compact.ReplacementScope is not null && !WithdrewTentativeRequirementClosure(state) && !ClaimsRebuiltReplacement(state, step) ||
             compact.ResumingStepId is not null || step.ContinuationBinding is not null ||
-            compact.PendingCommitments.Any(item => item.Value.Count > 0) || construction.RebuildTasks.Count > 0)
+            compact.PendingCommitments.Any(item => item.Value.Count > 0) || HasUnfinishedRebuild(state))
             return null;
         var claims = step.CloseRequirementIds;
         if (claims.Count > 0 && !HasAcceptedClaimInputs(state, step)) return null;

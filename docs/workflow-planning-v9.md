@@ -74,6 +74,9 @@ choice. The resulting proposal follows ordinary candidate validation.
 If an original export returns after a later export has already been accepted,
 the planner restores its original position and binding. Accepted exports keep
 their values and relative order.
+The rollback history remains available after restoration. Once every original
+contribution passes the rebuild checks, the active block can submit its
+accepted work for ordinary business review without changing the plan.
 
 A newly reconstructed control stays open while a retained child is missing.
 Previously accepted closed producers remain available to their consumers.
