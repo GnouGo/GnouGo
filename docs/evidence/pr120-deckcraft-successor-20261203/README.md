@@ -277,3 +277,13 @@ physical F attempts had measured usage. The campaign balance after its nine
 unknown-usage holds and separate Server exposure was €21.992035, including
 the €8.75 execution and verification reserve.
 [Reconciled ledger and resumption](settled-revision-496.json)
+
+Live reviews 234 and 236 rejected the same omission. A slide that failed both
+the original evidence check and the final render check lost its final failure
+reason. At revision 504 the operator requested a change to the original-failure
+branch's reason output. Request 237 changed that single binding. Request 238
+approved the corrected plan for this local review, and F recorded checkpoint 16.
+An isolated run of the conditional using F's captured compiler settings checked
+all four Boolean input combinations. The double failure produced both reasons.
+DeckCraft had yet to run or publish a presentation at this checkpoint.
+[Review receipts and four observed branch results](dual-slide-failure-review.json)
