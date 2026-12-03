@@ -204,3 +204,10 @@ reselection before either could enter a checkpoint.
 An offline replay of this selection included the verified inspection contract
 and made its ID selectable. With that selection, the draft offered the exact
 original loop. All 205 focused tests passed. [Checkpoint and selection evidence](checked-operation-selection.json)
+
+In a separate replay, seven successive original root contributions passed.
+The eighth restored `qualityReport` ahead of the already accepted
+`findings`. The old preservation check rejected the insertion. With the
+original binding and relative order verified, all eight successive proposals
+passed deterministic compilation and preservation checks. The replay made
+zero model calls. [Original contributions and returned exports](checked-originals.json)

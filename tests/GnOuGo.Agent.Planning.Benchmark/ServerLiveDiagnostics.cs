@@ -774,7 +774,8 @@ internal static partial class ServerLiveDiagnostics
                     "retained rebuild scope ownership", "src/GnOuGo.Flow.Planning/PlanningConstruction.cs",
                     "src/GnOuGo.Flow.Planning/PlanningConstruction.BusinessBlocks.cs");
                 const string prerequisiteRevision = "6a9c670c156ba44cbf9e002d756b60b085cf8a3a";
-                RequireReviewedSourceHistory(original, [subtreeRevision, prerequisiteRevision], "exact original subtree reuse",
+                const string exportRevision = "29fad0283057de00eec0ac71acf0c4069ef5eb84";
+                RequireReviewedSourceHistory(original, [subtreeRevision, prerequisiteRevision, exportRevision], "exact original subtree reuse",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Closure.cs",
                     "src/GnOuGo.Flow.Planning/PlanningConstruction.Evidence.cs",
                     "src/GnOuGo.Flow.Planning/PlanningConstruction.Requests.cs",

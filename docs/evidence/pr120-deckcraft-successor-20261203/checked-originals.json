@@ -1,0 +1,97 @@
+{
+  "session": "0015537bda1744818123b640c9765a08",
+  "sourceRevision": 334,
+  "checkpoint": 5,
+  "inputs": [
+    "accepted checkpoint",
+    "original task declarations",
+    "current contract directory"
+  ],
+  "beforeFix": {
+    "task": "step_17_final_quality",
+    "code": "REVISION_SCOPE_CHANGED",
+    "path": "/root",
+    "previousOutputs": [
+      "findings"
+    ],
+    "restoredOutputs": [
+      "qualityReport",
+      "findings"
+    ]
+  },
+  "afterFix": {
+    "attemptedOriginals": [
+      {
+        "original": "step_16_inspect_final_slides",
+        "kind": "foreach",
+        "operations": 1,
+        "subtreeSize": 2,
+        "typedDraft": true,
+        "technicalFindings": 0
+      },
+      {
+        "original": "step_16_final_findings",
+        "kind": "value",
+        "operations": 0,
+        "subtreeSize": 1,
+        "typedDraft": true,
+        "technicalFindings": 0
+      },
+      {
+        "original": "step_16_assess_quality",
+        "kind": "sequence",
+        "operations": 0,
+        "subtreeSize": 5,
+        "typedDraft": true,
+        "technicalFindings": 0
+      },
+      {
+        "original": "step_17_inspect_title",
+        "kind": "value",
+        "operations": 0,
+        "subtreeSize": 1,
+        "typedDraft": true,
+        "technicalFindings": 0
+      },
+      {
+        "original": "step_17_inspect_table",
+        "kind": "value",
+        "operations": 0,
+        "subtreeSize": 1,
+        "typedDraft": true,
+        "technicalFindings": 0
+      },
+      {
+        "original": "step_17_inspect_chart",
+        "kind": "value",
+        "operations": 0,
+        "subtreeSize": 1,
+        "typedDraft": true,
+        "technicalFindings": 0
+      },
+      {
+        "original": "step_17_extract_structure",
+        "kind": "conditional",
+        "operations": 2,
+        "subtreeSize": 6,
+        "typedDraft": true,
+        "technicalFindings": 0
+      },
+      {
+        "original": "step_17_final_quality",
+        "kind": "sequence",
+        "operations": 0,
+        "subtreeSize": 3,
+        "typedDraft": true,
+        "technicalFindings": 0
+      }
+    ],
+    "rootOutputs": [
+      "qualityReport",
+      "findings"
+    ],
+    "offline": true
+  },
+  "modelCalls": 0,
+  "executionStarted": false
+}
