@@ -67,3 +67,15 @@ them without changing the plan. The follow-up passed 48 isolated checks,
 including reproduction of F's persisted revision 46 and withdrawal of
 the projected result after producer invalidation. F's live run began on
 `be108a46`.
+
+The second selection cited the same 38 imported producers and five explicit
+presence checks. It requested review of the unchanged plan while keeping the
+remaining requirements open. F repeatedly returned this completion claim.
+The host required a predecessor business result to send it for review, but
+the initial imported checkpoint has no predecessor block.
+
+On an isolated copy of revision 78, the corrected planner prepared a
+candidate with the exact original hash and all 38 selected producers visible
+to the judge. The candidate still required a fresh review. Invalidating
+the imported save producer prevented preparation. The regression group and
+the two exact-session reproductions passed all 51 checks without paid calls.

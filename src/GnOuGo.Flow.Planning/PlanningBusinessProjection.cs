@@ -139,6 +139,13 @@ internal static class PlanningBusinessProjection
             ["claims"] = new JsonObject { ["completedRequirements"] = Strings(PlanningCompactConstruction.CandidateCompletionClaims(state)),
                 ["workflowComplete"] = candidate.Extension.Complete }
         };
+        if (!global && candidate.Hash == candidate.BaseHash && PlanningCompactConstruction.CandidateCompletesBlock(candidate) &&
+            PlanningCompactConstruction.ImportedBaseline(state) is not null &&
+            construction.Compact?.CurrentStep is { Kind: "close", Prerequisites.Count: > 0 } closure)
+            context["reviewPrerequisites"] = new JsonArray(closure.Prerequisites.Select(note => (JsonNode)new JsonObject
+            {
+                ["need"] = note.Need, ["citedSources"] = Strings(note.EvidenceAddresses)
+            }).ToArray());
         if (global)
             context["declaredPublicOutputs"] = new JsonArray((state.Requirements?.Outputs ?? [])
                 .Select(output => (JsonNode)Declaration(output, completeType: true)).ToArray());

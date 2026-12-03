@@ -435,8 +435,10 @@ public sealed class BusinessBlockCompletionAffordanceTests
         }
     }
 
-    [Fact]
-    public async Task SelectionShowsFreshReviewOfSurvivingImportedProducers()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SelectionShowsFreshReviewOfSurvivingImportedProducers(bool closesOriginalRequirement)
     {
         var (state, runtime) = await Partial();
         var construction = state.Construction!;
@@ -448,14 +450,31 @@ public sealed class BusinessBlockCompletionAffordanceTests
         step.Kind = "close";
         step.DiscoveryComplete = true;
         step.CloseScopes = [];
-        step.CloseRequirementIds = ["work"];
+        step.CloseRequirementIds = closesOriginalRequirement ? ["work"] : [];
         step.DependencyTaskIds = ["compute"];
         step.InputTaskIds = ["compute"];
         step.Inputs = [new() { Kind = "output", Source = "compute", Port = "result" }];
-        construction.Candidate = PlanningConstruction.Apply(state, new()
+        if (closesOriginalRequirement)
         {
-            Scope = "/root", CompleteBlock = true, RequirementIds = ["work"]
-        });
+            construction.Candidate = PlanningConstruction.Apply(state, new()
+            {
+                Scope = "/root", CompleteBlock = true, RequirementIds = ["work"]
+            });
+        }
+        else
+        {
+            step.DependencyTaskIds.Add("missing");
+            step.InputTaskIds.Add("missing");
+            Assert.Null(PlanningCompactConstruction.PrepareSelectedClosure(state));
+            step.DependencyTaskIds.Remove("missing");
+            step.InputTaskIds.Remove("missing");
+            step.Prerequisites = [new() { Need = "Check that the multiplier matches the original requirement.", EvidenceAddresses = ["source:missing"] }];
+            Assert.Null(PlanningCompactConstruction.PrepareSelectedClosure(state));
+            step.Prerequisites[0].EvidenceAddresses = ["source:request:0:clause:0"];
+            state = Assert.IsType<PlanningSession>(PlanningCompactConstruction.PrepareSelectedClosure(state));
+            Assert.Equal(PlanningConstruction.Hash(state.Plan), state.Construction!.Candidate!.Hash);
+            Assert.Equal(step.Prerequisites[0].Need, PlanningBusinessProjection.Build(state, global: false)["reviewPrerequisites"]![0]!["need"]!.ToString());
+        }
         state.Phase = PlanningConstruction.LocalPurpose;
         static JsonArray Blocks(PlanningSession session) =>
             PlanningCompactConstruction.SelectionContext(session)["importedBaseline"]!["reviewedBlocks"]!.AsArray();

@@ -278,10 +278,10 @@ internal static partial class PlanningCompactConstruction
     {
         var construction = state.Construction!;
         var compact = State(state);
-        if (state.Plan is not { } plan || CurrentBlock(state) is not { CompletionCheckpoint: null, Dependencies.Count: > 0 } block ||
+        if (state.Plan is not { } plan || CurrentBlock(state) is not { CompletionCheckpoint: null } block ||
             compact.CurrentStep is not { Kind: "close", DiscoveryComplete: true, Scope: "/root", CloseScopes.Count: 0, CloseRequirementIds.Count: 0,
                 Inputs.Count: > 0, OperationIds.Count: 0, GroupId: null, ReuseScopeOutputs: false, ContinuationBinding: null } step ||
-            step.BlockId != block.Id || step.BaseHash != PlanningConstruction.Hash(plan) || step.Prerequisites?.Count > 0 ||
+            step.BlockId != block.Id || step.BaseHash != PlanningConstruction.Hash(plan) ||
             state.EditablePaths is not null || compact.ReplacementScope is not null || compact.ResumingStepId is not null ||
             compact.SuspendedSteps?.Any(Active) == true || construction.RebuildTasks.Count != 0 ||
             compact.PendingCommitments.Any(item => item.Value.Count > 0) || !construction.OpenScopes.SequenceEqual(["/root"]) ||
@@ -289,8 +289,22 @@ internal static partial class PlanningCompactConstruction
             BusinessBlockCheckpoints(state).Any(checkpoint => checkpoint.TaskIds.Count > 0)) return [];
 
         var sources = step.Inputs.Select(input => input.Source).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        if (!sources.SetEquals(step.DependencyTaskIds) || !sources.SetEquals(step.InputTaskIds)) return [];
+        var cited = step.DependencyTaskIds.ToHashSet(StringComparer.Ordinal);
+        if (!cited.SetEquals(step.InputTaskIds)) return [];
         var symbols = new TaskPlanSymbols(plan);
+        var imported = block.Dependencies.Count == 0 ? ImportedBaseline(state) : null;
+        if (block.Dependencies.Count == 0)
+        {
+            // A successor's initial checkpoint has no predecessor business result. The judge
+            // can still inspect the exact imported actions that the current block selected.
+            if (imported is null || cited.Count == 0 || !sources.IsSubsetOf(cited) ||
+                !cited.IsSubsetOf(imported.TaskIds.Except(imported.InvalidatedTaskIds, StringComparer.Ordinal)) ||
+                cited.Any(id => !symbols.Tasks.TryGetValue(id, out var site) || site.Scope.Path != step.Scope)) return [];
+            if (step.Prerequisites?.Any(note => note.EvidenceAddresses.Count == 0 || note.EvidenceAddresses.Any(address =>
+                    !compact.Sources.Any(source => source.Indexed && source.Kind is "requirement" or "global" &&
+                        address == "source:" + source.Id && source.Version == PlanningGraphCompiler.Fingerprint(source.Text)))) == true) return [];
+        }
+        else if (!sources.SetEquals(cited) || step.Prerequisites?.Count > 0) return [];
         foreach (var input in step.Inputs)
         {
             if (input is not { Source: { } id, SelectedFields: null } || !symbols.Tasks.TryGetValue(id, out var site) || site.Scope.Path != step.Scope)
@@ -305,6 +319,7 @@ internal static partial class PlanningCompactConstruction
             if (bindings is not [{ Value: { Kind: "output", Source: { } source, Port: { } port, SelectedFields: null } }] ||
                 !step.Inputs.Any(input => input.Source == source && input.Port == port)) return [];
         }
+        if (imported is not null) return [imported];
         var contributions = construction.Checkpoints.Where((checkpoint, index) => SelectedCheckpointResult(state, index) is not null &&
             checkpoint.TaskIds.Any(sources.Contains)).ToArray();
         return sources.IsSubsetOf(contributions.SelectMany(checkpoint => checkpoint.TaskIds)) ? contributions : [];
@@ -324,7 +339,7 @@ internal static partial class PlanningCompactConstruction
                 completion.Reviews.FirstOrDefault(row => row["purpose"]?.ToString() == "construction_transition")?["dependencyCheckpoints"]
                     is not JsonArray { Count: > 0 } sources) continue;
             var block = State(state).Blocks?.SingleOrDefault(item => item.Id == step.BlockId && item.CompletionCheckpoint == completion.Sequence);
-            if (block is null || BusinessBlockReview(state, block) is null) continue;
+            if (block is not { Dependencies.Count: > 0 } || BusinessBlockReview(state, block) is null) continue;
             var contributions = sources.Select(item => checkpoints.SingleOrDefault(checkpoint =>
                 checkpoint.Sequence == item!.GetValue<int>() && checkpoint.Sequence < completion.Sequence && checkpoint.InvalidatedTaskIds.Count == 0)).ToArray();
             if (contributions.Any(item => item is null) ||
