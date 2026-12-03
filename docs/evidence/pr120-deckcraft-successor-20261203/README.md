@@ -192,3 +192,15 @@ captured tariffs. The nine unknown-usage holds and separate Server exposure
 left €25.672951, including €8.75 for execution and verification.
 The replacement Server verified 16 contracts and resumed the same F session.
 [Revision 323 ledger and resumption](settled-revision-323.json)
+
+F's local judge accepted the restored review-evidence conditional on request
+162. Checkpoint 5 retained the root selection and left final inspection,
+assessment and publication open. The next selection correctly identified
+the original inspection loop. Its response schema offered four operations
+and omitted the required `inspect_slide`. Request 163 selected table
+insertion and request 167 selected picture insertion. Both drafts requested
+reselection before either could enter a checkpoint.
+
+An offline replay of this selection included the verified inspection contract
+and made its ID selectable. With that selection, the draft offered the exact
+original loop. All 205 focused tests passed. [Checkpoint and selection evidence](checked-operation-selection.json)

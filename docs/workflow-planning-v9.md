@@ -63,8 +63,11 @@ For the first available task on the rebuild page, the planner can check a copy o
 retained subtree in its original placement against the current plan and
 catalog. When compilation and rebuild validation succeed, the implementation
 selector and draft see its original guard, collection, dependencies and
-operations together. Original scope links expose the saved children and export
-bindings, including the outputs of an empty branch. When the draft selects
+operations together. The selector includes the relevant pages from the
+current contract directory within its bounded preview, so a displayed
+operation can be selected with its verified identity. Original scope links
+expose the saved children and export bindings, including the outputs of an
+empty branch. When the draft selects
 the original kind, scope and contracts, `reuseOriginal` proposes the exact
 subtree. The issued baseline, task hash, invalidation and placement bind that
 choice. The resulting proposal follows ordinary candidate validation.

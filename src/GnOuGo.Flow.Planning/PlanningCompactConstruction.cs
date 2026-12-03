@@ -274,11 +274,10 @@ internal static partial class PlanningCompactConstruction
             var branches = step["anyOf"] is JsonArray alternatives ? alternatives.OfType<JsonObject>().ToArray() : [step];
             var template = branches[0];
             var choices = new JsonArray();
-            var known = page is null ? SelectionOperationIds(state) :
-                new[] { page["knownOperations"] }.Concat((page["evidence"] as JsonObject ?? [])
+            var known = new[] { displayed["knownOperations"] }.Concat((displayed["evidence"] as JsonObject ?? [])
                     .Where(item => item.Key.StartsWith("page:operations:", StringComparison.Ordinal)).Select(item => item.Value))
                     .SelectMany(value => value?["items"] as JsonArray ?? []).Select(item => item!["id"]!.ToString())
-                    .Intersect(SelectionOperationIds(state), StringComparer.Ordinal).ToArray();
+                    .Intersect(SelectionOperationIds(state, displayed["rebuild"]), StringComparer.Ordinal).ToArray();
             foreach (var branch in branches)
             {
                 if (completionOnly) continue;
@@ -415,11 +414,14 @@ internal static partial class PlanningCompactConstruction
         return pages;
     }
 
-    internal static string[] SelectionOperationIds(PlanningSession state)
+    internal static string[] SelectionOperationIds(PlanningSession state) =>
+        SelectionOperationIds(state, state.Construction!.RebuildTasks.Count > 0 ? RebuildDirectory(state) : null);
+
+    private static string[] SelectionOperationIds(PlanningSession state, JsonNode? rebuild)
     {
         var pages = KnownOperationPages(state);
-        var replacement = ReplacementOperationPages(state, pages).Select(page => page.Address).ToHashSet(StringComparer.Ordinal);
-        return pages.Where((page, index) => index == 0 || replacement.Contains(page.Address) ||
+        var suggested = SuggestedOperationPages(state, pages, rebuild).Select(page => page.Address).ToHashSet(StringComparer.Ordinal);
+        return pages.Where((page, index) => index == 0 || suggested.Contains(page.Address) ||
                 JsonNode.DeepEquals(state.Construction!.Evidence?[page.Address], page.Page))
             .SelectMany(page => page.Page["items"]!.AsArray()).Select(item => item!["id"]!.ToString()).Distinct(StringComparer.Ordinal).ToArray();
     }
@@ -437,15 +439,28 @@ internal static partial class PlanningCompactConstruction
                 PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/operationIds", "The selected cached contract no longer matches the exact identity presented in this selection request.");
     }
 
-    // Replacement decisions can reference known companion operations from later pages.
-    // Show exact canonical pages in the request without recording a read or selecting a capability.
-    private static IEnumerable<(string Address, JsonObject Page)> ReplacementOperationPages(PlanningSession state,
-        List<(string Address, JsonObject Page)> pages)
+    // Checked originals and replacement decisions can reference contracts on later pages.
+    // Show the canonical descriptors without recording a read or selecting a capability.
+    private static IEnumerable<(string Address, JsonObject Page)> SuggestedOperationPages(PlanningSession state,
+        List<(string Address, JsonObject Page)> pages, JsonNode? rebuild)
     {
-        if (pages.Count < 2 || MatchingRejectedStep(state) is not { } rejected) yield break;
+        if (pages.Count < 2) yield break;
         var available = pages.Skip(1).Where(page => state.Construction!.Evidence?.ContainsKey(page.Address) != true).ToArray();
-        var reason = rejected["reason"]!.ToString();
+        var checkedIds = (rebuild?["items"] as JsonArray ?? []).SelectMany(item => item?["checkedPlacement"]?["operations"] as JsonArray ?? [])
+            .Select(operation => operation!.ToString()).ToHashSet(StringComparer.Ordinal);
         var remaining = ContinuedScopePreviewBytes;
+        var offered = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var page in available.Where(page => page.Page["items"]!.AsArray().Any(row => checkedIds.Contains(row!["id"]!.ToString()))))
+        {
+            var size = System.Text.Encoding.UTF8.GetByteCount(page.Page.ToJsonString());
+            if (size > remaining) continue;
+            remaining -= size;
+            offered.Add(page.Address);
+            yield return page;
+        }
+        if (MatchingRejectedStep(state) is not { } rejected) yield break;
+        available = available.Where(page => !offered.Contains(page.Address)).ToArray();
+        var reason = rejected["reason"]!.ToString();
         var shown = false;
         foreach (var page in available.Where(page => page.Page["items"]!.AsArray().Any(row =>
             row?["name"]?.ToString() is { Length: > 0 } name && MentionsOperation(reason, name))))
@@ -460,7 +475,7 @@ internal static partial class PlanningCompactConstruction
         var ids = previous.Select(id => id!.ToString()).ToHashSet(StringComparer.Ordinal);
         foreach (var page in available)
             if ((pages.Count == 2 || page.Page["items"]!.AsArray().Any(row => ids.Contains(row!["id"]!.ToString()))) &&
-                System.Text.Encoding.UTF8.GetByteCount(page.Page.ToJsonString()) <= ContractDescriptionPageSize)
+                System.Text.Encoding.UTF8.GetByteCount(page.Page.ToJsonString()) <= Math.Min(remaining, ContractDescriptionPageSize))
             {
                 yield return page;
                 yield break;
@@ -637,10 +652,10 @@ internal static partial class PlanningCompactConstruction
         var operationPages = KnownOperationPages(state);
         context["knownOperations"] = operationPages.FirstOrDefault().Page;
         ShowListedOperationsForDiscovery(state, context);
-        foreach (var replacementPage in ReplacementOperationPages(state, operationPages))
+        foreach (var suggested in SuggestedOperationPages(state, operationPages, context["rebuild"]))
         {
             context["evidence"] ??= new JsonObject();
-            context["evidence"]![replacementPage.Address] = replacementPage.Page;
+            context["evidence"]![suggested.Address] = suggested.Page;
         }
         AddNavigationCompositions(state, context, known: true);
         {

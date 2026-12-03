@@ -416,6 +416,41 @@ public sealed class CompactDeferredBindingTests
     }
 
     [Fact]
+    public async Task CheckedOriginalOffersItsExactOperationFromALaterDirectoryPage()
+    {
+        var (state, runtime) = ReadyKnown();
+        for (var index = 0; index < 9; index++)
+        {
+            var contract = Contract();
+            contract.Id = contract.Method = "read_" + index;
+            state.Catalog!.Capabilities.Add(contract);
+        }
+        state.Plan!.Root.Tasks.Add(new() { Id = "original", Kind = "operation", Operation = "read_8",
+            Objective = Objective, Inputs = [new("target", new() { Kind = "string", Text = "record" })] });
+        PlanningConstruction.Rollback(state, "original", "Restore the original reader.");
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        var context = OriginalContext(request);
+        Assert.Equal("read_8", context["rebuild"]!["items"]![0]!["checkedPlacement"]!["operations"]![0]!.ToString());
+        var descriptors = context["evidence"]!.AsObject().Where(pair => pair.Key.StartsWith("page:operations:", StringComparison.Ordinal))
+            .SelectMany(pair => pair.Value!["items"]!.AsArray()).ToArray();
+        Assert.Equal("read_8", Assert.Single(descriptors)!["id"]!.ToString());
+        Assert.Null(state.Construction!.Evidence);
+        Assert.DoesNotContain("read_6", PlanningCompactConstruction.SelectionOperationIds(state));
+        var changed = PlannerFixture.Clone(state);
+        changed.Catalog!.Capabilities[^1].Description += " Changed contract.";
+        Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ValidateKnownSelection(changed, ["read_8"], request));
+        var denied = PlannerFixture.Clone(state);
+        denied.Catalog!.Policy.DeniedCapabilityIds.Add("read_8");
+        Assert.DoesNotContain("read_8", PlanningCompactConstruction.SelectionOperationIds(denied));
+        runtime.Respond = (issued, _) => Wire(issued, SelectKnown(state, "operation", "read_8"));
+        state = await Advance(state, runtime);
+        Assert.Empty(state.Diagnostics);
+        Assert.Equal(["read_8"], state.Construction!.Compact!.CurrentStep!.OperationIds);
+        Assert.Equal(1, state.ModelCalls);
+        Assert.Null(state.Construction.Candidate);
+    }
+
+    [Fact]
     public async Task KnownSelectsAnExactCachedOperationFromItsRetrievedPage()
     {
         var (state, runtime) = ReadyKnown();
