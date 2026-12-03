@@ -235,3 +235,10 @@ offered an unchanged-plan claim for fresh block review. Submitting the claim
 in isolation reached the ordinary business judge with the same plan hash and
 zero technical findings. Both replays made zero model calls. All 176 focused
 tests passed. [Restored contributions and review eligibility](restored-block-review.json)
+
+At revision 436 the Server and its observer agreed on 205 measured requests
+and the unchanged checkpoint 13 plan. The replacement Server rechecked all
+16 contracts before resuming F. All 3,509 planner tests passed. The campaign
+had €23.552434 remaining after the nine unknown-usage holds and separate
+Server exposure, including €8.75 reserved for execution and verification.
+[Settled ledger and resumption](settled-revision-436.json)
