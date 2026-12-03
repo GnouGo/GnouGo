@@ -746,6 +746,7 @@ internal static partial class ServerLiveDiagnostics
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningBusinessReviewPresentation.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.BusinessSelection.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Closure.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DecisionContext.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DependencyEvidence.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Navigation.cs",
@@ -754,6 +755,8 @@ internal static partial class ServerLiveDiagnostics
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.BusinessBlocks.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.DefectProgress.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.Evidence.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.OriginalSubtree.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.Requests.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.Rollback.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningContractShapes.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningModelCalls.cs",
@@ -766,9 +769,15 @@ internal static partial class ServerLiveDiagnostics
                     "src/GnOuGo.Flow.Planning/PlanningModelCalls.Evidence.cs");
                 RequireReviewedSources(original, "5e337132c826120c8bc6ab4512f64f2aa4c7dc5f",
                     "extraction repair evidence", "src/GnOuGo.Flow.Planning/PlanningConstruction.DefectProgress.cs");
-                RequireReviewedSources(original, "929544dd9d55d5f9be893404649ddedd8c6a5586",
+                const string subtreeRevision = "62a8acfd9d637f0bbf4bede5e13e47a713b3ea60";
+                RequireReviewedSourceHistory(original, ["929544dd9d55d5f9be893404649ddedd8c6a5586", subtreeRevision],
                     "retained rebuild scope ownership", "src/GnOuGo.Flow.Planning/PlanningConstruction.cs",
                     "src/GnOuGo.Flow.Planning/PlanningConstruction.BusinessBlocks.cs");
+                RequireReviewedSources(original, subtreeRevision, "exact original subtree reuse",
+                    "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Closure.cs",
+                    "src/GnOuGo.Flow.Planning/PlanningConstruction.Evidence.cs",
+                    "src/GnOuGo.Flow.Planning/PlanningConstruction.Requests.cs",
+                    "src/GnOuGo.Flow.Planning/PlanningConstruction.OriginalSubtree.cs");
                 VerifyScopedBaseline(current, verifyBaseline);
                 baselineToVerify = current;
             }
@@ -1329,13 +1338,22 @@ internal static partial class ServerLiveDiagnostics
     }
 
     private static void RequireReviewedSources(string original, string reviewedRevision, string subject, params string[] paths)
+        => RequireReviewedSourceHistory(original, [reviewedRevision], subject, paths);
+
+    private static void RequireReviewedSourceHistory(string original, string[] reviewedRevisions, string subject, params string[] paths)
     {
-        // Compare both sides of the reviewed change before reopening an accepted baseline.
         string Sources(string revision) => SchemaPortabilityCampaign.Git(["ls-tree", revision, "--", .. paths]);
         var before = Sources(original);
         var after = Sources("HEAD");
-        if (before != after && (before != Sources(reviewedRevision + "^") || after != Sources(reviewedRevision)))
-            throw new PlanningConflictException($"Scoped resumption requires unchanged sources or the exact reviewed change to {subject}.");
+        if (before == after) return;
+        var current = before;
+        foreach (var revision in reviewedRevisions)
+            if (current == Sources(revision + "^"))
+            {
+                current = Sources(revision);
+                if (current == after) return;
+            }
+        throw new PlanningConflictException($"Scoped resumption requires unchanged sources or the exact reviewed changes to {subject}.");
     }
 
     private static void RequireSameProductionSource(string original, bool recheckApproval)
