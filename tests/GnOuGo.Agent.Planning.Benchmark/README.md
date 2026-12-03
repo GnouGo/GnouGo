@@ -400,6 +400,13 @@ The benchmark holds the Server owner lease while checking provenance, the
 current plan, configuration and MCP builds. Recovery continues the same
 session with its captured limits and cumulative usage.
 
+For an interrupted first send, supply `--resume-undispatched-request <exact-request-id>`
+with the scoped revision and baseline hash. The Server and campaign must agree
+on the issued payload and captured policy. The campaign must have journaled
+cancellation before any wire attempt, and the Server must still hold the
+original reservation with a live deadline. The normal worker issues that same
+request under its existing admission and retry policy.
+
 Failures inside OIDC authentication resolution retain `provider_stage: authentication`
 through the provider-neutral client adapter, runtime diagnostics and campaign failure
 record. This optional field supplements the existing `stage` and failure kind; it

@@ -6,16 +6,19 @@ using GnOuGo.Flow.Core.Models;
 using GnOuGo.Flow.Core.Planning;
 using GnOuGo.Flow.Core.Runtime;
 using GnOuGo.Flow.Integrations;
+using GnOuGo.Flow.Integrations.Planning;
 using GnOuGo.Flow.Planning;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
 // Test-host dependencies for the ordinary Server approve/save, typed composer, and SmartFlow execution.
 internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewProvider, IMcpClientFactory, IMcpExecutionHooks,
-    IMcpSourceConfigurationFingerprint, IJournaledBudgetClient
+    IMcpSourceConfigurationFingerprint, IJournaledBudgetClient, IPlanningPreDispatchEvidence
 {
     internal ServerLiveDiagnostics.DelegatedPlanningDiscovery Discovery { private get; set; } = null!;
     internal ILLMClient PlanningModel { private get; set; } = null!;
+    public Task<bool> IsUnsentAsync(PlanningRequest owner, LLMRequest issued, CancellationToken ct) =>
+        PlanningModel is IPlanningPreDispatchEvidence witness ? witness.IsUnsentAsync(owner, issued, ct) : Task.FromResult(false);
     internal PublishedReviewQualification? Target { get; set; }
     internal AdaptiveLiveProfile? Adaptive { get; set; }
     private LiveWorkflowEvaluation.ObservedMcp? _execution;

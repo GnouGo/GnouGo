@@ -101,12 +101,14 @@ internal static partial class ServerLiveDiagnostics
         previousForm ??= checkpoint;
         var resumeRevision = SchemaPortabilityCampaign.Option(args, "--resume-scoped-revision");
         var settledImport = args.Contains("--settled-import", StringComparer.Ordinal);
+        var undispatched = SchemaPortabilityCampaign.Option(args, "--resume-undispatched-request");
         var sourceFile = SchemaPortabilityCampaign.Option(args, "--accepted-plan-source");
         if (sourceFile is not null && (!planning || resumeRevision is not null))
             throw new ArgumentException("An accepted plan source applies only to a fresh planning run.");
         var restorePath = SchemaPortabilityCampaign.Option(args, "--verify-restored-slot");
         var verifyBaseline = SchemaPortabilityCampaign.Option(args, "--verify-scoped-baseline");
-        if (settledImport && (resumeRevision is null || verifyBaseline is null))
+        if ((settledImport || undispatched is not null) && (resumeRevision is null || verifyBaseline is null) ||
+            settledImport && undispatched is not null)
             throw new ArgumentException("Resuming a settled imported owner requires its exact revision and accepted plan hash.");
         if (restorePath is not null && resumeRevision is null)
             throw new ArgumentException("Verifying a restored slot requires an exact scoped resumption.");
@@ -149,7 +151,14 @@ internal static partial class ServerLiveDiagnostics
         if ((sdkWireApi is not null && (retained || delegatedScenario != "code")) || (sdkWireApi == "responses" && sdkChatToolsReasoningEffort is not null))
             throw new ArgumentException("Capture the SDK wire API only on a fresh Code plan; Responses uses the existing medium reasoning setting.");
         var fundingScope = await campaign.FreshAllocationAsync(CancellationToken.None);
-        if (!retained && !mcpReadiness && await campaign.HasUncertainRequestAsync(CancellationToken.None))
+        if (run.Length > 70 || !run.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')) throw new ArgumentException("Invalid fresh run identity.");
+        var previous = !retained ? await campaign.LoadAsync("planning-evaluation-runs", run) : null;
+        var pendingOwner = undispatched is null ? null :
+            previous?["session"]?.Deserialize(PlanningJsonContext.Default.PlanningSession)
+            ?? throw new PlanningConflictException("The interrupted run has no saved observation.");
+        if (pendingOwner is not null) RequireUndispatchedOwner(previous!, pendingOwner, resumeRevision!, undispatched!);
+        if (!retained && !mcpReadiness && (pendingOwner is null ? await campaign.HasUncertainRequestAsync(CancellationToken.None)
+            : await campaign.HasOtherUncertainRequestAsync(pendingOwner, CancellationToken.None)))
             throw BenchmarkCampaign.AdmissionFailure("campaign_uncertain_request_requires_recovery");
         if (planning || recheckApproval || previousForm is not null || !retained && !mcpReadiness) model.RetainedExternalReservationsEur = decimal.Parse(
             SchemaPortabilityCampaign.RequiredOption(args, "--retained-external-reservations-eur"), System.Globalization.CultureInfo.InvariantCulture);
@@ -158,10 +167,9 @@ internal static partial class ServerLiveDiagnostics
         if (financialForecastMode is not ("strict" or "experimental_warning")) throw new ArgumentException("Invalid financial forecast mode.");
         model.AdvisoryFinancialForecasts = financialForecastMode == "experimental_warning";
         if (planning || recheckApproval || previousForm is not null)
-            await campaign.RequireRetainedApplicationHoldsAsync(model.RetainedExternalReservationsEur, CancellationToken.None, requireComplete: model.AdvisoryFinancialForecasts);
+            await campaign.RequireRetainedApplicationHoldsAsync(model.RetainedExternalReservationsEur, CancellationToken.None, requireComplete: model.AdvisoryFinancialForecasts,
+                activeState: pendingOwner, activeRequest: pendingOwner?.PendingCall?.Request);
 
-        if (run.Length > 70 || !run.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')) throw new ArgumentException("Invalid fresh run identity.");
-        var previous = !retained ? await campaign.LoadAsync("planning-evaluation-runs", run) : null;
         if (!retained && (previous is null) != (resumeRevision is null))
             throw new PlanningConflictException("A fresh run needs an unused identity. Scoped resumption needs the original stopped run.");
         var planningAllowance = fundingScope?["current_authorized_ceiling_eur"]?.GetValue<decimal>();
@@ -177,7 +185,8 @@ internal static partial class ServerLiveDiagnostics
         }
         var diagnosticEnvelope = UsesDiagnosticEnvelope(planningEnvelope, previous);
         if (diagnosticEnvelope)
-            await campaign.RequireRetainedApplicationHoldsAsync(model.RetainedExternalReservationsEur, CancellationToken.None, requireComplete: true);
+            await campaign.RequireRetainedApplicationHoldsAsync(model.RetainedExternalReservationsEur, CancellationToken.None, requireComplete: true,
+                activeState: pendingOwner, activeRequest: pendingOwner?.PendingCall?.Request);
         if (planning && planningAllowance is { } ceiling)
         {
             var accounting = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: CancellationToken.None);
@@ -702,7 +711,7 @@ internal static partial class ServerLiveDiagnostics
         PlanningSession? baselineToVerify = null;
         // Hold the normal owner lease through the MCP and configuration checks. Automatic
         // recovery may otherwise run a generating session as soon as the host starts.
-        await using var importLease = settledImport
+        await using var importLease = settledImport || undispatched is not null
             ? await PlanningSessionLease.TryAcquireAsync(app.Services.GetRequiredService<IDbContextFactory<PlanningDbContext>>(),
                 previous!["session"]!["request"]!["tenantId"]!.ToString(), previous["session_id"]!.ToString(), CancellationToken.None)
                 ?? throw new PlanningConflictException("The imported session still has an active owner.")
@@ -712,13 +721,18 @@ internal static partial class ServerLiveDiagnostics
             var snapshot = previous["session"]!.Deserialize(PlanningJsonContext.Default.PlanningSession)!;
             var current = await app.Services.GetRequiredService<IPlanningSessionStore>().LoadAsync(snapshot.Request.TenantId,
                 snapshot.Request.SessionId, CancellationToken.None) ?? throw new PlanningConflictException("Stopped planning session missing.");
-            RequireScopedResume(previous, current, resumeRevision!, settledImport);
-            if (settledImport)
+            if (undispatched is not null)
+            {
+                RequireUndispatchedOwner(previous, current, resumeRevision!, undispatched);
+                await VerifyUndispatchedImportAsync(campaign, current, CancellationToken.None);
+            }
+            else RequireScopedResume(previous, current, resumeRevision!, settledImport);
+            if (settledImport || undispatched is not null)
             {
                 if (selectedTransport is null || !JsonNode.DeepEquals(current.Request.Options[PlanningTransportPolicies.OptionName],
                         JsonSerializer.SerializeToNode(selectedTransport, PlanningJsonContext.Default.PlanningTransportPolicy)))
                     throw new PlanningConflictException("The selected transport must match the imported owner's original capture.");
-                await VerifySettledExchangesAsync(campaign, current, CancellationToken.None);
+                await VerifyPreviousExchangesAsync(campaign, current, undispatched, CancellationToken.None);
             }
             var original = previous["source"]!.GetValue<string>();
             if (SchemaPortabilityCampaign.Git("diff", "--name-only", "HEAD", "--", "src").Length != 0)
@@ -729,6 +743,7 @@ internal static partial class ServerLiveDiagnostics
                     SchemaPortabilityCampaign.Git("diff", "--name-only", original, "HEAD", "--", "src",
                         ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningEndpoints.cs",
                         ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningModelJournal.cs",
+                        ":(exclude)src/GnOuGo.Flow.Integrations/Planning/PlanningHttpModelJournal.cs",
                         ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningModelRecovery.cs",
                         ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningSessionService.cs",
                         ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningSessionService.Unsent.cs",
@@ -765,6 +780,8 @@ internal static partial class ServerLiveDiagnostics
                         ":(exclude)src/GnOuGo.Flow.Planning/TaskPlanCompiler.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/TaskPlanRevisions.cs").Length != 0)
                     throw new PlanningConflictException("Accepted baseline verification permits only planner projection, operation selection, shape checks and scoped revision changes.");
+                RequireReviewedSources(original, "9175a4fe4582ecd77be13339e8bfa46bd3f422d1", "independent pre-dispatch evidence",
+                    "src/GnOuGo.Agent.Server/Planning/PlanningModelJournal.cs", "src/GnOuGo.Flow.Integrations/Planning/PlanningHttpModelJournal.cs");
                 RequireReviewedSources(original, "78255d664694899daee8d56c330778e10a66e5cd",
                     "model call prompt packing", "src/GnOuGo.Flow.Planning/PlanningModelCalls.cs",
                     "src/GnOuGo.Flow.Planning/PlanningModelCalls.Evidence.cs");
@@ -1059,6 +1076,7 @@ internal static partial class ServerLiveDiagnostics
                         ["execution_reserve_eur"] = model.ExecutionVerificationReserveEur, ["rechecked_rollback"] = report["rechecked_rollback"]?.DeepClone(),
                         ["rechecked_baseline"] = report["rechecked_baseline"]?.DeepClone() });
                     if (settledImport) resumes[^1]!["settled_import"] = true;
+                    if (undispatched is not null) resumes[^1]!["resumed_undispatched_request"] = undispatched;
                     report = previous;
                     report.Remove("finished_utc");
                     id = report["session_id"]!.GetValue<string>();
@@ -1076,8 +1094,18 @@ internal static partial class ServerLiveDiagnostics
                 var reportedWarnings = 0;
                 while (true)
                 {
-                    var state = await app.Services.GetRequiredService<PlanningSessionService>().GetAsync(id, CancellationToken.None)
-                        ?? throw new PlanningConflictException("The live Server session disappeared.");
+                    PlanningSession state;
+                    try
+                    {
+                        state = await app.Services.GetRequiredService<PlanningSessionService>().GetAsync(id, CancellationToken.None)
+                            ?? throw new PlanningConflictException("The live Server session disappeared.");
+                    }
+                    catch (GnOuGo.KeyVault.Core.Services.KeyVaultAccessException ex) when (ex.IsTransient)
+                    {
+                        Console.Error.WriteLine("The planning observer will retry its read after transient storage contention.");
+                        await Task.Delay(TimeSpan.FromSeconds(1), app.Lifetime.ApplicationStopping);
+                        continue;
+                    }
                     if (business is not null && report["execution_model_output_limit"] is null)
                         report["execution_model_output_limit"] = Math.Min(32768,
                             PlanningConstructionPhasePolicies.Resolve(state.Request, "construction_draft").OutputTokens);
@@ -1392,11 +1420,14 @@ internal static partial class ServerLiveDiagnostics
             throw new PlanningConflictException("Scoped resumption requires the exact unexecuted revision at the selected recovery boundary.");
     }
 
-    private static bool CanResumeSettledImport(JsonObject previous, PlanningSession current)
+    private static bool CanResumeSettledImport(JsonObject previous, PlanningSession current) =>
+        current.PendingCall is null && ImportedOwnerMatches(previous, current) && HasSettledRequestSequence(current);
+
+    private static bool ImportedOwnerMatches(JsonObject previous, PlanningSession current)
     {
         var provenance = current.Request.Options["accepted_plan_source"];
         var source = previous["accepted_plan_source"];
-        return current.Request.TenantId == "benchmark" && current.Status == PlanningStatus.Generating && current.PendingCall is null && current.PendingQuestions is null &&
+        return current.Request.TenantId == "benchmark" && current.Status == PlanningStatus.Generating && current.PendingQuestions is null &&
             current.ApprovedHash is null && current.SavedAgentId is null && previous["finished_utc"] is null &&
             previous["result"]?["status"]?.ToString() == current.Status && previous["run"]?.ToString() == current.Request.Name &&
             source?["sessionId"]?.ToString() is { Length: > 0 } sourceId && sourceId == provenance?["session"]?.ToString() &&
@@ -1404,17 +1435,17 @@ internal static partial class ServerLiveDiagnostics
             source["revision"] is not null && JsonNode.DeepEquals(source["revision"], provenance["revision"]) &&
             previous["workspace_relative"]?.ToString() is { Length: > 0 } directory && directory == provenance["destinationDirectory"]?.ToString() &&
             current.Construction?.Checkpoints.FirstOrDefault() is { Sequence: 1, Step: null } first &&
-            first.Fragment["transition"]?.ToString() == "accepted_plan_baseline" && first.PlanHash == provenance["baselineHash"]?.ToString() &&
-            HasSettledRequestSequence(current);
+            first.Fragment["transition"]?.ToString() == "accepted_plan_baseline" && first.PlanHash == provenance["baselineHash"]?.ToString();
     }
 
-    private static bool HasSettledRequestSequence(PlanningSession state)
+    private static bool HasSettledRequestSequence(PlanningSession state, string? pending = null)
     {
         if (state.ModelCalls <= 0 || state.RequestMeasurements is not { Count: > 0 } measurements ||
             state.Usage is not { UncertainCalls: 0, JournaledAttempts.Count: > 0 } usage) return false;
         var physical = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (key, attempt) in usage.JournaledAttempts)
         {
+            if (pending is not null && key == pending + ":attempt:1" && attempt.VerifiedUsage is null) continue;
             var split = key.LastIndexOf(":attempt:", StringComparison.Ordinal);
             if (split <= 0 || attempt.VerifiedUsage is null || !int.TryParse(key.AsSpan(split + 9), out var number) || number < 1 ||
                 key != key[..split] + ":attempt:" + number.ToString(System.Globalization.CultureInfo.InvariantCulture)) return false;
@@ -1426,14 +1457,23 @@ internal static partial class ServerLiveDiagnostics
         {
             var prefix = state.Request.SessionId + ":" + ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":";
             if (ordinal > state.ModelCalls || !row.RequestId.StartsWith(prefix, StringComparison.Ordinal) || !seen.Add(row.RequestId)) return false;
-            if (physical.Remove(row.RequestId)) ordinal++;
+            if (pending is not null && row.RequestId == pending)
+            {
+                if (ordinal != state.ModelCalls || row != measurements[^1] || row.Admission != "admitted" ||
+                    row.Result is not null || row.InputTokens is not null || row.OutputTokens is not null) return false;
+                ordinal++;
+            }
+            else if (physical.Remove(row.RequestId)) ordinal++;
             else if (row.Admission != "prepared" || row.Result is not null || row.InputTokens is not null ||
                 row.OutputTokens is not null || row.DurationMilliseconds is not null) return false;
         }
         return ordinal - 1 == state.ModelCalls && physical.Count == 0;
     }
 
-    internal static async Task VerifySettledExchangesAsync(BenchmarkCampaign campaign, PlanningSession state, CancellationToken ct)
+    internal static Task VerifySettledExchangesAsync(BenchmarkCampaign campaign, PlanningSession state, CancellationToken ct) =>
+        VerifyPreviousExchangesAsync(campaign, state, null, ct);
+
+    private static async Task VerifyPreviousExchangesAsync(BenchmarkCampaign campaign, PlanningSession state, string? pending, CancellationToken ct)
     {
         var calls = state.RequestMeasurements!;
         foreach (var row in calls.Where(row => row.Admission == "prepared" &&
@@ -1445,11 +1485,15 @@ internal static partial class ServerLiveDiagnostics
             foreach (var collection in new[] { PlanningModelJournal.RequestCollection, PlanningModelJournal.HttpCollection, PlanningModelJournal.Collection })
                 if (await campaign.Records.GetAsync(collection, state.Request.TenantId, serverKey, BenchmarkCampaign.Author, ct) is not null)
                     throw new PlanningConflictException("A prepared request has Server dispatch history.");
+            if (await campaign.Records.GetAsync(PlanningModelJournal.HttpCollection, state.Request.TenantId, row.RequestId, BenchmarkCampaign.Author, ct) is not null)
+                throw new PlanningConflictException("A prepared request has Server HTTP history.");
             foreach (var collection in new[] { "planning-evaluation-requests", BenchmarkHttpJournal.Collection, "planning-evaluation-receipts" })
                 if (await campaign.LoadAsync(collection, row.RequestId, ct) is not null)
                     throw new PlanningConflictException("A prepared request has campaign dispatch history.");
         }
-        var receipt = await campaign.LoadAsync("planning-evaluation-receipts", calls[^1].RequestId, ct);
+        var last = pending is null ? calls[^1] : calls.Last(row => row.RequestId != pending &&
+            state.Usage!.JournaledAttempts!.Keys.Any(key => key.StartsWith(row.RequestId + ":attempt:", StringComparison.Ordinal)));
+        var receipt = await campaign.LoadAsync("planning-evaluation-receipts", last.RequestId, ct);
         if (receipt?["usage"]?["benchmark_usage_bounded"]?.GetValue<bool>() != true ||
             receipt["json"] is null && receipt["text"] is null)
             throw new PlanningConflictException("The last imported-owner request lacks its complete, measured response.");
@@ -1845,8 +1889,11 @@ internal static partial class ServerLiveDiagnostics
         process.StandardInput.Close(); return process;
     }
     private sealed class CampaignClient(KeyVaultBenchmarkModel model, IPlanningSessionStore sessions,
-        LlmTraceCapture capture, LLMRuntimeOptionsStore options) : ILLMClient
+        LlmTraceCapture capture, LLMRuntimeOptionsStore options) : ILLMClient, IPlanningPreDispatchEvidence
     {
+        public Task<bool> IsUnsentAsync(PlanningRequest owner, LLMRequest issued, CancellationToken ct) =>
+            model.IsUnsentAsync(owner, issued, ct);
+
         public async Task<LLMResponse> CallAsync(LLMRequest request, CancellationToken ct)
         {
             var id = request.ClientRequestId?.Split(':')[0] ?? throw new PlanningConflictException("A captured Server request identity is required.");
