@@ -211,3 +211,14 @@ The eighth restored `qualityReport` ahead of the already accepted
 original binding and relative order verified, all eight successive proposals
 passed deterministic compilation and preservation checks. The replay made
 zero model calls. [Original contributions and returned exports](checked-originals.json)
+
+At revision 346 F and the observer agreed on 168 measured requests. After
+the nine unknown-usage holds and separate Server exposure, €25.209801
+remained, including the €8.75 execution reserve. The replacement Server
+revalidated 16 contracts. All 3,502 planner tests passed.
+[Settled ledger and resumption](settled-revision-346.json)
+
+Live request 169 selected `inspect_slide`, and request 170 used the typed
+original-task action. Checkpoint 6 accepted the inspection loop and its
+child at revision 352. The block's business review remained pending.
+[Selection, draft and checkpoint](checked-operation-selection.json)

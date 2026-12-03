@@ -14,6 +14,19 @@
     "nextRecordedMismatch": { "request": 167, "chosenOperation": "cap_19a7656eaefefd06eda65ecf" },
     "executionStarted": false
   },
+  "afterResumption": {
+    "selectionRequest": 169,
+    "chosenOperation": "cap_48b2b6dfb2ed37598b895229",
+    "draftRequest": 170,
+    "action": "reuseOriginal",
+    "selectedOriginal": "step_16_inspect_final_slides",
+    "revision": 352,
+    "checkpoint": 6,
+    "planHash": "c8a72e7b2bd7c9e525dddff3722788a77b1a8a45e51c1ff70eea6181e5f66a6e",
+    "acceptedTasks": ["step_16_inspect_final_slide", "step_16_inspect_final_slides"],
+    "businessReviewPending": true,
+    "executionStarted": false
+  },
   "isolatedReplay": {
     "selectorRevision": 334,
     "selectedStepRevision": 336,
