@@ -42,7 +42,7 @@ internal static partial class PlanningCompactConstruction
             JsonNode.DeepEquals(shown, LoadKnownOperationPage(state, next)))
             addresses.Remove(next);
         if (State(state).CurrentStep is null) addresses.RemoveWhere(address => !AvailableBeforeSelection(state, address));
-        ConstrainEvidenceChoices(state, schema, addresses, maximum: 4);
+        ConstrainEvidenceChoices(state, context, schema, addresses, maximum: 4);
     }
 
     private static bool AvailableBeforeSelection(PlanningSession state, string address)
@@ -141,7 +141,7 @@ internal static partial class PlanningCompactConstruction
                 if (JsonNode.DeepEquals(value, original) && ChildrenReachable(declaration)) addresses.Remove(address);
             }
         }
-        ConstrainEvidenceChoices(state, schema, addresses, maximum: HasEvidenceAdmissionLimit(state) ? 1 : 8,
+        ConstrainEvidenceChoices(state, context, schema, addresses, maximum: HasEvidenceAdmissionLimit(state) ? 1 : 8,
             supportedRereads: findingEvidence, distinguishReconsideration: context["repair"] is JsonObject);
 
         void RemoveDisplayedTasks(JsonObject displayed)
@@ -267,9 +267,23 @@ internal static partial class PlanningCompactConstruction
     private static bool IsOriginalAddress(string address) => address.StartsWith("requirement:", StringComparison.Ordinal) ||
         address.StartsWith("source:", StringComparison.Ordinal);
 
-    private static void ConstrainEvidenceChoices(PlanningSession state, JsonObject schema, HashSet<string> addresses, int maximum,
+    private static void ConstrainEvidenceChoices(PlanningSession state, JsonObject context, JsonObject schema, HashSet<string> addresses, int maximum,
         IEnumerable<string>? supportedRereads = null, bool distinguishReconsideration = false)
     {
+        // A task declaration omits its child bodies. Offer their bindings when the
+        // displayed original still matches the plan used by the scope reader.
+        if (context["evidence"] is JsonObject evidence && (state.Construction?.Candidate?.Plan ?? state.Plan) is { } plan)
+        {
+            TaskPlanSymbols? symbols = null;
+            foreach (var (address, declaration) in evidence)
+            {
+                if (declaration is not JsonObject task || task["scopes"] is not JsonArray { Count: > 0 } children ||
+                    task["id"]?.ToString() is not { } id || address != "task:" + id) continue;
+                symbols ??= new TaskPlanSymbols(plan);
+                if (!symbols.Tasks.ContainsKey(id) || !JsonNode.DeepEquals(task, PlanningConstruction.LocatedTaskNode(symbols, id))) continue;
+                foreach (var path in children) addresses.Add("scope:" + path);
+            }
+        }
         // Retained evidence is already supplied, never a new request or progress.
         addresses.ExceptWith((state.Construction!.Evidence ?? []).Select(item => item.Key));
         var rereads = supportedRereads?.ToArray() ?? [];

@@ -975,6 +975,11 @@ the separate task lookup. A displayed container also uses the existing task
 directory when it links to every child scope. A partial directory retains the
 container lookup.
 
+After selection or drafting retrieves a control task, its exact declaration
+provides read access to each child scope. The scope shows the branch's
+output bindings, including literal values on a fallback path. The host
+checks the declaration against the current plan before offering these reads.
+
 At a continued scope, a control can consume an export of a previously
 accepted sibling control in the same step. The original selected control
 must have exposed its results, and the producer's result scopes must be closed.

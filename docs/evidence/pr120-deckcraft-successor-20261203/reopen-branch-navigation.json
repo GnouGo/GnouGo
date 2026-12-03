@@ -1,0 +1,55 @@
+{
+  "run": "deckcraft-8-fr-20261203-f",
+  "session": "0015537bda1744818123b640c9765a08",
+  "request75": {
+    "preparationRevision": 152,
+    "originalRequestId": "0015537bda1744818123b640c9765a08:75:b7449efc37009328dc750325de934066f43164169f67f218b25da57007c4f6b8:e61f6844c22887d7621b28d138af55e8322bc646a3881cfd7980b7a053fa4fed",
+    "originalPlanHash": "9ac88eba6957b30f2b7e9e3fcddf7a0590b4da425a68061b581f6dd357694c02",
+    "branches": {
+      "body": {
+        "reopened": true,
+        "slides": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      "otherwise": {
+        "reopened": false,
+        "slides": []
+      }
+    }
+  },
+  "request78": {
+    "beforeHash": "9ac88eba6957b30f2b7e9e3fcddf7a0590b4da425a68061b581f6dd357694c02",
+    "afterHash": "b182254a7bea84293f4e7f976d637ff1dab91470daf3f849f26677b86ec69a35",
+    "invalidatedTaskCount": 25,
+    "retainedRootTaskCount": 53
+  },
+  "checkpoint4": {
+    "planHash": "37ba8702d2ccdb30ddd0a91980de154cb862e9d6e022782a0cc78b5ee3536662",
+    "addedTaskIds": [
+      "bind_original_review_for_final",
+      "record_review_evidence_result",
+      "step_15_final_reviews",
+      "step_15_review_final_slide",
+      "step_3__final_identity_result"
+    ],
+    "originalLoopTask": "step_15_final_reviews"
+  },
+  "offlineChecks": {
+    "casesPassed": 216,
+    "modelCalls": 0,
+    "reviewsGranted": 0
+  },
+  "tariffReceiptsThroughRequest77": {
+    "measuredAttempts": 77,
+    "measuredEur": "4.692688375092114959469417838",
+    "uncertainAttempts": 0
+  }
+}

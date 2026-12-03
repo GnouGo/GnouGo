@@ -101,8 +101,25 @@ selection. [Checkpoint 3 and review receipt](resumed-creation-review.json)
 An offline copy of F's revision 111 compiled with the three delivery
 outputs. The trial used the revalidated `document_publish` contract and
 the existing `step_17_final_quality.eligible` predicate. Its success branch
-published each run-owned path and mapped the corresponding `downloadPath`
+specifies both run-owned publication paths and maps each `downloadPath`
 to the caller. The completion validator returned zero diagnostics. The
 trial made zero model or tool calls. F still needs its own accepted
 publication bindings, workflow approval and execution, followed by both
 caller downloads. [Offline compilation result](offline-publication-compile.json)
+
+F selected fresh visual and structural review at request 58. Request 75
+read the final reopen task. Its declaration named both branches, but the
+issued request provided no link to either branch's output bindings. The
+success branch returns slide indices 0 through 7. The failure branch
+returns an empty array and `reopened=false`. Request 78 questioned the
+slide collection's nullability and invalidated the final-review loop and
+24 dependent tasks. F retained their original definitions. Checkpoint 4
+reconstructed the sequential final-review loop. The working plan still
+needed the later inspections, quality report and delivery.
+
+The navigation fix offers the child scope of a retrieved control declaration
+when it matches the current plan. Replaying revision 152 offline exposed
+both original branch bindings and preserved the candidate hash. All 216
+focused checks passed, including this replay and rejection of a stale
+declaration. F was running on `ebd00926` at this checkpoint.
+[Reopen branches, checkpoint 4 and measured receipts](reopen-branch-navigation.json)

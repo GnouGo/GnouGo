@@ -12,6 +12,41 @@ public sealed class CompactAcceptedTaskNavigationTests
     private const string NestedScope = "/tasks/container/body";
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReadConditionalDeclarationOffersExactClosedBranchBindings(bool changed)
+    {
+        var state = Ready("/root");
+        var construction = state.Construction!;
+        construction.Candidate = null;
+        construction.Compact!.CurrentStep = null;
+        construction.OpenScopes = ["/root"];
+        var owner = state.Plan!.Root.Tasks.Single(task => task.Id == "container");
+        owner.Kind = "conditional";
+        owner.Condition = new() { Kind = "boolean", Boolean = true };
+        owner.Body!.Outputs = [new("items", new() { Kind = "array", Items = [new() { Kind = "number", Number = 1 }] })];
+        owner.Otherwise = new() { Outputs = [new("items", new() { Kind = "array" })] };
+        PlanningConstruction.LoadEvidence(state, ["task:container"]);
+        if (changed) owner.Objective = "A revised producer.";
+
+        var request = ProducerInputPresentation(state, "selection");
+        var choices = request.StructuredOutputSchema!["properties"]!["evidenceRequests"]!;
+        const string otherwise = "scope:/tasks/container/otherwise";
+        Assert.Equal(!changed, PlanningContractValidation.ValidateInstanceFindings(new JsonArray(otherwise), choices).Count == 0);
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstanceFindings(new JsonArray("scope:/tasks/child_container/body"), choices));
+        if (changed) return;
+
+        var issued = PlanningModelCalls.PrepareRequest(state, PlanningCompactConstruction.ImplementationPurpose, request.Prompt,
+            request.StructuredOutputSchema.AsObject());
+        Assert.Contains("Scope /tasks/container/otherwise", issued.Prompt, StringComparison.Ordinal);
+        PlanningConstruction.LoadEvidence(state, [otherwise]);
+        var binding = Assert.Single(construction.Evidence![otherwise]!.AsObject()["outputs"]!.AsArray())!;
+        Assert.Equal("items", binding["name"]!.ToString());
+        Assert.Equal("array", binding["value"]!["kind"]!.ToString());
+        Assert.Empty(binding["value"]!["items"]!.AsArray());
+    }
+
+    [Theory]
     [InlineData(PlanningCompactConstruction.DiscoveryPurpose)]
     [InlineData(PlanningConstruction.DraftPurpose)]
     [InlineData("replan")]
