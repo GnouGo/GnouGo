@@ -149,3 +149,25 @@ store. Across the campaign, measured usage at captured tariffs reached
 The replacement host revalidated the accepted plan and its 16 current
 contracts, retained the same session and started request 115 at revision
 236. [Settled ledger and resumption](settled-revision-235.json)
+
+## Replaying the final-slide inspection
+
+Request 123 drafted the original inspection loop and its operation. Revision
+253 retained that complete candidate with four `TASK_SCOPE_OPEN` findings.
+The host had reopened two closed upstream scopes while applying the draft.
+Replaying the same extension preserved the model-authored plan hash and
+cleared all four findings. A separate replay of revision 237 used the
+new `reuseOriginal` action and produced that same plan from the retained
+subtree. Both replays used the captured catalog and made zero model calls.
+
+A separate simulation checked the remaining pure child in checkpoint 4.
+With a root reselection pending, the host left the closed scope alone. At a
+subsequent unrestricted selection in that block, it could propose the
+exact child in its recorded parent slot, preserve accepted consumers, and
+require a new business review.
+
+At revision 279 F still had four checkpoints and no execution. All 136
+physical attempts had measured usage. A fourth undispatched estimate at
+ordinal 116 had no Server or campaign receipt, request or HTTP entry for
+its exact identity. The audited balance was €26.589485, including the
+€8.75 execution reserve. [Revision 279 and replay evidence](settled-revision-279.json)

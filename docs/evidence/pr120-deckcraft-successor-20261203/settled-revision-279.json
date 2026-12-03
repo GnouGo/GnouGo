@@ -1,0 +1,95 @@
+{
+  "run": "deckcraft-8-fr-20261203-f",
+  "session": "0015537bda1744818123b640c9765a08",
+  "revision": 279,
+  "phase": "construction_draft",
+  "harnessAtBoundary": "ff6e22cda8f5e42f140cf672b23d59befe52caed",
+  "logicalRequests": 136,
+  "measuredPhysicalAttempts": 136,
+  "requestEstimates": 140,
+  "checkpointCount": 4,
+  "acceptedPlanSha256": "37ba8702d2ccdb30ddd0a91980de154cb862e9d6e022782a0cc78b5ee3536662",
+  "confirmedByIndependentObserver": true,
+  "nextRequestRowsAcrossSixStores": 0,
+  "campaign": {
+    "ceilingEur": 190,
+    "physicalAttempts": 3665,
+    "unknownUsageAttempts": 9,
+    "measuredUsageAtCapturedTariffsEur": "154.83953834773040490294987097",
+    "measuredUsageSinceSuccessorStartedEur": "7.7162467759764185703758290349",
+    "httpReservationsEur": "6.6062255125284738041002277909",
+    "separateServerReservationsAfterDeduplicationEur": "1.9647508919682904737575167342",
+    "balanceEur": "26.5894852477728308191923845049",
+    "executionAndVerificationReserveEur": "8.75",
+    "planningAllowanceEur": "17.8394852477728308191923845049",
+    "providerInvoice": null
+  },
+  "offlineReplay": {
+    "source": "62a8acfd9d637f0bbf4bede5e13e47a713b3ea60",
+    "modelDispatches": 0,
+    "draftRevision": 237,
+    "checkedOriginal": {
+      "taskId": "step_16_inspect_final_slides",
+      "taskSha256": "80d6cbadd2978a2f6c82782cd9de7746fe1a0d4a8c4ebbe647a9a1881f0b3b03",
+      "invalidation": 1,
+      "scope": "/root",
+      "phase": "tasks"
+    },
+    "restoredTaskIds": [
+      "step_16_inspect_final_slide",
+      "step_16_inspect_final_slides"
+    ],
+    "candidateHash": "66274be77891f8a8330ff8471a0e6005a013a0c6cc959657fcf97185d1c7c9ec",
+    "archivedCandidateRevision": 253,
+    "archivedCandidateHash": "66274be77891f8a8330ff8471a0e6005a013a0c6cc959657fcf97185d1c7c9ec",
+    "archivedOriginalFindings": [
+      "TASK_SCOPE_OPEN",
+      "TASK_SCOPE_OPEN",
+      "TASK_SCOPE_OPEN",
+      "TASK_SCOPE_OPEN"
+    ],
+    "replayedTechnicalFindings": 0,
+    "resultingOpenScopes": [
+      "/tasks/step_16_inspect_final_slides/body",
+      "/root"
+    ],
+    "laterUnrestrictedSelectionSimulation": {
+      "rootReselectionMustFinishFirst": true,
+      "candidateHash": "9e5ac9c1daae7668049087bf6fc50fd56b3f69edf8679cd2d154b0d53b3bcbf6",
+      "taskIds": [
+        "record_final_review_evidence_result"
+      ],
+      "reviewedOwnerSlot": [
+        "/tasks/record_review_evidence_result"
+      ],
+      "openScopes": [
+        "/root"
+      ],
+      "requiresBusinessReview": true
+    }
+  },
+  "executionStarted": null,
+  "publicFiles": [],
+  "localPreparedVariants": [
+    {
+      "ordinal": 93,
+      "requestId": "0015537bda1744818123b640c9765a08:93:7ef341e19c399f8201e791304918722a3013039e5c2a0120ffe86e5f50d43b44:bc1808b4f4bfdb7035f755258e4a4bafef4d5d406ab2116d88681a65645f4632",
+      "exactRecordsInServerOrCampaignRequestsHttpReceipts": 0
+    },
+    {
+      "ordinal": 101,
+      "requestId": "0015537bda1744818123b640c9765a08:101:899de1581e45c5daa56901c95e2368bbd14335e3a9be253c550a39d5d0658cd9:4a8586c0908f67e4d703f16a4d9f5fbf4982d6e079629120f1e428e4e8a73e3b",
+      "exactRecordsInServerOrCampaignRequestsHttpReceipts": 0
+    },
+    {
+      "ordinal": 104,
+      "requestId": "0015537bda1744818123b640c9765a08:104:826384475824fd2695babbcb7ffb871deaa6139e751fc6ddb2db16cf922a64e8:ef450c03b5be4832a872446fa83d669085dda72fc05ec0628aca3a3648023de3",
+      "exactRecordsInServerOrCampaignRequestsHttpReceipts": 0
+    },
+    {
+      "ordinal": 116,
+      "requestId": "0015537bda1744818123b640c9765a08:116:4432f8a36f9ff70612413867a9b5924dcc6197634790b19d1c4ec59f2632539a:f1f8ad3bb6380d0b5dfd869f74290f9eebba3c7674b641f8fd7dd4e1c300a539",
+      "exactRecordsInServerOrCampaignRequestsHttpReceipts": 0
+    }
+  ]
+}
