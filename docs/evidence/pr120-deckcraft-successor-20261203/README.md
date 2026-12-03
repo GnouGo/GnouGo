@@ -242,3 +242,11 @@ and the unchanged checkpoint 13 plan. The replacement Server rechecked all
 had €23.552434 remaining after the nine unknown-usage holds and separate
 Server exposure, including €8.75 reserved for execution and verification.
 [Settled ledger and resumption](settled-revision-436.json)
+
+Live request 208 submitted the existing plan for review with no scope or
+requirement closure. Request 209 accepted the guarded revision and final
+assessment. Checkpoint 14 completed F's review block with the same plan hash.
+The workflow still had to finish publication and cleanup. Two offline replays
+also verified that the eight restored root tasks and the two IDs in the
+rejected duplicate draft link to their accepted declarations.
+[Live review and offline navigation checks](accepted-inspection-review.json)

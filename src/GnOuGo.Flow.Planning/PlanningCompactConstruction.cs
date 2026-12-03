@@ -602,14 +602,10 @@ internal static partial class PlanningCompactConstruction
             ["publicOutputs"] = UnseenOutputDirectory(state),
             ["evidence"] = state.Construction.Evidence?.DeepClone(),
             ["diagnostics"] = PlanningJsonTransport.Diagnostics(state.Diagnostics),
-            ["rebuild"] = state.Construction.RebuildTasks.Count > 0 ? RebuildDirectory(state) : null,
+            ["rebuild"] = state.Construction.RebuildTasks.Count > 0 ? RebuildDirectory(state, selection: true) : null,
             ["reselection"] = ReselectionContext(state),
             ["budget"] = new JsonObject { ["remainingCalls"] = PlanningModelCalls.RemainingCalls(state) }
         };
-        if (context["rebuild"] is JsonObject rebuilt && rebuilt["remaining"]!.GetValue<int>() == 0 &&
-            compact.CurrentStep is null && RebuiltBlockContribution(state) is { } contribution)
-            rebuilt["acceptedContribution"] = new JsonObject { ["checkpoint"] = contribution.Sequence,
-                ["next"] = "The original tasks, placement and exports passed restoration checks. If accepted work fulfills the active block, select kind:close with closeScopes:[] and closeRequirementIds:[] to request fresh business review. Other business blocks and public results remain open." };
         // Historical evidence remains retrievable even when a changed baseline
         // makes its old finding inapplicable to this decision.
         if (compact.ReplacementScope is { } retryScope && state.Construction.Checkpoints.LastOrDefault() is { } latest &&
@@ -1013,11 +1009,11 @@ internal static partial class PlanningCompactConstruction
             }).ToArray());
     }
 
-    private static JsonObject RebuildDirectory(PlanningSession state)
+    private static JsonObject RebuildDirectory(PlanningSession state, bool selection = false)
     {
         var construction = state.Construction!;
-        var existing = new TaskPlanSymbols(state.Plan ?? new TaskPlan()).Tasks.Keys.ToHashSet(StringComparer.Ordinal);
-        var remaining = construction.RebuildTasks.Where(t => !existing.Contains(t.Id)).ToArray();
+        var symbols = new TaskPlanSymbols(state.Plan ?? new TaskPlan());
+        var remaining = construction.RebuildTasks.Where(t => !symbols.Tasks.ContainsKey(t.Id)).ToArray();
         var remainingInputBytes = 4096;
         var checkedPlacementShown = false;
         var result = new JsonObject { ["remaining"] = remaining.Length,
@@ -1051,8 +1047,40 @@ internal static partial class PlanningCompactConstruction
                 ["outputs"] = JsonSerializer.SerializeToNode(scope.Outputs, PlanningJsonContext.Default.ListTaskOutput),
                 ["semantics"] = "The host restores these exact retained export bindings in their original order when their producers are rebuilt. Existing exports are preserved; extension.outputs adds only new exports, never duplicates. Restoration still requires normal contract validation and business review." };
         }
+        var collisions = state.Diagnostics.Where(d => d.Required && d.Code == "TASK_IDENTITY_INVALID")
+            .Select(d => d.Location).ToHashSet(StringComparer.Ordinal);
+        if (collisions.Count > 0)
+        {
+            var accepted = AcceptedOriginalLocations(construction.RebuildTasks.Where(t => collisions.Contains($"/tasks/{t.Id}/id")));
+            if (accepted.Count > 0) result["acceptedIdentityConflicts"] = new JsonObject { ["tasks"] = accepted,
+                ["next"] = "These exact original declarations are already in the accepted plan at the shown locations. If the selected work repeats them, use reselectStep and reference the existing tasks. Renaming and appending the same work would execute it again." };
+        }
+        if (selection && remaining.Length == 0 && construction.Compact?.CurrentStep is null && RebuiltBlockContribution(state) is { } contribution)
+        {
+            var roots = construction.RebuildTasks.Where(t => symbols.Tasks.TryGetValue(t.Id, out var current) && current.Scope.Path == "/root");
+            result["acceptedContribution"] = new JsonObject { ["checkpoint"] = contribution.Sequence, ["rootTaskExamples"] = AcceptedOriginalLocations(roots),
+                ["next"] = "The original tasks, placement and exports passed restoration checks. If accepted work fulfills the active block, select kind:close with closeScopes:[] and closeRequirementIds:[] to request fresh business review. Other business blocks and public results remain open." };
+        }
         if (remaining.Length > 0) result["semantics"] = RollbackSemantics;
         return result;
+
+        JsonArray AcceptedOriginalLocations(IEnumerable<PlanTask> originals)
+        {
+            var accepted = new JsonArray();
+            var checkpoints = BusinessBlockCheckpoints(state).ToArray();
+            foreach (var original in originals)
+            {
+                if (!symbols.Tasks.TryGetValue(original.Id, out var current) || TaskHash(original) != TaskHash(current.Task)) continue;
+                var phase = symbols.Phase(original.Id);
+                var placement = construction.RebuildScopes.SingleOrDefault(s => s.Path == current.Scope.Path);
+                if (placement is null || !(phase == "always" ? placement.Always : placement.Tasks).Contains(original.Id, StringComparer.Ordinal) ||
+                    checkpoints.LastOrDefault(c => c.TaskIds.Contains(original.Id, StringComparer.Ordinal)) is not { } checkpoint) continue;
+                accepted.Add((JsonNode)new JsonObject { ["id"] = original.Id, ["scope"] = current.Scope.Path, ["phase"] = phase,
+                    ["checkpoint"] = checkpoint.Sequence, ["evidence"] = "task:" + original.Id });
+                if (accepted.Count == 8) break;
+            }
+            return accepted;
+        }
     }
 
     private static JsonObject? CheckOriginalPlacement(PlanningSession state, PlanTask original, PlanningConstructionRebuildScope placement)

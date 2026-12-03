@@ -8,6 +8,52 @@ public sealed class BusinessBlockCompletionAffordanceTests
 {
     [Theory]
     [InlineData("restored")]
+    [InlineData("changed")]
+    [InlineData("changed-child")]
+    [InlineData("different-phase")]
+    [InlineData("invalidated")]
+    [InlineData("other-id")]
+    public async Task RejectedDraftNamesTheAlreadyAcceptedOriginalAtItsCheckedLocation(string scenario)
+    {
+        var (state, _) = await Partial();
+        var construction = state.Construction!;
+        var original = PlanningConstruction.Clone(state.Plan!).Root.Tasks.Single();
+        construction.RebuildTasks = [original];
+        construction.RebuildScopes = [new() { Path = "/root", Tasks = [original.Id] }];
+        if (scenario == "changed") state.Plan!.Root.Tasks[0].Objective += " Different.";
+        if (scenario == "changed-child")
+        {
+            original.Body = new() { Tasks = [new() { Id = "child", Kind = "value", Objective = "Original child." }] };
+            state.Plan!.Root.Tasks[0].Body = new() { Tasks = [new() { Id = "child", Kind = "value", Objective = "Changed child." }] };
+        }
+        if (scenario == "different-phase")
+        {
+            construction.RebuildScopes[0].Tasks.Clear();
+            construction.RebuildScopes[0].Always.Add(original.Id);
+        }
+        if (scenario == "invalidated") construction.Checkpoints[0].InvalidatedTaskIds.Add(original.Id);
+        state.Diagnostics.Add(new("TASK_IDENTITY_INVALID", scenario == "other-id" ? "/tasks/other/id" : $"/tasks/{original.Id}/id",
+            "The proposed identity is invalid."));
+        var accepted = PlanningCompactConstruction.Context(state)["rebuild"]?["acceptedIdentityConflicts"];
+        if (scenario != "restored") { Assert.Null(accepted); return; }
+        var task = Assert.Single(accepted!["tasks"]!.AsArray());
+        Assert.Equal(original.Id, task!["id"]!.ToString());
+        Assert.Equal("/root", task["scope"]!.ToString());
+        Assert.Equal("tasks", task["phase"]!.ToString());
+        Assert.Equal(construction.Checkpoints[0].Sequence, task["checkpoint"]!.GetValue<int>());
+        Assert.Equal("task:" + original.Id, task["evidence"]!.ToString());
+        var schema = new JsonObject { ["properties"] = new JsonObject() };
+        PlanningCompactConstruction.ConstrainDraftEvidence(state, new JsonObject {
+            ["rebuild"] = new JsonObject { ["acceptedIdentityConflicts"] = accepted.DeepClone() }
+        }, schema);
+        Assert.Empty(PlanningContractValidation.ValidateInstanceFindings(new JsonArray(task["evidence"]!.DeepClone()),
+            schema["properties"]!["evidenceRequests"]!));
+        Assert.Null(construction.Candidate);
+        Assert.Single(state.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("restored")]
     [InlineData("missing")]
     [InlineData("changed")]
     [InlineData("export")]
@@ -37,6 +83,15 @@ public sealed class BusinessBlockCompletionAffordanceTests
         }
         var selection = PlanningCompactConstruction.ImplementationContext(state);
         Assert.Equal(scenario is "restored" or "matching-reselection" or "claim-requirement", selection["rebuild"]?["acceptedContribution"] is not null);
+        if (scenario == "restored")
+        {
+            var accepted = Assert.Single(selection["rebuild"]!["acceptedContribution"]!["rootTaskExamples"]!.AsArray());
+            Assert.Equal(original.Tasks.Single().Id, accepted!["id"]!.ToString());
+            Assert.Equal(construction.Checkpoints[0].Sequence, accepted["checkpoint"]!.GetValue<int>());
+            var schema = PlanningCompactConstruction.ImplementationRequest(state).StructuredOutputSchema!;
+            Assert.Empty(PlanningContractValidation.ValidateInstanceFindings(new JsonArray(accepted["evidence"]!.DeepClone()),
+                schema["properties"]!["evidenceRequests"]!));
+        }
         compact.CurrentStep = step;
         step.BaseHash = PlanningConstruction.Hash(state.Plan);
         step.Kind = "close"; step.DiscoveryComplete = true; step.CloseScopes = [];

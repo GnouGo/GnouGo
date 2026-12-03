@@ -571,6 +571,12 @@ New discovery actions use issued objective/prerequisite focuses, automatic immut
 
 Rollback retains original scope exports as rebuild obligations. After their exact producers return, candidate construction restores missing original bindings in their recorded order, preserving surviving exports and validating all references and types normally. This mechanical restoration adds no business action or approval. The immediate draft context retains the original export contract even when every invalidated task has already returned; append-only fragments must not duplicate surviving exports.
 
+When a draft repeats an accepted original ID, the planner can inspect the exact
+task at its current scope and see which checkpoint accepted it. This lookup
+checks the complete subtree, its position in tasks or cleanup, and the active
+business block. After restoration, the selector shows examples of accepted
+root tasks beside the option to request fresh business review.
+
 Candidate validation, scoped correction and checkpoint acceptance retain only exact contract evidence cited by the current or resumed implementation prerequisite. Candidate-specific task/scope evidence is discarded. This keeps a continued business block valid across partial drafts and cold restoration without fetching contracts again; stale contract contents still fail their existing identity/hash checks.
 
 Suspended consumers validate contract evidence by its canonical operation/version identity,

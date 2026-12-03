@@ -28,6 +28,7 @@ internal static partial class PlanningCompactConstruction
         addresses.UnionWith(ProgressEvidence(state, context));
         addresses.UnionWith(NavigationEvidence(state, new[] { "nextRequirements", "requirementsDirectory", "nextScopes", "scopes", "interfaces",
             "nextInterfaces", "publicOutputs", "rebuild", "reselection", "reselectionHistory", "dependencyCheckpoints", "acceptedRevision" }.Select(name => context[name])
+            .Append(context["rebuild"]?["acceptedContribution"]?["rootTaskExamples"])
             .Concat((context["evidence"] as JsonObject ?? []).Select(item => item.Value).Where(value => value is JsonObject or JsonArray))));
         {
             addresses.UnionWith(NavigationEvidence(state, [context["interfacesDirectory"], context["continuation"]]));
@@ -97,6 +98,7 @@ internal static partial class PlanningCompactConstruction
         addresses.UnionWith(NavigationEvidence(state, [context["requirementsDirectory"], context["nextRequirements"]]));
         addresses.UnionWith(NavigationEvidence(state, new[] { "scopeEvidence", "interfacesDirectory", "reusableInterfaces", "taskEvidence", "scopeInterface",
             "operations", "companionOperations", "rebuild", "continuation", "reselection" }.Select(name => context[name])
+            .Append(context["rebuild"]?["acceptedIdentityConflicts"]?["tasks"])
             .Append(context["taskEvidence"]?["scopeOwner"])
             .Concat((context["evidence"] as JsonObject ?? []).Select(item => item.Value).Where(value => value is JsonObject or JsonArray))));
         addresses.UnionWith(NavigationEvidence(state, [context["interfaces"]]));
