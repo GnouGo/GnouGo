@@ -184,3 +184,11 @@ the worker owned the session. Replaying revisions 279 and 295 showed that
 the host could submit precisely that conditional for fresh local review
 while preserving the root reselection and its requirements. All 96 focused
 checks passed. [Recorded selection and review boundary](retained-child-selection.json)
+
+At revision 323 the Server and the independent observer agreed on all
+158 measured requests. Four additional local estimates had no matching
+dispatch. The full audit found €155.756073 of measured campaign usage at
+captured tariffs. The nine unknown-usage holds and separate Server exposure
+left €25.672951, including €8.75 for execution and verification.
+The replacement Server verified 16 contracts and resumed the same F session.
+[Revision 323 ledger and resumption](settled-revision-323.json)
