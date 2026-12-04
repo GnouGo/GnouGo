@@ -16,6 +16,29 @@ namespace GnOuGo.Agent.Server.Tests;
 
 public sealed partial class BenchmarkAdmissionTests
 {
+    [Theory]
+    [InlineData("original", true)]
+    [InlineData("submission", false)]
+    [InlineData("receipt", false)]
+    [InlineData("response", false)]
+    [InlineData("event", false)]
+    [InlineData("run", false)]
+    [InlineData("child", false)]
+    public void OnlyTheOriginalPreClickFormFailureMayBeRechecked(string variant, bool allowed)
+    {
+        var previous = JsonNode.Parse("""
+            {"execution_started":"2026-12-04T10:15:31Z","saved_agent_id":"saved","execution_artifact_hash":"hash",
+             "passed":false,"result":{"execution_status":"not_started"},"events":[]}
+            """)!.AsObject();
+        var stage = variant == "submission" ? "workflow submission" : "saved workflow form";
+        if (variant == "event") previous["events"]!.AsArray().Add(new JsonObject());
+        if (variant == "run") previous["execution_run_id"] = "run";
+        if (variant == "child") previous["form_attempt"] = "claimed";
+        if (variant == "response") previous["caller_response"] = new JsonObject();
+        Assert.Equal(allowed, ServerLiveDiagnostics.IsBeforeFormSubmission(previous,
+            $"Observer stopped during {stage} (assertion failed).", variant == "receipt"));
+    }
+
     [Fact]
     public async Task ElapsedBusinessTestTargetWarnsAndStillObservesCompletion()
     {

@@ -98,7 +98,11 @@ internal static partial class ServerLiveDiagnostics
             ((!executionOnly && !revalidationOnly) || recheckApproval || !Guid.TryParseExact(previousForm, "N", out _) ||
              toolSource is not { Length: 40 } || !toolSource.All(char.IsAsciiHexDigit)))
             throw new ArgumentException("Another saved form invocation requires its finalized read-only execution ID and an exact tool build source.");
-        previousForm ??= checkpoint;
+        var unsubmitted = SchemaPortabilityCampaign.Option(args, "--after-unsubmitted-form");
+        if (unsubmitted is not null && ((!executionOnly && !revalidationOnly) || previousForm is not null || checkpoint is not null ||
+            recheckApproval || toolSource is not null || unsubmitted.Length != 64 || !unsubmitted.All(char.IsAsciiHexDigit)))
+            throw new ArgumentException("An unsubmitted form requires the exact saved artifact hash.");
+        previousForm ??= checkpoint ?? unsubmitted;
         var resumeRevision = SchemaPortabilityCampaign.Option(args, "--resume-scoped-revision");
         var settledImport = args.Contains("--settled-import", StringComparer.Ordinal);
         var undispatched = SchemaPortabilityCampaign.Option(args, "--resume-undispatched-request");
@@ -209,9 +213,9 @@ internal static partial class ServerLiveDiagnostics
             }
         }
         var root = Directory.GetCurrentDirectory();
-        var scopedToolRoot = previous?["working_directory"]?.GetValue<string>();
         var stateRoot = Path.Combine(workspace, ".GnOuGo", "data", "live-server", run); Directory.CreateDirectory(stateRoot);
         var retainedReport = executionOnly || previousForm is not null ? await campaign.LoadAsync("planning-evaluation-runs", run) : null;
+        var scopedToolRoot = (unsubmitted is null ? previous : retainedReport)?["working_directory"]?.GetValue<string>();
         var freshOutcome = delegatedScenario is not null || retainedReport?["qualification_profile"]?.ToString() == LiveWorkflowEvaluation.QualificationProfile;
         var business = freshOutcome ? new ServerBusinessExecution() : null;
         var diagnosticExecution = business is not null && executionTokens is null &&
@@ -226,7 +230,7 @@ internal static partial class ServerLiveDiagnostics
         var deliverFiles = (retainedReport ?? previous) is { } capturedDelivery ? ServerFileDelivery.Required(capturedDelivery)
             : discoveryScenario == "deckcraft" || discoveryScenario == "amazon" && browserObservationPolicy == AmazonFirstProductsPolicy.Id;
         var deckcraftRoot = discoveryScenario == "deckcraft"
-            ? DeckCraftQualification.PrepareDirectory(workspace, campaign.Id, run, requireExisting: previous is not null) : null;
+            ? DeckCraftQualification.PrepareDirectory(workspace, campaign.Id, run, requireExisting: previous is not null || retainedReport is not null) : null;
         var capturedAdaptive = retainedReport?["adaptive_runner_profile"]?.ToString();
         var adaptive = localReview || deckcraftRoot is not null || adaptiveRequested || capturedAdaptive is not null
             ? new AdaptiveLiveProfile(discoveryScenario!, capturedAdaptive) : null;
@@ -878,7 +882,7 @@ internal static partial class ServerLiveDiagnostics
                         if (business is null || fundingScope is null || !inspectCheckpoint && await campaign.HasUncertainRequestAsync(CancellationToken.None))
                             throw new PlanningConflictException("A funded business form with settled campaign admission is required.");
                         await campaign.RequireRunNotRetainedAsync(saved["session_id"]!.ToString(), CancellationToken.None);
-                        await ContinueSavedFormAsync(app, client, business, campaign, model, saved, previousForm, toolSource, executionTokens, checkpointRevision, root, workspace, revalidationOnly);
+                        await ContinueSavedFormAsync(app, client, business, campaign, model, saved, previousForm, toolSource, executionTokens, checkpointRevision, unsubmitted is not null, root, workspace, revalidationOnly);
                         return;
                     }
                     if (saved["execution_started"] is not null) throw new PlanningConflictException("Execution was already started; uncertain effects cannot be replayed.");
@@ -1593,14 +1597,14 @@ internal static partial class ServerLiveDiagnostics
     }
 
     private static async Task ContinueSavedFormAsync(WebApplication app, HttpClient client, ServerBusinessExecution business,
-        BenchmarkCampaign campaign, KeyVaultBenchmarkModel model, JsonObject previous, string previousForm, string? toolSource, long? executionTokens, long? checkpointRevision,
+        BenchmarkCampaign campaign, KeyVaultBenchmarkModel model, JsonObject previous, string previousForm, string? toolSource, long? executionTokens, long? checkpointRevision, bool unsubmitted,
         string root, string workspace, bool verifyOnly)
     {
         var ct = app.Lifetime.ApplicationStopping;
         var run = previous["run"]!.GetValue<string>();
         var sessionId = previous["session_id"]!.GetValue<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        while (previous["execution_run_id"]?.ToString() != previousForm)
+        while (!unsubmitted && previous["execution_run_id"]?.ToString() != previousForm)
         {
             var parent = previous["execution_run_id"]?.ToString();
             if (parent is null || !Guid.TryParseExact(parent, "N", out _) || !seen.Add(parent))
@@ -1614,7 +1618,7 @@ internal static partial class ServerLiveDiagnostics
                 throw new PlanningConflictException("The requested predecessor lacks an artifact-bound form record.");
             previous = child;
         }
-        var key = run + "-form-" + previousForm;
+        var key = unsubmitted ? run + "-unsubmitted-" + previousForm[..32] : run + "-form-" + previousForm;
         if (previous["execution_started"] is null ||
             previous["passed"]?.GetValue<bool>() != false || await campaign.LoadAsync("planning-evaluation-runs", key, ct) is not null)
             throw new PlanningConflictException("This predecessor does not identify an unused, independently observed form attempt.");
@@ -1630,14 +1634,26 @@ internal static partial class ServerLiveDiagnostics
         var agent = await scope.ServiceProvider.GetRequiredService<IAgentRepository>().GetByNameAsync(saved.Request.Name, ct);
         if (agent is null || agent.Id.ToString() != saved.SavedAgentId || agent.Workflow != saved.Yaml)
             throw new PlanningConflictException("The agent currently served by the form differs from the saved artifact.");
-        var journal = await app.Services.GetRequiredService<WorkflowRunService>().ReadAsync(previousForm, ct);
-        if (journal is null || journal.RunId != previousForm || journal.TenantId != saved.Request.TenantId ||
-            journal.Limits.AgentId != saved.SavedAgentId || journal.WorkflowYaml != saved.Yaml ||
-            !ServerBusinessExecution.MatchesSubmittedInputs(previous["inputs"], journal.Inputs) ||
-            !(checkpointRevision is { } revision
-                ? ServerBusinessExecution.CanResumeObservedExecution(journal, previous, revision)
-                : ServerBusinessExecution.FinalizedBrowserRead(journal, previous, executionTokens)))
-            throw new PlanningConflictException("The prior execution has unresolved effects or lacks read-only and cleanup evidence.");
+        var originalOutput = Path.Combine(root, "artifacts/live-server-20261106", run);
+        WorkflowRun? journal = null;
+        JsonObject? beforeSubmission = null;
+        if (unsubmitted)
+        {
+            if (previousForm != saved.ApprovedHash)
+                throw new PlanningConflictException("The selected saved form artifact differs from its approval.");
+            beforeSubmission = await VerifyUnsubmittedFormAsync(app, campaign, previous, saved, originalOutput, ct);
+        }
+        else
+        {
+            journal = await app.Services.GetRequiredService<WorkflowRunService>().ReadAsync(previousForm, ct);
+            if (journal is null || journal.RunId != previousForm || journal.TenantId != saved.Request.TenantId ||
+                journal.Limits.AgentId != saved.SavedAgentId || journal.WorkflowYaml != saved.Yaml ||
+                !ServerBusinessExecution.MatchesSubmittedInputs(previous["inputs"], journal.Inputs) ||
+                !(checkpointRevision is { } revision
+                    ? ServerBusinessExecution.CanResumeObservedExecution(journal, previous, revision)
+                    : ServerBusinessExecution.FinalizedBrowserRead(journal, previous, executionTokens)))
+                throw new PlanningConflictException("The prior execution has unresolved effects or lacks read-only and cleanup evidence.");
+        }
         if (executionTokens is not null)
         {
             var prefix = (previous["form_attempt"]?.ToString() ?? sessionId) + "-execution:";
@@ -1646,7 +1662,6 @@ internal static partial class ServerLiveDiagnostics
         }
         var relative = previous["workspace_relative"]!.GetValue<string>();
         var scenario = previous["scenario"]!.GetValue<string>();
-        var originalOutput = Path.Combine(root, "artifacts/live-server-20261106", run);
         var authorization = JsonSerializer.Deserialize(await File.ReadAllTextAsync(Path.Combine(originalOutput, "authorization.json"), ct),
             DelegatedTestJsonContext.Default.DelegatedTestAuthorization)!;
         var document = JsonSerializer.Deserialize(await File.ReadAllTextAsync(Path.Combine(originalOutput, "review.json"), ct),
@@ -1658,14 +1673,22 @@ internal static partial class ServerLiveDiagnostics
         PlanningArtifactApproval.Verify(saved, authority.Receipt);
         await authority.PinAsync(campaign, ct);
         authority.PrepareAdaptiveWorkspace(run);
-        if (Directory.EnumerateFileSystemEntries(Path.GetFullPath(relative, workspace)).Any())
+        var folder = Path.GetFullPath(relative, workspace);
+        if (unsubmitted && scenario == "deckcraft")
+        {
+            var staged = DeckCraftQualification.PrepareDirectory(workspace, campaign.Id, run, requireExisting: true);
+            if (Path.GetFullPath(staged) != folder || new FileInfo(Path.Combine(folder, "illustration.png")).LinkTarget is not null ||
+                !Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName).SequenceEqual(["illustration.png"]))
+                throw new PlanningConflictException("The workspace differs from the original staged illustration.");
+        }
+        else if (Directory.EnumerateFileSystemEntries(folder).Any())
             throw new PlanningConflictException("The original workspace contains an output or other retained state.");
         _ = app.Services.GetRequiredService<SecureWorkflowRuntimeFactory>();
         var runtime = ServerLiveArtifactValidation.Runtime(business, saved.Request.Policy, (_, _) => Task.CompletedTask, business.Adaptive);
         var findings = await runtime.ValidateCatalogAsync(saved.Catalog!, ct);
         if (findings.Count != 0)
             throw new PlanningConflictException("The selected tool contracts changed: " + string.Join(", ", findings.Select(d => d.Code)));
-        if (checkpointRevision is not null)
+        if (checkpointRevision is not null && journal is not null)
         {
             var output = Path.Combine(root, "artifacts/live-server-20261106", previous["form_attempt"]?.ToString() ?? run);
             var originalSource = (previous["execution_tool_source"] ?? previous["source"])!.GetValue<string>();
@@ -1684,15 +1707,17 @@ internal static partial class ServerLiveDiagnostics
                 ["passed"] = previous["passed"]?.DeepClone() }.ToJsonString());
             return;
         }
+        if (unsubmitted) toolSource = previous["source"]!.GetValue<string>();
+        var buildRoot = unsubmitted ? previous["working_directory"]!.GetValue<string>() : root;
         var builds = LiveWorkflowEvaluation.CaptureMcpBuilds(LiveWorkflowEvaluation.Configuration(model.McpServers, scenario, null,
-            "Release", root, previous["browser_observation_policy"]?.ToString(), business.Adaptive is not null, previous["deckcraft_root"]?.ToString(), ServerFileDelivery.Required(previous)), toolSource!);
+            "Release", buildRoot, previous["browser_observation_policy"]?.ToString(), business.Adaptive is not null, previous["deckcraft_root"]?.ToString(), ServerFileDelivery.Required(previous)), toolSource!);
         var originalBuilds = previous["mcp_builds"]!.AsObject();
         if (!builds.Select(p => p.Key).ToHashSet(StringComparer.Ordinal).SetEquals(originalBuilds.Select(p => p.Key)) ||
-            executionTokens is null && JsonNode.DeepEquals(originalBuilds, builds))
-            throw new PlanningConflictException("A corrected build of the original tool set or a verified token amendment is required.");
+            (unsubmitted ? !JsonNode.DeepEquals(originalBuilds, builds) : executionTokens is null && JsonNode.DeepEquals(originalBuilds, builds)))
+            throw new PlanningConflictException("Tool provenance does not match the selected form continuation.");
         if (verifyOnly)
         {
-            Console.WriteLine(new JsonObject { ["verified_predecessor"] = previousForm, ["journal_revision"] = journal.Revision,
+            Console.WriteLine(new JsonObject { ["verified_predecessor"] = previousForm, ["journal_revision"] = journal?.Revision, ["before_submission"] = beforeSubmission,
                 ["saved_agent_id"] = saved.SavedAgentId, ["artifact_hash"] = saved.ApprovedHash, ["catalog_findings"] = 0,
                 ["tool_builds"] = builds, ["execution_started"] = false, ["provider_dispatches"] = 0 }.ToJsonString());
             return;
@@ -1701,11 +1726,12 @@ internal static partial class ServerLiveDiagnostics
         foreach (var field in new[] { "run", "session_id", "scenario", "source", "campaign", "campaign_configuration", "provider", "model",
             "working_directory", "workspace_relative", "inputs", "max_products", "qualification_profile", "oracle_version", "workflow_readback_required",
             "adaptive_runner_profile", "browser_observation_policy", "browser_scope_approval", "workflow_model_output_limit",
-            "execution_model_output_limit", "session" })
+            "execution_model_output_limit", "files_delivery", "deckcraft_root", "planning_envelope_mode", "session" })
             report[field] = previous[field]?.DeepClone();
         report["form_attempt"] = key;
         report["previous_form"] = previousForm;
-        report["previous_journal_revision"] = journal.Revision;
+        if (journal is not null) report["previous_journal_revision"] = journal.Revision;
+        if (beforeSubmission is not null) report["before_submission"] = beforeSubmission;
         report["execution_tool_source"] = toolSource;
         if (executionTokens is not null) report["execution_total_token_amendment"] = executionTokens.Value;
         report["mcp_builds"] = builds;

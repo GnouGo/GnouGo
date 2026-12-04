@@ -793,6 +793,8 @@ Supply the current audited application holds with `--retained-external-reservati
 A saved agent whose previous form failed after Browser reads and verified cleanup can receive
 a new form submission after a tool correction. A failed read requires the same arguments
 and terminal MCP error in both the workflow journal and the observer. Use
+Use `server-live-revalidate --after-unsubmitted-form <approved-artifact-sha256>` to verify an original browser failure before submission. The campaign lease, captured observer stage, absence of caller files, tenant workflow journals, provider journals, exact saved agent, reusable approval, tool builds and original workspace must agree. The corresponding `server-live-execute` command records a separate write-once form attempt while retaining the first execution-start marker.
+
 `server-live-revalidate --after-finalized-read <form-run-id> --tool-build-source <sha>`
 with the original `--run`, the latest finalized form ID and current audited holds to verify
 the predecessor without inference. Later submissions must follow the recorded chain for the same agent and artifact.
