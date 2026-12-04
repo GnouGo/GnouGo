@@ -372,6 +372,11 @@ public sealed partial class HybridWorkflowPlanner
             Stop(state);
             return;
         }
+        if (TryPrepareClarifiedBusinessReview(state, draft))
+        {
+            await ReviewConstructionAsync(state, runtime, draft.Extension.Complete, ct);
+            return;
+        }
         if (draft.Diagnostics.Count > 0 && draft.Diagnostics.All(diagnostic => diagnostic.Code == "BUSINESS_REVIEW_REQUIRED"))
         { await RetrieveBusinessFindingEvidenceAsync(state, runtime, ct); return; }
         if (state.PendingCall is null && (!PlanningModelCalls.HasDraftRepairCapacity(state, draft.Corrections) || !PlanningModelCalls.HasRepairCapacity(state) ||

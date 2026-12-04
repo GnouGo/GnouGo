@@ -9,6 +9,28 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class BusinessReviewProtocolTests
 {
+    [Fact]
+    public async Task RejectedCandidateWithNewOperatorGuidanceReceivesOneFreshReview()
+    {
+        var (state, runtime) = await Ready(advisoryOptimization: true);
+        runtime.Respond = (_, _) => new() { Json = Change() };
+        state = await Advance(state, runtime);
+        var originalHash = state.Construction!.Candidate!.Hash;
+        Assert.False(HybridWorkflowPlanner.TryPrepareClarifiedBusinessReview(state, state.Construction.Candidate));
+        state.Construction.RevisionGuidance = "The caller compares the received result after return.";
+        runtime.Respond = (request, _) =>
+        {
+            Assert.Contains(state.Construction.RevisionGuidance, request.Prompt);
+            return new() { Json = Change() };
+        };
+        var reviewed = await Advance(state, runtime);
+        var candidate = reviewed.Construction!.Candidate!;
+        Assert.Equal(originalHash, candidate.Hash);
+        Assert.Equal(2, candidate.Reviews.Count(row => row["outcome"]?.ToString() == "needs_change"));
+        Assert.False(candidate.BusinessReviewed);
+        Assert.False(HybridWorkflowPlanner.TryPrepareClarifiedBusinessReview(reviewed, candidate));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

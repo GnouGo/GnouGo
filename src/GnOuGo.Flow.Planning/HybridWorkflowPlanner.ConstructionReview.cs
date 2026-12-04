@@ -185,14 +185,31 @@ public sealed partial class HybridWorkflowPlanner
         if (prior?["context"] is not JsonObject context) return false;
         var supported = BusinessReviewReconsiderationEvidence(state).ToHashSet(StringComparer.Ordinal);
         if (addresses.Any(address => !supported.Contains(address)) || addresses.Distinct(StringComparer.Ordinal).Count() != addresses.Count) return false;
-        var identity = PlanningConstruction.FailureIdentity(state, candidate);
-        candidate.Reviews.Add(new JsonObject { ["outcome"] = "reconsideration_ready", ["candidateIdentity"] = identity,
-            ["context"] = context.DeepClone(), ["reason"] = "Reconsider the retained finding using the supplied exact original evidence.",
-            ["priorReport"] = prior["response"]?.DeepClone() });
+        PrepareBusinessReconsideration(state, candidate, prior, context, "Reconsider the retained finding using the supplied exact original evidence.");
+        return true;
+    }
+
+    internal static bool TryPrepareClarifiedBusinessReview(PlanningSession state, PlanningConstructionCandidate candidate)
+    {
+        if (state.PendingCall is not null || state.Construction!.RevisionGuidance is not { Length: > 0 } guidance ||
+            candidate.Diagnostics.Count == 0 || candidate.Diagnostics.Any(d => d.Code != "CONSTRUCTION_BUSINESS_REVIEW") ||
+            candidate.Hash != PlanningConstruction.Hash(candidate.Plan)) return false;
+        var prior = candidate.Reviews.LastOrDefault(row => row["response"]?["decision"] is not null);
+        if (prior?["outcome"]?.ToString() != "needs_change" || prior["context"] is not JsonObject context ||
+            context["revisionGuidance"]?.ToString() == guidance || prior["candidateHash"]?.ToString() != candidate.Hash ||
+            prior["candidateIdentity"]?.ToString() != PlanningConstruction.FailureIdentity(state, candidate) ||
+            prior["claimsHash"]?.ToString() != ConstructionClaimsHash(state) || !BusinessSourcesAndContractsValid(state, prior)) return false;
+        PrepareBusinessReconsideration(state, candidate, prior, context, "Review the same candidate with the operator clarification absent from its previous decision.");
+        return true;
+    }
+
+    private static void PrepareBusinessReconsideration(PlanningSession state, PlanningConstructionCandidate candidate, JsonObject prior, JsonObject context, string reason)
+    {
+        candidate.Reviews.Add(new JsonObject { ["outcome"] = "reconsideration_ready", ["candidateIdentity"] = PlanningConstruction.FailureIdentity(state, candidate),
+            ["context"] = context.DeepClone(), ["reason"] = reason, ["priorReport"] = prior["response"]?.DeepClone() });
         candidate.Diagnostics.Clear(); state.Diagnostics.Clear(); candidate.BusinessReviewed = false;
         state.Construction!.PendingReviewContext = null; state.Construction.PendingReviewHash = null;
         state.Status = PlanningStatus.Generating;
-        return true;
     }
 
     internal static string[] BusinessReviewReconsiderationEvidence(PlanningSession state)
