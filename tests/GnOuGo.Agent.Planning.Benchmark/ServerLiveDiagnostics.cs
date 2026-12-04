@@ -755,6 +755,8 @@ internal static partial class ServerLiveDiagnostics
                         ":(exclude)src/GnOuGo.Flow.Core/Runtime/LLMUsageBudgetScope.JournaledAttempts.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.BusinessBlocks.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.CompactConstruction.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Progress.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.Construction.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.ConstructionReview.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.Reconstruction.cs",
@@ -809,12 +811,15 @@ internal static partial class ServerLiveDiagnostics
                     subtreeRevision, prerequisiteRevision, "923336efc7aa8c3aa15763ad6f866ca90ff65115", restoredReviewRevision,
                     "913da5f492225de99267703cf5bb80acd5c3b6cb", "7cd97ac503ac0f3ba64a2f562e0af289c9a9001d",
                     "2d59c8e73b83afce9959206f0607a460da7c5cea", "0b068b30a89771bc66b332640f794d12eda6b82a",
-                    "e676ae1012e59a0b821e6867d5b88538cb39565d"
+                    "e676ae1012e59a0b821e6867d5b88538cb39565d", "4d88a51f278b4b3bcb0f0f8be918f4b8139f98c0"
                 ], "restored task evidence and dependency review",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.cs",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Navigation.cs",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DependencyEvidence.cs",
                     "src/GnOuGo.Flow.Planning/README.md");
+                RequireReviewedSources(original, "4d88a51f278b4b3bcb0f0f8be918f4b8139f98c0", "explicit global review from an unimplemented block",
+                    "src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.CompactConstruction.cs",
+                    "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Progress.cs");
                 RequireReviewedSourceHistory(original, ["932fb1a37fc865b5ed32c0105f6c3019a74bca89", "66cc4f8481e649adcb33b23504d73a56b52fda08"],
                     "scoped business review clarification",
                     "src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.ConstructionReview.cs");
