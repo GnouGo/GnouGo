@@ -129,3 +129,19 @@ H's fourth checkpoint closed all 24 original obligations. Its artifact-bound del
 The live workflow saved and reopened the 60,062-byte original. Desktop PowerPoint independently reopened all eight slides and confirmed the editable title, all 12 table cells and the native chart values of 12, 18 and 24. The eight image-bearing reviews matched their individual native render digests and reported eight findings. The 16 physical requests for this pass settled for EUR 0.071585.
 
 The workflow changed the first title and the Centre value, darkened the process boxes and moved and resized the chart. The separate finding about small axis and legend text reached the adaptive branch and came back unsupported. At this journal boundary the workflow was still processing the other findings. The revised file and the two caller downloads were pending. [Approved artifact, original checks, image receipts and phase costs](approved-h-original-review.json)
+
+### Repeated local workflow calls during H corrections
+
+H applied the two illustration layout changes and updated the adjacent ownership explanation. It then began the decision diagram. The journal recorded 574.820 seconds to check the targets for three process fills, 249.936 seconds for one chart-frame correction and 820.315 seconds for the two illustration layout changes.
+
+An isolated control used H's complete 2,225,829-byte definition and added two calls to one local helper returning 42. Each call captured a 4,385,956-byte logical recovery record. The encrypted store already deduplicates immutable physical blocks. The runtime now identifies a local member of the approved root by its checked definition hash and workflow key. It still captures separately resolved documents and can restore the historical records. A run created with a root reference needs a runtime that reads that reference when it resumes.
+
+Each corrected record measured 172 bytes. Both cases returned 42 twice and made zero provider or native tool calls. The two measurements reduced managed allocations from 826 MB to 284 MB and from 881 MB to 288 MB. Elapsed times varied with machine load. The isolated worker passed all 1,576 Flow tests and 41 persistence tests. All 14 active GitHub checks passed on integration commit `19dcc5963dfe59e0054368b362f9a2dc1ea37f13`. H continued on its original worker. [Runtime identities, timing samples and recovery tests](local-call-verification.json)
+
+### Chart readability and original review inputs
+
+Each of H’s eight original finish requests carried the actual PNG. Decoding the physical HTTP body produced the same byte count and SHA-256 as the corresponding native render. All eight transports returned HTTP 200. H later replaced the broken decision label with “Prêt ?”. The two caller downloads were still pending. [Physical review receipts](h-original-wire-receipts.json)
+
+A single scoped candidate addresses H’s unsupported chart-label finding. It verifies the native French chart title, categories and revised values before enabling editable value labels, removing the redundant small legend and adding a large editable category-value summary. The isolated control made 192 native tool calls and reopened all eight slides. The revised chart was the only OOXML part changed from the earlier controlled presentation. A separate native save produced identical chart XML and eight identical PowerPoint image exports.
+
+The 36 behavior cases included missing and ambiguous targets, changed native IDs, wrong values, changed category order and repeated corrections. The full 184-task candidate compiled with zero diagnostics and zero provider calls. Its staged YAML SHA-256 is `bcd6bf1046392700fd32ea0d2a65d90ef274248b64bd2d4857c48215c6afa693`. Live review and publication were pending. [Controlled outputs, native readback and compiled candidate](observed-chart-readability-control.json)
