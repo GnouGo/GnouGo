@@ -98,9 +98,22 @@ try {
     const downloads = [];
     for (const path of paths) {
       const download = await page.request.get(new URL(path, url).href, { maxRedirects: 0 });
-      const bytes = await download.body();
-      downloads.push({ path, status: download.status(), bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
-      await download.dispose();
+      try {
+        const responseUrl = new URL(download.url());
+        assert.equal(responseUrl.href, new URL(path, url).href);
+        const bytes = await download.body();
+        const receipt = { path, origin: responseUrl.origin, status: download.status(), bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+        if (receipt.status === 200) {
+          const directory = output + '/downloads';
+          await mkdir(directory, { recursive: true });
+          const fileId = path.slice('/api/files/'.length);
+          receipt.localFile = 'downloads/' + fileId;
+          await writeFile(output + '/' + receipt.localFile, bytes, { flag: 'wx' });
+        }
+        downloads.push(receipt);
+      } finally {
+        await download.dispose();
+      }
     }
     await writeFile(output + '/form-response.json', JSON.stringify({ agent, run, text, error, downloads }), { flag: 'wx' });
   } else {

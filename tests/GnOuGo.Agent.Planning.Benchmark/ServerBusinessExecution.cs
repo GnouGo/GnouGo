@@ -360,9 +360,9 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
         proxy.ExecutionEnabled = true;
         _executionModel = new LiveWorkflowEvaluation.ExecutionModel(model, usageKey, WorkflowOutputLimit(report));
         _execution = observed;
-        using var browser = checkpointRevision is null ? ServerLiveDiagnostics.StartObserver(app, report["working_directory"]!.ToString(), client.BaseAddress!.ToString(),
+        using var browser = checkpointRevision is null ? ServerLiveDiagnostics.StartObserver(app, Directory.GetCurrentDirectory(), client.BaseAddress!.ToString(),
             state.Request.SessionId, recordKey, _agentName, report["inputs"]!.AsObject(),
-            fileDownloads: ServerFileDelivery.Required(report) ? ServerFileDelivery.Names(scenario).Length : 0) : null;
+            fileDownloads: ServerFileDelivery.Required(report) ? ServerFileDelivery.Names(scenario).Length : 0, outputDirectory: output) : null;
         try
         {
             var runs = app.Services.GetRequiredService<WorkflowRunService>();

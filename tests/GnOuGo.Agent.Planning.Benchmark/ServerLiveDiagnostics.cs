@@ -1875,11 +1875,12 @@ internal static partial class ServerLiveDiagnostics
     private static JsonObject AssemblyEvidence(System.Reflection.Assembly assembly) => new() {
         ["path"] = assembly.Location, ["sha256"] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(assembly.Location))) };
 
-    internal static Process StartObserver(WebApplication app, string root, string url, string? id, string run, string? agent = null, JsonObject? inputs = null, bool awaitPlanningClarification = false, bool awaitScopedRevision = false, int fileDownloads = 0)
+    internal static Process StartObserver(WebApplication app, string root, string url, string? id, string run, string? agent = null, JsonObject? inputs = null, bool awaitPlanningClarification = false, bool awaitScopedRevision = false, int fileDownloads = 0, string? outputDirectory = null)
     {
         var module = Environment.GetEnvironmentVariable("PLAYWRIGHT_MODULE_PATH") ?? Path.Combine(AppContext.BaseDirectory, "tools/GnOuGo.Browser.Mcp/.playwright/package/index.mjs");
         if (!File.Exists(module)) throw new PlanningConflictException("The staged Playwright module is missing; build bundled browser tools before live qualification.", "frontend_not_ready");
-        var output = Path.Combine(root, "artifacts/live-server-20261106", run); Directory.CreateDirectory(output);
+        var output = outputDirectory ?? Path.Combine(root, "artifacts/live-server-20261106", run);
+        Directory.CreateDirectory(output);
         var start = new ProcessStartInfo("node") { UseShellExecute = false, RedirectStandardInput = true,
             RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = root };
         start.ArgumentList.Add(Path.Combine(root, "scripts/observe-live-planning.mjs")); start.Environment["PLAYWRIGHT_MODULE_PATH"] = module;
