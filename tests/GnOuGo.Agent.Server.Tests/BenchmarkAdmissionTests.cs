@@ -39,6 +39,45 @@ public sealed partial class BenchmarkAdmissionTests
             $"Observer stopped during {stage} (assertion failed).", variant == "receipt"));
     }
 
+    [Theory]
+    [InlineData("original", true)]
+    [InlineData("paid", false)]
+    [InlineData("unobserved", false)]
+    [InlineData("different_receipt", false)]
+    [InlineData("published", false)]
+    [InlineData("action", false)]
+    [InlineData("download", false)]
+    public void LocalDraftContinuationRequiresSettledToolReceiptsAndAnUnsentDecision(string variant, bool expected)
+    {
+        var run = new WorkflowRun { RunId = "original", Status = WorkflowRunStatus.Failed, FinalizationCompleted = true,
+            Result = new() { Error = new() { Code = "AGENT_TASK_FAILED" } }, ModelUsage = new() { Calls = variant == "paid" ? 1 : 0 } };
+        var events = new JsonArray();
+        foreach (var method in new[] { "new_presentation", "save_presentation", "open_presentation" })
+        {
+            var args = new JsonObject { ["path"] = "run-owned" };
+            var response = new JsonObject { ["observed"] = true };
+            run.Invocations[method] = new() { Id = method, Status = "completed", StepType = "mcp.call", Recovery = StepRecovery.External,
+                CompletedAt = DateTimeOffset.UtcNow, ExternalCompletionObserved = variant != "unobserved",
+                ResolvedInput = new JsonObject { ["method"] = method, ["server"] = "DeckCraft", ["request"] = args.DeepClone() },
+                Observation = new JsonObject { ["response"] = response.DeepClone() } };
+            events.Add(new JsonObject { ["server"] = "DeckCraft", ["tool"] = method, ["error"] = false, ["arguments"] = args, ["result"] = response });
+        }
+        run.Invocations["review"] = new() { Id = "review", StepType = "agent.run", Status = "failed", Recovery = StepRecovery.External,
+            CompletedAt = DateTimeOffset.UtcNow, ExternalCompletionObserved = true, Error = new() { Code = "AGENT_TASK_FAILED" },
+            Observation = JsonNode.Parse("""{"message":"The model decision was interrupted.","evidence":[],"usage":{"model_calls":0,"actions":0}}""") };
+        var prior = JsonNode.Parse("""
+            {"scenario":"deckcraft","oracle_version":"deckcraft-eight-slides-v2","passed":false,
+             "execution":{"status":"failed","finalization_completed":true},"caller_response":{"run":"original","downloads":[]},
+             "oracle":{"staged_illustration_released":true},"vision_receipts":[]}
+            """)!.AsObject();
+        prior["events"] = events;
+        if (variant == "action") run.Invocations["review"].Observation!["usage"]!["actions"] = 1L;
+        if (variant == "different_receipt") events[1]!["result"] = new JsonObject();
+        if (variant == "published") events[1]!["tool"] = "document_publish";
+        if (variant == "download") prior["caller_response"]!["downloads"]!.AsArray().Add("received");
+        Assert.Equal(expected, ServerLiveDiagnostics.IsSettledLocalDraft(run, prior));
+    }
+
     [Fact]
     public async Task ElapsedBusinessTestTargetWarnsAndStillObservesCompletion()
     {

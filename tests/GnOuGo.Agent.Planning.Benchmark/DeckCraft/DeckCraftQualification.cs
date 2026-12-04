@@ -34,6 +34,15 @@ internal static class DeckCraftQualification
         return path;
     }
 
+    internal static string ExistingDirectory(string workspace, string campaign, string run)
+    {
+        var folder = new DirectoryInfo(Path.GetFullPath(Path.Combine(workspace, "workflows", campaign, run)));
+        if (!folder.Exists) throw new PlanningConflictException("The original DeckCraft workspace is missing.");
+        for (var dir = folder; dir is not null; dir = dir.Parent)
+            if (dir.LinkTarget is not null) throw new PlanningConflictException("The DeckCraft workspace changed.");
+        return folder.FullName;
+    }
+
     internal static async Task<(int OutputTokens, int InputTokens)> ReviewCapacityAsync(ILLMCapabilityResolver resolver,
         string? provider, string model, int workflowOutputLimit, CancellationToken ct)
     {

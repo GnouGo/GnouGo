@@ -357,6 +357,10 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
             if (!before["absent"]!.GetValue<bool>())
                 throw new PlanningConflictException("The host could not verify a fresh run-owned kind cluster and kubeconfig.");
         }
+        // Authenticate historical HTTP contributions before a bounded runtime decision starts its clock.
+        // Physical admission still checks current revisions and reserves each new attempt.
+        var accounting = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: ct);
+        report["verified_http_attempts_before_execution"] = accounting["calls"]!.DeepClone();
         report["execution_started"] ??= DateTimeOffset.UtcNow;
         await Save();
         proxy.ExecutionEnabled = true;

@@ -793,6 +793,8 @@ Supply the current audited application holds with `--retained-external-reservati
 A saved agent whose previous form failed after Browser reads and verified cleanup can receive
 a new form submission after a tool correction. A failed read requires the same arguments
 and terminal MCP error in both the workflow journal and the observer. Use
+A finalized DeckCraft form that saved and reopened only its local draft can use `--after-finalized-local-draft <workflow-run-id> --draft-sha256 <verified-sha256>`. Revalidation compares the encrypted run, each DeckCraft receipt and the interrupted first review. Execution archives the original draft under its previous form, records the disposition of the unsent inference request, checks campaign admission and submits a fresh form with the exact reusable approval. The execution host reads the historical HTTP accounting before the first bounded business decision. Physical admission still checks current records and campaign limits.
+
 Use `server-live-revalidate --after-unsubmitted-form <approved-artifact-sha256>` to verify an original browser failure before submission. The campaign lease, captured observer stage, absence of caller files, tenant workflow journals, provider journals, exact saved agent, reusable approval, tool builds and original workspace must agree. The corresponding `server-live-execute` command records a separate write-once form attempt while retaining the first execution-start marker.
 
 `server-live-revalidate --after-finalized-read <form-run-id> --tool-build-source <sha>`
