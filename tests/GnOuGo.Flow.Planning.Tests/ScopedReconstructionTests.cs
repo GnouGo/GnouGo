@@ -67,6 +67,58 @@ public sealed class ScopedReconstructionTests
     }
 
     [Fact]
+    public async Task RepeatedImportedWorkCanRequestFreshGlobalReviewAfterItsScopedRepair()
+    {
+        var state = await StoppedAsync();
+        var construction = state.Construction!;
+        var block = Assert.Single(construction.Compact!.Blocks!);
+        construction.Compact.Blocks!.Clear();
+        construction.Compact.CurrentBlockId = null;
+        // A new owner starts with no source-owner review requests.
+        state.RequestMeasurements?.Clear();
+        var baseline = PlanningConstruction.Clone(state.Plan!);
+        var hash = PlanningConstruction.Hash(baseline);
+        state.Request.Baseline = baseline;
+        state.Request.Options["accepted_plan_source"] = new JsonObject { ["awaitScopedRevision"] = true, ["baselineHash"] = hash };
+        construction.Checkpoints = [new()
+        {
+            Sequence = 1, BaseHash = PlanningConstruction.Hash(null), PlanHash = hash,
+            TaskIds = new TaskPlanSymbols(baseline).Tasks.Keys.ToList(), RequirementIds = [.. block.RequirementIds],
+            Fragment = new() { ["transition"] = "accepted_plan_baseline" }
+        }];
+        foreach (var requirement in construction.Requirements) requirement.Status = "in_progress";
+        var planner = new HybridWorkflowPlanner();
+        var runtime = new WorkflowPlanningRuntime(new WorkflowEngine { LLMClient = new CurrentPlanningFixture.LiteralModel() },
+            (_, _) => Task.CompletedTask);
+        state = await planner.AdvanceAsync(state, Reconstruct(state, Conditional()), runtime, PlannerFixture.Ct);
+        for (var turn = 0; turn < 3 && state.Construction!.Candidate is not null; turn++)
+            state = await planner.AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+        var history = state.Construction!.Checkpoints;
+        Assert.Equal(2, history.Count);
+        block.CompletionCheckpoint = null;
+        state.Construction.Compact!.Blocks!.Add(block);
+        state.Construction.Compact.CurrentBlockId = block.Id;
+        var offered = PlanningCompactConstruction.ImplementationContext(state)["completionRequirementIds"];
+        Assert.NotNull(offered);
+        Assert.Equal(state.Construction.Requirements.Select(r => r.Id), offered.AsArray().Select(id => id!.ToString()));
+        var transition = PlanningCompactConstruction.PrepareAcceptedTransition(state);
+        Assert.NotNull(transition);
+        Assert.Null(transition.Construction!.Compact!.CurrentBlockId);
+        var candidate = PlanningCompactConstruction.PrepareSelectedClosure(transition)!.Construction!.Candidate!;
+        Assert.True(candidate.Extension.Complete);
+        Assert.False(candidate.BusinessReviewed);
+        Assert.Equal(history[^1].PlanHash, candidate.Hash);
+        Assert.Equal(state.ModelCalls, transition.ModelCalls);
+        var intact = PlannerFixture.Clone(state);
+        var review = Assert.Single(history[1].Reviews);
+        review["candidateHash"] = hash;
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["completionRequirementIds"]);
+        intact.Request.Options["accepted_plan_source"]!["awaitScopedRevision"] = false;
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(intact)["completionRequirementIds"]);
+        Assert.Null(state.ApprovedHash);
+    }
+
+    [Fact]
     public async Task AReviewedReconstructionCanSupportAnOrdinaryClaimForItsOriginalBlock()
     {
         var state = await StoppedAsync();

@@ -390,6 +390,12 @@ An operator who has already identified a specific correction can set
 The new owner validates and stores the imported checkpoint, then waits for the
 ordinary revision command before its first planning dispatch. The candidate goes
 through normal scoped and global review and needs its own approval.
+After a staged import followed by one reviewed reconstruction, the planner can
+submit the unchanged accepted plan for global review of every indexed obligation.
+It verifies the baseline hash, current local review and unchanged content outside
+the authorized paths. A newly selected block can yield if it has no accepted work
+and its requirements already belong to the imported contribution. The automatic
+submission runs once per owner, after ordinary completion validation.
 
 An unexecuted qualification started with `--accepted-plan-source` can resume
 after a host replacement at a settled revision. Use

@@ -66,3 +66,10 @@ The next form ran on `e6093160` after authenticating the campaign's 3,835 previo
 The workflow stopped in `confirm_finding_shape` before saving its revised version. The first mapping compared opaque identity values. The repair encoded observed values as literal patterns and lost a backslash. Both recorded responses reproduced their original rejection offline. A single-task reconstruction projects the observed rows once, compares typed identity fields, and selects a row only after checking uniqueness. All seven recorded-input variations passed, and the complete revised candidate compiled with zero diagnostics. The candidate still needs its own review, approval and execution. [Live execution and offline repair](second-workflow-visual-repair.json)
 
 The full Server suite on `a34ae7ec` passed 2,969 tests with three skips. The isolated clarification browser case subsequently passed using the staged Chromium module on `e6093160`. The two bundled SDK opt-in cases were skipped in the full run.
+
+
+### Reviewed scoped edit in continuation G
+
+G imported the final accepted F checkpoint and submitted the operator's repair to `confirm_finding_shape` before the first dispatch. The candidate preserved every other task and all five public outputs. Two intent requests and one fresh local judge accepted the corrected plan. Selection request 4 then reopened eight-slide creation. The import associated 17 original obligations with task-producing checkpoints. The remaining originals included checks performed by accepted producers and responsibilities established in clarification. The scoped command introduced a 23rd indexed obligation.
+
+At revision 26 both owner and observer agreed on 12 fully settled calls. The old implementation request offered no global review. Offline replay of this revision now submits all 23 obligations for fresh global judgment, with the same accepted plan hash, zero model calls and no approval. The 67 focused planning tests passed. [Recorded state, phase costs and financial holds](scoped-import-review-26.json)

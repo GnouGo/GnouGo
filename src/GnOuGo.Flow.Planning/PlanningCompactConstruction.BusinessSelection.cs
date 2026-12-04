@@ -376,23 +376,28 @@ internal static partial class PlanningCompactConstruction
     private static string[] FinalReviewRequirementIds(PlanningSession state) => FinalReviewRequirementIds(state, out _);
 
     private static string[] FinalReviewRequirementIds(PlanningSession state, out PlanningCompletionValidation.Assessment? assessment,
-        bool reconsiderUnstartedBlock = false)
+        bool reconsiderUnstartedBlock = false, bool requireReviewedScopedBaseline = false)
     {
         assessment = null;
         var construction = state.Construction!;
         var compact = State(state);
         if (state.Plan is not { } plan || state.PendingCall is not null || !construction.OpenScopes.SequenceEqual(["/root"]) ||
-            (compact.CurrentBlockId is not null && !(reconsiderUnstartedBlock && UnstartedBlockRepeatsRequirements(state))) ||
             compact.CurrentStep is not null || construction.Candidate is not null || compact.ReplacementScope is not null || state.EditablePaths is not null || state.Diagnostics.Any(diagnostic => diagnostic.Required) ||
             compact.SuspendedSteps?.Any(step => step.Status is "waiting" or "resuming") == true ||
             compact.Sources.Any(source => source.Kind is "page" or "answer_page" or "revision_page" && !source.Indexed) ||
             !IntentDeclarationsComplete(compact) || construction.RebuildTasks.Any(task => !new TaskPlanSymbols(plan).Tasks.ContainsKey(task.Id)) ||
             plan.Choices.Any(choice => choice.Selected is null) ||
             (state.Requirements?.Outputs ?? []).Any(output => output.Required && plan.Root.Outputs.All(binding => binding.Name != output.Name))) return [];
+        var imported = ReviewedScopedBaseline(state);
+        if (requireReviewedScopedBaseline && imported is null) return [];
+        if (compact.CurrentBlockId is not null && !(reconsiderUnstartedBlock && UnstartedBlockRepeatsRequirements(state, imported))) return [];
         var requirements = construction.Requirements.Where(requirement => !RequirementCompletionClaimed(state, requirement.Id))
             .Select(requirement => requirement.Id).ToArray();
         assessment = PlanningCompletionValidation.Assess(state, plan, publishWarnings: false);
         if (assessment.Diagnostics.Any(diagnostic => diagnostic.Required)) return [];
+        // The authorized edit has been reviewed in this owner. The independent global
+        // judge must now assess the whole workflow, including clauses without task IDs.
+        if (imported is not null) return requirements;
         var remaining = requirements.ToHashSet(StringComparer.Ordinal);
         var accepted = construction.Checkpoints.Where(checkpoint => checkpoint.InvalidatedTaskIds.Count == 0).ToArray();
         foreach (var checkpoint in accepted.Where(checkpoint => checkpoint.TaskIds.Count > 0))
@@ -424,12 +429,26 @@ internal static partial class PlanningCompactConstruction
         return remaining.Count == 0 ? requirements : [];
     }
 
-    private static bool UnstartedBlockRepeatsRequirements(PlanningSession state)
+    private static PlanningConstructionCheckpoint? ReviewedScopedBaseline(PlanningSession state)
+    {
+        if (state.Construction!.Checkpoints is not [var imported, var revision] ||
+            imported.Fragment["transition"]?.ToString() != "accepted_plan_baseline" ||
+            state.Request.Options["accepted_plan_source"] is not JsonObject source ||
+            source["awaitScopedRevision"]?.GetValue<bool>() != true || state.Request.Baseline is not { } baseline ||
+            source["baselineHash"]?.ToString() != imported.PlanHash || PlanningConstruction.Hash(baseline) != imported.PlanHash ||
+            revision.BaseHash != imported.PlanHash || revision.Step is not { Kind: "revision", BlockId: null } ||
+            !IsLatestReviewedReconstruction(state, 1) || HybridWorkflowPlanner.ReviewedCheckpoint(state, revision) is null) return null;
+        var paths = revision.Fragment["reconstructedTasks"]!.AsArray().Select(path => path!.ToString()).ToArray();
+        return TaskPlanRevisions.PreservesOutsideReconstruction(baseline, state.Plan!, paths) ? imported : null;
+    }
+
+    private static bool UnstartedBlockRepeatsRequirements(PlanningSession state, PlanningConstructionCheckpoint? imported)
     {
         if (CurrentBlock(state) is not { CompletionCheckpoint: null } block ||
             state.Construction!.Checkpoints.Any(checkpoint => checkpoint.Step?.BlockId == block.Id)) return false;
         var ids = block.RequirementIds.ToHashSet(StringComparer.Ordinal);
-        return State(state).Blocks!.Any(prior => prior.CompletionCheckpoint is not null && ids.SetEquals(prior.RequirementIds));
+        return imported is not null && ids.Count > 0 && ids.IsSubsetOf(imported.RequirementIds) ||
+            State(state).Blocks!.Any(prior => prior.CompletionCheckpoint is not null && ids.SetEquals(prior.RequirementIds));
     }
 
     internal static void RequestReviewInsteadOfRepeatingBlock(PlanningSession state, IReadOnlyList<string> claims)
@@ -439,10 +458,6 @@ internal static partial class PlanningCompactConstruction
             !offered.ToHashSet(StringComparer.Ordinal).SetEquals(claims))
             PlanningConstruction.Fail("CONSTRUCTION_COMPLETION_INVALID", "/completionRequirementIds",
                 "Only the offered final review may replace a block with no accepted implementation.");
-        var compact = State(state);
-        compact.RejectedSteps.Add(new JsonObject { ["block"] = compact.CurrentBlockId, ["outcome"] = "requested_global_review",
-            ["baseline"] = PlanningConstruction.Hash(state.Plan), ["requirements"] = List(claims) });
-        compact.CurrentBlockId = null;
         SetCompletionStep(state, claims);
     }
 
@@ -457,6 +472,15 @@ internal static partial class PlanningCompactConstruction
 
     private static bool TrySelectReviewedCompletion(PlanningSession state)
     {
+        // A staged repair explicitly requests reassessment of the imported workflow.
+        // Submit it once. A global judge that finds missing work owns the next decision.
+        if (state.Construction!.Checkpoints is [var imported, _] && imported.Fragment["transition"]?.ToString() == "accepted_plan_baseline" &&
+            state.RequestMeasurements?.Any(row => row.Phase == PlanningConstruction.GlobalPurpose && row.Admission == "admitted") != true &&
+            FinalReviewRequirementIds(state, out _, reconsiderUnstartedBlock: true, requireReviewedScopedBaseline: true) is { Length: > 0 } claims)
+        {
+            SetCompletionStep(state, claims);
+            return true;
+        }
         var blocks = State(state).Blocks;
         if (blocks is not { Count: > 0 } || blocks.Any(block => BusinessBlockReview(state, block) is null)) return false;
         var offered = FinalReviewRequirementIds(state, out var assessment);
@@ -472,6 +496,12 @@ internal static partial class PlanningCompactConstruction
     private static void SetCompletionStep(PlanningSession state, IReadOnlyList<string> requirements)
     {
         var compact = State(state);
+        if (compact.CurrentBlockId is { } block)
+        {
+            compact.RejectedSteps.Add(new JsonObject { ["block"] = block, ["outcome"] = "requested_global_review",
+                ["baseline"] = PlanningConstruction.Hash(state.Plan), ["requirements"] = List(requirements) });
+            compact.CurrentBlockId = null;
+        }
         compact.CurrentStep = new()
         {
             Id = "step_" + (++compact.NextStep), Scope = "/root", Kind = "close", BaseHash = PlanningConstruction.Hash(state.Plan),
