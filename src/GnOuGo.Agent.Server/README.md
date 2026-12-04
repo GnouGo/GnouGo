@@ -240,6 +240,7 @@ Bundled MCP servers can also expose selected editable fields through the `Bundle
 
 The Blazor chat composer resolves the active/default agent workflow through `SmartFlowService` and adapts the user input area to the workflow `inputs` declaration:
 
+- A saved workflow with no declared inputs exposes **Run workflow** immediately and sends an empty set of caller fields.
 - prompt-like workflows keep the compact single textarea when there is one required `task`/`prompt`/`query`/`request`/`input`/`message` string input, with optional defaulted inputs hidden;
 - workflows with multiple required inputs render one field per top-level input;
 - object inputs with declared `properties` render nested fields;

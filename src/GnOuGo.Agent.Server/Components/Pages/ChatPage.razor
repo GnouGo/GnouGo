@@ -732,7 +732,7 @@
                     </div>
 
                     <div class="gnougo-composer__hint">
-                        Fill the selected agent inputs • JSON/YAML accepted for complex fields • Drag & drop documents to upload them first
+                        @(_workflowInputSchema.Fields.Count == 0 ? "This workflow takes no inputs." : "Fill the selected agent inputs • JSON/YAML accepted for complex fields • Drag & drop documents to upload them first")
                     </div>
                 }
                 else

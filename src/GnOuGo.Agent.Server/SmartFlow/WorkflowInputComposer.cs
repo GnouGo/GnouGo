@@ -34,7 +34,7 @@ public sealed record WorkflowInputSchema(
         "correlation_id"
     };
 
-    public bool IsPromptOnly => Fields.Count is 0 || IsPromptOnlyShape(Fields);
+    public bool IsPromptOnly => ErrorMessage is not null || IsPromptOnlyShape(Fields);
 
     private static bool IsPromptOnlyShape(IReadOnlyList<WorkflowInputFieldSchema> fields)
     {
@@ -104,6 +104,8 @@ public static class WorkflowInputComposer
             var promptName = promptField?.Name ?? "prompt";
             return inputs[promptName]?.GetValue<string>()?.Trim() ?? string.Empty;
         }
+
+        if (schema.Fields.Count == 0) return $"Run workflow {schema.AgentName}".TrimEnd();
 
         var sb = new StringBuilder();
         var title = string.IsNullOrWhiteSpace(schema.AgentName)
