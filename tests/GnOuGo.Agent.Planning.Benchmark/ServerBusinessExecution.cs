@@ -442,6 +442,9 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
                 var answer = Path.Combine(output, "form-response.json");
                 if (File.Exists(answer)) report["caller_response"] = JsonNode.Parse(await File.ReadAllTextAsync(answer, ct));
             }
+            if (ServerFileDelivery.Required(report))
+                report["upload_receipts"] = await ServerFileDelivery.ReadUploadReceiptsAsync(
+                    app.Services.GetRequiredService<GnOuGo.Files.Core.DurableFileStore>(), state.Request.TenantId, scenario, events, ct);
             if (localKind) report["kind_cluster_after"] = await SlimFaasReviewProfile.ObserveClusterAsync(relative, workspace, ct);
             report["oracle"] = scenario == "deckcraft" ? await DeckCraftQualification.VerifyAsync(report, workspace, output, journal, ct) : localReview ? await LocalReviewQualification.VerifyAsync(workspace, report, Target!, ct) : await LiveWorkflowOracles.VerifyAsync(scenario, workspace, report, observed, observed.ProbeBrowserClosureAsync);
             report["result"]!["execution_correct"] = report["oracle"]!["passed"]!.DeepClone();

@@ -1,3 +1,5 @@
+using GnOuGo.Files.Core;
+using GnOuGo.Files.Server.Web;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -10,6 +12,25 @@ internal static class ServerFileDelivery
         "amazon" => ["products.xlsx"], "deckcraft" => ["before.pptx", "after.pptx"], _ => []
     };
 
+    internal static async Task<JsonObject> ReadUploadReceiptsAsync(DurableFileStore files, string tenant,
+        string scenario, JsonArray events, CancellationToken ct)
+    {
+        var receipts = new JsonObject();
+        var names = Names(scenario);
+        foreach (var publication in events.OfType<JsonObject>().Where(e => e["server"]?.ToString() == "GnOuGo.Document.Mcp" &&
+            e["tool"]?.ToString() == "document_publish" && e["error"]?.GetValue<bool>() == false))
+        {
+            if (publication["result"]?["downloadPath"]?.ToString() is not { } path || !path.StartsWith("/api/files/", StringComparison.Ordinal) ||
+                publication["result"]?["fileName"]?.ToString() is not { } name || !names.Contains(name, StringComparer.Ordinal)) continue;
+            string id;
+            try { id = FilesLinks.ResolveUploadId(path, null); }
+            catch (ArgumentException) { continue; }
+            if (await files.InspectUploadAsync(tenant, id, ct) is { } stored && stored.Name == name)
+                receipts[path] = new JsonObject { ["fileName"] = stored.Name, ["sizeBytes"] = stored.Size, ["sha256"] = stored.Digest };
+        }
+        return receipts;
+    }
+
     internal static bool Received(JsonObject report, string folder, string name, string? expectedReference)
     {
         var path = Path.Combine(folder, name);
@@ -19,6 +40,9 @@ internal static class ServerFileDelivery
             caller?["downloads"] is not JsonArray downloads || report["events"] is not JsonArray events) return false;
         using var stream = File.OpenRead(path);
         var sha256 = Convert.ToHexStringLower(SHA256.HashData(stream));
+        if (report["upload_receipts"] is JsonObject receipts &&
+            (receipts[expectedReference] is not JsonObject stored || stored["fileName"]?.ToString() != name ||
+             stored["sizeBytes"]?.GetValue<long>() != stream.Length || stored["sha256"]?.ToString() != sha256)) return false;
         return events.OfType<JsonObject>().Any(e => e["server"]?.ToString() == "GnOuGo.Document.Mcp" && e["tool"]?.ToString() == "document_publish" &&
             e["error"]?.GetValue<bool>() == false && e["result"]?["fileName"]?.ToString() == name &&
             e["result"]?["sizeBytes"]?.GetValue<long>() == stream.Length && e["result"]?["downloadPath"]?.ToString() == expectedReference &&
