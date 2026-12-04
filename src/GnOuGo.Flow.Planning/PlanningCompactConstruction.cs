@@ -458,12 +458,14 @@ internal static partial class PlanningCompactConstruction
             offered.Add(page.Address);
             yield return page;
         }
-        if (MatchingRejectedStep(state) is not { } rejected) yield break;
+        var rejected = MatchingRejectedStep(state);
+        var block = CurrentBlock(state);
+        var requested = (block?.SuccessCriteria ?? []).Concat(block?.ExpectedResults ?? [])
+            .Concat(block?.InformationNeeds ?? []).Append(block?.Objective ?? "").Append(rejected?["reason"]?.ToString() ?? "").ToArray();
         available = available.Where(page => !offered.Contains(page.Address)).ToArray();
-        var reason = rejected["reason"]!.ToString();
         var shown = false;
         foreach (var page in available.Where(page => page.Page["items"]!.AsArray().Any(row =>
-            row?["name"]?.ToString() is { Length: > 0 } name && MentionsOperation(reason, name))))
+            row?["name"]?.ToString() is { Length: > 0 } name && requested.Any(text => MentionsOperation(text, name)))))
         {
             var size = System.Text.Encoding.UTF8.GetByteCount(page.Page.ToJsonString());
             if (size > remaining) continue;
@@ -471,7 +473,7 @@ internal static partial class PlanningCompactConstruction
             shown = true;
             yield return page;
         }
-        if (shown || rejected["step"]?["operationIds"] is not JsonArray { Count: > 0 } previous) yield break;
+        if (shown || rejected?["step"]?["operationIds"] is not JsonArray { Count: > 0 } previous) yield break;
         var ids = previous.Select(id => id!.ToString()).ToHashSet(StringComparer.Ordinal);
         foreach (var page in available)
             if ((pages.Count == 2 || page.Page["items"]!.AsArray().Any(row => ids.Contains(row!["id"]!.ToString()))) &&

@@ -450,6 +450,34 @@ public sealed class CompactDeferredBindingTests
         Assert.Null(state.Construction.Candidate);
     }
 
+    [Theory]
+    [InlineData("document_publish", false, true)]
+    [InlineData("document_publish_all", false, false)]
+    [InlineData("document_publish", true, false)]
+    public void SelectionOffersThePinnedProducerNamedInTheCurrentBlock(string requested, bool denied, bool offered)
+    {
+        var (state, _) = ReadyKnown();
+        foreach (var name in new[] { "new_presentation", "insert_chart", "insert_picture", "insert_table", "document_publish" })
+        {
+            var contract = Contract();
+            contract.Id = "cap_" + state.Discovery.Resolved.Count;
+            contract.Method = name;
+            AddContract(state, contract);
+        }
+        var publisher = state.Discovery.Resolved.Single(capability => capability.Method == "document_publish");
+        PlanningCompactConstruction.CurrentBlock(state)!.SuccessCriteria.Add("Publish both preserved versions using " + requested + ".");
+        if (denied) state.Catalog!.Policy.DeniedCapabilityIds.Add(publisher.Id);
+
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        var context = OriginalContext(request);
+        Assert.DoesNotContain(context["knownOperations"]!["items"]!.AsArray(), row => row!["id"]!.ToString() == publisher.Id);
+        Assert.Equal(offered, PlanningCompactConstruction.SelectionOperationIds(state).Contains(publisher.Id));
+        Assert.Equal(offered, Nodes(request.StructuredOutputSchema!).OfType<JsonArray>()
+            .Any(array => array.Any(node => node?.ToString() == publisher.Id)));
+        if (offered) PlanningCompactConstruction.ValidateKnownSelection(state, [publisher.Id], request);
+        Assert.Null(state.Construction!.Evidence);
+    }
+
     [Fact]
     public async Task KnownSelectsAnExactCachedOperationFromItsRetrievedPage()
     {
