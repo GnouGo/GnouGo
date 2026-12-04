@@ -582,7 +582,7 @@ internal static partial class PlanningCompactConstruction
                 suppliedRequirements.Contains(outcomes[nextRequirement].Id)) nextRequirement++;
         var context = new JsonObject
         {
-            ["block"] = CurrentBlock(state) is { } block ? BusinessBlockContext(state, block) : null,
+            ["block"] = CurrentBlock(state) is { } block ? ImplementationBlockContext(state, block) : null,
             ["dependencyCheckpoints"] = DependencyCheckpoints(state),
             ["acceptedRevision"] = LatestReviewedReconstruction(state),
             ["overallProgress"] = OverallProgress(state, progress),
@@ -750,7 +750,7 @@ internal static partial class PlanningCompactConstruction
         {
             ["baseHash"] = PlanningConstruction.Hash(state.Plan), ["candidateHash"] = draft?.Hash,
             ["maxTasksPerDraft"] = construction.Limits.MaxTasksPerDraft,
-            ["block"] = CurrentBlock(state) is { } businessBlock ? BusinessBlockContext(state, businessBlock) : null,
+            ["block"] = CurrentBlock(state) is { } businessBlock ? ImplementationBlockContext(state, businessBlock) : null,
             ["step"] = JsonSerializer.SerializeToNode(step, PlanningJsonContext.Default.PlanningConstructionStep),
             ["requirements"] = RequirementNodes(state, step.RequirementIds.Concat(EvidenceRequirementIds(state))),
             ["publicOutputs"] = state.Requirements?.Outputs is null ? null : UnseenOutputDirectory(state),
@@ -933,7 +933,7 @@ internal static partial class PlanningCompactConstruction
         if (ReselectionContext(state) is { } reselection) context["reselection"] = reselection;
         if (PlanningDiscoveryFocus.Enabled(state))
         {
-            context["businessResponsibility"] = CurrentBlock(state) is { } block ? BusinessBlockContext(state, block) : null;
+            context["businessResponsibility"] = CurrentBlock(state) is { } block ? ImplementationBlockContext(state, block) : null;
             PlanningDiscoveryFocus.PresentInStep(state, context["step"]!.AsObject());
             context["discoveryLimitations"] = new JsonArray(PlanningDiscoveryRecoveryActions.Failures(state).Select(f => (JsonNode)new JsonObject
                 { ["sourceId"] = f.SourceId, ["focusId"] = f.FocusId, ["outcome"] = f.Category,

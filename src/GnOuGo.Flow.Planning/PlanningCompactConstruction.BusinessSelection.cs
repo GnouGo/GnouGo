@@ -40,6 +40,19 @@ internal static partial class PlanningCompactConstruction
             throw new PlanningConflictException("The implementation cursor belongs to a different business block.");
     }
 
+    // Delivery guidance belongs to implementation. Reviewed block identities use the original business projection.
+    private static JsonObject ImplementationBlockContext(PlanningSession state, PlanningConstructionBlock block)
+    {
+        var context = BusinessBlockContext(state, block);
+        var compact = State(state);
+        var clauseIds = block.RequirementIds.SelectMany(id => compact.RequirementSources.GetValueOrDefault(id) ?? [])
+            .ToHashSet(StringComparer.Ordinal);
+        if (compact.CurrentStep is { OutputNames.Count: > 0 } step && step.BlockId == block.Id ||
+            compact.Sources.Any(source => source.Outputs is { Count: > 0 } && clauseIds.Contains(source.Id)))
+            context["returnBoundary"] = "Bind public outputs from the selected producer on the eligible path. Independent caller checks after return consume these bindings. Keep the producer, workflow checks and failure branch.";
+        return context;
+    }
+
     internal static JsonObject BusinessBlockContext(PlanningSession state, PlanningConstructionBlock block)
     {
         var context = new JsonObject
@@ -50,12 +63,6 @@ internal static partial class PlanningCompactConstruction
                 { ["resultId"] = dependency.ResultId, ["reason"] = dependency.Reason }).ToArray()),
             ["successCriteria"] = List(block.SuccessCriteria)
         };
-        var compact = State(state);
-        var clauseIds = block.RequirementIds.SelectMany(id => compact.RequirementSources.GetValueOrDefault(id) ?? [])
-            .ToHashSet(StringComparer.Ordinal);
-        if (compact.CurrentStep is { OutputNames.Count: > 0 } step && step.BlockId == block.Id ||
-            compact.Sources.Any(source => source.Outputs is { Count: > 0 } && clauseIds.Contains(source.Id)))
-            context["returnBoundary"] = "Bind public outputs from the selected producer on the eligible path. Independent caller checks after return consume these bindings. Keep the producer, workflow checks and failure branch.";
         if (block.AnswerRevisions is not { Count: > 0 } revisions) return context;
         var pages = State(state).Sources.Where(source => source.Kind == "answer_page" && revisions.Any(revision =>
             source.Id.StartsWith(FormattableString.Invariant($"answer:{revision}:"), StringComparison.Ordinal)));
