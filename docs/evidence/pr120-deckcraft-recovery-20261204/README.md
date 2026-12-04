@@ -1,0 +1,21 @@
+# DeckCraft recovery on December 4
+
+The campaign applied authorization `gnougo-pr120-2026-12-04-supplement-30-eur-once` once. The ledger advanced from six entries and €190 to seven entries and €220. Its 3,811 physical attempts and nine unknown-usage holds matched the original audit. [Funding receipt and audited balance](funding-at-recovery.json)
+
+The previous Server implementation reproduced the expired first-send refusal on request 283. The protected recovery command then acquired the campaign and session leases, matched F's owner to its observer, checked the exact issued request and empty transport in both journals, and recompiled checkpoint 17. It released the single €0.626170 first-attempt hold into the durable pre-dispatch release ledger. The old request, deadline and cancellation evidence remain available. No provider request was made by the disposition. F moved from revision 616 to 617 with the same accepted plan and all 17 checkpoints. E remains closed. [Request disposition](request-283-disposition.json)
+
+The post-disposition audit found €162.766913 of measured campaign usage at captured tariffs, €6.606226 of unresolved physical holds and €1.964751 of additional application exposure. €48.662111 remained, including €8.75 reserved for execution and verification.
+
+## Offline verification
+
+The retained publication selection used a conditional and one verified publication operation. Its selected inputs included the final eligibility result. Request 265 subsequently abandoned publication while looking for a way to perform the caller's independent download checks. The regression uses that selected operation, its four imported ports and its three declared public outputs. Implementation context now identifies where caller verification starts. Reviewed block identities continue to use their original business projection.
+
+On an isolated copy of revision 616, the eligible branch published the two named files and returned each corresponding `downloadPath`. The candidate preserved `qualityReport` and `findings`. Full completion validation returned zero diagnostics. An isolated scoped revision of the recovered owner preserved all 20 original requirements, the 17 checkpoints and the active delivery block with zero model calls. [Compilation](publication-compile-616.json) · [Scoped revision](scoped-revision-replay.json)
+
+A standalone Chromium fixture returned two distinct files on loopback. The observer made both HTTP GETs, saved each response body to the current qualification directory and matched its SHA-256. A foreign-origin link received no request. The workflow verifier compares the receipt path, file name and reported size with the run-owned file and the independently downloaded bytes. The captured publication contract returns a size and reference. SHA-256 comes from the actual bytes at each end.
+
+## Live resumption and operation selection
+
+The operator submitted a requirements-preserving revision against revision 617. Request 284 had a new identity and a ten-minute transport deadline. Its single physical attempt returned HTTP 200 within that deadline. Request 285 described the right delivery but its issued operation choices were limited to four creation tools. It selected the table tool. Request 286 identified the mismatch and request 287 selected the verified publisher. Request 288 submitted a conditional with two publication calls and distinct receipt bindings for local review. [Dispatch, replay and candidate](new-dispatch-and-publication-draft.json)
+
+An offline replay of revision 620 initially offered four operation IDs. Commit `e676ae10` included the canonical page containing the explicitly named operation. The same selection then offered eight IDs including the verified publisher. Existing catalog exclusions and exact version/hash validation still apply. The 127 deferred-binding tests passed. The previous full planning and Server suites passed 3,524 and 350 tests respectively. The live process started on `7ae33a4b`.

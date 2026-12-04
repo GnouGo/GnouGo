@@ -1,0 +1,207 @@
+{
+  "session": "0015537bda1744818123b640c9765a08",
+  "closedRequest": "0015537bda1744818123b640c9765a08:283:48b2aae12dd63e02873365a3166e5fe8920bdb544b4d530871b85a338190cf5d:1e84308bbab18fe139e0f9890d9c18e17b8ec6dda3c2425cd93b9f7a8038c188",
+  "replacement": "0015537bda1744818123b640c9765a08:284:cdb9c99e6e5ef0375b3c8f1edabc16d32070c0d7707e923f9404e0650f3a766f:38ca7b73e331dde6b02fb94e19754c09c7bf2fc5c4e938493ef2988215ede7a8",
+  "replacementPhase": "construction_implementation",
+  "http": {
+    "DeadlineAtUtc": "2026-12-04T07:56:16.2110223+00:00",
+    "FirstByteAtUtc": "2026-12-04T07:46:41.7083887+00:00",
+    "LastByteAtUtc": "2026-12-04T07:46:46.6893112+00:00",
+    "FirstOutputAtUtc": "2026-12-04T07:46:41.7083887+00:00",
+    "StartedAtUtc": "2026-12-04T07:46:16.2110223+00:00",
+    "CompletedAtUtc": "2026-12-04T07:46:46.7047538+00:00",
+    "ObservedStatus": "200",
+    "Status": "200"
+  },
+  "acceptedBaseline": "a97b7182159b41c9a313df9a56686576365ac90a34156c23e673bc9972f80d9d",
+  "originalRecordedSelection": {
+    "sequence": 285,
+    "requiredContract": "document_publish",
+    "offeredNames": [
+      "new_presentation",
+      "insert_chart",
+      "insert_picture",
+      "insert_table"
+    ],
+    "selectedName": "insert_table",
+    "selectedId": "cap_1e23d9a4ee227f4e86f7af67",
+    "promptSha256": "30879c4718e6ecff7c1b97c76f9f37e33fe9275fedcd17b1100d0afe071af4c6"
+  },
+  "replayedSelection": {
+    "revision": 620,
+    "baseline": "a97b7182159b41c9a313df9a56686576365ac90a34156c23e673bc9972f80d9d",
+    "capturedChoices": 4,
+    "replayedChoices": 8,
+    "publicationId": "cap_78be3428e5fafd5cedc49e17",
+    "recordedPublisherSelectable": false,
+    "replayedPublisherSelectable": true,
+    "modelCallsMadeByReplay": 0
+  },
+  "correctedLiveSelection": {
+    "scope": "/root",
+    "kind": "conditional",
+    "inputs": [],
+    "groupId": null,
+    "dependencyTaskIds": [
+      "step_17_final_quality"
+    ],
+    "closeRequirementIds": [],
+    "outputNames": [
+      "presentationPath",
+      "beforeDownload",
+      "afterDownload"
+    ],
+    "prerequisites": null,
+    "operationIds": [
+      "cap_78be3428e5fafd5cedc49e17"
+    ],
+    "closeScopes": null
+  },
+  "draftAt288": {
+    "tasks": [
+      {
+        "id": "step_17__public_delivery",
+        "kind": "conditional",
+        "objective": "Publish both preserved presentations only when final quality is eligible; otherwise return unavailable references while retaining the existing quality report and findings.",
+        "dependsOn": [
+          "step_17_final_quality"
+        ],
+        "requires": null,
+        "condition": {
+          "kind": "output",
+          "source": "step_17_final_quality",
+          "port": "eligible"
+        },
+        "body": {
+          "tasks": [
+            {
+              "id": "step_17__publish_before",
+              "kind": "operation",
+              "objective": "Publish the preserved before presentation.",
+              "dependsOn": [],
+              "requires": null,
+              "operation": "cap_78be3428e5fafd5cedc49e17",
+              "inputs": [
+                {
+                  "name": "filePath",
+                  "value": {
+                    "kind": "string",
+                    "text": "workflows/pr120-agent-routing-20261126-30/deckcraft-8-fr-20261203-f/before.pptx"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "step_17__publish_after",
+              "kind": "operation",
+              "objective": "Publish the verified final presentation.",
+              "dependsOn": [],
+              "requires": null,
+              "operation": "cap_78be3428e5fafd5cedc49e17",
+              "inputs": [
+                {
+                  "name": "filePath",
+                  "value": {
+                    "kind": "string",
+                    "text": "workflows/pr120-agent-routing-20261126-30/deckcraft-8-fr-20261203-f/after.pptx"
+                  }
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "name": "presentationPath",
+              "value": {
+                "kind": "string",
+                "text": "workflows/pr120-agent-routing-20261126-30/deckcraft-8-fr-20261203-f/after.pptx"
+              }
+            },
+            {
+              "name": "beforeDownload",
+              "value": {
+                "kind": "output",
+                "source": "step_17__publish_before",
+                "port": "downloadPath"
+              }
+            },
+            {
+              "name": "afterDownload",
+              "value": {
+                "kind": "output",
+                "source": "step_17__publish_after",
+                "port": "downloadPath"
+              }
+            }
+          ],
+          "always": []
+        },
+        "otherwise": {
+          "tasks": [],
+          "outputs": [
+            {
+              "name": "presentationPath",
+              "value": {
+                "kind": "string",
+                "text": ""
+              }
+            },
+            {
+              "name": "beforeDownload",
+              "value": {
+                "kind": "string",
+                "text": ""
+              }
+            },
+            {
+              "name": "afterDownload",
+              "value": {
+                "kind": "string",
+                "text": ""
+              }
+            }
+          ],
+          "always": []
+        }
+      }
+    ],
+    "always": [],
+    "outputs": [
+      {
+        "name": "presentationPath",
+        "value": {
+          "kind": "output",
+          "source": "step_17__public_delivery",
+          "port": "presentationPath"
+        }
+      },
+      {
+        "name": "beforeDownload",
+        "value": {
+          "kind": "output",
+          "source": "step_17__public_delivery",
+          "port": "beforeDownload"
+        }
+      },
+      {
+        "name": "afterDownload",
+        "value": {
+          "kind": "output",
+          "source": "step_17__public_delivery",
+          "port": "afterDownload"
+        }
+      }
+    ],
+    "closeScopes": [],
+    "requirementIds": [
+      "req_9",
+      "req_11",
+      "req_14",
+      "req_15",
+      "req_19"
+    ],
+    "completeBlock": true,
+    "continueInScope": null
+  },
+  "statusAtRevision629": "local_review"
+}
