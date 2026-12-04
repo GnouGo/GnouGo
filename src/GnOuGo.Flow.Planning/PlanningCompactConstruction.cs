@@ -365,6 +365,12 @@ internal static partial class PlanningCompactConstruction
             ("step", requirements is { Length: 0 } || scopes is { Length: 0 } ? PlanningSchemas.Type("null") : PlanningSchemas.Nullable(step)),
             ("evidenceRequests", PlanningSchemas.Nullable(PlanningSchemas.Array(Text(state, 2048), 1, PlanningOptimizationThresholds.Maximum(state, 4)))),
             ("clarifications", PlanningSchemas.Nullable(PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request)))));
+        if (displayed["completionRequirementIds"] is JsonArray { Count: > 0 } claims)
+        {
+            schema["properties"]!["completionRequirementIds"] = PlanningSchemas.Nullable(PlanningSchemas.Array(
+                PlanningSchemas.Enum(claims.Select(id => id!.ToString()).ToArray()), claims.Count, claims.Count));
+            schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("completionRequirementIds"));
+        }
         if (displayed["reselection"]?["rollbackTaskIds"] is JsonArray { Count: > 0 } targets)
         {
             schema["properties"]!["rollback"] = PlanningSchemas.Nullable(PlanningSchemas.Object(
@@ -560,7 +566,7 @@ internal static partial class PlanningCompactConstruction
     internal static JsonObject ImplementationContext(PlanningSession state)
     {
         var compact = State(state);
-        var progress = new SelectionFacts(state);
+        var progress = new SelectionFacts(state, reconsiderUnstartedBlock: true);
         if (CurrentBlock(state) is { } activeBlock)
             foreach (var result in progress.Results.OfType<JsonObject>().Where(result => result["id"]?.ToString() == "result:" + activeBlock.Id))
             {
@@ -585,6 +591,7 @@ internal static partial class PlanningCompactConstruction
         var context = new JsonObject
         {
             ["block"] = CurrentBlock(state) is { } block ? ImplementationBlockContext(state, block) : null,
+            ["completionRequirementIds"] = CurrentBlock(state) is not null && progress.CompletionIds.Length > 0 ? List(progress.CompletionIds) : null,
             ["dependencyCheckpoints"] = DependencyCheckpoints(state),
             ["acceptedRevision"] = LatestReviewedReconstruction(state),
             ["overallProgress"] = OverallProgress(state, progress),

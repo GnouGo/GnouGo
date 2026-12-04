@@ -1464,7 +1464,8 @@ internal static partial class ServerLiveDiagnostics
         foreach (var row in measurements)
         {
             var prefix = state.Request.SessionId + ":" + ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":";
-            if (ordinal > state.ModelCalls || !row.RequestId.StartsWith(prefix, StringComparison.Ordinal) || !seen.Add(row.RequestId)) return false;
+            var finalPreview = pending is null && ordinal == state.ModelCalls + 1 && row == measurements[^1] && row.Admission == "prepared";
+            if ((!finalPreview && ordinal > state.ModelCalls) || !row.RequestId.StartsWith(prefix, StringComparison.Ordinal) || !seen.Add(row.RequestId)) return false;
             if (pending is not null && row.RequestId == pending)
             {
                 if (ordinal != state.ModelCalls || row != measurements[^1] || row.Admission != "admitted" ||
@@ -1501,7 +1502,7 @@ internal static partial class ServerLiveDiagnostics
                 if (await campaign.LoadAsync(collection, row.RequestId, ct) is not null)
                     throw new PlanningConflictException("A prepared request has campaign dispatch history.");
         }
-        var last = pending is null ? calls[^1] : calls.Last(row => row.RequestId != pending &&
+        var last = calls.Last(row => row.RequestId != pending &&
             state.Usage!.JournaledAttempts!.Keys.Any(key => key.StartsWith(row.RequestId + ":attempt:", StringComparison.Ordinal)));
         var receipt = await campaign.LoadAsync("planning-evaluation-receipts", last.RequestId, ct);
         if (receipt?["usage"]?["benchmark_usage_bounded"]?.GetValue<bool>() != true ||

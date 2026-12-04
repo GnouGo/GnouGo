@@ -70,6 +70,40 @@ public sealed class CompletionEligibilityTests
         Assert.Null(state.ApprovedHash);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RepeatedUnimplementedBlockCanChooseGlobalReviewOnlyWithEveryOfferedClaim(bool partial)
+    {
+        var (state, _) = await BusinessSelectionCoverageContextTests.PreparedGroup();
+        BusinessSelectionCoverageContextTests.AddCall(state, conditional: false);
+        var construction = state.Construction!;
+        var block = JsonSerializer.Deserialize(JsonSerializer.Serialize(construction.Compact!.Blocks![1],
+            PlanningJsonContext.Default.PlanningConstructionBlock), PlanningJsonContext.Default.PlanningConstructionBlock)!;
+        block.Id = "repeat"; block.CompletionCheckpoint = null;
+        construction.Compact.Blocks.Add(block);
+        construction.Compact.CurrentBlockId = block.Id;
+        var hash = PlanningConstruction.Hash(state.Plan);
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        Assert.NotNull(request.StructuredOutputSchema!["properties"]!["completionRequirementIds"]);
+        var offered = PlanningCompactConstruction.ImplementationContext(state)["completionRequirementIds"]!
+            .AsArray().Select(id => id!.ToString()).ToArray();
+        if (partial)
+        {
+            Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.RequestReviewInsteadOfRepeatingBlock(state, []));
+            Assert.Equal(block.Id, construction.Compact.CurrentBlockId);
+            return;
+        }
+
+        PlanningCompactConstruction.RequestReviewInsteadOfRepeatingBlock(state, offered);
+        Assert.Null(construction.Compact.CurrentBlockId);
+        Assert.Contains(block, construction.Compact.Blocks);
+        Assert.Equal("close", construction.Compact.CurrentStep!.Kind);
+        Assert.Equal(offered, construction.Compact.CurrentStep.CloseRequirementIds);
+        Assert.Equal(hash, PlanningConstruction.Hash(state.Plan));
+        Assert.Null(state.ApprovedHash);
+    }
+
     internal static bool OffersCompletion(PlanningSession state) =>
         PlanningCompactConstruction.SelectionSchema(state).ToJsonString().Contains("\"completionRequirementIds\"", StringComparison.Ordinal);
 

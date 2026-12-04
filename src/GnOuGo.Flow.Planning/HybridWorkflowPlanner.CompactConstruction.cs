@@ -227,6 +227,13 @@ public sealed partial class HybridWorkflowPlanner
             exactRequest = PlanningCompactConstruction.ImplementationRequest(state), ct, correction, request => exactRequest = request);
         if (response["baseHash"]!.ToString() != PlanningConstruction.Hash(state.Plan))
             throw new PlanningConflictException("The step selection identifies a stale accepted checkpoint.");
+        if (response["completionRequirementIds"] is JsonArray claims)
+        {
+            if (new[] { "step", "rollback", "resumeStep", "evidenceRequests", "clarifications" }.Any(name => response[name] is not null))
+                PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/completionRequirementIds", "Choose final review as the only selection action.");
+            PlanningCompactConstruction.RequestReviewInsteadOfRepeatingBlock(state, claims.Select(id => id!.ToString()).ToArray());
+            return;
+        }
         if (response["rollback"] is { } rollback)
         {
             if (new[] { "step", "resumeStep", "evidenceRequests", "clarifications" }.Any(name => response[name] is not null))

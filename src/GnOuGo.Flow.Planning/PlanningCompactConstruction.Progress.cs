@@ -24,9 +24,9 @@ internal static partial class PlanningCompactConstruction
     // ran; otherwise coverage and contribution reachability share one traversal.
     private sealed class SelectionFacts
     {
-        internal SelectionFacts(PlanningSession state)
+        internal SelectionFacts(PlanningSession state, bool reconsiderUnstartedBlock = false)
         {
-            CompletionIds = FinalReviewRequirementIds(state, out var assessment);
+            CompletionIds = FinalReviewRequirementIds(state, out var assessment, reconsiderUnstartedBlock);
             TechnicalFindings = assessment?.Diagnostics.Where(diagnostic => diagnostic.Required).ToArray() ?? [];
             TechnicalValidation = assessment is null ? "not_assessed" : TechnicalFindings.Count > 0 ? "blocked" : "passed";
             var bindings = assessment is null && state.Plan is { } plan ? new CommitmentBindings(plan) : null;

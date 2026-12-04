@@ -251,6 +251,8 @@ public sealed class ServerLiveReviewWaitTests
     [InlineData("local_preview")]
     [InlineData("preview_with_usage")]
     [InlineData("preview_after_last")]
+    [InlineData("trailing_preview_with_usage")]
+    [InlineData("trailing_preview_gap")]
     [InlineData("ordinal_gap")]
     [InlineData("finished")]
     [InlineData("different_observation")]
@@ -274,7 +276,9 @@ public sealed class ServerLiveReviewWaitTests
         if (scenario is "local_preview" or "preview_with_usage" or "ordinal_gap")
             state.RequestMeasurements.Insert(0, new() { RequestId = scenario == "ordinal_gap" ? "successor:2:preview" : "successor:1:preview",
                 InputTokens = scenario == "preview_with_usage" ? 1 : null });
-        if (scenario == "preview_after_last") state.RequestMeasurements.Add(new() { RequestId = "successor:2:preview" });
+        if (scenario is "preview_after_last" or "trailing_preview_with_usage" or "trailing_preview_gap")
+            state.RequestMeasurements.Add(new() { RequestId = scenario == "trailing_preview_gap" ? "successor:3:preview" : "successor:2:preview",
+                OutputTokens = scenario == "trailing_preview_with_usage" ? 1 : null });
         state.Request.Options["accepted_plan_source"] = new JsonObject
             { ["session"] = "original", ["revision"] = 5, ["sourcePlanHash"] = hash, ["baselineHash"] = hash, ["destinationDirectory"] = "workflows/campaign/successor-run" };
         var previous = new JsonObject
@@ -286,7 +290,7 @@ public sealed class ServerLiveReviewWaitTests
         };
         if (scenario == "finished") previous["finished_utc"] = "2026-01-01";
         if (scenario == "different_observation") previous["session"]!["revision"] = 10;
-        if (scenario is "settled" or "local_preview") ServerLiveDiagnostics.RequireScopedResume(previous, state, "11", settledImport: true);
+        if (scenario is "settled" or "local_preview" or "preview_after_last") ServerLiveDiagnostics.RequireScopedResume(previous, state, "11", settledImport: true);
         else Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(previous, state, "11", settledImport: true));
         Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(previous, state, "11"));
     }

@@ -375,14 +375,15 @@ internal static partial class PlanningCompactConstruction
 
     private static string[] FinalReviewRequirementIds(PlanningSession state) => FinalReviewRequirementIds(state, out _);
 
-    private static string[] FinalReviewRequirementIds(PlanningSession state, out PlanningCompletionValidation.Assessment? assessment)
+    private static string[] FinalReviewRequirementIds(PlanningSession state, out PlanningCompletionValidation.Assessment? assessment,
+        bool reconsiderUnstartedBlock = false)
     {
         assessment = null;
         var construction = state.Construction!;
         var compact = State(state);
         if (state.Plan is not { } plan || state.PendingCall is not null || !construction.OpenScopes.SequenceEqual(["/root"]) ||
-            compact.CurrentBlockId is not null || compact.CurrentStep is not null || construction.Candidate is not null ||
-            compact.ReplacementScope is not null || state.EditablePaths is not null || state.Diagnostics.Any(diagnostic => diagnostic.Required) ||
+            (compact.CurrentBlockId is not null && !(reconsiderUnstartedBlock && UnstartedBlockRepeatsRequirements(state))) ||
+            compact.CurrentStep is not null || construction.Candidate is not null || compact.ReplacementScope is not null || state.EditablePaths is not null || state.Diagnostics.Any(diagnostic => diagnostic.Required) ||
             compact.SuspendedSteps?.Any(step => step.Status is "waiting" or "resuming") == true ||
             compact.Sources.Any(source => source.Kind is "page" or "answer_page" or "revision_page" && !source.Indexed) ||
             !IntentDeclarationsComplete(compact) || construction.RebuildTasks.Any(task => !new TaskPlanSymbols(plan).Tasks.ContainsKey(task.Id)) ||
@@ -391,9 +392,58 @@ internal static partial class PlanningCompactConstruction
         var requirements = construction.Requirements.Where(requirement => !RequirementCompletionClaimed(state, requirement.Id))
             .Select(requirement => requirement.Id).ToArray();
         assessment = PlanningCompletionValidation.Assess(state, plan, publishWarnings: false);
-        return !assessment.Diagnostics.Any(diagnostic => diagnostic.Required) &&
-            requirements.All(id => construction.Checkpoints.Any(checkpoint => checkpoint.InvalidatedTaskIds.Count == 0 &&
-            checkpoint.TaskIds.Count > 0 && checkpoint.RequirementIds.Contains(id, StringComparer.Ordinal))) ? requirements : [];
+        if (assessment.Diagnostics.Any(diagnostic => diagnostic.Required)) return [];
+        var remaining = requirements.ToHashSet(StringComparer.Ordinal);
+        var accepted = construction.Checkpoints.Where(checkpoint => checkpoint.InvalidatedTaskIds.Count == 0).ToArray();
+        foreach (var checkpoint in accepted.Where(checkpoint => checkpoint.TaskIds.Count > 0))
+            remaining.ExceptWith(checkpoint.RequirementIds);
+        if (remaining.Count == 0) return requirements;
+
+        // A selected closure can contribute existing producers without adding a task. This
+        // is evidence for a new global review, even when a later answer changed local intent.
+        var reachable = assessment.ReachableTaskIds;
+        foreach (var block in compact.Blocks ?? [])
+        {
+            var closure = accepted.SingleOrDefault(checkpoint => checkpoint.Sequence == block.CompletionCheckpoint &&
+                checkpoint.Step?.BlockId == block.Id && checkpoint.Fragment["completeBlock"]?.GetValue<bool>() == true);
+            if (closure is null) continue;
+            if (closure.TaskIds.Count == 0 && closure.PlanHash == closure.BaseHash &&
+                closure.Step is { Kind: "close", DependencyTaskIds.Count: > 0 } step &&
+                step.DependencyTaskIds.All(reachable.Contains) && step.DependencyTaskIds.All(id => construction.Checkpoints.Any(
+                    owner => owner.Sequence < closure.Sequence && owner.TaskIds.Contains(id) && !owner.InvalidatedTaskIds.Contains(id))))
+                remaining.ExceptWith(closure.RequirementIds);
+
+            // Answers arrive after selection. Associate only clauses from the actual
+            // answer pages of this block when its accepted review still authenticates them.
+            if (remaining.Count == 0 || block.AnswerRevisions is not { Count: > 0 } ||
+                BusinessBlockReview(state, block)?["context"]?["businessBlock"]?["clarificationAnswers"] is not JsonArray pages) continue;
+            var pageIds = pages.OfType<JsonObject>().Select(page => page["id"]!.ToString()).ToArray();
+            remaining.RemoveWhere(id => compact.RequirementSources.TryGetValue(id, out var sources) && sources.Count > 0 &&
+                sources.All(source => pageIds.Any(page => source.StartsWith(page + ":clause:", StringComparison.Ordinal))));
+        }
+        return remaining.Count == 0 ? requirements : [];
+    }
+
+    private static bool UnstartedBlockRepeatsRequirements(PlanningSession state)
+    {
+        if (CurrentBlock(state) is not { CompletionCheckpoint: null } block ||
+            state.Construction!.Checkpoints.Any(checkpoint => checkpoint.Step?.BlockId == block.Id)) return false;
+        var ids = block.RequirementIds.ToHashSet(StringComparer.Ordinal);
+        return State(state).Blocks!.Any(prior => prior.CompletionCheckpoint is not null && ids.SetEquals(prior.RequirementIds));
+    }
+
+    internal static void RequestReviewInsteadOfRepeatingBlock(PlanningSession state, IReadOnlyList<string> claims)
+    {
+        var offered = FinalReviewRequirementIds(state, out _, reconsiderUnstartedBlock: true);
+        if (CurrentBlock(state) is null || offered.Length == 0 || claims.Count != offered.Length ||
+            !offered.ToHashSet(StringComparer.Ordinal).SetEquals(claims))
+            PlanningConstruction.Fail("CONSTRUCTION_COMPLETION_INVALID", "/completionRequirementIds",
+                "Only the offered final review may replace a block with no accepted implementation.");
+        var compact = State(state);
+        compact.RejectedSteps.Add(new JsonObject { ["block"] = compact.CurrentBlockId, ["outcome"] = "requested_global_review",
+            ["baseline"] = PlanningConstruction.Hash(state.Plan), ["requirements"] = List(claims) });
+        compact.CurrentBlockId = null;
+        SetCompletionStep(state, claims);
     }
 
     internal static void SelectCompletion(PlanningSession state, IReadOnlyList<string> requirements)
