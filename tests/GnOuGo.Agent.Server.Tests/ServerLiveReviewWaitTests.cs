@@ -256,6 +256,7 @@ public sealed class ServerLiveReviewWaitTests
     [InlineData("ordinal_gap")]
     [InlineData("finished")]
     [InlineData("different_observation")]
+    [InlineData("unverified_final_review")]
     public void ImportedHostRestartRequiresTheExactSettledOwner(string scenario)
     {
         const string requestId = "successor:1:request:schema";
@@ -273,6 +274,7 @@ public sealed class ServerLiveReviewWaitTests
             } },
             PendingCall = scenario == "pending" ? new() { Id = requestId } : null
         };
+        if (scenario == "unverified_final_review") state.Status = PlanningStatus.FinalReview;
         if (scenario is "local_preview" or "preview_with_usage" or "ordinal_gap")
             state.RequestMeasurements.Insert(0, new() { RequestId = scenario == "ordinal_gap" ? "successor:2:preview" : "successor:1:preview",
                 InputTokens = scenario == "preview_with_usage" ? 1 : null });

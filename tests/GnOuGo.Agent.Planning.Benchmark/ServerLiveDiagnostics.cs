@@ -1172,7 +1172,8 @@ internal static partial class ServerLiveDiagnostics
                         report["planning_passed"] = planningPassed;
                         report["passed"] = planningPassed && business is null;
                         report["finished_utc"] = DateTimeOffset.UtcNow;
-                        await ExportInspectionAsync(client, id, root, run);
+                        var executeAfterReview = planningPassed && args.Contains("--await-delegated-review", StringComparer.Ordinal);
+                        if (!executeAfterReview) await ExportInspectionAsync(client, id, root, run);
                         await campaign.SaveAsync("planning-evaluation-runs", run, report);
                         if (!planningPassed)
                         {
@@ -1191,8 +1192,7 @@ internal static partial class ServerLiveDiagnostics
                             report["browser_observation_exit_code"] = observer.ExitCode;
                             await campaign.SaveAsync("planning-evaluation-runs", run, report);
                         }
-                        if (state.Status == PlanningStatus.FinalReview && args.Contains("--await-delegated-review", StringComparer.Ordinal) &&
-                            !await ExecuteReviewedLocalAsync(app, client, business, campaign, model, state, report, root, workspace))
+                        if (executeAfterReview && !await ExecuteReviewedLocalAsync(app, client, business, campaign, model, state, report, root, workspace))
                         {
                             (report["review_wait_history"] ??= new JsonArray()).AsArray().Add(new JsonObject
                             {
@@ -1203,6 +1203,9 @@ internal static partial class ServerLiveDiagnostics
                             revision = -1;
                             continue;
                         }
+                        // Large diagnostic histories can take much longer to export than to execute.
+                        // Their durable exchange records are already committed under this session.
+                        if (executeAfterReview) await ExportInspectionAsync(client, id, root, run);
                         break;
                     }
                     await Task.Delay(2000);
@@ -1433,15 +1436,23 @@ internal static partial class ServerLiveDiagnostics
             throw new PlanningConflictException("Scoped resumption requires the exact unexecuted revision at the selected recovery boundary.");
     }
 
-    private static bool CanResumeSettledImport(JsonObject previous, PlanningSession current) =>
-        current.PendingCall is null && ImportedOwnerMatches(previous, current) && HasSettledRequestSequence(current);
+    private static bool CanResumeSettledImport(JsonObject previous, PlanningSession current)
+    {
+        if (current.PendingCall is not null || !HasSettledRequestSequence(current)) return false;
+        if (current.Status != PlanningStatus.FinalReview) return ImportedOwnerMatches(previous, current);
+        if (!ImportedOwnerMatches(previous, current, PlanningStatus.FinalReview) ||
+            current.Construction?.Complete != true || current.ComputeArtifactHash() is null) return false;
+        PlanningArtifactApproval.Verify(current);
+        return true;
+    }
 
-    private static bool ImportedOwnerMatches(JsonObject previous, PlanningSession current)
+    private static bool ImportedOwnerMatches(JsonObject previous, PlanningSession current, string expectedStatus = PlanningStatus.Generating)
     {
         var provenance = current.Request.Options["accepted_plan_source"];
         var source = previous["accepted_plan_source"];
-        return current.Request.TenantId == "benchmark" && current.Status == PlanningStatus.Generating && current.PendingQuestions is null &&
-            current.ApprovedHash is null && current.SavedAgentId is null && previous["finished_utc"] is null &&
+        return current.Request.TenantId == "benchmark" && current.Status == expectedStatus && current.PendingQuestions is null &&
+            current.ApprovedHash is null && current.SavedAgentId is null &&
+            (previous["finished_utc"] is null || expectedStatus == PlanningStatus.FinalReview && previous["planning_passed"]?.GetValue<bool>() == true) &&
             previous["result"]?["status"]?.ToString() == current.Status && previous["run"]?.ToString() == current.Request.Name &&
             source?["sessionId"]?.ToString() is { Length: > 0 } sourceId && sourceId == provenance?["session"]?.ToString() &&
             source["planHash"]?.ToString() is { Length: 64 } sourceHash && sourceHash == provenance!["sourcePlanHash"]?.ToString() &&
