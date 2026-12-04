@@ -428,7 +428,10 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
                     }
                 }
                 if (browser is not { HasExited: false } && journal is null) throw new PlanningConflictException("No Server execution journal was created.");
-                await Task.Delay(750, ct);
+                // A full read takes the same publication lock as the worker. After checking the
+                // submitted identity, wait on the committed phase until a prompt or result is available.
+                do { await Task.Delay(750, ct); }
+                while (journal is not null && await runs.ReadRetentionAsync(id, ct) is { IsValid: true, Phase: OwnerRetention.Active });
             } while (true);
             if (browser is not null)
             {

@@ -552,6 +552,10 @@ hide those warnings. Corpus variants retain their available `model_usage`; a nul
 snapshot means no runtime budget snapshot was configured, not a measured zero.
 Collections keeps its existing local execution without runtime inference.
 
+After matching the form submission to its saved workflow, the Server observer polls the
+tenant-owned lifecycle record while the run is active. A waiting, terminal or reconciliation
+phase triggers a full journal read. Stores without a lifecycle record use the full journal.
+
 The Server live harness reports a measured provider output cutoff as an
 unqualified budget warning when the last admitted call used its entire issued
 allocation in the diagnosed phase. The Server retains the incomplete receipt,

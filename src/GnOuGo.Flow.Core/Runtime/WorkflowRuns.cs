@@ -109,6 +109,9 @@ public interface IWorkflowAttachmentRunStore
 public interface IWorkflowRunStore
 {
     Task<WorkflowRun?> ReadAsync(string tenantId, string runId, CancellationToken ct = default);
+    /// <summary>Reads the committed lifecycle phase and deadline under the same visibility rules as the run.</summary>
+    async Task<OwnerRetention?> ReadRetentionAsync(string tenantId, string runId, CancellationToken ct = default)
+        => (await ReadAsync(tenantId, runId, ct))?.Retention;
     Task<IReadOnlyList<WorkflowRun>> ListAsync(string tenantId, CancellationToken ct = default);
     Task CreateAsync(WorkflowRun run, CancellationToken ct = default);
     Task<IWorkflowRunLease> AcquireAsync(string tenantId, string runId, long expectedRevision, CancellationToken ct = default);

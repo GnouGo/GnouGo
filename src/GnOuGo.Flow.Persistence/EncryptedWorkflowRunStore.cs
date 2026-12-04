@@ -72,12 +72,7 @@ public sealed partial class EncryptedWorkflowRunStore : IWorkflowRunStore, IWork
     }
 
     private async Task<bool> CanUseImagesAsync(string tenant, string run, CancellationToken ct)
-    {
-        if (await IsFencedAsync(tenant, run, ct)) return false;
-        var record = await _records.GetAsync(Collection, tenant, run, Author, ct);
-        if (record is null || SplitJournal.Parse(record.Value, tenant, run) is not { } head) return false;
-        return !IsExpired(tenant, run, new SplitJournal(_records, tenant, run, head).CommittedRetention, acquiring: false);
-    }
+        => await OpenReadableJournalAsync(tenant, run, ct) is not null;
 
     private const string MappingCollection = "flow-validated-mappings-v1";
     async Task<MappingArtifact?> IMappingArtifactStore.ReadAsync(string tenant, string key, CancellationToken ct)
@@ -110,12 +105,24 @@ public sealed partial class EncryptedWorkflowRunStore : IWorkflowRunStore, IWork
 
     private async Task<WorkflowRun?> ReadUnlockedAsync(string tenantId, string runId, CancellationToken ct)
     {
+        var journal = await OpenReadableJournalAsync(tenantId, runId, ct);
+        return journal is null ? null : await journal.ReadAsync(ct);
+    }
+
+    public async Task<OwnerRetention?> ReadRetentionAsync(string tenantId, string runId, CancellationToken ct = default)
+    {
+        ValidateKey(tenantId, runId);
+        await using var write = await WriteLockAsync(tenantId, runId, ct);
+        return (await OpenReadableJournalAsync(tenantId, runId, ct))?.CommittedRetention;
+    }
+
+    private async Task<SplitJournal?> OpenReadableJournalAsync(string tenantId, string runId, CancellationToken ct)
+    {
         if (await IsFencedAsync(tenantId, runId, ct)) return null;
         var record = await _records.GetAsync(Collection, tenantId, runId, Author, ct);
         if (record is null || SplitJournal.Parse(record.Value, tenantId, runId) is not { } head) return null;
         var journal = new SplitJournal(_records, tenantId, runId, head);
-        if (IsExpired(tenantId, runId, journal.CommittedRetention, acquiring: false)) return null;
-        return await journal.ReadAsync(ct);
+        return IsExpired(tenantId, runId, journal.CommittedRetention, acquiring: false) ? null : journal;
     }
 
     public async Task<IReadOnlyList<WorkflowRun>> ListAsync(string tenantId, CancellationToken ct = default)

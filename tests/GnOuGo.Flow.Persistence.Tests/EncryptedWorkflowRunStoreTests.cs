@@ -258,6 +258,7 @@ public sealed class EncryptedWorkflowRunStoreTests : IDisposable
         Assert.NotNull(await Open().ReadAsync("tenant", "run", Ct));
         clock.Now = clock.Now.AddTicks(1);
         Assert.Null(await Open().ReadAsync("tenant", "run", Ct));
+        Assert.Null(await Open().ReadRetentionAsync("tenant", "run", Ct));
         await Assert.ThrowsAsync<WorkflowRunConflictException>(() => Open().AcquireAsync("tenant", "run", 0, Ct));
         await Open().SweepAsync("tenant", Ct);
         await Open().SweepAsync("tenant", Ct);

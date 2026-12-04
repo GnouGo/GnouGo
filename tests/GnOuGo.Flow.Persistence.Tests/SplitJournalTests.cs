@@ -20,6 +20,28 @@ public sealed class SplitJournalTests(ITestOutputHelper output) : IDisposable
     private static WorkflowRun NewRun() => new() { TenantId = "tenant", RunId = "run", Limits = new() { TenantId = "tenant", RunId = "run" } };
     private static string Json(WorkflowRun run) => JsonSerializer.Serialize(run, WorkflowRunJsonContext.Default.WorkflowRun);
 
+    [Theory]
+    [InlineData(WorkflowRunStatus.Running, OwnerRetention.Active)]
+    [InlineData(WorkflowRunStatus.Completed, OwnerRetention.Terminal)]
+    [InlineData(WorkflowRunStatus.NeedsReconciliation, OwnerRetention.Reconciliation)]
+    public async Task ObserverReadsCommittedPhaseWithoutLoadingExecutionHistory(string status, string phase)
+    {
+        var records = new MeasuredRecords(Records());
+        var store = Store(records);
+        var run = NewRun();
+        run.Status = status;
+        run.Invocations["step"] = new WorkflowInvocation { Id = "step", StepType = "set",
+            DataBefore = new JsonObject { ["value"] = new string('x', 10000) } };
+        await store.CreateAsync(run, Ct);
+
+        var previousReads = records.BlockReads;
+        Assert.Equal(phase, (await store.ReadRetentionAsync("tenant", "run", Ct))?.Phase);
+        Assert.Null(await store.ReadRetentionAsync("other", "run", Ct));
+        Assert.Equal(previousReads, records.BlockReads);
+        Assert.Equal(phase, (await store.ReadAsync("tenant", "run", Ct))?.Retention?.Phase);
+        Assert.True(records.BlockReads > previousReads);
+    }
+
     [Fact]
     public async Task CheckpointsRetainTheExactCurrentWorkflowDefinition()
     {
@@ -290,6 +312,7 @@ public sealed class SplitJournalTests(ITestOutputHelper output) : IDisposable
         owner.Run.Events.Add(new(DateTimeOffset.UtcNow, "owner_pending", "/work"));
         var request = new HumanInputRequest { RunId = "run", StepId = "/work/human/one", ParentInvocationId = "/work", Prompt = "Approve?" };
         await other.RequestInputAsync("tenant", "run", 0, request, Ct);
+        Assert.Equal(request.StepId, (await other.ReadRetentionAsync("tenant", "run", Ct))?.WaitIdentity);
         await other.AnswerAsync("tenant", "run", 1, request.StepId, null, Ct);
         await other.CancelAsync("tenant", "run", 2, Ct);
         records.ReadKeys.Clear();

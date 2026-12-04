@@ -16,6 +16,7 @@ public sealed class WorkflowRunService(IWorkflowRunStore store, SecureWorkflowRu
 {
     public string TenantId { get; } = WorkflowExecutionTenant.Resolve(settings);
     public Task<WorkflowRun?> ReadAsync(string id, CancellationToken ct) => store.ReadAsync(TenantId, id, ct);
+    internal Task<OwnerRetention?> ReadRetentionAsync(string id, CancellationToken ct) => store.ReadRetentionAsync(TenantId, id, ct);
     public Task<IReadOnlyList<WorkflowRun>> ListAsync(CancellationToken ct) => store.ListAsync(TenantId, ct);
 
     public async Task<WorkflowRun> CommandAsync(string id, string command, WorkflowRunCommand request, CancellationToken ct)
