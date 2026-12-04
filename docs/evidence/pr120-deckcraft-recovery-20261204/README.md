@@ -50,3 +50,9 @@ The former qualification ordering exported diagnostic exchanges sequentially bef
 The Server approved the reviewed workflow at revision 673 and saved it at revision 675. The first Chromium attempt stopped before submission. The saved plan has no caller inputs. The composer treated this as a prompt-only workflow and required a message. The corrected composer exposes **Run workflow** immediately.
 
 Chromium submitted saved agents with zero inputs, a prompt and multiple fields, and verified their Server execution journals. The admission and form gate on `bf8f4a60` passed 156 tests with two SDK-dependent skips. Live preflight verified the reusable approval, original workspace and tool builds. It found zero matching workflow runs, tool events or execution-provider records. No presentations had been downloaded at that boundary.
+
+## First workflow execution
+
+The approved workflow ran on `bf8f4a60`. All 39 DeckCraft calls completed. The CLI saved and reopened the 60,041-byte original. An independent OOXML inspection verified the eight slides, editable title, diagram, native table, embedded chart workbook and values, illustration and component sources in all eight sets of notes. The original SHA-256 is `89a7c435eb285b99e8c6ed81dfb3871a7dc38a22879e45540dd7ca892fad611c`.
+
+The first slide-review agent reached its four-minute decision deadline while campaign accounting was still reading historical transport records. The terminal workflow journal recorded zero model calls, zero review actions and completed finalization. The matching HTTP journal contained zero physical attempts. The original presentation survived cleanup. The revised file, visual reviews and public downloads were absent from this run.
