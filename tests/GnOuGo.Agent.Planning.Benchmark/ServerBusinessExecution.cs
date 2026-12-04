@@ -238,7 +238,9 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
         if (ServerFileDelivery.Required(report))
         {
             var environment = configurations["GnOuGo.Document.Mcp"].EnvironmentVariables!;
-            environment["Document__FilesOrigin"] = client.BaseAddress!.GetLeftPart(UriPartial.Authority);
+            var origin = client.BaseAddress!.GetLeftPart(UriPartial.Authority);
+            report["execution_origin"] = origin;
+            environment["Document__FilesOrigin"] = origin;
             environment["Document__FilesTenantId"] = state.Request.TenantId;
             var paths = ServerFileDelivery.Names(scenario);
             for (var i = 0; i < paths.Length; i++) environment["Document__PublicationFiles__" + i] = relative + "/" + paths[i];

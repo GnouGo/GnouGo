@@ -47,6 +47,7 @@ internal static class ServerFileDelivery
             e["error"]?.GetValue<bool>() == false && e["result"]?["fileName"]?.ToString() == name &&
             e["result"]?["sizeBytes"]?.GetValue<long>() == stream.Length && e["result"]?["downloadPath"]?.ToString() == expectedReference &&
             downloads.OfType<JsonObject>().Any(d => d["path"]?.ToString() == expectedReference && d["status"]?.GetValue<int>() == 200 &&
+                (report["execution_origin"] is null || d["origin"]?.ToString() == report["execution_origin"]!.ToString()) &&
                 d["bytes"]?.GetValue<long>() == stream.Length && d["sha256"]?.ToString() == sha256));
     }
 

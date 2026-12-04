@@ -34,6 +34,7 @@ public sealed class ServerFileDeliveryTests
     [Theory]
     [InlineData("delivered", true)]
     [InlineData("different_file", false)]
+    [InlineData("foreign_origin", false)]
     [InlineData("different_stored_digest", false)]
     [InlineData("missing_stored_receipt", false)]
     [InlineData("legacy_receipt", true)]
@@ -54,11 +55,13 @@ public sealed class ServerFileDeliveryTests
                 ["verified"] = variant != "negative_outcome", ["downloadPath"] = variant == "different_reference" ? "/other" : url };
             var download = new JsonObject { ["status"] = 200, ["bytes"] = (long)bytes.Length,
                 ["sha256"] = variant == "different_bytes" ? "other" : digest, ["path"] = url };
+            download["origin"] = variant == "foreign_origin" ? "https://foreign.example" : "http://127.0.0.1:8000";
             var report = new JsonObject { ["run"] = "agent", ["execution_run_id"] = "run",
                 ["execution"] = new JsonObject { ["outputs"] = new JsonObject { ["finalOutcome"] = result.ToJsonString() } },
                 ["caller_response"] = new JsonObject { ["agent"] = "agent", ["run"] = "run", ["downloads"] = new JsonArray(download) },
                 ["events"] = new JsonArray(new JsonObject { ["server"] = "GnOuGo.Document.Mcp", ["tool"] = "document_publish", ["error"] = false,
                     ["result"] = new JsonObject { ["fileName"] = "products.xlsx", ["downloadPath"] = url, ["sizeBytes"] = (long)bytes.Length } }) };
+            if (variant != "legacy_receipt") report["execution_origin"] = "http://127.0.0.1:8000";
             if (variant != "legacy_receipt")
                 report["upload_receipts"] = variant == "missing_stored_receipt" ? new JsonObject() : new JsonObject
                 {
