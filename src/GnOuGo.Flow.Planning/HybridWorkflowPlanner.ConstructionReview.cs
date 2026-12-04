@@ -55,6 +55,13 @@ public sealed partial class HybridWorkflowPlanner
             }).ToArray());
         var purpose = global ? PlanningConstruction.GlobalPurpose : PlanningConstruction.LocalPurpose;
         var instructions = global ? PlanningPromptPresentation.PresentDeliveryChannelGuidance(BusinessReviewInstructions) : BusinessReviewInstructions;
+        if (state.Construction.RevisionGuidance is { Length: > 0 } guidance)
+        {
+            context["revisionGuidance"] = guidance;
+            instructions += "\nApply the operator's scoped implementation clarification alongside the original obligations. " +
+                "When a caller must independently verify a returned result, trace the workflow's producer, guards and public bindings. " +
+                "That caller check remains due after return. Keep every check assigned to the workflow and require runtime evidence before reporting successful delivery.";
+        }
         return (context, PlanningCompactConstruction.Request(instructions, context, ConstructionReviewSchema(context, PlanningTokenThresholds.OptimizationAdvisory(state.Request)), purpose));
     }
 

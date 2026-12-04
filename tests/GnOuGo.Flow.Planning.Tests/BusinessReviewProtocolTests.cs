@@ -10,6 +10,24 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class BusinessReviewProtocolTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BusinessReviewReceivesTheOperatorsScopedReturnClarification(bool global)
+    {
+        var (state, _) = await Ready();
+        var original = HybridWorkflowPlanner.CreateConstructionReviewRequest(state, global);
+        const string guidance = "Bind both receipt paths. The caller downloads and compares the bytes after return.";
+        state.Construction!.RevisionGuidance = guidance;
+        var clarified = HybridWorkflowPlanner.CreateConstructionReviewRequest(state, global);
+        Assert.Equal(guidance, clarified.Context["revisionGuidance"]!.ToString());
+        Assert.Contains(guidance, clarified.Request.Prompt);
+        Assert.Contains("every check assigned to the workflow", clarified.Request.Prompt);
+        Assert.Null(original.Context["revisionGuidance"]);
+        Assert.True(JsonNode.DeepEquals(original.Context["requirements"], clarified.Context["requirements"]));
+        Assert.True(JsonNode.DeepEquals(original.Request.StructuredOutputSchema, clarified.Request.StructuredOutputSchema));
+    }
+
+    [Theory]
     [InlineData("current_block", PlanningConstruction.LocalPurpose)]
     [InlineData("completed_workflow", PlanningConstruction.GlobalPurpose)]
     public async Task IssuedReviewPacksValuesWithoutChangingEvidenceOrVerdictSchema(string review, string purpose)
