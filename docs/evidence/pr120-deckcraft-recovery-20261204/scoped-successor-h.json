@@ -341,5 +341,41 @@
     "focusedBusinessReview": 80,
     "documentAll": 77,
     "requiredDiagnosticsOnRevision31": 0
+  },
+  "reviewedRepairChain": {
+    "implementation": "75a2993483287013a2aaa0e1c5b4376999406764",
+    "qualifiedWorker": "8140ce951587f47da66d0b03dc5677556179ebdf",
+    "oldPlannerAtRevision34": {
+      "revision": 34,
+      "acceptedCheckpoint": 3,
+      "planHash": "96ecc59859fabde9c31d7b73cb48fc6bfa9fc7a141479db4e861d805303e4d05",
+      "offersFreshGlobalReview": false,
+      "coversOriginalRequirements": 0,
+      "providerAttemptsAdded": 0,
+      "approved": false
+    },
+    "newPlannerAtRevision34": {
+      "revision": 34,
+      "acceptedCheckpoint": 3,
+      "planHash": "96ecc59859fabde9c31d7b73cb48fc6bfa9fc7a141479db4e861d805303e4d05",
+      "offersFreshGlobalReview": true,
+      "coversOriginalRequirements": 24,
+      "providerAttemptsAdded": 0,
+      "approved": false
+    },
+    "newPlannerAtHeldRevision52": {
+      "revision": 52,
+      "acceptedCheckpoint": 3,
+      "planHash": "96ecc59859fabde9c31d7b73cb48fc6bfa9fc7a141479db4e861d805303e4d05",
+      "offersFreshGlobalReview": true,
+      "coversOriginalRequirements": 24,
+      "providerAttemptsAdded": 0,
+      "approved": false
+    },
+    "liveCheckpoint3": "96ecc59859fabde9c31d7b73cb48fc6bfa9fc7a141479db4e861d805303e4d05",
+    "settledPhysicalCallsAtHandoff": 20,
+    "uncertainCallsAtHandoff": 0,
+    "latestPreviewDispatched": false,
+    "targetedTestsPassed": 544
   }
 }
