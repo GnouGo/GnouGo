@@ -24,6 +24,7 @@ public sealed class BusinessSelectionArchitectureTests
         state.Requirements!.Outputs = step.OutputNames.Select(name => new TaskInput
             { Name = name, Type = new() { Kind = "string" } }).ToList();
         state.Requirements.Outcomes.Add(new("req_15", recorded["callerClause"]!.GetValue<string>()));
+        construction.Requirements.Add(new() { Id = "req_15", Status = "remaining" });
         var baseline = PlanningConstruction.Hash(state.Plan);
         var request = PlanningConstruction.DraftRequest(state, repair: false);
         Assert.Contains("Independent caller checks after return", request.Prompt, StringComparison.Ordinal);

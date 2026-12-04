@@ -50,8 +50,12 @@ internal static partial class PlanningCompactConstruction
                 { ["resultId"] = dependency.ResultId, ["reason"] = dependency.Reason }).ToArray()),
             ["successCriteria"] = List(block.SuccessCriteria)
         };
-        if (state.Requirements?.Outputs is { Count: > 0 })
-            context["returnBoundary"] = "Read each criterion with its original actor. The workflow binds its public outputs from the selected producer results and preserves failure behavior. A caller assigned independent checks performs them after return. Supply its inputs without claiming its observations or seeking a workflow tool for those checks.";
+        var compact = State(state);
+        var clauseIds = block.RequirementIds.SelectMany(id => compact.RequirementSources.GetValueOrDefault(id) ?? [])
+            .ToHashSet(StringComparer.Ordinal);
+        if (compact.CurrentStep is { OutputNames.Count: > 0 } step && step.BlockId == block.Id ||
+            compact.Sources.Any(source => source.Outputs is { Count: > 0 } && clauseIds.Contains(source.Id)))
+            context["returnBoundary"] = "Bind public outputs from the selected producer on the eligible path. Independent caller checks after return consume these bindings. Keep the producer, workflow checks and failure branch.";
         if (block.AnswerRevisions is not { Count: > 0 } revisions) return context;
         var pages = State(state).Sources.Where(source => source.Kind == "answer_page" && revisions.Any(revision =>
             source.Id.StartsWith(FormattableString.Invariant($"answer:{revision}:"), StringComparison.Ordinal)));
