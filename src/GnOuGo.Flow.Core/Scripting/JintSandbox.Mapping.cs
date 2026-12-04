@@ -613,7 +613,7 @@ public sealed partial class JintSandbox
                 case BinaryExpression binary when binary.Operator is Acornima.Operator.StrictEquality or Acornima.Operator.StrictInequality or Acornima.Operator.LogicalOr or Acornima.Operator.LogicalAnd:
                     if (learned && (!Control(binary.Left) || !Control(binary.Right)))
                     {
-                        var rejectedControl = InvalidProgram("Observed scalar tokens cannot be compared or used as booleans. Use m.test for observed text, m.has for presence, or Array.isArray for containers.");
+                        var rejectedControl = InvalidProgram("Observed scalar tokens cannot be compared or used as booleans. Project typed rows for identity matching with a workflow predicate or lookup. A copied ID in a pattern cannot verify identity. Use m.test for text, m.has for presence, or Array.isArray for containers.");
                         rejectedControl.Details!["mapping_failure_reason"] = "opaque_scalar_control";
                         rejectedControl.Details["script_start"] = binary.Start;
                         rejectedControl.Details["script_length"] = binary.End - binary.Start;

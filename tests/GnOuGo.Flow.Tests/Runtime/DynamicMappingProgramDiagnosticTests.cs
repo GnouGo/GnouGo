@@ -22,6 +22,7 @@ public sealed class DynamicMappingProgramDiagnosticTests
         var error = Assert.Throws<WorkflowRuntimeException>(() => JintSandbox.ValidateMapping(script));
         Assert.Equal("CONTRACT_UNSATISFIED", error.Code);
         Assert.Equal("opaque_scalar_control", error.Details!["mapping_failure_reason"]!.ToString());
+        Assert.Contains("workflow predicate or lookup", error.Message, StringComparison.Ordinal);
         Assert.Contains("Observed scalar tokens cannot be compared", error.Message);
         Assert.Equal(script.IndexOf(comparison, StringComparison.Ordinal), error.Details["script_start"]!.GetValue<int>());
         Assert.Equal(comparison.Length, error.Details["script_length"]!.GetValue<int>());

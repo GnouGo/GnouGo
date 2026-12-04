@@ -271,7 +271,6 @@ public sealed partial class DynamicMappingExecutor : IStepExecutor
         m.trim(token); m.decode(token): HTML entities; m.percentDecode(token): URI percent escapes, not plus/HTML; m.resolveUri(observedReference,observedAbsoluteBase).
         m.number(token): invariant decimal; m.has(object,property): presence; m.isNull(value): observed null; m.test(token,pattern): text match.
         Tokens: no literal comparisons/truthiness. Use m.test(token,'^literal$'), m.has, and return the original token. Empty collections need observed support.
-        For opaque_scalar_control, project typed rows for a workflow predicate or lookup. A pattern containing a copied observed ID cannot establish identity across observations.
         Patterns: JS strings, not /regex/; .NET nonbacktracking subset. JS: m.test(item.text,'\\S'); JSON needs four backslashes. Single JS backslash before S becomes literal S.
         Allowed: array map/filter/slice/flatMap, expression-only arrows; literal keys/paths/patterns/control arguments.
         No statements, assignments, arbitrary calls, constructors, globals or invented defaults.
