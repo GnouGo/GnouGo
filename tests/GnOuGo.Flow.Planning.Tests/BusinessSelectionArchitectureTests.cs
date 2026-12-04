@@ -25,7 +25,19 @@ public sealed class BusinessSelectionArchitectureTests
             { Name = name, Type = new() { Kind = "string" } }).ToList();
         state.Requirements.Outcomes.Add(new("req_15", recorded["callerClause"]!.GetValue<string>()));
         construction.Requirements.Add(new() { Id = "req_15", Status = "remaining" });
+        // The captured step imports four ports from three previously accepted producers.
+        state.Plan = new TaskPlan();
+        foreach (var producer in step.Inputs.GroupBy(input => input.Source!))
+        {
+            state.Plan.Root.Tasks.Add(new()
+            {
+                Id = producer.Key, Kind = "value", Objective = "Supply the imported review result.",
+                Outputs = producer.Select(input => new TaskOutput(input.Port!, input.Port == "eligible"
+                    ? new() { Kind = "boolean", Boolean = true } : new() { Kind = "string", Text = "review" })).ToList()
+            });
+        }
         var baseline = PlanningConstruction.Hash(state.Plan);
+        step.BaseHash = baseline;
         var request = PlanningConstruction.DraftRequest(state, repair: false);
         Assert.Contains("Independent caller checks after return", request.Prompt, StringComparison.Ordinal);
         Assert.Contains("returnBoundary", request.Prompt, StringComparison.Ordinal);
