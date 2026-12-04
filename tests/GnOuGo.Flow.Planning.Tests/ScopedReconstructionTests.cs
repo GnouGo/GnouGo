@@ -66,8 +66,10 @@ public sealed class ScopedReconstructionTests
         Assert.Equal(command.Text, PlanningRepairPatch.RequestContext(next)["revisionGuidance"]?.ToString());
     }
 
-    [Fact]
-    public async Task RepeatedImportedWorkCanRequestFreshGlobalReviewAfterItsScopedRepair()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RepeatedImportedWorkCanRequestFreshGlobalReviewAfterItsScopedRepair(bool repairAgain)
     {
         var state = await StoppedAsync();
         var construction = state.Construction!;
@@ -93,8 +95,20 @@ public sealed class ScopedReconstructionTests
         state = await planner.AdvanceAsync(state, Reconstruct(state, Conditional()), runtime, PlannerFixture.Ct);
         for (var turn = 0; turn < 3 && state.Construction!.Candidate is not null; turn++)
             state = await planner.AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+        if (repairAgain)
+        {
+            var firstHash = PlanningConstruction.Hash(state.Plan);
+            state.RequestMeasurements!.Add(new() { Phase = PlanningConstruction.GlobalPurpose, Admission = "admitted", BaselineHash = firstHash });
+            state.Status = PlanningStatus.Stopped;
+            var replacement = Conditional();
+            replacement.Condition!.Boolean = false;
+            state = await planner.AdvanceAsync(state, Reconstruct(state, replacement), runtime, PlannerFixture.Ct);
+            for (var turn = 0; turn < 3 && state.Construction!.Candidate is not null; turn++)
+                state = await planner.AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+            Assert.NotEqual(firstHash, PlanningConstruction.Hash(state.Plan));
+        }
         var history = state.Construction!.Checkpoints;
-        Assert.Equal(2, history.Count);
+        Assert.Equal(repairAgain ? 3 : 2, history.Count);
         block.CompletionCheckpoint = null;
         state.Construction.Compact!.Blocks!.Add(block);
         state.Construction.Compact.CurrentBlockId = block.Id;
@@ -110,6 +124,9 @@ public sealed class ScopedReconstructionTests
         Assert.Equal(history[^1].PlanHash, candidate.Hash);
         Assert.Equal(state.ModelCalls, transition.ModelCalls);
         var intact = PlannerFixture.Clone(state);
+        var alreadyIssued = PlannerFixture.Clone(state);
+        alreadyIssued.RequestMeasurements!.Add(new() { Phase = PlanningConstruction.GlobalPurpose, Admission = "admitted", BaselineHash = history[^1].PlanHash });
+        Assert.Null(PlanningCompactConstruction.PrepareAcceptedTransition(alreadyIssued));
         var review = Assert.Single(history[1].Reviews);
         review["candidateHash"] = hash;
         Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["completionRequirementIds"]);

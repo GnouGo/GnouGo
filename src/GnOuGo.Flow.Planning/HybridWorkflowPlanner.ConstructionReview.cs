@@ -294,8 +294,13 @@ public sealed partial class HybridWorkflowPlanner
         candidate.Reviews.Any(row => JsonNode.DeepEquals(row["openScopes"], Strings(candidate.OpenScopes)) &&
             ReviewValid(state, row, candidate.Hash, candidate.BaseHash, ConstructionClaimsHash(state), global));
     internal static JsonObject? ReviewedCheckpoint(PlanningSession state, PlanningConstructionCheckpoint checkpoint)
+        => checkpoint.InvalidatedTaskIds.Count == 0 ? RecordedCheckpointReview(state, checkpoint) : null;
+
+    // Historical review proves which scoped transition was accepted at that time.
+    // Callers seeking authority over current tasks must use ReviewedCheckpoint.
+    internal static JsonObject? RecordedCheckpointReview(PlanningSession state, PlanningConstructionCheckpoint checkpoint)
     {
-        if (checkpoint.InvalidatedTaskIds.Count != 0 || CheckpointClaimsHash(state, checkpoint) is not { } claims) return null;
+        if (CheckpointClaimsHash(state, checkpoint) is not { } claims) return null;
         return checkpoint.Reviews.LastOrDefault(row => ReviewValid(state, row, checkpoint.PlanHash, checkpoint.BaseHash, claims, global: false));
     }
     internal static string? CheckpointClaimsHash(PlanningSession state, PlanningConstructionCheckpoint checkpoint)

@@ -431,15 +431,28 @@ internal static partial class PlanningCompactConstruction
 
     private static PlanningConstructionCheckpoint? ReviewedScopedBaseline(PlanningSession state)
     {
-        if (state.Construction!.Checkpoints is not [var imported, var revision] ||
+        var history = state.Construction!.Checkpoints;
+        if (history is not [var imported, _, ..] ||
             imported.Fragment["transition"]?.ToString() != "accepted_plan_baseline" ||
             state.Request.Options["accepted_plan_source"] is not JsonObject source ||
             source["awaitScopedRevision"]?.GetValue<bool>() != true || state.Request.Baseline is not { } baseline ||
             source["baselineHash"]?.ToString() != imported.PlanHash || PlanningConstruction.Hash(baseline) != imported.PlanHash ||
-            revision.BaseHash != imported.PlanHash || revision.Step is not { Kind: "revision", BlockId: null } ||
-            !IsLatestReviewedReconstruction(state, 1) || HybridWorkflowPlanner.ReviewedCheckpoint(state, revision) is null) return null;
-        var paths = revision.Fragment["reconstructedTasks"]!.AsArray().Select(path => path!.ToString()).ToArray();
-        return TaskPlanRevisions.PreservesOutsideReconstruction(baseline, state.Plan!, paths) ? imported : null;
+            !IsLatestReviewedReconstruction(state, history.Count - 1)) return null;
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 1; index < history.Count; index++)
+        {
+            var revision = history[index];
+            if (revision.BaseHash != history[index - 1].PlanHash || revision.Step is not { Kind: "revision", BlockId: null } step ||
+                step.BaseHash != revision.BaseHash || revision.Fragment["reconstructedTasks"] is not JsonArray { Count: > 0 } reconstructed ||
+                HybridWorkflowPlanner.RecordedCheckpointReview(state, revision) is null) return null;
+            foreach (var address in reconstructed)
+            {
+                if (address?.ToString() is not { } path || !TaskPlanRevisions.IsReconstructedTask(path) ||
+                    !revision.TaskIds.Contains(path["/tasks/".Length..], StringComparer.Ordinal)) return null;
+                paths.Add(path);
+            }
+        }
+        return TaskPlanRevisions.PreservesOutsideReconstruction(baseline, state.Plan!, [.. paths]) ? imported : null;
     }
 
     private static bool UnstartedBlockRepeatsRequirements(PlanningSession state, PlanningConstructionCheckpoint? imported)
@@ -473,9 +486,10 @@ internal static partial class PlanningCompactConstruction
     private static bool TrySelectReviewedCompletion(PlanningSession state)
     {
         // A staged repair explicitly requests reassessment of the imported workflow.
-        // Submit it once. A global judge that finds missing work owns the next decision.
-        if (state.Construction!.Checkpoints is [var imported, _] && imported.Fragment["transition"]?.ToString() == "accepted_plan_baseline" &&
-            state.RequestMeasurements?.Any(row => row.Phase == PlanningConstruction.GlobalPurpose && row.Admission == "admitted") != true &&
+        // Each reviewed plan may be submitted once. A prior global review only covers its exact baseline.
+        if (state.Construction!.Checkpoints is [var imported, .., var latest] && imported.Fragment["transition"]?.ToString() == "accepted_plan_baseline" &&
+            state.RequestMeasurements?.Any(row => row.Phase == PlanningConstruction.GlobalPurpose && row.Admission == "admitted" &&
+                (row.BaselineHash is null || row.BaselineHash == latest.PlanHash)) != true &&
             FinalReviewRequirementIds(state, out _, reconsiderUnstartedBlock: true, requireReviewedScopedBaseline: true) is { Length: > 0 } claims)
         {
             SetCompletionStep(state, claims);
