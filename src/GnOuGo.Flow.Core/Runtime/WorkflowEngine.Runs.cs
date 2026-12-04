@@ -53,7 +53,7 @@ public sealed partial class WorkflowEngine
             return run.Result!;
         Limits = run.Limits;
         var inheritedBudget = LLMUsageBudget;
-        Journal = new WorkflowRunJournal(lease);
+        Journal = new WorkflowRunJournal(lease, workflow.Document);
         if (run.ApplicationLlmBudgetMode == "unlimited")
         {
             if (run.ModelBudget is not null || run.ModelUsage is null || string.IsNullOrWhiteSpace(run.ApplicationLlmBudgetOrigin))

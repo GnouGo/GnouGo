@@ -5,13 +5,14 @@ using GnOuGo.Flow.Core.Models;
 namespace GnOuGo.Flow.Core.Runtime;
 
 /// <summary>Serializes journal writes while independent branches execute outside the write gate.</summary>
-internal sealed class WorkflowRunJournal(IWorkflowRunLease lease) : ILLMUsageBudgetSink
+internal sealed class WorkflowRunJournal(IWorkflowRunLease lease, CompiledDocument? rootDocument = null) : ILLMUsageBudgetSink
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _storageFailed;
     private System.Runtime.ExceptionServices.ExceptionDispatchInfo? _storageFailure;
     public WorkflowEffectGate Effects { get; } = new();
     public WorkflowRun Run => lease.Run;
+    public CompiledDocument? RootDocument { get; } = rootDocument;
     public bool HasPendingHumanInput => !Run.CancelRequested && Run.Invocations.Values.Any(i => i.Status == "waiting_for_human");
     public bool HasUnresolvedWork => HasUnresolvedOutsideAncestors(null);
     public bool HasUnresolvedOutsideAncestors(string? path) => _storageFailed || Run.Invocations.Values.Any(i =>
