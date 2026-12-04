@@ -831,7 +831,8 @@ internal static partial class ServerLiveDiagnostics
                 RequireReviewedSources(original, "4d88a51f278b4b3bcb0f0f8be918f4b8139f98c0", "explicit global review from an unimplemented block",
                     "src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.CompactConstruction.cs",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Progress.cs");
-                RequireReviewedSourceHistory(original, ["932fb1a37fc865b5ed32c0105f6c3019a74bca89", "66cc4f8481e649adcb33b23504d73a56b52fda08"],
+                RequireReviewedSourceHistory(original, ["932fb1a37fc865b5ed32c0105f6c3019a74bca89", "66cc4f8481e649adcb33b23504d73a56b52fda08",
+                    "75a2993483287013a2aaa0e1c5b4376999406764"],
                     "scoped business review clarification",
                     "src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.ConstructionReview.cs");
                 RequireReviewedSources(original, "7027055842837b68b41f10a65726f2440602d45d", "caller-owned acceptance clauses",
