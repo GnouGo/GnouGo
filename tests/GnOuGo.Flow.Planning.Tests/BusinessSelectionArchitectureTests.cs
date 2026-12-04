@@ -7,6 +7,34 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class BusinessSelectionArchitectureTests
 {
     [Fact]
+    public async Task RecordedDeliverySelectionKeepsPublicationAndExposesTheCallerAcceptanceBoundary()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Discovery", "deckcraft-publication-selection.json");
+        var recorded = JsonNode.Parse(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken))!;
+        var (state, _) = await BusinessReviewProtocolTests.Ready(advisoryOptimization: true);
+        var block = recorded["block"]!.Deserialize(PlanningJsonContext.Default.PlanningConstructionBlock)!;
+        var step = recorded["step"]!.Deserialize(PlanningJsonContext.Default.PlanningConstructionStep)!;
+        var operation = recorded["publication"]!.Deserialize(PlanningJsonContext.Default.PlanningCapability)!;
+        var construction = state.Construction!;
+        construction.Candidate = null;
+        construction.Compact!.Blocks = [block];
+        construction.Compact.CurrentBlockId = block.Id;
+        construction.Compact.CurrentStep = step;
+        state.Catalog!.Capabilities.Add(operation);
+        state.Requirements!.Outputs = step.OutputNames.Select(name => new TaskInput
+            { Name = name, Type = new() { Kind = "string" } }).ToList();
+        state.Requirements.Outcomes.Add(new("req_15", recorded["callerClause"]!.GetValue<string>()));
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        var request = PlanningConstruction.DraftRequest(state, repair: false);
+        Assert.Contains("Independent caller checks after return", request.Prompt, StringComparison.Ordinal);
+        Assert.Contains("returnBoundary", request.Prompt, StringComparison.Ordinal);
+        Assert.Contains("downloadPath", request.Prompt, StringComparison.Ordinal);
+        Assert.All(step.OutputNames, name => Assert.Contains(name, request.Prompt, StringComparison.Ordinal));
+        Assert.Equal(operation.Id, Assert.Single(step.OperationIds));
+        Assert.Equal(baseline, PlanningConstruction.Hash(state.Plan));
+    }
+
+    [Fact]
     public async Task BusinessSelectionHasOnlyBusinessInputsAndDecisions()
     {
         var (state, _) = await BusinessReviewProtocolTests.Ready();

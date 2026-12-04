@@ -9,6 +9,7 @@ internal static partial class PlanningCompactConstruction
     internal const string BusinessSelectionContract = "business_selection_contract";
     internal const string SelectGuidance = """
         Use overallProgress to connect final results, global constraints, accepted contributions and remaining composition. Declarations and reachability establish neither business fulfillment nor observed execution.
+        Scope each block to the workflow's contribution. When the original assigns independent acceptance to the caller, name the returned evidence or references as the workflow results and the caller's subsequent checks as external acceptance criteria.
         Select the next coherent business responsibility from the original request, available contributions and remaining obligations. Describe its objective, information needs, expected results, business dependencies and observable success criteria. Preserve user-required ordering, privacy, reuse and deliverable constraints. Choose neither technical tasks nor implementation structure. Do not turn a helper computation or a generation fragment into a business responsibility. Do not force a fixed number of blocks or collapse unrelated responsibilities into one block. Available contributions are planned behavior, not observed execution results; their review status remains explicit. Depend only on offered results. Retained unresolved needs, current-plan findings and action findings explain why an earlier completion or selection did not advance; they add no original obligations or authority. When the accepted contributions already provide all requested behavior, use the offered completionRequirementIds action to request final global business review instead of selecting the same responsibility again. This is a completion claim, not approval or observed execution success. Missing implementation details belong to implementation; ask a clarification only for a missing business fact. Return the required action object with exactly one offered kind and its payload: block, completion, evidence, or clarification.
         """;
 
@@ -49,6 +50,8 @@ internal static partial class PlanningCompactConstruction
                 { ["resultId"] = dependency.ResultId, ["reason"] = dependency.Reason }).ToArray()),
             ["successCriteria"] = List(block.SuccessCriteria)
         };
+        if (state.Requirements?.Outputs is { Count: > 0 })
+            context["returnBoundary"] = "Read each criterion with its original actor. The workflow binds its public outputs from the selected producer results and preserves failure behavior. A caller assigned independent checks performs them after return. Supply its inputs without claiming its observations or seeking a workflow tool for those checks.";
         if (block.AnswerRevisions is not { Count: > 0 } revisions) return context;
         var pages = State(state).Sources.Where(source => source.Kind == "answer_page" && revisions.Any(revision =>
             source.Id.StartsWith(FormattableString.Invariant($"answer:{revision}:"), StringComparison.Ordinal)));

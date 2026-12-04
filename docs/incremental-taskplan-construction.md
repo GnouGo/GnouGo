@@ -1038,3 +1038,5 @@ paths keeps its latest guidance in fresh implementation requests. The original
 requirements and ordinary validation still govern every selected action.
 Warning mode continues to issue requests whose necessary context crosses a token
 target when physical and financial admission permit it.
+
+When an original request assigns independent acceptance to the caller, the workflow exposes the requested producer fields and preserves its eligibility and failure branches. The caller follows the public references and verifies the returned artifacts after execution. Planning and local review retain the original acceptance clause across this boundary.

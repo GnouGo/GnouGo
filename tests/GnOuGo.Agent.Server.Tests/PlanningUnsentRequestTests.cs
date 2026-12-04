@@ -14,6 +14,12 @@ public sealed class PlanningUnsentRequestTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Theory]
+    [InlineData("expired")]
+    [InlineData("expired_interrupted_release")]
+    [InlineData("expired_missing_evidence")]
+    [InlineData("expired_wire_attempt")]
+    [InlineData("expired_with_receipt")]
+    [InlineData("deadline_open")]
     [InlineData("release")]
     [InlineData("interrupted_release")]
     [InlineData("attempt")]
@@ -23,7 +29,9 @@ public sealed class PlanningUnsentRequestTests
     public async Task ResolveOnlyTheExactUnsentReservation(string scenario)
     {
         await using var fixture = await PlanningPersistenceTests.StoreFixture.CreateAsync();
-        using var owner = PlanningSessionLifecycleTests.Create(fixture, new HybridWorkflowPlanner(), PlanningSessionLifecycleTests.AgentCatalog());
+        var expired = scenario.StartsWith("expired", StringComparison.Ordinal) || scenario == "deadline_open";
+        using var owner = PlanningSessionLifecycleTests.Create(fixture, new HybridWorkflowPlanner(), PlanningSessionLifecycleTests.AgentCatalog(),
+            expiredEvidence: expired && scenario != "expired_missing_evidence" ? new VerifiedObserver() : null);
         var state = await owner.StartAsync("unsent", "Return one result.", false, Ct);
         const string purpose = "construction_implementation";
         const string refusal = "financial_refusal_before_dispatch";
@@ -39,16 +47,16 @@ public sealed class PlanningUnsentRequestTests
         request.ClientRequestId = id;
         var issued = JsonSerializer.Serialize(request, PlanningJsonContext.Default.LLMRequest);
         state.PendingCall = new() { Id = id, Purpose = purpose, Request = request };
-        state.Status = PlanningStatus.Stopped;
+        state.Status = expired ? PlanningStatus.Generating : PlanningStatus.Stopped;
         state.Phase = purpose;
         state.ModelCalls = 2;
         state.Plan = new TaskPlan();
         state.Construction ??= new();
         state.Construction.Checkpoints.Add(new() { Sequence = 1, PlanHash = PlanningConstruction.Hash(state.Plan), Fragment = new() { ["result"] = true } });
-        state.Diagnostics = [new(ErrorCodes.LlmBudgetExceeded, "/", "Refused", true)
+        state.Diagnostics = expired ? [] : [new(ErrorCodes.LlmBudgetExceeded, "/", "Refused", true)
             { BudgetFailure = new("campaign", "test", "cost", 10m, 11m, "EUR", scenario == "missing_refusal" ? "unavailable" : "not_started") }];
         state.RequestMeasurements = [new() { RequestId = id, RequestHash = PlanningGraphCompiler.Fingerprint(issued),
-            Phase = purpose, Result = refusal, Admission = "admitted" }];
+            Phase = purpose, Result = expired ? null : refusal, Admission = "admitted" }];
         var budget = new LLMUsageBudgetSnapshot
         {
             StartedAtUtc = DateTimeOffset.UtcNow, Calls = 2, UncertainCalls = 2, InputTokens = 500,
@@ -70,12 +78,12 @@ public sealed class PlanningUnsentRequestTests
             ["request_hash"] = PlanningGraphCompiler.Fingerprint(issued),
             ["policy"] = state.Request.Options[PlanningTransportPolicies.OptionName]!.DeepClone(),
             ["input_ceiling"] = 400, ["output_ceiling"] = 100, ["reserved_attempts"] = 1,
-            ["transport"] = scenario == "attempt" ? new JsonObject { ["Attempts"] = new JsonArray(new JsonObject { ["Id"] = attemptId }) } : null,
-            ["deadline_utc"] = DateTimeOffset.UtcNow.AddMinutes(2)
+            ["transport"] = scenario is "attempt" or "expired_wire_attempt" ? new JsonObject { ["Attempts"] = new JsonArray(new JsonObject { ["Id"] = attemptId }) } : null,
+            ["deadline_utc"] = DateTimeOffset.UtcNow.AddMinutes(expired && scenario != "deadline_open" ? -2 : 2)
         }.ToJsonString();
         await fixture.Records.UpsertAsync(PlanningModelJournal.HttpCollection, tenant, id, transport, author, Ct);
-        if (scenario == "receipt") await fixture.Records.UpsertAsync(PlanningModelJournal.Collection, tenant, key, "{}", author, Ct);
-        await new PlanningBudgetSink(fixture.Records, tenant, session).PersistAsync(scenario == "interrupted_release"
+        if (scenario is "receipt" or "expired_with_receipt") await fixture.Records.UpsertAsync(PlanningModelJournal.Collection, tenant, key, "{}", author, Ct);
+        await new PlanningBudgetSink(fixture.Records, tenant, session).PersistAsync(scenario is "interrupted_release" or "expired_interrupted_release"
             ? LLMUsageBudgetScope.ReleaseUnsentJournaledAttempt(budget, attemptId) : budget, Ct);
         await using (var db = fixture.CreateDbContext())
         {
@@ -83,11 +91,11 @@ public sealed class PlanningUnsentRequestTests
             await db.SaveChangesAsync(Ct);
         }
 
-        var command = new PlanningCommand { Kind = PlanningSessionService.ResolveUnsentCommand, RequestId = id,
+        var command = new PlanningCommand { Kind = expired ? PlanningSessionService.ResolveExpiredUnsentCommand : PlanningSessionService.ResolveUnsentCommand, RequestId = id,
             ExpectedRevision = scenario == "stale_revision" ? stoppedRevision - 1 : stoppedRevision };
         var grant = new PlanningDiagnosticGrant("test-operator");
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => owner.SubmitAsync(session, command, Ct));
-        if (scenario is not ("release" or "interrupted_release"))
+        if (scenario is not ("release" or "interrupted_release" or "expired" or "expired_interrupted_release"))
         {
             await Assert.ThrowsAsync<PlanningConflictException>(() => owner.SubmitAsync(session, command, Ct, grant));
             Assert.Equal(stoppedRevision, (await owner.GetAsync(session, Ct))!.Revision);
@@ -103,6 +111,7 @@ public sealed class PlanningUnsentRequestTests
         Assert.Null(reloaded.PendingCall);
         Assert.Equal(PlanningStatus.Stopped, reloaded.Status);
         Assert.Equal(2, reloaded.ModelCalls);
+        if (expired) Assert.Equal("expired_before_dispatch", Assert.Single(reloaded.RequestMeasurements!).Result);
         Assert.Equal(PlanningConstruction.Hash(state.Plan), PlanningConstruction.Hash(reloaded.Plan));
         Assert.Equal(state.Construction.Checkpoints[0].PlanHash, Assert.Single(reloaded.Construction!.Checkpoints).PlanHash);
         var accounting = reloaded.Usage!;
@@ -115,5 +124,14 @@ public sealed class PlanningUnsentRequestTests
         Assert.Equal(issued, (await fixture.Records.GetAsync(PlanningModelJournal.RequestCollection, tenant, key, author, Ct))!.Value);
         Assert.Equal(transport, (await fixture.Records.GetAsync(PlanningModelJournal.HttpCollection, tenant, id, author, Ct))!.Value);
         Assert.Null(await fixture.Records.GetAsync(PlanningModelJournal.Collection, tenant, key, author, Ct));
+    }
+
+    private sealed class VerifiedObserver : IPlanningExpiredRequestEvidence
+    {
+        public Task VerifyAsync(PlanningSession state, CancellationToken ct)
+        {
+            Assert.Equal(state.PendingCall!.Id, Assert.Single(state.RequestMeasurements!).RequestId);
+            return Task.CompletedTask;
+        }
     }
 }

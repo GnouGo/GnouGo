@@ -69,11 +69,13 @@ internal static class SchemaPortabilityCampaign
         var records = KeyVaultBenchmarkModel.WorkspaceRecords(root);
         var campaignId = Option(args, "--campaign") ?? throw new ArgumentException("Supply a new --campaign.");
         var campaign = new BenchmarkCampaign(records, campaignId);
-        if (phase == "resolve-unsent-server-request")
+        if (phase is "resolve-unsent-server-request" or "resolve-expired-unsent-server-request")
         {
             await ServerLiveDiagnostics.ResolveUnsentAsync(campaign, root, RequiredOption(args, "--run"),
                 RequiredOption(args, "--request-id"), long.Parse(RequiredOption(args, "--expected-revision"),
-                    System.Globalization.CultureInfo.InvariantCulture), RequiredOption(args, "--expected-evidence"));
+                    System.Globalization.CultureInfo.InvariantCulture), RequiredOption(args,
+                        phase == "resolve-expired-unsent-server-request" ? "--expected-plan" : "--expected-evidence"),
+                expired: phase == "resolve-expired-unsent-server-request");
             return;
         }
         if (phase == "inspect-http-request")

@@ -1463,6 +1463,8 @@ internal static partial class ServerLiveDiagnostics
                     row.Result is not null || row.InputTokens is not null || row.OutputTokens is not null) return false;
                 ordinal++;
             }
+            else if (row is { Admission: "admitted", Result: "expired_before_dispatch", InputTokens: null, OutputTokens: null } &&
+                usage.ReleasedBeforeDispatch?.ContainsKey(row.RequestId + ":attempt:1") == true) ordinal++;
             else if (physical.Remove(row.RequestId)) ordinal++;
             else if (row.Admission != "prepared" || row.Result is not null || row.InputTokens is not null ||
                 row.OutputTokens is not null || row.DurationMilliseconds is not null) return false;
