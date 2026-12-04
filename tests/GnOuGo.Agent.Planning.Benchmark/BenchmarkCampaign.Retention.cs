@@ -84,8 +84,8 @@ internal sealed partial class BenchmarkCampaign
             ValidatePermanentClosure(closure, row.Key[(Id.Length + 1)..]);
             var abandoned = closure["evidence"]!["session_id"]!.ToString();
             var kind = closure["evidence"]?["retention_kind"]?.ToString();
-            var runtimeRoot = kind is RuntimeDiagnosticRetention or FinalizedSdkRetention ? closure["evidence"]?["run_key"]?.ToString() : null;
-            if (kind == FinalizedSdkRetention && sessionId == closure["evidence"]?["execution_run_id"]?.ToString() ||
+            var runtimeRoot = kind is RuntimeDiagnosticRetention or FinalizedSdkRetention or UnreceivedExecutionRetention ? closure["evidence"]?["run_key"]?.ToString() : null;
+            if (kind is (FinalizedSdkRetention or UnreceivedExecutionRetention) && sessionId == closure["evidence"]?["execution_run_id"]?.ToString() ||
                 sessionId == abandoned || sessionId == abandoned + "-execution" || sessionId == abandoned + "-copilot" ||
                 runtimeRoot is not null && (sessionId == runtimeRoot || sessionId == runtimeRoot + "-execution" || sessionId == runtimeRoot + "-copilot"))
                 throw new InvalidOperationException("This planning run is permanently retained as inconclusive and cannot be continued or executed.");
@@ -112,12 +112,14 @@ internal sealed partial class BenchmarkCampaign
             inspection["existing_closure_hash"] = Hash(retained);
             return inspection;
         }
-        if (retentionKind == FinalizedSdkRetention)
+        if (retentionKind is FinalizedSdkRetention or UnreceivedExecutionRetention)
         {
             var owner = await LoadAsync(collection, runKey, ct) ?? throw new InvalidOperationException("The exact Server run is missing.");
             await using var session = await OpenInterruptedServerAsync(owner, collection, runKey, workspace, ct);
             await using var execution = await OpenFinalizedExecutionAsync(owner, workspace!, ct);
-            return await InspectFinalizedSdkAsync(owner, session, execution.Run, requestId, ct, sdkApiVersion);
+            return retentionKind == UnreceivedExecutionRetention
+                ? await InspectUnreceivedExecutionAsync(owner, session, execution.Run, requestId, ct)
+                : await InspectFinalizedSdkAsync(owner, session, execution.Run, requestId, ct, sdkApiVersion);
         }
         if (retentionKind == ProviderProbeRetention)
             return await InspectProviderProbeRetentionAsync(collection, runKey, requestId, ct);
@@ -358,12 +360,14 @@ internal sealed partial class BenchmarkCampaign
         }
         var run = await LoadAsync(collection, runKey, ct);
         var inspectServerHold = UsesServerOnlyReservation(retentionKind) || run is not null && await InspectTerminalServerHoldAsync(run, requestId, retentionKind, ct);
-        var serverRun = retentionKind is InterruptedProcessRetention or FinalizedSdkRetention or UnstartedServerCostRetention || inspectServerHold ? run : null;
+        var serverRun = retentionKind is InterruptedProcessRetention or FinalizedSdkRetention or UnreceivedExecutionRetention or UnstartedServerCostRetention || inspectServerHold ? run : null;
         await using var serverScope = serverRun?["host"]?.ToString() == "GnOuGo.Agent.Server"
             ? await OpenInterruptedServerAsync(serverRun, collection, runKey, workspace, ct) : null;
-        await using var execution = retentionKind == FinalizedSdkRetention && serverScope is not null
+        await using var execution = retentionKind is (FinalizedSdkRetention or UnreceivedExecutionRetention) && serverScope is not null
             ? await OpenFinalizedExecutionAsync(serverRun!, workspace!, ct) : null;
-        var inspected = execution is not null ? await InspectFinalizedSdkAsync(serverRun!, serverScope!, execution.Run, requestId, ct, sdkApiVersion)
+        var inspected = execution is not null && retentionKind == UnreceivedExecutionRetention
+            ? await InspectUnreceivedExecutionAsync(serverRun!, serverScope!, execution.Run, requestId, ct)
+            : execution is not null ? await InspectFinalizedSdkAsync(serverRun!, serverScope!, execution.Run, requestId, ct, sdkApiVersion)
             : serverScope is null ? await InspectPermanentRetentionAsync(collection, runKey, requestId, ct, retentionKind)
             : await InspectInterruptedServerAsync(serverRun!, collection, runKey, requestId, serverScope, ct, retentionKind!);
         if (inspected["evidence_hash"]?.ToString() != expectedEvidenceHash)
@@ -373,7 +377,7 @@ internal sealed partial class BenchmarkCampaign
         closure["operator"] = operatorIdentity; closure["authorization"] = authorization;
         closure["authorization_hash"] = authorizationHash;
         closure["retained_at"] = DateTimeOffset.UtcNow.ToString("O");
-        if (retentionKind is FinalizedSdkRetention or RefusedAfterCampaignPreparationRetention) ValidatePermanentClosure(closure, requestId);
+        if (retentionKind is FinalizedSdkRetention or UnreceivedExecutionRetention or RefusedAfterCampaignPreparationRetention) ValidatePermanentClosure(closure, requestId);
         await SaveAsync("planning-evaluation-closures", requestId, closure, ct);
         return closure;
     }
@@ -390,6 +394,7 @@ internal sealed partial class BenchmarkCampaign
             closure["evidence"] is not JsonObject evidence || evidence["version"]?.GetValue<int>() != 1 ||
             !IsRetentionKind(evidence["retention_kind"]?.ToString()) ||
             evidence["retention_kind"]?.ToString() == FinalizedSdkRetention && !ValidFinalizedSdkEvidence(evidence) ||
+            evidence["retention_kind"]?.ToString() == UnreceivedExecutionRetention && !ValidUnreceivedExecutionEvidence(evidence) ||
             evidence["retention_kind"]?.ToString() == ProviderProbeRetention && !ValidProviderProbeEvidence(evidence) ||
             evidence["retention_kind"]?.ToString() == RuntimeDiagnosticRetention && !ValidRuntimeDiagnosticEvidence(evidence) ||
             UsesServerOnlyReservation(evidence["retention_kind"]?.ToString()) && !ValidServerOnlyReservationEvidence(evidence) ||
@@ -438,7 +443,8 @@ internal sealed partial class BenchmarkCampaign
             evidence["campaign"]?.ToString() != Id || evidence["tenant"]?.ToString() != "benchmark" ||
             evidence["request_id"]?.ToString() != requestId ||
             evidence["session_id"]?.ToString() is not { Length: > 0 } sessionId ||
-            !requestId.StartsWith(sessionId + (evidence["retention_kind"]?.ToString() == FinalizedSdkRetention ? "-copilot:" : ":"), StringComparison.Ordinal) ||
+            !requestId.StartsWith(sessionId + (evidence["retention_kind"]?.ToString() switch
+            { FinalizedSdkRetention => "-copilot:", UnreceivedExecutionRetention => "-execution:", _ => ":" }), StringComparison.Ordinal) ||
             closure["evidence_hash"]?.ToString() != (evidence["retention_kind"]?.ToString() == FinalizedSdkRetention ? FinalizedSdkEvidenceHash(evidence) : Hash(evidence)) ||
             closure["authorization_hash"]?.ToString() != Hash(new JsonObject
                 { ["operator"] = closure["operator"]?.DeepClone(), ["authorization"] = closure["authorization"]?.DeepClone() }) ||
@@ -459,7 +465,7 @@ internal sealed partial class BenchmarkCampaign
     private static bool IsRetentionKind(string? kind) =>
         kind is null or SingleHttp500Retention or SingleHttp502Retention or SingleHttp504Retention or InterruptedProcessRetention or
             ExhaustedPlanningRetriesRetention or UnstartedPlanningRetention or UnstartedServerCostRetention or CancelledPlanningRetention or
-            ProviderProbeRetention or RuntimeDiagnosticRetention or FinalizedSdkRetention || UsesServerOnlyReservation(kind);
+            ProviderProbeRetention or RuntimeDiagnosticRetention or FinalizedSdkRetention or UnreceivedExecutionRetention || UsesServerOnlyReservation(kind);
 
     private static JsonObject? UnfundedRetryEvidence(JsonObject? journal, JsonObject? failure, JsonObject accounting, decimal ceiling)
     {

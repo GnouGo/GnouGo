@@ -17,21 +17,19 @@ internal sealed partial class BenchmarkCampaign
         return await store.OpenEvidenceAsync("benchmark", id, ct);
     }
 
-    private async Task<JsonObject> InspectFinalizedSdkAsync(JsonObject report, ServerRetentionScope scope, WorkflowRun execution, string id, CancellationToken ct, string? sdkApiVersion)
+    private async Task<(PlanningSession Session, JsonObject Configuration)> ReadSavedExecutionEvidenceAsync(JsonObject report,
+        ServerRetentionScope scope, WorkflowRun execution, CancellationToken ct)
     {
         var session = await scope.Store.ReadEvidenceAsync("benchmark", scope.Session, ct) ?? throw new InvalidOperationException("The saved planning session is missing.");
-        var prefix = scope.Session + "-copilot:";
-        if (!id.StartsWith(prefix, StringComparison.Ordinal) || !IsSha256(id[prefix.Length..]) ||
-            report["host"]?.ToString() != "GnOuGo.Agent.Server" || report["phase"]?.ToString() != "server_planning" ||
+        if (report["host"]?.ToString() != "GnOuGo.Agent.Server" || report["phase"]?.ToString() != "server_planning" ||
             report["budget_mode"]?.ToString() != "limited" || report["passed"]?.GetValue<bool>() != false ||
-            report["execution"]?["status"]?.ToString() != WorkflowRunStatus.Failed || report["execution"]?["success"]?.GetValue<bool>() != false ||
-            report["execution"]?["finalization_completed"]?.GetValue<bool>() != true || report["finished_utc"] is null ||
+            report["execution"]?["success"]?.GetValue<bool>() != false || report["finished_utc"] is null ||
             session.Request.SessionId != scope.Session || session.Request.TenantId != "benchmark" || session.Status != PlanningStatus.Saved ||
             !IsSha256(session.ApprovedHash) || session.ApprovedHash != report["execution_artifact_hash"]?.ToString() ||
             session.SavedAgentId is null || session.SavedAgentId != report["saved_agent_id"]?.ToString() || session.SavedAgentId != execution.Limits.AgentId ||
             execution.TenantId != "benchmark" || report["execution_run_id"]?.ToString() != execution.RunId ||
             string.IsNullOrEmpty(session.Yaml) || execution.WorkflowYaml != session.Yaml || !ServerBusinessExecution.MatchesSubmittedInputs(report["inputs"], execution.Inputs))
-            throw new InvalidOperationException("Retention requires the original saved artifact and its finished failed Server execution.");
+            throw new InvalidOperationException("Retention requires the original saved artifact and its unsuccessful Server execution.");
 
         var configurationId = report["campaign_configuration"]?.ToString();
         var selected = IsSha256(configurationId) ? await LoadAsync("planning-evaluation-configuration", "configuration:" + configurationId, ct) : null;
@@ -39,6 +37,17 @@ internal sealed partial class BenchmarkCampaign
             selected["host_configuration_hash"]!.ToString(), ct)).Accepted || frozen["provider"]?.ToString() != report["provider"]?.ToString() ||
             frozen["model"]?.ToString() != report["model"]?.ToString())
             throw new InvalidOperationException("The funded deployment must match the recorded Server configuration.");
+        return (session, selected);
+    }
+
+    private async Task<JsonObject> InspectFinalizedSdkAsync(JsonObject report, ServerRetentionScope scope, WorkflowRun execution, string id, CancellationToken ct, string? sdkApiVersion)
+    {
+        var prefix = scope.Session + "-copilot:";
+        if (!id.StartsWith(prefix, StringComparison.Ordinal) || !IsSha256(id[prefix.Length..]) ||
+            report["execution"]?["status"]?.ToString() != WorkflowRunStatus.Failed || report["execution"]?["finalization_completed"]?.GetValue<bool>() != true)
+            throw new InvalidOperationException("SDK retention requires the exact request and finalized failed execution.");
+        var (session, selected) = await ReadSavedExecutionEvidenceAsync(report, scope, execution, ct);
+        var frozen = selected["configuration"]!.AsObject();
 
         var issued = await OwnedKeysAsync("planning-evaluation-requests", ct, prefix);
         if (issued.Count != 1 || issued[0] != Id + ":" + id)
