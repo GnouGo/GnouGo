@@ -1062,6 +1062,8 @@ If the called workflow has no `outputs` block, the engine returns the called wor
 
 Before executing the called workflow, the runtime applies defaults declared by its `inputs` schema and validates all resolved arguments. Missing required values or type mismatches fail immediately with `INPUT_VALIDATION` and identify the called workflow.
 
+During durable execution, a local call to a member of the approved root document records its workflow key and the run's definition hash. Resumption checks the same definition before using that member. Calls resolved from another document retain their captured document. The runtime can also resume older local calls that captured the complete document.
+
 #### Function scope
 
 `workflow.call` executes the called workflow with its own function scope:
