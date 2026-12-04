@@ -18,9 +18,6 @@ public static class PlanningGraphValidation
         return results;
     }
 
-    internal static JsonObject ResolveValueContract(PlanningGraph graph, PlanningWorkflow workflow, PlanningValue value, PlanningCatalog catalog)
-        => ValueContractResolver(graph, workflow, catalog)(value);
-
     internal static Func<PlanningValue, JsonObject> ValueContractResolver(PlanningGraph graph, PlanningWorkflow workflow, PlanningCatalog catalog)
     {
         var resolver = OptionalValueContractResolver(graph, workflow, catalog);
@@ -45,6 +42,9 @@ public static class PlanningGraphValidation
         for (var wi = 0; wi < graph.Workflows.Count; wi++)
         {
             var workflow = graph.Workflows[wi];
+            // A resolver uses this workflow's producer index and the graph's declared
+            // child interfaces. Full validation has no target and checks every workflow.
+            if (targetWorkflow is not null && workflow.Key != targetWorkflow) continue;
             var path = "/workflows/" + wi;
             var nodes = Located(workflow.Steps, path + "/steps").Concat(Located(workflow.Finally, path + "/finally")).ToArray();
             var byKey = nodes.GroupBy(n => n.Node.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Node, StringComparer.Ordinal);
@@ -92,7 +92,7 @@ public static class PlanningGraphValidation
             }
             foreach (var (node, location) in nodes)
             {
-                if (results is not null && workflow.Key == targetWorkflow)
+                if (results is not null)
                     try
                     {
                         if (ValueSchema(new() { Kind = "output", Source = node.Key }, new(StringComparer.Ordinal)) is { } contract)
@@ -281,7 +281,7 @@ public static class PlanningGraphValidation
                 catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException) { /* The reference/schema diagnostic is reported at its own location. */ }
             }
 
-            if (workflow.Key == targetWorkflow) resolved?.Invoke(value => ValueSchema(value, new(StringComparer.Ordinal)));
+            resolved?.Invoke(value => ValueSchema(value, new(StringComparer.Ordinal)));
 
             void CheckContract(PlanningValue? value, JsonObject expected, string location, string consumer, PlanningCapability? capability = null)
             {

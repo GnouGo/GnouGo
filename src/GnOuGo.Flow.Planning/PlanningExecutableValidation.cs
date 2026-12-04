@@ -27,6 +27,10 @@ public static class PlanningExecutableValidation
         for (var wi = 0; wi < graph.Workflows.Count; wi++)
         {
             var workflow = graph.Workflows[wi]; var path = "/workflows/" + wi;
+            Func<PlanningValue, JsonObject>? resolver = null;
+            JsonObject ResolveContract(PlanningValue value)
+                => (resolver ??= PlanningGraphValidation.ValueContractResolver(graph, workflow, catalog))(value);
+
             Script(workflow.Functions, path + "/functions");
             foreach (var (node, location) in PlanningGraphValidation.Located(workflow.Steps, path + "/steps").Concat(PlanningGraphValidation.Located(workflow.Finally, path + "/finally")))
             {
@@ -35,7 +39,7 @@ public static class PlanningExecutableValidation
                 {
                     try
                     {
-                        var contract = PlanningGraphValidation.ResolveValueContract(graph, workflow, selector, catalog);
+                        var contract = ResolveContract(selector);
                         var outcomes = contract["type"]?.ToString() == "boolean" ? new[] { "true", "false" }
                             : contract["enum"] is JsonArray values ? values.Select(v => v is JsonValue j && j.TryGetValue<string>(out var label) ? label : v?.ToJsonString()).OfType<string>().ToArray() : null;
                         if (outcomes is not null && node.Cases.Any(c => c.Value is not null && !outcomes.Contains(c.Value, StringComparer.Ordinal)))
@@ -51,7 +55,7 @@ public static class PlanningExecutableValidation
                         if (member.Name is not ("items" or "over")) continue;
                         try
                         {
-                            var contract = PlanningGraphValidation.ResolveValueContract(graph, workflow, member.Value, catalog);
+                            var contract = ResolveContract(member.Value);
                             if (contract["type"]?.ToString() != "array" ||
                                 contract["items"] is not JsonObject && contract["maxItems"]?.ToString() != "0")
                                 throw new InvalidOperationException("The loop item schema is unresolved.");
