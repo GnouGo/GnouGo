@@ -1,3 +1,4 @@
+using GnOuGo.Agent.Server.Planning;
 using GnOuGo.Flow.Core.Planning;
 using GnOuGo.Flow.Planning;
 
@@ -11,6 +12,10 @@ internal static class ServerLiveReviewWait
         if (state.Diagnostics.Count == 0)
             return state.InspectionEvents?.LastOrDefault() is { State: "resolved_before_dispatch", RequestId: { } requestId } &&
                 state.Usage?.ReleasedBeforeDispatch?.ContainsKey(requestId + ":attempt:1") == true;
+        if (state.Diagnostics is [{ Code: AcceptedPlanningBaseline.AwaitingRevision }] &&
+            state.Request.Options[AcceptedPlanningBaseline.SourceOption] is { } source)
+            return source["awaitScopedRevision"]?.GetValue<bool>() == true &&
+                source["baselineHash"]?.ToString() == PlanningConstruction.Hash(state.Plan);
         if (state.Diagnostics.All(d => d.Code == "REPLAN_NO_PROGRESS"))
             return construction.RebuildTasks.Count > 0 && construction.Invalidations.Count > 0 &&
                 state.StrategyAttempts?.LastOrDefault()?["identity"]?.GetValue<string>() is { Length: > 0 } last &&

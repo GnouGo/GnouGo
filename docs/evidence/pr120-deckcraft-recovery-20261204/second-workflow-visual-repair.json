@@ -1,0 +1,58 @@
+{
+  "run": "04a192d0c6961667534a208e78650c85",
+  "testedSource": "e6093160db8a1ec8dc22d00ede31cc6a763bf253",
+  "originalToolSource": "be108a46445295eb49140753c6e3ac4e663868ac",
+  "executionArtifact": "0ef346652066f061598e4c9aff417de5f51cb7674de0ddabc60fa41471c347f5",
+  "status": "failed",
+  "completedToolEvents": 56,
+  "slidesRendered": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "imageBearingReceipts": 8,
+  "chartCommandValues": [
+    12,
+    20,
+    24
+  ],
+  "revisedTitle": "GnOuGo en équipe — édition révisée",
+  "finalized": true,
+  "stagedIllustrationReleased": true,
+  "publicDownloads": 0,
+  "originalSha256": "89a7c435eb285b99e8c6ed81dfb3871a7dc38a22879e45540dd7ca892fad611c",
+  "failedTask": "confirm_finding_shape",
+  "boundedAttempts": 2,
+  "rejections": [
+    "opaque_scalar_control",
+    "lost_regex_escape"
+  ],
+  "offlineRepair": {
+    "scope": "/tasks/confirm_finding_shape",
+    "sourcePlan": "63b7f365b2eac39af1fde2ae7f3e25a71f52b5899e55620bb9c3c6129397c2c0",
+    "revisedPlan": "4fed6a15ff8f206861641dae21ed323d99e37c63502de1e591693103be2bf980",
+    "diagnostics": 0,
+    "matches": {
+      "match": true,
+      "nameMismatch": true,
+      "idMismatch": true,
+      "duplicate": true,
+      "missing": true,
+      "empty": true,
+      "nullId": true
+    }
+  },
+  "accounting": {
+    "httpAttempts": 28,
+    "unresolvedAttempts": 0,
+    "knownInputTokens": 38419,
+    "knownOutputTokens": 9608,
+    "measuredUsageTariffEstimateEur": "0.1327261422254974207811348561",
+    "unresolvedReservationEur": 0
+  }
+}

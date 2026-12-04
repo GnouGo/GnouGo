@@ -385,6 +385,12 @@ schema, saved receipt and cumulative accounting; it never rebuilds a pending
 request from newer context. A successful saved HTTP response may be parsed without
 another dispatch. A reservation with no durable outcome stops.
 
+An operator who has already identified a specific correction can set
+`awaitScopedRevision` to true in the accepted plan source and use `--await-scoped-revision`.
+The new owner validates and stores the imported checkpoint, then waits for the
+ordinary revision command before its first planning dispatch. The candidate goes
+through normal scoped and global review and needs its own approval.
+
 An unexecuted qualification started with `--accepted-plan-source` can resume
 after a host replacement at a settled revision. Use
 `--settled-import --resume-scoped-revision <revision> --verify-scoped-baseline <plan-sha256>`

@@ -10,6 +10,7 @@ namespace GnOuGo.Agent.Server.Planning;
 internal static class AcceptedPlanningBaseline
 {
     internal const string SourceOption = "accepted_plan_source";
+    internal const string AwaitingRevision = "ACCEPTED_BASELINE_AWAITING_REVISION";
 
     internal static IReadOnlyList<string> Prepare(PlanningSession target, PlanningSession source, AcceptedPlanSourceDto reference, string workspace)
     {
@@ -67,6 +68,7 @@ internal static class AcceptedPlanningBaseline
             ["sourcePlanHash"] = reference.PlanHash, ["baselineHash"] = PlanningConstruction.Hash(baseline),
             ["sourceDirectory"] = resources.Source, ["destinationDirectory"] = resources.Destination
         };
+        if (reference.AwaitScopedRevision) target.Request.Options[SourceOption]!["awaitScopedRevision"] = true;
 
         List<TaskInput>? CopyInputs(List<TaskInput>? inputs)
         {

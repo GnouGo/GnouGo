@@ -14,6 +14,20 @@ public sealed class DynamicMappingProgramDiagnosticTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private const string Concatenation = "({reference:source.reference + '.suffix'})";
 
+    [Fact]
+    public void ShapeIdentityComparisonIdentifiesTheTypedDecisionNeededByTheWorkflow()
+    {
+        const string comparison = "s.id===source.candidateId";
+        const string script = "source.inspection.shapes.filter(s=>" + comparison + "&&s.name===source.candidateName)";
+        var error = Assert.Throws<WorkflowRuntimeException>(() => JintSandbox.ValidateMapping(script));
+        Assert.Equal("CONTRACT_UNSATISFIED", error.Code);
+        Assert.Equal("opaque_scalar_control", error.Details!["mapping_failure_reason"]!.ToString());
+        Assert.Contains("Observed scalar tokens cannot be compared", error.Message);
+        Assert.Equal(script.IndexOf(comparison, StringComparison.Ordinal), error.Details["script_start"]!.GetValue<int>());
+        Assert.Equal(comparison.Length, error.Details["script_length"]!.GetValue<int>());
+        Assert.DoesNotContain("candidateId", error.Details.ToJsonString());
+    }
+
     [Theory]
     [InlineData("({reference:source.reference + '.suffix'})", "+")]
     [InlineData("({reference:source.reference - 1})", "-")]

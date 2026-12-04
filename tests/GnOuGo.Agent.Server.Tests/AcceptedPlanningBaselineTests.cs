@@ -11,6 +11,34 @@ public sealed class AcceptedPlanningBaselineTests
     private const string Parent = "workflows/qualification";
 
     [Fact]
+    public async Task ImportedCheckpointCanReceiveAScopedReconstructionBeforeFirstDispatch()
+    {
+        await using var fixture = await PlanningPersistenceTests.StoreFixture.CreateAsync();
+        var source = Source();
+        Assert.True(await fixture.Store.TrySaveAsync(source, null, Ct));
+        using var service = PlanningSessionLifecycleTests.Create(fixture, new HybridWorkflowPlanner(), PlanningSessionLifecycleTests.AgentCatalog());
+        var staged = await service.StartAsync(new("second", "Review the file producer.")
+        {
+            AcceptedPlanSource = Reference(source) with { AwaitScopedRevision = true }
+        }, "strict", new("test-operator"), Ct);
+        Assert.Equal(PlanningStatus.Stopped, staged.Status);
+        Assert.True(ServerLiveReviewWait.CanOfferScopedRevision(staged));
+        Assert.Equal(0, staged.ModelCalls);
+        Assert.Null(staged.PendingCall);
+        var replacement = PlanningConstruction.Clone(staged.Plan!).Root.Tasks.Single();
+        replacement.Objective = "Return the observed file reference without changing it.";
+        var revised = await service.SubmitAsync(staged.Request.SessionId, new()
+        {
+            Kind = "revise", ExpectedRevision = staged.Revision, PreserveRequirements = true,
+            Text = replacement.Objective, ReconstructedTasks = [replacement]
+        }, Ct);
+        Assert.Equal(PlanningConstruction.Hash(staged.Plan), PlanningConstruction.Hash(revised.Plan));
+        Assert.Equal(replacement.Objective, revised.Construction!.Candidate!.Plan.Root.Tasks.Single().Objective);
+        Assert.Equal(0, revised.ModelCalls);
+        Assert.Null(revised.ApprovedHash);
+    }
+
+    [Fact]
     public async Task ServerCreatesIndependentlyOwnedBaselineAndReopensRequirements()
     {
         await using var fixture = await PlanningPersistenceTests.StoreFixture.CreateAsync();

@@ -1052,7 +1052,12 @@ internal static partial class ServerLiveDiagnostics
                             throw new ArgumentException("The destination workspace must be owned by this campaign.");
                         start["acceptedPlanSource"] = source;
                         report["accepted_plan_source"] = source.DeepClone();
-                        if (scenario == "deckcraft") start["prompt"] = DeckCraftQualification.PublicationContinuation(relative);
+                        if (source["awaitScopedRevision"]?.GetValue<bool>() == true)
+                        {
+                            if (!awaitScopedRevision) throw new ArgumentException("A staged baseline requires --await-scoped-revision.");
+                            start["prompt"] = "Apply the operator's scoped implementation revision to the accepted plan. Preserve all original requirements and verify the resulting workflow through review and execution.";
+                        }
+                        else if (scenario == "deckcraft") start["prompt"] = DeckCraftQualification.PublicationContinuation(relative);
                     }
                     using var started = await client.PostAsJsonAsync("/api/planning", start);
                     if (!started.IsSuccessStatusCode)

@@ -5,7 +5,11 @@ public sealed record PlanningStartDto(string Name, string Prompt, bool ReviseExi
 {
     public AcceptedPlanSourceDto? AcceptedPlanSource { get; init; }
 }
-public sealed record AcceptedPlanSourceDto(string SessionId, long Revision, string PlanHash, string WorkspaceParent);
+public sealed record AcceptedPlanSourceDto(string SessionId, long Revision, string PlanHash, string WorkspaceParent)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitScopedRevision { get; init; }
+}
 public sealed record PlanningGenerationDto(string Reasoning = "medium", int MaxInputTokensPerRequest = 32_000, int MaxOutputTokens = 32_768);
 public sealed record PlanningCommandDto(string Kind, long ExpectedRevision, string? ArtifactHash = null, string? Text = null, JsonObject? Selections = null, PlanningGenerationDto? Generation = null, string? Mode = null,
     IReadOnlyList<PlanningAnswerDto>? Answers = null, string? RequestId = null)

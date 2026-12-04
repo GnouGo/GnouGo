@@ -284,6 +284,9 @@ can make absent evidence authoritative.
 
 Preflight reports `mapping_failure_kind`, `mapping_failure_reason`, and, for an
 unsupported binary expression, `mapping_operator` and `mapping_node_kind`.
+`opaque_scalar_control` identifies comparisons or boolean tests on opaque
+observations. For a join, project the observed rows into typed fields, compare
+their keys with workflow predicates, and check the number of matches before using a row.
 `script_start` and `script_length` identify the rejected expression in UTF-16 code
 units, with a zero-based offset. Lost regex escapes retain their helper and exact
 escape range. Fresh repair requests include these bounded `failure_details`;

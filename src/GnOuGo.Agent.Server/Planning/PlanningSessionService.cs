@@ -220,6 +220,12 @@ public sealed partial class PlanningSessionService(
             if (baselineRequirements is not null) await ValidateBaselineAsync();
         }
         PlanningGenerationPolicy.Validate(state.Request.Generation, PlanningTokenThresholds.OptimizationAdvisory(state.Request));
+        if (acceptedPlanSource?.AwaitScopedRevision == true)
+        {
+            state.Status = PlanningStatus.Stopped;
+            state.Diagnostics.Add(new(AcceptedPlanningBaseline.AwaitingRevision, "/plan",
+                "The operator requested a scoped revision before planning from the imported checkpoint.", Required: false));
+        }
         if (!await store.TrySaveAsync(state, expectedRevision: null, ct))
         {
             if (automaticId is not null && await store.LoadAsync(Tenant, automaticId, ct) is { } winner) return winner;
@@ -228,7 +234,7 @@ public sealed partial class PlanningSessionService(
         if (files is not null && runId is not null)
             await files.TransferReferencesAsync(Tenant, new(GnOuGo.Files.Core.FileOwnerKind.Execution, runId),
                 new(GnOuGo.Files.Core.FileOwnerKind.Planning, state.Request.SessionId), failureEvidence, ct);
-        if (!PlanningStatus.IsWaiting(state.Status)) _queue.Writer.TryWrite(state.Request.SessionId);
+        if (!PlanningStatus.IsWaiting(state.Status) && !PlanningStatus.IsTerminal(state.Status)) _queue.Writer.TryWrite(state.Request.SessionId);
         return state;
     }
 

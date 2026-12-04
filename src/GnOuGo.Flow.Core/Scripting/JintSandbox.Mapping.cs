@@ -612,7 +612,13 @@ public sealed partial class JintSandbox
                     return;
                 case BinaryExpression binary when binary.Operator is Acornima.Operator.StrictEquality or Acornima.Operator.StrictInequality or Acornima.Operator.LogicalOr or Acornima.Operator.LogicalAnd:
                     if (learned && (!Control(binary.Left) || !Control(binary.Right)))
-                        throw Unsatisfied("Observed scalar tokens cannot be compared or used as booleans. Use m.test for observed text, m.has for presence, or Array.isArray for containers.");
+                    {
+                        var rejectedControl = InvalidProgram("Observed scalar tokens cannot be compared or used as booleans. Use m.test for observed text, m.has for presence, or Array.isArray for containers.");
+                        rejectedControl.Details!["mapping_failure_reason"] = "opaque_scalar_control";
+                        rejectedControl.Details["script_start"] = binary.Start;
+                        rejectedControl.Details["script_length"] = binary.End - binary.Start;
+                        throw rejectedControl;
+                    }
                     Check(binary.Left, bound, depth + 1); Check(binary.Right, bound, depth + 1); return;
                 case UnaryExpression { Operator: Acornima.Operator.TypeOf } type: Check(type.Argument, bound, depth + 1); return;
                 case ConditionalExpression conditional:
