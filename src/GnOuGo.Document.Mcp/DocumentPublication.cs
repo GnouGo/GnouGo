@@ -22,7 +22,7 @@ public sealed class DocumentPublicationTools(DocumentPolicy policy, IOptions<Doc
 
     [McpMeta("gnougo", JsonValue = McpEffectMetadata.Write)]
     [McpServerTool(Name = "document_publish", UseStructuredContent = true, OutputSchemaType = typeof(DocumentPublication)),
-     Description("Publish one existing, host-authorized workspace file to the configured local Files service. Return its same-origin downloadPath to the caller. The upload has an expiry. No file data is included in the model response.")]
+     Description("Stream one existing, host-authorized workspace file to the local Files service. Before returning downloadPath, verify the HTTP 201 receipt's sizeBytes against the opened source stream length, its file name and tenant against the upload, and its file ID. Return the same-origin path, file name, verified byte count and expiry.")]
     public async Task<DocumentPublication> PublishAsync(
         [Description("Exact authorized file path relative to the workspace root.")] string filePath, CancellationToken ct)
     {

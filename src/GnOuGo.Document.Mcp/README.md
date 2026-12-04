@@ -47,6 +47,8 @@ positions. The markdown and plain formats continue to return section text.
 
 Set `Document:EnablePublication` to `true` when the host authorizes delivery. Configure `Document:PublicationFiles` with exact file paths, `Document:FilesOrigin` with the receiving loopback HTTP(S) origin, and `Document:FilesTenantId` with the intended Files tenant. Existing workspace, extension and size restrictions apply. A linked file or parent is ineligible. The workflow returns the successful receipt's same-origin `downloadPath` to its caller. The Files service encrypts the upload and sets its expiry.
 
+The publisher opens the source once and compares its stream length with `sizeBytes` on the HTTP 201 receipt. It checks the file name, tenant and returned file ID before exposing the reference. The caller can then download that reference and independently compare the bytes with the original and the Files manifest.
+
 `document_write` includes the current `document_get_policy` values in its MCP tool description when clients list tools: allowed roots, allowed extensions, default working directory, and max file size. Use those values when selecting a target. Read policy separately when the workflow needs additional or refreshed settings. For XLSX, pass ordered arrays of exact strings or null cells to `rows`, with any requested header as the first row.
 
 Document paths may target normal visible content below the configured workspace, including workflow-owned output below `workflows/<purpose-specific-name>`. The `.GnOuGo/` subtree is reserved for GnOuGo-managed state and is rejected for reads and writes. Recursive `document_list` results omit that reserved tree.

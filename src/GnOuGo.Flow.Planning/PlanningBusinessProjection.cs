@@ -16,6 +16,7 @@ internal static class PlanningBusinessProjection
         var symbols = new TaskPlanSymbols(plan);
         var selected = ReviewedTaskIds(state, global);
         var groups = new HashSet<string>(StringComparer.Ordinal);
+        var invokedGroups = new HashSet<string>(StringComparer.Ordinal);
         var pending = new Queue<string>(selected);
         var openScopes = candidate.OpenScopes.ToHashSet(StringComparer.Ordinal);
         var closedChildren = symbols.Scopes.Where(scope => scope.Owner is not null && !openScopes.Contains(scope.Path))
@@ -47,18 +48,38 @@ internal static class PlanningBusinessProjection
             {
                 foreach (var cleanup in scope.Source.Always) Include(cleanup.Id);
                 if (scope.Owner is { } owner) Include(owner.Id);
-                if (plan.Groups.SingleOrDefault(group => ReferenceEquals(group.Body, scope.Source)) is { } owningGroup)
-                    groups.Add(owningGroup.Id);
+                if (plan.Groups.SingleOrDefault(group => ReferenceEquals(group.Body, scope.Source)) is { } owningGroup &&
+                    groups.Add(owningGroup.Id) && !openScopes.Contains(scope.Path))
+                {
+                    foreach (var value in scope.Source.Outputs.SelectMany(output => TaskPlanCompiler.Values(output.Value)))
+                        if (value.Kind is "output" or "present" && value.Source is { } producer) Include(producer);
+                }
             }
-            if (entry.Task.Group is { } groupId && groups.Add(groupId) && plan.Groups.SingleOrDefault(group => group.Id == groupId) is { } group)
+            if (entry.Task.Group is { } groupId && invokedGroups.Add(groupId) && plan.Groups.SingleOrDefault(group => group.Id == groupId) is { } group)
+            {
+                groups.Add(groupId);
                 foreach (var task in TaskPlanRevisions.Tasks(group.Body)) Include(task.Id);
+            }
         }
         if (global) foreach (var group in plan.Groups) groups.Add(group.Id);
         else if (plan.Groups.SingleOrDefault(group => candidate.Extension.Scope.StartsWith("/groups/" + group.Id + "/", StringComparison.Ordinal)) is { } selectedGroup)
             groups.Add(selectedGroup.Id);
         var requirements = new JsonArray();
-        foreach (var row in PlanningCompactConstruction.OriginalRequirementRows(state, global ? null :
-            PlanningCompactConstruction.LocalRequirementIds(state, selected, exportScopes.Select(scope => scope.Path))).OfType<JsonObject>())
+        var localRequirements = global ? null : PlanningCompactConstruction.LocalRequirementIds(state, selected, exportScopes.Select(scope => scope.Path));
+        var compact = construction.Compact!;
+        if (localRequirements is not null && candidate.AuthorizedPaths?.Any(TaskPlanRevisions.IsReconstructedTask) == true)
+        {
+            // A global excerpt from a clarification can qualify the obligations in that same answer.
+            // Preserve those original requirements when reviewing an operator's scoped replacement.
+            foreach (var page in compact.Sources.Where(source => source.Indexed && source.Kind == "answer_page"))
+            {
+                var prefix = page.Id + ":clause:";
+                if (!compact.GlobalSourceIds.Any(id => id.StartsWith(prefix, StringComparison.Ordinal))) continue;
+                foreach (var (id, clauses) in compact.RequirementSources)
+                    if (clauses.Any(clause => clause.StartsWith(prefix, StringComparison.Ordinal))) localRequirements.Add(id);
+            }
+        }
+        foreach (var row in PlanningCompactConstruction.OriginalRequirementRows(state, localRequirements).OfType<JsonObject>())
             requirements.Add((JsonNode)new JsonObject { ["id"] = row["id"]!.DeepClone(), ["original"] = row["original"]!.DeepClone(),
                 ["evidence"] = "requirement:" + row["id"]!.ToString() });
         var globals = new JsonArray(PlanningCompactConstruction.OriginalGlobalRows(state).OfType<JsonObject>()
@@ -73,7 +94,6 @@ internal static class PlanningBusinessProjection
         // Applicable original interface obligations need their actual declarations,
         // even when the candidate omits the required consumer. A complete interface
         // claim also exposes unexpected declarations; neither grants group access.
-        var compact = construction.Compact!;
         var claimedSources = PlanningCompactConstruction.CandidateCompletionClaims(state)
             .SelectMany(id => compact.RequirementSources.GetValueOrDefault(id) ?? []).ToHashSet(StringComparer.Ordinal);
         var applicableSources = PlanningCompactConstruction.LocalRequirementIds(state, selected,

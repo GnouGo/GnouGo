@@ -6,6 +6,77 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class BusinessProjectionBindingsTests
 {
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ScopedReviewRetainsTheObligationsQualifiedByAnIndexedAnswerExcerpt(bool reconstructed, bool indexed)
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        var candidate = state.Construction!.Candidate!;
+        if (reconstructed) candidate.AuthorizedPaths = ["/tasks/compute"];
+        var compact = state.Construction.Compact!;
+        const string page = "answer:642:byte_verification_blocked:0";
+        const string before = "Compare the Files receipt with the opened native file before returning its reference. ";
+        const string contract = "The publisher contract rejects a receipt with the wrong byte count. ";
+        const string after = "The caller downloads the returned reference and independently verifies its SHA-256.";
+        compact.Sources.Add(new() { Id = page, Kind = "answer_page", Indexed = indexed, Text = before + contract + after,
+            Version = PlanningGraphCompiler.Fingerprint(before + contract + after) });
+        foreach (var (suffix, kind, text) in new[] { (":clause:0", "requirement", before), (":clause:1", "global", contract),
+            (":clause:2", "requirement", after) })
+            compact.Sources.Add(new() { Id = page + suffix, Kind = kind, Indexed = true, Text = text, Version = PlanningGraphCompiler.Fingerprint(text) });
+        compact.GlobalSourceIds.Add(page + ":clause:1");
+        foreach (var (id, suffix, text) in new[] { ("publisher", ":clause:0", before), ("caller", ":clause:2", after) })
+        {
+            state.Requirements!.Outcomes.Add(new(id, text));
+            state.Construction.Requirements.Add(new() { Id = id });
+            compact.RequirementSources[id] = [page + suffix];
+        }
+
+        var context = PlanningBusinessProjection.Build(state, global: false);
+        var requirements = context["requirements"]!.AsArray().Select(row => row!["id"]!.ToString()).ToHashSet();
+        Assert.Equal(reconstructed && indexed, requirements.Contains("publisher"));
+        Assert.Equal(reconstructed && indexed, requirements.Contains("caller"));
+        Assert.DoesNotContain("later", requirements);
+        Assert.Contains(context["globalConstraints"]!.AsArray(), row => row!["text"]!.ToString() == contract);
+        Assert.DoesNotContain(context["claims"]!["completedRequirements"]!.AsArray(), id => id!.ToString() is "publisher" or "caller");
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task LocalReviewIncludesTheProducerOfAClosedGroupExport(bool invoked, bool callVisitedFirst)
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        var candidate = state.Construction!.Candidate!;
+        static PlanTask Text(string id) => new() { Id = id, Kind = "value", Objective = "Record " + id,
+            Outputs = [new("result", new() { Kind = "string", Text = id })] };
+        candidate.Plan.Groups.Add(new() { Id = "review", Body = new()
+        {
+            Tasks = [Text("observe"), new() { Id = "check", Kind = "sequence", Objective = "Check the observation.",
+                DependsOn = ["observe"], Body = new() { Tasks = [Text("correlate")], Outputs = [new("result", Output("correlate", "result"))] } },
+                Text("other_group_action")], Outputs = [new("checked", Output("check", "result"))]
+        } });
+        candidate.Plan.Groups.Add(new() { Id = "unrelated", Body = new() { Tasks = [Text("outside")] } });
+        candidate.Plan.Root.Tasks.Add(new() { Id = "invoke", Kind = "call", Group = "review", Objective = "Run the review." });
+        candidate.TaskIds = ["observe"];
+        if (invoked) candidate.TaskIds.Insert(callVisitedFirst ? 0 : 1, "invoke");
+        candidate.Hash = PlanningConstruction.Hash(candidate.Plan);
+        Assert.Empty(TaskPlanCompiler.ValidateConstruction(candidate.Plan, state.Catalog!, state.Request,
+            candidate.OpenScopes.ToHashSet(StringComparer.Ordinal)).Diagnostics);
+
+        var context = PlanningBusinessProjection.Build(state, global: false);
+        var actions = context["actions"]!.AsArray().Select(r => r!["id"]!.ToString()).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("check", actions);
+        Assert.Contains("correlate", actions);
+        Assert.Equal(invoked, actions.Contains("other_group_action"));
+        Assert.DoesNotContain("outside", actions);
+        var group = Assert.Single(context["scopes"]!.AsArray(), row => row!["id"]!.ToString() == "/groups/review/body")!;
+        Assert.Contains(group["tasks"]!.AsArray(), id => id!.ToString() == "check");
+        Assert.Equal("check", Assert.Single(group["outputs"]!.AsArray())!["value"]!["source"]!.ToString());
+    }
+
     [Fact]
     public async Task LocalReviewSelectsOriginalsFromActualProducersWhileGlobalReviewKeepsAllOriginals()
     {
