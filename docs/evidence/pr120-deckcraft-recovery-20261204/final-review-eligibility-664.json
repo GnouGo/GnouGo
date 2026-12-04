@@ -1,0 +1,65 @@
+{
+  "session": "0015537bda1744818123b640c9765a08",
+  "revision": 664,
+  "retainedPlanHash": "63b7f365b2eac39af1fde2ae7f3e25a71f52b5899e55620bb9c3c6129397c2c0",
+  "checkpoints": 18,
+  "originalAndClarifiedObligations": 22,
+  "publicOutputs": [
+    "qualityReport",
+    "findings",
+    "presentationPath",
+    "beforeDownload",
+    "afterDownload"
+  ],
+  "request300": {
+    "phase": "construction_select",
+    "availableActions": [
+      "block",
+      "evidence",
+      "clarification"
+    ],
+    "selectedBlock": "block_7",
+    "requirements": [
+      "req_9",
+      "req_10",
+      "req_13"
+    ],
+    "previousMatchingSelection": "block_2"
+  },
+  "subsequentRequests": {
+    "from": 301,
+    "through": 305,
+    "action": "implementation evidence requests",
+    "newPlanTasks": 0
+  },
+  "eligibility": {
+    "requirementsPreviouslyUnsupported": [
+      "req_16",
+      "req_17",
+      "req_18",
+      "req_20",
+      "req_21"
+    ],
+    "reviewedExistingProducers": [
+      "step_14_reopen_after",
+      "step_15_final_reviews",
+      "step_16_inspect_final_slides",
+      "step_16_assess_quality",
+      "step_16_final_findings",
+      "step_17_extract_structure",
+      "step_17_final_quality"
+    ],
+    "clarificationAnswerRevision": 642,
+    "ordinaryGlobalReviewOfferedOnReplay": true,
+    "freshReviewRequired": true,
+    "unclosedRequirementsSelected": 14,
+    "modelCallsInReplay": 0,
+    "approved": false
+  },
+  "nextOrdinal": 306,
+  "previewOnly": true,
+  "emptyNextRequestIndexes": 6,
+  "financialEvidence": "campaign-phases-664.json",
+  "replayedSource": "4d88a51f278b4b3bcb0f0f8be918f4b8139f98c0",
+  "qualificationSource": "a34ae7ec4d04eba01d146c0fae09031b52ac018d"
+}
