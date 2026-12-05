@@ -46,10 +46,11 @@ public sealed class BusinessAgentTaskRunner : IAgentTaskRunner
                 ["description"] = tool.Descriptor["description"]?.DeepClone(), ["effect"] = tool.Descriptor["effect"]?.DeepClone()
             };
         return new(Description + " The configured workflow model can inspect PNG/JPEG images from approved tools when vision is enabled. " +
-            "A tool image is stored by SHA-256 and sent as a multimodal input on the next decision. " +
+            "A single call to an image-producing tool scoped to this agent.run supplies both its receipt and its PNG/JPEG to the next decision. " +
+            "The images input is optional and carries existing images from outside this agent. Internally observed images are stored by SHA-256. " +
             "The agent can return structured visual findings with that digest from its observed image references. " +
             "Verify mcp.result by exact capability ID with facts {request,result} and optional content_blocks for mixed results. " +
-            "Inspect the named MCP operation for field contracts. The agent receives its complete pinned schema at execution. Tools: " +
+            "Inspect the named MCP operation for argument contracts when needed. The agent invokes the scoped tool with its pinned schema at execution. Tools: " +
             directory.ToJsonString(), schema);
     }
 

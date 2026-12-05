@@ -47,8 +47,10 @@ public class McpCallExecutorTests
         return await engine.ExecuteAsync(wf, inputs ?? new JsonObject(), cancellationToken);
     }
 
-    [Fact]
-    public async Task BusinessAgentSeesItsInputImageAndTheImageFromItsSelectedMcpTool()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BusinessAgentSeesTheImageFromItsSelectedMcpToolWithOptionalPriorImage(bool hasPriorImage)
     {
         var ct = TestContext.Current.CancellationToken;
         const string sourcePng = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4zwAE/wEHAAH/4iOeWQAAAABJRU5ErkJggg==";
@@ -75,19 +77,24 @@ public class McpCallExecutorTests
         model.Setup(m => m.CallAsync(It.IsAny<LLMRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync((LLMRequest request, CancellationToken _) =>
         {
             Assert.Equal(BusinessAgentTaskRunner.MaximumDecisionOutputTokens, request.MaxTokens);
-            var image = Assert.Single(request.Images!);
-            var expected = calls == 0 ? sourceBytes : bytes;
-            Assert.Equal(expected, image.Bytes);
-            Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(expected)), image.Sha256);
+            if (calls == 0 && !hasPriorImage) Assert.Empty(request.Images ?? []);
+            else
+            {
+                var image = Assert.Single(request.Images!);
+                var expected = calls == 0 ? sourceBytes : bytes;
+                Assert.Equal(expected, image.Bytes);
+                Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(expected)), image.Sha256);
+                Assert.Contains(image.Sha256, request.Prompt);
+            }
             Assert.DoesNotContain(sourcePng, request.Prompt);
             Assert.DoesNotContain(PreviewPng, request.Prompt);
-            Assert.Contains(image.Sha256, request.Prompt);
             return new LLMResponse { Json = new JsonObject { ["action"] = ++calls == 1 ? id : "finish", ["payload"] = "{}" },
                 Usage = new JsonObject { ["prompt_tokens"] = 80, ["completion_tokens"] = 10, ["total_tokens"] = 90 } };
         });
         var engine = new WorkflowEngine { McpClientFactory = transport, ImageArtifacts = store.Object, LLMClient = model.Object,
             LLMCapabilities = capabilities.Object, LlmDefaults = new() { Model = "viewer" }, Limits = new() { TenantId = "tenant", RunId = "run" } };
         engine.AgentTaskRunners["observe"] = runner;
+        var priorImage = hasPriorImage ? $$"""images: [{mimeType: image/png, data: "{{sourcePng}}"}]""" : "";
         var document = CompileDoc($$"""
             version: 1
             workflows:
@@ -99,7 +106,7 @@ public class McpCallExecutorTests
                       runner: observe
                       objective: Inspect the input and the preview returned by the tool
                       workspace: approved
-                      images: [{mimeType: image/png, data: "{{sourcePng}}"}]
+                      {{priorImage}}
                       capabilities: [{{id}}]
                       budget: {max_actions: 1, max_model_calls: 2, max_total_tokens: 36000, max_elapsed_milliseconds: 30000}
                       verification: [{id: preview, kind: mcp.result, subject: {{id}}, facts_schema: {type: object} }]
