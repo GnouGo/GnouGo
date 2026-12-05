@@ -30,4 +30,6 @@ Live campaigns use the tenant's encrypted evidence store. Before dispatch, inspe
 
 Use `--schema-portability report` to compare matching source, model, limits and cohorts. Its qualification gate requires consecutive fresh runs and both Collections variants. The local code-review oracle checks the pinned checkout and report. The workbook oracle checks observations, exact rows and cleanup. DeckCraft qualification reopens the native presentations and checks the caller's downloads.
 
+The [PR #120 scenario outcomes](../../docs/evidence/pr120-live-qualification/outcomes.json) record the source revisions, observed deliverables, attempts, durations, measured costs and outstanding reservations.
+
 The [planner architecture](../../docs/workflow-planning-v9.md) describes construction, approval and replay. The [frozen campaign procedures and authorization history](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/tests/GnOuGo.Agent.Planning.Benchmark/README.md) document the commands and gates used for earlier runs. Their scoped grants apply only to their recorded owners.
