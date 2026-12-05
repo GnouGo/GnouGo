@@ -436,15 +436,87 @@ public sealed class SplitJournalTests(ITestOutputHelper output) : IDisposable
         public bool Equals(JsonNode? x, JsonNode? y) => JsonNode.DeepEquals(x, y);
         public int GetHashCode(JsonNode? obj) => 0;
     }
-    private sealed class MeasuredRecords(IKeyVaultRecordStore inner) : IKeyVaultRecordStore
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancellationPollObservesAChangedJournalEvenDuringTheVersionCheck(bool changeDuringRangeRead)
     {
-        internal int BlockReads, BlockWrites, MaxHeadBytes;
+        var records = new VersionedRecords(Records());
+        var store = Store(records);
+        var run = NewRun();
+        var prefix = string.Concat(Enumerable.Repeat("/workflow/member/iteration/1", 152));
+        for (var index = 0; index < 17; index++)
+        {
+            var id = prefix + "/step/" + index;
+            run.Invocations[id] = new() { Id = id, StepType = "set" };
+        }
+        await store.CreateAsync(run, Ct);
+        await using var owner = await store.AcquireAsync("tenant", "run", 0, Ct);
+        Assert.False(await owner.IsCancellationRequestedAsync(Ct));
+        var headReads = records.HeadReads;
+        Assert.False(await owner.IsCancellationRequestedAsync(Ct));
+        Assert.Equal(headReads, records.HeadReads);
+        Assert.Equal(1, records.RangeReads);
+
+        records.BeforeRange = () => throw new InvalidDataException("Authenticated range unavailable.");
+        await Assert.ThrowsAsync<InvalidDataException>(() => owner.IsCancellationRequestedAsync(Ct));
+        Task Cancel() => store.CancelAsync("tenant", "run", 0, Ct);
+        if (changeDuringRangeRead) records.BeforeRange = Cancel;
+        else await Cancel();
+        Assert.True(await owner.IsCancellationRequestedAsync(Ct));
+        Assert.True(records.HeadReads > headReads);
+        headReads = records.HeadReads;
+        Assert.True(await owner.IsCancellationRequestedAsync(Ct));
+        Assert.Equal(headReads, records.HeadReads);
+        Assert.Equal(changeDuringRangeRead ? 4 : 3, records.RangeReads);
+    }
+
+    [Fact]
+    public async Task SmallCancellationPollsReadTheOriginalRecordDirectly()
+    {
+        var records = new VersionedRecords(Records());
+        var store = Store(records);
+        await store.CreateAsync(NewRun(), Ct);
+        await using var owner = await store.AcquireAsync("tenant", "run", 0, Ct);
+        var headReads = records.HeadReads;
+        Assert.False(await owner.IsCancellationRequestedAsync(Ct));
+        Assert.False(await owner.IsCancellationRequestedAsync(Ct));
+        Assert.Equal(headReads + 2, records.HeadReads);
+        Assert.Equal(0, records.RangeReads);
+    }
+
+    private sealed class VersionedRecords : MeasuredRecords, IKeyVaultRecordReader
+    {
+        private readonly IKeyVaultRecordReader _reader;
+        public VersionedRecords(KeyVaultRecordStore records) : base(records) => _reader = records;
+        public int RangeReads { get; private set; }
+        public Func<Task>? BeforeRange { get; set; }
+        public Task<KeyVaultRecordMetadata?> GetMetadataAsync(string collection, string tenantId, string key, string author, CancellationToken ct = default)
+            => _reader.GetMetadataAsync(collection, tenantId, key, author, ct);
+        public Task<KeyVaultRecordMetadataPage> QueryMetadataAsync(string collection, string tenantId, string prefix, string author,
+            KeyVaultRecordCursor? after = null, int count = 100, CancellationToken ct = default)
+            => _reader.QueryMetadataAsync(collection, tenantId, prefix, author, after, count, ct);
+        public async Task<KeyVaultRecordRange?> ReadRangeAsync(string collection, string tenantId, string key, string author,
+            string? version, int offset, int count, CancellationToken ct = default)
+        {
+            RangeReads++;
+            var before = BeforeRange;
+            BeforeRange = null;
+            if (before is not null) await before();
+            return await _reader.ReadRangeAsync(collection, tenantId, key, author, version, offset, count, ct);
+        }
+    }
+
+    private class MeasuredRecords(IKeyVaultRecordStore inner) : IKeyVaultRecordStore
+    {
+        internal int BlockReads, BlockWrites, HeadReads, MaxHeadBytes;
         internal long WrittenBytes;
         internal string? Fault;
         internal readonly HashSet<string> WrittenBlockKeys = [];
         internal readonly Dictionary<string, int> ReadKeys = [];
         public async Task<KeyVaultRecordValue?> GetAsync(string collection, string tenantId, string key, string author, CancellationToken ct = default)
         {
+            if (collection == EncryptedWorkflowRunStore.Collection) HeadReads++;
             if (collection == "flow-execution-blocks-v1") { BlockReads++; ReadKeys[key] = ReadKeys.GetValueOrDefault(key) + 1; }
             return await inner.GetAsync(collection, tenantId, key, author, ct);
         }

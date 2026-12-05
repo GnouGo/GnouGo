@@ -1,0 +1,219 @@
+{
+  "qualifiedSource": "7ed815b84ca794ed36d8910f36fc6f4611957786",
+  "priorSource": "1bc5ca07a67c34249d7a4df347f67122113afbd5",
+  "liveSource": "8140ce951587f47da66d0b03dc5677556179ebdf",
+  "liveRoot": {
+    "workflow": "f89bc11ac0fdb1988e28840c017ed771",
+    "revision": 5062,
+    "invocations": 1396,
+    "characters": 1115620
+  },
+  "method": "The first poll reads and parses the full owned root. Later polls can reuse its cancellation flag after an authenticated range confirms the same content version. Each series uses the public lease API against the same unchanged isolated database. Times include wall-clock variation on the active host. The median excludes the first poll of each lease.",
+  "recordedGuardJournal": {
+    "characters": 123578,
+    "invocations": 358,
+    "revision": 1235,
+    "unchangedAfterEveryMeasurement": true,
+    "prior": {
+      "binarySha256": "aedd17841706c71d1e9fcce779ba39988826919070d15e8d31290a8640194a67",
+      "milliseconds": [
+        "39.532",
+        "44.5422",
+        "325.2934",
+        "83.9891",
+        "60.2054",
+        "42.6248",
+        "54.7985",
+        "45.3884",
+        "52.833"
+      ],
+      "medianAfterFirstMs": "53.81575"
+    },
+    "updated": {
+      "binarySha256": "0f8e2380dc3e4ae74aeea0aa39dfc56cf3d923e0c9f034f49ba7bf66326eab0b",
+      "milliseconds": [
+        "76.0261",
+        "62.5396",
+        "39.1402",
+        "40.2983",
+        "22.8912",
+        "35.0551",
+        "30.7682",
+        "28.9418",
+        "35.7543"
+      ],
+      "medianAfterFirstMs": "35.4047"
+    }
+  },
+  "syntheticJournalAtLiveSize": {
+    "characters": 1108930,
+    "invocations": 1396,
+    "revision": 0,
+    "unchangedAfterEveryMeasurement": true,
+    "prior": {
+      "binarySha256": "aedd17841706c71d1e9fcce779ba39988826919070d15e8d31290a8640194a67",
+      "milliseconds": [
+        "505.3995",
+        "502.052",
+        "402.0292",
+        "272.2406",
+        "312.5864",
+        "358.977",
+        "520.0922",
+        "313.4029",
+        "439.1411"
+      ],
+      "medianAfterFirstMs": "380.5031"
+    },
+    "updated": {
+      "binarySha256": "0f8e2380dc3e4ae74aeea0aa39dfc56cf3d923e0c9f034f49ba7bf66326eab0b",
+      "milliseconds": [
+        "227.8248",
+        "42.5102",
+        "20.164",
+        "19.3622",
+        "22.7824",
+        "26.7385",
+        "22.8824",
+        "28.2216",
+        "25.9884"
+      ],
+      "medianAfterFirstMs": "24.4354"
+    }
+  },
+  "postCommitSizeRepeat": {
+    "characters": 1108930,
+    "invocations": 1396,
+    "revision": 0,
+    "unchangedAfterEveryMeasurement": true,
+    "prior": {
+      "binarySha256": "aedd17841706c71d1e9fcce779ba39988826919070d15e8d31290a8640194a67",
+      "milliseconds": [
+        "168.2049",
+        "180.7512",
+        "260.7079",
+        "187.8968",
+        "247.8921",
+        "308.2739",
+        "210.4892",
+        "410.9692",
+        "212.3854"
+      ],
+      "medianAfterFirstMs": "230.13875"
+    },
+    "updated": {
+      "binarySha256": "8ec54abd44ab69fcf2ce1c0bf442279c2b36eb995014b28650900440e97859db",
+      "milliseconds": [
+        "241.6989",
+        "45.8529",
+        "19.773",
+        "19.6903",
+        "20.7509",
+        "259.9675",
+        "20.4055",
+        "18.9207",
+        "20.829"
+      ],
+      "medianAfterFirstMs": "20.5782"
+    }
+  },
+  "financialAudit": {
+    "physical": 3965,
+    "measuredEur": "167.970574180449638506487087",
+    "unresolved": 10,
+    "retainedHttpEur": "6.8461665589544133766868158528",
+    "separateApplicationEur": "1.9647508919682904737575167342",
+    "remainingEur": "43.2185083686276576430685804058",
+    "protectedExecutionEur": "8.75",
+    "hPhases": {
+      "construction_intent": {
+        "physical": 2,
+        "settled": 2,
+        "measuredEur": "0.0178749078850405305821665438",
+        "unresolved": 0
+      },
+      "construction_local_judge": {
+        "physical": 4,
+        "settled": 4,
+        "measuredEur": "0.5409957627118644067796610168",
+        "unresolved": 0
+      },
+      "construction_global_judge": {
+        "physical": 5,
+        "settled": 5,
+        "measuredEur": "0.8286247236551215917464996315",
+        "unresolved": 0
+      },
+      "replan": {
+        "physical": 1,
+        "settled": 1,
+        "measuredEur": "0.1415116064848931466470154753",
+        "unresolved": 0
+      },
+      "construction_select": {
+        "physical": 1,
+        "settled": 1,
+        "measuredEur": "0.0166566875460574797347089167",
+        "unresolved": 0
+      },
+      "construction_implementation": {
+        "physical": 8,
+        "settled": 8,
+        "measuredEur": "0.6063904753131908621960206337",
+        "unresolved": 0
+      },
+      "original image review": {
+        "physical": 16,
+        "settled": 16,
+        "measuredEur": "0.0715848378776713338246131171",
+        "unresolved": 0
+      },
+      "native revisions and corrections": {
+        "physical": 20,
+        "settled": 20,
+        "measuredEur": "0.0720246868091378039793662492",
+        "unresolved": 0
+      }
+    }
+  },
+  "checks": {
+    "persistenceTestsPassed": 44,
+    "focusedTestsPassed": 3,
+    "releaseBuildWarnings": 0,
+    "releaseBuildErrors": 0
+  },
+  "providerAttemptsForControls": 0,
+  "nativeOperationsForControls": 0,
+  "qualifiedWorker": {
+    "commit": "7ed815b84ca794ed36d8910f36fc6f4611957786",
+    "benchmarkAssemblySha256": "ada9624dd45042b161f5942b398f9d9b6566ced4078b25e126f02baf3f766a56",
+    "persistenceAssemblySha256": "8ec54abd44ab69fcf2ce1c0bf442279c2b36eb995014b28650900440e97859db",
+    "publisherDiscovery": {
+      "root": "gnougo-pr120-dec5-cancel-read",
+      "assemblySha256": "05c66c704649d67adbd2cbd6a9a7609d692804c431ecc04491bfb8c7f7e35fd2",
+      "previousVersion": "json-v1:e628b8b7213b3ce00e32e9a595a61b9a8f21991f29c5b4981a9e46e3a3ae7fff",
+      "currentVersion": "json-v1:e628b8b7213b3ce00e32e9a595a61b9a8f21991f29c5b4981a9e46e3a3ae7fff",
+      "changedFields": [],
+      "acceptedSavedSelection": true,
+      "toolCalls": 0,
+      "providerAttempts": 0
+    },
+    "stagedCandidate": {
+      "sourcePlan": "96ecc59859fabde9c31d7b73cb48fc6bfa9fc7a141479db4e861d805303e4d05",
+      "destinationBaseline": "60b0c33152a4ce8d5425b7a4ed6734863361a0fcd25a83498b38320f4c0a7c78",
+      "destinationCandidate": "49f3565c616f28495f34657db08d094be0366c1fc223936333961bebb74ea114",
+      "taskCount": 184,
+      "scopes": 1,
+      "fullDiagnostics": 0,
+      "providerAttempts": 0,
+      "localReviewPhase": "construction_local_judge",
+      "localRequestBytes": 406006,
+      "estimatedInputTokens": 135592,
+      "phaseInputLimit": 8000,
+      "executableRuntimeDiagnostics": 0,
+      "destinationYamlSha256": "bcd6bf1046392700fd32ea0d2a65d90ef274248b64bd2d4857c48215c6afa693",
+      "destinationYamlBytes": 3811442
+    },
+    "matchesPriorCandidateBytes": true
+  }
+}
