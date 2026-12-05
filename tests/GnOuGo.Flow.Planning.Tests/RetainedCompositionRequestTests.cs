@@ -52,7 +52,12 @@ public sealed class RetainedCompositionRequestTests(ITestOutputHelper output)
                 JsonSerializer.Serialize(absent.Requires.Items, PlanningJsonContext.Default.ListTaskValue));
         }
         var compiled = new TaskPlanCompiler().Compile(state.Plan, state.Catalog);
-        if (version == "v15") Assert.Empty(compiled.Diagnostics);
+        if (version == "v15")
+        {
+            var diagnostic = Assert.Single(compiled.Diagnostics);
+            Assert.Equal(("TASK_GUARD_CONTRADICTION", "/tasks/record_missing_url_product/requires"), (diagnostic.Code, diagnostic.Location));
+            Assert.Contains("/tasks/open_product_page/requires", diagnostic.Message);
+        }
         else if (version == "v14") Assert.Equal(("TASK_INPUT_TYPE", "/tasks/write_xlsx/inputs/rows"),
             (Assert.Single(compiled.Diagnostics).Code, compiled.Diagnostics[0].Location));
         else

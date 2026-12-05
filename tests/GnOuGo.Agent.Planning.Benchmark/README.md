@@ -4,7 +4,7 @@ The benchmark runs the same progressive planner, compiler and execution runtime 
 
 ## Run the deterministic corpus
 
-From the repository root, run one repetition of each fixture. The default adapter is scripted and makes zero provider requests.
+From the repository root, run one repetition of each fixture. Fixture mode compiles the eight frozen TaskPlans with the production compiler and executes their variants against in-memory capabilities. It makes zero provider requests. The planning status is `compiled_fixture`. Progressive generation is measured separately in live runs.
 
 ```sh
 dotnet run --project tests/GnOuGo.Agent.Planning.Benchmark -- --phase fixture --repetitions 1

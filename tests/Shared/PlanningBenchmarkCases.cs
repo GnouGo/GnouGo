@@ -13,6 +13,10 @@ public static class PlanningBenchmarkCases
     // Opt-in diagnostics do not extend the historical eight-case corpus or its gates.
     public static readonly string[] ProofCases = [TaskProofCase, ReadGroupProofCase];
     public const string FrenchPrompt = "A partir d\u2019une url d\u2019un pullrequest github [https://github.com/AxaFrance/SmartGuide/pull/510](https://github.com/AxaFrance/SmartGuide/pull/510)\nEt d\u2019un texte qui explique ce qu\u2019il faut reviewer.\nJ\u2019aimerais que le workflow r\u00e9alise une review automatique de la pullrequest dont le retour seront pouss\u00e9 sur GitHub afin de pouvoir valider automatiquement ou non et expliquer en commentaire pourquoi.\nPour travailler; un unique clone du projet et travailler uniquement avec ce r\u00e9pertoire pour \u00eatre simple et propre. Installe toutes les d\u00e9pendances, joue les linter, tests unitaires, tests d\u2019int\u00e9grations si pr\u00e9sent. Le feedback de la review doit valider aussi toutes les v\u00e9rifications demand\u00e9es par l\u2019utilisateur.";
+    public static string[] Variants(string name) => name.StartsWith("review_", StringComparison.Ordinal)
+        ? ["nominal", "failure", "incomplete", "rejected", "head_changed", "cancelled", "workflow_denied", "permission_unavailable"]
+        : name == "protected_cleanup" ? ["nominal", "failure", "cancelled", "workflow_denied", "permission_unavailable"] : ["nominal", "alternate"];
+
     public static string Prompt(string name) => name switch
     {
         "local" => "Return a numeric output named result equal to 6 times 7. No inputs or external calls.",
@@ -102,6 +106,14 @@ public static class PlanningBenchmarkCases
         }
         private void WorkingDirectory(JsonNode? args) { if (args?["directory"]?.ToString() != Directory) Violations.Add("wrong_directory"); }
         private string Event() => _checks.Values.Any(c => c["status"]?.ToString() == "failed") ? "REQUEST_CHANGES" : !_evaluated || _checks.Values.Any(c => c["status"]?.ToString() == "incomplete") ? "COMMENT" : "APPROVE";
+        public bool VerifyOutcome(RunResult? result, bool denied)
+        {
+            if (denied) return result?.Success != true && Effects.Count == 0;
+            if (variant == "cancelled") return result?.Success != true && Violations.Count == 0 &&
+                Effects.LastOrDefault() == (name == "protected_cleanup" ? "cleanup" : "remove_workspace") && !Effects.Contains("publish_review");
+            return result is not null && Verify(result);
+        }
+
         public bool Verify(RunResult result)
         {
             if (name == TaskProofCase) return result.Success && Effects.Count == 0 && Violations.Count == 0 && ProofOutputsCorrect(name, result.Outputs, variant);

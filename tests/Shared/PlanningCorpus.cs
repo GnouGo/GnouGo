@@ -150,21 +150,6 @@ public static class PlanningCorpus
     }
     public sealed class Human(bool answer = true) : IHumanInputProvider
     { public Task<JsonNode?> RequestInputAsync(HumanInputRequest request, CancellationToken ct) => Task.FromResult<JsonNode?>(new JsonObject { ["response"] = answer }); }
-    public sealed class Runtime(string name, WorkflowEngine engine, ILLMClient? live = null) : IPlanningRuntime
-    {
-        private readonly WorkflowPlanningRuntime _actual = new(engine, (_, _) => Task.CompletedTask);
-        public ICapabilityCatalog Capabilities => _actual.Capabilities;
-        public List<PlanningDiagnostic> DiagnosticHistory { get; } = [];
-        public Task<PlanningCatalog> DiscoverAsync(PlanningRequest request, CancellationToken ct) => _actual.DiscoverAsync(request, ct);
-        public async Task<LLMResponse> CallAsync(LLMRequest request, string purpose, CancellationToken ct)
-        {
-            if (live is not null) return await live.CallAsync(request, ct);
-            throw new InvalidOperationException("Offline fixture '" + name + "' must provide explicit current incremental responses.");
-        }
-        public Task<IReadOnlyList<PlanningDiagnostic>> ValidateAsync(PlanningArtifactValidationRequest request, CancellationToken ct) => _actual.ValidateAsync(request, ct);
-        public Task<IReadOnlyList<PlanningDiagnostic>> ValidateCatalogAsync(PlanningCatalog catalog, CancellationToken ct) => _actual.ValidateCatalogAsync(catalog, ct);
-        public Task CheckpointAsync(PlanningSession state, CancellationToken ct) { DiagnosticHistory.AddRange(state.Diagnostics.Where(d => !DiagnosticHistory.Contains(d))); return Task.CompletedTask; }
-    }
 }
 
 /// <summary>Static TaskPlan input for compiler and oracle fixtures; never a planning response protocol.</summary>

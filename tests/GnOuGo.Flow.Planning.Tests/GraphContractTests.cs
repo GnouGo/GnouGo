@@ -113,7 +113,7 @@ public sealed class GraphContractTests
     [InlineData(true)]
     public async Task ProjectionRejectsMissingFieldsAndOpaqueAlternatives(bool opaque)
     {
-        var runtime = new PlanningCorpus.Runtime("conditional", new WorkflowEngine { McpClientFactory = new PlanningBenchmarkCases.Environment("conditional").Factory() });
+        var runtime = new WorkflowPlanningRuntime(new() { McpClientFactory = new PlanningBenchmarkCases.Environment("conditional").Factory() }, (_, _) => Task.CompletedTask);
         var request = new PlanningRequest();
         var catalog = await runtime.DiscoverAsync(request, PlannerFixture.Ct);
         var source = Assert.Single(await runtime.Capabilities.ListSourcesAsync(PlannerFixture.Ct));

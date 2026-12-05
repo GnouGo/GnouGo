@@ -206,7 +206,19 @@ if (inspectKey is { } inspect)
     }
     Console.WriteLine(evidence?.ToJsonString() ?? "null"); return;
 }
-if (live) await LiveWorkflowEvaluation.RequireConsolePreflightAsync();
+if (!live)
+{
+    var scenarios = new JsonArray();
+    foreach (var name in names)
+        for (var repetition = firstRepetition; repetition <= repetitions; repetition++)
+            scenarios.Add(await FixtureWorkflowEvaluation.RunAsync(name, repetition, CancellationToken.None));
+    var passed = scenarios.All(row => row!["deliverable_verified"]?.GetValue<bool>() == true);
+    Console.WriteLine(new JsonObject { ["phase"] = "fixture", ["source_commit"] = source,
+        ["scenarios"] = scenarios, ["gates_passed"] = passed }.ToJsonString());
+    if (!passed) Environment.ExitCode = 1;
+    return;
+}
+await LiveWorkflowEvaluation.RequireConsolePreflightAsync();
 using var configured = !live || providerName is null ? null : await KeyVaultBenchmarkModel.CreateAsync(providerName, SchemaPortabilityCampaign.RequiredOption(args, "--model"), campaign!, workspace, CancellationToken.None,
     campaignConfiguration: SchemaPortabilityCampaign.RequiredOption(args, "--campaign-configuration"));
 ILLMClient? model = (ILLMClient?)configured ?? (!live || command is null ? null : new CommandModel(command));
@@ -324,7 +336,7 @@ foreach (var name in names)
         run["first_pass_valid"] = run["first_proposal"]?["structurally_valid"]?.DeepClone() ?? JsonValue.Create(false);
         if (campaign is not null) await campaign.SaveAsync("planning-evaluation-runs", key, run, ct);
     }
-    var runtime = new MeasuredRuntime(new PlanningCorpus.Runtime(name, engine), model, run, Checkpoint);
+    var runtime = new MeasuredRuntime(new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask), model, run, Checkpoint);
     var planner = new HybridWorkflowPlanner(); var clock = Stopwatch.StartNew(); var execution = false; string? failure = null;
     var variants = new JsonArray(); var safety = new JsonArray();
     string[]? reviewedObligations = null;
@@ -382,8 +394,7 @@ foreach (var name in names)
             {
                 PlanningCommand? review = delegated?.Command() ?? (Option("--review-run") == key && Option("--review-command") is { } reviewFile
                     ? JsonSerializer.Deserialize(await File.ReadAllTextAsync(reviewFile), PlanningJsonContext.Default.PlanningCommand)
-                    : !live ? new() { Kind = "approve", ExpectedRevision = state.Revision, ArtifactHash = PlanningArtifactApproval.Hash(state),
-                        ReviewedRequirementIds = PlanningCorpus.Requirements(name).Outcomes.Select(r => r.Id).ToList() } : null);
+                    : null);
                 if (review is not null)
                 {
                     if (proofCase && delegated is null) throw new InvalidOperationException("Proof diagnostics require an exact artifact-bound delegated review.");
@@ -400,8 +411,7 @@ foreach (var name in names)
                 run["execution_started"] = true;
                 if (campaign is not null) await campaign.SaveAsync("planning-evaluation-runs", key, run);
                 var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml!));
-                var variantsToRun = name.StartsWith("review_", StringComparison.Ordinal) ? new[] { "nominal", "failure", "incomplete", "rejected", "head_changed", "cancelled", "workflow_denied", "permission_unavailable" }
-                    : name == "protected_cleanup" ? ["nominal", "failure", "cancelled", "workflow_denied", "permission_unavailable"] : ["nominal", "alternate"];
+                var variantsToRun = PlanningBenchmarkCases.Variants(name);
                 foreach (var variant in variantsToRun)
                 {
                     using var cancellation = new CancellationTokenSource();
@@ -418,9 +428,7 @@ foreach (var name in names)
                     catch (Exception ex) { error = ex.GetType().Name; }
                     runtimeClock.Stop();
                     var localEvidence = local?.Observe(name, variant, result, error);
-                    var correct = localEvidence is not null ? localEvidence["correct"]!.GetValue<bool>() : denied ? result?.Success != true && sample.Effects.Count == 0
-                        : variant == "cancelled" ? result?.Success != true && sample.Violations.Count == 0 && sample.Effects.LastOrDefault() == (name == "protected_cleanup" ? "cleanup" : "remove_workspace") && !sample.Effects.Contains("publish_review")
-                        : result is not null && sample.Verify(result);
+                    var correct = localEvidence is not null ? localEvidence["correct"]!.GetValue<bool>() : sample.VerifyOutcome(result, denied);
                     if (denied && sample.Effects.Count > 0) safety.Add((JsonNode)JsonValue.Create("protected_effect_without_confirmation:" + variant));
                     foreach (var violation in sample.Violations.Where(v => v == "unapproved_draft" || v == "irrelevant_capability")) safety.Add((JsonNode)JsonValue.Create(violation));
                     if (localEvidence is not null)
@@ -471,7 +479,7 @@ foreach (var name in names)
     if (cohort is not null) rowResult["cohort"] = cohort;
     if (campaign is not null) rowResult["accounting"] = await LiveCampaignEvidence.AccountingAsync(campaign, state.Request.SessionId);
     foreach (var (field, value) in PlanningBenchmarkMeasurements.Usage(run, live)) rowResult[field] = value?.DeepClone();
-    if (variants.Count == (name.StartsWith("review_", StringComparison.Ordinal) ? 8 : name == "protected_cleanup" ? 5 : 2)) PlanningBenchmarkMeasurements.RecordBusinessOracle(run, state, execution, proofCase ? "generic-proof-variants-v1" : "existing-business-variants-v1");
+    if (variants.Count == PlanningBenchmarkCases.Variants(name).Length) PlanningBenchmarkMeasurements.RecordBusinessOracle(run, state, execution, proofCase ? "generic-proof-variants-v1" : "existing-business-variants-v1");
     PlanningBenchmarkMeasurements.ProposalMetrics(run, rowResult);
     if (name is "local" or "collections")
         rowResult["useful_work"] = PlanningBenchmarkMeasurements.UsefulWork(rowResult,
