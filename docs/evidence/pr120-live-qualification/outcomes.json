@@ -1,5 +1,5 @@
 {
-  "observed_utc": "2026-12-05T15:37:43+00:00",
+  "observed_utc": "2026-12-05T15:41:32+00:00",
   "accounting": {
     "campaign": "pr120-agent-routing-20261126-30",
     "ceiling_eur": 220,
@@ -726,5 +726,24 @@
       "prepared_prompt_tokens_from_independent_tokenizer": 1755,
       "token_usage_verified": false
     }
-  ]
+  ],
+  "historical_amazon_browser_readback": {
+    "run": "amazon-visits-v12-win-02",
+    "origin": "direct browser diagnostic",
+    "query": "chaussure geox homme 45",
+    "events_sha256": "be1f9e4f5ebf6069e40ea954f8c4db73d7703df6ccdc9cfcb1ad9cbb325a4313",
+    "search_records": 1604,
+    "distinct_detail_visits_with_http_200": 10,
+    "detail_order_matches_historical_selection": true,
+    "current_oracle_passed": false,
+    "current_oracle_findings": [
+      "complete_owned_search_required",
+      "source_resolutions_incomplete",
+      "first_product_visits_incomplete"
+    ],
+    "source_acceptance_record_present": false,
+    "new_model_calls": 0,
+    "generated_workflow_executed": false,
+    "workbook_verified": false
+  }
 }
