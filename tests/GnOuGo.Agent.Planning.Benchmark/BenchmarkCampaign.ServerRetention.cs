@@ -105,7 +105,7 @@ internal sealed partial class BenchmarkCampaign
                 nativeCancellation?["revision"]?.GetValue<long>() != state.Revision - 1)
                 throw new InvalidOperationException("The cancelled native response requires its exact operator cancellation marker.");
         }
-        var timedOutAfterNativeProgress = terminalTimeout && MatchesStoppedNativeTimeout(serverHttp?["transport"], journal, failure);
+        var timedOutAfterNativeProgress = terminalTimeout && MatchesStoppedNativeTimeout(serverHttp?["transport"], journal, failure, state.UpdatedAtUtc);
         var cancelledAttempt = interruptedHeaders || nativeCancellation is not null;
         var hasPhysicalReservation = cancelledAttempt || timedOutAfterNativeProgress;
         if (await LoadAsync("planning-evaluation-receipts", requestId, ct) is not null ||
@@ -240,12 +240,16 @@ internal sealed partial class BenchmarkCampaign
                 "ResponseId", "ProviderRequestId", "StreamFailure", "ProviderErrorCode", "TerminationStatus" }.All(k => a[k] is null) &&
             a["ProtocolComplete"]?.GetValue<bool>() != true && a["UsageKnown"]?.GetValue<bool>() != true;
 
-    internal static bool MatchesStoppedNativeTimeout(JsonNode? server, JsonObject? journal, JsonObject? failure)
+    private static bool MatchesStoppedNativeTimeout(JsonNode? server, JsonObject? journal, JsonObject? failure, DateTimeOffset stoppedAt)
         => server is JsonObject && JsonNode.DeepEquals(server, journal?["transport"]) &&
            server["Attempts"] is JsonArray { Count: 1 } attempts && attempts[0] is JsonObject attempt &&
            attempt["FailurePhase"]?.ToString() == "response_body" && attempt["CancellationSource"]?.ToString() == "attempt_deadline" &&
            attempt["DeadlineAtUtc"]?.GetValue<DateTimeOffset>() is { } deadline &&
-           attempt["CompletedAtUtc"]?.GetValue<DateTimeOffset>() >= deadline &&
+           attempt["StartedAtUtc"]?.GetValue<DateTimeOffset>() is { } started && started < deadline &&
+           attempt["CompletedAtUtc"]?.GetValue<DateTimeOffset>() is { } completed && completed >= started &&
+           // The cancellation timer and the UTC timestamps use different clocks. A small
+           // lead requires independent evidence that the stopped session outlived its deadline.
+           (completed >= deadline || stoppedAt >= deadline && deadline - completed <= TimeSpan.FromMilliseconds(16)) &&
            failure?["stage"]?.ToString() == "dispatch" && failure["exception_type"]?.ToString() == "LLMClientException" &&
            failure["kind"]?.ToString() == "Timeout" && failure["retryable"]?.GetValue<bool>() == true &&
            failure["attempt_count"]?.GetValue<int>() == 1 && failure["failure_phase"]?.ToString() == "response_body" &&

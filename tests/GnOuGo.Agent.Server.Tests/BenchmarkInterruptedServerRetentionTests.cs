@@ -94,6 +94,11 @@ public sealed partial class BenchmarkPermanentRetentionTests
 
     [Theory]
     [InlineData("exact")]
+    [InlineData("timer_fired_four_ms_early")]
+    [InlineData("deadline_not_observed")]
+    [InlineData("completed_before_start")]
+    [InlineData("premature_completion")]
+    [InlineData("caller_cancelled")]
     [InlineData("different_attempt")]
     [InlineData("received_usage")]
     [InlineData("different_wire")]
@@ -114,12 +119,19 @@ public sealed partial class BenchmarkPermanentRetentionTests
 
         var id = RequestId + ":1";
         var providerHash = new string('b', 64);
-        var finished = DateTimeOffset.UtcNow;
+        var finished = variant == "deadline_not_observed" ? state.UpdatedAtUtc : state.UpdatedAtUtc.AddSeconds(-1);
+        var deadline = variant switch
+        {
+            "timer_fired_four_ms_early" or "deadline_not_observed" or "completed_before_start" => finished.AddMilliseconds(4),
+            "premature_completion" => finished.AddSeconds(1),
+            _ => finished
+        };
+        var started = variant == "completed_before_start" ? finished.AddMilliseconds(2) : finished.AddMinutes(-4.5);
         var wire = new JsonObject { ["Fingerprint"] = new string('a', 64),
             ["Transport"] = new JsonObject { ["IsStreaming"] = true, ["EffectiveMode"] = "Streaming", ["Protocol"] = LLMTransportResolver.ChatCompletions },
-            ["Attempts"] = new JsonArray(new JsonObject { ["Id"] = id, ["StartedAtUtc"] = finished.AddMinutes(-4.5),
-                ["DeadlineAtUtc"] = finished, ["CompletedAtUtc"] = finished, ["Failure"] = "timeout", ["FailurePhase"] = "response_body",
-                ["CancellationSource"] = "attempt_deadline", ["ProviderRequestIdHash"] = providerHash, ["ObservedStatus"] = 200,
+            ["Attempts"] = new JsonArray(new JsonObject { ["Id"] = id, ["StartedAtUtc"] = started,
+                ["DeadlineAtUtc"] = deadline, ["CompletedAtUtc"] = finished, ["Failure"] = "timeout", ["FailurePhase"] = "response_body",
+                ["CancellationSource"] = variant == "caller_cancelled" ? "caller" : "attempt_deadline", ["ProviderRequestIdHash"] = providerHash, ["ObservedStatus"] = 200,
                 ["ContentType"] = "text/event-stream", ["ResponseBodyComplete"] = false, ["PartialBodyBase64"] = "YQ==",
                 ["UsageKnown"] = variant == "received_usage" ? true : null,
                 ["RetryDecision"] = "blocked; incomplete native stream; exact receipt recovery required" }) };
@@ -136,7 +148,7 @@ public sealed partial class BenchmarkPermanentRetentionTests
             ["physical_request_id"] = variant == "different_attempt" ? RequestId + ":2" : id, ["provider_request_id_sha256"] = providerHash }, Ct);
         const string retention = BenchmarkCampaign.ExhaustedPlanningRetriesRetention;
         Task<JsonObject> Inspect() => campaign.InspectPermanentRetentionAsync("planning-evaluation-runs", InterruptedServerRun, RequestId, Ct, retention, workspace);
-        if (variant != "exact")
+        if (variant is not ("exact" or "timer_fired_four_ms_early"))
         {
             await Assert.ThrowsAsync<InvalidOperationException>(Inspect);
             return;
