@@ -6,9 +6,11 @@ namespace GnOuGo.AI.Local.Tests;
 
 public sealed class RealModelSmokeTests
 {
-    [Fact]
+    [Theory]
+    [InlineData(5)]
+    [InlineData(128)]
     [Trait("Category", "LocalModelSmoke")]
-    public async Task Qwen3_GeneratesValidatedStructuredPlan()
+    public async Task Qwen3_GeneratesValidatedStructuredPlan(int maximumItems)
     {
         if (!string.Equals(Environment.GetEnvironmentVariable("GNOUOGO_LOCAL_MODEL_SMOKE"), "1", StringComparison.Ordinal))
             return;
@@ -30,7 +32,7 @@ public sealed class RealModelSmokeTests
                 {
                     ["type"] = "array",
                     ["minItems"] = 1,
-                    ["maxItems"] = 5,
+                    ["maxItems"] = maximumItems,
                     ["items"] = new JsonObject
                     {
                         ["type"] = "object",
