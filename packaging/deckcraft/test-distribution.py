@@ -15,7 +15,7 @@ SUITES = {
     "GnOuGo.AI.Core.Tests": ("VisionRequiresDeclaredCapabilityAndTransmitsTheImageInTheHttpBody",),
     "GnOuGo.Flow.Tests": (
         "MixedPreviewProducesAReusableImageInputForTheNextWorkflowStep",
-        "BusinessAgentSeesItsInputImageAndTheImageFromItsSelectedMcpTool",
+        "BusinessAgentSeesTheImageFromItsSelectedMcpToolWithOptionalPriorImage",
     ),
     "GnOuGo.Flow.Integrations.Tests": ("HeadlessCliCreatesEditsReopensAndRenders", "VisionReservationUsesEachTransmittedImageAndExactModelRules"),
 }
