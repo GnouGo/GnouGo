@@ -1,5 +1,16 @@
 # Planning benchmark
 
+## Scenario results
+
+The corpus runner emits a `scenarios` array in its final summary. For a read-only report from exported Server runs or individual corpus result rows, run the following command from the repository root.
+
+```sh
+dotnet run --project tests/GnOuGo.Agent.Planning.Benchmark -- --scenario-report run-a.json run-b.json
+```
+
+Each row reports planning and execution separately. Deliverable verification comes from the execution oracle. A missing observation is JSON null. Logical planning calls, physical planning and execution attempts, known EUR costs and unresolved reservations have separate fields. Fixture runs use a local adapter and incur zero provider spend. Report generation opens only the supplied files and writes to standard output.
+
+
 The benchmark uses the single active format-11 incremental planner, deterministic
 TaskPlan compiler and JavaScript → YAML v15 runtime. Previous planning protocols
 cannot be selected, continued, replayed or upgraded. Their encrypted records,

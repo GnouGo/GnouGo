@@ -1234,6 +1234,8 @@ internal static partial class ServerLiveDiagnostics
                 Console.WriteLine(await response.Content.ReadAsStringAsync());
                 if (report["passed"]?.GetValue<bool>() != true) Environment.ExitCode = 1;
             }
+            if (planning && report["scenario"] is not null)
+                Console.WriteLine(PlanningBenchmarkMeasurements.ScenarioOutcome(report).ToJsonString());
         }
         finally
         {

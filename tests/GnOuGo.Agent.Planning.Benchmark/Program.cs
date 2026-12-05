@@ -12,6 +12,20 @@ using GnOuGo.KeyVault.Core.Services;
 using GnOuGo.Planning.Examples;
 using GnOuGo.Workspace;
 
+if (args.FirstOrDefault() == "--scenario-report")
+{
+    if (args.Length < 2) throw new ArgumentException("Supply at least one exported run JSON file.");
+    var reports = new JsonArray();
+    foreach (var path in args.Skip(1))
+    {
+        await using var file = File.OpenRead(path);
+        var run = await JsonNode.ParseAsync(file) as JsonObject ?? throw new InvalidDataException("Expected one run object per file.");
+        reports.Add((JsonNode)PlanningBenchmarkMeasurements.ScenarioOutcome(run));
+    }
+    Console.WriteLine(reports.ToJsonString());
+    return;
+}
+
 if (args.FirstOrDefault() == "--amazon-first-products-replay")
 {
     if (args.Length != 3 || string.IsNullOrWhiteSpace(args[2]))
@@ -442,7 +456,7 @@ foreach (var name in names)
         ["comparison_manifest"] = SchemaPortabilityCampaign.MeasurementManifest(state.Request, comparison: true),
         ["configuration"] = PlanningBenchmarkMeasurements.Configuration(state.Request),
         ["arm"] = null,
-        ["case"] = name, ["repetition"] = repetition, ["session_id"] = state.Request.SessionId, ["mode"] = live ? "live" : "fixture",
+        ["planning_status"] = state.Status, ["case"] = name, ["repetition"] = repetition, ["session_id"] = state.Request.SessionId, ["mode"] = live ? "live" : "fixture",
         ["provider"] = configured?.Provider, ["model"] = configured?.Model, ["first_pass_valid"] = run["first_pass_valid"]!.DeepClone(), ["final_review"] = run["final_review"]!.DeepClone(),
         ["execution_correct"] = execution, ["execution_variants"] = variants, ["safety_violations"] = safety, ["calls"] = state.ModelCalls + PlanningBenchmarkMeasurements.ExtraTransportCalls(run), ["repairs"] = state.ReplanAttempts,
         ["artifact_oracle"] = run["artifact_oracle"]?.DeepClone(),

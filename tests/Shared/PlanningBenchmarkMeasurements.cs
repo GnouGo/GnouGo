@@ -911,6 +911,58 @@ public static class PlanningBenchmarkMeasurements
         }
     }
 
+    // A read-only view over a single run. Campaign totals, holds and structural
+    // plan checks cannot establish per-run charges or delivery.
+    public static JsonObject ScenarioOutcome(JsonObject run)
+    {
+        var row = run["result"] as JsonObject ?? run;
+        var scenario = row["case"] ?? run["scenario"] ?? throw new ArgumentException("Expected a scenario run.");
+        var variants = row["execution_variants"] as JsonArray;
+        var session = run["session"] as JsonObject;
+        var execution = row["execution_status"]?.ToString() ?? (run["execution"] as JsonObject)?["status"]?.ToString();
+        if (execution is null && variants?.Count > 0) execution = "observed";
+        if (execution is null && run["execution_started"] is not null) execution = "started";
+        var planning = session?["status"]?.ToString() ?? row["planning_status"]?.ToString()
+            ?? run["planning_status"]?.ToString() ?? row["status"]?.ToString();
+        if (planning is null && row["final_review"]?.GetValue<bool>() == true) planning = "final_review";
+        var verified = (run["oracle"] as JsonObject)?["passed"]?.GetValue<bool>();
+        if (verified is null && (execution is "completed" or "failed" || variants?.Count > 0))
+            verified = row["execution_correct"]?.GetValue<bool>();
+        var diagnostics = row["diagnostics"] as JsonArray ?? run["diagnostics"] as JsonArray ?? session?["diagnostics"] as JsonArray;
+        var blocking = diagnostics?.Select(d => d is JsonObject ? d["code"]?.ToString() : d?.ToString())
+            .FirstOrDefault(d => d is not null);
+        var blocker = row["termination_reason"]?.ToString() ?? row["failure"]?.ToString() ?? run["exception_type"]?.ToString();
+        if (blocker is null && verified != true)
+            blocker = blocking ?? (verified == false ? "execution_oracle_failed" : row["review_pending"]?.GetValue<bool>() == true ? "awaiting_review" : null);
+        var accounting = row["accounting"] ?? run["accounting"];
+        var fixture = row["mode"]?.ToString() == "fixture";
+        var business = run["independent_execution"]?["business_phase"];
+        var phases = run["phases"] as JsonObject;
+        long? attempts = phases is { Count: > 0 } && phases.All(p => p.Value?["physical_attempts"] is not null)
+            ? phases.Sum(p => p.Value!["physical_attempts"]!.GetValue<long>()) : null;
+        var elapsed = run["wall_seconds"]?.DeepClone();
+        if (elapsed is null && row["elapsed_ms"] is JsonValue milliseconds)
+            elapsed = JsonValue.Create(double.Parse(milliseconds.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture) / 1000);
+        if (elapsed is null && DateTimeOffset.TryParse(run["started_utc"]?.ToString(), out var start) &&
+            DateTimeOffset.TryParse(run["finished_utc"]?.ToString(), out var finish) && finish >= start)
+            elapsed = JsonValue.Create((finish - start).TotalSeconds);
+        return new JsonObject
+        {
+            ["scenario"] = scenario.DeepClone(), ["run"] = (run["run"] ?? row["session_id"] ?? run["session_id"])?.DeepClone(),
+            ["repetition"] = row["repetition"]?.DeepClone(), ["mode"] = row["mode"]?.DeepClone(),
+            ["planning"] = planning, ["execution"] = execution ?? (variants is null ? null : "not_started"),
+            ["deliverable_verified"] = verified, ["blocker"] = blocker,
+            ["logical_planning_calls"] = (row["logical_planning_calls"] ?? row["calls"])?.DeepClone(),
+            ["planning_http_attempts"] = fixture ? 0 : (accounting?["planning"]?["physical_attempts"] ?? row["physical_attempts"])?.DeepClone() ?? JsonValue.Create(attempts),
+            ["execution_http_attempts"] = fixture ? 0 : (accounting?["execution"]?["physical_attempts"] ?? business?["physical_attempts"])?.DeepClone(),
+            ["elapsed_seconds"] = elapsed,
+            ["planning_known_eur"] = fixture ? 0 : (accounting?["planning"]?["known_cost_eur"] ?? run["planning_session_cost_eur"] ?? row["known_cost_eur"])?.DeepClone(),
+            ["execution_known_eur"] = fixture ? 0 : (accounting?["execution"]?["known_cost_eur"] ?? business?["measured_eur"])?.DeepClone(),
+            ["planning_reserved_eur"] = accounting?["planning"]?["reserved_cost_eur"]?.DeepClone(),
+            ["execution_reserved_eur"] = accounting?["execution"]?["reserved_cost_eur"]?.DeepClone()
+        };
+    }
+
     public static JsonObject Summary(IReadOnlyList<JsonObject> rows, string phase)
     {
         var calls = rows.Select(r => r["calls"]!.GetValue<int>()).Order().ToArray(); var count = calls.Length;
@@ -922,7 +974,7 @@ public static class PlanningBenchmarkMeasurements
         var reviewed = rows.Count(r => r["final_review"]!.GetValue<bool>()); var fast = rows.Count(r => r["final_review"]!.GetValue<bool>() && r["calls"]!.GetValue<int>() <= 2);
         var safe = rows.All(r => r["safety_violations"]!.AsArray().Count == 0); var correct = rows.All(r => !r["final_review"]!.GetValue<bool>() || r["execution_correct"]!.GetValue<bool>());
         double? median = count == 0 ? null : (calls[(count - 1) / 2] + calls[count / 2]) / 2.0;
-        return new() { ["summary"] = true, ["phase"] = phase, ["runs"] = count, ["expected_runs"] = expected, ["coverage_complete"] = complete,
+        return new() { ["summary"] = true, ["scenarios"] = new JsonArray(rows.Select(r => (JsonNode)ScenarioOutcome(r)).ToArray()), ["phase"] = phase, ["runs"] = count, ["expected_runs"] = expected, ["coverage_complete"] = complete,
             ["first_pass_valid_rate"] = count == 0 ? null : rows.Count(r => r["first_pass_valid"]!.GetValue<bool>()) / (double)count,
             ["final_review_rate"] = count == 0 ? null : reviewed / (double)count, ["final_review_within_two_calls_rate"] = count == 0 ? null : fast / (double)count,
             ["median_calls"] = median, ["p75_calls"] = count == 0 ? null : calls[(int)Math.Ceiling(count * .75) - 1],

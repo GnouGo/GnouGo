@@ -5,6 +5,32 @@ using GnOuGo.Planning.Examples;
 namespace GnOuGo.Flow.Planning.Tests;
 public sealed class BenchmarkMeasurementTests
 {
+    [Theory]
+    [InlineData("submitted", null)]
+    [InlineData("completed", false)]
+    [InlineData("completed", true)]
+    public void ScenarioReportUsesTheExecutionOracleAndOwnedAccounting(string status, bool? verified)
+    {
+        var run = new JsonObject
+        {
+            ["scenario"] = "case", ["planning_status"] = "saved",
+            ["result"] = new JsonObject { ["execution_status"] = status, ["execution_correct"] = verified ?? false },
+            ["accounting"] = new JsonObject
+            {
+                ["planning"] = new JsonObject { ["physical_attempts"] = 2, ["known_cost_eur"] = 0.1m, ["reserved_cost_eur"] = 1m },
+                ["campaign"] = new JsonObject { ["known_cost_eur"] = 99m }
+            }
+        };
+        var original = run.DeepClone();
+        var report = PlanningBenchmarkMeasurements.ScenarioOutcome(run);
+        Assert.Equal(verified, report["deliverable_verified"]?.GetValue<bool>());
+        Assert.Equal(2, report["planning_http_attempts"]!.GetValue<int>());
+        Assert.Equal(0.1m, report["planning_known_eur"]!.GetValue<decimal>());
+        Assert.Null(report["execution_known_eur"]);
+        Assert.Null(report["elapsed_seconds"]);
+        Assert.True(JsonNode.DeepEquals(original, run));
+    }
+
     [Fact]
     public void JudgeMetricsUseIndependentLabelsAndKeepUnknownCandidatesUnknown()
     {
