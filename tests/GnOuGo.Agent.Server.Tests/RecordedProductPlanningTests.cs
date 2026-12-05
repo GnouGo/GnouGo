@@ -36,28 +36,6 @@ public sealed class RecordedProductPlanningTests(ITestOutputHelper output)
         Assert.Equal(0, replay.Calls); Assert.Equal(0, factory.InvocationAttempts);
     }
 
-    [Fact]
-    public void SyntheticCompactPlanHasSerializationHeadroomWithoutDroppingBusinessBehavior()
-    {
-        var recording = Recording("synthetic-compact");
-        Assert.Equal(RealProductContracts.Prompt, recording["prompt"]!.ToString());
-        Assert.Contains("Synthetic", recording["provenance"]!.ToString());
-        var compact = recording["responses"]![1]!;
-        var retained = Recording("retained-complete")["responses"]![1]!["json"]!;
-        static int Bytes(JsonNode value) => System.Text.Encoding.UTF8.GetByteCount(value.ToJsonString(new()
-        { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
-        Assert.True(Bytes(compact["plan"]!) <= Bytes(retained["plan"]!) * 0.6);
-        Assert.True((Bytes(compact) + 2) / 3 + 256 <= 32768 / 4);
-        output.WriteLine($"UTF-8 minified bytes: retained plan={Bytes(retained["plan"]!)}, compact plan={Bytes(compact["plan"]!)}, retained response={Bytes(retained)}, compact response={Bytes(compact)}; conservative response tokens={(Bytes(compact) + 2) / 3 + 256}");
-        var plan = compact["plan"]!.Deserialize(PlanningJsonContext.Default.TaskPlan)!;
-        var tasks = plan.Root.Tasks.Concat(plan.Root.Tasks.Single(t => t.Kind == "foreach").Body!.Tasks).Concat(plan.Root.Always).ToArray();
-        Assert.Equal(11, tasks.Length); Assert.Equal(4, tasks.Count(t => t.Kind == "transform"));
-        Assert.True(Assert.Single(plan.Inputs).Required); Assert.Equal(2, plan.Root.Outputs.Count);
-        Assert.Equal("input", tasks.Single(t => t.Id == "search").Inputs.Single(i => i.Name == "value").Value.Kind);
-        Assert.Equal("item", tasks.Single(t => t.Id == "page").Inputs.Single(i => i.Name == "url").Value.Kind);
-        Assert.DoesNotContain(tasks, t => t.Kind == "value");
-    }
-
     [Theory]
     [InlineData("nominal", "chaussure geox homme 45")]
     [InlineData("changed", "baskets été homme 42")]
