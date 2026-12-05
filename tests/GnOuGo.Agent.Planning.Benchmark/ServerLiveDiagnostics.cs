@@ -1109,6 +1109,7 @@ internal static partial class ServerLiveDiagnostics
                     if (undispatched is not null) resumes[^1]!["resumed_undispatched_request"] = undispatched;
                     report = previous;
                     report.Remove("finished_utc");
+                    report.Remove("planning_finished_utc");
                     id = report["session_id"]!.GetValue<string>();
                     if (importLease is not null) await importLease.DisposeAsync();
                     var marker = Path.Combine(root, "artifacts/live-server-20261106", run, "observer-terminal-revision.txt");
@@ -1189,6 +1190,7 @@ internal static partial class ServerLiveDiagnostics
                         report["planning_passed"] = planningPassed;
                         report["passed"] = planningPassed && business is null;
                         report["finished_utc"] = DateTimeOffset.UtcNow;
+                        report["planning_finished_utc"] = report["finished_utc"]!.DeepClone();
                         var executeAfterReview = planningPassed && args.Contains("--await-delegated-review", StringComparer.Ordinal);
                         if (!executeAfterReview) await ExportInspectionAsync(client, id, root, run);
                         await campaign.SaveAsync("planning-evaluation-runs", run, report);

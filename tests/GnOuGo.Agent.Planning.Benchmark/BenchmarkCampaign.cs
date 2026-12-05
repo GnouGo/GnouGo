@@ -61,12 +61,12 @@ internal sealed partial class BenchmarkCampaign(IKeyVaultRecordStore records, st
         }
         return owned.Values.OrderBy(row => row.Key, StringComparer.OrdinalIgnoreCase).ToArray();
     }
-    internal async Task<IReadOnlyList<KeyVaultRecordValue>> OwnedRecordsAsync(string collection, CancellationToken ct)
+    internal async Task<IReadOnlyList<KeyVaultRecordValue>> OwnedRecordsAsync(string collection, CancellationToken ct, string relativePrefix = "")
     {
         if (records is not IKeyVaultRecordReader)
-            return (await records.ListAsync(collection, "benchmark", Author, ct)).Where(r => r.Key.StartsWith(Id + ":", StringComparison.Ordinal)).ToArray();
+            return (await records.ListAsync(collection, "benchmark", Author, ct)).Where(r => r.Key.StartsWith(Id + ":" + relativePrefix, StringComparison.Ordinal)).ToArray();
         var owned = new List<KeyVaultRecordValue>();
-        foreach (var key in await OwnedKeysAsync(collection, ct))
+        foreach (var key in await OwnedKeysAsync(collection, ct, relativePrefix))
             owned.Add(await ReadOwnedRecordAsync(collection, key, ct));
         return owned;
     }

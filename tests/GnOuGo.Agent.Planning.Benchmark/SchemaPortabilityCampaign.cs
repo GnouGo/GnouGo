@@ -69,6 +69,11 @@ internal static class SchemaPortabilityCampaign
         var records = KeyVaultBenchmarkModel.WorkspaceRecords(root);
         var campaignId = Option(args, "--campaign") ?? throw new ArgumentException("Supply a new --campaign.");
         var campaign = new BenchmarkCampaign(records, campaignId);
+        if (phase == "scenario-outcome")
+        {
+            Console.WriteLine((await LiveCampaignEvidence.ScenarioOutcomeAsync(campaign, RequiredOption(args, "--run"), CancellationToken.None)).ToJsonString());
+            return;
+        }
         if (phase is "resolve-unsent-server-request" or "resolve-expired-unsent-server-request")
         {
             await ServerLiveDiagnostics.ResolveUnsentAsync(campaign, root, RequiredOption(args, "--run"),

@@ -49,14 +49,52 @@ internal static class LiveCampaignEvidence
 
     internal static async Task<JsonObject> AccountingAsync(BenchmarkCampaign campaign, string run)
     {
-        var prefix = campaign.Id + ":";
-        var rows = (await campaign.Records.ListAsync(BenchmarkHttpJournal.Collection, "benchmark", BenchmarkCampaign.Author))
-            .Where(r => r.Key.StartsWith(prefix, StringComparison.Ordinal))
-            .Select(r => (Id: r.Key[prefix.Length..], Row: JsonNode.Parse(r.Value)!.AsObject())).ToArray();
-        var planning = Summarize(rows.Where(r => r.Id.StartsWith(run + ":", StringComparison.Ordinal)).Select(r => r.Row));
-        var execution = Summarize(rows.Where(r => r.Id.StartsWith(run + "-execution:", StringComparison.Ordinal) || r.Id.StartsWith(run + "-copilot:", StringComparison.Ordinal)).Select(r => r.Row));
-        return new() { ["planning"] = planning, ["execution"] = execution,
-            ["campaign"] = await BenchmarkHttpJournal.AccountingAsync(campaign) };
+        var result = await PhaseAccountingAsync(campaign, run, run, CancellationToken.None);
+        result["campaign"] = await BenchmarkHttpJournal.AccountingAsync(campaign);
+        return result;
+    }
+
+    private static async Task<JsonObject> PhaseAccountingAsync(BenchmarkCampaign campaign, string session, string execution, CancellationToken ct)
+    {
+        async Task<IEnumerable<JsonObject>> Read(string prefix) =>
+            (await campaign.OwnedRecordsAsync(BenchmarkHttpJournal.Collection, ct, prefix)).Select(record => JsonNode.Parse(record.Value)!.AsObject());
+        var planning = Summarize(await Read(session + ":"));
+        var model = await Read(execution + "-execution:");
+        var agent = await Read(execution + "-copilot:");
+        return new() { ["planning"] = planning, ["execution"] = Summarize(model.Concat(agent)) };
+    }
+
+    internal static async Task<JsonObject> ScenarioOutcomeAsync(BenchmarkCampaign campaign, string recordKey, CancellationToken ct)
+    {
+        var run = await campaign.LoadAsync("planning-evaluation-runs", recordKey, ct)
+            ?? throw new InvalidDataException("The selected campaign run was not found.");
+        var form = run["form_attempt"]?.GetValue<string>();
+        if (run["campaign"]?.GetValue<string>() != campaign.Id || (form ?? run["run"]?.GetValue<string>()) != recordKey)
+            throw new InvalidDataException("The report belongs to a different campaign or run.");
+        JsonObject? disposition = null;
+        if (run["session_id"]?.GetValue<string>() is { } session)
+        {
+            if (!Guid.TryParseExact(session, "N", out _) ||
+                run["session"] is JsonObject state && (state["request"]?["sessionId"]?.ToString() != session ||
+                    state["request"]?["tenantId"]?.ToString() != "benchmark" || state["request"]?["name"]?.ToString() != run["run"]?.ToString()))
+                throw new InvalidDataException("The captured planning owner differs from the selected run.");
+            var accounting = await PhaseAccountingAsync(campaign, session, form ?? session, ct);
+            // Older runs can have aggregate usage without a physical journal for this phase.
+            foreach (var phase in new[] { "planning", "execution" })
+                if (accounting[phase]!["logical_calls"]!.GetValue<long>() == 0 &&
+                    !(phase == "planning" && run["session"]?["modelCalls"]?.GetValue<int>() == 0 ||
+                      phase == "execution" && run["execution_started"] is null && run["result"]?["execution_status"]?.ToString() == "not_started"))
+                    accounting.Remove(phase);
+            run["accounting"] = accounting;
+            disposition = await campaign.ReadRunDispositionAsync(recordKey, session, ct);
+        }
+        var outcome = PlanningBenchmarkMeasurements.ScenarioOutcome(run);
+        if (disposition is not null)
+        {
+            outcome["retention"] = disposition;
+            outcome["blocker"] = disposition["reason"]?.DeepClone();
+        }
+        return outcome;
     }
 
     internal static JsonObject Summarize(IEnumerable<JsonObject> records)

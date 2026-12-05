@@ -919,7 +919,7 @@ public static class PlanningBenchmarkMeasurements
         var scenario = row["case"] ?? run["scenario"] ?? throw new ArgumentException("Expected a scenario run.");
         var variants = row["execution_variants"] as JsonArray;
         var session = run["session"] as JsonObject;
-        var execution = row["execution_status"]?.ToString() ?? (run["execution"] as JsonObject)?["status"]?.ToString();
+        var execution = (run["execution"] as JsonObject)?["status"]?.ToString() ?? row["execution_status"]?.ToString();
         if (execution is null && variants?.Count > 0) execution = "observed";
         if (execution is null && run["execution_started"] is JsonValue started)
             execution = started.TryGetValue<bool>(out var executed) && !executed ? "not_started" : "started";
@@ -946,21 +946,40 @@ public static class PlanningBenchmarkMeasurements
         var elapsed = run["wall_seconds"]?.DeepClone();
         if (elapsed is null && row["elapsed_ms"] is JsonValue milliseconds)
             elapsed = JsonValue.Create(double.Parse(milliseconds.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture) / 1000);
-        if (elapsed is null && DateTimeOffset.TryParse(run["started_utc"]?.ToString(), out var start) &&
-            DateTimeOffset.TryParse(run["finished_utc"]?.ToString(), out var finish) && finish >= start)
-            elapsed = JsonValue.Create((finish - start).TotalSeconds);
+        static DateTimeOffset? Timestamp(JsonNode? stamp) =>
+            DateTimeOffset.TryParse(stamp?.ToString(), out var time) ? time : null;
+        static double? Seconds(DateTimeOffset? start, DateTimeOffset? finish) =>
+            start is { } from && finish is { } to && to >= from ? (to - from).TotalSeconds : null;
+        var start = Timestamp(run["started_utc"]);
+        var finish = Timestamp(run["finished_utc"]);
+        var submitted = Timestamp(run["execution_started"]);
+        var planningFinish = Timestamp(run["planning_finished_utc"]);
+        if (planningFinish is null && finish <= submitted) planningFinish = finish;
+        var executionElapsed = Seconds(submitted, finish);
+        // The Server also writes finished_utc at final plan review, before the form is submitted.
+        if (elapsed is null && (submitted is null || executionElapsed is not null))
+            elapsed = JsonValue.Create(Seconds(start, finish));
         static decimal? Amount(JsonNode? value) => decimal.TryParse(value?.ToString(), System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture, out var amount) ? amount : null;
         return new JsonObject
         {
             ["scenario"] = scenario.DeepClone(), ["run"] = (run["run"] ?? row["session_id"] ?? run["session_id"])?.DeepClone(),
-            ["repetition"] = row["repetition"]?.DeepClone(), ["mode"] = row["mode"]?.DeepClone(),
+            ["repetition"] = row["repetition"]?.DeepClone(), ["mode"] = row["mode"]?.DeepClone() ??
+                (run["host"]?.ToString() == "GnOuGo.Agent.Server" ? JsonValue.Create("live_server") : null),
             ["planning"] = planning, ["execution"] = execution ?? (variants is null ? null : "not_started"),
             ["deliverable_verified"] = verified, ["blocker"] = blocker,
             ["logical_planning_calls"] = (row["logical_planning_calls"] ?? row["calls"])?.DeepClone(),
             ["planning_http_attempts"] = fixture ? 0 : (accounting?["planning"]?["physical_attempts"] ?? row["physical_attempts"])?.DeepClone() ?? JsonValue.Create(attempts),
             ["execution_http_attempts"] = fixture ? 0 : (accounting?["execution"]?["physical_attempts"] ?? business?["physical_attempts"])?.DeepClone(),
-            ["elapsed_seconds"] = elapsed,
+            ["elapsed_seconds"] = elapsed, ["planning_elapsed_seconds"] = Seconds(start, planningFinish), ["execution_elapsed_seconds"] = executionElapsed,
+            ["source"] = (run["source"] ?? row["source_commit"])?.DeepClone(), ["execution_source"] = run["execution_harness_source"]?.DeepClone(),
+            ["session_id"] = run["session_id"]?.DeepClone(), ["form_attempt"] = run["form_attempt"]?.DeepClone(),
+            ["workflow_run_id"] = run["execution_run_id"]?.DeepClone(),
+            ["plan_origin"] = fixture ? "compiled_fixture" : run["accepted_plan_source"] is JsonObject ? "accepted_baseline" :
+                run["scoped_resumptions"] is JsonArray { Count: > 0 } ? "resumed" :
+                run["phase"]?.ToString() == "server_planning" && run["session_id"] is not null ? "fresh" : null,
+            ["planning_unresolved_attempts"] = accounting?["planning"]?["unknown_attempts"]?.DeepClone(),
+            ["execution_unresolved_attempts"] = accounting?["execution"]?["unknown_attempts"]?.DeepClone(),
             ["planning_known_eur"] = fixture ? 0 : Amount(accounting?["planning"]?["known_cost_eur"] ?? run["planning_session_cost_eur"] ?? row["known_cost_eur"]),
             ["execution_known_eur"] = fixture ? 0 : Amount(accounting?["execution"]?["known_cost_eur"] ?? business?["measured_eur"]),
             ["planning_reserved_eur"] = Amount(accounting?["planning"]?["reserved_cost_eur"]),

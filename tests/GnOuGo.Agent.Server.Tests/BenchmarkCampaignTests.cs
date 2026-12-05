@@ -11,6 +11,48 @@ using GnOuGo.Planning.Examples;
 namespace GnOuGo.Agent.Server.Tests;
 public sealed class BenchmarkCampaignTests
 {
+    [Fact]
+    public async Task ScenarioOutcomeUsesTheSelectedFormAndKeepsPlanningDurationSeparate()
+    {
+        const string session = "fedcba9876543210fedcba9876543210";
+        var campaign = new BenchmarkCampaign(new Records(), "per-scenario");
+        var run = new JsonObject
+        {
+            ["campaign"] = campaign.Id, ["run"] = "case", ["scenario"] = "deck", ["session_id"] = session,
+            ["form_attempt"] = "case-form-2", ["started_utc"] = "2026-01-01T10:00:00Z",
+            ["finished_utc"] = "2026-01-01T10:05:00Z", ["execution_started"] = "2026-01-01T10:06:00Z",
+            ["result"] = new JsonObject { ["status"] = "final_review", ["execution_status"] = "submitted" }
+        };
+        await campaign.SaveAsync("planning-evaluation-runs", "case-form-2", run, Ct);
+        async Task Record(string id, bool settled)
+        {
+            var journal = new BenchmarkHttpJournal(campaign, id, 100, 20, 1m);
+            var wire = new LLMHttpRetryState { Attempts = [new() { Id = id }] };
+            await journal.SaveAsync(wire, Ct);
+            if (!settled) return;
+            wire.Attempts[0].Status = 200;
+            await journal.SaveAsync(wire, Ct);
+            await journal.CompleteAsync(new() { ["input_tokens"] = 10L, ["output_tokens"] = 2L, ["benchmark_cost_eur"] = .1m }, Ct);
+        }
+        await Record(session + ":1:plan", true);
+        await Record(session + "-execution:1:parent", true);
+        await Record("case-form-2-execution:1:unknown", false);
+        await Record("case-form-2-copilot:1:agent", true);
+        var report = await LiveCampaignEvidence.ScenarioOutcomeAsync(campaign, "case-form-2", Ct);
+        Assert.Equal(1L, report["planning_http_attempts"]!.GetValue<long>());
+        Assert.Equal(2L, report["execution_http_attempts"]!.GetValue<long>());
+        Assert.Equal(1L, report["execution_unresolved_attempts"]!.GetValue<long>());
+        Assert.Equal(.1m, report["execution_known_eur"]!.GetValue<decimal>());
+        Assert.Equal(1m, report["execution_reserved_eur"]!.GetValue<decimal>());
+        Assert.Equal(300d, report["planning_elapsed_seconds"]!.GetValue<double>());
+        Assert.Null(report["elapsed_seconds"]);
+        Assert.Null(report["execution_elapsed_seconds"]);
+        Assert.Null(report["deliverable_verified"]);
+        Assert.True(JsonNode.DeepEquals(run, await campaign.LoadAsync("planning-evaluation-runs", "case-form-2", Ct)));
+        await campaign.SaveAsync("planning-evaluation-runs", "other", run, Ct);
+        await Assert.ThrowsAsync<InvalidDataException>(() => LiveCampaignEvidence.ScenarioOutcomeAsync(campaign, "other", Ct));
+    }
+
     [Theory]
     [InlineData("unsent", true)]
     [InlineData("other_payload", false)]

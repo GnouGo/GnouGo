@@ -74,6 +74,23 @@ internal sealed partial class BenchmarkCampaign
             ["configuration_record_keys"] = configurationKeys, ["grants_new_authority"] = false };
     }
 
+    internal async Task<JsonObject?> ReadRunDispositionAsync(string runKey, string session, CancellationToken ct)
+    {
+        foreach (var record in await OwnedRecordsAsync("planning-evaluation-closures", ct))
+        {
+            var closure = JsonNode.Parse(record.Value)!.AsObject();
+            if (closure["reason"]?.ToString() != PermanentRetentionReason ||
+                closure["evidence"] is not JsonObject evidence || evidence["run_key"]?.ToString() != runKey ||
+                evidence["run_collection"]?.ToString() != "planning-evaluation-runs" || evidence["session_id"]?.ToString() != session)
+                continue;
+            ValidatePermanentClosure(closure, record.Key[(Id.Length + 1)..]);
+            return new JsonObject { ["outcome"] = closure["outcome"]?.DeepClone(),
+                ["reason"] = evidence["retention_kind"]?.DeepClone(), ["retained_at"] = closure["retained_at"]?.DeepClone(),
+                ["continuation_forbidden"] = closure["run_continuation_forbidden"]?.DeepClone() };
+        }
+        return null;
+    }
+
     // Called before any continuation, approval, execution or new request in the abandoned session.
     internal async Task RequireRunNotRetainedAsync(string sessionId, CancellationToken ct = default)
     {

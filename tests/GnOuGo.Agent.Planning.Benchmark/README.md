@@ -22,6 +22,8 @@ dotnet run --project tests/GnOuGo.Agent.Planning.Benchmark -- --scenario-report 
 
 This command reads the supplied Server exports or individual corpus result rows and prints JSON to standard output. It does not open a campaign or a journal. Each row distinguishes planning, execution and deliverable verification. Logical planning calls and physical attempts are counted separately for retries. Execution has its own attempt count. EUR costs and outstanding reservations are attributed to the run and phase. A missing measurement is JSON null. An elapsed duration covers the interval recorded by the producer.
 
+To report an authenticated Server run by its campaign record key, use the same benchmark with `--schema-portability scenario-outcome --workspace <workspace> --campaign <campaign> --run <record-key>`. The report reads the selected owner's planning receipts and the individual form's execution and agent receipts. It includes their outstanding reservations. A planning finish recorded before form submission supplies only the planning duration. The end-to-end duration remains unknown until a later finish is recorded.
+
 ## Live qualification
 
 Live campaigns use the tenant's encrypted evidence store. Before dispatch, inspect the existing campaign, captured model and tariffs, authorization, outstanding reservations, execution reserve and remaining balance. Planning, approval, effectful execution and caller verification have separate authority. Each physical retry consumes its own admission. An unresolved response keeps its reservation and requires exact-request reconciliation before another attempt. Parameter changes and operator revisions retain their own provenance.
