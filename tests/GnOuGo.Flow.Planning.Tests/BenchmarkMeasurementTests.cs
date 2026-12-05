@@ -44,6 +44,23 @@ public sealed class BenchmarkMeasurementTests
     }
 
     [Fact]
+    public void CancelledPlanningHasAFinalPlanningDurationAndNoExecutionDuration()
+    {
+        var run = JsonNode.Parse("""
+            {"scenario":"example","phase":"server_planning","started_utc":"2026-01-01T10:00:00Z",
+             "finished_utc":"2026-01-01T10:05:00Z","result":{"execution_status":"not_started"},
+             "session":{"status":"cancelled","phase":"construction_draft","revision":4,
+             "updatedAtUtc":"2026-01-01T10:04:00Z","construction":{"checkpoints":[]}}}
+            """)!.AsObject();
+        var report = PlanningBenchmarkMeasurements.ScenarioOutcome(run);
+        Assert.Equal(300d, report["planning_elapsed_seconds"]!.GetValue<double>());
+        Assert.Equal(240d, report["planning_observed_seconds"]!.GetValue<double>());
+        Assert.Equal(0, report["accepted_checkpoints"]!.GetValue<int>());
+        Assert.Equal("cancelled", report["planning"]!.ToString());
+        Assert.Null(report["execution_elapsed_seconds"]);
+    }
+
+    [Fact]
     public void ExportedRunSeparatesExecutionReceiptsFromPlanningAndCampaignTotals()
     {
         var run = JsonNode.Parse("""

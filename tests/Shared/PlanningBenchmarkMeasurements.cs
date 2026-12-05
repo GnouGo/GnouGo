@@ -954,7 +954,10 @@ public static class PlanningBenchmarkMeasurements
         var finish = Timestamp(run["finished_utc"]);
         var submitted = Timestamp(run["execution_started"]);
         var planningFinish = Timestamp(run["planning_finished_utc"]);
-        if (planningFinish is null && finish <= submitted) planningFinish = finish;
+        if (planningFinish is null && (finish <= submitted ||
+            submitted is null && execution == "not_started" && run["phase"]?.ToString() == "server_planning"))
+            planningFinish = finish;
+        var lastPlanningUpdate = Timestamp(session?["updatedAtUtc"]);
         var executionElapsed = Seconds(submitted, finish);
         // The Server also writes finished_utc at final plan review, before the form is submitted.
         if (elapsed is null && (submitted is null || executionElapsed is not null))
@@ -966,7 +969,11 @@ public static class PlanningBenchmarkMeasurements
             ["scenario"] = scenario.DeepClone(), ["run"] = (run["run"] ?? row["session_id"] ?? run["session_id"])?.DeepClone(),
             ["repetition"] = row["repetition"]?.DeepClone(), ["mode"] = row["mode"]?.DeepClone() ??
                 (run["host"]?.ToString() == "GnOuGo.Agent.Server" ? JsonValue.Create("live_server") : null),
-            ["planning"] = planning, ["execution"] = execution ?? (variants is null ? null : "not_started"),
+            ["planning"] = planning, ["planning_phase"] = session?["phase"]?.DeepClone(),
+            ["planning_revision"] = session?["revision"]?.DeepClone(),
+            ["accepted_checkpoints"] = (session?["construction"]?["checkpoints"] as JsonArray)?.Count,
+            ["planning_observed_seconds"] = Seconds(start, lastPlanningUpdate),
+            ["execution"] = execution ?? (variants is null ? null : "not_started"),
             ["deliverable_verified"] = verified, ["blocker"] = blocker,
             ["logical_planning_calls"] = (row["logical_planning_calls"] ?? row["calls"])?.DeepClone(),
             ["planning_http_attempts"] = fixture ? 0 : (accounting?["planning"]?["physical_attempts"] ?? row["physical_attempts"])?.DeepClone() ?? JsonValue.Create(attempts),
