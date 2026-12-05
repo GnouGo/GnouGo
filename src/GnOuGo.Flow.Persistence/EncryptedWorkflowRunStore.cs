@@ -315,7 +315,10 @@ public sealed partial class EncryptedWorkflowRunStore : IWorkflowRunStore, IWork
 
     private sealed class Lease(EncryptedWorkflowRunStore store, WorkflowRun run, FileStream owner, SplitJournal journal) : IWorkflowRunLease
     {
+        private const int MinimumVersionCheckCharacters = 64 * 1024;
+        private sealed record CancellationObservation(string Version, bool Requested);
         private bool _disposed;
+        private CancellationObservation? _lastCancellation;
         private readonly SemaphoreSlim _snapshotGate = new(1, 1);
         public WorkflowRun Run { get; } = run;
         private int _committedEventCount = run.Events.Count;
@@ -367,11 +370,24 @@ public sealed partial class EncryptedWorkflowRunStore : IWorkflowRunStore, IWork
         public async Task<bool> IsCancellationRequestedAsync(CancellationToken ct = default)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            // Do not mutate the lease's merge baseline from the monitor thread.
+            // The monitor and the executing step can poll concurrently. Reuse an observed flag
+            // only when the authenticated range confirms the exact previously parsed record.
+            var previous = Volatile.Read(ref _lastCancellation);
+            if (previous is not null && store._records is IKeyVaultRecordReader reader &&
+                (await reader.GetMetadataAsync(Collection, Run.TenantId, Run.RunId, Author, ct))?.Version == previous.Version)
+            {
+                var current = await reader.ReadRangeAsync(Collection, Run.TenantId, Run.RunId, Author, null, 0, 2, ct);
+                if (current?.Version == previous.Version) return previous.Requested;
+            }
             var record = await store._records.GetAsync(Collection, Run.TenantId, Run.RunId, Author, ct)
                 ?? throw new WorkflowRunConflictException("The owned execution journal is missing.");
-            return SplitJournal.Parse(record.Value, Run.TenantId, Run.RunId)?["cancelRequested"]?.GetValue<bool>()
+            var requested = SplitJournal.Parse(record.Value, Run.TenantId, Run.RunId)?["cancelRequested"]?.GetValue<bool>()
                 ?? throw new WorkflowRunConflictException("The execution journal layout changed while owned.");
+            // Small heads are cheaper to read in full. Keep the merge baseline independent.
+            Volatile.Write(ref _lastCancellation, record.Value.Length > MinimumVersionCheckCharacters && store._records is IKeyVaultRecordReader
+                ? new CancellationObservation(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(record.Value))), requested)
+                : null);
+            return requested;
         }
         public async ValueTask DisposeAsync() { _disposed = true; await owner.DisposeAsync(); }
     }

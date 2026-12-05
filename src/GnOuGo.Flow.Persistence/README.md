@@ -35,3 +35,4 @@ Canonical block bodies are serialized once for hashing and reused verbatim insid
 the tenant/run envelope. Lease-local scalar comparison caches contain only verified
 immutable block values; live workflow values are compared again on every capture.
 Neither checkpointing nor cancellation polling materializes historical snapshots.
+For large journals, repeated cancellation polls can reuse the flag from a fully read root after KeyVault authenticates the same content version. A changed version triggers a fresh full read.
