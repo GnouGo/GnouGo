@@ -145,3 +145,11 @@ Each of H’s eight original finish requests carried the actual PNG. Decoding th
 A single scoped candidate addresses H’s unsupported chart-label finding. It verifies the native French chart title, categories and revised values before enabling editable value labels, removing the redundant small legend and adding a large editable category-value summary. The isolated control made 192 native tool calls and reopened all eight slides. The revised chart was the only OOXML part changed from the earlier controlled presentation. A separate native save produced identical chart XML and eight identical PowerPoint image exports.
 
 The 36 behavior cases included missing and ambiguous targets, changed native IDs, wrong values, changed category order and repeated corrections. The full 184-task candidate compiled with zero diagnostics and zero provider calls. Its staged YAML SHA-256 is `bcd6bf1046392700fd32ea0d2a65d90ef274248b64bd2d4857c48215c6afa693`. Live review and publication were pending. [Controlled outputs, native readback and compiled candidate](observed-chart-readability-control.json)
+
+### Recorded decision-diagram target checks
+
+H matched four native objects on slide seven and applied the four fills. The check took 6,716.7 seconds in the live journal. The native receipts name shape IDs 281, 283, 284 and 285. At this point only the original presentation had been saved.
+
+A durable replay used the exact recorded inputs, approved YAML and expected outputs for H's one-target and four-target checks. On fresh encrypted journals, both runtime versions returned the same one-target result after 91 steps and 18 local calls. The earlier runtime took 94.6 seconds and allocated 5.48 GB. The corrected runtime took 55.8 seconds and allocated 0.66 GB. Its four-target replay returned the same four positions as H after 358 steps, 72 local calls and 270.9 seconds. All three replays used zero provider calls and zero native operations. The live journal had already accumulated work from earlier slides.
+
+The campaign audit counted 3,964 physical attempts. EUR 43.221523 remained, including EUR 8.75 protected for execution and verification. H's 21 planning and 35 execution attempts had all settled. [Live native receipts, isolated comparisons and phase costs](recorded-diagram-target-checks.json)

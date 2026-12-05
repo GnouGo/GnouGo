@@ -1,0 +1,218 @@
+{
+  "workflow": "f89bc11ac0fdb1988e28840c017ed771",
+  "originalWorker": "8140ce951587f47da66d0b03dc5677556179ebdf",
+  "qualifiedWorker": "1bc5ca07a67c34249d7a4df347f67122113afbd5",
+  "integration": "19dcc5963dfe59e0054368b362f9a2dc1ea37f13",
+  "live": {
+    "zeroBasedSlide": 6,
+    "findingIndex": 1,
+    "observedPositions": [
+      1,
+      3,
+      4,
+      5
+    ],
+    "verifiedTargetCheckSeconds": 6716.6685647,
+    "nativeFills": [
+      {
+        "started": "2026-12-05T01:31:02.8501786+00:00",
+        "shapeId": 281,
+        "fill": "#1B6783"
+      },
+      {
+        "started": "2026-12-05T01:37:53.8545519+00:00",
+        "shapeId": 283,
+        "fill": "#176769"
+      },
+      {
+        "started": "2026-12-05T01:45:00.2014829+00:00",
+        "shapeId": 284,
+        "fill": "#1B6783"
+      },
+      {
+        "started": "2026-12-05T01:57:42.9584366+00:00",
+        "shapeId": 285,
+        "fill": "#73521F"
+      }
+    ],
+    "savedFilesAtObservation": [
+      "before.pptx"
+    ],
+    "callerDownloadsAtObservation": 0
+  },
+  "isolated": {
+    "method": "The encrypted H journal supplied the resolved inputs and successful outputs of two completed local target checks. Each replay entered that local member of the complete approved YAML. An allowlist covered its eight reachable local members and permitted only local calls, sets, switches and loops. Each result had to equal the recorded output. Each database, file store and owner lock was confined to its fresh fixture.",
+    "timingScope": "Isolated timings cover durable execution on a fresh encrypted journal. Live timings cover the original invocation within the accumulated workflow. Machine load varied.",
+    "priorSingle": {
+      "realWorkflow": "f89bc11ac0fdb1988e28840c017ed771",
+      "realInvocationBlockSha256": "63BE7205D87D8CEA03D2B85E3A113EF8695C4CBE29D86FB964797EDFF85AF078",
+      "sourceYamlSha256": "ddf99436b5c41da3c7c366fc7af8cd3caa9c8a4be446eab114b1520092f0e02c",
+      "realInputSha256": "cab945fcb03ebcbd1ca2f13541b73d3375999af2cf14da3833fbb07f813f6c49",
+      "expectedOutputs": {
+        "ready": [
+          true
+        ],
+        "expected": [
+          true
+        ],
+        "position": [
+          3
+        ],
+        "exists": [
+          false
+        ]
+      },
+      "member": "w_e5bfee18399a1fbd",
+      "checkedPureMembers": 8,
+      "realFinding": 0,
+      "realPreparedToCompletedSeconds": 1187.4689061,
+      "isolatedElapsedSeconds": 94.6332396,
+      "managedBytesAllocated": 5478199248,
+      "steps": 91,
+      "localCalls": 18,
+      "maxLocalControlBytes": 4384401,
+      "providerCalls": 0,
+      "nativeCalls": 0,
+      "fullDefinitionBytes": 2225829,
+      "flowAssemblySha256": "a5c4b01607a2d16f74a0d8b8a41401fd0e3fea042824747629c8d33620073c55"
+    },
+    "qualifiedSingle": {
+      "realWorkflow": "f89bc11ac0fdb1988e28840c017ed771",
+      "realInvocationBlockSha256": "63BE7205D87D8CEA03D2B85E3A113EF8695C4CBE29D86FB964797EDFF85AF078",
+      "sourceYamlSha256": "ddf99436b5c41da3c7c366fc7af8cd3caa9c8a4be446eab114b1520092f0e02c",
+      "realInputSha256": "cab945fcb03ebcbd1ca2f13541b73d3375999af2cf14da3833fbb07f813f6c49",
+      "expectedOutputs": {
+        "ready": [
+          true
+        ],
+        "expected": [
+          true
+        ],
+        "position": [
+          3
+        ],
+        "exists": [
+          false
+        ]
+      },
+      "member": "w_e5bfee18399a1fbd",
+      "checkedPureMembers": 8,
+      "realFinding": 0,
+      "realPreparedToCompletedSeconds": 1187.4689061,
+      "isolatedElapsedSeconds": 55.8307613,
+      "managedBytesAllocated": 661905792,
+      "steps": 91,
+      "localCalls": 18,
+      "maxLocalControlBytes": 190,
+      "providerCalls": 0,
+      "nativeCalls": 0,
+      "fullDefinitionBytes": 2225829,
+      "flowAssemblySha256": "c1f27d5fcb71613ee9bac81d36f27098b21af06e73a96936f8e20f4d684e890b"
+    },
+    "qualifiedFour": {
+      "realWorkflow": "f89bc11ac0fdb1988e28840c017ed771",
+      "realInvocationBlockSha256": "4C01578549230BAC07665C43966E9DB09A99578F480CA74023E2F2BE057C3094",
+      "sourceYamlSha256": "ddf99436b5c41da3c7c366fc7af8cd3caa9c8a4be446eab114b1520092f0e02c",
+      "realInputSha256": "e4c86642b0986dd0b42b7fee6b083396c98fb9b71e739afe472eac8ec8d21561",
+      "expectedOutputs": {
+        "ready": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "expected": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "position": [
+          1,
+          3,
+          4,
+          5
+        ],
+        "exists": [
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "member": "w_e5bfee18399a1fbd",
+      "checkedPureMembers": 8,
+      "realFinding": 1,
+      "realPreparedToCompletedSeconds": 6716.6685647,
+      "isolatedElapsedSeconds": 270.9047599,
+      "managedBytesAllocated": 4836190288,
+      "steps": 358,
+      "localCalls": 72,
+      "maxLocalControlBytes": 190,
+      "providerCalls": 0,
+      "nativeCalls": 0,
+      "fullDefinitionBytes": 2225829,
+      "flowAssemblySha256": "c1f27d5fcb71613ee9bac81d36f27098b21af06e73a96936f8e20f4d684e890b"
+    }
+  },
+  "campaignAudit": {
+    "ceilingEur": 220,
+    "physicalAttempts": 3964,
+    "measuredEur": "167.96755971840100180788723438",
+    "unknownAttempts": 10,
+    "retainedHttpEur": "6.8461665589544133766868158528",
+    "additionalApplicationEur": "1.9647508919682904737575167342",
+    "remainingEur": "43.22152283067629434166843303",
+    "includedExecutionReserveEur": "8.75",
+    "hSettledAttemptsByPhase": {
+      "construction_intent": {
+        "physical": 2,
+        "settled": 2,
+        "measuredEur": "0.0178749078850405305821665438",
+        "unresolved": 0
+      },
+      "construction_local_judge": {
+        "physical": 4,
+        "settled": 4,
+        "measuredEur": "0.5409957627118644067796610168",
+        "unresolved": 0
+      },
+      "construction_global_judge": {
+        "physical": 5,
+        "settled": 5,
+        "measuredEur": "0.8286247236551215917464996315",
+        "unresolved": 0
+      },
+      "replan": {
+        "physical": 1,
+        "settled": 1,
+        "measuredEur": "0.1415116064848931466470154753",
+        "unresolved": 0
+      },
+      "construction_select": {
+        "physical": 1,
+        "settled": 1,
+        "measuredEur": "0.0166566875460574797347089167",
+        "unresolved": 0
+      },
+      "construction_implementation": {
+        "physical": 8,
+        "settled": 8,
+        "measuredEur": "0.6063904753131908621960206337",
+        "unresolved": 0
+      },
+      "original image review": {
+        "physical": 16,
+        "settled": 16,
+        "measuredEur": "0.0715848378776713338246131171",
+        "unresolved": 0
+      },
+      "native revisions and corrections": {
+        "physical": 19,
+        "settled": 19,
+        "measuredEur": "0.0690102247605011053795136331",
+        "unresolved": 0
+      }
+    }
+  }
+}
