@@ -20,10 +20,14 @@ public sealed partial class PlanningGraphCompiler
         return result.Length > 64 ? result[..64] : result;
     }
 
-    private static string LocalName(string key, LoweringScope scope)
+    private static void PrepareLocalNames(LoweringScope scope)
     {
-        var group = scope.FusedOutputs[key];
+        foreach (var group in scope.FusedOutputs.Values.Distinct())
+            NameGroup(group, scope);
+    }
 
+    private static void NameGroup(string[] group, LoweringScope scope)
+    {
         var used = BindingNames();
         foreach (var candidate in group)
         {
@@ -73,13 +77,12 @@ public sealed partial class PlanningGraphCompiler
             if (stem.Length == 0 || !char.IsAsciiLetter(stem[0]) && stem[0] != '_') stem = "binding_" + stem;
             var name = stem; var suffix = 2;
             while (!used.Add(name)) name = stem + "_" + (suffix++).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (candidate == key) return name;
+            scope.LocalNames.Add(candidate, name);
         }
-        throw new InvalidOperationException("A fused binding has no local identity.");
     }
     private static string OutputAddress(string key, LoweringScope scope) => scope.LexicalOutputs.TryGetValue(key, out var lexical) ? lexical : scope.LocalOutputs.Contains(key)
-        ? LocalName(key, scope) : scope.FusedOutputs.TryGetValue(key, out var group)
-        ? "data.steps." + scope.NodeIds[group[0]] + "." + LocalName(key, scope) : "data.steps." + scope.NodeIds[key];
+        ? scope.LocalNames[key] : scope.FusedOutputs.TryGetValue(key, out var group)
+        ? "data.steps." + scope.NodeIds[group[0]] + "." + scope.LocalNames[key] : "data.steps." + scope.NodeIds[key];
 
     private static IEnumerable<PlanningValue> BindingValues(PlanningValue? value) => value is null ? [] :
         new[] { value }.Concat(value.Items.SelectMany(BindingValues)).Concat(value.Members.SelectMany(m => BindingValues(m.Value)));
@@ -242,7 +245,7 @@ public sealed partial class PlanningGraphCompiler
         var program = new StringBuilder("(()=>{"); var contracts = new JsonObject(); var fields = new JsonObject(); var lexical = new JsonObject();
         foreach (var key in group)
         {
-            var node = scope.Nodes[key]; var lowered = LowerNode(node, local); var id = LocalName(key, scope);
+            var node = scope.Nodes[key]; var lowered = LowerNode(node, local); var id = scope.LocalNames[key];
             var whole = node.Input.Kind == "projection" && PlanningGraphValidation.Literal(PlanningGraphValidation.Member(node.Input, "paths")!) is JsonArray { Count: 1 } paths &&
                 paths[0] is JsonArray { Count: 0 } && PlanningGraphValidation.Member(node.Input, "each")?.Boolean != true;
             if (lowered["__lexical_contracts"] is JsonObject branchChecks)
@@ -269,12 +272,12 @@ public sealed partial class PlanningGraphCompiler
             local.LocalOutputs.Add(key);
         }
         if (consumerInput is not null) program.Append("return ").Append(ToExpression(consumerInput, local)[2..^1]).Append(";})()");
-        else program.Append("return ({").Append(string.Join(',', group.Where(scope.FusedExports.Contains).Select(k => LocalName(k, scope) + ":" + LocalName(k, scope)))).Append("});})()");
+        else program.Append("return ({").Append(string.Join(',', group.Where(scope.FusedExports.Contains).Select(k => scope.LocalNames[k] + ":" + scope.LocalNames[k]))).Append("});})()");
         ExpressionEvaluator.Validate(program.ToString());
         var result = new JsonObject { ["id"] = scope.NodeIds[group[0]], ["type"] = "set",
             ["input"] = "${checkedMapping(\n" + ProgramLiteral(program.ToString()) + ",data," + contracts.ToJsonString() + "\n)}",
             ["output_schema"] = new JsonObject { ["type"] = "object", ["properties"] = fields,
-                ["required"] = new JsonArray(group.Where(scope.FusedExports.Contains).Select(k => (JsonNode?)JsonValue.Create(LocalName(k, scope))).ToArray()), ["additionalProperties"] = false } };
+                ["required"] = new JsonArray(group.Where(scope.FusedExports.Contains).Select(k => (JsonNode?)JsonValue.Create(scope.LocalNames[k])).ToArray()), ["additionalProperties"] = false } };
         if (lexical.Count > 0) result["__lexical_contracts"] = lexical;
         result["description"] = "Check and assemble consecutive deterministic values.";
         return result;

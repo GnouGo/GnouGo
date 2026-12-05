@@ -87,7 +87,7 @@ public sealed partial class PlanningGraphCompiler
         var field = BindingValues(node.Expr).SelectMany(v => v.Path).LastOrDefault(p => p is not ("value" or "outputs" or "json"));
         var branchName = FunctionalName(field ?? BindingValues(node.Expr).FirstOrDefault(v => v.Kind == "input" && !v.Source!.StartsWith("task_", StringComparison.Ordinal))?.Source ?? "selection") + branchNumber;
         var names = BindingNames();
-        names.UnionWith(scope.FusedOutputs.Keys.Select(k => LocalName(k, scope)));
+        names.UnionWith(scope.LocalNames.Values);
         string Name(PlanningNode child)
         {
             var hint = (child.OutputSchema?.Contract?["properties"] as JsonObject)?.Select(p => p.Key).FirstOrDefault(p => p != "value") ??
@@ -159,7 +159,7 @@ public sealed partial class PlanningGraphCompiler
             LoopVariables(nodes), nodes.ToDictionary(n => n.Key, StringComparer.Ordinal), parent.Workflows)
         { InsidePureCall = true, InputAliases = PlanningGraphValidation.Member(call.Input, "args")!.Members.ToDictionary(m => m.Name,
                 m => m.Value.Path.LastOrDefault(p => p is not ("value" or "outputs")) ?? m.Name, StringComparer.Ordinal) };
-        PrepareCopyProjections(body, scope); PrepareFusion(body, scope);
+        PrepareCopyProjections(body, scope); PrepareFusion(body, scope); PrepareLocalNames(scope);
         var lowered = LowerSteps(body.Steps, scope);
         if (lowered.Any(n => n?["type"]?.ToString() != "set")) throw new InvalidOperationException("Pure branch contains an execution boundary.");
         var program = new StringBuilder("(() => {"); var contracts = new JsonObject(); var addresses = new Dictionary<string, string>(StringComparer.Ordinal);

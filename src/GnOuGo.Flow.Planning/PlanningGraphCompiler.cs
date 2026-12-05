@@ -53,6 +53,7 @@ public sealed partial class PlanningGraphCompiler
             PreparePureBranches(workflow, scope);
             PrepareFusion(workflow, scope);
             PrepareTerminalOutput(workflow, scope);
+            PrepareLocalNames(scope);
             var lowered = new JsonObject();
             if (workflow.Inputs.Count > 0)
             {
@@ -761,6 +762,7 @@ public sealed partial class PlanningGraphCompiler
         internal HashSet<string> DirectCopyOutputs { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, string[]> FusedOutputs { get; init; } = new(StringComparer.Ordinal);
         internal HashSet<string> FusedExports { get; init; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, string> LocalNames { get; } = new(StringComparer.Ordinal);
         internal HashSet<string> LocalOutputs { get; init; } = new(StringComparer.Ordinal);
         internal Dictionary<string, (string[] Group, string[] Path, PlanningValue Value)> ConsumerBindings { get; init; } = new(StringComparer.Ordinal);
     }
