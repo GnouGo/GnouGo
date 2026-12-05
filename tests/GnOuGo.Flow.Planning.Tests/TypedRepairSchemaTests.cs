@@ -161,7 +161,7 @@ public sealed class TypedRepairSchemaTests
     [Fact]
     public void FreshOwnedBindingKeepsRemovalOnlyAndReferenceRepairsKeepExactChoices()
     {
-        var state = RepairPatchTests.State(); state.Request.Options["planning_diagnostics_version"] = 1;
+        var state = RepairPatchTests.State();
         state.Plan!.Root.Tasks[1].Inputs.Add(new("fixed", new() { Kind = "string", Text = "host" }));
         state.RevisionScope = ["/tasks/consumer/inputs/fixed"];
         var slots = PlanningRepairPatch.Slots(state, PlanningRepairPatch.Template(state)["$defs"]!.AsObject());
@@ -173,7 +173,7 @@ public sealed class TypedRepairSchemaTests
         Assert.Throws<PlanningResponseException>(() => RepairPatchTests.Apply(state,
             RepairPatchTests.Edit(state, "/tasks/consumer/inputs/text", "replace", invalid)));
 
-        state = Output(new() { Kind = "string" }); state.Request.Options["planning_diagnostics_version"] = 1;
+        state = Output(new() { Kind = "string" });
         state.Plan!.Root.Tasks = [new() { Id = "producer", Kind = "value", Objective = "Return supplied value", Outputs = [new("text", new() { Kind = "string", Text = "value" })] }];
         state.Plan.Root.Outputs[0].Value.Kind = "output"; state.Plan.Root.Outputs[0].Value.Source = "producer";
         state.Plan.Root.Outputs[0].Value.Port = "missing"; state.Plan.Root.Outputs[0].Value.Text = null;
@@ -183,7 +183,6 @@ public sealed class TypedRepairSchemaTests
         Assert.NotEmpty(PlanningContractValidation.ValidateInstance(Response("""{"kind":"string","text":"replacement"}"""), schema));
         Assert.NotEmpty(PlanningContractValidation.ValidateInstance(Response(Reference), schema));
     }
-
 
     [Fact]
     public void PendingRepairRetainsIssuedSchemaAndAuthorityAfterSerialization()

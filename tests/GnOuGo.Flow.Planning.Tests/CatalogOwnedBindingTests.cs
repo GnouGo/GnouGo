@@ -33,7 +33,7 @@ public sealed class CatalogOwnedBindingTests
         var before = JsonSerializer.Serialize(catalog, PlanningJsonContext.Default.PlanningCatalog);
         var compilation = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compilation.Diagnostics); Assert.NotNull(compilation.Graph);
-        Assert.Empty(PlanningGeneratedGraph.Validate(compilation.Graph, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compilation.Graph, catalog, compilerOwnedRoles: true));
         PlanningConfirmationGuards.Apply(compilation.Graph, catalog);
         Assert.Empty(PlanningExecutableValidation.Validate(compilation.Graph, catalog));
         var yaml = new PlanningGraphCompiler().Compile(compilation.Graph, catalog);

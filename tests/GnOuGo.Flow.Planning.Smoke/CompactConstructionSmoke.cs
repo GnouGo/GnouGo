@@ -58,10 +58,7 @@ internal static class CompactConstructionSmoke
         };
         var compilation = new TaskPlanCompiler().Compile(plan, catalog);
         if (compilation.Diagnostics.Count != 0) throw new InvalidOperationException("Native string mapping failed technical validation.");
-        var yaml = new PlanningGraphCompiler().Compile(compilation.Graph!, catalog, "native-strings", descriptions: true,
-            fuseBindings: true, consumerBindings: true, directProjections: true, nativeMappings: true, readableMappings: true,
-            leanMappings: true, compactProjections: true, inlineConsumers: true, directValues: true, checkedControls: true,
-            readableBranches: true, simplifiedLocals: true);
+        var yaml = new PlanningGraphCompiler().Compile(compilation.Graph!, catalog, "native-strings");
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         // No model client or MCP factory exists in this execution.
         var result = await new WorkflowEngine().ExecuteAsync(document.Workflows[document.Entrypoint!],

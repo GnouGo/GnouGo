@@ -400,15 +400,11 @@ public sealed class OperationResultContractTests
     private static async Task<GnOuGo.Flow.Core.Models.RunResult> Execute(TaskPlan plan, PlanningCatalog catalog, WorkflowEngine engine, bool compact = false)
     {
         var request = new PlanningRequest();
-        if (compact) request.Options["compilation_profile"] = TaskPlanCompiler.CompactProfile;
         var compiled = new TaskPlanCompiler().Compile(plan, catalog, request);
         Assert.Empty(compiled.Diagnostics); Assert.NotNull(compiled.Graph);
-        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph, catalog, compact));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph, catalog, compilerOwnedRoles: true));
         Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph, catalog));
-        var yaml = compact ? new PlanningGraphCompiler().Compile(compiled.Graph, catalog, "variants", descriptions: true,
-            fuseBindings: true, consumerBindings: true, directProjections: true, nativeMappings: true, readableMappings: true,
-            leanMappings: true, compactProjections: true, inlineConsumers: true, directValues: true, checkedControls: true,
-            readableBranches: true, simplifiedLocals: true) : new PlanningGraphCompiler().Compile(compiled.Graph, catalog);
+        var yaml = compact ? new PlanningGraphCompiler().Compile(compiled.Graph, catalog, "variants") : new PlanningGraphCompiler().Compile(compiled.Graph, catalog);
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         return await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), PlannerFixture.Ct);
     }

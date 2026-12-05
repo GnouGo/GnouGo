@@ -54,7 +54,7 @@ public sealed class ConstantWorkspaceTests
         var original = JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan);
         var compiled = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compiled.Diagnostics);
-        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog, compilerOwnedRoles: true));
         var agent = compiled.Graph!.Workflows[0].Steps.Single(s => s.Type == "agent.run");
         Assert.Equal("workflows/example/project", agent.Input.Members.Single(m => m.Name == "workspace").Value.Text);
         Assert.Equal("string", agent.Input.Members.Single(m => m.Name == "workspace").Value.Kind);
@@ -115,7 +115,7 @@ public sealed class ConstantWorkspaceTests
         plan.Root.Tasks[1] = new() { Id = "scope", Kind = "sequence", Objective = "Nested work", Body = new() { Tasks = [work] } };
         var compiled = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compiled.Diagnostics);
-        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog, compilerOwnedRoles: true));
         Assert.Equal("string", compiled.Graph!.Workflows.SelectMany(w => w.Steps).Single(s => s.Type == "agent.run").Input.Members.Single(m => m.Name == "workspace").Value.Kind);
     }
 

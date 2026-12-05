@@ -25,7 +25,7 @@ public sealed class TaskTransformTests
         Assert.Empty(result.Diagnostics);
         Assert.NotNull(result.Graph);
         Assert.Equal(new[] { "template.render", "llm.call" }, result.Graph.Workflows[0].Steps.Select(s => s.Type));
-        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog, compilerOwnedRoles: true));
         Assert.Empty(PlanningExecutableValidation.Validate(result.Graph, catalog));
         var yaml = new PlanningGraphCompiler().Compile(result.Graph, catalog);
         Assert.Empty(await runtime.ValidateAsync(new(yaml, new(), catalog, PlanningGraphCompiler.CapabilityBindings(result.Graph)), PlannerFixture.Ct));
@@ -43,7 +43,7 @@ public sealed class TaskTransformTests
         var (plan, catalog, runtime) = await Setup(fixture);
         var compilation = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compilation.Diagnostics);
-        Assert.Empty(PlanningGeneratedGraph.Validate(compilation.Graph!, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compilation.Graph!, catalog, compilerOwnedRoles: true));
         PlanningConfirmationGuards.Apply(compilation.Graph!, catalog);
         Assert.Empty(PlanningExecutableValidation.Validate(compilation.Graph!, catalog));
         var yaml = new PlanningGraphCompiler().Compile(compilation.Graph!, catalog);

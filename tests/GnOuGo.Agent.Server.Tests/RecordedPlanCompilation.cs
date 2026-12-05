@@ -38,13 +38,7 @@ internal static class RecordedPlanCompilation
             state.Diagnostics.AddRange(PlanningExecutableValidation.Validate(state.Graph, state.Catalog));
             if (state.Diagnostics.Count == 0)
             {
-                state.Yaml = new PlanningGraphCompiler().Compile(state.Graph, state.Catalog, state.Request.Name,
-                    true, TaskPlanCompiler.UsesFusedBindings(state.Request), TaskPlanCompiler.UsesConsumerBindings(state.Request),
-                    TaskPlanCompiler.UsesDirectProjections(state.Request), TaskPlanCompiler.UsesNativeMappings(state.Request),
-                    TaskPlanCompiler.UsesReadableMappings(state.Request), TaskPlanCompiler.UsesLeanMappings(state.Request),
-                    TaskPlanCompiler.UsesCompactProjections(state.Request), TaskPlanCompiler.UsesInlineConsumers(state.Request),
-                    TaskPlanCompiler.UsesDirectValues(state.Request), TaskPlanCompiler.UsesCheckedControls(state.Request),
-                    TaskPlanCompiler.UsesReadableBranches(state.Request), TaskPlanCompiler.UsesSimplifiedLocals(state.Request));
+                state.Yaml = new PlanningGraphCompiler().Compile(state.Graph, state.Catalog, state.Request.Name);
                 state.Status = PlanningStatus.FinalReview;
             }
         }
@@ -62,13 +56,7 @@ internal static class RecordedPlanCompilation
         PlanningConfirmationGuards.Apply(state.Graph, catalog);
         state.Diagnostics.AddRange(PlanningExecutableValidation.Validate(state.Graph, catalog));
         if (state.Diagnostics.Count != 0) return state;
-        state.Yaml = new PlanningGraphCompiler().Compile(state.Graph, catalog, state.Request.Name,
-            true, TaskPlanCompiler.UsesFusedBindings(state.Request), TaskPlanCompiler.UsesConsumerBindings(state.Request),
-            TaskPlanCompiler.UsesDirectProjections(state.Request), TaskPlanCompiler.UsesNativeMappings(state.Request),
-                    TaskPlanCompiler.UsesReadableMappings(state.Request), TaskPlanCompiler.UsesLeanMappings(state.Request),
-                    TaskPlanCompiler.UsesCompactProjections(state.Request), TaskPlanCompiler.UsesInlineConsumers(state.Request),
-                    TaskPlanCompiler.UsesDirectValues(state.Request), TaskPlanCompiler.UsesCheckedControls(state.Request),
-                    TaskPlanCompiler.UsesReadableBranches(state.Request), TaskPlanCompiler.UsesSimplifiedLocals(state.Request));
+        state.Yaml = new PlanningGraphCompiler().Compile(state.Graph, catalog, state.Request.Name);
         state.Status = PlanningStatus.FinalReview;
         return state;
     }

@@ -40,7 +40,7 @@ public sealed class ContractAwareRepairTests
         Assert.Empty(TaskPlanRevisions.Validate(plan, revised, TaskPlanRevisions.Scope(plan, findings), catalog));
         var result = new TaskPlanCompiler().Compile(revised, catalog);
         Assert.Empty(result.Diagnostics); Assert.NotNull(result.Graph);
-        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog, compilerOwnedRoles: true));
         PlanningConfirmationGuards.Apply(result.Graph, catalog);
         Assert.Empty(PlanningExecutableValidation.Validate(result.Graph, catalog));
         Assert.Equal(baseline, JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan));
@@ -151,7 +151,7 @@ public sealed class ContractAwareRepairTests
         Assert.Empty(TaskPlanRevisions.Validate(plan, revised, scope, catalog));
         var preflight = new TaskPlanCompiler().Compile(revised, catalog);
         Assert.Null(preflight.Graph); Assert.Contains(preflight.Diagnostics, d => d.Code == "TASK_INPUT_TYPE");
-        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog, compilerOwnedRoles: true));
         PlanningConfirmationGuards.Apply(compiled.Graph!, catalog);
         Assert.Contains(PlanningExecutableValidation.Validate(compiled.Graph!, catalog), d => d.Code == "CONTRACT_UNSATISFIED");
         Assert.Throws<InvalidOperationException>(() => new PlanningGraphCompiler().Compile(compiled.Graph!, catalog));

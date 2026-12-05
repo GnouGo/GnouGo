@@ -129,9 +129,6 @@ public sealed class ConstructionValidationTests(ITestOutputHelper output)
         Assert.Equal(original, JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan));
     }
 
-
-
-
     [Fact]
     public async Task LargePolicyCompilesOneHundredAndOneShallowConditionalSiblingTasks()
     {
@@ -161,14 +158,14 @@ public sealed class ConstructionValidationTests(ITestOutputHelper output)
             Body = Observe("yes_" + i, i), Otherwise = Observe("no_" + i, -i)
         });
         plan.Root.Outputs = [new("result", Reference("branch_100", "result"))];
-        var request = Request(); request.Options["compilation_profile"] = "compact-bindings-v15";
+        var request = Request();
         var compilation = new TaskPlanCompiler().Compile(plan, catalog, request);
         Assert.Empty(compilation.Diagnostics);
         Assert.True(compilation.Graph!.Workflows.Count > 100);
         Assert.Contains(PlanningExecutableValidation.Validate(compilation.Graph, catalog), d => d.Code == "WORKFLOW_IDENTITIES_INVALID");
         catalog.Policy.MaxStepsTotal = 5_000; catalog.Policy.MaxStepsPerWorkflow = 5_000; catalog.Policy.MaxWorkflows = 1_024;
         Assert.Empty(PlanningExecutableValidation.Validate(compilation.Graph, catalog));
-        var yaml = new PlanningGraphCompiler().Compile(compilation.Graph, catalog, "shallow", true, true, true, true, true, true, true, true, true, true, true, true, true);
+        var yaml = new PlanningGraphCompiler().Compile(compilation.Graph, catalog, "shallow");
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         Assert.Empty(await runtime.ValidateAsync(new(yaml, request, catalog, PlanningGraphCompiler.CapabilityBindings(compilation.Graph)), PlannerFixture.Ct));
         Assert.True(document.Workflows.Count > 100);
@@ -191,14 +188,14 @@ public sealed class ConstructionValidationTests(ITestOutputHelper output)
         plan.Root.Outputs = [new("count", Reference("work_499")), new("earlier", Reference("work_249"))];
         var catalog = Catalog();
         catalog.Policy.MaxStepsTotal = 5_000; catalog.Policy.MaxStepsPerWorkflow = 5_000; catalog.Policy.MaxWorkflows = 1_024;
-        var request = Request(); request.Options["compilation_profile"] = "compact-bindings-v15";
+        var request = Request();
         var compilation = new TaskPlanCompiler().Compile(plan, catalog, request);
         Assert.Empty(compilation.Diagnostics);
         Assert.Empty(PlanningExecutableValidation.Validate(compilation.Graph!, catalog));
         // Retain the original failed 500-pure-task composition: v15 fuses it into
         // one program beyond the existing runtime allowance. Do not change
         // lowering, increase runtime limits or insert artificial operation breaks.
-        var error = Assert.Throws<WorkflowCompilationException>(() => new PlanningGraphCompiler().Compile(compilation.Graph!, catalog, "large", true, true, true, true, true, true, true, true, true, true, true, true, true));
+        var error = Assert.Throws<WorkflowCompilationException>(() => new PlanningGraphCompiler().Compile(compilation.Graph!, catalog, "large"));
         var finding = Assert.Single(error.Errors);
         Assert.Equal("expression_contracts", finding.Field);
         Assert.Contains("contains 98268 characters; the runtime limit is 65536", finding.Message);
@@ -237,11 +234,11 @@ public sealed class ConstructionValidationTests(ITestOutputHelper output)
             DependsOn = i < 37 ? [] : ["observe_" + (i - 37)]
         });
         plan.Root.Outputs = [new("last", Reference("observe_499")), new("earlier", Reference("observe_249"))];
-        var request = Request(); request.Options["compilation_profile"] = "compact-bindings-v15";
+        var request = Request();
         var compilation = new TaskPlanCompiler().Compile(plan, catalog, request);
         Assert.Empty(compilation.Diagnostics);
         Assert.Empty(PlanningExecutableValidation.Validate(compilation.Graph!, catalog));
-        var yaml = new PlanningGraphCompiler().Compile(compilation.Graph!, catalog, "large", true, true, true, true, true, true, true, true, true, true, true, true, true);
+        var yaml = new PlanningGraphCompiler().Compile(compilation.Graph!, catalog, "large");
         Assert.Empty(await runtime.ValidateAsync(new(yaml, request, catalog, PlanningGraphCompiler.CapabilityBindings(compilation.Graph!)), PlannerFixture.Ct));
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         var result = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), PlannerFixture.Ct);
@@ -257,7 +254,7 @@ public sealed class ConstructionValidationTests(ITestOutputHelper output)
         }
     }
 
-    private static PlanningRequest Request() => new() { Options = new() { ["planning_validation_profile"] = "explicit-assertions-v1", ["planning_diagnostics_version"] = "1" } };
+    private static PlanningRequest Request() => new() {  };
     private static HashSet<string> Open(params string[] paths) => new(paths, StringComparer.Ordinal);
     private static TaskValue Number(double value) => new() { Kind = "number", Number = value };
     private static TaskValue Reference(string task, string port = "value") => new() { Kind = "output", Source = task, Port = port };

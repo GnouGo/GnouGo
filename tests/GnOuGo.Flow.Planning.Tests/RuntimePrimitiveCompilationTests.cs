@@ -57,7 +57,7 @@ public sealed class RuntimePrimitiveCompilationTests
                 Body = new() { Outputs = [new("items", PlanningCorpus.Business("item"))] } }],
             Outputs = [new("items", PlanningCorpus.Business("output", "collect", "items"))]
         } };
-        var compiled = new TaskPlanCompiler().Compile(plan, catalog, compact); Assert.Empty(compiled.Diagnostics);
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog); Assert.Empty(compiled.Diagnostics);
         var nodes = compiled.Graph!.Workflows.SelectMany(w => PlanningGraphCompiler.Enumerate(w.Steps)).ToArray();
         Assert.DoesNotContain(nodes, n => n.Type is "array.project" or "value.validate" or "decision.evaluate" or "assert.non_null");
         Assert.Contains(nodes, n => n.Type == "set" && n.Input.Kind == "projection" && PlanningGraphValidation.Member(n.Input, "each")?.Boolean == true);

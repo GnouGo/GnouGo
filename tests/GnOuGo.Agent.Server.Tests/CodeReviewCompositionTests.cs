@@ -65,8 +65,7 @@ public sealed partial class CodeReviewCompositionTests(ITestOutputHelper output)
         // Compile explicit static plans; runtime oracles do not claim planning revision or approval.
         var state = RecordedPlanCompilation.CompileStatic(corrected, catalog, new()
         {
-            TenantId = "fixture", Prompt = corrected.Requirements!.Summary,
-            Options = new() { ["compilation_profile"] = "compact-bindings-v15" }
+            TenantId = "fixture", Prompt = corrected.Requirements!.Summary
         });
         Assert.True(state.Status == PlanningStatus.FinalReview, string.Join(';', state.Diagnostics));
         Assert.Equal(0, state.ModelCalls); Assert.Null(state.ApprovedHash); Assert.Empty(fixture.Calls);

@@ -37,7 +37,7 @@ public sealed class CommitmentCollectionTests
             Plan = new() { Root = new() { Tasks = [new() { Id = "observe", Objective = "Observe", Operation = operation }], Outputs = [new("records", value)] } }
         };
         var state = PlannerFixture.Session(); state.Catalog = catalog;
-        state.Request.Options["compilation_profile"] = TaskPlanCompiler.CompactProfile;
+
         Assert.Empty(new TaskPlanCompiler().Compile(runtime.Proposal.Plan, catalog, state.Request).Diagnostics);
         state.Plan = runtime.Proposal.Plan;
         state.Requirements = runtime.Proposal.Requirements;

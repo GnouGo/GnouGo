@@ -127,8 +127,7 @@ public sealed class DiagnosticOptimizationPolicyTests
         graph.Workflows[0].Steps.Add(new() { Key = "second", Type = "set", Input = PlanningCorpus.Obj(("number", new() { Kind = "number", Number = 2 })) });
         Assert.Contains(PlanningExecutableValidation.Validate(graph, catalog), diagnostic => diagnostic.Code == "STEP_LIMIT");
         Assert.Empty(PlanningExecutableValidation.Validate(graph, catalog, advisoryOptimization: true));
-        var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "diagnostic", false, false, false, false, false, false,
-            false, false, false, false, false, false, false, advisoryOptimization: true);
+        var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "diagnostic", advisoryOptimization: true);
         Assert.Contains("second", graph.Workflows[0].Steps.Select(step => step.Key));
         Assert.NotEmpty(yaml);
         graph.Workflows[0].Steps[1].Key = graph.Workflows[0].Steps[0].Key;

@@ -39,7 +39,7 @@ public sealed class TaskJsonEncodingTests
             new("observations", payload), new("complete", new() { Kind = "output", Source = "observe", Port = "complete" })] } : payload;
         var result = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(result.Diagnostics);
-        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph!, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph!, catalog, compilerOwnedRoles: true));
         Assert.Empty(PlanningExecutableValidation.Validate(result.Graph!, catalog));
         var yaml = new PlanningGraphCompiler().Compile(result.Graph!, catalog);
         Assert.Empty(await runtime.ValidateAsync(new(yaml, new(), catalog, PlanningGraphCompiler.CapabilityBindings(result.Graph!)), PlannerFixture.Ct));

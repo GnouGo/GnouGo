@@ -23,7 +23,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
     [InlineData("incomplete")]
     [InlineData("denied")]
     public Task GuardCompositionPreservesOriginalDataAndWritesExactWorkbook(string variant)
-        => ExecuteTypedComposition(variant, "compact-bindings-v15", approval: true, guards: true);
+        => ExecuteTypedComposition(variant, approval: true, guards: true);
 
     [Fact]
     public async Task RetainedGuardsAndExplicitCompositionRevisionStaySeparate()
@@ -42,7 +42,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
             t.Requires.Items[1].Port = "available";
         }
         Assert.Empty(compiler.Compile(referenceOnly.Plan!, catalog).Diagnostics);
-        var before = BusinessCompilation(referenceOnly.Plan!, catalog, "compact-bindings-v15");
+        var before = BusinessCompilation(referenceOnly.Plan!, catalog);
         // Compiling the typo-only correction does not certify the business composition.
         Assert.Equal(2, RetainedTasks(referenceOnly.Plan!.Root).Count(t => t.Id.EndsWith("_flags", StringComparison.Ordinal) && t.Mode == "interpret"));
         var corrected = GuardCorrected(catalog);
@@ -51,7 +51,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
         Assert.Equal(PlanningStatus.FinalReview, session.Status); Assert.Null(session.ApprovedHash);
         Assert.Equal(0, factory.InvocationAttempts); Assert.Equal(original, JsonSerializer.Serialize(retained, PlanningFixtureJsonContext.Default.TaskPlanFixture));
         Assert.Equal(new[] { "prepare_url", "choose", "choose_details" }, RetainedTasks(corrected.Plan!.Root).Where(t => t.Mode == "interpret").Select(t => t.Id));
-        var after = BusinessCompilation(corrected.Plan!, catalog, "compact-bindings-v15");
+        var after = BusinessCompilation(corrected.Plan!, catalog);
         output.WriteLine($"GUARDS typo-only tasks={RetainedTasks(referenceOnly.Plan.Root).Count()},steps={before.Steps},sets={before.Sets},yaml={System.Text.Encoding.UTF8.GetByteCount(before.Yaml)}; corrected tasks={RetainedTasks(corrected.Plan.Root).Count()},steps={after.Steps},sets={after.Sets},yaml={System.Text.Encoding.UTF8.GetByteCount(after.Yaml)}; cleanup only added requirement; repairs=0");
         if (Environment.GetEnvironmentVariable("GNOU_GO_GUARD_EVIDENCE") is { Length: > 0 } folder)
         {
@@ -179,8 +179,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
         ct.ThrowIfCancellationRequested();
         await Task.CompletedTask;
         var result = RecordedPlanCompilation.CompileStatic(corrected, catalog, new()
-        { TenantId = "local", Prompt = corrected.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false },
-            Options = new() { ["compilation_profile"] = "compact-bindings-v15", ["mapping_profile"] = "adaptive-each-v1" } });
+        { TenantId = "local", Prompt = corrected.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false } });
         Assert.True(result.Status == PlanningStatus.FinalReview, string.Join(';', result.Diagnostics));
         Assert.Null(result.ApprovedHash); Assert.Equal(0, result.ModelCalls);
         return result;

@@ -98,7 +98,7 @@ public sealed class ConditionalCollectionTests
         var before = JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan);
         var compiled = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compiled.Diagnostics); Assert.NotNull(compiled.Graph);
-        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph, catalog, compilerOwnedRoles: true));
         var yaml = new PlanningGraphCompiler().Compile(compiled.Graph, catalog);
         var flow = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         var result = await new WorkflowEngine().ExecuteAsync(flow.Workflows["main"], new JsonObject

@@ -43,34 +43,24 @@ public sealed class ComposedOutputAvailabilityTests
     }
 
     [Theory]
-    [InlineData("root", "first_id", false)]
-    [InlineData("root", "first_id", true)]
-    [InlineData("conditional", "first_id", false)]
-    [InlineData("conditional", "first_id", true)]
-    [InlineData("conditional", "renamed_case", false)]
-    [InlineData("conditional", "renamed_case", true)]
-    [InlineData("group", "call_id", false)]
-    [InlineData("group", "call_id", true)]
-    [InlineData("iteration", "renamed_loop", false)]
-    [InlineData("iteration", "renamed_loop", true)]
-    public async Task ComposedExportsKeepNestedValuesScopeAndIterationOrder(string scope, string id, bool current)
+    [InlineData("root", "first_id")]
+    [InlineData("conditional", "first_id")]
+    [InlineData("conditional", "renamed_case")]
+    [InlineData("group", "call_id")]
+    [InlineData("iteration", "renamed_loop")]
+    public async Task ComposedExportsKeepNestedValuesScopeAndIterationOrder(string scope, string id)
     {
         var plan = Plan(scope, id); var runtime = new WorkflowPlanningRuntime(new(), (_, _) => Task.CompletedTask);
         var catalog = await runtime.DiscoverAsync(new(), PlannerFixture.Ct);
-        var compiled = new TaskPlanCompiler().Compile(plan, catalog, current, current);
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compiled.Diagnostics); Assert.NotNull(compiled.Graph);
         var graph = compiled.Graph;
-        if (current) Assert.Empty(graph.Workflows.SelectMany(w => w.Finally));
-        else
-        {
-            Assert.Contains(graph.Workflows.SelectMany(w => w.Finally), n => n.Type == "set" && n.Input.Kind == "projection");
-            Assert.Contains(graph.Workflows.SelectMany(w => w.Finally), n => n.Type == "set" && n.If is not null);
-        }
+        Assert.Empty(graph.Workflows.SelectMany(w => w.Finally));
         Assert.DoesNotContain(graph.Workflows.SelectMany(w => w.Steps.Concat(w.Finally)), n => n.Type is "llm.call" or "mcp.call");
         Assert.True(PlanningExecutableValidation.Validate(graph, catalog).Count == 0,
             string.Join("; ", PlanningExecutableValidation.Validate(graph, catalog).Select(d => compiled.Locate(d).Location + ": " + d.Message)));
         var copy = JsonSerializer.Deserialize(JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan), PlanningJsonContext.Default.TaskPlan)!;
-        Assert.Equal(JsonSerializer.Serialize(graph, PlanningJsonContext.Default.PlanningGraph), JsonSerializer.Serialize(new TaskPlanCompiler().Compile(copy, catalog, current, current).Graph, PlanningJsonContext.Default.PlanningGraph));
+        Assert.Equal(JsonSerializer.Serialize(graph, PlanningJsonContext.Default.PlanningGraph), JsonSerializer.Serialize(new TaskPlanCompiler().Compile(copy, catalog).Graph, PlanningJsonContext.Default.PlanningGraph));
         var yaml = new PlanningGraphCompiler().Compile(graph, catalog);
         Assert.Empty(await runtime.ValidateAsync(new(yaml, new(), catalog, []), PlannerFixture.Ct));
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
@@ -97,21 +87,14 @@ public sealed class ComposedOutputAvailabilityTests
     private static JsonObject Expected(string status, JsonNode? value) => new() { ["status"] = status, ["events"] = new JsonArray(value?.DeepClone()), ["nested"] = new JsonObject { ["event"] = value?.DeepClone() } };
 
     [Theory]
-    [InlineData("success", "observe", false)]
-    [InlineData("success", "observe", true)]
-    [InlineData("success", "renamed_read", false)]
-    [InlineData("success", "renamed_read", true)]
-    [InlineData("missing", "observe", false)]
-    [InlineData("missing", "observe", true)]
-    [InlineData("invalid", "observe", false)]
-    [InlineData("invalid", "observe", true)]
-    [InlineData("null", "observe", false)]
-    [InlineData("null", "observe", true)]
-    [InlineData("failure", "observe", false)]
-    [InlineData("failure", "observe", true)]
-    [InlineData("cancelled", "observe", false)]
-    [InlineData("cancelled", "observe", true)]
-    public async Task CleanupRunsWithoutPublishingOutputsAfterFailureOrCancellation(string mode, string method, bool current)
+    [InlineData("success", "observe")]
+    [InlineData("success", "renamed_read")]
+    [InlineData("missing", "observe")]
+    [InlineData("invalid", "observe")]
+    [InlineData("null", "observe")]
+    [InlineData("failure", "observe")]
+    [InlineData("cancelled", "observe")]
+    public async Task CleanupRunsWithoutPublishingOutputsAfterFailureOrCancellation(string mode, string method)
     {
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(PlannerFixture.Ct);
         var effects = new List<string>(); var factory = new InMemoryMcpClientFactory();
@@ -137,7 +120,7 @@ public sealed class ComposedOutputAvailabilityTests
         var plan = new TaskPlan { Root = Export(new() { Kind = "output", Source = "producer" }, "observed") };
         plan.Root.Tasks.Add(new() { Id = "producer", Kind = "operation", Objective = "Read the declared record", Operation = catalog.Capabilities.Single(c => c.Method == method).Id });
         plan.Root.Always.Add(new() { Id = "cleanup", Kind = "operation", Objective = "Finish regardless of producer outcome", Operation = catalog.Capabilities.Single(c => c.Method == "finish").Id });
-        var compilation = new TaskPlanCompiler().Compile(plan, catalog, current, current); Assert.Empty(compilation.Diagnostics);
+        var compilation = new TaskPlanCompiler().Compile(plan, catalog); Assert.Empty(compilation.Diagnostics);
         var yaml = new PlanningGraphCompiler().Compile(compilation.Graph!, catalog);
         Assert.Empty(await runtime.ValidateAsync(new(yaml, new(), catalog, PlanningGraphCompiler.CapabilityBindings(compilation.Graph!)), PlannerFixture.Ct));
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));

@@ -21,7 +21,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
     [InlineData("incomplete")]
     [InlineData("denied")]
     public Task DesignerApprovalCompositionWritesExactThreeColumnWorkbook(string variant)
-        => ExecuteTypedComposition(variant, "compact-bindings-v15", approval: true);
+        => ExecuteTypedComposition(variant, approval: true);
 
     [Fact]
     public async Task DesignerApprovalRevisionCorrectsBusinessCompositionWithoutChangingHistoricalArtifact()
@@ -32,13 +32,13 @@ public sealed partial class LocalProductOutcomeExecutionTests
         var retained = ApprovalRetained(catalog); var corrected = ApprovalCorrected(catalog);
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(ApprovalRetained(catalog, "corrected"), PlanningFixtureJsonContext.Default.TaskPlanFixture),
             JsonSerializer.SerializeToNode(corrected, PlanningFixtureJsonContext.Default.TaskPlanFixture)));
-        var before = BusinessCompilation(retained.Plan!, catalog, "compact-bindings-v15");
+        var before = BusinessCompilation(retained.Plan!, catalog);
         // The original was structurally valid: static validation is not a business oracle.
         Assert.Empty(new TaskPlanCompiler().Compile(retained.Plan!, catalog).Diagnostics);
         Assert.Equal("object", retained.Plan!.Root.Tasks.Single(t => t.Id == "extract_choices").ResultType!.Fields.Single().Type.Items!.Kind);
         Assert.DoesNotContain(RetainedTasks(retained.Plan.Root), t => t.Kind == "operation" && t.Id == "release");
         AssertApprovalBusinessPreserved(retained, corrected);
-        var after = BusinessCompilation(corrected.Plan!, catalog, "compact-bindings-v15");
+        var after = BusinessCompilation(corrected.Plan!, catalog);
         var session = await DesignerRevision(catalog, runtime, corrected, TestContext.Current.CancellationToken, approval: true);
         Assert.Equal(PlanningStatus.FinalReview, session.Status); Assert.Null(session.ApprovedHash);
         Assert.Equal(0, factory.InvocationAttempts);

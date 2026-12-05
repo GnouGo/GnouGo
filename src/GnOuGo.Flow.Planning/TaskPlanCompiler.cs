@@ -94,74 +94,49 @@ public sealed partial class TaskPlanCompiler
     private readonly HashSet<string> _compilingGroups = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Scope> _groups = new(StringComparer.Ordinal);
     internal const int MaximumIterationItems = 10_000;
-    internal const string CompactProfile = "compact-bindings-v15";
-    internal static bool UsesCompactBindings(PlanningRequest request) => request.Options["compilation_profile"]?.ToString() is "compact-bindings-v1" or "compact-bindings-v2" or "compact-bindings-v3" or "compact-bindings-v4" or "compact-bindings-v5" or "compact-bindings-v6" or "compact-bindings-v7" or "compact-bindings-v8" or "compact-bindings-v9" or "compact-bindings-v10" or "compact-bindings-v11" or "compact-bindings-v12" or "compact-bindings-v13" or "compact-bindings-v14" or CompactProfile;
-    internal static bool UsesNormalExports(PlanningRequest request) => request.Options["compilation_profile"]?.ToString() is "compact-bindings-v2" or "compact-bindings-v3" or "compact-bindings-v4" or "compact-bindings-v5" or "compact-bindings-v6" or "compact-bindings-v7" or "compact-bindings-v8" or "compact-bindings-v9" or "compact-bindings-v10" or "compact-bindings-v11" or "compact-bindings-v12" or "compact-bindings-v13" or "compact-bindings-v14" or CompactProfile;
-    internal static bool UsesFusedBindings(PlanningRequest request) => request.Options["compilation_profile"]?.ToString() is "compact-bindings-v4" or "compact-bindings-v5" or "compact-bindings-v6" or "compact-bindings-v7" or "compact-bindings-v8" or "compact-bindings-v9" or "compact-bindings-v10" or "compact-bindings-v11" or "compact-bindings-v12" or "compact-bindings-v13" or "compact-bindings-v14" or CompactProfile;
-    internal static bool UsesConsumerBindings(PlanningRequest request) => request.Options["compilation_profile"]?.ToString() is "compact-bindings-v5" or "compact-bindings-v6" or "compact-bindings-v7" or "compact-bindings-v8" or "compact-bindings-v9" or "compact-bindings-v10" or "compact-bindings-v11" or "compact-bindings-v12" or "compact-bindings-v13" or "compact-bindings-v14" or CompactProfile;
-    internal static bool UsesDirectProjections(PlanningRequest request) => request.Options["compilation_profile"]?.ToString() is "compact-bindings-v6" or "compact-bindings-v7" or "compact-bindings-v8" or "compact-bindings-v9" or "compact-bindings-v10" or "compact-bindings-v11" or "compact-bindings-v12" or "compact-bindings-v13" or "compact-bindings-v14" or CompactProfile;
-    internal static bool UsesNativeMappings(PlanningRequest request) => request.Options["compilation_profile"]?.ToString() is "compact-bindings-v7" or "compact-bindings-v8" or "compact-bindings-v9" or "compact-bindings-v10" or "compact-bindings-v11" or "compact-bindings-v12" or "compact-bindings-v13" or "compact-bindings-v14" or CompactProfile;
-    internal static bool UsesReadableMappings(PlanningRequest request) => request.Options["compilation_profile"]?.ToString() is "compact-bindings-v8" or "compact-bindings-v9" or "compact-bindings-v10" or "compact-bindings-v11" or "compact-bindings-v12" or "compact-bindings-v13" or "compact-bindings-v14" or CompactProfile;
-    internal static bool UsesLeanMappings(PlanningRequest request) => request.Options["compilation_profile"]?.ToString() is "compact-bindings-v9" or "compact-bindings-v10" or "compact-bindings-v11" or "compact-bindings-v12" or "compact-bindings-v13" or "compact-bindings-v14" or CompactProfile;
-    internal static bool UsesCompactProjections(PlanningRequest request) => request.Options["compilation_profile"]?.ToString() is "compact-bindings-v10" or "compact-bindings-v11" or "compact-bindings-v12" or "compact-bindings-v13" or "compact-bindings-v14" or CompactProfile;
-    internal static bool UsesInlineConsumers(PlanningRequest request) => request.Options["compilation_profile"]?.ToString() is "compact-bindings-v11" or "compact-bindings-v12" or "compact-bindings-v13" or "compact-bindings-v14" or CompactProfile;
-    internal static bool UsesDirectValues(PlanningRequest request) => request.Options["compilation_profile"]?.ToString() is "compact-bindings-v12" or "compact-bindings-v13" or "compact-bindings-v14" or CompactProfile;
-    internal static bool UsesCheckedControls(PlanningRequest request) => request.Options["compilation_profile"]?.ToString() is "compact-bindings-v13" or "compact-bindings-v14" or CompactProfile;
-    internal static bool UsesReadableBranches(PlanningRequest request) => request.Options["compilation_profile"]?.ToString() is "compact-bindings-v14" or CompactProfile;
-    internal static bool UsesSimplifiedLocals(PlanningRequest request) => request.Options["compilation_profile"]?.ToString() == CompactProfile;
-    internal const string AdaptiveMappingProfile = "adaptive-each-v1";
-    internal const string ExplicitExtractionProfile = "adaptive-each-v2";
-    internal static bool UsesAdaptiveMappings(string? profile) => profile is AdaptiveMappingProfile or ExplicitExtractionProfile;
-    internal const string AssertionValidationProfile = "explicit-assertions-v1";
-    internal const string IntegerPositionProfile = "checked-integer-v1";
-    private static bool UsesIntegerPositions(PlanningRequest request) => request.Options["position_binding_profile"]?.ToString() == IntegerPositionProfile;
-    private bool _integerPositions;
-    private string? _mappingProfile;
-    private bool _compactBindings;
-    private bool _normalExports;
-    private bool _indexedProjections;
-    private bool _fusedBindings;
-    private bool _preciseDeclarations;
     private bool _advisoryOptimization;
     private HashSet<string>? _constructionUnavailable;
     private bool _constructionAllowsUnboundChoices;
     private string _location = "/tasks";
 
-    public TaskCompilation Compile(TaskPlan plan, PlanningCatalog catalog, bool compactBindings = false)
-        => Compile(plan, catalog, compactBindings, false);
+    public TaskCompilation Compile(TaskPlan plan, PlanningCatalog catalog) => Compile(plan, catalog, false);
+
+    internal static void EnsureSupportedOptions(PlanningRequest request)
+    {
+        if (Retired("compilation_profile", "compact-bindings-v15") ||
+            Retired("mapping_profile", "adaptive-each-v2") ||
+            Retired("position_binding_profile", "checked-integer-v1") ||
+            Retired("planning_validation_profile", "explicit-assertions-v1"))
+            throw new PlanningConflictException("This session selected a retired compiler. Generate and approve a new plan.");
+
+        bool Retired(string key, string supported) =>
+            request.Options.ContainsKey(key) && request.Options[key]?.ToString() != supported;
+    }
 
     internal TaskCompilation Compile(TaskPlan plan, PlanningCatalog catalog, PlanningRequest request)
-        => Compile(plan, catalog, UsesCompactBindings(request), UsesNormalExports(request), request.Options["mapping_profile"]?.ToString(),
-            request.Options["compilation_profile"]?.ToString() is "compact-bindings-v3" or "compact-bindings-v4" or "compact-bindings-v5" or "compact-bindings-v6" or "compact-bindings-v7" or "compact-bindings-v8" or "compact-bindings-v9" or "compact-bindings-v10" or "compact-bindings-v11" or "compact-bindings-v12" or "compact-bindings-v13" or "compact-bindings-v14" or CompactProfile, UsesFusedBindings(request),
-            request.Options["planning_validation_profile"]?.ToString() == AssertionValidationProfile,
-            request.Options["planning_diagnostics_version"]?.ToString() == "1", PlanningTokenThresholds.OptimizationAdvisory(request), UsesIntegerPositions(request));
-
-    internal TaskCompilation Compile(TaskPlan plan, PlanningCatalog catalog, bool compactBindings, bool normalExports, string? mappingProfile = null, bool indexedProjections = false, bool fusedBindings = false, bool validateAssertions = false, bool preciseDeclarations = false, bool advisoryOptimization = false, bool integerPositions = true)
     {
-        _integerPositions = integerPositions;
+        EnsureSupportedOptions(request);
+        return Compile(plan, catalog, PlanningTokenThresholds.OptimizationAdvisory(request));
+    }
+
+    private TaskCompilation Compile(TaskPlan plan, PlanningCatalog catalog, bool advisoryOptimization)
+    {
         _advisoryOptimization = advisoryOptimization;
-        _preciseDeclarations = preciseDeclarations;
         _constructionUnavailable = null;
         _constructionAllowsUnboundChoices = false;
-        _fusedBindings = fusedBindings;
-        _indexedProjections = indexedProjections;
-        _mappingProfile = mappingProfile;
-        _normalExports = normalExports;
-        _compactBindings = compactBindings;
         _plan = plan; _symbols = new(plan); _catalog = catalog; _location = "/"; _graph = new(); _sources.Clear(); _groups.Clear(); _compilingGroups.Clear();
 
         try
         {
             var findings = Preflight();
             if (findings.Count > 0) return new(null, findings, new Dictionary<string, string>());
-            if (validateAssertions && AssertionContradictions() is { Count: > 0 } contradictions)
+            if (AssertionContradictions() is { Count: > 0 } contradictions)
                 return new(null, contradictions, new Dictionary<string, string>());
             var main = new PlanningWorkflow(); _graph.Workflows.Add(main); _sources["main"] = "/root";
             var scope = new Scope(main, null); AddInputs(scope, plan.Inputs, "/inputs");
             CompileScope(plan.Root, scope, "main");
-            if (_normalExports)
-                foreach (var node in _graph.Workflows.SelectMany(w => PlanningGraphCompiler.Enumerate(w.Steps.Concat(w.Finally))))
-                    if (string.IsNullOrWhiteSpace(node.Purpose)) node.Purpose = TechnicalDescription(node);
+            foreach (var node in _graph.Workflows.SelectMany(w => PlanningGraphCompiler.Enumerate(w.Steps.Concat(w.Finally))))
+                if (string.IsNullOrWhiteSpace(node.Purpose)) node.Purpose = TechnicalDescription(node);
             return new(_graph, [], new Dictionary<string, string>(_sources));
         }
         catch (InvalidTask error) { return new(null, [error.Diagnostic with { Code = "TASK_COMPILER_VALIDATION", Message = error.Diagnostic.Code + ": " + error.Message }], new Dictionary<string, string>(_sources)); }
@@ -252,38 +227,14 @@ public sealed partial class TaskPlanCompiler
         Unique(source.Tasks.Concat(source.Always).Select(t => t.Id));
         foreach (var task in Ordered(source.Tasks)) CompileTask(task, scope, scope.Workflow.Steps, key, false);
         foreach (var task in Ordered(source.Always)) CompileTask(task, scope, scope.Workflow.Finally, key, true);
-        if (_normalExports)
-        {
-            Unique(source.Outputs.Select(o => o.Name));
-            CompileExports(source, scope, key);
-        }
+        Unique(source.Outputs.Select(o => o.Name));
+        CompileExports(source, scope, key);
         if (scope.Workflow.Steps.Count == 0)
         {
             var empty = Key(key, "empty"); _sources[empty] = "/tasks/" + key;
             scope.Workflow.Steps.Add(new() { Key = empty, Type = "set", Input = Object([]) });
         }
-        if (_normalExports) return;
-        Unique(source.Outputs.Select(o => o.Name));
-        foreach (var output in source.Outputs)
-        {
-            scope.Target = scope.Workflow.Finally; scope.Cleanup = true;
-            _location = (_sources.GetValueOrDefault(key) ?? "/root") + "/outputs/" + output.Name;
-            _sources[key + "/outputs/" + scope.Workflow.Outputs.Count] = _location;
-            var bound = Value(output.Value, scope);
-            scope.Exports.Add(output.Name, bound);
-            if (bound.Value.Kind is "object" or "array")
-            {
-                // Outputs are evaluated after cleanup. Materialize structured values there,
-                // using the existing typed primitive rather than opaque object expressions.
-                var export = Key(key, "export:" + output.Name); _sources[export] = _location;
-                var node = new PlanningNode { Key = export, Type = "set", Input = Object([new("value", bound.Value)]),
-                    OutputSchema = Contract(ObjectSchema([("value", bound.Schema)])) };
-                GuardCleanup(node);
-                scope.Workflow.Finally.Add(node);
-                bound = Output(export, "set", ["value"], bound.Schema);
-            }
-            scope.Workflow.Outputs.Add(new() { Name = output.Name, Value = bound.Value, Schema = Contract(bound.Schema) });
-        }
+
     }
 
     private IEnumerable<PlanTask> Ordered(List<PlanTask> tasks)
@@ -327,7 +278,7 @@ public sealed partial class TaskPlanCompiler
                 Unique(task.Outputs.Select(o => o.Name));
                 var selectionStart = target.Count;
                 var values = task.Outputs.Select(o => (o.Name, Bound: Value(o.Value, scope))).ToArray();
-                var fuse = _compactBindings && !cleanup && task.Requires is null && task.Outputs.All(o => CopyValue(o.Value)) &&
+                var fuse = !cleanup && task.Requires is null && task.Outputs.All(o => CopyValue(o.Value)) &&
                     target.Skip(selectionStart).All(n => n.Type == "set" && n.Input.Kind == "projection" && n.If is null);
                 if (fuse) foreach (var node in target.Skip(selectionStart)) node.InternalRole = "inline:" + key;
                 target.Add(new() { Key = key, Purpose = task.Objective, InternalRole = fuse ? "typed_assembly" : null, Type = "set", Input = Object(values.Select(v => new PlanningMember(v.Name, v.Bound.Value))), OutputSchema = Contract(ObjectSchema(values.Select(v => (v.Name, v.Bound.Schema)))) });
@@ -387,9 +338,9 @@ public sealed partial class TaskPlanCompiler
                 bounded["type"] = "array"; bounded["items"] = itemSchema!.DeepClone(); bounded["maxItems"] = task.MaxItems;
                 var checkedKey = Key(key, "bound"); _sources[checkedKey] = _location;
                 target.Add(new() { Key = checkedKey, Type = "set", Input = Projection([new("value", items.Value), new("paths", Array([Strings([])]))]), OutputSchema = Contract(ObjectSchema([("value", bounded)])) });
-                var copyLoop = _compactBindings && !cleanup && PureProjection(task);
+                var copyLoop = !cleanup && PureProjection(task);
                 var loopScope = scope; var loopTarget = target; var loopItems = Reference(checkedKey, "value");
-                if (_compactBindings && !copyLoop)
+                if (!copyLoop)
                 {
                     var workflow = new PlanningWorkflow { Key = Key(key, "collection") };
                     _graph.Workflows.Add(workflow); _sources[workflow.Key] = _location;
@@ -401,13 +352,13 @@ public sealed partial class TaskPlanCompiler
                 }
                 var iteration = new Scope(loopScope.Workflow, loopScope) { Item = new(new() { Kind = "loop_item", Source = key }, itemSchema, TypeLocation: items.TypeLocation is { } itemType ? itemType + "/items" : null), Index = new(new() { Kind = "loop_index", Source = key }, new() { ["type"] = "integer" }) };
                 var body = Child(task.Body ?? MissingScope(), iteration, key, "iteration");
-                loopTarget.Add(new() { Key = key, Purpose = task.Objective, InternalRole = _compactBindings ? copyLoop ? _indexedProjections ? "typed_index_projection" : "typed_projection" : "isolated_collection" : null, Type = task.Parallel ? "loop.parallel" : "loop.sequential", ItemVar = "item", IndexVar = "index",
+                loopTarget.Add(new() { Key = key, Purpose = task.Objective, InternalRole = copyLoop ? "typed_index_projection" : "isolated_collection", Type = task.Parallel ? "loop.parallel" : "loop.sequential", ItemVar = "item", IndexVar = "index",
                     Input = Object(task.Parallel ? [new("items", loopItems), new("max_concurrency", Number(task.MaxConcurrency))] : [new("items", loopItems)]), Steps = [body.Call] });
                 outputs = new(StringComparer.Ordinal);
                 foreach (var output in body.Workflow.Outputs)
                 {
                     var schema = new JsonObject { ["type"] = "array", ["items"] = PlanningGraphCompiler.ToJsonSchema(output.Schema, _catalog) };
-                    if (_compactBindings) schema["maxItems"] = task.MaxItems;
+                    schema["maxItems"] = task.MaxItems;
                     var projection = Key(key, "collect:" + output.Name); _sources[projection] = _location;
                     loopTarget.Add(new() { Key = projection, Type = "set", Input = Projection([new("value", Reference(key, "results")), new("paths", Array([Strings([body.Call.Key, "outputs", output.Name])])), new("each", new() { Kind = "boolean", Boolean = true })]), OutputSchema = Contract(ObjectSchema([("value", schema)])) });
                     outputs.Add(output.Name, Output(projection, "set", ["value"], schema));
@@ -426,7 +377,7 @@ public sealed partial class TaskPlanCompiler
                 break;
             default: Fail("TASK_KIND_INVALID", "Unknown semantic task kind."); return;
         }
-        if (_normalExports && task.Kind is "call" or "sequence" or "foreach")
+        if (task.Kind is "call" or "sequence" or "foreach")
             foreach (var call in target.Skip(start).Where(n => n.Type == "workflow.call")) call.Purpose = task.Objective;
         scope.Tasks.Add(task.Id, outputs);
         // Cleanup can observe a failed/absent producer. Guard each generated stage before resolving inputs.
@@ -448,7 +399,7 @@ public sealed partial class TaskPlanCompiler
         }
     }
 
-    private bool CopyValue(TaskValue value) => value.SelectedFields is null && (value.Kind is "null" or "string" or "number" or "boolean" or "item" or "input" or "output" or "field" or "object" or "array" || _indexedProjections && value.Kind is "index" or "at_index") &&
+    private bool CopyValue(TaskValue value) => value.SelectedFields is null && (value.Kind is "null" or "string" or "number" or "boolean" or "item" or "input" or "output" or "field" or "object" or "array" or "index" or "at_index") &&
         value.Items.All(CopyValue) && value.Members.All(m => CopyValue(m.Value));
 
     private bool PureProjection(PlanTask task)
@@ -518,8 +469,8 @@ public sealed partial class TaskPlanCompiler
             Input = new() { Kind = "dynamic_mapping", Members = [new("sources", sources), new("objective", Text(objective)),
                 new("binding", Text(key)), new("producer_contract", Text(PlanningGraphCompiler.Fingerprint(contracts.ToJsonString())))] },
             OutputSchema = Contract(ObjectSchema([("value", schema)])) };
-        if (UsesAdaptiveMappings(_mappingProfile)) node.Input.Members.Add(new("adaptive_each", new() { Kind = "boolean", Boolean = true }));
-        if (_compactBindings && inferEach) node.Input.Members.Add(new("infer_each", new() { Kind = "boolean", Boolean = true }));
+        node.Input.Members.Add(new("adaptive_each", new() { Kind = "boolean", Boolean = true }));
+        if (inferEach) node.Input.Members.Add(new("infer_each", new() { Kind = "boolean", Boolean = true }));
         return node;
     }
 
@@ -856,7 +807,7 @@ public sealed partial class TaskPlanCompiler
             Fail("TASK_ARITHMETIC_INVALID", "Arithmetic contains unsupported fields.");
         var operands = value.Items.Select(i => Value(i, scope, requireNonNull: true)).ToArray();
         var computation = new PlanningValue { Kind = "arithmetic", Text = value.Text, Items = operands.Select(o => o.Value).ToList() };
-        try { return new(computation, PlanningValues.ComputationContract(computation, operand => operands.First(o => ReferenceEquals(o.Value, operand)).Schema, _integerPositions)); }
+        try { return new(computation, PlanningValues.ComputationContract(computation, operand => operands.First(o => ReferenceEquals(o.Value, operand)).Schema, true)); }
         catch (InvalidOperationException ex) { Fail("TASK_ARITHMETIC_INVALID", ex.Message); throw; }
     }
 
@@ -911,7 +862,7 @@ public sealed partial class TaskPlanCompiler
         catch (InvalidOperationException error) { Fail("TASK_INDEX_INVALID", error.Message); throw; }
         // The checked index helper accepts a structural source. Evaluate a
         // computed position on the branch that actually performs the lookup.
-        if (_integerPositions && index.Value.Kind is "arithmetic" or "array_length")
+        if (index.Value.Kind is "arithmetic" or "array_length")
             selection.Items[1] = BindComputation(index, scope).Value;
         return new(selection, element);
     }
@@ -967,7 +918,7 @@ public sealed partial class TaskPlanCompiler
             var bound = Value(operand, scope, requireNonNull: requireNonNull);
             // Checked selections need a complete source binding. Materialize
             // the indexed scalar before using it in a JavaScript predicate.
-            return _integerPositions && bound.Value.Kind == "at_index" ? BindComputation(bound, scope) : bound;
+            return bound.Value.Kind == "at_index" ? BindComputation(bound, scope) : bound;
         }
         if (ShortCircuits(value))
         {

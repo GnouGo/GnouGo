@@ -117,7 +117,7 @@ public sealed class TaskArtifactBindingTests
         var result = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(result.Diagnostics); Assert.NotNull(result.Graph);
         Assert.Contains(result.Graph.Workflows.SelectMany(w => w.Steps), n => n.Type == "set" && n.Input.Kind == "projection");
-        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog, compilerOwnedRoles: true));
         Assert.Empty(PlanningExecutableValidation.Validate(result.Graph, catalog));
         Assert.True(result.Graph.Workflows[0].Outputs.Single().Schema.Contract!["x-gnougo-opaque"]!.GetValue<bool>());
         Assert.NotEmpty(new PlanningGraphCompiler().Compile(result.Graph, catalog));
@@ -211,7 +211,7 @@ public sealed class TaskArtifactBindingTests
         plan.Root.Tasks[2].Inputs = [new("location", Reference("scope", "resource"))];
         var result = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(result.Diagnostics); Assert.NotNull(result.Graph);
-        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog, compilerOwnedRoles: true));
         Assert.Empty(PlanningExecutableValidation.Validate(result.Graph, catalog));
         if (kind == "conditional")
         {
@@ -244,7 +244,7 @@ public sealed class TaskArtifactBindingTests
         }
         var compiled = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compiled.Diagnostics); Assert.NotNull(compiled.Graph);
-        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph, catalog, compilerOwnedRoles: true));
         Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph, catalog));
         var factory = new InMemoryMcpClientFactory();
         factory.RegisterServer("renamed", new() { Tools = [
@@ -274,7 +274,7 @@ public sealed class TaskArtifactBindingTests
         producer.ArtifactContract = new(1, [new("resource", "/container/a~1b~0c", "materialize")], []);
         plan.Root.Tasks[1].Inputs = [new("location", Field(Field(Reference("make"), "container"), "a/b~c"))];
         var result = new TaskPlanCompiler().Compile(plan, catalog); Assert.Empty(result.Diagnostics);
-        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph!, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph!, catalog, compilerOwnedRoles: true));
         var described = TaskOperations.ArtifactPorts(producer);
         Assert.Equal("container", described["produces"]![0]!["port"]!.ToString());
         Assert.Equal("a/b~c", described["produces"]![0]!["fields"]![0]!.ToString());
@@ -291,7 +291,7 @@ public sealed class TaskArtifactBindingTests
         plan.Root.Outputs.Clear();
         var result = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(result.Diagnostics); Assert.NotNull(result.Graph);
-        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog, compilerOwnedRoles: true));
     }
 
     [Theory]
@@ -324,7 +324,7 @@ public sealed class TaskArtifactBindingTests
         var context = new TaskValue { Kind = "object" };
         plan.Root.Tasks[1].Inputs = [new("context", context)];
         var result = new TaskPlanCompiler().Compile(plan, catalog);
-        Assert.Empty(result.Diagnostics); Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph!, catalog));
+        Assert.Empty(result.Diagnostics); Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph!, catalog, compilerOwnedRoles: true));
         context.Members.Add(new("resource", new() { Kind = "null" }));
         result = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Null(result.Graph); Assert.Contains(result.Diagnostics, d => d.Code == "TASK_ARTIFACT_BINDING" && d.Location == "/tasks/use/inputs/context");

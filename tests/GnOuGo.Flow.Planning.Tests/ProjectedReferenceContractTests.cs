@@ -88,7 +88,7 @@ public sealed class ProjectedReferenceContractTests
         ], Outputs = [new("payload", new() { Kind = "output", Source = "scope", Port = "payload" })] } };
         var compilation = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compilation.Diagnostics); Assert.NotNull(compilation.Graph);
-        Assert.Empty(PlanningGeneratedGraph.Validate(compilation.Graph, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compilation.Graph, catalog, compilerOwnedRoles: true));
         Assert.Empty(PlanningExecutableValidation.Validate(compilation.Graph, catalog));
         var yaml = new PlanningGraphCompiler().Compile(compilation.Graph, catalog);
         Assert.Equal(before, output.ToJsonString());

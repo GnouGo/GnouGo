@@ -23,7 +23,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
     [InlineData("null_href")]
     [InlineData("denied")]
     public Task CorrectedNullableGuardCompositionWritesOriginalCells(string variant)
-        => ExecuteTypedComposition(variant, "compact-bindings-v15", approval: true, guards: true, nullableGuards: true);
+        => ExecuteTypedComposition(variant, approval: true, guards: true, nullableGuards: true);
 
     [Fact]
     public async Task RetainedNullableGuardsAndDisposableCompositionHaveSeparateProofs()
@@ -40,8 +40,8 @@ public sealed partial class LocalProductOutcomeExecutionTests
                 ? V10Field(new() { Kind = "output", Source = "cookie_decision" }, "hasConsentButton")
                 : V10Output("accept_cookies_if_present", "search_read_success"), V10PresentValue(task.Requires!)] };
         Assert.Empty(new TaskPlanCompiler().Compile(minimal.Plan!, catalog).Diagnostics);
-        var before = BusinessCompilation(minimal.Plan!, catalog, "compact-bindings-v15");
-        var after = BusinessCompilation(corrected.Plan!, catalog, "compact-bindings-v15");
+        var before = BusinessCompilation(minimal.Plan!, catalog);
+        var after = BusinessCompilation(corrected.Plan!, catalog);
         var state = await NullableGuardRevision(catalog, runtime, corrected, TestContext.Current.CancellationToken);
         Assert.Equal(PlanningStatus.FinalReview, state.Status); Assert.Null(state.ApprovedHash); Assert.Equal(0, factory.InvocationAttempts);
         Assert.Equal(new[] { "prepare_url", "choose", "choose_details" }, RetainedTasks(corrected.Plan!.Root).Where(t => t.Mode == "interpret").Select(t => t.Id));
@@ -108,8 +108,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
         ct.ThrowIfCancellationRequested();
         await Task.CompletedTask;
         var result = RecordedPlanCompilation.CompileStatic(corrected, catalog, new()
-        { TenantId = "local", Prompt = corrected.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false },
-            Options = new() { ["compilation_profile"] = "compact-bindings-v15", ["mapping_profile"] = "adaptive-each-v1" } });
+        { TenantId = "local", Prompt = corrected.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false } });
         Assert.True(result.Status == PlanningStatus.FinalReview, string.Join(';', result.Diagnostics));
         Assert.Null(result.ApprovedHash); Assert.Equal(0, result.ModelCalls);
         return result;

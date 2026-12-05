@@ -62,7 +62,7 @@ public sealed class FlattenCompilationTests
     {
         var type = new TaskType { Kind = "string", Nullable = true };
         var catalog = await Catalog(); var plan = Plan(nested ? ArrayOf(type) : type);
-        var compiled = new TaskPlanCompiler().Compile(plan, catalog, true); Assert.Empty(compiled.Diagnostics);
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog); Assert.Empty(compiled.Diagnostics);
         var before = JsonSerializer.Serialize(compiled.Graph, PlanningJsonContext.Default.PlanningGraph);
         Assert.Contains("flatten", before); Assert.DoesNotContain("flatMap", before); Assert.DoesNotContain("expression", before);
         var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog);
@@ -140,26 +140,10 @@ public sealed class FlattenCompilationTests
         plan.Root.Tasks.Add(new() { Id = "accept", Kind = "operation", Objective = "Consume the constrained collection",
             Operation = TaskOperations.Describe(catalog.Capabilities.Single(c => c.Method == "accept_rows")).Id,
             Inputs = [new("rows", ProductTransformationPlan.Ref("combine", "rows"))] });
-        var compiled = new TaskPlanCompiler().Compile(plan, catalog, true, true); Assert.Empty(compiled.Diagnostics);
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog); Assert.Empty(compiled.Diagnostics);
         var doc = new WorkflowCompiler().Compile(WorkflowParser.Parse(new PlanningGraphCompiler().Compile(compiled.Graph!, catalog)));
         var result = await engine.ExecuteAsync(doc.Workflows[doc.Entrypoint!], new JsonObject { ["batches"] = JsonNode.Parse(input) }, PlannerFixture.Ct);
         Assert.Equal(allowed, result.Success); Assert.Equal(allowed ? 1 : 0, calls); if (!allowed) Assert.Null(result.Outputs);
-    }
-
-    [Theory]
-    [InlineData(0, "f513063eb84a5c3271332812d5d1f422f8168bb5d96a3004fdf89024f29e9adf")]
-    [InlineData(1, "087df2e339e040aef41ae2b54f7c42c378d83da941f2508556c2890519f224cf")]
-    [InlineData(2, "1bf4f54fb6f5eab9b3c905f26c377463343ca826eb37822076d1f2fb5b2870b7")]
-    public async Task ExistingPlanRetainsBaselineYamlByteForByte(int profile, string expectedHash)
-    {
-        // Hashes independently collected from clean 93d1ffa8, not this compiler.
-        var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "ConsumerInputs", "historical-plan.json"));
-        var plan = JsonSerializer.Deserialize(json, PlanningJsonContext.Default.TaskPlan)!;
-        var catalog = await new WorkflowPlanningRuntime(new(), (_, _) => Task.CompletedTask).DiscoverAsync(new(), PlannerFixture.Ct);
-        var compiled = new TaskPlanCompiler().Compile(plan, catalog, profile > 0, profile > 1);
-        Assert.Empty(compiled.Diagnostics);
-        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog);
-        Assert.Equal(expectedHash, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(yaml))));
     }
 
     [Theory]
@@ -173,7 +157,7 @@ public sealed class FlattenCompilationTests
             Outputs = [new("rows", Flatten(new() { Kind = "input", Source = "batches" }))] }], Outputs = [new("rows", ProductTransformationPlan.Ref(id, "rows"))] };
         plan.Root.Tasks = [new() { Id = "combine", Kind = "conditional", Objective = "Select an explicit branch interface",
             Condition = new() { Kind = "input", Source = "enabled" }, Body = Branch("left"), Otherwise = Branch("right") }];
-        var catalog = await Catalog(); var compiled = new TaskPlanCompiler().Compile(plan, catalog, true, true);
+        var catalog = await Catalog(); var compiled = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compiled.Diagnostics);
         var doc = new WorkflowCompiler().Compile(WorkflowParser.Parse(new PlanningGraphCompiler().Compile(compiled.Graph!, catalog)));
         var result = await new WorkflowEngine().ExecuteAsync(doc.Workflows[doc.Entrypoint!], new JsonObject {

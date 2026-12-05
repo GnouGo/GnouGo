@@ -24,7 +24,7 @@ public sealed class WholeWorkflowResultContractTests
                             new("status", new() { Kind = "string", Text = "observed" })] } }],
                 Outputs = [new("observations", new() { Kind = "output", Source = "collect" })] } }],
                 Outputs = [new("result", new() { Kind = "output", Source = "envelope", Port = "observations" })] } };
-        var request = new PlanningRequest { Options = new() { ["compilation_profile"] = TaskPlanCompiler.CompactProfile } };
+        var request = new PlanningRequest();
         var compiled = new TaskPlanCompiler().Compile(plan, catalog, request);
         Assert.Empty(compiled.Diagnostics); Assert.NotNull(compiled.Graph);
         Assert.Empty(PlanningGraphValidation.Validate(compiled.Graph, catalog));

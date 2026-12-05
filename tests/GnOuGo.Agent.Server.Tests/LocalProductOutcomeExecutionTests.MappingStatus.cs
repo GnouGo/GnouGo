@@ -10,7 +10,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
     [InlineData("missing")]
     [InlineData("incomplete")]
     public Task FactsExtractionAndDeterministicStatusPreserveWorkbookAndRecovery(string variant)
-        => ExecuteTypedComposition(variant, "compact-bindings-v15", viaHost: variant != "incomplete", producerStatus: true);
+        => ExecuteTypedComposition(variant, viaHost: variant != "incomplete", producerStatus: true);
 
     private static void AddProducerStatus(TaskPlanFixture proposal)
     {

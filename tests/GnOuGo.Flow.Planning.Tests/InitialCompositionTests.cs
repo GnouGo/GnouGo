@@ -81,7 +81,7 @@ public sealed class InitialCompositionTests(ITestOutputHelper output)
         var compiled = new TaskPlanCompiler().Compile(plan, state.Catalog);
         Assert.Empty(compiled.Diagnostics);
         var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, state.Catalog,
-            "composition", true, true, true, true, true, true, true, true, true, true, true, true, true);
+            "composition");
         Assert.Empty(calls); Assert.Empty(model.Requests);
         var result = await Execute(yaml, new(), engine);
         Assert.True(result.Success == (variant == "complete"), result.Error?.Message);

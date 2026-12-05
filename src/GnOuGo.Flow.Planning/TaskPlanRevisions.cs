@@ -77,7 +77,7 @@ internal static class TaskPlanRevisions
             else target.Set(JsonSerializer.SerializeToNode(replacement, PlanningJsonContext.Default.TaskValue));
             var probe = tree.Deserialize(PlanningJsonContext.Default.TaskPlan)!;
             foreach (var choice in probe.Choices.Where(c => c.Selected is null)) choice.Selected = choice.Recommended;
-            if (!new TaskPlanCompiler().Compile(probe, state.Catalog!, false, false, advisoryOptimization: PlanningTokenThresholds.OptimizationAdvisory(state.Request)).Diagnostics.Any(d => d.Required &&
+            if (!new TaskPlanCompiler().Compile(probe, state.Catalog!, state.Request).Diagnostics.Any(d => d.Required &&
                 (d.Location == path || d.Location.StartsWith(path + "/", StringComparison.Ordinal)))) values.Add(replacement);
 
             TaskValue Rewrite(TaskValue value)
@@ -138,7 +138,6 @@ internal static class TaskPlanRevisions
             return copy;
         }
     }
-
 
     internal static bool FixedOperations(PlanningSession state) => state.EditablePaths is not null || state.Plan is not null && state.RevisionScope.Count > 0 &&
         state.Diagnostics.Any(d => d.Required) && !PlanningStructuralRepair.CanChangeOperations(state) && !state.RevisionScope.Any(p => p.EndsWith("/operation", StringComparison.Ordinal));

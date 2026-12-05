@@ -15,7 +15,7 @@ public sealed class AssertionContradictionTests
             Body = new() { Tasks = [new() { Id = "yes", Kind = "value", Objective = "Check the selected occurrence", Requires = Input() },
                 new() { Id = "no", Kind = "value", Objective = "Check the selected occurrence", Requires = new() { Kind = "predicate", Predicate = "not", Items = [Input()] } }] }
         }] } };
-        var request = PlannerFixture.Session().Request; request.Options["planning_validation_profile"] = "explicit-assertions-v1";
+        var request = PlannerFixture.Session().Request;
         Assert.Empty(new TaskPlanCompiler().Compile(plan, await new TestRuntime().DiscoverAsync(new(), PlannerFixture.Ct), request).Diagnostics);
         plan.Root.Tasks[0].Items!.Items.Add(new() { Kind = "boolean", Boolean = true });
         Assert.Contains(new TaskPlanCompiler().Compile(plan, await new TestRuntime().DiscoverAsync(new(), PlannerFixture.Ct), request).Diagnostics,
@@ -34,7 +34,7 @@ public sealed class AssertionContradictionTests
         var plan = new TaskPlan { Inputs = [new() { Name = "value", Type = new() { Kind = "number" } }], Root = new() { Tasks = [
             new() { Id = "first", Kind = "value", Objective = "Check the exact number", Requires = Guard(first, false) },
             new() { Id = "second", Kind = "value", Objective = "Check the exact number", Requires = Guard(second, negate) }] } };
-        var request = PlannerFixture.Session().Request; request.Options["planning_validation_profile"] = "explicit-assertions-v1";
+        var request = PlannerFixture.Session().Request;
         var findings = new TaskPlanCompiler().Compile(plan, await new TestRuntime().DiscoverAsync(new(), PlannerFixture.Ct), request).Diagnostics;
         Assert.Equal(conflict, findings.Any(d => d.Code == "TASK_GUARD_CONTRADICTION"));
         Assert.All(findings, d => Assert.Equal("TASK_GUARD_CONTRADICTION", d.Code));
@@ -53,7 +53,7 @@ public sealed class AssertionContradictionTests
             Body = new() { Tasks = [new() { Id = "yes", Kind = "value", Objective = "Check the selected alternative", Requires = Input() },
                 new() { Id = "no", Kind = "value", Objective = "Check the selected alternative", Requires = new() { Kind = "predicate", Predicate = "not", Items = [Input()] } }] }, Otherwise = new()
         }] } };
-        var request = PlannerFixture.Session().Request; request.Options["planning_validation_profile"] = "explicit-assertions-v1";
+        var request = PlannerFixture.Session().Request;
         Assert.Empty(new TaskPlanCompiler().Compile(plan, await new TestRuntime().DiscoverAsync(new(), PlannerFixture.Ct), request).Diagnostics);
     }
 }

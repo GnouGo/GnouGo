@@ -70,7 +70,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
                     Operation = TaskOperations.Describe(catalog.Capabilities.Single(c => c.Method == "document_write")).Id,
                     Inputs = [new("filePath", new() { Kind = "string", Text = "exact.xlsx" }), new("rows", binding)] }],
                     Outputs = [new("path", V10Output("persist", "filePath"))] } };
-            var compiled = BusinessCompilation(plan, catalog, "compact-bindings-v10");
+            var compiled = BusinessCompilation(plan, catalog);
             Assert.DoesNotContain("llm.call", compiled.Yaml); Assert.DoesNotContain("mapping.dynamic", compiled.Yaml);
             var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(compiled.Yaml));
             var result = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject { ["records"] = rows }, ct);

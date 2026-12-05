@@ -40,7 +40,7 @@ public sealed partial class CodeReviewCompositionTests
         { Kind = "field", Port = "number", Items = [new() { Kind = "output", Source = "extract_identifier" }] }));
         proposal.Plan.Root.Tasks.Single(t => t.Id == "clone").Inputs.Add(new("revision", Ref("inspect", "revision")));
         var state = RecordedPlanCompilation.CompileStatic(proposal, catalog, new() { TenantId = "fixture",
-            Prompt = proposal.Requirements!.Summary, Options = new() { ["compilation_profile"] = "compact-bindings-v15" } });
+            Prompt = proposal.Requirements!.Summary });
         Assert.True(state.Status == PlanningStatus.FinalReview, string.Join(';', state.Diagnostics));
         Assert.Equal(0, state.ModelCalls); Assert.Null(state.ApprovedHash);
         var workflow = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml!)).Workflows["main"];

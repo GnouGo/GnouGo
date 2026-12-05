@@ -27,12 +27,14 @@ public sealed class PhysicalProjectionCompilationTests(Xunit.ITestOutputHelper o
             Default = [new() { Key = "right", Input = Obj("flag", Input("signal")) }] },
             new() { Key = "checked", Input = Select(Ref("decision"), ["inside", "left", "flag"], ["right", "flag"]),
                 OutputSchema = Schema("""{"type":"object","properties":{"value":{"type":"boolean"}},"required":["value"],"additionalProperties":false}""") }],
+        // Keep this projection independently observable for the expression and allocation checks.
+        Finally = [new() { Key = "finish", Input = Obj("done", new() { Kind = "boolean", Boolean = true }) }],
         Outputs = [new() { Name = "accepted", Schema = new() { Type = "boolean" }, Value = Ref("checked", "value") }]
     }] };
     private static async Task<PlanningCatalog> Catalog() => await new WorkflowPlanningRuntime(new(), (_, _) => Task.CompletedTask)
         .DiscoverAsync(new() { Policy = new() { RequireExternalConfirmation = false } }, PlannerFixture.Ct);
-    private static string Compile(PlanningGraph graph, PlanningCatalog catalog, bool direct)
-        => new PlanningGraphCompiler().Compile(graph, catalog, "projection", true, true, true, direct);
+    private static string Compile(PlanningGraph graph, PlanningCatalog catalog)
+        => new PlanningGraphCompiler().Compile(graph, catalog, "projection");
     private static string Selection(string yaml) => WorkflowParser.Parse(yaml).Workflows["main"].Steps.Single(s => s.Id == Id("checked")).Input!.GetValue<string>()[2..^1];
     private static JsonObject Context(JsonNode? first, bool includeFirst, JsonNode? second, int characters = 0)
     {
@@ -42,39 +44,34 @@ public sealed class PhysicalProjectionCompilationTests(Xunit.ITestOutputHelper o
         return new JsonObject { ["steps"] = new JsonObject { [Id("decision")] = branch } };
     }
 
-
-
     [Fact]
     public async Task LeanScalarSelectionKeepsFirstPresentSemanticsWithoutImportingSnapshots()
     {
         var graph = Graph(); var catalog = await Catalog();
         var context = Context(JsonValue.Create(true), true, JsonValue.Create(false), 1_250_000);
         var fingerprint = PlanningGraphCompiler.Fingerprint(context.ToJsonString());
-        foreach (var profile in new[] { 8, 9, 10 })
-        {
-            var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "scalar", true, true, true, true, true, true, profile >= 9, profile >= 10);
-            var parsed = WorkflowParser.Parse(yaml);
-            var workflow = parsed.Workflows["main"];
-            var step = workflow.Steps.Single(s => s.Id == Id("checked"));
-            step.Input = JsonValue.Create(step.Input!.ToString().Replace("data.steps", "data.inputs", StringComparison.Ordinal));
-            workflow.Inputs!.Clear(); workflow.Steps.Clear(); workflow.Steps.Add(step);
-            var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(parsed).Workflows["main"], context["steps"]!.AsObject(), PlannerFixture.Ct);
-            Assert.True(result.Success, result.Error?.Message);
-            Assert.True(result.Outputs!["accepted"]!.GetValue<bool>());
-            Assert.Equal(fingerprint, PlanningGraphCompiler.Fingerprint(context.ToJsonString()));
-            output.WriteLine($"profile={profile}; YAML bytes={Encoding.UTF8.GetByteCount(yaml)}; unused observation bytes=10000000");
-        }
+        var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "scalar");
+        var parsed = WorkflowParser.Parse(yaml);
+        var workflow = parsed.Workflows["main"];
+        var step = workflow.Steps.Single(s => s.Id == Id("checked"));
+        step.Input = JsonValue.Create(step.Input!.ToString().Replace("data.steps", "data.inputs", StringComparison.Ordinal));
+        workflow.Inputs!.Clear(); workflow.Steps.Clear(); workflow.Steps.Add(step);
+        var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(parsed).Workflows["main"], context["steps"]!.AsObject(), PlannerFixture.Ct);
+        Assert.True(result.Success, result.Error?.Message);
+        Assert.True(result.Outputs!["accepted"]!.GetValue<bool>());
+        Assert.Equal(fingerprint, PlanningGraphCompiler.Fingerprint(context.ToJsonString()));
+
     }
 
     [Fact]
     public async Task ScalarSelectionDoesNotImportEightUnrelatedLargeObservations()
     {
         var graph = Graph(); var catalog = await Catalog();
-        var old = Compile(graph, catalog, false); var current = Compile(graph, catalog, true);
-        var oldExpression = Selection(old); var expression = Selection(current);
-        Assert.Contains("Object.fromEntries", oldExpression);
+        var current = Compile(graph, catalog);
+        var expression = Selection(current);
+
         Assert.DoesNotContain("Object.fromEntries", expression);
-        Assert.True(Encoding.UTF8.GetByteCount(current) < Encoding.UTF8.GetByteCount(old));
+
         var evaluator = new ExpressionEvaluator();
         evaluator.Evaluate(expression, Context(JsonValue.Create(true), true, JsonValue.Create(false)));
         long small = 0;
@@ -90,11 +87,9 @@ public sealed class PhysicalProjectionCompilationTests(Xunit.ITestOutputHelper o
             if (size == 0) small = allocated;
             Assert.InRange(allocated, 0, small + 16_384);
             output.WriteLine($"unrelated_chars={8L * size}; scalar_allocation_bytes={allocated}; result_bytes={Encoding.UTF8.GetByteCount(result.ToJsonString())}");
-            if (size == 1_250_000)
-                Assert.Equal("CONTRACT_UNSATISFIED", Assert.Throws<WorkflowRuntimeException>(() => evaluator.Evaluate(oldExpression, context)).Code);
+
         }
-        output.WriteLine($"yaml_bytes={Encoding.UTF8.GetByteCount(old)}→{Encoding.UTF8.GetByteCount(current)}; expression_bytes={Encoding.UTF8.GetByteCount(oldExpression)}→{Encoding.UTF8.GetByteCount(expression)}");
-        Assert.Equal(old, Compile(graph, catalog, false));
+
     }
 
     [Theory]
@@ -106,12 +101,11 @@ public sealed class PhysicalProjectionCompilationTests(Xunit.ITestOutputHelper o
     {
         var graph = Graph(); var catalog = await Catalog(); var evaluator = new ExpressionEvaluator();
         var context = Context(JsonNode.Parse(first), present, JsonNode.Parse(second));
-        var expressions = new[] { Selection(Compile(graph, catalog, false)), Selection(Compile(graph, catalog, true)) };
-        foreach (var expression in expressions)
-            Assert.Equal(expected, evaluator.Evaluate(expression, context)!["value"]?.ToJsonString() ?? "null");
+        var expression = Selection(Compile(graph, catalog));
+        Assert.Equal(expected, evaluator.Evaluate(expression, context)!["value"]?.ToJsonString() ?? "null");
         // V10 helpers are authorized by expression_contracts, so exercise the
         // actual checked step boundary rather than a bare expression evaluator.
-        var parsed = WorkflowParser.Parse(new PlanningGraphCompiler().Compile(graph, catalog, "projection", true, true, true, true, true, true, true, true));
+        var parsed = WorkflowParser.Parse(new PlanningGraphCompiler().Compile(graph, catalog, "projection"));
         var workflow = parsed.Workflows["main"]; var step = workflow.Steps.Single(s => s.Id == Id("checked"));
         step.Input = JsonValue.Create(step.Input!.ToString().Replace("data.steps", "data.inputs", StringComparison.Ordinal));
         workflow.Inputs!.Clear(); workflow.Steps.Clear(); workflow.Steps.Add(step);
@@ -121,8 +115,7 @@ public sealed class PhysicalProjectionCompilationTests(Xunit.ITestOutputHelper o
         else Assert.Null(result.Outputs);
         context["steps"]![Id("decision")]!.AsObject().Remove(Id("inside"));
         context["steps"]![Id("decision")]!.AsObject().Remove(Id("right"));
-        foreach (var expression in expressions)
-            Assert.Equal("CONTRACT_UNSATISFIED", Assert.Throws<WorkflowRuntimeException>(() => evaluator.Evaluate(expression, context)).Code);
+        Assert.Equal("CONTRACT_UNSATISFIED", Assert.Throws<WorkflowRuntimeException>(() => evaluator.Evaluate(expression, context)).Code);
     }
 
     [Fact]
@@ -131,23 +124,22 @@ public sealed class PhysicalProjectionCompilationTests(Xunit.ITestOutputHelper o
         var graph = Graph(); var catalog = await Catalog();
         graph.Workflows[0].Steps[0] = new() { Key = "decision", Type = "sequence", Steps = graph.Workflows[0].Steps[0].Cases[0].Steps };
         graph.Workflows[0].Steps[1].Input = Select(Ref("decision", "inside"), ["left", "flag"]);
-        var expression = Selection(Compile(graph, catalog, true));
+        var expression = Selection(Compile(graph, catalog));
         Assert.DoesNotContain("Object.fromEntries", expression);
         Assert.True(new ExpressionEvaluator().Evaluate(expression, Context(JsonValue.Create(true), true, null))!["value"]!.GetValue<bool>());
         graph.Workflows[0].Steps[1].Input = Select(Ref("decision"), ["inside"]);
         graph.Workflows[0].Steps[1].OutputSchema = Schema("""{"type":"object","properties":{"value":{"type":"object"}},"required":["value"]}""");
         graph.Workflows[0].Outputs.Clear();
-        var old = Compile(graph, catalog, false); var current = Compile(graph, catalog, true);
-        Assert.Equal(old, current);
+        var current = Compile(graph, catalog);
+
         var result = new ExpressionEvaluator().Evaluate(Selection(current), Context(JsonValue.Create(true), true, null));
         Assert.True(result!["value"]!["left"]!["flag"]!.GetValue<bool>());
         Assert.Null(result["value"]![Id("left")]);
     }
 
     [Theory]
-    [InlineData(true, true, false)] [InlineData(false, true, false)] [InlineData(true, false, false)] [InlineData(false, false, false)]
-    [InlineData(true, true, true)] [InlineData(false, true, true)] [InlineData(true, false, true)] [InlineData(false, false, true)]
-    public async Task RealFlowRetainsBranchesAssertionsCleanupAndDurableInputs(bool route, bool allowed, bool readable)
+    [InlineData(true, true)] [InlineData(false, true)] [InlineData(true, false)] [InlineData(false, false)]
+    public async Task RealFlowRetainsBranchesAssertionsCleanupAndDurableInputs(bool route, bool allowed)
     {
         var requests = new List<JsonNode?>(); var factory = new InMemoryMcpClientFactory();
         factory.RegisterServer("arbitrary", new() { Tools = [new() { Name = "consume", EffectKind = "none",
@@ -163,7 +155,7 @@ public sealed class PhysicalProjectionCompilationTests(Xunit.ITestOutputHelper o
         graph.Workflows[0].Steps.Add(new() { Key = "consume", Type = "mcp.call", CapabilityId = catalog.Capabilities.Single(c => c.Method == "consume").Id,
             Input = Obj("request", Obj("value", Ref("guard", "value"))) });
         graph.Workflows[0].Finally.Add(new() { Key = "cleanup", Input = Obj("closed", new() { Kind = "boolean", Boolean = true }) });
-        var yaml = readable ? new PlanningGraphCompiler().Compile(graph, catalog, "projection", true, true, true, true, true, true) : Compile(graph, catalog, true);
+        var yaml = Compile(graph, catalog);
         var compiled = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         var result = await engine.ExecuteAsync(compiled.Workflows["main"], new JsonObject { ["route"] = route, ["signal"] = allowed }, PlannerFixture.Ct);
         Assert.Equal(allowed, result.Success); Assert.Equal(allowed ? 1 : 0, requests.Count);
@@ -183,15 +175,11 @@ public sealed class PhysicalProjectionCompilationTests(Xunit.ITestOutputHelper o
         var graph = Graph(); var catalog = await Catalog(); graph.Workflows[0].Steps[1].Input = Select(Ref("decision"), Array.Empty<string>());
         graph.Workflows[0].Steps[1].OutputSchema = Schema("""{"type":"object","properties":{"value":{"type":"object"}},"required":["value"]}""");
         graph.Workflows[0].Outputs.Clear();
-        var results = new List<JsonNode?>();
-        foreach (var readable in new[] { false, true })
-        {
-            var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "container", true, true, true, true, true, readable);
-            var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"],
-                new JsonObject { ["route"] = route, ["signal"] = true }, PlannerFixture.Ct);
-            Assert.True(result.Success, result.Error?.Message); results.Add(result.StepResults.Single(s => s.StepId == Id("checked")).Output);
-        }
-        Assert.True(JsonNode.DeepEquals(results[0], results[1]));
-        Assert.True(route ? results[1]!["value"]!["inside"]!["left"]!["flag"]!.GetValue<bool>() : results[1]!["value"]!["right"]!["flag"]!.GetValue<bool>());
+
+        var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "container");
+        var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"],
+            new JsonObject { ["route"] = route, ["signal"] = true }, PlannerFixture.Ct);
+        Assert.True(result.Success, result.Error?.Message); var observed = result.StepResults.Single(s => s.StepId == Id("checked")).Output;
+        Assert.True(route ? observed!["value"]!["inside"]!["left"]!["flag"]!.GetValue<bool>() : observed!["value"]!["right"]!["flag"]!.GetValue<bool>());
     }
 }

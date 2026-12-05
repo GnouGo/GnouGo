@@ -18,16 +18,13 @@ public sealed class StringOperationCompilationTests
     {
         var plan = Plan(Operation("concat", Text("https://catalog.example/find?q="), Operation("uri_component", Input())));
         var catalog = await Catalog();
-        var request = new PlanningRequest { Options = new() { ["compilation_profile"] = TaskPlanCompiler.CompactProfile } };
+        var request = new PlanningRequest();
         var compilation = new TaskPlanCompiler().Compile(plan, catalog, request);
         Assert.Empty(compilation.Diagnostics);
-        Assert.Empty(PlanningGeneratedGraph.Validate(compilation.Graph!, catalog, compactBindings: true));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compilation.Graph!, catalog, compilerOwnedRoles: true));
         var graph = JsonSerializer.Serialize(compilation.Graph, PlanningJsonContext.Default.PlanningGraph);
         Assert.Contains("string_operation", graph);
-        var yaml = new PlanningGraphCompiler().Compile(compilation.Graph!, catalog, "strings", descriptions: true,
-            fuseBindings: true, consumerBindings: true, directProjections: true, nativeMappings: true, readableMappings: true,
-            leanMappings: true, compactProjections: true, inlineConsumers: true, directValues: true, checkedControls: true,
-            readableBranches: true, simplifiedLocals: true);
+        var yaml = new PlanningGraphCompiler().Compile(compilation.Graph!, catalog, "strings");
         Assert.DoesNotContain("llm.call", yaml);
         Assert.DoesNotContain("mapping.dynamic", yaml);
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
@@ -57,7 +54,7 @@ public sealed class StringOperationCompilationTests
         var catalog = await Catalog();
         var compiled = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compiled.Diagnostics);
-        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog, compilerOwnedRoles: true));
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(new PlanningGraphCompiler().Compile(compiled.Graph!, catalog)));
         var run = await new WorkflowEngine().ExecuteAsync(document.Workflows["main"], new JsonObject { ["query"] = query }, PlannerFixture.Ct);
         Assert.Equal(query is not null, run.Success);

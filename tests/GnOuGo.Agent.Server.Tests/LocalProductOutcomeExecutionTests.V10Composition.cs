@@ -38,8 +38,8 @@ public sealed partial class LocalProductOutcomeExecutionTests
         var corrected = V10Proposal(catalog, 4);
         var before = V10Proposal(catalog, 3);
         Assert.Equal(RetainedOperations(before.Plan!), RetainedOperations(corrected.Plan!));
-        var original = BusinessCompilation(before.Plan!, catalog, "compact-bindings-v10");
-        var compact = BusinessCompilation(corrected.Plan!, catalog, "compact-bindings-v10");
+        var original = BusinessCompilation(before.Plan!, catalog);
+        var compact = BusinessCompilation(corrected.Plan!, catalog);
         var changes = $"steps={original.Steps}→{compact.Steps}; sets={original.Sets}→{compact.Sets}; YAML={original.Yaml.Length}→{compact.Yaml.Length}";
         // v10 already fuses these forwarding steps. Fewer source tasks and
         // smaller checked programs must not be bought by dropping the nullable
@@ -93,7 +93,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
         var original = values.ToJsonString(); var engine = new WorkflowEngine();
         var runtime = new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask);
         var catalog = await runtime.DiscoverAsync(new() { Policy = new() { RequireExternalConfirmation = false } }, TestContext.Current.CancellationToken);
-        var compiled = BusinessCompilation(plan, catalog, "compact-bindings-v10");
+        var compiled = BusinessCompilation(plan, catalog);
         Assert.DoesNotContain("mapping.dynamic", compiled.Yaml); Assert.DoesNotContain("llm.call", compiled.Yaml);
         var workflow = new WorkflowCompiler().Compile(WorkflowParser.Parse(compiled.Yaml));
         var result = await engine.ExecuteAsync(workflow.Workflows[workflow.Entrypoint!], values, TestContext.Current.CancellationToken);
@@ -119,7 +119,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
         var runtime = new WorkflowPlanningRuntime(new() { McpClientFactory = factory }, (_, _) => Task.CompletedTask);
         var catalog = await RetainedCatalog(runtime, TestContext.Current.CancellationToken); catalog.Policy.RequireExternalConfirmation = false;
         var proposal = V10Proposal(catalog, 2);
-        var result = BusinessCompilation(proposal.Plan!, catalog, "compact-bindings-v10");
+        var result = BusinessCompilation(proposal.Plan!, catalog);
         Assert.DoesNotContain(RetainedTasks(proposal.Plan!.Root), t => t.Id == "assemble_product_detail");
         Assert.Equal(2, RetainedTasks(proposal.Plan.Root).Count(t => t.Mode == "extract"));
         Assert.Equal(new[] { "selectedNameReferenceId", "selectedDescriptionReferenceId", "selectedPriceReferenceId" },
@@ -139,8 +139,8 @@ public sealed partial class LocalProductOutcomeExecutionTests
         Assert.Equal(JsonSerializer.Serialize(retained.Requirements, PlanningJsonContext.Default.PlanningRequirements),
             JsonSerializer.Serialize(corrected.Requirements, PlanningJsonContext.Default.PlanningRequirements));
         Assert.Equal(RetainedOperations(retained.Plan!), RetainedOperations(corrected.Plan!));
-        var baseline = BusinessCompilation(retained.Plan!, catalog, "compact-bindings-v10");
-        var result = BusinessCompilation(corrected.Plan!, catalog, "compact-bindings-v10");
+        var baseline = BusinessCompilation(retained.Plan!, catalog);
+        var result = BusinessCompilation(corrected.Plan!, catalog);
         foreach (var task in RetainedTasks(corrected.Plan!.Root).Where(t => t.Id is "project_search_page_records" or "project_product_page_records"))
         {
             Assert.Equal("foreach", task.Kind); Assert.Empty(task.Body!.Tasks);
@@ -241,12 +241,11 @@ public sealed partial class LocalProductOutcomeExecutionTests
     }
 
     private static async Task<PlanningSession> V10PlanningSession(PlanningCatalog catalog, WorkflowPlanningRuntime runtime,
-        TaskPlanFixture fixture, bool revision, CancellationToken ct, string profile = "compact-bindings-v10")
+        TaskPlanFixture fixture, bool revision, CancellationToken ct)
     {
         await Task.CompletedTask; ct.ThrowIfCancellationRequested();
         return RecordedPlanCompilation.CompileStatic(fixture, catalog, new()
-        { TenantId = "local", Prompt = fixture.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false },
-            Options = new() { ["compilation_profile"] = profile, ["mapping_profile"] = "adaptive-each-v1" } });
+        { TenantId = "local", Prompt = fixture.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false } });
     }
 
     // Existing nullable branches and bounded projections are deliberately explicit:

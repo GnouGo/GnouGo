@@ -47,7 +47,7 @@ public sealed class ArrayCardinalityTests
                 new() { Name = "claimed", Type = new() { Kind = "boolean" } }] } }],
             Outputs = [new("selected", new() { Kind = "output", Source = "select", Port = "selected" })] } };
         var compilation = new TaskPlanCompiler().Compile(plan, catalog); Assert.Empty(compilation.Diagnostics);
-        var yaml = new PlanningGraphCompiler().Compile(compilation.Graph!, catalog, "bounded", true, true, true);
+        var yaml = new PlanningGraphCompiler().Compile(compilation.Graph!, catalog, "bounded");
         var result = await engine.ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"], new JsonObject(), PlannerFixture.Ct);
         Assert.True(valid == result.Success, result.Error?.Code + ": " + result.Error?.Message); Assert.True(model.Calls == 1, result.Error?.Message);
         if (valid) Assert.Equal(selected, result.Outputs!["selected"]!.ToJsonString());

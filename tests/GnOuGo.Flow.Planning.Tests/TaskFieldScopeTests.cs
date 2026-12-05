@@ -18,7 +18,7 @@ public sealed class TaskFieldScopeTests
     {
         var catalog = await Catalog();
         var result = new TaskPlanCompiler().Compile(plan, catalog); Assert.Empty(result.Diagnostics);
-        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph!, catalog)); Assert.Empty(PlanningExecutableValidation.Validate(result.Graph!, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph!, catalog, compilerOwnedRoles: true)); Assert.Empty(PlanningExecutableValidation.Validate(result.Graph!, catalog));
         var yaml = new PlanningGraphCompiler().Compile(result.Graph!, catalog);
         var runtime = new WorkflowPlanningRuntime(new(), (_, _) => Task.CompletedTask);
         Assert.Empty(await runtime.ValidateAsync(new(yaml, new(), catalog, []), PlannerFixture.Ct));

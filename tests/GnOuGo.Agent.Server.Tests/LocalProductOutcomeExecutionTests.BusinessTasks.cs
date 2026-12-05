@@ -49,7 +49,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
         // These two remaining values are independent checks, not forwarding:
         // validate offered IDs before original lookup; verify the writer receipt.
         Assert.Equal(new[] { "resolve_selected_offers", "validate_public_outputs" }, RetainedTasks(compact.Root).Where(t => t.Kind == "value").Select(t => t.Id));
-        var before = BusinessCompilation(baseline, catalog, "compact-bindings-v9"); var after = BusinessCompilation(compact, catalog, "compact-bindings-v9");
+        var before = BusinessCompilation(baseline, catalog); var after = BusinessCompilation(compact, catalog);
         // v9 already fused these forwarding tasks. Do not drop independent
         // checks merely to reduce a counter: composition is smaller without
         // increasing executable work. The older composition below must reduce
@@ -67,12 +67,12 @@ public sealed partial class LocalProductOutcomeExecutionTests
         var catalog = await RetainedCatalog(runtime, TestContext.Current.CancellationToken);
         catalog.Policy.RequireExternalConfirmation = false;
         var plan = BusinessProposal("compact", catalog).Plan!;
-        var compiled = new TaskPlanCompiler().Compile(plan, catalog, new PlanningRequest { Options = new() { ["compilation_profile"] = "compact-bindings-v9" } });
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog, new PlanningRequest());
         Assert.NotNull(compiled.Graph);
         var lengths = new List<int>();
         foreach (var lean in new[] { false, true })
         {
-            var yaml = new PlanningGraphCompiler().Compile(compiled.Graph, catalog, "composition", true, true, true, true, true, true, lean);
+            var yaml = new PlanningGraphCompiler().Compile(compiled.Graph, catalog, "composition");
             lengths.Add(Encoding.UTF8.GetByteCount(yaml));
             output.WriteLine($"PROFILE {(lean ? "v9" : "v8")}: bytes={lengths.Last()}; maxLine={yaml.Split('\n').Max(l => l.Length)}; selects={System.Text.RegularExpressions.Regex.Matches(yaml, @"m\.select\(").Count}; checkedWrappers={System.Text.RegularExpressions.Regex.Matches(yaml, @"checkedMapping\(").Count}");
             new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
@@ -103,7 +103,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
         Assert.True(after.Sets < before.Sets); Assert.True(after.Yaml.Length < before.Yaml.Length);
         Assert.Equal(before.Yaml, BusinessCompilation(baseline.Plan, catalog).Yaml);
         Assert.Equal(0, factory.InvocationAttempts);
-        output.WriteLine($"COMPOSITION tasks=23→{RetainedTasks(compact.Plan.Root).Count()}; steps={before.Steps}→{after.Steps}; sets={before.Sets}→{after.Sets}; yamlBytes={Encoding.UTF8.GetByteCount(before.Yaml)}→{Encoding.UTF8.GetByteCount(after.Yaml)}; profile=compact-bindings-v5");
+        output.WriteLine($"COMPOSITION tasks=23→{RetainedTasks(compact.Plan.Root).Count()}; steps={before.Steps}→{after.Steps}; sets={before.Sets}→{after.Sets}; yamlBytes={Encoding.UTF8.GetByteCount(before.Yaml)}→{Encoding.UTF8.GetByteCount(after.Yaml)}");
     }
 
     [Theory]
@@ -187,8 +187,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
             var expectedPlan = JsonSerializer.Serialize(proposal.Plan, PlanningJsonContext.Default.TaskPlan);
             if (variant == "denied") proposal.Plan!.Root.Tasks.Single(t => t.Id == "write").Inputs.Single(i => i.Name == "filePath").Value.Text = "../outside.xlsx";
             var session = RecordedPlanCompilation.CompileStatic(proposal, catalog, new()
-            { TenantId = "local", Prompt = proposal.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false },
-                Options = new() { ["compilation_profile"] = "compact-bindings-v15", ["mapping_profile"] = "adaptive-each-v1" } });
+            { TenantId = "local", Prompt = proposal.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false } });
             Assert.True(session.Status == PlanningStatus.FinalReview, string.Join('\n', session.Diagnostics));
             Assert.Contains("expression_contracts:", session.Yaml!); Assert.DoesNotContain("checkedMapping(", session.Yaml!);
             Assert.Equal(0, session.ModelCalls); Assert.Null(session.ApprovedHash); Assert.Empty(visits); Assert.Empty(model.Requests);
@@ -380,17 +379,12 @@ public sealed partial class LocalProductOutcomeExecutionTests
         return proposal;
     }
 
-    private static (string Yaml, int Steps, int Sets) BusinessCompilation(TaskPlan plan, PlanningCatalog catalog, string profile = "compact-bindings-v5")
+    private static (string Yaml, int Steps, int Sets) BusinessCompilation(TaskPlan plan, PlanningCatalog catalog)
     {
-        var request = new PlanningRequest { Options = new() { ["compilation_profile"] = profile } };
+        var request = new PlanningRequest();
         var compiled = new TaskPlanCompiler().Compile(plan, catalog, request);
         Assert.True(compiled.Graph is not null, string.Join('\n', compiled.Diagnostics));
-        if (profile == "compact-bindings-v13" && Environment.GetEnvironmentVariable("GNOU_GO_V13_EVIDENCE") is { Length: > 0 } evidence)
-        {
-            Directory.CreateDirectory(evidence);
-            File.WriteAllText(Path.Combine(evidence, "graph.json"), JsonSerializer.Serialize(compiled.Graph!, PlanningJsonContext.Default.PlanningGraph));
-        }
-        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "business", true, true, true, TaskPlanCompiler.UsesDirectProjections(request), TaskPlanCompiler.UsesNativeMappings(request), TaskPlanCompiler.UsesReadableMappings(request), TaskPlanCompiler.UsesLeanMappings(request), TaskPlanCompiler.UsesCompactProjections(request), TaskPlanCompiler.UsesInlineConsumers(request), TaskPlanCompiler.UsesDirectValues(request), TaskPlanCompiler.UsesCheckedControls(request), TaskPlanCompiler.UsesReadableBranches(request), TaskPlanCompiler.UsesSimplifiedLocals(request));
+        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "business");
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         static IEnumerable<CompiledStep> All(IEnumerable<CompiledStep> steps) => steps.SelectMany(s => new[] { s }
             .Concat(All(s.Steps ?? [])).Concat(All(s.Default ?? [])).Concat((s.Cases ?? []).SelectMany(c => All(c.Steps)))

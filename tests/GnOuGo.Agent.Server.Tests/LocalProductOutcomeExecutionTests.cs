@@ -297,8 +297,7 @@ public sealed partial class LocalProductOutcomeExecutionTests(ITestOutputHelper 
             }
             var timer = Stopwatch.StartNew();
             var session = RecordedPlanCompilation.CompileStatic(proposal, catalog, new()
-            { TenantId = "local", Prompt = proposal.Requirements.Summary,
-                Options = new() { ["compilation_profile"] = "compact-bindings-v15" } });
+            { TenantId = "local", Prompt = proposal.Requirements.Summary });
             var compilationMs = timer.Elapsed.TotalMilliseconds;
             Assert.True(session.Status == PlanningStatus.FinalReview, string.Join("; ", session.Diagnostics));
             Assert.Equal(0, session.ModelCalls); Assert.Null(session.ApprovedHash);

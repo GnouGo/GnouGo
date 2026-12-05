@@ -20,13 +20,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
             JsonSerializer.Serialize(compact.Requirements, PlanningJsonContext.Default.PlanningRequirements));
         Assert.Equal(RetainedOperations(original.Plan!), RetainedOperations(compact.Plan!));
         Assert.Equal(0, factory.InvocationAttempts);
-        var previous = BusinessCompilation(compact.Plan!, catalog, "compact-bindings-v9");
-        var current = BusinessCompilation(compact.Plan!, catalog, "compact-bindings-v10");
-        Assert.True(current.Yaml.Length < previous.Yaml.Length);
-        Assert.Equal(previous.Steps, current.Steps); Assert.Equal(previous.Sets, current.Sets);
-        output.WriteLine($"SAME COMPOSITION v9→v10 YAML={previous.Yaml.Length}→{current.Yaml.Length}; " +
-            $"maxLine={previous.Yaml.Split('\n').Max(l => l.Length)}→{current.Yaml.Split('\n').Max(l => l.Length)}; " +
-            $"steps={previous.Steps}→{current.Steps}; sets={previous.Sets}→{current.Sets}");
+        Assert.NotEmpty(BusinessCompilation(compact.Plan!, catalog).Yaml);
     }
 
     private static TaskPlanFixture UnionRevisionProposal(PlanningCatalog catalog)
@@ -106,7 +100,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
     {
         var proposal = UnionRevisionProposal(catalog);
         var plan = proposal.Plan!;
-        var before = BusinessCompilation(plan, catalog, "compact-bindings-v9");
+        var before = BusinessCompilation(plan, catalog);
         var visit = plan.Root.Tasks.Single(t => t.Id == "visit");
         var offered = plan.Root.Tasks.Single(t => t.Id == "verified_ids").Items!;
         // Evaluate the strict offered lookup before the original-data lookup.
@@ -129,7 +123,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
         // branch increases v9 YAML; dropping this loop loses the required bound.
         // Its independent check takes priority over the 17-task size target.
 
-        var after = BusinessCompilation(plan, catalog, "compact-bindings-v9");
+        var after = BusinessCompilation(plan, catalog);
         Assert.Equal(18, RetainedTasks(plan.Root).Count());
         output.WriteLine($"COMPACT UNION v9 tasks=19→18; steps={before.Steps}→{after.Steps}; sets={before.Sets}→{after.Sets}; YAML={before.Yaml.Length}→{after.Yaml.Length}");
         Assert.True(after.Steps < before.Steps, $"steps {before.Steps}→{after.Steps}"); Assert.True(after.Sets < before.Sets, $"sets {before.Sets}→{after.Sets}");
@@ -144,8 +138,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
     {
         ct.ThrowIfCancellationRequested(); await Task.CompletedTask;
         var correctedState = RecordedPlanCompilation.CompileStatic(corrected, state.Catalog!, new()
-        { TenantId = "local", Prompt = corrected.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false },
-            Options = new() { ["compilation_profile"] = "compact-bindings-v15", ["mapping_profile"] = "adaptive-each-v1" } });
+        { TenantId = "local", Prompt = corrected.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false } });
         Assert.True(correctedState.Status == PlanningStatus.FinalReview, string.Join(';', correctedState.Diagnostics));
         return correctedState;
     }

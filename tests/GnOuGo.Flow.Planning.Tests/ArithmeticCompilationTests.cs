@@ -11,20 +11,16 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class ArithmeticCompilationTests
 {
-    [Theory]
-    [InlineData(false, "number")]
-    [InlineData(true, "integer")]
-    public async Task RecompilationUsesTheCapturedArithmeticContract(bool current, string expected)
+    [Fact]
+    public async Task IntegerArithmeticPreservesTheDeclaredOutputContract()
     {
-        var request = PlannerFixture.Session().Request;
-        if (!current) request.Options.Remove("position_binding_profile");
         var catalog = await Catalog();
         var plan = Plan(Formula("subtract", Number(7), Number(3)));
-        var compilation = new TaskPlanCompiler().Compile(plan, catalog, request);
+        var compilation = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compilation.Diagnostics);
         var graph = compilation.Graph!;
         var output = graph.Workflows.Single(w => w.Key == graph.Entrypoint).Outputs.Single();
-        Assert.Equal(expected, output.Schema.Contract!["type"]!.ToString());
+        Assert.Equal("integer", output.Schema.Contract!["type"]!.ToString());
         Assert.Empty(PlanningExecutableValidation.Validate(graph, catalog));
     }
 
@@ -145,7 +141,6 @@ public sealed class ArithmeticCompilationTests
         var result = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), PlannerFixture.Ct);
         Assert.False(result.Success); Assert.Equal(ErrorCodes.EvalError, result.Error!.Code);
     }
-
 
     private static TaskValue Number(double value) => new() { Kind = "number", Number = value };
     private static TaskValue Formula(string operation, params TaskValue[] operands) => new() { Kind = "arithmetic", Text = operation, Items = operands.ToList() };

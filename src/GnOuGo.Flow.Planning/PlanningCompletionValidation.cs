@@ -31,7 +31,7 @@ internal static class PlanningCompletionValidation
         if (compilation.Graph is { } graph && compilation.Diagnostics.Count == 0)
         {
             diagnostics.AddRange(PlanningClarifications.OutputFindings(probe, graph));
-            var generated = PlanningGeneratedGraph.Validate(graph, probe.Catalog!, TaskPlanCompiler.UsesCompactBindings(probe.Request)).ToList();
+            var generated = PlanningGeneratedGraph.Validate(graph, probe.Catalog!, compilerOwnedRoles: true).ToList();
             diagnostics.AddRange(generated.Select(compilation.Locate).Select(CompilerFinding));
             if (generated.Count == 0)
             {

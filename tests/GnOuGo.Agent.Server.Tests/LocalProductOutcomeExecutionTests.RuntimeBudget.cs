@@ -8,5 +8,5 @@ public sealed partial class LocalProductOutcomeExecutionTests
     [InlineData("repeated")]
     [InlineData("redirected")]
     public Task NormalHostBudgetSupportsExactWorkbookAndCommittedRecovery(string variant)
-        => ExecuteTypedComposition(variant, "compact-bindings-v15", viaHost: true);
+        => ExecuteTypedComposition(variant, viaHost: true);
 }

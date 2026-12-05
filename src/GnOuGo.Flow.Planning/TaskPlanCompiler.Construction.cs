@@ -19,8 +19,6 @@ public sealed partial class TaskPlanCompiler
         {
             _plan = plan, _symbols = new(plan), _catalog = catalog,
             _advisoryOptimization = PlanningTokenThresholds.OptimizationAdvisory(request),
-            _integerPositions = UsesIntegerPositions(request),
-            _preciseDeclarations = request.Options["planning_diagnostics_version"]?.ToString() == "1",
             _constructionUnavailable = new(StringComparer.Ordinal),
             _constructionAllowsUnboundChoices = openScopes.Count > 0
         };
@@ -91,7 +89,7 @@ public sealed partial class TaskPlanCompiler
             if (requestedInterfaces is null || !requestedInterfaces.TryGetValue(path, out var requested)) return;
             Capture(path, scope, requested);
         }));
-        if (findings.Count == 0 && request.Options["planning_validation_profile"]?.ToString() == AssertionValidationProfile)
+        if (findings.Count == 0)
             findings.AddRange(compiler.AssertionContradictions());
         if (findings.Count > 0) interfaces.Clear();
         return new(findings, interfaces);

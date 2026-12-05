@@ -51,7 +51,7 @@ public sealed class RetainedCompositionRequestTests(ITestOutputHelper output)
             Assert.Equal(JsonSerializer.Serialize(open.Requires.Items, PlanningJsonContext.Default.ListTaskValue),
                 JsonSerializer.Serialize(absent.Requires.Items, PlanningJsonContext.Default.ListTaskValue));
         }
-        var compiled = new TaskPlanCompiler().Compile(state.Plan, state.Catalog, state.Request);
+        var compiled = new TaskPlanCompiler().Compile(state.Plan, state.Catalog);
         if (version == "v15") Assert.Empty(compiled.Diagnostics);
         else if (version == "v14") Assert.Equal(("TASK_INPUT_TYPE", "/tasks/write_xlsx/inputs/rows"),
             (Assert.Single(compiled.Diagnostics).Code, compiled.Diagnostics[0].Location));

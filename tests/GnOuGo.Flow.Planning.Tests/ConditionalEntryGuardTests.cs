@@ -195,9 +195,9 @@ public sealed class ConditionalEntryGuardTests
 
     private static async Task<RunResult> Execute(WorkflowEngine engine, PlanningCatalog catalog, TaskPlan plan, string? reference, string? action, bool authorized)
     {
-        var request = new PlanningRequest { Options = new() { ["compilation_profile"] = TaskPlanCompiler.CompactProfile } };
+        var request = new PlanningRequest();
         var compiled = new TaskPlanCompiler().Compile(plan, catalog, request); Assert.Empty(compiled.Diagnostics);
-        var doc = new WorkflowCompiler().Compile(WorkflowParser.Parse(new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "guards", true, true)));
+        var doc = new WorkflowCompiler().Compile(WorkflowParser.Parse(new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "guards")));
         var result = await engine.ExecuteAsync(doc.Workflows[doc.Entrypoint!], new JsonObject { ["ready"] = true, ["reference"] = reference, ["action"] = action, ["authorized"] = authorized }, PlannerFixture.Ct);
         return result;
     }

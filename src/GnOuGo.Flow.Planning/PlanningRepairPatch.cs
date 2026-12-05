@@ -436,7 +436,7 @@ internal static class PlanningRepairPatch
             if (construction.Diagnostics.Count > 0) throw new PlanningResponseException(construction.Diagnostics.ToList());
             return candidate;
         }
-        var complete = new TaskPlanCompiler().Compile(checkedPlan, state.Catalog!, false, false, advisoryOptimization: PlanningTokenThresholds.OptimizationAdvisory(state.Request));
+        var complete = new TaskPlanCompiler().Compile(checkedPlan, state.Catalog!, state.Request);
         if (complete.Diagnostics.Count > 0) throw new PlanningResponseException(complete.Diagnostics.ToList());
         return candidate;
     }

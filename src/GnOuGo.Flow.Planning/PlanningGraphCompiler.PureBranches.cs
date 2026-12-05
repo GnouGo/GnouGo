@@ -40,44 +40,41 @@ public sealed partial class PlanningGraphCompiler
                 scope.Nodes.Values.Any(n => n.Dependencies.Any(d => children.Any(c => c.Key == d))) ||
                 scope.Nodes.Values.SelectMany(n => n.OnError).SelectMany(c => BindingValues(c.If).Concat(BindingValues(c.SetOutput))).Any(v => v.Source == node.Key)) continue;
             scope.PureBranches.Add(node.Key);
-            if (scope.ReadableBranches)
+            var selections = projections.Select(p => PlanningGraphValidation.Literal(PlanningGraphValidation.Member(p, "paths")!)!.AsArray())
+                .DistinctBy(p => p.ToJsonString()).ToArray();
+            bool CheckedPath(JsonArray path)
             {
-                var selections = projections.Select(p => PlanningGraphValidation.Literal(PlanningGraphValidation.Member(p, "paths")!)!.AsArray())
-                    .DistinctBy(p => p.ToJsonString()).ToArray();
-                bool CheckedPath(JsonArray path)
+                var child = children.Single(c => c.Key == path[0]!.GetValue<string>());
+                JsonNode? schema = child.OutputSchema is null ? null : ToJsonSchema(child.OutputSchema, scope.Catalog);
+                if (child.Type == "workflow.call")
                 {
-                    var child = children.Single(c => c.Key == path[0]!.GetValue<string>());
-                    JsonNode? schema = child.OutputSchema is null ? null : ToJsonSchema(child.OutputSchema, scope.Catalog);
-                    if (child.Type == "workflow.call")
-                    {
-                        var called = scope.Workflows[PlanningGraphValidation.Member(child.Input, "ref")!.Source!];
-                        schema = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject { ["outputs"] = new JsonObject {
-                            ["type"] = "object", ["properties"] = new JsonObject(called.Outputs.Select(o => new KeyValuePair<string, JsonNode?>(o.Name, ToJsonSchema(o.Schema, scope.Catalog)))),
-                            ["required"] = new JsonArray(called.Outputs.Select(o => (JsonNode?)JsonValue.Create(o.Name)).ToArray()) } }, ["required"] = new JsonArray("outputs") };
-                    }
-                    foreach (var segment in path.Skip(1))
-                    {
-                        var field = segment!.GetValue<string>();
-                        if (schema is not JsonObject shape || shape["type"]?.ToString() != "object" ||
-                            shape.ContainsKey("$ref") || shape["required"] is not JsonArray required || !required.Any(v => v?.ToString() == field) ||
-                            shape["properties"] is not JsonObject properties || properties[field] is not JsonObject property) return false;
-                        schema = property;
-                    }
-                    return path.Count > 1;
+                    var called = scope.Workflows[PlanningGraphValidation.Member(child.Input, "ref")!.Source!];
+                    schema = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject { ["outputs"] = new JsonObject {
+                        ["type"] = "object", ["properties"] = new JsonObject(called.Outputs.Select(o => new KeyValuePair<string, JsonNode?>(o.Name, ToJsonSchema(o.Schema, scope.Catalog)))),
+                        ["required"] = new JsonArray(called.Outputs.Select(o => (JsonNode?)JsonValue.Create(o.Name)).ToArray()) } }, ["required"] = new JsonArray("outputs") };
                 }
-                bool SelectedOnce(JsonArray paths, List<PlanningNode> branch) => paths.Count(p => branch.Any(c => c.Key == p![0]!.GetValue<string>())) == 1;
-                if (selections.All(paths => SelectedOnce(paths, node.Cases[0].Steps) && SelectedOnce(paths, node.Default) && paths.All(p => CheckedPath(p!.AsArray()))))
+                foreach (var segment in path.Skip(1))
                 {
-                    var names = BindingNames(); var selected = new Dictionary<string, string>(StringComparer.Ordinal);
-                    foreach (var paths in selections)
-                    {
-                        var fieldName = paths[0]!.AsArray().Last()!.GetValue<string>();
-                        var stem = FunctionalName(fieldName == "value" ? "selectedValue" : fieldName); var name = stem; var suffix = 2;
-                        while (!names.Add(name)) name = stem + "_" + (suffix++).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                        selected.Add(paths.ToJsonString(), name);
-                    }
-                    scope.BranchOutputs.Add(node.Key, selected);
+                    var field = segment!.GetValue<string>();
+                    if (schema is not JsonObject shape || shape["type"]?.ToString() != "object" ||
+                        shape.ContainsKey("$ref") || shape["required"] is not JsonArray required || !required.Any(v => v?.ToString() == field) ||
+                        shape["properties"] is not JsonObject properties || properties[field] is not JsonObject property) return false;
+                    schema = property;
                 }
+                return path.Count > 1;
+            }
+            bool SelectedOnce(JsonArray paths, List<PlanningNode> branch) => paths.Count(p => branch.Any(c => c.Key == p![0]!.GetValue<string>())) == 1;
+            if (selections.All(paths => SelectedOnce(paths, node.Cases[0].Steps) && SelectedOnce(paths, node.Default) && paths.All(p => CheckedPath(p!.AsArray()))))
+            {
+                var names = BindingNames(); var selected = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var paths in selections)
+                {
+                    var fieldName = paths[0]!.AsArray().Last()!.GetValue<string>();
+                    var stem = FunctionalName(fieldName == "value" ? "selectedValue" : fieldName); var name = stem; var suffix = 2;
+                    while (!names.Add(name)) name = stem + "_" + (suffix++).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    selected.Add(paths.ToJsonString(), name);
+                }
+                scope.BranchOutputs.Add(node.Key, selected);
             }
         }
     }
@@ -88,9 +85,7 @@ public sealed partial class PlanningGraphCompiler
         var serial = 0;
         var branchNumber = (scope.PureBranches.ToList().IndexOf(node.Key) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var field = BindingValues(node.Expr).SelectMany(v => v.Path).LastOrDefault(p => p is not ("value" or "outputs" or "json"));
-        var branchName = field is null ? "predicate" + branchNumber : FunctionalName(field) + "Branch" + branchNumber;
-        if (scope.ReadableBranches)
-            branchName = FunctionalName(field ?? BindingValues(node.Expr).FirstOrDefault(v => v.Kind == "input" && !v.Source!.StartsWith("task_", StringComparison.Ordinal))?.Source ?? "selection") + branchNumber;
+        var branchName = FunctionalName(field ?? BindingValues(node.Expr).FirstOrDefault(v => v.Kind == "input" && !v.Source!.StartsWith("task_", StringComparison.Ordinal))?.Source ?? "selection") + branchNumber;
         var names = BindingNames();
         names.UnionWith(scope.FusedOutputs.Keys.Select(k => LocalName(k, scope)));
         string Name(PlanningNode child)
@@ -109,11 +104,11 @@ public sealed partial class PlanningGraphCompiler
             var program = new StringBuilder("(() => {"); var fields = new List<string>();
             foreach (var child in steps)
             {
-                var name = scope.ReadableBranches ? Name(child) : branchName + "Result" + (serial + (child.Type == "workflow.call" ? 2 : 1)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var name = Name(child);
                 if (child.Type == "workflow.call" && scope.BranchOutputs.ContainsKey(node.Key)) local.LexicalCallOutputs.Add(child.Key);
                 var lowered = child.Type == "workflow.call" ? LowerPureCall(child, local,
-                    scope.ReadableBranches ? name : branchName + "Values" + (++serial).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    scope.ReadableBranches ? branchNumber + "_" + serial.ToString(System.Globalization.CultureInfo.InvariantCulture) : null) : ReadableStep(LowerNode(child, local), local);
+                    name,
+                    branchNumber + "_" + serial.ToString(System.Globalization.CultureInfo.InvariantCulture)) : ReadableStep(LowerNode(child, local), local);
                 if (lowered["expression_contracts"]?[""] is JsonObject inner)
                     foreach (var (key, entry) in inner) contracts.Add(key, entry?.DeepClone());
                 serial++;
@@ -136,7 +131,7 @@ public sealed partial class PlanningGraphCompiler
             return program.Append("return { ").Append(string.Join(", ", fields)).Append(" }; })()").ToString();
         }
         var condition = ToExpression(node.Expr!, scope)[2..^1];
-        condition = scope.ReadableBranches && node.Expr!.Kind is "predicate" or "present" or "boolean"
+        condition = node.Expr!.Kind is "predicate" or "present" or "boolean"
             ? "(" + condition + ")" : "((condition) => condition === true || condition === \"true\")( " + condition + ")";
         return new JsonObject { ["id"] = scope.NodeIds[node.Key], ["type"] = "set",
             ["input"] = "${" + condition + " ? " + Branch(node.Cases[0].Steps) + " : " + Branch(node.Default) + "}",
@@ -161,18 +156,15 @@ public sealed partial class PlanningGraphCompiler
         var nodes = Enumerate(body.Steps).ToArray();
         var scope = new LoweringScope(parent.Catalog, nodes.ToDictionary(n => n.Key, n => "n_" + Fingerprint(n.Key)[..16], StringComparer.Ordinal),
             parent.WorkflowIds, body.Inputs.Select(i => i.Name).ToHashSet(StringComparer.Ordinal), nodes.ToDictionary(n => n.Key, n => n.Type, StringComparer.Ordinal),
-            LoopVariables(nodes), nodes.ToDictionary(n => n.Key, StringComparer.Ordinal), parent.Workflows, parent.Descriptions)
-        { DirectProjections = true, NativeMappings = true, ReadableMappings = true, LeanMappings = true, CompactProjections = true, InlineConsumers = true, DirectValues = true,
-            ReadableBranches = parent.ReadableBranches, SimplifiedLocals = parent.SimplifiedLocals,
-            InputAliases = PlanningGraphValidation.Member(call.Input, "args")!.Members.ToDictionary(m => m.Name,
+            LoopVariables(nodes), nodes.ToDictionary(n => n.Key, StringComparer.Ordinal), parent.Workflows)
+        { InsidePureCall = true, InputAliases = PlanningGraphValidation.Member(call.Input, "args")!.Members.ToDictionary(m => m.Name,
                 m => m.Value.Path.LastOrDefault(p => p is not ("value" or "outputs")) ?? m.Name, StringComparer.Ordinal) };
-        PrepareCopyProjections(body, scope); PrepareFusion(body, scope, true);
+        PrepareCopyProjections(body, scope); PrepareFusion(body, scope);
         var lowered = LowerSteps(body.Steps, scope);
         if (lowered.Any(n => n?["type"]?.ToString() != "set")) throw new InvalidOperationException("Pure branch contains an execution boundary.");
         var program = new StringBuilder("(() => {"); var contracts = new JsonObject(); var addresses = new Dictionary<string, string>(StringComparer.Ordinal);
         var usedNames = BindingNames();
-        var arguments = nameSuffix is null ? prefix + "Inputs" : "observedInputs_" + nameSuffix;
-        if (scope.SimplifiedLocals) arguments = FunctionalName(prefix + " inputs");
+        var arguments = FunctionalName(prefix + " inputs");
         arguments = ReserveLexicalName(arguments, usedNames);
         var inputProperties = new JsonObject();
         foreach (var port in body.Inputs) inputProperties.Add(port.Name, ToJsonSchema(port.Schema, parent.Catalog));
@@ -190,8 +182,8 @@ public sealed partial class PlanningGraphCompiler
         var serial = 0;
         foreach (var step in lowered.Cast<JsonObject>())
         {
-            var name = nameSuffix is null ? prefix + "Value" + (++serial).ToString(System.Globalization.CultureInfo.InvariantCulture) : "projectedValues_" + nameSuffix + "_" + (++serial).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (scope.SimplifiedLocals) name = FunctionalName(prefix + " result " + serial.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            serial++;
+            var name = FunctionalName(prefix + " result " + serial.ToString(System.Globalization.CultureInfo.InvariantCulture));
             name = ReserveLexicalName(name, usedNames);
             var original = nodes.Single(n => scope.NodeIds[n.Key] == step["id"]!.GetValue<string>());
             var expression = step["input"] is JsonValue value && value.TryGetValue<string>(out var text)

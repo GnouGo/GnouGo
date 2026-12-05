@@ -22,7 +22,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
     [InlineData("incomplete")]
     [InlineData("unknown")]
     public Task DesignerCompositionExecutesExactWorkbookAndNullableVisits(string variant)
-        => ExecuteTypedComposition(variant, "compact-bindings-v15", designer: true);
+        => ExecuteTypedComposition(variant, designer: true);
 
     [Fact]
     public async Task DesignerCompositionRevisionPreservesBusinessWorkAndReachesReview()
@@ -36,7 +36,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
         var diagnostics = new TaskPlanCompiler().Compile(retained.Plan!, catalog).Diagnostics;
         Assert.Contains(diagnostics, d => d.Code == "TASK_TRANSFORM_EACH" && d.Location == "/tasks/extract_choices/each");
         Assert.Contains(diagnostics, d => d.Code == "TASK_LOOKUP_INVALID" && d.Location == "/tasks/visit/body/outputs/record");
-        var compiled = BusinessCompilation(corrected.Plan!, catalog, "compact-bindings-v15");
+        var compiled = BusinessCompilation(corrected.Plan!, catalog);
         var session = await DesignerRevision(catalog, runtime, corrected, TestContext.Current.CancellationToken);
         Assert.Equal(PlanningStatus.FinalReview, session.Status); Assert.Null(session.ApprovedHash);
         Assert.Equal(0, factory.InvocationAttempts);
@@ -85,14 +85,14 @@ public sealed partial class LocalProductOutcomeExecutionTests
         PlanTask Step(string id, TaskValue guard, string value) => new() { Id = id, Kind = "value", Objective = "Retain the checked " + id + " result.", Requires = guard, Outputs = [new("record", new() { Kind = "string", Text = value })] };
         var plan = new TaskPlan { Inputs = [new() { Name = "destination", Type = new() { Nullable = true } }],
             Root = new() { Tasks = [Step("available", present, "visited"), Step("missing", absent, "absent")], Outputs = [new("record", V10Output("missing", "record"))] } };
-        var failed = new WorkflowCompiler().Compile(WorkflowParser.Parse(BusinessCompilation(plan, catalog, "compact-bindings-v15").Yaml));
+        var failed = new WorkflowCompiler().Compile(WorkflowParser.Parse(BusinessCompilation(plan, catalog).Yaml));
         var inputs = new JsonObject { ["destination"] = destination };
         var result = await new WorkflowEngine().ExecuteAsync(failed.Workflows[failed.Entrypoint!], inputs, TestContext.Current.CancellationToken);
         Assert.False(result.Success); Assert.Null(result.Outputs);
         plan.Root = new() { Tasks = [new() { Id = "route", Kind = "conditional", Objective = "Choose exactly one available-data alternative.", Condition = present,
             Body = new() { Outputs = [new("record", new() { Kind = "string", Text = "visited" })] },
             Otherwise = new() { Outputs = [new("record", new() { Kind = "string", Text = "absent" })] } }], Outputs = [new("record", V10Output("route", "record"))] };
-        var compiled = new WorkflowCompiler().Compile(WorkflowParser.Parse(BusinessCompilation(plan, catalog, "compact-bindings-v15").Yaml));
+        var compiled = new WorkflowCompiler().Compile(WorkflowParser.Parse(BusinessCompilation(plan, catalog).Yaml));
         result = await new WorkflowEngine().ExecuteAsync(compiled.Workflows[compiled.Entrypoint!], inputs, TestContext.Current.CancellationToken);
         Assert.True(result.Success, result.Error?.Message); Assert.Equal(destination is null ? "absent" : "visited", result.Outputs!["record"]!.ToString());
     }
@@ -127,8 +127,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
         ct.ThrowIfCancellationRequested();
         await Task.CompletedTask;
         var result = RecordedPlanCompilation.CompileStatic(corrected, catalog, new()
-        { TenantId = "local", Prompt = corrected.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false },
-            Options = new() { ["compilation_profile"] = "compact-bindings-v15", ["mapping_profile"] = "adaptive-each-v1" } });
+        { TenantId = "local", Prompt = corrected.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false } });
         Assert.True(result.Status == PlanningStatus.FinalReview, string.Join(';', result.Diagnostics));
         Assert.Null(result.ApprovedHash); Assert.Equal(0, result.ModelCalls);
         return result;

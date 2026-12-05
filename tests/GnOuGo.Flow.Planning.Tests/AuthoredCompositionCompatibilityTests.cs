@@ -73,10 +73,7 @@ public sealed class AuthoredCompositionCompatibilityTests
         {
             var compiled = new TaskPlanCompiler().Compile(plan, catalog, PlannerFixture.Session().Request);
             Assert.Empty(compiled.Diagnostics);
-            var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "assertions",
-                descriptions: true, fuseBindings: true, consumerBindings: true, directProjections: true, nativeMappings: true,
-                readableMappings: true, leanMappings: true, compactProjections: true, inlineConsumers: true, directValues: true,
-                checkedControls: true, readableBranches: true, simplifiedLocals: true);
+            var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "assertions");
             var result = await LookupCompilationTests.Execute(yaml, new() { ["available"] = available }, engine);
             if (!result.Success) Assert.Equal("INPUT_VALIDATION", result.Error!.Code);
             return result.Success;

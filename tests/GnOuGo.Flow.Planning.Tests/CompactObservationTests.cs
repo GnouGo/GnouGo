@@ -244,13 +244,12 @@ public sealed partial class CompactObservationTests(ITestOutputHelper output)
 
     private static async Task<GnOuGo.Flow.Core.Models.RunResult> Execute(TaskPlan plan, JsonObject values, Model model, bool adaptive = false)
     {
-        var engine = new WorkflowEngine { LLMUsageBudget = adaptive ? new(new() { MaxCalls = 2 }) : null, LLMClient = model, LlmDefaults = new() { Model = "deterministic" }, Limits = new() { MaxMappingInputTokens = model.Limit } };
+        var engine = new WorkflowEngine { LLMUsageBudget = new(new() { MaxCalls = 2 }), LLMClient = model, LlmDefaults = new() { Model = "deterministic" }, Limits = new() { MaxMappingInputTokens = model.Limit } };
         var catalog = await new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask).DiscoverAsync(new() { Policy = new() { RequireExternalConfirmation = false } }, PlannerFixture.Ct);
-        var request = new PlanningRequest { Options = new() { ["compilation_profile"] = TaskPlanCompiler.CompactProfile } };
-        if (adaptive) request.Options["mapping_profile"] = TaskPlanCompiler.AdaptiveMappingProfile;
+        var request = new PlanningRequest();
         var compiled = new TaskPlanCompiler().Compile(plan, catalog, request);
         Assert.Empty(compiled.Diagnostics); Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph!, catalog));
-        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "generated", true, true, true);
+        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "generated");
         var doc = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         return await engine.ExecuteAsync(doc.Workflows[doc.Entrypoint!], values, PlannerFixture.Ct);
     }

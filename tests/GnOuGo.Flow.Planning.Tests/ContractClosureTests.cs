@@ -113,7 +113,7 @@ public sealed class ContractClosureTests
                 [operation + "_consume"] = input => { Assert.Equal("exact", input!["payload"]!["label"]!.ToString()); calls.Add("consume"); return new() { Content = new JsonObject() }; }
             }
         });
-        var engine = new WorkflowEngine { McpClientFactory = factory, HumanInputProvider = new PlanningCorpus.Human(), LLMClient = new IdentityModel(), LlmDefaults = new() { Model = "test" } };
+        var engine = new WorkflowEngine { McpClientFactory = factory, HumanInputProvider = new PlanningCorpus.Human(), LLMUsageBudget = new(new() { MaxCalls = 2 }), LLMClient = new IdentityModel(), LlmDefaults = new() { Model = "test" } };
         var runtime = new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask);
         var catalog = await TaskPlanCompilerTests.Catalog(runtime);
         var plan = Pipeline(catalog.Capabilities.Single(c => c.Method == operation).Id, catalog.Capabilities.Single(c => c.Method == operation + "_consume").Id);
@@ -211,7 +211,7 @@ public sealed class ContractClosureTests
             Tools = [new() { Name = "write", InputSchema = contract, OutputSchema = ObjectSchema() }],
             ToolHandlers = new() { ["write"] = input => { calls++; Assert.True(JsonNode.DeepEquals(JsonNode.Parse(supplied), input)); return new() { Content = new JsonObject() }; } }
         });
-        var engine = new WorkflowEngine { McpClientFactory = factory, HumanInputProvider = new PlanningCorpus.Human(), LLMClient = new IdentityModel(), LlmDefaults = new() { Model = "test" } };
+        var engine = new WorkflowEngine { McpClientFactory = factory, HumanInputProvider = new PlanningCorpus.Human(), LLMUsageBudget = new(new() { MaxCalls = 2 }), LLMClient = new IdentityModel(), LlmDefaults = new() { Model = "test" } };
         var catalog = await TaskPlanCompilerTests.Catalog(new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask));
         var graph = new PlanningGraph { Workflows = [new() { Inputs = [new() { Name = "optional", Required = false, Schema = new() { Type = "string" } }], Steps = [new()
         { Key = "write", Type = "mcp.call", CapabilityId = catalog.Capabilities.Single(c => c.Method == "write").Id,

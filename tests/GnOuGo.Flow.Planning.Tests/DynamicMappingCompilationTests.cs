@@ -11,22 +11,19 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class DynamicMappingCompilationTests
 {
     [Fact]
-    public async Task AdaptiveProfileIsCompilerOwnedReviewedAndFingerprintRelevant()
+    public async Task AdaptiveExtractionIsCompilerOwnedAndVisibleToReview()
     {
         var plan = EachPlan();
         var catalog = await new WorkflowPlanningRuntime(new(), (_, _) => Task.CompletedTask).DiscoverAsync(new() { Policy = new() { RequireExternalConfirmation = false } }, PlannerFixture.Ct);
-        var request = new PlanningRequest { Options = new() { ["mapping_profile"] = TaskPlanCompiler.AdaptiveMappingProfile } };
+        var request = new PlanningRequest();
         var compiler = new TaskPlanCompiler();
-        var historical = compiler.Compile(plan, catalog);
         var current = compiler.Compile(plan, catalog, request);
         Assert.Empty(current.Diagnostics); Assert.Empty(PlanningExecutableValidation.Validate(current.Graph!, catalog));
         var yaml = new PlanningGraphCompiler().Compile(current.Graph!, catalog);
         Assert.Contains("adaptive_each: true", yaml);
-        Assert.DoesNotContain("adaptive_each", new PlanningGraphCompiler().Compile(historical.Graph!, catalog));
         Assert.DoesNotContain("adaptive_each", JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan));
         var session = new PlanningSession { Plan = plan, Graph = current.Graph, Request = request, Catalog = catalog };
         Assert.DoesNotContain("two-attempt allowance", PlanningSchemas.TaskPlanGrammar(session).ToJsonString());
-        Assert.Contains("two-attempt allowance", PlanningSchemas.TaskPlanGrammar(new() { Catalog = catalog }).ToJsonString());
         Assert.Contains(PlanningReviewFormatter.Operations(session), v => v.Description.Contains("per-item inference", StringComparison.Ordinal));
     }
 
@@ -55,18 +52,16 @@ public sealed class DynamicMappingCompilationTests
     }
 
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    [InlineData(false, true)]
-    public async Task IndependentExtractionKeepsBusinessDeclarationAndTypedInputsNeedNoInference(bool typed, bool adaptive)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task IndependentExtractionKeepsBusinessDeclarationAndTypedInputsNeedNoInference(bool typed)
     {
         var plan = EachPlan();
         if (typed) plan.Inputs[0].Type.Items = new() { Kind = "string" };
         var model = new EachModel(); var engine = new WorkflowEngine { LLMUsageBudget = new(new() { MaxCalls = 2 }), LLMClient = model, LlmDefaults = new() { Model = "fixture" } };
         var runtime = new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask);
         var catalog = await runtime.DiscoverAsync(new() { Policy = new() { RequireExternalConfirmation = false } }, PlannerFixture.Ct);
-        var compiled = adaptive ? new TaskPlanCompiler().Compile(plan, catalog, new PlanningRequest { Options = new() { ["mapping_profile"] = TaskPlanCompiler.AdaptiveMappingProfile } }) : new TaskPlanCompiler().Compile(plan, catalog);
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compiled.Diagnostics); Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph!, catalog));
         var serialized = JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan);
         Assert.DoesNotContain("mapping.dynamic", serialized); Assert.DoesNotContain("script", serialized);
@@ -127,8 +122,7 @@ public sealed class DynamicMappingCompilationTests
             Items = ProductTransformationPlan.Obj(("label", new()), ("key", new())) }));
         var model = new EachModel("({label:source.observations.title,key:source.observations.code})");
         var engine = new WorkflowEngine { LLMUsageBudget = new(new() { MaxCalls = 2 }), LLMClient = model, LlmDefaults = new() { Model = "fixture" } };
-        var request = new PlanningRequest { Policy = new() { RequireExternalConfirmation = false },
-            Options = new() { ["mapping_profile"] = TaskPlanCompiler.ExplicitExtractionProfile } };
+        var request = new PlanningRequest { Policy = new() { RequireExternalConfirmation = false } };
         var catalog = await new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask).DiscoverAsync(request, PlannerFixture.Ct);
         var compiled = new TaskPlanCompiler().Compile(plan, catalog, request);
         Assert.Empty(compiled.Diagnostics);
@@ -166,15 +160,12 @@ public sealed class DynamicMappingCompilationTests
             ResultType = ProductTransformationPlan.Obj(("positions", new() { Kind = "array", Items = new() { Kind = "integer" } })) };
         var plan = new TaskPlan { Inputs = [new() { Name = "page", Type = ProductTransformationPlan.Obj(("records", recordsType)) }],
             Root = new() { Tasks = [task], Outputs = [new("positions", new() { Kind = "output", Source = task.Id, Port = "positions" })] } };
-        var legacy = new PlanningRequest { Options = state.Request.Options.DeepClone().AsObject() };
-        legacy.Options["mapping_profile"] = "adaptive-each-v1";
         PlanningNode Mapping(PlanningRequest policy)
         {
             var compilation = new TaskPlanCompiler().Compile(plan, catalog, policy);
             Assert.Empty(compilation.Diagnostics);
             return Assert.Single(compilation.Graph!.Workflows[0].Steps, node => node.Input.Kind == "dynamic_mapping");
         }
-        Assert.NotNull(PlanningGraphValidation.Member(Mapping(legacy).Input, "each"));
         var fresh = Mapping(state.Request);
         Assert.Null(PlanningGraphValidation.Member(fresh.Input, "each"));
         Assert.Null(PlanningGraphValidation.Member(fresh.Input, "infer_each"));
@@ -268,7 +259,7 @@ public sealed class DynamicMappingCompilationTests
     [InlineData(false, "other")]
     public async Task ExtractionIsBusinessIntentAndOnlyOpaqueAdaptationInvokesModel(bool typed, string name)
     {
-        var model = new Model(name); var engine = new WorkflowEngine { LLMClient = model, LlmDefaults = new() { Model = "fixture" } };
+        var model = new Model(name); var engine = new WorkflowEngine { LLMUsageBudget = new(new() { MaxCalls = 2 }), LLMClient = model, LlmDefaults = new() { Model = "fixture" } };
         var runtime = new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask);
         var catalog = await runtime.DiscoverAsync(new() { Policy = new() { RequireExternalConfirmation = false } }, PlannerFixture.Ct);
         var plan = new TaskPlan { Inputs = [new() { Name = "observation", Type = new() }], Root = new()

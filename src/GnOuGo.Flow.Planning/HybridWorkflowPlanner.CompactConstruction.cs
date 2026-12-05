@@ -8,9 +8,17 @@ namespace GnOuGo.Flow.Planning;
 
 public sealed partial class HybridWorkflowPlanner
 {
-    private static async Task AdvanceCompactConstructionAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)
+    private static async Task AdvanceConstructionAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)
     {
-        var construction = state.Construction!;
+        var construction = state.Construction ?? throw new PlanningConflictException("The active construction journal is missing. Start a new session.");
+        var limits = construction.Limits;
+        if (limits.MaxTasksPerDraft < 1 || limits.MaxCheckpoints < 1 ||
+            limits.MaxCorrectionsPerDraft < 0 || limits.MaxNonProductiveModelCalls < 1 ||
+            !PlanningTokenThresholds.OptimizationAdvisory(state.Request) &&
+            (limits.MaxTasksPerDraft > 32 || limits.MaxCheckpoints > 1024 ||
+             limits.MaxCorrectionsPerDraft > 64 || limits.MaxNonProductiveModelCalls > 64) ||
+            limits.DraftOutputTokens < 1 || limits.ReviewOutputTokens < 1)
+            throw new PlanningConflictException("The captured construction contract or limits are unsupported.");
         if (construction.Compact is null) throw new PlanningConflictException("The captured compact construction state is missing.");
         PlanningCompactConstruction.ValidateBusinessContract(state);
         state.Status = PlanningStatus.Generating;

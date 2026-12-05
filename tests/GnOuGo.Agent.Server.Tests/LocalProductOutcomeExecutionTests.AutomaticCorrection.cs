@@ -41,7 +41,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
     [InlineData("initial_followup", "repeated")]
     [InlineData("initial_followup", "incomplete")]
     public Task StaticCorrectedBindingsProduceIndependentlyVerifiedLocalWorkbook(string defect, string variant)
-        => ExecuteTypedComposition(variant, "compact-bindings-v15", automaticCorrection: defect);
+        => ExecuteTypedComposition(variant, automaticCorrection: defect);
 
     private static async Task<PlanningSession> AutomaticCompositionSession(PlanningCatalog catalog, WorkflowPlanningRuntime runtime,
         TaskPlanFixture corrected, string defect, CancellationToken ct, TaskPlanFixture? retained = null)
@@ -62,8 +62,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
         var original = JsonSerializer.Serialize(broken, PlanningFixtureJsonContext.Default.TaskPlanFixture);
         await Task.CompletedTask; ct.ThrowIfCancellationRequested();
         var session = RecordedPlanCompilation.CompileStatic(corrected, catalog, new()
-        { TenantId = "local", Prompt = corrected.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false },
-            Options = new() { ["compilation_profile"] = "compact-bindings-v15", ["mapping_profile"] = "adaptive-each-v1" } });
+        { TenantId = "local", Prompt = corrected.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false } });
         Assert.True(session.Status == PlanningStatus.FinalReview, string.Join(';', session.Diagnostics));
         Assert.Equal(original, JsonSerializer.Serialize(broken, PlanningFixtureJsonContext.Default.TaskPlanFixture));
         Assert.Equal(0, session.ModelCalls); Assert.Null(session.ApprovedHash);

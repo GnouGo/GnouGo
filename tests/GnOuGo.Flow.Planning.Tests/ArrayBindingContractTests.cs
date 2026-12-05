@@ -39,7 +39,7 @@ public sealed class ArrayBindingContractTests
             new() { Id = "consumer", Kind = "operation", Objective = "Consume the ordered rows", Operation = catalog.Capabilities.Single(c => c.Method == "consume").Id,
                 Inputs = [new("rows", new() { Kind = "array", Items = [new() { Kind = "array", Items = [Reference("second"), Reference("first"), Reference("second")] }] })] }
         ] } };
-        var request = new PlanningRequest { Policy = new() { RequireExternalConfirmation = false }, Options = new() { ["compilation_profile"] = TaskPlanCompiler.CompactProfile } };
+        var request = new PlanningRequest { Policy = new() { RequireExternalConfirmation = false } };
         var originalPlan = JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan);
         var originalCatalog = JsonSerializer.Serialize(catalog, PlanningJsonContext.Default.PlanningCatalog);
         var compiled = new TaskPlanCompiler().Compile(plan, catalog, request);
@@ -52,10 +52,10 @@ public sealed class ArrayBindingContractTests
         {
             Assert.Empty(compiled.Diagnostics);
             var graph = compiled.Graph!;
-            Assert.Empty(PlanningGeneratedGraph.Validate(graph, catalog, compactBindings: true));
+            Assert.Empty(PlanningGeneratedGraph.Validate(graph, catalog, compilerOwnedRoles: true));
             PlanningConfirmationGuards.Apply(graph, catalog);
             Assert.Empty(PlanningExecutableValidation.Validate(graph, catalog));
-            var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "rows", true, true, true, true, true, true, true, true, true, true, true, true, true);
+            var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "rows");
             var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
             var result = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), PlannerFixture.Ct);
             Assert.True(result.Success, result.Error?.Message);

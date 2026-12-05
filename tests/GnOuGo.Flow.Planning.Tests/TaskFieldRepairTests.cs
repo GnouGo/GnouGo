@@ -44,7 +44,7 @@ public sealed class TaskFieldRepairTests
         for (var i = 0; i < 12; i++) catalog.Capabilities.Add(new() { Id = "unused_" + i, Version = "v1", Kind = "tool", StepType = "mcp.call", Server = "other", Method = "unused_" + i });
         catalog.Capabilities.Reverse();
         var compiled = new TaskPlanCompiler().Compile(plan, catalog);
-        Assert.Empty(compiled.Diagnostics); Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog));
+        Assert.Empty(compiled.Diagnostics); Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog, compilerOwnedRoles: true));
         PlanningConfirmationGuards.Apply(compiled.Graph!, catalog);
         Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph!, catalog));
     }
@@ -63,7 +63,7 @@ public sealed class TaskFieldRepairTests
         Domain(repaired).Enum = ["A", "B"];
         Assert.Empty(TaskPlanRevisions.Validate(plan, repaired, scope));
         var compiled = new TaskPlanCompiler().Compile(repaired, catalog);
-        Assert.Empty(compiled.Diagnostics); Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog));
+        Assert.Empty(compiled.Diagnostics); Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog, compilerOwnedRoles: true));
         PlanningConfirmationGuards.Apply(compiled.Graph!, catalog);
         Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph!, catalog));
     }

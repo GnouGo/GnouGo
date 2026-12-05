@@ -141,8 +141,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
             if (variant == "denied") proposal.Plan!.Root.Tasks.Single(t => t.Id == "write_products_xlsx").Inputs.Single(i => i.Name == "filePath").Value.Text = "../outside.xlsx";
             var timer = Stopwatch.StartNew();
             var session = RecordedPlanCompilation.CompileStatic(proposal, catalog, new()
-            { TenantId = "local", Prompt = proposal.Requirements!.Summary,
-                Options = new() { ["compilation_profile"] = "compact-bindings-v15", ["mapping_profile"] = "adaptive-each-v1" } });
+            { TenantId = "local", Prompt = proposal.Requirements!.Summary });
             Assert.True(session.Status == PlanningStatus.FinalReview, string.Join('\n', session.Diagnostics));
             Assert.Equal(0, session.ModelCalls); Assert.Equal(0, session.ReplanAttempts); Assert.Null(session.ApprovedHash);
             Assert.Empty(visits); Assert.Empty(model.Requests);

@@ -221,7 +221,6 @@ public sealed partial class TaskPlanCompiler
         }
         void OutputNames(List<TaskOutput> outputs, string path)
         {
-            if (!_preciseDeclarations) { Check(path, () => Unique(outputs.Select(o => o.Name))); return; }
             var duplicates = outputs.GroupBy(o => o.Name, StringComparer.Ordinal).Where(g => g.Count() > 1)
                 .Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
             var reported = 0;

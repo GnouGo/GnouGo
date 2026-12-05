@@ -112,25 +112,6 @@ internal static class PlanningClarifications
         { ["question.ids"] = string.Join(',', questions.Select(q => q.Id)), ["question.count"] = questions.Count }));
     }
 
-    internal static void Revise(PlanningSession state, bool preserveRequirements = false, List<string>? editablePaths = null)
-    {
-        state.Request.Options.Remove(ContextKey);
-        state.Request.Baseline = state.Plan ?? state.Request.Baseline;
-        if (state.Requirements is not null)
-            state.Request.RevisionContext = "Preserve unrelated accepted outcomes and inputs when applying the explicit user revision. Previous requirements:\n" +
-                PlanningJsonTransport.TaskPlanPart(JsonSerializer.SerializeToNode(state.Requirements, PlanningJsonContext.Default.PlanningRequirements))!.ToJsonString();
-        if (!preserveRequirements) state.Requirements = null;
-        state.Request.Options["compilation_profile"] = TaskPlanCompiler.CompactProfile;
-        if (state.Request.Options["mapping_profile"]?.ToString() != TaskPlanCompiler.ExplicitExtractionProfile)
-            state.Request.Options["mapping_profile"] = TaskPlanCompiler.AdaptiveMappingProfile;
-        state.EditablePaths = editablePaths?.Order(StringComparer.Ordinal).ToList();
-        if (editablePaths is null) state.Plan = null;
-        state.Graph = null; state.PendingQuestions = null;
-        state.Diagnostics.Clear(); state.ValidationResults.Clear(); state.RevisionScope.Clear();
-        if (state.EditablePaths is not null) state.RevisionScope.AddRange(state.EditablePaths);
-        state.Yaml = null; state.ApprovedHash = null; state.Status = PlanningStatus.Generating;
-    }
-
     internal static bool SameInputs(List<TaskInput>? left, List<TaskInput>? right) => JsonNode.DeepEquals(
         JsonSerializer.SerializeToNode(left?.OrderBy(i => i.Name, StringComparer.Ordinal).ToList(), PlanningJsonContext.Default.ListTaskInput),
         JsonSerializer.SerializeToNode(right?.OrderBy(i => i.Name, StringComparer.Ordinal).ToList(), PlanningJsonContext.Default.ListTaskInput));

@@ -60,7 +60,7 @@ public sealed class ConstrainedBindingTests
         var result = new TaskPlanCompiler().Compile(repaired, catalog);
         Assert.Empty(result.Diagnostics);
         Assert.NotNull(result.Graph);
-        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog, compilerOwnedRoles: true));
         Assert.Empty(PlanningExecutableValidation.Validate(result.Graph, catalog));
         var yaml = new PlanningGraphCompiler().Compile(result.Graph, catalog);
         Assert.Equal(yaml, new PlanningGraphCompiler().Compile(new TaskPlanCompiler().Compile(repaired, catalog).Graph!, catalog));
@@ -96,7 +96,7 @@ public sealed class ConstrainedBindingTests
         for (var i = 0; i < 20; i++) catalog.Capabilities.Add(new() { Id = "distractor-" + i, Version = "v1", Kind = "tool", StepType = "mcp.call", Server = "other-source", Method = "unused" + i });
         catalog.Capabilities.Reverse();
         var result = new TaskPlanCompiler().Compile(plan, catalog);
-        Assert.Empty(result.Diagnostics); Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph!, catalog));
+        Assert.Empty(result.Diagnostics); Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph!, catalog, compilerOwnedRoles: true));
         Assert.Empty(PlanningExecutableValidation.Validate(result.Graph!, catalog));
     }
 

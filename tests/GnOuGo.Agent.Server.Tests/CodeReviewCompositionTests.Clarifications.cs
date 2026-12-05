@@ -86,8 +86,7 @@ public sealed partial class CodeReviewCompositionTests
             } }).ToList();
         }
         var state = RecordedPlanCompilation.CompileStatic(corrected, catalog, new()
-        { TenantId = "fixture", Prompt = corrected.Requirements!.Summary,
-            Options = new() { ["compilation_profile"] = "compact-bindings-v15" } });
+        { TenantId = "fixture", Prompt = corrected.Requirements!.Summary });
         Assert.True(state.Status == PlanningStatus.FinalReview, string.Join(';', state.Diagnostics));
         Assert.Equal(0, state.ModelCalls); Assert.Null(state.ApprovedHash); Assert.Empty(fixture.Calls);
         if (commitments) Assert.DoesNotContain(PlanningCommitments.Assess(state), r => r.Outcome == "violation");

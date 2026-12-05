@@ -23,34 +23,24 @@ public sealed partial class FusedBindingCompilationTests
                 new() { Kind = "flatten", Items = [new() { Kind = "input", Source = "observationPages" }] }, new() { Kind = "input", Source = "selectedKeys" }] } }]
         }] };
         var compiler = new PlanningGraphCompiler(); var catalog = await Catalog();
-        var before = compiler.Compile(graph, catalog, "outputs", true, true, true, true, true, true, true, true, true);
-        var after = compiler.Compile(graph, catalog, "outputs", true, true, true, true, true, true, true, true, true, true);
-        Assert.Contains("expression_contracts:", after); Assert.DoesNotContain("checkedMapping(", after);
-        Assert.Contains(".flatMap(", after); Assert.Contains("m.lookup(", after);
+
+        var yaml = compiler.Compile(graph, catalog, "outputs");
+        Assert.Contains("expression_contracts:", yaml); Assert.DoesNotContain("checkedMapping(", yaml);
+        Assert.Contains(".flatMap(", yaml); Assert.Contains("m.lookup(", yaml);
         var input = new JsonObject { ["observationPages"] = new JsonArray(new JsonArray(new JsonObject { ["key"] = "exact:1", ["text"] = new string('x', 1_200_000) }),
             new JsonArray(), new JsonArray(new JsonObject { ["key"] = "exact:2", ["text"] = null })), ["selectedKeys"] = new JsonArray("exact:2", unknown ? "absent" : "exact:1", "exact:2") };
-        var original = input.ToJsonString(); string? outcome = null;
-        foreach (var yaml in new[] { before, after })
+        var original = input.ToJsonString();
+        var workflow = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"];
+        Assert.Empty(workflow.Steps);
+        var result = await new WorkflowEngine().ExecuteAsync(workflow, input, PlannerFixture.Ct);
+        Assert.Equal(!unknown, result.Success);
+
+        Assert.Equal(original, input.ToJsonString());
+        if (result.Success)
         {
-            var workflow = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"];
-            Assert.Empty(workflow.Steps);
-            var result = await new WorkflowEngine().ExecuteAsync(workflow, input, PlannerFixture.Ct);
-            Assert.Equal(!unknown, result.Success);
-            var current = result.Success ? result.Outputs!.ToJsonString() : result.Error!.Code + result.Error.Message;
-            if (outcome is not null) Assert.Equal(outcome, current); outcome = current;
-            Assert.Equal(original, input.ToJsonString());
-            if (result.Success)
-            {
-                Assert.Equal(3, result.Outputs!["products"]!.AsArray().Count);
-                Assert.Null(result.Outputs["products"]![0]!["text"]);
-                Assert.Equal(input["observationPages"]![0]![0]!["text"]!.GetValue<string>(), result.Outputs["products"]![1]!["text"]!.GetValue<string>());
-            }
-        }
-        if (!unknown && Environment.GetEnvironmentVariable("GNOU_GO_V12_EXAMPLES") is { Length: > 0 } folder)
-        {
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "checked-outputs-v11.yaml"), before);
-            File.WriteAllText(Path.Combine(folder, "checked-outputs-v12.yaml"), after);
+            Assert.Equal(3, result.Outputs!["products"]!.AsArray().Count);
+            Assert.Null(result.Outputs["products"]![0]!["text"]);
+            Assert.Equal(input["observationPages"]![0]![0]!["text"]!.GetValue<string>(), result.Outputs["products"]![1]!["text"]!.GetValue<string>());
         }
     }
 
@@ -59,22 +49,13 @@ public sealed partial class FusedBindingCompilationTests
     {
         var graph = Graph(); graph.Workflows[0].Finally.Add(new() { Key = "cleanup", Input = Obj("closed", new() { Kind = "boolean", Boolean = true }) });
         var catalog = await Catalog(); var compiler = new PlanningGraphCompiler();
-        var before = compiler.Compile(graph, catalog, "timing", true, true, true, true, true, true, true, true, true);
-        var after = compiler.Compile(graph, catalog, "timing", true, true, true, true, true, true, true, true, true, true);
-        foreach (var yaml in new[] { before, after })
-        {
-            var workflow = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"];
-            Assert.Equal("n_" + PlanningGraphCompiler.Fingerprint("first")[..16], Assert.Single(workflow.Steps).Id);
-            var result = await new WorkflowEngine().ExecuteAsync(workflow, new JsonObject { ["label"] = "", ["authorized"] = false }, PlannerFixture.Ct);
-            Assert.False(result.Success); Assert.Null(result.Outputs);
-            Assert.Equal("first", result.Error!.Details!["location"]!.GetValue<string>());
-            Assert.True(result.StepResults[^1].Output!["closed"]!.GetValue<bool>());
-        }
-        if (Environment.GetEnvironmentVariable("GNOU_GO_V12_EXAMPLES") is { Length: > 0 } folder)
-        {
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "retained-export-v11.yaml"), before);
-            File.WriteAllText(Path.Combine(folder, "retained-export-v12.yaml"), after);
-        }
+
+        var yaml = compiler.Compile(graph, catalog, "timing");
+        var workflow = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"];
+        Assert.Equal("n_" + PlanningGraphCompiler.Fingerprint("first")[..16], Assert.Single(workflow.Steps).Id);
+        var result = await new WorkflowEngine().ExecuteAsync(workflow, new JsonObject { ["label"] = "", ["authorized"] = false }, PlannerFixture.Ct);
+        Assert.False(result.Success); Assert.Null(result.Outputs);
+        Assert.Equal("first", result.Error!.Details!["location"]!.GetValue<string>());
+        Assert.True(result.StepResults[^1].Output!["closed"]!.GetValue<bool>());
     }
 }

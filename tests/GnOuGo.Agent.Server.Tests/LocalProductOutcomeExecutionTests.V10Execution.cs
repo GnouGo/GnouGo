@@ -28,7 +28,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
     {
         var clock = new CompositionClock(DateTimeOffset.UtcNow - TimeSpan.FromMinutes(3));
         LLMUsageBudgetScope? captured = null;
-        await ExecuteTypedComposition("one", "compact-bindings-v15", designer: true,
+        await ExecuteTypedComposition("one", designer: true,
             executionClock: clock, beforeExecution: () => clock.Advance(TimeSpan.FromMinutes(3)),
             observeExecutionBudget: scope => captured = scope);
         Assert.NotNull(captured);
@@ -56,6 +56,15 @@ public sealed partial class LocalProductOutcomeExecutionTests
         return engine.LLMUsageBudget = new(new() { MaxElapsed = TimeSpan.FromMinutes(2) }, timeProvider: clock);
     }
 
+    private static IEnumerable<GnOuGo.Flow.Core.Models.StepDef> DescendantSteps(IEnumerable<GnOuGo.Flow.Core.Models.StepDef> steps)
+    {
+        foreach (var step in steps)
+        {
+            yield return step;
+            foreach (var child in DescendantSteps((step.Steps ?? []).Concat(step.Default ?? []).Concat((step.Cases ?? []).SelectMany(c => c.Steps)).Concat((step.Branches ?? []).SelectMany(b => b.Steps)))) yield return child;
+        }
+    }
+
     [Theory]
     [InlineData("complete")]
     [InlineData("repeated")]
@@ -65,10 +74,10 @@ public sealed partial class LocalProductOutcomeExecutionTests
     [InlineData("unoffered")]
     [InlineData("incomplete")]
     [InlineData("denied")]
-    public Task V10CompositionExecutesOriginalObservationsAndExactWorkbook(string variant)
-        => ExecuteTypedComposition(variant, "compact-bindings-v10");
+    public Task CompositionExecutesOriginalObservationsAndExactWorkbook(string variant)
+        => ExecuteTypedComposition(variant);
 
-    private async Task ExecuteTypedComposition(string variant, string profile, bool designer = false, bool approval = false, bool viaHost = false, bool producerStatus = false, bool guards = false, string? automaticCorrection = null, bool nullableGuards = false,
+    private async Task ExecuteTypedComposition(string variant, bool designer = false, bool approval = false, bool viaHost = false, bool producerStatus = false, bool guards = false, string? automaticCorrection = null, bool nullableGuards = false,
         TimeProvider? executionClock = null, Action? beforeExecution = null, Action<LLMUsageBudgetScope>? observeExecutionBudget = null)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -137,23 +146,17 @@ public sealed partial class LocalProductOutcomeExecutionTests
             if (producerStatus) AddProducerStatus(proposal);
             var writerTask = proposal.Plan!.Root.Tasks.Single(t => t.Id == (designer || approval ? "write" : "save_products_xlsx"));
             if (variant == "denied") writerTask.Inputs.Single(i => i.Name == "filePath").Value.Text = "../outside.xlsx";
-            var session = nullableGuards && variant != "denied" ? await NullableGuardRevision(catalog, runtime, proposal, ct) : automaticCorrection is not null ? await AutomaticCompositionSession(catalog, runtime, proposal, automaticCorrection, ct) : guards && variant != "denied" ? await GuardRevision(catalog, runtime, proposal, ct) : approval && variant == "denied" ? await V10PlanningSession(catalog, runtime, proposal, false, ct, profile) : approval ? await DesignerRevision(catalog, runtime, proposal, ct, site.Urls.Single(), approval: true) : designer ? await DesignerRevision(catalog, runtime, proposal, ct, site.Urls.Single()) : await V10PlanningSession(catalog, runtime, proposal, false, ct, profile);
+            var session = nullableGuards && variant != "denied" ? await NullableGuardRevision(catalog, runtime, proposal, ct) : automaticCorrection is not null ? await AutomaticCompositionSession(catalog, runtime, proposal, automaticCorrection, ct) : guards && variant != "denied" ? await GuardRevision(catalog, runtime, proposal, ct) : approval && variant == "denied" ? await V10PlanningSession(catalog, runtime, proposal, false, ct) : approval ? await DesignerRevision(catalog, runtime, proposal, ct, site.Urls.Single(), approval: true) : designer ? await DesignerRevision(catalog, runtime, proposal, ct, site.Urls.Single()) : await V10PlanningSession(catalog, runtime, proposal, false, ct);
             Assert.True(session.Status == PlanningStatus.FinalReview, string.Join('\n', session.Diagnostics));
             Assert.Equal(0, session.ModelCalls); Assert.Equal(0, session.ReplanAttempts);
             Assert.Empty(visits); Assert.Empty(model.Requests); Assert.Null(session.ApprovedHash);
-            Assert.Equal(profile, session.Request.Options["compilation_profile"]?.ToString());
             var document = WorkflowParser.Parse(session.Yaml!);
-            var generatedSteps = document.Workflows.Values.SelectMany(w => V11Steps(w.Steps.Concat(w.Finally ?? []))).ToArray();
+            var generatedSteps = document.Workflows.Values.SelectMany(w => DescendantSteps(w.Steps.Concat(w.Finally ?? []))).ToArray();
             if (designer || approval) { Assert.Contains("expression_contracts:", session.Yaml!); Assert.DoesNotContain("checkedMapping(", session.Yaml!); }
-            else if (profile is "compact-bindings-v13" or "compact-bindings-v14" or "compact-bindings-v15")
+            else
             {
                 Assert.True(generatedSteps.Length < 61);
                 Assert.True(generatedSteps.Count(s => s.Type == "set") < 27);
-            }
-            else
-            {
-                Assert.Equal(profile == "compact-bindings-v10" ? 67 : 61, generatedSteps.Length);
-                Assert.Equal(profile == "compact-bindings-v10" ? 33 : 27, generatedSteps.Count(s => s.Type == "set"));
             }
             var workflow = new WorkflowCompiler().Compile(document);
             beforeExecution?.Invoke();
@@ -182,13 +185,13 @@ public sealed partial class LocalProductOutcomeExecutionTests
             var closed = await (await transport.GetClientAsync("browser", ct)).CallToolAsync("browser_get_content", new JsonObject(), ct);
             Assert.True(closed.IsError); Assert.Contains("No active page", closed.Content!["error_message"]!.ToString());
             var path = Path.GetFullPath(writerTask.Inputs.Single(i => i.Name == "filePath").Value.Text!, workspace);
-            output.WriteLine($"{profile} RUNTIME {variant}: success={result.Success}; elapsedMs={timer.ElapsedMilliseconds}; tasks={RetainedTasks(proposal.Plan.Root).Count()}; YAML={Encoding.UTF8.GetByteCount(session.Yaml!)}; " +
+            output.WriteLine($"RUNTIME {variant}: success={result.Success}; elapsedMs={timer.ElapsedMilliseconds}; tasks={RetainedTasks(proposal.Plan.Root).Count()}; YAML={Encoding.UTF8.GetByteCount(session.Yaml!)}; " +
                 $"inference={model.Requests.Count}; mappings={model.MappingCalls}; invocations={journal.Invocations.Count}; steps={journal.StepsStarted}; cleanup={journal.FinalizationStepsStarted}; allocatedBytes={allocated}; " +
                 $"logicalJournalBytes={Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(journal, WorkflowRunJsonContext.Default.WorkflowRun))}; physicalBytes={Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length)}; error={result.Error?.Code} {result.Error?.Message}");
             if (Environment.GetEnvironmentVariable("GNOU_GO_V13_METRICS") is { Length: > 0 } metricsFolder)
             {
                 Directory.CreateDirectory(metricsFolder);
-                var metrics = new JsonObject { ["profile"] = profile, ["variant"] = variant, ["success"] = result.Success,
+                var metrics = new JsonObject { ["variant"] = variant, ["success"] = result.Success,
                     ["elapsed_ms"] = timer.ElapsedMilliseconds, ["allocated_bytes"] = allocated,
                     ["invocations"] = journal.Invocations.Count, ["steps_started"] = journal.StepsStarted, ["finalization_steps"] = journal.FinalizationStepsStarted,
                     ["inference_calls"] = model.Requests.Count, ["mapping_calls"] = model.MappingCalls,
@@ -200,8 +203,8 @@ public sealed partial class LocalProductOutcomeExecutionTests
                     ["snapshot_restores"] = runMetrics?.Restores, ["snapshot_restore_ms"] = runMetrics?.RestoreMilliseconds,
                     ["decision_request_bytes"] = model.DecisionBytes,
                     ["yaml_bytes"] = Encoding.UTF8.GetByteCount(session.Yaml!) };
-                File.WriteAllText(Path.Combine(metricsFolder, profile + "-" + variant + ".json"), metrics.ToJsonString(new() { WriteIndented = true }));
-                File.WriteAllLines(Path.Combine(metricsFolder, profile + "-" + variant + "-checks.txt"), checkMetrics!.Events);
+                File.WriteAllText(Path.Combine(metricsFolder, variant + ".json"), metrics.ToJsonString(new() { WriteIndented = true }));
+                File.WriteAllLines(Path.Combine(metricsFolder, variant + "-checks.txt"), checkMetrics!.Events);
             }
             if (variant is "unoffered" or "unknown" or "incomplete" or "denied" || guards && variant is "null_href" or "empty_selection")
             {
@@ -333,7 +336,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
             else restored = await new WorkflowEngine { RunStore = restoredStore }
                 .ResumeAsync("local", engine.Limits.RunId, journal.Revision, workflow.Workflows[workflow.Entrypoint!], ct);
             if (Environment.GetEnvironmentVariable("GNOU_GO_V13_METRICS") is { Length: > 0 } recoveryFolder)
-                File.WriteAllText(Path.Combine(recoveryFolder, profile + "-" + variant + "-recovery.json"), new JsonObject
+                File.WriteAllText(Path.Combine(recoveryFolder, variant + "-recovery.json"), new JsonObject
                 {
                     ["elapsed_ms"] = Stopwatch.GetElapsedTime(recoveryStarted).TotalMilliseconds,
                     ["allocated_bytes"] = GC.GetTotalAllocatedBytes() - recoveryAllocated,

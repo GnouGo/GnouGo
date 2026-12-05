@@ -23,14 +23,11 @@ public sealed partial class FusedBindingCompilationTests
             Outputs = [new() { Name = "same", Schema = new() { Type = "boolean" }, Value = Ref("identity", "same") }]
         }] };
         var compiler = new PlanningGraphCompiler(); var catalog = await Catalog();
-        foreach (var current in new[] { false, true })
-        {
-            var yaml = compiler.Compile(graph, catalog, "identity", true, true, true, true, true, true, true, true, true, true, true, true, current);
-            var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"],
-                JsonNode.Parse("""{"records":["same payload"]}"""), PlannerFixture.Ct);
-            Assert.True(result.Success, result.Error?.Message);
-            Assert.False(result.Outputs!["same"]!.GetValue<bool>());
-        }
+        var yaml = compiler.Compile(graph, catalog, "identity");
+        var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"],
+            JsonNode.Parse("""{"records":["same payload"]}"""), PlannerFixture.Ct);
+        Assert.True(result.Success, result.Error?.Message);
+        Assert.False(result.Outputs!["same"]!.GetValue<bool>());
     }
 
     [Fact]
@@ -60,16 +57,13 @@ public sealed partial class FusedBindingCompilationTests
             Outputs = [new() { Name = "same", Schema = new() { Type = "boolean" }, Value = Ref("merge", "value") }]
         }] };
         var compiler = new PlanningGraphCompiler(); var catalog = await Catalog();
-        foreach (var current in new[] { false, true })
+        var yaml = compiler.Compile(graph, catalog, "derived-identity");
+        foreach (var active in new[] { true, false })
         {
-            var yaml = compiler.Compile(graph, catalog, "derived-identity", true, true, true, true, true, true, true, true, true, true, true, true, current);
-            foreach (var active in new[] { true, false })
-            {
-                var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"],
-                    new JsonObject { ["active"] = active, ["records"] = new JsonArray(new JsonObject { ["text"] = "original" }) }, PlannerFixture.Ct);
-                Assert.True(result.Success, result.Error?.Message);
-                Assert.False(result.Outputs!["same"]!.GetValue<bool>());
-            }
+            var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"],
+                new JsonObject { ["active"] = active, ["records"] = new JsonArray(new JsonObject { ["text"] = "original" }) }, PlannerFixture.Ct);
+            Assert.True(result.Success, result.Error?.Message);
+            Assert.False(result.Outputs!["same"]!.GetValue<bool>());
         }
     }
 
@@ -96,27 +90,19 @@ public sealed partial class FusedBindingCompilationTests
             Outputs = [new() { Name = "products", Schema = new() { Contract = array["items"]!.DeepClone().AsObject() }, Value = Ref("assemble", "products") }]
         }] };
         var compiler = new PlanningGraphCompiler(); var catalog = await Catalog();
-        var old = compiler.Compile(graph, catalog, "array-reads", true, true, true, true, true, true, true, true, true, true, true, true);
-        var current = compiler.Compile(graph, catalog, "array-reads", true, true, true, true, true, true, true, true, true, true, true, true, true);
-        SaveV15Comparison(stricterSecondRead ? "array-reads-stricter" : "array-reads", old, current);
-        var beforeExpression = WorkflowParser.Parse(old).Workflows["main"].Outputs!["products"].Expr!;
-        var after = WorkflowParser.Parse(current).Workflows["main"].Outputs!["products"];
-        Assert.Equal(2, beforeExpression.Split("data.inputs.searchPages").Length - 1);
+        var yaml = compiler.Compile(graph, catalog, "array-reads");
+
+        var after = WorkflowParser.Parse(yaml).Workflows["main"].Outputs!["products"];
         Assert.Equal(1, after.Expr!.Split("data.inputs.searchPages").Length - 1);
         Assert.Contains("!== null", after.Expr); // The original assertion still evaluates.
         Assert.Equal(new[] { "first", "guard", "second", "assemble" }, after.ExpressionContracts![""]!.AsObject()
             .OrderBy(c => c.Value!["order"]!.GetValue<int>()).Select(c => c.Value!["origin"]!.GetValue<string>()));
-        Assert.True(after.Expr.Length < beforeExpression.Length);
         string? expected = null;
-        foreach (var yaml in new[] { old, current })
-        {
-            var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"],
-                JsonNode.Parse("{\"searchPages\":[[9007199254740993.00,null,1.23000000000000000000001]]}"), PlannerFixture.Ct);
-            Assert.Equal(!stricterSecondRead, result.Success);
-            var outcome = result.Success ? result.Outputs!.ToJsonString() : result.Error!.Code + ":" + result.Error.Message + ":" + result.Error.Details?["location"];
-            if (expected is not null) Assert.Equal(expected, outcome); expected = outcome;
-        }
-        Assert.Equal(old, compiler.Compile(graph, catalog, "array-reads", true, true, true, true, true, true, true, true, true, true, true, true));
+        var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"],
+            JsonNode.Parse("{\"searchPages\":[[9007199254740993.00,null,1.23000000000000000000001]]}"), PlannerFixture.Ct);
+        Assert.Equal(!stricterSecondRead, result.Success);
+        var outcome = result.Success ? result.Outputs!.ToJsonString() : result.Error!.Code + ":" + result.Error.Message + ":" + result.Error.Details?["location"];
+        if (expected is not null) Assert.Equal(expected, outcome); expected = outcome;
     }
 
     [Theory]
@@ -153,29 +139,19 @@ public sealed partial class FusedBindingCompilationTests
             Outputs = [new() { Name = "description", Schema = new() { Contract = strings }, Value = Ref("merge", "value") }]
         }] };
         var compiler = new PlanningGraphCompiler(); var catalog = await Catalog();
-        var before = compiler.Compile(graph, catalog, "description", true, true, true, true, true, true, true, true, true, true, true, true);
-        var after = compiler.Compile(graph, catalog, "description", true, true, true, true, true, true, true, true, true, true, true, true, true);
-        SaveV15Comparison("nullable-lookup", before, after);
-        Assert.Equal(2, WorkflowParser.Parse(after).Workflows["main"].Outputs!["description"].Expr!.Split("m.lookup(").Length - 1);
+
+        var yaml = compiler.Compile(graph, catalog, "description");
+
+        Assert.Equal(2, WorkflowParser.Parse(yaml).Workflows["main"].Outputs!["description"].Expr!.Split("m.lookup(").Length - 1);
         string? expected = null;
-        foreach (var yaml in new[] { before, after })
-        {
-            var context = new JsonObject { ["selected"] = selected,
-                ["offeredBlocks"] = JsonNode.Parse("""[{"reference":"id:one","text":"  Complete\ntext\t é  "}]"""),
-                ["originalBlocks"] = JsonNode.Parse("""[{"reference":"id:one","text":"  Complete\ntext\t é  "},{"reference":"other","text":"unrelated"}]""") };
-            var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"], context, PlannerFixture.Ct);
-            Assert.Equal(success, result.Success);
-            var outcome = result.Success ? result.Outputs!.ToJsonString() : result.Error!.Code + ":" + result.Error.Message + ":" + result.Error.Details?["location"];
-            if (expected is not null) Assert.Equal(expected, outcome); expected = outcome;
-            if (success) Assert.Equal(selected is null ? null : "  Complete\ntext\t é  ", result.Outputs!["description"]![0]?.GetValue<string>());
-        }
+        var context = new JsonObject { ["selected"] = selected,
+            ["offeredBlocks"] = JsonNode.Parse("""[{"reference":"id:one","text":"  Complete\ntext\t é  "}]"""),
+            ["originalBlocks"] = JsonNode.Parse("""[{"reference":"id:one","text":"  Complete\ntext\t é  "},{"reference":"other","text":"unrelated"}]""") };
+        var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"], context, PlannerFixture.Ct);
+        Assert.Equal(success, result.Success);
+        var outcome = result.Success ? result.Outputs!.ToJsonString() : result.Error!.Code + ":" + result.Error.Message + ":" + result.Error.Details?["location"];
+        if (expected is not null) Assert.Equal(expected, outcome); expected = outcome;
+        if (success) Assert.Equal(selected is null ? null : "  Complete\ntext\t é  ", result.Outputs!["description"]![0]?.GetValue<string>());
     }
 
-    private static void SaveV15Comparison(string name, string before, string after)
-    {
-        if (Environment.GetEnvironmentVariable("GNOU_GO_V15_EXAMPLES") is not { Length: > 0 } folder) return;
-        Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(folder, name + "-v14.yaml"), before);
-        File.WriteAllText(Path.Combine(folder, name + "-v15.yaml"), after);
-    }
 }

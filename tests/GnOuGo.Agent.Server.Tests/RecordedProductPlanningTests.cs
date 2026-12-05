@@ -157,8 +157,7 @@ public sealed class RecordedProductPlanningTests(ITestOutputHelper output)
     private static async Task<PlanningSession> Plan(RealProductContracts.Factory factory, Replay fixture)
     {
         var runtime = new WorkflowPlanningRuntime(new WorkflowEngine { McpClientFactory = factory }, (_, _) => Task.CompletedTask);
-        var request = new PlanningRequest { TenantId = "test", Prompt = RealProductContracts.Prompt,
-            Options = new() { ["compilation_profile"] = "compact-bindings-v15" } };
+        var request = new PlanningRequest { TenantId = "test", Prompt = RealProductContracts.Prompt };
         var catalog = await runtime.DiscoverAsync(request, TestContext.Current.CancellationToken);
         var discovery = new CapabilityDiscoveryState();
         foreach (var source in await runtime.Capabilities.ListSourcesAsync(TestContext.Current.CancellationToken))

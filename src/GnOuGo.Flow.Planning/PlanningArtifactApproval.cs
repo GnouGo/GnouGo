@@ -24,7 +24,7 @@ public static class PlanningArtifactApproval
             PlanningClarifications.InputFindings(state).Count > 0)
             throw new PlanningConflictException("Approval requires a complete format-11 TaskPlan. Regenerate incompatible planning sessions; execution journals remain schema 9.");
         var compilation = new TaskPlanCompiler().Compile(state.Plan, state.Catalog, state.Request);
-        if (compilation.Graph is not { } graph || compilation.Diagnostics.Count > 0 || PlanningClarifications.OutputFindings(state, graph).Count > 0 || PlanningGeneratedGraph.Validate(graph, state.Catalog, TaskPlanCompiler.UsesCompactBindings(state.Request)).Any(d => d.Required))
+        if (compilation.Graph is not { } graph || compilation.Diagnostics.Count > 0 || PlanningClarifications.OutputFindings(state, graph).Count > 0 || PlanningGeneratedGraph.Validate(graph, state.Catalog, compilerOwnedRoles: true).Any(d => d.Required))
             throw new PlanningConflictException("The saved TaskPlan no longer compiles to an approvable artifact.");
         if (PlanningCommitments.Validate(state, state.Requirements, final: true).Count > 0 ||
             PlanningCommitments.Assess(state).Any(r => r.Diagnostics.Any(d => d.Required)))
@@ -32,7 +32,7 @@ public static class PlanningArtifactApproval
         PlanningConfirmationGuards.Apply(graph, state.Catalog);
         if (!JsonNode.DeepEquals(JsonSerializer.SerializeToNode(graph, PlanningJsonContext.Default.PlanningGraph), JsonSerializer.SerializeToNode(state.Graph, PlanningJsonContext.Default.PlanningGraph)) ||
             PlanningExecutableValidation.Validate(graph, state.Catalog, PlanningTokenThresholds.OptimizationAdvisory(state.Request)).Any(d => d.Required) ||
-            new PlanningGraphCompiler().Compile(graph, state.Catalog, state.Request.Name, TaskPlanCompiler.UsesNormalExports(state.Request), TaskPlanCompiler.UsesFusedBindings(state.Request), TaskPlanCompiler.UsesConsumerBindings(state.Request), TaskPlanCompiler.UsesDirectProjections(state.Request), TaskPlanCompiler.UsesNativeMappings(state.Request), TaskPlanCompiler.UsesReadableMappings(state.Request), TaskPlanCompiler.UsesLeanMappings(state.Request), TaskPlanCompiler.UsesCompactProjections(state.Request), TaskPlanCompiler.UsesInlineConsumers(state.Request), TaskPlanCompiler.UsesDirectValues(state.Request), TaskPlanCompiler.UsesCheckedControls(state.Request), TaskPlanCompiler.UsesReadableBranches(state.Request), TaskPlanCompiler.UsesSimplifiedLocals(state.Request), PlanningTokenThresholds.OptimizationAdvisory(state.Request)) != state.Yaml)
+            new PlanningGraphCompiler().Compile(graph, state.Catalog, state.Request.Name, PlanningTokenThresholds.OptimizationAdvisory(state.Request)) != state.Yaml)
             throw new PlanningConflictException("Recompilation does not reproduce the reviewed executable artifact.");
     }
 

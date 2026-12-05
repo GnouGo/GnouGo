@@ -278,9 +278,9 @@ var compactPlan = JsonSerializer.Deserialize("""
     """, PlanningJsonContext.Default.TaskPlan)!;
 var compactEngine = new WorkflowEngine();
 var compactCatalog = await new WorkflowPlanningRuntime(compactEngine, (_, _) => Task.CompletedTask).DiscoverAsync(new(), CancellationToken.None);
-var compactGraph = new TaskPlanCompiler().Compile(compactPlan, compactCatalog, compactBindings: true, normalExports: true);
+var compactGraph = new TaskPlanCompiler().Compile(compactPlan, compactCatalog);
 if (compactGraph.Diagnostics.Count != 0) throw new InvalidOperationException("Compact typed compilation failed.");
-var compactYaml = new PlanningGraphCompiler().Compile(compactGraph.Graph!, compactCatalog, "generated", true);
+var compactYaml = new PlanningGraphCompiler().Compile(compactGraph.Graph!, compactCatalog, "generated");
 var compactDoc = new WorkflowCompiler().Compile(WorkflowParser.Parse(compactYaml));
 var compactResult = await compactEngine.ExecuteAsync(compactDoc.Workflows["main"], JsonNode.Parse("{\"rows\":[{\"label\":\"same\"},{\"label\":\"same\"}]}"), CancellationToken.None);
 if (!compactResult.Success || compactDoc.Workflows.Count != 1 || compactDoc.Workflows["main"].Finally.Count != 0 ||
@@ -296,10 +296,10 @@ var indexedPlan = new TaskPlan { Inputs = compactPlan.Inputs, Root = new()
             Members = [new("position", new() { Kind = "index" }), new("original", new() { Kind = "item" })] })] } }],
     Outputs = [new("rows", new() { Kind = "output", Source = "positions", Port = "rows" })]
 } };
-var indexedRequest = new PlanningRequest(); indexedRequest.Options["compilation_profile"] = TaskPlanCompiler.CompactProfile;
+var indexedRequest = new PlanningRequest();
 var indexedGraph = new TaskPlanCompiler().Compile(indexedPlan, compactCatalog, indexedRequest);
 if (indexedGraph.Diagnostics.Count != 0) throw new InvalidOperationException("Indexed projection compilation failed.");
-var indexedYaml = new PlanningGraphCompiler().Compile(indexedGraph.Graph!, compactCatalog, "generated", true, true, true);
+var indexedYaml = new PlanningGraphCompiler().Compile(indexedGraph.Graph!, compactCatalog, "generated");
 var indexedDocument = new WorkflowCompiler().Compile(WorkflowParser.Parse(indexedYaml));
 var indexedResult = await compactEngine.ExecuteAsync(indexedDocument.Workflows["main"], new JsonObject
     { ["rows"] = new JsonArray(Enumerable.Range(0, 1602).Select(_ => (JsonNode)new JsonObject { ["label"] = "same" }).ToArray()) }, CancellationToken.None);
@@ -314,19 +314,18 @@ var consumerGraph = new PlanningGraph { Workflows = [new() { Steps = [
     new() { Key = "render", Type = "template.render", Input = new() { Kind = "object", Members = [
         new("template", new() { Kind = "string", Text = "{{text}}" }), new("data", new() { Kind = "object", Members = [new("text", new() { Kind = "output", Source = "copy", Path = ["text"] })] })] } }
 ], Outputs = [new() { Name = "text", Value = new() { Kind = "output", Source = "render", Path = ["text"] } }] }] };
-var consumerYaml = new PlanningGraphCompiler().Compile(consumerGraph, compactCatalog, "consumer", true, true, true);
+var consumerYaml = new PlanningGraphCompiler().Compile(consumerGraph, compactCatalog, "consumer");
 var consumerWorkflow = new WorkflowCompiler().Compile(WorkflowParser.Parse(consumerYaml)).Workflows["main"];
 var consumerResult = await compactEngine.ExecuteAsync(consumerWorkflow, new JsonObject(), CancellationToken.None);
 if (consumerWorkflow.Steps.Count != 1 || !consumerResult.Success || consumerResult.Outputs?["text"]?.ToString() != "observed")
     throw new InvalidOperationException("Checked consumer input failed in Native AOT: " + consumerResult.Error?.Message);
 Console.WriteLine("consumer bindings: checked input, zero materialization steps");
-var nativeYaml = new PlanningGraphCompiler().Compile(consumerGraph, compactCatalog, "consumer", true, true, true, true, true);
+var nativeYaml = new PlanningGraphCompiler().Compile(consumerGraph, compactCatalog, "consumer");
 var nativeWorkflow = new WorkflowCompiler().Compile(WorkflowParser.Parse(nativeYaml)).Workflows["main"];
 var nativeResult = await compactEngine.ExecuteAsync(nativeWorkflow, new JsonObject(), CancellationToken.None);
 if (!nativeYaml.Contains("`\n", StringComparison.Ordinal) || !nativeResult.Success || nativeResult.Outputs?["text"]?.ToString() != "observed")
     throw new InvalidOperationException("Multiline constant checked programs failed in Native AOT: " + nativeResult.Error?.Message);
 Console.WriteLine("v7 native mappings: multiline constant program, checked consumer, unchanged value");
-
 
 var lookupPlan = JsonSerializer.Deserialize("""
     {"inputs":[{"name":"rows","type":{"kind":"array","items":{"kind":"object","fields":[{"name":"label"}]}}}],
@@ -335,7 +334,7 @@ var lookupPlan = JsonSerializer.Deserialize("""
          {"kind":"array","items":[{"kind":"string","text":"second"},{"kind":"string","text":"first"},{"kind":"string","text":"second"}]}]}}]}],
        "outputs":[{"name":"rows","value":{"kind":"output","source":"resolve","port":"rows"}}]}}
     """, PlanningJsonContext.Default.TaskPlan)!;
-var lookupGraph = new TaskPlanCompiler().Compile(lookupPlan, compactCatalog, compactBindings: true, normalExports: true);
+var lookupGraph = new TaskPlanCompiler().Compile(lookupPlan, compactCatalog);
 if (lookupGraph.Diagnostics.Count != 0) throw new InvalidOperationException("Lookup compilation failed: " + string.Join("; ", lookupGraph.Diagnostics.Select(d => d.Code + ": " + d.Message)));
 var lookupDoc = new WorkflowCompiler().Compile(WorkflowParser.Parse(new PlanningGraphCompiler().Compile(lookupGraph.Graph!, compactCatalog)));
 var lookupResult = await compactEngine.ExecuteAsync(lookupDoc.Workflows["main"], JsonNode.Parse("""{"rows":[{"label":"first"},{"label":"second"}]}"""), CancellationToken.None);
@@ -343,14 +342,13 @@ if (!lookupResult.Success || lookupResult.Outputs?["rows"]?.ToJsonString() != ""
     throw new InvalidOperationException("Lookup lost original records or repeated selections: " + lookupResult.Error?.Message);
 Console.WriteLine("lookup: typed binding, original records, selected order/repeats, zero inference");
 
-
 var flattenPlan = JsonSerializer.Deserialize("""
     {"inputs":[{"name":"batches","type":{"kind":"array","items":{"kind":"array","items":{"kind":"string","nullable":true}}}}],
      "root":{"tasks":[{"id":"join","kind":"value","objective":"Join candidate groups once",
        "outputs":[{"name":"rows","value":{"kind":"flatten","items":[{"kind":"input","source":"batches"}]}}]}],
        "outputs":[{"name":"rows","value":{"kind":"output","source":"join","port":"rows"}}]}}
     """, PlanningJsonContext.Default.TaskPlan)!;
-var flattenGraph = new TaskPlanCompiler().Compile(flattenPlan, compactCatalog, compactBindings: true, normalExports: true);
+var flattenGraph = new TaskPlanCompiler().Compile(flattenPlan, compactCatalog);
 if (flattenGraph.Diagnostics.Count != 0) throw new InvalidOperationException("Flatten compilation failed.");
 var flattenDoc = new WorkflowCompiler().Compile(WorkflowParser.Parse(new PlanningGraphCompiler().Compile(flattenGraph.Graph!, compactCatalog)));
 var flattenResult = await compactEngine.ExecuteAsync(flattenDoc.Workflows["main"], JsonNode.Parse("{\"batches\":[[],[\"same\",null],[\"same\"]]}"), CancellationToken.None);
@@ -402,7 +400,6 @@ workspaceCatalog.AllowedStepTypes.AddRange(["human.input", "set", "workflow.call
 PlanningConfirmationGuards.Apply(outputGraph, workspaceCatalog);
 _ = new WorkflowCompiler().Compile(WorkflowParser.Parse(new PlanningGraphCompiler().Compile(outputGraph, workspaceCatalog)));
 Console.WriteLine("operation outputs: approved payload and partial envelope survive source-generated serialization and YAML compilation");
-
 
 foreach (var name in PlanningCorpus.Names)
 {

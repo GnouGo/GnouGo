@@ -28,19 +28,15 @@ public sealed class IndexedProjectionCompilationTests(Xunit.ITestOutputHelper ou
     private static TaskValue Row() => new() { Kind = "object", Members = [new("identity", new() { Kind = "index" }), new("original", new() { Kind = "item" })] };
     private static JsonArray Records(int count) => new(Enumerable.Range(0, count).Select(i => (JsonNode)new JsonObject
         { ["label"] = i % 2 == 0 ? null : "duplicate", ["children"] = new JsonArray("same", null, "same") }).ToArray());
-    private static async Task<(string Yaml, TaskCompilation Compilation)> Compile(TaskPlan plan, string? profile, bool completeProfile = false)
+    private static async Task<(string Yaml, TaskCompilation Compilation)> Compile(TaskPlan plan)
     {
         var catalog = await new WorkflowPlanningRuntime(new(), (_, _) => Task.CompletedTask).DiscoverAsync(
             new() { Policy = new() { RequireExternalConfirmation = false } }, PlannerFixture.Ct);
-        var request = new PlanningRequest(); if (profile is not null) request.Options["compilation_profile"] = profile;
+        var request = new PlanningRequest();
         var compiled = new TaskPlanCompiler().Compile(plan, catalog, request);
         Assert.Empty(compiled.Diagnostics); Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph!, catalog));
         var before = JsonSerializer.Serialize(compiled.Graph, PlanningJsonContext.Default.PlanningGraph);
-        // Existing size fixtures isolate indexing from later lowering changes.
-        var yaml = completeProfile ? new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "generated", TaskPlanCompiler.UsesNormalExports(request),
-            TaskPlanCompiler.UsesFusedBindings(request), TaskPlanCompiler.UsesConsumerBindings(request),
-            TaskPlanCompiler.UsesDirectProjections(request), TaskPlanCompiler.UsesNativeMappings(request), TaskPlanCompiler.UsesReadableMappings(request))
-            : new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "generated", TaskPlanCompiler.UsesNormalExports(request));
+        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog);
         Assert.Equal(before, JsonSerializer.Serialize(compiled.Graph, PlanningJsonContext.Default.PlanningGraph));
         Assert.DoesNotContain("checkedMapping", before);
         return (yaml, compiled);
@@ -54,10 +50,9 @@ public sealed class IndexedProjectionCompilationTests(Xunit.ITestOutputHelper ou
     [InlineData(false, true, 2)]
     public async Task OriginalIndicesFuseWithoutPerRecordInvocations(bool parallel, bool wrapper, int count)
     {
-        var plan = Plan(parallel, wrapper); var (yaml, _) = await Compile(plan, TaskPlanCompiler.CompactProfile);
-        var (old, _) = await Compile(plan, "compact-bindings-v2");
-        Assert.Contains("loop.", old); Assert.DoesNotContain("loop.", yaml); Assert.DoesNotContain("workflow.call", yaml);
-        Assert.DoesNotContain("mapping.dynamic", yaml); Assert.DoesNotContain("llm.call", yaml); Assert.True(yaml.Length < old.Length);
+        var plan = Plan(parallel, wrapper); var (yaml, _) = await Compile(plan);
+        Assert.DoesNotContain("loop.", yaml); Assert.DoesNotContain("workflow.call", yaml);
+        Assert.DoesNotContain("mapping.dynamic", yaml); Assert.DoesNotContain("llm.call", yaml);
         var records = Records(count); var original = records.ToJsonString(); var store = new InMemoryWorkflowRunStore();
         var engine = new WorkflowEngine { RunStore = store, Limits = new() { TenantId = "test", RunId = "index" } };
         Assert.Equal(1000, engine.Limits.MaxLoopIterations);
@@ -70,10 +65,8 @@ public sealed class IndexedProjectionCompilationTests(Xunit.ITestOutputHelper ou
         var run = (await store.ReadAsync("test", "index", PlannerFixture.Ct))!;
         Assert.All(run.Invocations.Values, i => Assert.Equal("set", i.StepType)); Assert.True(run.Invocations.Count < 12);
         Assert.Equal(0, run.FinalizationStepsStarted);
-        output.WriteLine($"items={count}; parallel={parallel}; YAML={Encoding.UTF8.GetByteCount(old)}->{Encoding.UTF8.GetByteCount(yaml)}; invocations={run.Invocations.Count}; journal={JsonSerializer.Serialize(run, WorkflowRunJsonContext.Default.WorkflowRun).Length}");
+        output.WriteLine($"items={count}; parallel={parallel}; YAML={Encoding.UTF8.GetByteCount(yaml)}; invocations={run.Invocations.Count}; journal={JsonSerializer.Serialize(run, WorkflowRunJsonContext.Default.WorkflowRun).Length}");
     }
-
-
 
     [Theory]
     [InlineData(false)]
@@ -83,7 +76,7 @@ public sealed class IndexedProjectionCompilationTests(Xunit.ITestOutputHelper ou
         var plan = Plan(false); plan.Inputs.Add(new() { Name = "complete", Type = new() { Kind = "boolean" } });
         if (perItem) plan.Root.Tasks[0].Body!.Tasks[0].Requires = LookupCompilationTests.Input("complete");
         else plan.Root.Tasks[0].Requires = LookupCompilationTests.Input("complete");
-        var (yaml, _) = await Compile(plan, TaskPlanCompiler.CompactProfile);
+        var (yaml, _) = await Compile(plan);
         Assert.Equal(perItem, yaml.Contains("loop.sequential", StringComparison.Ordinal));
         foreach (var complete in new[] { false, true })
         {
@@ -102,7 +95,7 @@ public sealed class IndexedProjectionCompilationTests(Xunit.ITestOutputHelper ou
             new() { Id = "resolve", Kind = "value", Objective = "Reconnect identities in selected order", Outputs = [new("selected",
                 LookupCompilationTests.Lookup(Ref("scope", "records"), new() { Kind = "array", Items = [new() { Kind = "number", Number = 2 }, new() { Kind = "number", Number = 0 }, new() { Kind = "number", Number = 2 }] }, "identity"))] }],
             Outputs = [new("records", Ref("resolve", "selected"))] };
-        var (yaml, _) = await Compile(plan, TaskPlanCompiler.CompactProfile);
+        var (yaml, _) = await Compile(plan);
         var result = await LookupCompilationTests.Execute(yaml, new() { ["observations"] = Records(3), ["shared"] = null }, new());
         Assert.True(result.Success, result.Error?.Message);
         Assert.Equal(new[] { 2, 0, 2 }, result.Outputs!["records"]!.AsArray().Select(r => r!["identity"]!.GetValue<int>()));
@@ -113,34 +106,12 @@ public sealed class IndexedProjectionCompilationTests(Xunit.ITestOutputHelper ou
     public async Task CollectionAndExpressionBoundsRemainEnforcedWithoutPublication()
     {
         var plan = Plan(false); plan.Root.Tasks[0].MaxItems = 2;
-        var (yaml, _) = await Compile(plan, TaskPlanCompiler.CompactProfile);
+        var (yaml, _) = await Compile(plan);
         var result = await LookupCompilationTests.Execute(yaml, new() { ["observations"] = Records(3) }, new());
         Assert.False(result.Success); Assert.Null(result.Outputs);
-        (yaml, _) = await Compile(Plan(false), TaskPlanCompiler.CompactProfile);
+        (yaml, _) = await Compile(Plan(false));
         result = await LookupCompilationTests.Execute(yaml, new() { ["observations"] = Records(30) }, new() { Limits = new() { MaxExpressionStatements = 20 } });
         Assert.False(result.Success); Assert.Null(result.Outputs);
     }
 
-    [Fact]
-    public async Task IndexedProjectionReducesJournalWorkAndPreservesTheOldIterationCeiling()
-    {
-        var metrics = new List<(int Invocations, int Bytes)>();
-        foreach (var profile in new[] { "compact-bindings-v2", TaskPlanCompiler.CompactProfile })
-        {
-            var (yaml, _) = await Compile(Plan(false), profile);
-            var store = new InMemoryWorkflowRunStore(); var engine = new WorkflowEngine { RunStore = store,
-                Limits = new() { TenantId = "test", RunId = profile } };
-            var result = await LookupCompilationTests.Execute(yaml, new() { ["observations"] = Records(12) }, engine);
-            Assert.True(result.Success, result.Error?.Message);
-            var saved = (await store.ReadAsync("test", profile, PlannerFixture.Ct))!;
-            metrics.Add((saved.Invocations.Count, JsonSerializer.Serialize(saved, WorkflowRunJsonContext.Default.WorkflowRun).Length));
-            // A smaller host ceiling reproduces the old boundary without allocating
-            // thousands of legacy snapshots. The new path still uses checked sets.
-            result = await LookupCompilationTests.Execute(yaml, new() { ["observations"] = Records(4) }, new() { Limits = new() { MaxLoopIterations = 3 } });
-            Assert.Equal(profile == TaskPlanCompiler.CompactProfile, result.Success);
-            if (!result.Success) Assert.Equal(ErrorCodes.LoopLimit, result.Error!.Code);
-        }
-        Assert.True(metrics[1].Invocations < metrics[0].Invocations); Assert.True(metrics[1].Bytes < metrics[0].Bytes);
-        output.WriteLine($"items=12; invocations={metrics[0].Invocations}->{metrics[1].Invocations}; logical_journal_bytes={metrics[0].Bytes}->{metrics[1].Bytes}");
-    }
 }

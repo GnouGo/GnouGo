@@ -12,16 +12,13 @@ public sealed class PositionalBindingTests
     private static TaskValue At(TaskValue list, TaskValue index) => new() { Kind = "at_index", Items = [list, index] };
 
     [Theory]
-    [InlineData("subtract", 1, true, false, true)]
-    [InlineData("subtract", 1, true, true, true)]
-    [InlineData("subtract", 0.5, true, true, false)]
-    [InlineData("divide", 1, true, true, false)]
-    [InlineData("subtract", 1, false, true, false)]
-    public async Task AdjacentCandidatesUseACheckedIntegerPredecessor(string operation, double operand, bool current, bool compact, bool accepted)
+    [InlineData("subtract", 1, true)]
+    [InlineData("subtract", 0.5, false)]
+    [InlineData("divide", 1, false)]
+    public async Task AdjacentCandidatesUseACheckedIntegerPredecessor(string operation, double operand, bool accepted)
     {
         var state = PlannerFixture.Session();
-        state.Request.Options["compilation_profile"] = compact ? TaskPlanCompiler.CompactProfile : "compact-bindings-v2";
-        if (!current) state.Request.Options.Remove("position_binding_profile");
+
         var engine = new WorkflowEngine();
         var catalog = await new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask).DiscoverAsync(state.Request, PlannerFixture.Ct);
         var positions = LookupCompilationTests.Input("positions");
@@ -55,7 +52,7 @@ public sealed class PositionalBindingTests
         Assert.Empty(validation.Diagnostics);
         Assert.Empty(compiled.Diagnostics);
         Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph!, catalog));
-        var yaml = Compile(compiled.Graph!, catalog, compact);
+        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog);
         var result = await LookupCompilationTests.Execute(yaml, JsonNode.Parse("""{"positions":[0,3,2,2,4]}""")!.AsObject(), engine);
         Assert.True(result.Success, result.Error?.Message);
         Assert.Equal("[true,true,false,false,true]", result.Outputs!["checks"]!.ToJsonString());
@@ -83,11 +80,9 @@ public sealed class PositionalBindingTests
     };
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task ParallelArraysUseTheIterationIndexAndRetainOrder(bool shortArray, bool compact)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ParallelArraysUseTheIterationIndexAndRetainOrder(bool shortArray)
     {
         var state = PlannerFixture.Session();
         var definitions = PlanningSchemas.TaskPlanGrammar(state)["$defs"]!.AsObject();
@@ -96,11 +91,11 @@ public sealed class PositionalBindingTests
         Assert.Empty(PlanningContractValidation.ValidateInstance(JsonNode.Parse("""{"kind":"at_index","items":[{"kind":"input","source":"flags"},{"kind":"index"}]}"""), grammar));
         var engine = new WorkflowEngine();
         state.Catalog = await new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask).DiscoverAsync(state.Request, PlannerFixture.Ct);
-        state.Request.Options["compilation_profile"] = compact ? TaskPlanCompiler.CompactProfile : "compact-bindings-v2";
+
         var compilation = new TaskPlanCompiler().Compile(Plan(), state.Catalog, state.Request);
         Assert.Empty(compilation.Diagnostics);
         Assert.Empty(PlanningExecutableValidation.Validate(compilation.Graph!, state.Catalog));
-        var yaml = Compile(compilation.Graph!, state.Catalog, compact);
+        var yaml = new PlanningGraphCompiler().Compile(compilation.Graph!, state.Catalog);
         var inputs = new JsonObject { ["observations"] = new JsonArray("repeat", "repeat", "last"),
             ["flags"] = JsonNode.Parse(shortArray ? """[{"flag":false}]""" : """[{"flag":false},{"flag":true},{"flag":false}]""") };
         var result = await LookupCompilationTests.Execute(yaml, inputs, engine);
@@ -108,16 +103,6 @@ public sealed class PositionalBindingTests
         Assert.True(result.Success, result.Error?.Message);
         Assert.Equal("[false,true,false]", result.Outputs!["flags"]!.ToJsonString());
         Assert.True(JsonNode.DeepEquals(inputs["observations"], result.Outputs["observations"]));
-    }
-
-    private static string Compile(PlanningGraph graph, PlanningCatalog catalog, bool compact)
-    {
-        var compiler = new PlanningGraphCompiler();
-        return compact
-            ? compiler.Compile(graph, catalog, "generated", descriptions: true, fuseBindings: true,
-                consumerBindings: true, directProjections: true, nativeMappings: true, readableMappings: true, leanMappings: true,
-                compactProjections: true, inlineConsumers: true, directValues: true, checkedControls: true, readableBranches: true, simplifiedLocals: true)
-            : compiler.Compile(graph, catalog);
     }
 
     [Theory]

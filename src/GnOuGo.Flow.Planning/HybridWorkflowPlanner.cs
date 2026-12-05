@@ -17,6 +17,7 @@ public sealed partial class HybridWorkflowPlanner(TimeProvider? timeProvider = n
     {
         ct.ThrowIfCancellationRequested();
         if (session.SchemaVersion != 11) throw new PlanningConflictException("This planning format is no longer executable. Regenerate and approve the workflow.");
+        if (command.Kind != "cancel") TaskPlanCompiler.EnsureSupportedOptions(session.Request);
         if (session.Revision != command.ExpectedRevision) throw new PlanningConflictException("The session changed. Reload its revision.");
         if (command.Kind != "cancel" && session.Request.Options.ContainsKey("construction_limits") &&
             !PlanningSessionCreation.CanCapture(session))
@@ -64,7 +65,7 @@ public sealed partial class HybridWorkflowPlanner(TimeProvider? timeProvider = n
             { state.Diagnostics = invalidIdentities.ToList(); Invalidate(state); Stop(state); }
             else switch (command.Kind)
             {
-                case "advance": await AdvancePlanAsync(state, runtime, deadline.Token); break;
+                case "advance": await AdvanceConstructionAsync(state, runtime, deadline.Token); break;
                 case "recover_discovery": await PlanningDiscoveryRecoveryActions.RecoverAsync(state, command, runtime, deadline.Token); break;
                 case "resume_discovery": await PlanningDiscoveryRecoveryActions.ResumeAsync(state, runtime, deadline.Token); break;
                 case "approve":
@@ -155,19 +156,17 @@ public sealed partial class HybridWorkflowPlanner(TimeProvider? timeProvider = n
                         TaskPlanRevisions.ValidateEditablePaths(state, command.EditablePaths, restored);
                         if (restored is not null) PlanningConstruction.RecordRestoredBaseline(state, restored, command.EditablePaths);
                     }
-                    if (state.Construction is not null)
+                    if (state.Construction is null)
+                        throw new PlanningConflictException("Revision requires the active construction journal.");
+                    ReviseConstruction(state, command);
+                    PlanningProgress.RecordOriginal(state, command.Text!);
+                    if (command.ReconstructedTasks is not null)
                     {
-                        ReviseConstruction(state, command);
-                        PlanningProgress.RecordOriginal(state, command.Text!);
-                        if (command.ReconstructedTasks is not null)
-                        {
-                            await ValidateConstructionCandidateAsync(state, runtime, deadline.Token);
-                            if (state.Diagnostics.Count > 0) throw new PlanningConflictException(
-                                "Reconstruction failed validation. " + string.Join(" ", state.Diagnostics.Select(d => $"{d.Code} {d.Location}: {d.Message}")));
-                        }
-                        break;
+                        await ValidateConstructionCandidateAsync(state, runtime, deadline.Token);
+                        if (state.Diagnostics.Count > 0) throw new PlanningConflictException(
+                            "Reconstruction failed validation. " + string.Join(" ", state.Diagnostics.Select(d => $"{d.Code} {d.Location}: {d.Message}")));
                     }
-                    PlanningClarifications.Revise(state, command.PreserveRequirements == true, command.EditablePaths); break;
+                    break;
                 case "cancel": state.Status = PlanningStatus.Cancelled; state.ApprovedHash = null; break;
                 default: throw new ArgumentException("Unsupported planning command.");
             }
@@ -253,12 +252,6 @@ public sealed partial class HybridWorkflowPlanner(TimeProvider? timeProvider = n
         return state;
     }
 
-    private static Task AdvancePlanAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)
-    {
-        if (state.Construction is null) throw new PlanningConflictException("The active construction journal is missing. Start a new session.");
-        return AdvanceConstructionAsync(state, runtime, ct);
-    }
-
     private static async Task CompileAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)
     {
         PlanningInspection.Record(state, "compilation", "active", "Compile the accepted TaskPlan and validate its executable contracts.");
@@ -302,7 +295,7 @@ public sealed partial class HybridWorkflowPlanner(TimeProvider? timeProvider = n
             string yaml;
             try
             {
-                yaml = new PlanningGraphCompiler().Compile(graph, state.Catalog!, state.Request.Name, TaskPlanCompiler.UsesNormalExports(state.Request), TaskPlanCompiler.UsesFusedBindings(state.Request), TaskPlanCompiler.UsesConsumerBindings(state.Request), TaskPlanCompiler.UsesDirectProjections(state.Request), TaskPlanCompiler.UsesNativeMappings(state.Request), TaskPlanCompiler.UsesReadableMappings(state.Request), TaskPlanCompiler.UsesLeanMappings(state.Request), TaskPlanCompiler.UsesCompactProjections(state.Request), TaskPlanCompiler.UsesInlineConsumers(state.Request), TaskPlanCompiler.UsesDirectValues(state.Request), TaskPlanCompiler.UsesCheckedControls(state.Request), TaskPlanCompiler.UsesReadableBranches(state.Request), TaskPlanCompiler.UsesSimplifiedLocals(state.Request), PlanningTokenThresholds.OptimizationAdvisory(state.Request));
+                yaml = new PlanningGraphCompiler().Compile(graph, state.Catalog!, state.Request.Name, PlanningTokenThresholds.OptimizationAdvisory(state.Request));
             }
             catch (GnOuGo.Flow.Core.Compilation.WorkflowCompilationException ex)
             {

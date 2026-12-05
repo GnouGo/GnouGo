@@ -72,7 +72,6 @@ public sealed class CommitmentCoverageTests
         if (variant is "simulated" or "uncalled") Assert.Contains(state.ValidationResults.SelectMany(result => result.Diagnostics), d => d.Code == PlanningCommitments.MissingOperation);
     }
 
-
     [Fact]
     public async Task CoverageRecomputesLineageAndCannotTrustCachedSuccess()
     {
@@ -152,7 +151,7 @@ public sealed class CommitmentCoverageTests
                 Outputs = [new(output, Output("perform", port))] } }
         };
         var state = PlannerFixture.Session(); state.Catalog = catalog;
-        state.Request.Options["compilation_profile"] = TaskPlanCompiler.CompactProfile;
+
         return (runtime, state);
     }
     internal static TaskValue Output(string source, string port) => new() { Kind = "output", Source = source, Port = port };

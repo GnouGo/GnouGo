@@ -434,6 +434,10 @@ public static class PlanningGraphValidation
                             var contract = catalog.Capabilities.FirstOrDefault(c => c.Id == producer.CapabilityId)?.OutputSchema
                                 ?? catalog.StepContracts[producer.Type]?["output"] as JsonObject;
                             schema = contract is null ? null : PlanningOperationResults.Resolve(producer.Type, contract, Member(producer.Input, "output_schema"));
+                            foreach (var handler in producer.OnError.Where(h => h.Action == "continue"))
+                                if (schema is null || handler.SetOutput is not { } fallback ||
+                                    ValueSchema(fallback, visiting) is not { } fallbackSchema || !TypesFit(fallbackSchema, schema))
+                                    throw new InvalidOperationException("The agent can continue without its declared result contract.");
                         }
                         else if (producer.Type == "workflow.call")
                         {

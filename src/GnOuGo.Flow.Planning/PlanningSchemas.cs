@@ -286,14 +286,10 @@ internal static class PlanningSchemas
                 ("resultType", Object(("kind", Enum("object")), ("fields", Array(Object(("name", Ref(compactDraft ? "id" : "goal")),
                     ("type", new JsonObject { ["anyOf"] = new JsonArray(ArrayTypeShapes("resultType", null).Cast<JsonNode?>().ToArray()) })), 1, 1))))),
                 "Independent extraction: each names one collection input and the sole array result field. Produce one result per item in order. Group related fields from the same item in one result object. Preserve nested arrays. No global comparison, filtering or implicit flattening. Shared inputs are read-only. Mapping examples are bounded; " +
-                (TaskPlanCompiler.UsesAdaptiveMappings(state.Request.Options["mapping_profile"]?.ToString())
-                    ? "all items are checked under the configured shared runtime budget; unresolved items may require specialization."
-                    : "all items are checked under one shared two-attempt allowance."));
+                "all items are checked under the configured shared runtime budget; unresolved items may require specialization.");
             yield return Described(TaskShape("transform", ("mode", Enum("extract", "interpret")), ("inputs", NonEmptyArray(Ref("output"))),
                 ("resultType", Object(("kind", Enum("object")), ("fields", NonEmptyArray(Ref("resultField")))))),
-                state.Request.Options["mapping_profile"]?.ToString() == TaskPlanCompiler.ExplicitExtractionProfile
-                    ? "Extract observed fields across the whole input. A missing required capture fails extraction. Omit invented validity flags and fallback values. Use predicates for validation, compose derived strings at the consumer with string_operation concat, use interpret for judgments, and each for one result per item."
-                    : "Extract observed data or interpret it explicitly. Copies use value/field/object bindings. Declare result fields; no invented defaults.");
+                "Extract observed fields across the whole input. A missing required capture fails extraction. Omit invented validity flags and fallback values. Use predicates for validation, compose derived strings at the consumer with string_operation concat, use interpret for judgments, and each for one result per item.");
         }
         if (kind is null or "sequence") yield return TaskShape("sequence", ("body", Ref("scope")));
         if (kind is null or "conditional") yield return TaskShape("conditional", ("condition", Ref("guard")), ("body", Ref("scope")), ("otherwise", Ref("scope")));

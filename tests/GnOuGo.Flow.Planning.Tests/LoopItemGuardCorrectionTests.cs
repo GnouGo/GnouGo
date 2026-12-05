@@ -148,7 +148,7 @@ public sealed class LoopItemGuardCorrectionTests
     private static async Task<(PlanningSession State, TestRuntime Runtime)> Fixture(bool nullable = true)
     {
         var (state, runtime) = await BusinessReviewProtocolTests.Ready();
-        state.Request.Options["compilation_profile"] = TaskPlanCompiler.CompactProfile;
+
         var input = new TaskInput { Name = "items", Required = true, Type = new() { Kind = "array", Items = new()
         {
             Kind = "object", Fields = [new() { Name = "reference", Type = new() { Kind = "string", Nullable = nullable } },

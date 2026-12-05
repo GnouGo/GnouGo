@@ -21,7 +21,7 @@ public sealed class TaskPlanCompilerTests
         Assert.NotNull(first.Graph);
         var second = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Equal(JsonSerializer.Serialize(first.Graph, PlanningJsonContext.Default.PlanningGraph), JsonSerializer.Serialize(second.Graph, PlanningJsonContext.Default.PlanningGraph));
-        Assert.Empty(PlanningGeneratedGraph.Validate(first.Graph, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(first.Graph, catalog, compilerOwnedRoles: true));
         PlanningConfirmationGuards.Apply(first.Graph, catalog);
         var findings = PlanningExecutableValidation.Validate(first.Graph, catalog);
         Assert.True(findings.Count == 0, JsonSerializer.Serialize(findings.ToList(), PlanningJsonContext.Default.ListPlanningDiagnostic));
@@ -33,6 +33,26 @@ public sealed class TaskPlanCompilerTests
         Assert.True(sample.Verify(result), result.Error?.Message);
         Assert.Empty(sample.Violations);
     }
+    [Fact]
+    public async Task CurrentCapturedOptionsProduceTheSameGraphAndRetiredCompilersAreRejected()
+    {
+        var runtime = new WorkflowPlanningRuntime(new WorkflowEngine(), (_, _) => Task.CompletedTask);
+        var catalog = await runtime.DiscoverAsync(new(), PlannerFixture.Ct);
+        var plan = PlanningCorpus.Tasks("collections", catalog);
+        var request = new PlanningRequest();
+        request.Options["compilation_profile"] = "compact-bindings-v15";
+        var compiler = new TaskPlanCompiler();
+        var current = compiler.Compile(plan, catalog);
+        var captured = compiler.Compile(plan, catalog, request);
+        Assert.Empty(current.Diagnostics);
+        Assert.Empty(captured.Diagnostics);
+        Assert.Equal(JsonSerializer.Serialize(current.Graph!, PlanningJsonContext.Default.PlanningGraph),
+            JsonSerializer.Serialize(captured.Graph!, PlanningJsonContext.Default.PlanningGraph));
+
+        request.Options["compilation_profile"] = "compact-bindings-v14";
+        Assert.Throws<PlanningConflictException>(() => compiler.Compile(plan, catalog, request));
+    }
+
     [Fact]
     public async Task IterationRejectsAnOversizedCollectionBeforeAnyBodyRuns()
     {

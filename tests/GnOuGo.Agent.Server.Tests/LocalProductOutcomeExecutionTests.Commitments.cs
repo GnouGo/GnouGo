@@ -20,7 +20,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
     [InlineData("denied")]
     [InlineData("redirected")]
     public Task StaticCommittedWriterProducesAnIndependentlyInspectedWorkbook(string variant) =>
-        ExecuteTypedComposition(variant, "compact-bindings-v15", automaticCorrection: "commitment");
+        ExecuteTypedComposition(variant, automaticCorrection: "commitment");
 
     private static void SaveCommitmentOutcome(string variant, bool success, List<string> visits, List<LLMRequest> requests, string[][]? cells, bool cleanup, bool? liveOracle)
     {
@@ -49,7 +49,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
         var broken = JsonSerializer.SerializeToNode(correct, PlanningFixtureJsonContext.Default.TaskPlanFixture)!.Deserialize(PlanningFixtureJsonContext.Default.TaskPlanFixture)!;
         var writer = RetainedTasks(broken.Plan!.Root).Single(t => t.Id == "save_products_xlsx");
         writer.Kind = "value"; writer.Operation = null; writer.Inputs = []; writer.Outputs = [new("filePath", new TaskValue { Kind = "string", Text = "fabricated.xlsx" })];
-        Assert.Empty(new TaskPlanCompiler().Compile(broken.Plan, catalog, new PlanningRequest { Options = new() { ["compilation_profile"] = "compact-bindings-v15" } }).Diagnostics);
+        Assert.Empty(new TaskPlanCompiler().Compile(broken.Plan, catalog, new PlanningRequest()).Diagnostics);
         var badState = new PlanningSession { Plan = broken.Plan, Requirements = broken.Requirements, Catalog = catalog,
             Request = new() { TenantId = "local", Prompt = correct.Requirements.Summary } };
         var before = PlanningCommitments.Assess(badState);
@@ -57,8 +57,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
         Assert.Contains(before, r => r.Diagnostics.Any(d => d.Code == PlanningCommitments.DisconnectedResult));
         await Task.CompletedTask; ct.ThrowIfCancellationRequested();
         var state = RecordedPlanCompilation.CompileStatic(correct, catalog, new()
-        { TenantId = "local", Prompt = correct.Requirements.Summary, Policy = new() { RequireExternalConfirmation = false },
-            Options = new() { ["compilation_profile"] = "compact-bindings-v15", ["mapping_profile"] = "adaptive-each-v1" } });
+        { TenantId = "local", Prompt = correct.Requirements.Summary, Policy = new() { RequireExternalConfirmation = false } });
         Assert.True(state.Status == PlanningStatus.FinalReview, string.Join(';', state.Diagnostics));
         Assert.DoesNotContain(PlanningCommitments.Assess(state), r => r.Outcome == "violation");
         Assert.Equal(0, state.ModelCalls); Assert.Null(state.ApprovedHash);

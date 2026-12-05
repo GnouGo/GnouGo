@@ -175,7 +175,7 @@ public sealed class StructuralRepairTests
             Body = new() { Outputs = [new("result", new() { Kind = "array", Items = [new() { Kind = "string", Text = "observed" }] })] },
             Otherwise = new() { Outputs = [new("result", new() { Kind = "array" })] } }], Outputs = [new("result", new() { Kind = "output", Source = "choose", Port = "result" })] } };
         var compilation = new TaskPlanCompiler().Compile(plan, catalog); Assert.Empty(compilation.Diagnostics);
-        Assert.Empty(PlanningGeneratedGraph.Validate(compilation.Graph!, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compilation.Graph!, catalog, compilerOwnedRoles: true));
         var doc = new WorkflowCompiler().Compile(WorkflowParser.Parse(new PlanningGraphCompiler().Compile(compilation.Graph!, catalog)));
         foreach (var enabled in new[] { true, false })
         {

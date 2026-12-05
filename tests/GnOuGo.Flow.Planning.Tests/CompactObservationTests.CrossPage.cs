@@ -50,10 +50,10 @@ public sealed partial class CompactObservationTests
             Limits = new() { MaxMappingInputTokens = 96000 } };
         var catalog = await new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask).DiscoverAsync(
             new() { Policy = new() { RequireExternalConfirmation = false } }, PlannerFixture.Ct);
-        var request = new PlanningRequest { Options = new() { ["compilation_profile"] = TaskPlanCompiler.CompactProfile } };
+        var request = new PlanningRequest();
         var compiled = new TaskPlanCompiler().Compile(plan, catalog, request);
         Assert.Empty(compiled.Diagnostics);
-        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "cross_page", true, true, true);
+        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "cross_page");
         Assert.DoesNotContain("mapping.dynamic", yaml);
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         var workflow = document.Workflows[document.Entrypoint!];
