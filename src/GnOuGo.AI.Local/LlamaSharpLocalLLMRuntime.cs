@@ -109,19 +109,26 @@ public sealed partial class LlamaSharpLocalLLMRuntime : ILocalLLMRuntime, ILocal
                         validationErrors: errors);
             }
 
+            var usage = sampling.PromptTokens is { } input ? new JsonObject
+            {
+                ["prompt_tokens"] = input,
+                ["completion_tokens"] = sampling.GeneratedTokens,
+                ["total_tokens"] = (long)input + sampling.GeneratedTokens
+            } : null;
             activity?.SetStatus(ActivityStatusCode.Ok);
             return new LLMClientResponse
             {
                 Text = text,
                 Json = json,
                 ToolCalls = toolCalls,
+                Usage = usage,
                 Raw = new JsonObject
                 {
                     ["provider"] = LocalLLMProvider.Type,
                     ["model"] = entry.Id,
                     ["done_reason"] = termination,
                     ["protocol_complete"] = true,
-                    ["usage_known"] = false,
+                    ["usage_known"] = usage is not null,
                     ["transport_mode"] = request.ResolvedTransport?.EffectiveMode.ToString()
                 }
             };
@@ -242,10 +249,18 @@ public sealed partial class LlamaSharpLocalLLMRuntime : ILocalLLMRuntime, ILocal
 
     private sealed class ObservedSamplingPipeline(ISamplingPipeline inner, Func<LLamaToken, bool> isEnd) : ISamplingPipeline
     {
+        internal int? PromptTokens { get; private set; }
         internal int GeneratedTokens { get; private set; }
         internal bool EndOfGeneration { get; private set; }
         public LLamaToken Sample(SafeLLamaContextHandle context, int index)
         {
+            // The stateless executor has just decoded the complete templated prompt in
+            // sequence zero at the first sample. Later context shifts only affect generation.
+            if (GeneratedTokens == 0)
+            {
+                var lastPosition = (int)context.MemorySequenceMaxPosition(LLamaSeqId.Zero);
+                if (lastPosition is >= 0 and < int.MaxValue) PromptTokens = lastPosition + 1;
+            }
             var token = inner.Sample(context, index);
             EndOfGeneration = isEnd(token);
             if (!EndOfGeneration) GeneratedTokens++;

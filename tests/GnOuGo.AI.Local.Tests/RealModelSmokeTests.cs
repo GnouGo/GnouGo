@@ -71,5 +71,12 @@ public sealed class RealModelSmokeTests
         }
 
         Assert.Empty(LLMStructuredOutputValidator.ValidateInstance(response.Json, schema));
+        Assert.True(response.Raw!["usage_known"]!.GetValue<bool>());
+        var usage = Assert.IsType<JsonObject>(response.Usage);
+        var input = usage["prompt_tokens"]!.GetValue<int>();
+        var output = usage["completion_tokens"]!.GetValue<int>();
+        Assert.True(input > 0);
+        Assert.InRange(output, 1, 256);
+        Assert.Equal((long)input + output, usage["total_tokens"]!.GetValue<long>());
     }
 }
