@@ -1,0 +1,77 @@
+{
+  "scenario": "deckcraft-8-fr-20261129-e",
+  "revision": 364,
+  "planSha256": "874b437db1766e2293eb46144e27cb64f54c49d072263c8734b27893cfc5e823",
+  "method": "An offline copy of the retained terminal session was projected with the production implementation selector. The same 42 evidence addresses were resolved in their original seven request batches. Directory links were followed on each implementation, and each repaired checkpoint page was checked against its exact original history.",
+  "comparisonSource": "6f2dc3addcd0cec41a4c78040db95292d380a8b1",
+  "previousDependencyRepair": "a67abfcd",
+  "activeBlock": "block_2",
+  "selectedPriorResult": "result:block_1",
+  "currentBlockCheckpointPagesRequested": 21,
+  "selectedDependencyCheckpointPagesRequested": 0,
+  "publicOutputBindingsPresent": 4,
+  "requiredPublicOutputs": 7,
+  "originalModelDecisionsReexecuted": 0,
+  "physicalAttempts": 0,
+  "comparison": {
+    "baselineCheckpointJsonUtf8Bytes": 187436,
+    "currentCheckpointJsonUtf8Bytes": 26990,
+    "allOriginalHistoricalPagesRetrievedAndMatched": true,
+    "projectedRequests": [
+      {
+        "afterEvidenceAddresses": 9,
+        "originalUnaliasedPromptUtf8Bytes": 62036,
+        "currentUnaliasedPromptUtf8Bytes": 62582,
+        "originalUnaliasedSchemaUtf8Bytes": 15260,
+        "currentUnaliasedSchemaUtf8Bytes": 15350
+      },
+      {
+        "afterEvidenceAddresses": 11,
+        "originalUnaliasedPromptUtf8Bytes": 65880,
+        "currentUnaliasedPromptUtf8Bytes": 66471,
+        "originalUnaliasedSchemaUtf8Bytes": 15898,
+        "currentUnaliasedSchemaUtf8Bytes": 16033
+      },
+      {
+        "afterEvidenceAddresses": 17,
+        "originalUnaliasedPromptUtf8Bytes": 89388,
+        "currentUnaliasedPromptUtf8Bytes": 75911,
+        "originalUnaliasedSchemaUtf8Bytes": 17396,
+        "currentUnaliasedSchemaUtf8Bytes": 17603
+      },
+      {
+        "afterEvidenceAddresses": 23,
+        "originalUnaliasedPromptUtf8Bytes": 131853,
+        "currentUnaliasedPromptUtf8Bytes": 85907,
+        "originalUnaliasedSchemaUtf8Bytes": 17368,
+        "currentUnaliasedSchemaUtf8Bytes": 17846
+      },
+      {
+        "afterEvidenceAddresses": 31,
+        "originalUnaliasedPromptUtf8Bytes": 177691,
+        "currentUnaliasedPromptUtf8Bytes": 96118,
+        "originalUnaliasedSchemaUtf8Bytes": 17307,
+        "currentUnaliasedSchemaUtf8Bytes": 18067
+      },
+      {
+        "afterEvidenceAddresses": 38,
+        "originalUnaliasedPromptUtf8Bytes": 259806,
+        "currentUnaliasedPromptUtf8Bytes": 105138,
+        "originalUnaliasedSchemaUtf8Bytes": 17264,
+        "currentUnaliasedSchemaUtf8Bytes": 18500
+      },
+      {
+        "afterEvidenceAddresses": 42,
+        "originalUnaliasedPromptUtf8Bytes": 272131,
+        "currentUnaliasedPromptUtf8Bytes": 113229,
+        "originalUnaliasedSchemaUtf8Bytes": 17392,
+        "currentUnaliasedSchemaUtf8Bytes": 18693
+      }
+    ]
+  },
+  "scope": "This replay measures data presented for historical selections. Future model choices, planning costs, qualification and business execution were not observed.",
+  "validation": {
+    "red": "On the preceding implementation the active checkpoint directory returned the full historical fragment.",
+    "green": "82 focused contract-evidence and business-block completion checks passed, including invalidated checkpoint fallback and dependency attribution."
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "run": "deckcraft-8-fr-20261203-f",
+  "session": "0015537bda1744818123b640c9765a08",
+  "revision": 235,
+  "phase": "construction_intent",
+  "logicalRequests": 114,
+  "measuredPhysicalAttempts": 114,
+  "checkpointCount": 4,
+  "acceptedPlanSha256": "37ba8702d2ccdb30ddd0a91980de154cb862e9d6e022782a0cc78b5ee3536662",
+  "confirmedByIndependentObserver": true,
+  "nextRequestRowsAcrossSixStores": 0,
+  "localPreparedVariants": [
+    {
+      "ordinal": 93,
+      "requestId": "0015537bda1744818123b640c9765a08:93:7ef341e19c399f8201e791304918722a3013039e5c2a0120ffe86e5f50d43b44:bc1808b4f4bfdb7035f755258e4a4bafef4d5d406ab2116d88681a65645f4632",
+      "exactRecordsInServerOrCampaignRequestsHttpReceipts": 0
+    },
+    {
+      "ordinal": 101,
+      "requestId": "0015537bda1744818123b640c9765a08:101:899de1581e45c5daa56901c95e2368bbd14335e3a9be253c550a39d5d0658cd9:4a8586c0908f67e4d703f16a4d9f5fbf4982d6e079629120f1e428e4e8a73e3b",
+      "exactRecordsInServerOrCampaignRequestsHttpReceipts": 0
+    },
+    {
+      "ordinal": 104,
+      "requestId": "0015537bda1744818123b640c9765a08:104:826384475824fd2695babbcb7ffb871deaa6139e751fc6ddb2db16cf922a64e8:ef450c03b5be4832a872446fa83d669085dda72fc05ec0628aca3a3648023de3",
+      "exactRecordsInServerOrCampaignRequestsHttpReceipts": 0
+    }
+  ],
+  "workflowExecuted": false,
+  "audit": {
+    "campaign": "pr120-agent-routing-20261126-30",
+    "ceilingEur": 190,
+    "physicalAttempts": 3643,
+    "unknownUsageAttempts": 9,
+    "measuredUsageAtCapturedTariffsEur": "153.67967513844521698843255323",
+    "measuredUsageSinceSuccessorStartedEur": "6.55638356669123065585851233",
+    "httpReservationsEur": "6.6062255125284738041002277909",
+    "separateServerReservationsAfterDeduplicationEur": "1.9647508919682904737575167342",
+    "balanceEur": "27.7493484570580187337097022449",
+    "executionAndVerificationReserveEur": "8.75",
+    "planningAllowanceEur": "18.9993484570580187337097022449",
+    "providerInvoice": null
+  },
+  "resumption": {
+    "harnessCommit": "ff6e22cda8f5e42f140cf672b23d59befe52caed",
+    "startedUtc": "2026-12-03T13:20:51.0545914+00:00",
+    "priorSessionSha256": "3c6527d8fdee9ff8b23cba68446f2de2a7a5f402653e45ab7fb0fa890711dee4",
+    "acceptedPlanContractsRechecked": 16,
+    "firstNewLogicalRequest": 115,
+    "firstNewRevision": 236,
+    "phase": "construction_implementation"
+  }
+}

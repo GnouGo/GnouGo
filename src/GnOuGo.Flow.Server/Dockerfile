@@ -36,7 +36,7 @@ RUN pnpm --dir src/GnOuGo.Flow.Server/ClientApp build
 # Use --platform=$BUILDPLATFORM to run the SDK natively on the build host.
 # The publish output is framework-dependent (pure IL) — no RID needed.
 # This avoids QEMU emulation which can crash during dotnet build.
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0.100 AS build
 
 WORKDIR /src
 
@@ -51,7 +51,9 @@ COPY scripts/ scripts/
 COPY src/GnOuGo.Flow.Server/GnOuGo.Flow.Server.csproj src/GnOuGo.Flow.Server/
 COPY src/GnOuGo.Flow.Core/GnOuGo.Flow.Core.csproj     src/GnOuGo.Flow.Core/
 COPY src/GnOuGo.Flow.Integrations/GnOuGo.Flow.Integrations.csproj src/GnOuGo.Flow.Integrations/
+COPY src/GnOuGo.Files.Core/GnOuGo.Files.Core.csproj src/GnOuGo.Files.Core/
 COPY src/GnOuGo.Flow.Persistence/GnOuGo.Flow.Persistence.csproj src/GnOuGo.Flow.Persistence/
+COPY src/GnOuGo.GithubCopilot.Core/GnOuGo.GithubCopilot.Core.csproj src/GnOuGo.GithubCopilot.Core/
 COPY src/GnOuGo.Flow.Copilot/GnOuGo.Flow.Copilot.csproj src/GnOuGo.Flow.Copilot/
 COPY src/GnOuGo.Flow.Planning/GnOuGo.Flow.Planning.csproj src/GnOuGo.Flow.Planning/
 COPY src/GnOuGo.KeyVault.Core/GnOuGo.KeyVault.Core.csproj src/GnOuGo.KeyVault.Core/
@@ -66,7 +68,9 @@ RUN dotnet restore src/GnOuGo.Flow.Server/GnOuGo.Flow.Server.csproj
 COPY src/GnOuGo.Flow.Server/ src/GnOuGo.Flow.Server/
 COPY src/GnOuGo.Flow.Core/   src/GnOuGo.Flow.Core/
 COPY src/GnOuGo.Flow.Integrations/ src/GnOuGo.Flow.Integrations/
+COPY src/GnOuGo.Files.Core/ src/GnOuGo.Files.Core/
 COPY src/GnOuGo.Flow.Persistence/ src/GnOuGo.Flow.Persistence/
+COPY src/GnOuGo.GithubCopilot.Core/ src/GnOuGo.GithubCopilot.Core/
 COPY src/GnOuGo.Flow.Copilot/ src/GnOuGo.Flow.Copilot/
 COPY src/GnOuGo.Flow.Planning/ src/GnOuGo.Flow.Planning/
 COPY src/GnOuGo.KeyVault.Core/ src/GnOuGo.KeyVault.Core/
@@ -89,7 +93,7 @@ RUN dotnet publish src/GnOuGo.Flow.Server/GnOuGo.Flow.Server.csproj \
 # ──────────────────────────────────────────────
 # Stage 3: Final runtime image
 # ──────────────────────────────────────────────
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.0 AS runtime
 
 WORKDIR /app
 

@@ -1,0 +1,53 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using GnOuGo.Agent.Server.Planning;
+using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
+using GnOuGo.Flow.Planning;
+
+internal static partial class ServerLiveDiagnostics
+{
+    internal static void RequireUndispatchedOwner(JsonObject report, PlanningSession state, string revision, string requestId)
+    {
+        if (state.PendingCall is not { } pending || pending.Id != requestId || pending.Request.ClientRequestId != requestId ||
+            state.ModelCalls < 2 || report["execution_started"] is not null || report["saved_agent_id"] is not null ||
+            state.SavedAgentId is not null || report["session_id"]?.ToString() != state.Request.SessionId ||
+            revision != state.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
+            !ImportedOwnerMatches(report, state) || !HasSettledRequestSequence(state, requestId) ||
+            !JsonNode.DeepEquals(report["session"], JsonSerializer.SerializeToNode(state, PlanningJsonContext.Default.PlanningSession)))
+            throw new PlanningConflictException("The exact interrupted imported owner and its settled predecessors are required.");
+        PlanningConstructionPhasePolicies.ValidateIssued(pending.Request, state.Request);
+    }
+
+    internal static async Task VerifyUndispatchedImportAsync(BenchmarkCampaign campaign, PlanningSession state, CancellationToken ct)
+    {
+        var pending = state.PendingCall!;
+        var owner = state.Request;
+        var serialized = JsonSerializer.SerializeToNode(pending.Request, PlanningJsonContext.Default.LLMRequest)!;
+        var fingerprint = PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(pending.Request, PlanningJsonContext.Default.LLMRequest));
+        var key = owner.SessionId + ":" + pending.Id;
+        async Task<JsonNode?> Read(string collection, string address) =>
+            await campaign.Records.GetAsync(collection, owner.TenantId, address, BenchmarkCampaign.Author, ct) is { } stored
+                ? JsonNode.Parse(stored.Value) : null;
+        var http = await Read(PlanningModelJournal.HttpCollection, pending.Id);
+        var budget = await Read(PlanningBudgetSink.Collection, owner.SessionId);
+        var attempts = budget?["journaledAttempts"] as JsonObject;
+        var reservation = attempts?[pending.Id + ":attempt:1"];
+        if (!await campaign.IsUnsentPlanningRequestAsync(owner, pending.Request, ct) ||
+            !JsonNode.DeepEquals(await Read(PlanningModelJournal.RequestCollection, key), serialized) ||
+            await Read(PlanningModelJournal.Collection, key) is not null ||
+            http is not JsonObject record || record["tenant"]?.ToString() != owner.TenantId || record["session"]?.ToString() != owner.SessionId ||
+            record["version"]?.GetValue<int>() != 1 || record["request_hash"]?.ToString() != fingerprint ||
+            !JsonNode.DeepEquals(record["policy"], owner.Options[PlanningTransportPolicies.OptionName]) ||
+            !record.ContainsKey("transport") || record["transport"] is not null || record["reserved_attempts"]?.GetValue<int>() != 1 ||
+            record["deadline_utc"]?.GetValue<DateTimeOffset>() is not { } deadline ||
+            reservation is null || reservation["verifiedUsage"] is not null ||
+            !JsonNode.DeepEquals(record["input_ceiling"], reservation["inputTokenCeiling"]) ||
+            !JsonNode.DeepEquals(record["output_ceiling"], reservation["outputTokenCeiling"]) ||
+            attempts!.Any(p => p.Key.StartsWith(pending.Id + ":attempt:", StringComparison.Ordinal) && p.Key != pending.Id + ":attempt:1") ||
+            budget?["releasedBeforeDispatch"]?[pending.Id + ":attempt:1"] is not null)
+            throw new PlanningConflictException("The issued request, original reservation and independent pre-dispatch journals must agree.");
+        if (deadline <= DateTimeOffset.UtcNow)
+            throw new PlanningConflictException($"The original first-send deadline expired at {deadline:O}. The request and reservation are preserved.");
+    }
+}

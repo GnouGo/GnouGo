@@ -1,0 +1,64 @@
+{
+  "source_review": "f8b57d5f",
+  "scope": "Offline review of standard APIs, qualification commands and existing test receipts.",
+  "paths": {
+    "fresh_diagnostic": {
+      "finding": "A fresh qualification starts its own plan under an unused run name with isolated agent and planning databases. It requires its own review, save and form submission, subject to available funding and reserves.",
+      "source": [
+        "tests/GnOuGo.Agent.Planning.Benchmark/ServerLiveDiagnostics.cs:146",
+        "tests/GnOuGo.Agent.Planning.Benchmark/ServerLiveDiagnostics.cs:182",
+        "tests/GnOuGo.Agent.Planning.Benchmark/ServerLiveDiagnostics.cs:212",
+        "tests/GnOuGo.Agent.Planning.Benchmark/ServerLiveDiagnostics.cs:866",
+        "tests/GnOuGo.Agent.Planning.Benchmark/ServerBusinessExecution.cs:28"
+      ]
+    },
+    "unchanged_saved_form": {
+      "finding": "A fresh form submission can follow an eligible finalized browser-read predecessor under the original owner. It requires matching saved agent, YAML, artifact hash, reusable review, completed cleanup and eligible tool correction or token amendment. Permanent retention blocks continuation.",
+      "source": [
+        "tests/GnOuGo.Agent.Planning.Benchmark/README.md:748",
+        "tests/GnOuGo.Agent.Planning.Benchmark/ServerLiveDiagnostics.cs:710",
+        "tests/GnOuGo.Agent.Planning.Benchmark/ServerLiveDiagnostics.cs:1287",
+        "tests/GnOuGo.Agent.Planning.Benchmark/ServerLiveDiagnostics.cs:1322",
+        "tests/GnOuGo.Agent.Planning.Benchmark/BenchmarkCampaign.Retention.cs:77"
+      ]
+    },
+    "revision_on_existing_host": {
+      "finding": "The normal planner accepts reviseExisting for an agent served by that host. It creates a new planning session, selects the matching saved baseline, and requires new approval before a guarded update to the same agent. Fresh qualification only admits an artifact-bound agent_add.",
+      "source": [
+        "src/GnOuGo.Agent.Server/Planning/PlanningEndpoints.cs:117",
+        "src/GnOuGo.Agent.Server/Planning/PlanningSessionService.cs:138",
+        "src/GnOuGo.Agent.Server/Planning/PlanningSessionService.cs:172",
+        "src/GnOuGo.Agent.Server/Planning/PlanningSessionService.cs:517",
+        "src/GnOuGo.Agent.Server/Planning/PlanningSessionService.cs:566",
+        "tests/GnOuGo.Agent.Planning.Benchmark/ServerBusinessExecution.cs:28"
+      ]
+    },
+    "read_only_verification": {
+      "finding": "server-live-revalidate can verify an eligible predecessor or its exact execution checkpoint with zero provider dispatches. Fresh execution, changed workflow behavior and caller delivery remain separate claims.",
+      "source": [
+        "tests/GnOuGo.Agent.Planning.Benchmark/ServerLiveDiagnostics.cs:706",
+        "tests/GnOuGo.Agent.Planning.Benchmark/ServerLiveDiagnostics.cs:1343",
+        "tests/GnOuGo.Agent.Planning.Benchmark/ServerLiveDiagnostics.cs:1360",
+        "tests/GnOuGo.Agent.Planning.Benchmark/README.md:761"
+      ]
+    }
+  },
+  "tests": {
+    "source": "2dfcb25e",
+    "platform": "Windows",
+    "receipt_relative_to_this_file": "full-solution-2dfcb25e/trx/full-solution_net11.0_20261129210559.trx",
+    "passed_cases": 49,
+    "failed_cases": 0,
+    "passed_by_test": {
+      "ComposerSubmissionIdentifiesTheSavedWorkflowAndItsExecutedInputs": 2,
+      "FormReturnsIncompleteObservationOrDownloadsThePublishedFile": 2,
+      "AnotherSavedFormRequiresFinalizedReadOnlyEffects": 18,
+      "CheckpointResumesTheSameRevisionWithSettledReadEffects": 9,
+      "FailedExecutionGetsOneUnapprovedDraftWithExactAcceptedRequirementsAndNoSave": 3,
+      "DelegationRequiresIndependentAuthorityAndExactReviewEvidence": 12,
+      "InterruptedLiveRetentionPreservesOriginalsAndReservationAcrossRestart": 2,
+      "SaveRequiresApprovalAndReconcilesCommittedWriteAfterRestart": 1
+    }
+  },
+  "limitations": "The test receipt predates the source review. The counted test cases are unchanged. No fresh execution or live campaign inspection was performed."
+}

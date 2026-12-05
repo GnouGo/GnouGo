@@ -6,6 +6,41 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class AuthoritativeGraphTests
 {
     [Fact]
+    public async Task SwitchAndLoopContractsUseTheirOwnWorkflowAndCurrentValidationPass()
+    {
+        var runtime = new WorkflowPlanningRuntime(new WorkflowEngine(), (_, _) => Task.CompletedTask);
+        var catalog = await runtime.DiscoverAsync(new() { Policy = new() { RequireExternalConfirmation = false } }, PlannerFixture.Ct);
+        var validItems = new PlanningSchema { Type = "array", Items = new() { Type = "integer" } };
+        var invalidItems = new PlanningSchema { Type = "integer" };
+        var graph = new PlanningGraph { Workflows = [Workflow("main", "accept", validItems), Workflow("child", "decline", invalidItems)] };
+
+        Check("1");
+        graph.Workflows[0].Inputs[0].Schema.Enum = ["decline"];
+        graph.Workflows[0].Inputs[1].Schema = invalidItems;
+        graph.Workflows[1].Inputs[0].Schema.Enum = ["accept"];
+        graph.Workflows[1].Inputs[1].Schema = validItems;
+        Check("0");
+
+        void Check(string workflow)
+        {
+            var diagnostics = PlanningExecutableValidation.Validate(graph, catalog);
+            Assert.Equal($"/workflows/{workflow}/steps/0/expr", Assert.Single(diagnostics, d => d.Code == "SWITCH_OUTCOME_UNREACHABLE").Location);
+            Assert.Equal($"/workflows/{workflow}/steps/1/input/members/0/value", Assert.Single(diagnostics, d => d.Code == "LOOP_ITEMS_CONTRACT_UNRESOLVED").Location);
+        }
+
+        static PlanningWorkflow Workflow(string key, string outcome, PlanningSchema items) => new()
+        {
+            Key = key,
+            Inputs = [new() { Name = "decision", Schema = new() { Type = "string", Enum = [outcome] } }, new() { Name = "rows", Schema = items }],
+            Steps =
+            [
+                new() { Key = "route", Type = "switch", Expr = PlanningCorpus.Ref("input", "decision"), Cases = [new("accept", null, [])] },
+                new() { Key = "visit", Type = "loop.sequential", Input = PlanningCorpus.Obj(("items", PlanningCorpus.Ref("input", "rows"))) }
+            ]
+        };
+    }
+
+    [Fact]
     public async Task ExampleDataCannotEstablishOpaqueProducerProperties()
     {
         var runtime = new WorkflowPlanningRuntime(new WorkflowEngine(), (_, _) => Task.CompletedTask);

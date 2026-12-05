@@ -14,23 +14,17 @@ public sealed partial class FusedBindingCompilationTests
     public async Task TerminalChecksUseOutputBoundaryWithIdenticalValuesAndFirstFailure(string label, bool authorized, string? failed)
     {
         var graph = Graph(); var catalog = await Catalog(); var compiler = new PlanningGraphCompiler();
-        var before = compiler.Compile(graph, catalog, "outputs", true, true, true, true, true, true, true, true, true, true);
-        var after = compiler.Compile(graph, catalog, "outputs", true, true, true, true, true, true, true, true, true, true, true);
-        var readable = compiler.Compile(graph, catalog, "outputs", true, true, true, true, true, true, true, true, true, true, true, true);
-        SaveV14Comparison("checked-output", after, readable);
-        SaveV13Comparison("output", before, after);
-        Assert.Empty(WorkflowParser.Parse(after).Workflows["main"].Steps);
-        Assert.Equal(4, WorkflowParser.Parse(after).Workflows["main"].Outputs!["chosen"].ExpressionContracts![""]!.AsObject().Count);
-        string? outcome = null;
-        foreach (var yaml in new[] { before, after, readable })
-        {
-            var compiled = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
-            var result = await new WorkflowEngine().ExecuteAsync(compiled.Workflows["main"], new JsonObject { ["label"] = label, ["authorized"] = authorized }, PlannerFixture.Ct);
-            Assert.Equal(failed is null, result.Success);
-            var actual = result.Success ? result.Outputs!.ToJsonString() : result.Error!.Code + result.Error.Message.Split(" [workflow", StringSplitOptions.None)[0] + result.Error.Details!["location"];
-            if (outcome is not null) Assert.Equal(outcome, actual);
-            outcome = actual;
-        }
+
+        var yaml = compiler.Compile(graph, catalog, "outputs");
+
+        Assert.Empty(WorkflowParser.Parse(yaml).Workflows["main"].Steps);
+        Assert.Equal(4, WorkflowParser.Parse(yaml).Workflows["main"].Outputs!["chosen"].ExpressionContracts![""]!.AsObject().Count);
+
+        var compiled = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
+        var result = await new WorkflowEngine().ExecuteAsync(compiled.Workflows["main"], new JsonObject { ["label"] = label, ["authorized"] = authorized }, PlannerFixture.Ct);
+        Assert.Equal(failed is null, result.Success);
+        if (failed is null) Assert.Equal(label, result.Outputs!["chosen"]!.GetValue<string>());
+        else Assert.Equal(failed, result.Error!.Details!["location"]!.GetValue<string>());
     }
 
     [Theory]
@@ -48,13 +42,8 @@ public sealed partial class FusedBindingCompilationTests
             case "retry": workflow.Steps[^1].Retry = new() { Max = 2 }; break;
             case "handler": workflow.Steps[^1].OnError.Add(new(null, "stop", null, null)); break;
         }
-        var yaml = new PlanningGraphCompiler().Compile(graph, await Catalog(), "retained", true, true, true, true, true, true, true, true, true, true, true);
-        if (boundary == "finalizer") SaveV13Comparison("retained-finalizer",
-            new PlanningGraphCompiler().Compile(graph, await Catalog(), "retained", true, true, true, true, true, true, true, true, true, true), yaml);
+        var yaml = new PlanningGraphCompiler().Compile(graph, await Catalog(), "retained");
         Assert.NotEmpty(WorkflowParser.Parse(yaml).Workflows["main"].Steps);
         Assert.Null(WorkflowParser.Parse(yaml).Workflows["main"].Outputs!["chosen"].ExpressionContracts);
-        var readable = new PlanningGraphCompiler().Compile(graph, await Catalog(), "retained", true, true, true, true, true, true, true, true, true, true, true, true);
-        Assert.NotEmpty(WorkflowParser.Parse(readable).Workflows["main"].Steps);
-        Assert.Null(WorkflowParser.Parse(readable).Workflows["main"].Outputs!["chosen"].ExpressionContracts);
     }
 }

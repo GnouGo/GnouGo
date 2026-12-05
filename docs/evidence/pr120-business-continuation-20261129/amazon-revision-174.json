@@ -1,0 +1,140 @@
+{
+  "run": "amazon-workbook-20261129-d",
+  "source": "a4ae0f90e374443ad23cb646e0f53919295a8f81",
+  "session_id": "8344df72a6d041e4b356c3d0282be22b",
+  "revision": 174,
+  "status": "stopped",
+  "phase": "construction_local_judge",
+  "local_findings": 4,
+  "last_checkpoint": 10,
+  "accepted_plan_hash": "7f0f4261d006d468e861161b65a2cb06f578237aa044ff341ee17bc448963cc1",
+  "planning_by_phase": {
+    "construction_discovery": {
+      "physical_attempts": 9,
+      "input_tokens": 108086,
+      "output_tokens": 2819,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.2590523917995444191343963554"
+    },
+    "construction_draft": {
+      "physical_attempts": 26,
+      "input_tokens": 479145,
+      "output_tokens": 30125,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "1.2286902050113895216400911163"
+    },
+    "construction_implementation": {
+      "physical_attempts": 22,
+      "input_tokens": 301808,
+      "output_tokens": 13518,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.7490751708428246013667425968"
+    },
+    "construction_intent": {
+      "physical_attempts": 1,
+      "input_tokens": 2741,
+      "output_tokens": 2027,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.0154783599088838268792710706"
+    },
+    "construction_select": {
+      "physical_attempts": 2,
+      "input_tokens": 6596,
+      "output_tokens": 1220,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.0205831435079726651480637813"
+    },
+    "construction_local_judge": {
+      "physical_attempts": 3,
+      "input_tokens": 65203,
+      "output_tokens": 4669,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.1697972665148063781321184510"
+    },
+    "replan": {
+      "physical_attempts": 4,
+      "input_tokens": 66969,
+      "output_tokens": 1515,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.1594510250569476082004555808"
+    }
+  },
+  "planning_totals": {
+    "physical_attempts": 67,
+    "input_tokens": 1030548,
+    "output_tokens": 55893,
+    "uncertain_attempts": 0,
+    "measured_usage_at_campaign_tariffs_eur": "2.6021275626423690205011389522"
+  },
+  "operator": {
+    "revision": 175,
+    "status": "generating",
+    "preserved_requirements": true,
+    "scope": [
+      "/tasks/visit_gate/condition",
+      "/tasks/verify_readback/condition",
+      "/tasks/selection_gate/otherwise/outputs/finalOutcome",
+      "/tasks/navigation_agent/inputs/objective",
+      "/tasks/navigation_agent/inputs/output_schema",
+      "/tasks/ambiguity_guard/body/outputs/reason",
+      "/tasks/ambiguity_guard/otherwise/outputs/reason",
+      "/tasks/resolve_prefix/otherwise/outputs/reason",
+      "/tasks/deliver_validated_selection/otherwise/outputs/result",
+      "/tasks/visit_gate/otherwise/outputs/result",
+      "/tasks/verify_readback/body/outputs/result",
+      "/tasks/verify_readback/otherwise/outputs/result"
+    ]
+  },
+  "guard_replay": {
+    "compiler": "a4ae0f90e374443ad23cb646e0f53919295a8f81",
+    "workbook_rows": 11,
+    "visit_flags": 10,
+    "method": "The retained accepted plan compiled intact. The probe then executed its two extracted comparisons on the original WorkflowEngine with independently allocated arrays. The mismatching input changed one Boolean and one cell.",
+    "cases": [
+      {
+        "encoded": false,
+        "equal_input_values": false,
+        "results": {
+          "visits": false,
+          "matrix": false
+        }
+      },
+      {
+        "encoded": false,
+        "equal_input_values": true,
+        "results": {
+          "visits": false,
+          "matrix": false
+        }
+      },
+      {
+        "encoded": true,
+        "equal_input_values": false,
+        "results": {
+          "visits": false,
+          "matrix": false
+        }
+      },
+      {
+        "encoded": true,
+        "equal_input_values": true,
+        "results": {
+          "visits": true,
+          "matrix": true
+        }
+      }
+    ],
+    "yaml_sha256": {
+      "encoded.yaml": "5825454fe754d4df6848d9a91651e483e88e63ace68e1040b9471388de0fbfe8",
+      "original-guards.yaml": "b0aab8df38a2426f3e5ca27a16ab1d90562b1796b1ba4998f3662f86e4848b1f",
+      "original.yaml": "23680317be99bdc1e9e1e771c772ea5bc04cf98a258ae962e135dc11e42cb762",
+      "proposed174.yaml": "f2c507a2d132f2f8b92dcfd6efb2e2a25f898e5781b5f1b226128b0b651878ff"
+    },
+    "model_requests": 0
+  },
+  "estimated_available_at_checkpoint_eur": "4.506839907004457058582491108",
+  "business_execution_started": false,
+  "actual_product_visits": 0,
+  "workbook_delivered": false,
+  "invoice": null
+}

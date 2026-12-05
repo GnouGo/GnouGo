@@ -1,0 +1,51 @@
+{
+  "session": "0015537bda1744818123b640c9765a08",
+  "checkpoint": 17,
+  "atRevision": 538,
+  "acceptedHash": "a97b7182159b41c9a313df9a56686576365ac90a34156c23e673bc9972f80d9d",
+  "blockReview": {
+    "request": 251,
+    "requestSha256": "de2bf4e33fd4fd381c935ab350a9fcef20dd62b90d3beca73c7fdcdfa7122afa",
+    "responseSha256": "a6b4ad2d2dc9b8a2c66995617acdd0c04a7e01cbdc4f77f99f8688af6a338abb",
+    "verdict": "ok",
+    "reason": "The retained inspection follows the final reviews under the shared reopen prerequisite. The assessment preserves review reasons and checks the revised title, chart values and original table; no current violation is demonstrated.",
+    "selectedDependencyCheckpoints": [
+      4,
+      6,
+      7,
+      8,
+      12,
+      13
+    ],
+    "newTasks": [],
+    "closedOriginalRequirements": []
+  },
+  "followingBlock": {
+    "selectionRequest": 252,
+    "objective": "Complete eligible public delivery of both presentation versions and enable independent caller verification.",
+    "requirementIds": [
+      "req_9",
+      "req_11",
+      "req_14",
+      "req_15",
+      "req_19"
+    ],
+    "dependencies": [
+      {
+        "resultId": "ea4df7627_8",
+        "reason": "Provides the planned preserved versions and final visual and structural verification needed to determine delivery eligibility; execution remains unobserved."
+      }
+    ],
+    "expectedResults": [
+      "The preserved before and after files and their evidence, with run-owned temporary resources cleaned up.",
+      "On the eligible path, presentationPath and separate beforeDownload and afterDownload references.",
+      "Independent caller evidence of both downloads’ origin, HTTP status, size and SHA-256 compared with the run-owned files.",
+      "On the ineligible path, the existing final assessment and observed reason, without an unsupported publication claim."
+    ]
+  },
+  "rootOutputsAtSelection": [
+    "qualityReport",
+    "findings"
+  ],
+  "executionStartedAtSelection": false
+}

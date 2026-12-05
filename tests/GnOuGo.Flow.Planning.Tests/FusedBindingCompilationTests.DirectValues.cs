@@ -19,35 +19,24 @@ public sealed partial class FusedBindingCompilationTests
             new("template", new() { Kind = "input", Source = "pattern" }), new("data", Obj("chosen", Ref("export", "chosen")))] } });
         workflow.Outputs.Add(new() { Name = "text", Value = Ref("render", "text") });
         var catalog = await Catalog(); var compiler = new PlanningGraphCompiler();
-        var before = compiler.Compile(graph, catalog, "direct", true, true, true, true, true, true, true, true, true);
-        var after = compiler.Compile(graph, catalog, "direct", true, true, true, true, true, true, true, true, true, true);
-        var readable = compiler.Compile(graph, catalog, "direct", true, true, true, true, true, true, true, true, true, true, true, true);
-        SaveV14Comparison("multiple-inputs", compiler.Compile(graph, catalog, "direct", true, true, true, true, true, true, true, true, true, true, true), readable);
-        Assert.Contains("const label = data.inputs.label;", after);
-        Assert.DoesNotContain("const chosen", after); Assert.DoesNotContain("label.value", after);
-        var step = Assert.Single(new WorkflowCompiler().Compile(WorkflowParser.Parse(after)).Workflows["main"].Steps);
+
+        var yaml = compiler.Compile(graph, catalog, "direct");
+
+        Assert.Contains("const label = data.inputs.label;", yaml);
+        Assert.DoesNotContain("const chosen", yaml); Assert.DoesNotContain("label.value", yaml);
+        var step = Assert.Single(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"].Steps);
         Assert.Equal(4, step.Source.ExpressionContracts![""]!.AsObject().Count);
-        string? message = null;
-        foreach (var yaml in new[] { before, after, readable })
+
+        var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"],
+            new JsonObject { ["label"] = label, ["authorized"] = authorized, ["pattern"] = "{{{chosen}}}" }, PlannerFixture.Ct);
+        Assert.True((failure is null) == result.Success, $"{result.Error?.Code}: {result.Error?.Message}; {result.Error?.Details}");
+        if (failure is null) Assert.Equal(label, result.Outputs!["text"]!.GetValue<string>());
+        else
         {
-            var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"],
-                new JsonObject { ["label"] = label, ["authorized"] = authorized, ["pattern"] = "{{{chosen}}}" }, PlannerFixture.Ct);
-            Assert.True((failure is null) == result.Success, $"{result.Error?.Code}: {result.Error?.Message}; {result.Error?.Details}");
-            if (failure is null) Assert.Equal(label, result.Outputs!["text"]!.GetValue<string>());
-            else
-            {
-                Assert.Equal(failure, result.Error!.Details!["location"]!.GetValue<string>());
-                if (message is not null) Assert.Equal(message, result.Error.Message);
-                message = result.Error.Message;
-            }
+            Assert.Equal(failure, result.Error!.Details!["location"]!.GetValue<string>());
+
         }
-        Assert.Equal(before, compiler.Compile(graph, catalog, "direct", true, true, true, true, true, true, true, true, true));
-        if (failure is null && Environment.GetEnvironmentVariable("GNOU_GO_V12_EXAMPLES") is { Length: > 0 } folder)
-        {
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "multiple-inputs-v11.yaml"), before);
-            File.WriteAllText(Path.Combine(folder, "multiple-inputs-v12.yaml"), after);
-        }
+
     }
 
     [Theory]
@@ -68,21 +57,19 @@ public sealed partial class FusedBindingCompilationTests
             schema["$ref"] = "#/$defs/shape";
         }
         var compiler = new PlanningGraphCompiler(); var catalog = await Catalog();
-        var before = compiler.Compile(graph, catalog, "retained", true, true, true, true, true, true, true, true, true);
-        var after = compiler.Compile(graph, catalog, "retained", true, true, true, true, true, true, true, true, true, true);
-        var readable = compiler.Compile(graph, catalog, "retained", true, true, true, true, true, true, true, true, true, true, false, true);
-        Assert.Contains("const label = {", after);
+
+        var yaml = compiler.Compile(graph, catalog, "retained");
+
+        Assert.Contains("const label = {", yaml);
         foreach (var label in new[] { "observed", "" })
         {
-            string? previous = null;
-            foreach (var yaml in new[] { before, after, readable })
-            {
-                var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"],
-                    new JsonObject { ["label"] = label, ["authorized"] = true }, PlannerFixture.Ct);
-                var outcome = result.Success ? result.Outputs!.ToJsonString() : result.Error!.Code + result.Error.Message;
-                if (previous is not null) Assert.Equal(previous, outcome);
-                previous = outcome;
-            }
+
+            var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"],
+                new JsonObject { ["label"] = label, ["authorized"] = true }, PlannerFixture.Ct);
+            Assert.Equal(label.Length > 0, result.Success);
+            if (result.Success) Assert.Equal(label, result.Outputs!["chosen"]!.GetValue<string>());
+            else Assert.Equal("first", result.Error!.Details!["location"]!.GetValue<string>());
+
         }
     }
 }

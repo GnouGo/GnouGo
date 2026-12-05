@@ -1,0 +1,46 @@
+{
+  "session": "0015537bda1744818123b640c9765a08",
+  "live": {
+    "localJudgeRequest": 162,
+    "verdict": "ok",
+    "revision": 334,
+    "checkpoint": 5,
+    "planHash": "9e5ac9c1daae7668049087bf6fc50fd56b3f69edf8679cd2d154b0d53b3bcbf6",
+    "restoredTask": "record_final_review_evidence_result",
+    "reviewedSlot": "/tasks/record_review_evidence_result",
+    "selectionRequest": 163,
+    "requiredOperationInResponseSchema": false,
+    "chosenOperation": "cap_1e23d9a4ee227f4e86f7af67",
+    "nextRecordedMismatch": { "request": 167, "chosenOperation": "cap_19a7656eaefefd06eda65ecf" },
+    "executionStarted": false
+  },
+  "afterResumption": {
+    "selectionRequest": 169,
+    "chosenOperation": "cap_48b2b6dfb2ed37598b895229",
+    "draftRequest": 170,
+    "action": "reuseOriginal",
+    "selectedOriginal": "step_16_inspect_final_slides",
+    "revision": 352,
+    "checkpoint": 6,
+    "planHash": "c8a72e7b2bd7c9e525dddff3722788a77b1a8a45e51c1ff70eea6181e5f66a6e",
+    "acceptedTasks": ["step_16_inspect_final_slide", "step_16_inspect_final_slides"],
+    "businessReviewPending": true,
+    "executionStarted": false
+  },
+  "isolatedReplay": {
+    "selectorRevision": 334,
+    "selectedStepRevision": 336,
+    "requiredOperationInResponseSchema": true,
+    "method": "inspect_slide",
+    "operation": "cap_48b2b6dfb2ed37598b895229",
+    "version": "json-v1:0dff6c99de7b24f7d1eb13428dcb4f9ccaee1ae1d4c78b096f1d3940f452bdb1",
+    "contractHash": "f17cf9a4da7b540ab50943f031820c4161515c34a8609350718f735bfd77ca8f",
+    "checkedDraft": "step_16_inspect_final_slides",
+    "taskHash": "80d6cbadd2978a2f6c82782cd9de7746fe1a0d4a8c4ebbe647a9a1881f0b3b03",
+    "scope": "/root",
+    "invalidation": 1,
+    "focusedTestsPassed": 205,
+    "modelCalls": 0,
+    "executed": false
+  }
+}

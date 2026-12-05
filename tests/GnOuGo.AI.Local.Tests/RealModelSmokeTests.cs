@@ -6,9 +6,11 @@ namespace GnOuGo.AI.Local.Tests;
 
 public sealed class RealModelSmokeTests
 {
-    [Fact]
+    [Theory]
+    [InlineData(5)]
+    [InlineData(128)]
     [Trait("Category", "LocalModelSmoke")]
-    public async Task Qwen3_GeneratesValidatedStructuredPlan()
+    public async Task Qwen3_GeneratesValidatedStructuredPlan(int maximumItems)
     {
         if (!string.Equals(Environment.GetEnvironmentVariable("GNOUOGO_LOCAL_MODEL_SMOKE"), "1", StringComparison.Ordinal))
             return;
@@ -30,7 +32,7 @@ public sealed class RealModelSmokeTests
                 {
                     ["type"] = "array",
                     ["minItems"] = 1,
-                    ["maxItems"] = 5,
+                    ["maxItems"] = maximumItems,
                     ["items"] = new JsonObject
                     {
                         ["type"] = "object",
@@ -69,5 +71,12 @@ public sealed class RealModelSmokeTests
         }
 
         Assert.Empty(LLMStructuredOutputValidator.ValidateInstance(response.Json, schema));
+        Assert.True(response.Raw!["usage_known"]!.GetValue<bool>());
+        var usage = Assert.IsType<JsonObject>(response.Usage);
+        var input = usage["prompt_tokens"]!.GetValue<int>();
+        var output = usage["completion_tokens"]!.GetValue<int>();
+        Assert.True(input > 0);
+        Assert.InRange(output, 1, 256);
+        Assert.Equal((long)input + output, usage["total_tokens"]!.GetValue<long>());
     }
 }

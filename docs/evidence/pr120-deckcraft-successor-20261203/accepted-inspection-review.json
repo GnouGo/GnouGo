@@ -1,0 +1,121 @@
+{
+  "run": "deckcraft-8-fr-20261203-f",
+  "session": "0015537bda1744818123b640c9765a08",
+  "acceptedPlanHash": "7ca166a2c2e4ad0b3d87078cffef5385a93e36900ef12979fe10a094d9e66809",
+  "live": {
+    "selectionRequest": 208,
+    "step": "close",
+    "scope": "/root",
+    "closeScopes": [],
+    "closeRequirementIds": [],
+    "localReviewRequest": 209,
+    "localReview": {
+      "verdict": "ok",
+      "reason": "The current block coherently constructs, revises and reviews the deck, with guarded edits and evidence-based final assessment. Publication and cleanup remain future work in the open scope."
+    },
+    "checkpoint": 14,
+    "completedBlock": "block_3",
+    "planHashUnchanged": true,
+    "publicOutputs": [
+      "qualityReport",
+      "findings"
+    ],
+    "approved": false,
+    "businessExecutionStarted": false
+  },
+  "offline": {
+    "replays": [
+      {
+        "revision": 424,
+        "planHash": "7ca166a2c2e4ad0b3d87078cffef5385a93e36900ef12979fe10a094d9e66809",
+        "modelCalls": 0,
+        "issuedReviewedRootLocations": [
+          {
+            "id": "step_16_inspect_final_slides",
+            "scope": "/root",
+            "phase": "tasks",
+            "checkpoint": 6,
+            "evidence": "task:step_16_inspect_final_slides"
+          },
+          {
+            "id": "step_16_final_findings",
+            "scope": "/root",
+            "phase": "tasks",
+            "checkpoint": 7,
+            "evidence": "task:step_16_final_findings"
+          },
+          {
+            "id": "step_16_assess_quality",
+            "scope": "/root",
+            "phase": "tasks",
+            "checkpoint": 8,
+            "evidence": "task:step_16_assess_quality"
+          },
+          {
+            "id": "step_17_inspect_title",
+            "scope": "/root",
+            "phase": "tasks",
+            "checkpoint": 9,
+            "evidence": "task:step_17_inspect_title"
+          },
+          {
+            "id": "step_17_inspect_table",
+            "scope": "/root",
+            "phase": "tasks",
+            "checkpoint": 10,
+            "evidence": "task:step_17_inspect_table"
+          },
+          {
+            "id": "step_17_inspect_chart",
+            "scope": "/root",
+            "phase": "tasks",
+            "checkpoint": 11,
+            "evidence": "task:step_17_inspect_chart"
+          },
+          {
+            "id": "step_17_extract_structure",
+            "scope": "/root",
+            "phase": "tasks",
+            "checkpoint": 12,
+            "evidence": "task:step_17_extract_structure"
+          },
+          {
+            "id": "step_17_final_quality",
+            "scope": "/root",
+            "phase": "tasks",
+            "checkpoint": 13,
+            "evidence": "task:step_17_final_quality"
+          }
+        ]
+      },
+      {
+        "revision": 437,
+        "planHash": "7ca166a2c2e4ad0b3d87078cffef5385a93e36900ef12979fe10a094d9e66809",
+        "requiredDiagnostics": 2,
+        "modelCalls": 0,
+        "issuedCollisionEvidence": [
+          {
+            "id": "step_16_inspect_final_slides",
+            "scope": "/root",
+            "phase": "tasks",
+            "checkpoint": 6,
+            "evidence": "task:step_16_inspect_final_slides"
+          },
+          {
+            "id": "step_16_inspect_final_slide",
+            "scope": "/tasks/step_16_inspect_final_slides/body",
+            "phase": "tasks",
+            "checkpoint": 6,
+            "evidence": "task:step_16_inspect_final_slide"
+          }
+        ]
+      }
+    ],
+    "checks": [
+      "Full declaration including child content, owning scope, tasks/always phase and active non-invalidated block checkpoint.",
+      "Each displayed task address passed the actual evidence-request response schema.",
+      "Both captured sessions remained byte-for-byte unchanged after constructing and validating the requests."
+    ],
+    "modelCalls": 0
+  }
+}

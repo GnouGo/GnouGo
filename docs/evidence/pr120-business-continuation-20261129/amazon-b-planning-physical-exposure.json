@@ -1,0 +1,812 @@
+{
+  "owner": "amazon-workbook-20261129-b",
+  "source": "f7106d47125e7411381d21345f850d63cc74c09f",
+  "campaign": "pr120-agent-routing-20261126-30",
+  "planningAttempts": 79,
+  "currency": "EUR",
+  "settledPlanning": 2.3406765375854214123006833714,
+  "threshold": 2.6160341685649202733485193623,
+  "overlappingAttempts": 0,
+  "uncertainAttempts": 0,
+  "settledInputTokens": 922223,
+  "settledOutputTokens": 52667,
+  "reviewForecastPolicy": "experimental_warning",
+  "evidenceBasis": "Original protected HTTP journals for the owner\u0027s settled planning request keys, sorted by physical StartedAtUtc. Prior cumulative tariff plus the current physical reservation equals each historical admission exposure. Provider invoice and fresh scenario execution remain unverified.",
+  "execution": {
+    "firstObservedTextCallReserveEUR": 0.3679635535307517084282460137,
+    "firstObservedTextCallSettledEUR": 0.0388223234624145785876993166,
+    "seenCalls": 1
+  },
+  "chronology": [
+    {
+      "ordinal": 1,
+      "stage": "construction_intent",
+      "startedUtc": "2026-11-29T08:23:12.8180336+00:00",
+      "completedUtc": "2026-11-29T08:23:33.4216386+00:00",
+      "priorSettledTariffEUR": 0,
+      "physicalReservationEUR": 0.1810569476082004555808656037,
+      "requiredPlanningExposureEUR": 0.1810569476082004555808656037,
+      "settledTariffEUR": 0.0126810933940774487471526196
+    },
+    {
+      "ordinal": 2,
+      "stage": "construction_select",
+      "startedUtc": "2026-11-29T08:23:46.4003344+00:00",
+      "completedUtc": "2026-11-29T08:23:55.6264183+00:00",
+      "priorSettledTariffEUR": 0.0126810933940774487471526196,
+      "physicalReservationEUR": 0.1837494305239179954441913440,
+      "requiredPlanningExposureEUR": 0.1964305239179954441913439636,
+      "settledTariffEUR": 0.0083917995444191343963553531
+    },
+    {
+      "ordinal": 3,
+      "stage": "construction_implementation",
+      "startedUtc": "2026-11-29T08:24:06.9728169+00:00",
+      "completedUtc": "2026-11-29T08:24:16.8722015+00:00",
+      "priorSettledTariffEUR": 0.0210728929384965831435079727,
+      "physicalReservationEUR": 0.2032756264236902050113895217,
+      "requiredPlanningExposureEUR": 0.2243485193621867881548974944,
+      "settledTariffEUR": 0.0126013667425968109339407745
+    },
+    {
+      "ordinal": 4,
+      "stage": "construction_discovery",
+      "startedUtc": "2026-11-29T08:24:28.1589137+00:00",
+      "completedUtc": "2026-11-29T08:24:32.7481024+00:00",
+      "priorSettledTariffEUR": 0.0336742596810933940774487472,
+      "physicalReservationEUR": 0.2121662870159453302961275627,
+      "requiredPlanningExposureEUR": 0.2458405466970387243735763099,
+      "settledTariffEUR": 0.0123986332574031890660592255
+    },
+    {
+      "ordinal": 5,
+      "stage": "construction_discovery",
+      "startedUtc": "2026-11-29T08:24:45.9050388+00:00",
+      "completedUtc": "2026-11-29T08:24:51.9150459+00:00",
+      "priorSettledTariffEUR": 0.0460728929384965831435079727,
+      "physicalReservationEUR": 0.2163644646924829157175398633,
+      "requiredPlanningExposureEUR": 0.2624373576309794988610478360,
+      "settledTariffEUR": 0.0140706150341685649202733485
+    },
+    {
+      "ordinal": 6,
+      "stage": "construction_discovery",
+      "startedUtc": "2026-11-29T08:25:02.7053087+00:00",
+      "completedUtc": "2026-11-29T08:25:10.4791665+00:00",
+      "priorSettledTariffEUR": 0.0601435079726651480637813212,
+      "physicalReservationEUR": 0.2521070615034168564920273349,
+      "requiredPlanningExposureEUR": 0.3122505694760820045558086561,
+      "settledTariffEUR": 0.0218610478359908883826879271
+    },
+    {
+      "ordinal": 7,
+      "stage": "construction_discovery",
+      "startedUtc": "2026-11-29T08:25:20.695125+00:00",
+      "completedUtc": "2026-11-29T08:25:28.506691+00:00",
+      "priorSettledTariffEUR": 0.0820045558086560364464692483,
+      "physicalReservationEUR": 0.3614510250569476082004555809,
+      "requiredPlanningExposureEUR": 0.4434555808656036446469248292,
+      "settledTariffEUR": 0.0413280182232346241457858770
+    },
+    {
+      "ordinal": 8,
+      "stage": "construction_discovery",
+      "startedUtc": "2026-11-29T08:25:38.7309822+00:00",
+      "completedUtc": "2026-11-29T08:25:43.729816+00:00",
+      "priorSettledTariffEUR": 0.1233325740318906605922551253,
+      "physicalReservationEUR": 0.3674077448747152619589977221,
+      "requiredPlanningExposureEUR": 0.4907403189066059225512528474,
+      "settledTariffEUR": 0.0431161731207289293849658314
+    },
+    {
+      "ordinal": 9,
+      "stage": "construction_discovery",
+      "startedUtc": "2026-11-29T08:25:54.882095+00:00",
+      "completedUtc": "2026-11-29T08:26:08.6205122+00:00",
+      "priorSettledTariffEUR": 0.1664487471526195899772209567,
+      "physicalReservationEUR": 0.3788587699316628701594533030,
+      "requiredPlanningExposureEUR": 0.5453075170842824601366742597,
+      "settledTariffEUR": 0.0477835990888382687927107062
+    },
+    {
+      "ordinal": 10,
+      "stage": "construction_discovery",
+      "startedUtc": "2026-11-29T08:26:19.0385565+00:00",
+      "completedUtc": "2026-11-29T08:26:30.3436825+00:00",
+      "priorSettledTariffEUR": 0.2142323462414578587699316629,
+      "physicalReservationEUR": 0.3924009111617312072892938497,
+      "requiredPlanningExposureEUR": 0.6066332574031890660592255126,
+      "settledTariffEUR": 0.0499703872437357630979498861
+    },
+    {
+      "ordinal": 11,
+      "stage": "construction_draft",
+      "startedUtc": "2026-11-29T08:26:40.9225192+00:00",
+      "completedUtc": "2026-11-29T08:27:12.3252088+00:00",
+      "priorSettledTariffEUR": 0.2642027334851936218678815490,
+      "physicalReservationEUR": 0.4198246013667425968109339408,
+      "requiredPlanningExposureEUR": 0.6840273348519362186788154898,
+      "settledTariffEUR": 0.0612391799544419134396355353
+    },
+    {
+      "ordinal": 12,
+      "stage": "construction_implementation",
+      "startedUtc": "2026-11-29T08:27:23.6256513+00:00",
+      "completedUtc": "2026-11-29T08:27:31.3656723+00:00",
+      "priorSettledTariffEUR": 0.3254419134396355353075170843,
+      "physicalReservationEUR": 0.2340842824601366742596810934,
+      "requiredPlanningExposureEUR": 0.5595261958997722095671981777,
+      "settledTariffEUR": 0.0183530751708428246013667426
+    },
+    {
+      "ordinal": 13,
+      "stage": "construction_implementation",
+      "startedUtc": "2026-11-29T08:27:41.9573558+00:00",
+      "completedUtc": "2026-11-29T08:27:57.8600839+00:00",
+      "priorSettledTariffEUR": 0.3437949886104783599088838269,
+      "physicalReservationEUR": 0.2653234624145785876993166287,
+      "requiredPlanningExposureEUR": 0.6091184510250569476082004556,
+      "settledTariffEUR": 0.0276833712984054669703872437
+    },
+    {
+      "ordinal": 14,
+      "stage": "construction_draft",
+      "startedUtc": "2026-11-29T08:28:09.0120402+00:00",
+      "completedUtc": "2026-11-29T08:28:34.0831826+00:00",
+      "priorSettledTariffEUR": 0.3714783599088838268792710706,
+      "physicalReservationEUR": 0.3715671981776765375854214123,
+      "requiredPlanningExposureEUR": 0.7430455580865603644646924829,
+      "settledTariffEUR": 0.0450250569476082004555808656
+    },
+    {
+      "ordinal": 15,
+      "stage": "construction_implementation",
+      "startedUtc": "2026-11-29T08:28:44.6135671+00:00",
+      "completedUtc": "2026-11-29T08:29:03.6998732+00:00",
+      "priorSettledTariffEUR": 0.4165034168564920273348519362,
+      "physicalReservationEUR": 0.2353735763097949886104783599,
+      "requiredPlanningExposureEUR": 0.6518769931662870159453302961,
+      "settledTariffEUR": 0.0224806378132118451025056948
+    },
+    {
+      "ordinal": 16,
+      "stage": "construction_draft",
+      "startedUtc": "2026-11-29T08:29:14.1475562+00:00",
+      "completedUtc": "2026-11-29T08:29:54.9010912+00:00",
+      "priorSettledTariffEUR": 0.4389840546697038724373576310,
+      "physicalReservationEUR": 0.4536127562642369020501138952,
+      "requiredPlanningExposureEUR": 0.8925968109339407744874715262,
+      "settledTariffEUR": 0.0672847380410022779043280182
+    },
+    {
+      "ordinal": 17,
+      "stage": "construction_implementation",
+      "startedUtc": "2026-11-29T08:30:05.742311+00:00",
+      "completedUtc": "2026-11-29T08:30:20.0381287+00:00",
+      "priorSettledTariffEUR": 0.5062687927107061503416856492,
+      "physicalReservationEUR": 0.2374305239179954441913439636,
+      "requiredPlanningExposureEUR": 0.7436993166287015945330296128,
+      "settledTariffEUR": 0.0213143507972665148063781321
+    },
+    {
+      "ordinal": 18,
+      "stage": "construction_draft",
+      "startedUtc": "2026-11-29T08:30:30.5409773+00:00",
+      "completedUtc": "2026-11-29T08:30:38.3305915+00:00",
+      "priorSettledTariffEUR": 0.5275831435079726651480637813,
+      "physicalReservationEUR": 0.4189362186788154897494305239,
+      "requiredPlanningExposureEUR": 0.9465193621867881548974943052,
+      "settledTariffEUR": 0.0477608200455580865603644647
+    },
+    {
+      "ordinal": 19,
+      "stage": "construction_draft",
+      "startedUtc": "2026-11-29T08:30:48.781633+00:00",
+      "completedUtc": "2026-11-29T08:31:20.8683797+00:00",
+      "priorSettledTariffEUR": 0.5753439635535307517084282460,
+      "physicalReservationEUR": 0.4537949886104783599088838269,
+      "requiredPlanningExposureEUR": 1.0291389521640091116173120729,
+      "settledTariffEUR": 0.0646036446469248291571753986
+    },
+    {
+      "ordinal": 20,
+      "stage": "construction_local_judge",
+      "startedUtc": "2026-11-29T08:31:31.8561883+00:00",
+      "completedUtc": "2026-11-29T08:31:47.3938246+00:00",
+      "priorSettledTariffEUR": 0.6399476082004555808656036446,
+      "physicalReservationEUR": 0.1720979498861047835990888383,
+      "requiredPlanningExposureEUR": 0.8120455580865603644646924829,
+      "settledTariffEUR": 0.0274851936218678815489749431
+    },
+    {
+      "ordinal": 21,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:31:58.6873377+00:00",
+      "completedUtc": "2026-11-29T08:32:03.1215496+00:00",
+      "priorSettledTariffEUR": 0.6674328018223234624145785877,
+      "physicalReservationEUR": 0.2828678815489749430523917996,
+      "requiredPlanningExposureEUR": 0.9503006833712984054669703873,
+      "settledTariffEUR": 0.0211480637813211845102505695
+    },
+    {
+      "ordinal": 22,
+      "stage": "construction_local_judge",
+      "startedUtc": "2026-11-29T08:32:14.1810553+00:00",
+      "completedUtc": "2026-11-29T08:32:19.1073221+00:00",
+      "priorSettledTariffEUR": 0.6885808656036446469248291572,
+      "physicalReservationEUR": 0.2082870159453302961275626424,
+      "requiredPlanningExposureEUR": 0.8968678815489749430523917996,
+      "settledTariffEUR": 0.0292072892938496583143507973
+    },
+    {
+      "ordinal": 23,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:34:35.1574863+00:00",
+      "completedUtc": "2026-11-29T08:34:38.718537+00:00",
+      "priorSettledTariffEUR": 0.7177881548974943052391799545,
+      "physicalReservationEUR": 0.2468997722095671981776765376,
+      "requiredPlanningExposureEUR": 0.9646879271070615034168564921,
+      "settledTariffEUR": 0.0181936218678815489749430524
+    },
+    {
+      "ordinal": 24,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:34:50.4871928+00:00",
+      "completedUtc": "2026-11-29T08:34:54.2361436+00:00",
+      "priorSettledTariffEUR": 0.7359817767653758542141230069,
+      "physicalReservationEUR": 0.2668792710706150341685649203,
+      "requiredPlanningExposureEUR": 1.0028610478359908883826879272,
+      "settledTariffEUR": 0.0220797266514806378132118451
+    },
+    {
+      "ordinal": 25,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:35:06.049747+00:00",
+      "completedUtc": "2026-11-29T08:35:10.9565918+00:00",
+      "priorSettledTariffEUR": 0.7580615034168564920273348520,
+      "physicalReservationEUR": 0.2674487471526195899772209567,
+      "requiredPlanningExposureEUR": 1.0255102505694760820045558087,
+      "settledTariffEUR": 0.0228177676537585421412300683
+    },
+    {
+      "ordinal": 26,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:35:22.2401415+00:00",
+      "completedUtc": "2026-11-29T08:35:29.9970655+00:00",
+      "priorSettledTariffEUR": 0.7808792710706150341685649203,
+      "physicalReservationEUR": 0.2674487471526195899772209567,
+      "requiredPlanningExposureEUR": 1.0483280182232346241457858770,
+      "settledTariffEUR": 0.0238519362186788154897494305
+    },
+    {
+      "ordinal": 27,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:35:40.8816747+00:00",
+      "completedUtc": "2026-11-29T08:35:46.117172+00:00",
+      "priorSettledTariffEUR": 0.8047312072892938496583143508,
+      "physicalReservationEUR": 0.2674487471526195899772209567,
+      "requiredPlanningExposureEUR": 1.0721799544419134396355353075,
+      "settledTariffEUR": 0.0228359908883826879271070615
+    },
+    {
+      "ordinal": 28,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:35:56.8537601+00:00",
+      "completedUtc": "2026-11-29T08:36:01.694769+00:00",
+      "priorSettledTariffEUR": 0.8275671981776765375854214123,
+      "physicalReservationEUR": 0.2674487471526195899772209567,
+      "requiredPlanningExposureEUR": 1.0950159453302961275626423690,
+      "settledTariffEUR": 0.0226902050113895216400911162
+    },
+    {
+      "ordinal": 29,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:36:12.9413105+00:00",
+      "completedUtc": "2026-11-29T08:36:18.3808923+00:00",
+      "priorSettledTariffEUR": 0.8502574031890660592255125285,
+      "physicalReservationEUR": 0.2674487471526195899772209567,
+      "requiredPlanningExposureEUR": 1.1177061503416856492027334852,
+      "settledTariffEUR": 0.0231138952164009111617312073
+    },
+    {
+      "ordinal": 30,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:36:29.4531633+00:00",
+      "completedUtc": "2026-11-29T08:36:35.2977081+00:00",
+      "priorSettledTariffEUR": 0.8733712984054669703872437358,
+      "physicalReservationEUR": 0.2674487471526195899772209567,
+      "requiredPlanningExposureEUR": 1.1408200455580865603644646925,
+      "settledTariffEUR": 0.0230182232346241457858769932
+    },
+    {
+      "ordinal": 31,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:36:46.1657317+00:00",
+      "completedUtc": "2026-11-29T08:36:52.0819374+00:00",
+      "priorSettledTariffEUR": 0.8963895216400911161731207290,
+      "physicalReservationEUR": 0.2674487471526195899772209567,
+      "requiredPlanningExposureEUR": 1.1638382687927107061503416857,
+      "settledTariffEUR": 0.0231958997722095671981776765
+    },
+    {
+      "ordinal": 32,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:37:03.2576622+00:00",
+      "completedUtc": "2026-11-29T08:37:07.0649035+00:00",
+      "priorSettledTariffEUR": 0.9195854214123006833712984055,
+      "physicalReservationEUR": 0.2674487471526195899772209567,
+      "requiredPlanningExposureEUR": 1.1870341685649202733485193622,
+      "settledTariffEUR": 0.0221389521640091116173120729
+    },
+    {
+      "ordinal": 33,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:37:18.0990447+00:00",
+      "completedUtc": "2026-11-29T08:37:24.2156547+00:00",
+      "priorSettledTariffEUR": 0.9417243735763097949886104784,
+      "physicalReservationEUR": 0.2674487471526195899772209567,
+      "requiredPlanningExposureEUR": 1.2091731207289293849658314351,
+      "settledTariffEUR": 0.0230774487471526195899772210
+    },
+    {
+      "ordinal": 34,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:37:36.2344441+00:00",
+      "completedUtc": "2026-11-29T08:37:42.653947+00:00",
+      "priorSettledTariffEUR": 0.9648018223234624145785876994,
+      "physicalReservationEUR": 0.2674487471526195899772209567,
+      "requiredPlanningExposureEUR": 1.2322505694760820045558086561,
+      "settledTariffEUR": 0.0233462414578587699316628702
+    },
+    {
+      "ordinal": 35,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:37:54.5543339+00:00",
+      "completedUtc": "2026-11-29T08:38:00.2031495+00:00",
+      "priorSettledTariffEUR": 0.9881480637813211845102505696,
+      "physicalReservationEUR": 0.2674487471526195899772209567,
+      "requiredPlanningExposureEUR": 1.2555968109339407744874715263,
+      "settledTariffEUR": 0.0233097949886104783599088838
+    },
+    {
+      "ordinal": 36,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:38:12.1347584+00:00",
+      "completedUtc": "2026-11-29T08:38:17.1260302+00:00",
+      "priorSettledTariffEUR": 1.0114578587699316628701594534,
+      "physicalReservationEUR": 0.2674487471526195899772209567,
+      "requiredPlanningExposureEUR": 1.2789066059225512528473804101,
+      "settledTariffEUR": 0.0226719817767653758542141230
+    },
+    {
+      "ordinal": 37,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:38:29.0355195+00:00",
+      "completedUtc": "2026-11-29T08:38:33.5081507+00:00",
+      "priorSettledTariffEUR": 1.0341298405466970387243735764,
+      "physicalReservationEUR": 0.2674487471526195899772209567,
+      "requiredPlanningExposureEUR": 1.3015785876993166287015945331,
+      "settledTariffEUR": 0.0227539863325740318906605923
+    },
+    {
+      "ordinal": 38,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:38:45.4635646+00:00",
+      "completedUtc": "2026-11-29T08:38:52.8447972+00:00",
+      "priorSettledTariffEUR": 1.0568838268792710706150341687,
+      "physicalReservationEUR": 0.2674487471526195899772209567,
+      "requiredPlanningExposureEUR": 1.3243325740318906605922551254,
+      "settledTariffEUR": 0.0235922551252847380410022779
+    },
+    {
+      "ordinal": 39,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:39:05.3353688+00:00",
+      "completedUtc": "2026-11-29T08:39:12.8985965+00:00",
+      "priorSettledTariffEUR": 1.0804760820045558086560364466,
+      "physicalReservationEUR": 0.2674487471526195899772209567,
+      "requiredPlanningExposureEUR": 1.3479248291571753986332574033,
+      "settledTariffEUR": 0.0236560364464692482915717540
+    },
+    {
+      "ordinal": 40,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:39:25.2731661+00:00",
+      "completedUtc": "2026-11-29T08:39:30.9267779+00:00",
+      "priorSettledTariffEUR": 1.1041321184510250569476082006,
+      "physicalReservationEUR": 0.2774646924829157175398633258,
+      "requiredPlanningExposureEUR": 1.3815968109339407744874715264,
+      "settledTariffEUR": 0.0249977220956719817767653759
+    },
+    {
+      "ordinal": 41,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:39:42.6086068+00:00",
+      "completedUtc": "2026-11-29T08:39:50.4362074+00:00",
+      "priorSettledTariffEUR": 1.1291298405466970387243735765,
+      "physicalReservationEUR": 0.2780341685649202733485193622,
+      "requiredPlanningExposureEUR": 1.4071640091116173120728929387,
+      "settledTariffEUR": 0.0264555808656036446469248292
+    },
+    {
+      "ordinal": 42,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:40:02.1221723+00:00",
+      "completedUtc": "2026-11-29T08:40:14.6434337+00:00",
+      "priorSettledTariffEUR": 1.1555854214123006833712984057,
+      "physicalReservationEUR": 0.2780341685649202733485193622,
+      "requiredPlanningExposureEUR": 1.4336195899772209567198177679,
+      "settledTariffEUR": 0.0280728929384965831435079727
+    },
+    {
+      "ordinal": 43,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:40:26.9740284+00:00",
+      "completedUtc": "2026-11-29T08:40:33.6540192+00:00",
+      "priorSettledTariffEUR": 1.1836583143507972665148063784,
+      "physicalReservationEUR": 0.2780341685649202733485193622,
+      "requiredPlanningExposureEUR": 1.4616924829157175398633257406,
+      "settledTariffEUR": 0.0257767653758542141230068337
+    },
+    {
+      "ordinal": 44,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:40:45.8747127+00:00",
+      "completedUtc": "2026-11-29T08:40:58.546735+00:00",
+      "priorSettledTariffEUR": 1.2094350797266514806378132121,
+      "physicalReservationEUR": 0.2780341685649202733485193622,
+      "requiredPlanningExposureEUR": 1.4874692482915717539863325743,
+      "settledTariffEUR": 0.0290751708428246013667425968
+    },
+    {
+      "ordinal": 45,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:41:11.1618723+00:00",
+      "completedUtc": "2026-11-29T08:41:23.7881635+00:00",
+      "priorSettledTariffEUR": 1.2385102505694760820045558089,
+      "physicalReservationEUR": 0.2780341685649202733485193622,
+      "requiredPlanningExposureEUR": 1.5165444191343963553530751711,
+      "settledTariffEUR": 0.0283189066059225512528473804
+    },
+    {
+      "ordinal": 46,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:41:35.2815225+00:00",
+      "completedUtc": "2026-11-29T08:41:44.4698359+00:00",
+      "priorSettledTariffEUR": 1.2668291571753986332574031893,
+      "physicalReservationEUR": 0.2780341685649202733485193622,
+      "requiredPlanningExposureEUR": 1.5448633257403189066059225515,
+      "settledTariffEUR": 0.0260318906605922551252847380
+    },
+    {
+      "ordinal": 47,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:41:56.8706854+00:00",
+      "completedUtc": "2026-11-29T08:42:04.5830134+00:00",
+      "priorSettledTariffEUR": 1.2928610478359908883826879273,
+      "physicalReservationEUR": 0.2780341685649202733485193622,
+      "requiredPlanningExposureEUR": 1.5708952164009111617312072895,
+      "settledTariffEUR": 0.0264965831435079726651480638
+    },
+    {
+      "ordinal": 48,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:42:16.2319296+00:00",
+      "completedUtc": "2026-11-29T08:42:26.0094837+00:00",
+      "priorSettledTariffEUR": 1.3193576309794988610478359911,
+      "physicalReservationEUR": 0.2780341685649202733485193622,
+      "requiredPlanningExposureEUR": 1.5973917995444191343963553533,
+      "settledTariffEUR": 0.0269931662870159453302961276
+    },
+    {
+      "ordinal": 49,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:42:38.1393518+00:00",
+      "completedUtc": "2026-11-29T08:42:44.5490049+00:00",
+      "priorSettledTariffEUR": 1.3463507972665148063781321187,
+      "physicalReservationEUR": 0.2780341685649202733485193622,
+      "requiredPlanningExposureEUR": 1.6243849658314350797266514809,
+      "settledTariffEUR": 0.0263735763097949886104783599
+    },
+    {
+      "ordinal": 50,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:42:57.1569446+00:00",
+      "completedUtc": "2026-11-29T08:43:03.6480762+00:00",
+      "priorSettledTariffEUR": 1.3727243735763097949886104786,
+      "physicalReservationEUR": 0.2780341685649202733485193622,
+      "requiredPlanningExposureEUR": 1.6507585421412300683371298408,
+      "settledTariffEUR": 0.0256355353075170842824601367
+    },
+    {
+      "ordinal": 51,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:43:16.0987739+00:00",
+      "completedUtc": "2026-11-29T08:43:23.7780264+00:00",
+      "priorSettledTariffEUR": 1.3983599088838268792710706153,
+      "physicalReservationEUR": 0.2780341685649202733485193622,
+      "requiredPlanningExposureEUR": 1.6763940774487471526195899775,
+      "settledTariffEUR": 0.0258223234624145785876993166
+    },
+    {
+      "ordinal": 52,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:43:36.8466391+00:00",
+      "completedUtc": "2026-11-29T08:43:43.5983209+00:00",
+      "priorSettledTariffEUR": 1.4241822323462414578587699319,
+      "physicalReservationEUR": 0.2780341685649202733485193622,
+      "requiredPlanningExposureEUR": 1.7022164009111617312072892941,
+      "settledTariffEUR": 0.0260683371298405466970387244
+    },
+    {
+      "ordinal": 53,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:44:07.8430051+00:00",
+      "completedUtc": "2026-11-29T08:44:19.4717234+00:00",
+      "priorSettledTariffEUR": 1.4502505694760820045558086563,
+      "physicalReservationEUR": 0.2780341685649202733485193622,
+      "requiredPlanningExposureEUR": 1.7282847380410022779043280185,
+      "settledTariffEUR": 0.0274123006833712984054669704
+    },
+    {
+      "ordinal": 54,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:44:41.1728193+00:00",
+      "completedUtc": "2026-11-29T08:44:51.7011972+00:00",
+      "priorSettledTariffEUR": 1.4776628701594533029612756267,
+      "physicalReservationEUR": 0.2780341685649202733485193622,
+      "requiredPlanningExposureEUR": 1.7556970387243735763097949889,
+      "settledTariffEUR": 0.0254350797266514806378132118
+    },
+    {
+      "ordinal": 55,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:45:23.3086944+00:00",
+      "completedUtc": "2026-11-29T08:45:37.4446428+00:00",
+      "priorSettledTariffEUR": 1.5030979498861047835990888385,
+      "physicalReservationEUR": 0.2780341685649202733485193622,
+      "requiredPlanningExposureEUR": 1.7811321184510250569476082007,
+      "settledTariffEUR": 0.0264145785876993166287015945
+    },
+    {
+      "ordinal": 56,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:46:11.9009786+00:00",
+      "completedUtc": "2026-11-29T08:46:20.5737147+00:00",
+      "priorSettledTariffEUR": 1.5295125284738041002277904330,
+      "physicalReservationEUR": 0.2884715261958997722095671982,
+      "requiredPlanningExposureEUR": 1.8179840546697038724373576312,
+      "settledTariffEUR": 0.0285307517084282460136674260
+    },
+    {
+      "ordinal": 57,
+      "stage": "replan",
+      "startedUtc": "2026-11-29T08:46:37.9485592+00:00",
+      "completedUtc": "2026-11-29T08:46:49.7403925+00:00",
+      "priorSettledTariffEUR": 1.5580432801822323462414578590,
+      "physicalReservationEUR": 0.2890410022779043280182232346,
+      "requiredPlanningExposureEUR": 1.8470842824601366742596810936,
+      "settledTariffEUR": 0.0294100227790432801822323462
+    },
+    {
+      "ordinal": 58,
+      "stage": "construction_local_judge",
+      "startedUtc": "2026-11-29T08:47:04.1102913+00:00",
+      "completedUtc": "2026-11-29T08:47:08.3548975+00:00",
+      "priorSettledTariffEUR": 1.5874533029612756264236902052,
+      "physicalReservationEUR": 0.1156150341685649202733485194,
+      "requiredPlanningExposureEUR": 1.7030683371298405466970387246,
+      "settledTariffEUR": 0.0141845102505694760820045558
+    },
+    {
+      "ordinal": 59,
+      "stage": "construction_implementation",
+      "startedUtc": "2026-11-29T08:47:22.0413767+00:00",
+      "completedUtc": "2026-11-29T08:47:34.1422424+00:00",
+      "priorSettledTariffEUR": 1.6016378132118451025056947610,
+      "physicalReservationEUR": 0.2391161731207289293849658314,
+      "requiredPlanningExposureEUR": 1.8407539863325740318906605924,
+      "settledTariffEUR": 0.0206697038724373576309794989
+    },
+    {
+      "ordinal": 60,
+      "stage": "construction_draft",
+      "startedUtc": "2026-11-29T08:47:45.2698189+00:00",
+      "completedUtc": "2026-11-29T08:48:18.444241+00:00",
+      "priorSettledTariffEUR": 1.6223075170842824601366742599,
+      "physicalReservationEUR": 0.4200250569476082004555808656,
+      "requiredPlanningExposureEUR": 2.0423325740318906605922551255,
+      "settledTariffEUR": 0.0582255125284738041002277904
+    },
+    {
+      "ordinal": 61,
+      "stage": "construction_local_judge",
+      "startedUtc": "2026-11-29T08:48:30.7927453+00:00",
+      "completedUtc": "2026-11-29T08:48:36.5898256+00:00",
+      "priorSettledTariffEUR": 1.6805330296127562642369020503,
+      "physicalReservationEUR": 0.1771435079726651480637813212,
+      "requiredPlanningExposureEUR": 1.8576765375854214123006833715,
+      "settledTariffEUR": 0.0237722095671981776765375854
+    },
+    {
+      "ordinal": 62,
+      "stage": "construction_select",
+      "startedUtc": "2026-11-29T08:48:49.2728378+00:00",
+      "completedUtc": "2026-11-29T08:48:57.352447+00:00",
+      "priorSettledTariffEUR": 1.7043052391799544419134396357,
+      "physicalReservationEUR": 0.1890774487471526195899772210,
+      "requiredPlanningExposureEUR": 1.8933826879271070615034168567,
+      "settledTariffEUR": 0.0088451025056947608200455581
+    },
+    {
+      "ordinal": 63,
+      "stage": "construction_implementation",
+      "startedUtc": "2026-11-29T08:49:09.0100809+00:00",
+      "completedUtc": "2026-11-29T08:49:15.5459169+00:00",
+      "priorSettledTariffEUR": 1.7131503416856492027334851938,
+      "physicalReservationEUR": 0.2457471526195899772209567198,
+      "requiredPlanningExposureEUR": 1.9588974943052391799544419136,
+      "settledTariffEUR": 0.0202482915717539863325740319
+    },
+    {
+      "ordinal": 64,
+      "stage": "construction_implementation",
+      "startedUtc": "2026-11-29T08:49:27.4960586+00:00",
+      "completedUtc": "2026-11-29T08:49:33.7717945+00:00",
+      "priorSettledTariffEUR": 1.7333986332574031890660592257,
+      "physicalReservationEUR": 0.2606195899772209567198177677,
+      "requiredPlanningExposureEUR": 1.9940182232346241457858769934,
+      "settledTariffEUR": 0.0222938496583143507972665148
+    },
+    {
+      "ordinal": 65,
+      "stage": "construction_draft",
+      "startedUtc": "2026-11-29T08:49:45.1887186+00:00",
+      "completedUtc": "2026-11-29T08:49:56.3160976+00:00",
+      "priorSettledTariffEUR": 1.7556924829157175398633257405,
+      "physicalReservationEUR": 0.3892209567198177676537585422,
+      "requiredPlanningExposureEUR": 2.1449134396355353075170842827,
+      "settledTariffEUR": 0.0449111617312072892938496583
+    },
+    {
+      "ordinal": 66,
+      "stage": "construction_draft",
+      "startedUtc": "2026-11-29T08:50:08.3279405+00:00",
+      "completedUtc": "2026-11-29T08:51:18.2775889+00:00",
+      "priorSettledTariffEUR": 1.8006036446469248291571753988,
+      "physicalReservationEUR": 0.4331867881548974943052391800,
+      "requiredPlanningExposureEUR": 2.2337904328018223234624145788,
+      "settledTariffEUR": 0.0775945330296127562642369021
+    },
+    {
+      "ordinal": 67,
+      "stage": "construction_local_judge",
+      "startedUtc": "2026-11-29T08:51:31.5436841+00:00",
+      "completedUtc": "2026-11-29T08:51:38.4168919+00:00",
+      "priorSettledTariffEUR": 1.8781981776765375854214123009,
+      "physicalReservationEUR": 0.2852323462414578587699316629,
+      "requiredPlanningExposureEUR": 2.1634305239179954441913439638,
+      "settledTariffEUR": 0.0417471526195899772209567198
+    },
+    {
+      "ordinal": 68,
+      "stage": "construction_select",
+      "startedUtc": "2026-11-29T08:51:50.5659075+00:00",
+      "completedUtc": "2026-11-29T08:51:59.2019679+00:00",
+      "priorSettledTariffEUR": 1.9199453302961275626423690207,
+      "physicalReservationEUR": 0.1936514806378132118451025057,
+      "requiredPlanningExposureEUR": 2.1135968109339407744874715264,
+      "settledTariffEUR": 0.0100865603644646924829157175
+    },
+    {
+      "ordinal": 69,
+      "stage": "construction_implementation",
+      "startedUtc": "2026-11-29T08:52:11.825744+00:00",
+      "completedUtc": "2026-11-29T08:52:17.3351238+00:00",
+      "priorSettledTariffEUR": 1.9300318906605922551252847382,
+      "physicalReservationEUR": 0.2565512528473804100227790433,
+      "requiredPlanningExposureEUR": 2.1865831435079726651480637815,
+      "settledTariffEUR": 0.0216036446469248291571753986
+    },
+    {
+      "ordinal": 70,
+      "stage": "construction_implementation",
+      "startedUtc": "2026-11-29T08:52:29.8244928+00:00",
+      "completedUtc": "2026-11-29T08:52:35.4428629+00:00",
+      "priorSettledTariffEUR": 1.9516355353075170842824601368,
+      "physicalReservationEUR": 0.4522232346241457858769931663,
+      "requiredPlanningExposureEUR": 2.4038587699316628701594533031,
+      "settledTariffEUR": 0.0506173120728929384965831435
+    },
+    {
+      "ordinal": 71,
+      "stage": "construction_implementation",
+      "startedUtc": "2026-11-29T08:52:47.3221744+00:00",
+      "completedUtc": "2026-11-29T08:52:57.4322665+00:00",
+      "priorSettledTariffEUR": 2.0022528473804100227790432803,
+      "physicalReservationEUR": 0.4536309794988610478359908884,
+      "requiredPlanningExposureEUR": 2.4558838268792710706150341687,
+      "settledTariffEUR": 0.0523940774487471526195899772
+    },
+    {
+      "ordinal": 72,
+      "stage": "construction_discovery",
+      "startedUtc": "2026-11-29T08:53:09.2762212+00:00",
+      "completedUtc": "2026-11-29T08:53:14.553723+00:00",
+      "priorSettledTariffEUR": 2.0546469248291571753986332575,
+      "physicalReservationEUR": 0.2767357630979498861047835991,
+      "requiredPlanningExposureEUR": 2.3313826879271070615034168566,
+      "settledTariffEUR": 0.0238519362186788154897494305
+    },
+    {
+      "ordinal": 73,
+      "stage": "construction_discovery",
+      "startedUtc": "2026-11-29T08:53:28.2705195+00:00",
+      "completedUtc": "2026-11-29T08:53:32.5548256+00:00",
+      "priorSettledTariffEUR": 2.0784988610478359908883826880,
+      "physicalReservationEUR": 0.2770478359908883826879271071,
+      "requiredPlanningExposureEUR": 2.3555466970387243735763097951,
+      "settledTariffEUR": 0.0230341685649202733485193622
+    },
+    {
+      "ordinal": 74,
+      "stage": "construction_discovery",
+      "startedUtc": "2026-11-29T08:53:44.7160205+00:00",
+      "completedUtc": "2026-11-29T08:53:49.5777279+00:00",
+      "priorSettledTariffEUR": 2.1015330296127562642369020502,
+      "physicalReservationEUR": 0.2918223234624145785876993166,
+      "requiredPlanningExposureEUR": 2.3933553530751708428246013668,
+      "settledTariffEUR": 0.0262323462414578587699316629
+    },
+    {
+      "ordinal": 75,
+      "stage": "construction_discovery",
+      "startedUtc": "2026-11-29T08:54:02.7102308+00:00",
+      "completedUtc": "2026-11-29T08:54:07.5332946+00:00",
+      "priorSettledTariffEUR": 2.1277653758542141230068337131,
+      "physicalReservationEUR": 0.3092551252847380410022779043,
+      "requiredPlanningExposureEUR": 2.4370205011389521640091116174,
+      "settledTariffEUR": 0.0292232346241457858769931663
+    },
+    {
+      "ordinal": 76,
+      "stage": "construction_discovery",
+      "startedUtc": "2026-11-29T08:54:20.4617651+00:00",
+      "completedUtc": "2026-11-29T08:54:24.518063+00:00",
+      "priorSettledTariffEUR": 2.1569886104783599088838268794,
+      "physicalReservationEUR": 0.3299612756264236902050113895,
+      "requiredPlanningExposureEUR": 2.4869498861047835990888382689,
+      "settledTariffEUR": 0.0335876993166287015945330296
+    },
+    {
+      "ordinal": 77,
+      "stage": "construction_draft",
+      "startedUtc": "2026-11-29T08:54:36.1761448+00:00",
+      "completedUtc": "2026-11-29T08:55:11.0820891+00:00",
+      "priorSettledTariffEUR": 2.1905763097949886104783599090,
+      "physicalReservationEUR": 0.3596492027334851936218678816,
+      "requiredPlanningExposureEUR": 2.5502255125284738041002277906,
+      "settledTariffEUR": 0.0524396355353075170842824601
+    },
+    {
+      "ordinal": 78,
+      "stage": "construction_local_judge",
+      "startedUtc": "2026-11-29T08:55:24.5450425+00:00",
+      "completedUtc": "2026-11-29T08:55:31.2476547+00:00",
+      "priorSettledTariffEUR": 2.2430159453302961275626423691,
+      "physicalReservationEUR": 0.3328428246013667425968109340,
+      "requiredPlanningExposureEUR": 2.5758587699316628701594533031,
+      "settledTariffEUR": 0.0494236902050113895216400911
+    },
+    {
+      "ordinal": 79,
+      "stage": "construction_global_judge",
+      "startedUtc": "2026-11-29T08:57:06.0227745+00:00",
+      "completedUtc": "2026-11-29T08:57:13.1340984+00:00",
+      "priorSettledTariffEUR": 2.2924396355353075170842824602,
+      "physicalReservationEUR": 0.3235945330296127562642369021,
+      "requiredPlanningExposureEUR": 2.6160341685649202733485193623,
+      "settledTariffEUR": 0.0482369020501138952164009112
+    }
+  ]
+}

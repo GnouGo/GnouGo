@@ -93,7 +93,7 @@ public sealed class TaskOptionalOutputTests
             { Name = "selected", Path = ["container", "leaf"], Schema = field.DeepClone().AsObject(), Required = false }] };
         Assert.Empty(TaskOperations.Validate(capability));
         var graph = Compile(plan, catalog);
-        var projection = Assert.Single(graph.Workflows.SelectMany(w => w.Finally), n => n.Type == "set" && n.Input.Kind == "projection");
+        var projection = Assert.Single(graph.Workflows.SelectMany(w => w.Steps), n => n.Type == "set" && n.Input.Kind == "projection");
         Assert.Equal(new[] { "container", "leaf" }, projection.Input.Members.Single(m => m.Name == "paths").Value.Items[0].Items.Select(p => p.Text));
     }
 
@@ -117,7 +117,7 @@ public sealed class TaskOptionalOutputTests
     {
         var compilation = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compilation.Diagnostics); Assert.NotNull(compilation.Graph);
-        Assert.Empty(PlanningGeneratedGraph.Validate(compilation.Graph, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compilation.Graph, catalog, compilerOwnedRoles: true));
         PlanningConfirmationGuards.Apply(compilation.Graph, catalog);
         Assert.Empty(PlanningExecutableValidation.Validate(compilation.Graph, catalog));
         return compilation.Graph;

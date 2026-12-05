@@ -41,5 +41,10 @@ public sealed record KeyVaultRecordValue(
     string Key,
     string Value,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt)
+{
+    /// <summary>The storage identity read in the same snapshot as the authenticated value, when available.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? StorageId { get; init; }
+}
 

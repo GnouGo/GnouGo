@@ -1,0 +1,15 @@
+# Progressive TaskPlan construction
+
+Each advance starts from the session revision and its accepted plan. The coordinator resumes issued work first. It then selects a business block, discovers the contracts needed for the next contribution, and validates a candidate against the accepted baseline. A block can span several drafts. Unfinished scope results stay unavailable to consumers.
+
+A reusable group declares an isolated interface and body. A call supplies its inputs. Conditional branches, loops, exports, public returns and finalizers keep their own scopes. A suspended consumer can resume when its exact prerequisite is available under the applicable review and ownership rules.
+
+Technical validation checks types, dependencies, contract versions, visibility and provenance on a candidate copy. The business reviewer assesses behavior against the original request. A scoped repair invalidates dependent work and requires renewed review. Only global review of the completed workflow can lead to artifact-bound approval.
+
+## Recovery and accounting
+
+The journal records the accepted checkpoint, issued request, configuration, receipts and charge reservations. Restart recovers that evidence before dispatching more work. Missing responses, pending clarification and uncertain effects have distinct recovery paths. Cancellation preserves outstanding liabilities.
+
+Token targets and construction limits come from the captured policy. In an oversized authoring prompt, requirements with identical ordered commitments can point to the first full list in that request. The stored requirements retain every commitment. Protected diagnostic settings can make optimization targets advisory. Financial admission, physical provider constraints, execution permissions and explicit workflow budgets stay enforceable.
+
+See the [architecture](workflow-planning-v9.md) and [diagnostic planning guide](diagnostic-planning.md).

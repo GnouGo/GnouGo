@@ -1,0 +1,41 @@
+{
+  "preserved_run": "deckcraft-8-fr-20261129-c",
+  "closed_revision": 353,
+  "live_source": "79ed0636366b241c387aa436ae865bc67f8c3f9b",
+  "diagnosis": {
+    "foreach": "plan_initial_fixes",
+    "accepted_data_bound_producer": "inspect_target_slide",
+    "first_invalid_assumption": "Request 65 put a fixed request.index const of 0 in inspect_finding's literal verification contract for every finding.",
+    "rollback": "Request 68 rolled back the enclosing foreach. Rebuilding preserves literal arguments, so copying the verifier into separate conditional branches did not repair the original task.",
+    "literal_index_branches_at_close": [0, 1, 2, 3, 4, 5, 6],
+    "closed_draft_tasks": 60,
+    "cost_basis": "Completed HTTP usage at the campaign's captured tariff. The provider invoice is unavailable.",
+    "request_ranges": [
+      { "first": 1, "last": 65, "calls": 65, "input_tokens": 1126967, "output_tokens": 48011, "tariff_eur": "2.785851936218678815489749427" },
+      { "first": 66, "last": 68, "calls": 3, "input_tokens": 96997, "output_tokens": 2509, "tariff_eur": "0.2323804100227790432801822324" },
+      { "first": 69, "last": 141, "calls": 73, "input_tokens": 1628712, "output_tokens": 64694, "tariff_eur": "4.004783599088838268792710705" }
+    ],
+    "logical_request_142_http_attempts": 0
+  },
+  "offline_verification": {
+    "configuration": "Windows x64, .NET SDK 11.0.100, Release",
+    "guidance_regression_before_fix": { "failed": 4, "passed": 2 },
+    "guidance_rebuild_and_suspended_consumer_tests_passed": 115,
+    "runtime_loop_case": "RepeatedTargetInspectionReusesOneBodyAndChecksTheActualTargetBeforeEditing",
+    "retained_literal_accepted_targets": [0],
+    "retained_literal_rejected_targets": [7, 2],
+    "shared_group_inspected_targets": [0, 7, 2],
+    "shared_group_edited_targets": [0, 7],
+    "mismatched_inspection_target": 3,
+    "visual_oracle_cases_passed": 8,
+    "visual_oracle_negative_cases": ["missing initial image", "missing final image", "different edit target", "unrelated resolution", "unchanged pixels", "misattributed finding"],
+    "independent_package_reader_negative_control": "The previous one-slide PowerPoint package was rejected with Expected eight slides.",
+    "review_capacity_cases_passed": 2,
+    "runtime_vision_request_case_passed": 1,
+    "captured_model_context_tokens": 1050000,
+    "maximum_business_runner_decision_output_tokens": 4096,
+    "vision_input_allowance_at_this_output": 1045904,
+    "live_provider_http_attempts_for_these_checks": 0,
+    "eight_slide_business_qualification": false
+  }
+}

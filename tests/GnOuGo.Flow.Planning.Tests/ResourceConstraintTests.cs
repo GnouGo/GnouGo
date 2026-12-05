@@ -22,7 +22,7 @@ public sealed class ResourceConstraintTests
         ] } };
         var result = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(result.Diagnostics); Assert.NotNull(result.Graph);
-        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog, compilerOwnedRoles: true));
         PlanningConfirmationGuards.Apply(result.Graph, catalog);
         Assert.Empty(PlanningExecutableValidation.Validate(result.Graph, catalog));
         var copy = System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan), PlanningJsonContext.Default.TaskPlan)!;

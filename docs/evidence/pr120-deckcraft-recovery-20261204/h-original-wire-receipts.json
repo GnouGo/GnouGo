@@ -1,0 +1,80 @@
+{
+  "owner": "740194f0f7494cf5a93e9625d3a70e13",
+  "workflow": "f89bc11ac0fdb1988e28840c017ed771",
+  "sourceFileSha256": "7b3dda2c5053313df7487f8421e9f0fa5a6fe952083845046b9e6185f3f6d881",
+  "verification": "Decoded the PNG in each physical HTTP finish request body and compared its SHA-256 and length with its native rendering receipt. Each finish had one successful transport attempt.",
+  "slides": [
+    {
+      "slide": 0,
+      "renderSha256": "d064f1b2491f3454063d2118d9a3a732e512086827f2b9c405be3b2a974572b8",
+      "physicalPngBytes": 46706,
+      "httpStatus": 200,
+      "finishRequestKeySha256": "028fe1dada534e9e6150fb2796eff734162a846b4312f217e3a10f68a778bd0f",
+      "physicalRequestBodySha256": "05fcf87d8c6ffb7cb0a81701857ca13380eb11eda1edf7fa7b4e3154ecd1b685",
+      "findings": 0
+    },
+    {
+      "slide": 1,
+      "renderSha256": "e7fab1e9c8b6d61f11c59de38d5b5da61873f938ba719ba985dde45ee4998c9f",
+      "physicalPngBytes": 58920,
+      "httpStatus": 200,
+      "finishRequestKeySha256": "4418d4ef38a0e16ed2411dd284c16cc2f7f956a8871c96080616dc90c9c192d4",
+      "physicalRequestBodySha256": "1014bb117fdc79de901a0fae62d4baf0f8059ae7e4922c769679ece0a0730af2",
+      "findings": 1
+    },
+    {
+      "slide": 2,
+      "renderSha256": "b5c8b6722858fc35ef974d157431c855d0227304d8860a4c19abf9086a64a0c3",
+      "physicalPngBytes": 55905,
+      "httpStatus": 200,
+      "finishRequestKeySha256": "f90701f6dfb25b337ae1b46ea55c97a7ca4c0a79fafbcc20b7406e3adae721b6",
+      "physicalRequestBodySha256": "db78dc4dd2f588fbedbf4e21bfc03c0e73c621e42f5537c1ad76698b25ca76fb",
+      "findings": 0
+    },
+    {
+      "slide": 3,
+      "renderSha256": "b16685b080efc4118a1f6966fcd9799d12175b108f5c6b28a1757295af942157",
+      "physicalPngBytes": 55895,
+      "httpStatus": 200,
+      "finishRequestKeySha256": "186831f229b32ffe986de0682b3c3544e26897131159f02214575e4810a30658",
+      "physicalRequestBodySha256": "d950ec3671781305895a96bda62c6b24c3a03d71390f3f34e594083a1632fe7c",
+      "findings": 2
+    },
+    {
+      "slide": 4,
+      "renderSha256": "e2d50d658d59ee46c5cd84594e85e616cd2226c3bef57cc18e1234e2cdfdf1f5",
+      "physicalPngBytes": 73325,
+      "httpStatus": 200,
+      "finishRequestKeySha256": "8fdb92584a6639d020aa2aece3449c447f4f17165b503310213607979769c533",
+      "physicalRequestBodySha256": "3f86137074a88dd41fd677a723824098f8c078cb237256f93141438e33fbdb38",
+      "findings": 2
+    },
+    {
+      "slide": 5,
+      "renderSha256": "40733e85d889f76c8e57c5807883e683575349b32a5506d27144e223a72b452d",
+      "physicalPngBytes": 99671,
+      "httpStatus": 200,
+      "finishRequestKeySha256": "8671d29cb136535e215f5b88281ec6ec30193d497c9fa0fa47271f7afec1eca0",
+      "physicalRequestBodySha256": "92e2d3c4d554addf1f4ddc92bdc53e27792dab7dfde4b284fca5450ec07154c4",
+      "findings": 0
+    },
+    {
+      "slide": 6,
+      "renderSha256": "a85ca02987ab8ef1dcfe6f72155f05efc9cea5e354891d9d7afcc31395a29d15",
+      "physicalPngBytes": 59306,
+      "httpStatus": 200,
+      "finishRequestKeySha256": "7db41b647e83d17e8fe8600877db3f735f008b73d4b6fbee7ce5ed04b5899654",
+      "physicalRequestBodySha256": "9218f9b84d5a3a923e1ba1d6a718b5d115bf8690c2592cbcb98ebaa2e52b2963",
+      "findings": 3
+    },
+    {
+      "slide": 7,
+      "renderSha256": "ed32e6bde90f9e8ec7f7e2875798a88c4a02da233772d5383f4a40ad6e398073",
+      "physicalPngBytes": 138240,
+      "httpStatus": 200,
+      "finishRequestKeySha256": "55b677fd2620f2f4bf9bb2c01788f4a51394acf47395db46dacc42f56d924886",
+      "physicalRequestBodySha256": "953eab4c0313bb82c1328b0e2156a0f6f2866df7e296a443fb02b9f5f98a34cd",
+      "findings": 0
+    }
+  ]
+}

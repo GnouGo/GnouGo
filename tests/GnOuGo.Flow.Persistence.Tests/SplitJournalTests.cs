@@ -20,6 +20,47 @@ public sealed class SplitJournalTests(ITestOutputHelper output) : IDisposable
     private static WorkflowRun NewRun() => new() { TenantId = "tenant", RunId = "run", Limits = new() { TenantId = "tenant", RunId = "run" } };
     private static string Json(WorkflowRun run) => JsonSerializer.Serialize(run, WorkflowRunJsonContext.Default.WorkflowRun);
 
+    [Theory]
+    [InlineData(WorkflowRunStatus.Running, OwnerRetention.Active)]
+    [InlineData(WorkflowRunStatus.Completed, OwnerRetention.Terminal)]
+    [InlineData(WorkflowRunStatus.NeedsReconciliation, OwnerRetention.Reconciliation)]
+    public async Task ObserverReadsCommittedPhaseWithoutLoadingExecutionHistory(string status, string phase)
+    {
+        var records = new MeasuredRecords(Records());
+        var store = Store(records);
+        var run = NewRun();
+        run.Status = status;
+        run.Invocations["step"] = new WorkflowInvocation { Id = "step", StepType = "set",
+            DataBefore = new JsonObject { ["value"] = new string('x', 10000) } };
+        await store.CreateAsync(run, Ct);
+
+        var previousReads = records.BlockReads;
+        Assert.Equal(phase, (await store.ReadRetentionAsync("tenant", "run", Ct))?.Phase);
+        Assert.Null(await store.ReadRetentionAsync("other", "run", Ct));
+        Assert.Equal(previousReads, records.BlockReads);
+        Assert.Equal(phase, (await store.ReadAsync("tenant", "run", Ct))?.Retention?.Phase);
+        Assert.True(records.BlockReads > previousReads);
+    }
+
+    [Fact]
+    public async Task CheckpointsRetainTheExactCurrentWorkflowDefinition()
+    {
+        var run = NewRun();
+        run.WorkflowYaml = new string('a', 500_000);
+        var store = Store();
+        await store.CreateAsync(run, Ct);
+        await using var owner = await store.AcquireAsync(run.TenantId, run.RunId, 0, Ct);
+        await owner.SaveAsync([], Ct);
+        foreach (var text in new[] { run.WorkflowYaml, new string('b', 500_000), "" })
+        {
+            owner.Run.WorkflowYaml = text;
+            await owner.SaveAsync([], Ct);
+            var retained = await Store().ReadAsync(run.TenantId, run.RunId, Ct);
+            Assert.Equal(text, retained!.WorkflowYaml);
+            Assert.Equal(owner.Run.Revision, retained.Revision);
+        }
+    }
+
     [Fact]
     public async Task CachedScalarTextNeverEquatesDifferentJsonKinds()
     {
@@ -39,7 +80,7 @@ public sealed class SplitJournalTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
-    public async Task CanonicalBlockEnvelopeRetainsExactHistoricalBytesAndHashes()
+    public async Task CanonicalBlockEnvelopeMatchesItsContentHash()
     {
         var run = NewRun();
         run.Inputs = new JsonObject { ["text"] = new string('x', 6000) + "é\r\n\"\\${literal}",
@@ -271,6 +312,7 @@ public sealed class SplitJournalTests(ITestOutputHelper output) : IDisposable
         owner.Run.Events.Add(new(DateTimeOffset.UtcNow, "owner_pending", "/work"));
         var request = new HumanInputRequest { RunId = "run", StepId = "/work/human/one", ParentInvocationId = "/work", Prompt = "Approve?" };
         await other.RequestInputAsync("tenant", "run", 0, request, Ct);
+        Assert.Equal(request.StepId, (await other.ReadRetentionAsync("tenant", "run", Ct))?.WaitIdentity);
         await other.AnswerAsync("tenant", "run", 1, request.StepId, null, Ct);
         await other.CancelAsync("tenant", "run", 2, Ct);
         records.ReadKeys.Clear();
@@ -303,25 +345,6 @@ public sealed class SplitJournalTests(ITestOutputHelper output) : IDisposable
         Assert.Equal("explicit edit", (await Store().ReadAsync("tenant", "run", Ct))!.Invocations["work/human/answer"].Output!.ToString());
     }
 
-    [Fact]
-    public async Task LegacyLayoutRemainsUnchangedAndFullSaveSupportsArbitraryEdits()
-    {
-        var records = Records(); var run = NewRun(); var original = Json(run);
-        await records.UpsertAsync(EncryptedWorkflowRunStore.Collection, "tenant", "run", original, "test", Ct);
-        Assert.Equal(original, Json((await Store().ReadAsync("tenant", "run", Ct))!));
-        Assert.Equal(original, (await records.GetAsync(EncryptedWorkflowRunStore.Collection, "tenant", "run", "test", Ct))!.Value);
-        await using (var lease = await Store().AcquireAsync("tenant", "run", 0, Ct))
-        { lease.Run.Inputs = JsonNode.Parse("{\"changed\":true}"); await lease.SaveAsync([], Ct); }
-        var record = (await records.GetAsync(EncryptedWorkflowRunStore.Collection, "tenant", "run", "test", Ct))!;
-        Assert.Null(JsonNode.Parse(record.Value)!["storageVersion"]);
-        Assert.Equal(1, WorkflowRunStorage.Read(record.Value, "tenant", "run").Revision);
-        var fresh = NewRun(); fresh.RunId = "new"; fresh.Limits.RunId = "new"; await Store().CreateAsync(fresh, Ct);
-        await using (var lease = await Store().AcquireAsync("tenant", "new", 0, Ct))
-        { lease.Run.Invocations["added"] = new() { Id = "added", Output = new JsonObject { ["added"] = true } }; await lease.SaveAsync(Ct); }
-        Assert.True((await Store().ReadAsync("tenant", "new", Ct))!.Invocations.ContainsKey("added"));
-        var head = (await records.GetAsync(EncryptedWorkflowRunStore.Collection, "tenant", "new", "test", Ct))!.Value;
-        Assert.Throws<WorkflowRunConflictException>(() => WorkflowRunStorage.Read(head, "tenant", "new"));
-    }
 
     [Theory]
     [InlineData("missing")]
@@ -413,15 +436,87 @@ public sealed class SplitJournalTests(ITestOutputHelper output) : IDisposable
         public bool Equals(JsonNode? x, JsonNode? y) => JsonNode.DeepEquals(x, y);
         public int GetHashCode(JsonNode? obj) => 0;
     }
-    private sealed class MeasuredRecords(IKeyVaultRecordStore inner) : IKeyVaultRecordStore
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancellationPollObservesAChangedJournalEvenDuringTheVersionCheck(bool changeDuringRangeRead)
     {
-        internal int BlockReads, BlockWrites, MaxHeadBytes;
+        var records = new VersionedRecords(Records());
+        var store = Store(records);
+        var run = NewRun();
+        var prefix = string.Concat(Enumerable.Repeat("/workflow/member/iteration/1", 152));
+        for (var index = 0; index < 17; index++)
+        {
+            var id = prefix + "/step/" + index;
+            run.Invocations[id] = new() { Id = id, StepType = "set" };
+        }
+        await store.CreateAsync(run, Ct);
+        await using var owner = await store.AcquireAsync("tenant", "run", 0, Ct);
+        Assert.False(await owner.IsCancellationRequestedAsync(Ct));
+        var headReads = records.HeadReads;
+        Assert.False(await owner.IsCancellationRequestedAsync(Ct));
+        Assert.Equal(headReads, records.HeadReads);
+        Assert.Equal(1, records.RangeReads);
+
+        records.BeforeRange = () => throw new InvalidDataException("Authenticated range unavailable.");
+        await Assert.ThrowsAsync<InvalidDataException>(() => owner.IsCancellationRequestedAsync(Ct));
+        Task Cancel() => store.CancelAsync("tenant", "run", 0, Ct);
+        if (changeDuringRangeRead) records.BeforeRange = Cancel;
+        else await Cancel();
+        Assert.True(await owner.IsCancellationRequestedAsync(Ct));
+        Assert.True(records.HeadReads > headReads);
+        headReads = records.HeadReads;
+        Assert.True(await owner.IsCancellationRequestedAsync(Ct));
+        Assert.Equal(headReads, records.HeadReads);
+        Assert.Equal(changeDuringRangeRead ? 4 : 3, records.RangeReads);
+    }
+
+    [Fact]
+    public async Task SmallCancellationPollsReadTheOriginalRecordDirectly()
+    {
+        var records = new VersionedRecords(Records());
+        var store = Store(records);
+        await store.CreateAsync(NewRun(), Ct);
+        await using var owner = await store.AcquireAsync("tenant", "run", 0, Ct);
+        var headReads = records.HeadReads;
+        Assert.False(await owner.IsCancellationRequestedAsync(Ct));
+        Assert.False(await owner.IsCancellationRequestedAsync(Ct));
+        Assert.Equal(headReads + 2, records.HeadReads);
+        Assert.Equal(0, records.RangeReads);
+    }
+
+    private sealed class VersionedRecords : MeasuredRecords, IKeyVaultRecordReader
+    {
+        private readonly IKeyVaultRecordReader _reader;
+        public VersionedRecords(KeyVaultRecordStore records) : base(records) => _reader = records;
+        public int RangeReads { get; private set; }
+        public Func<Task>? BeforeRange { get; set; }
+        public Task<KeyVaultRecordMetadata?> GetMetadataAsync(string collection, string tenantId, string key, string author, CancellationToken ct = default)
+            => _reader.GetMetadataAsync(collection, tenantId, key, author, ct);
+        public Task<KeyVaultRecordMetadataPage> QueryMetadataAsync(string collection, string tenantId, string prefix, string author,
+            KeyVaultRecordCursor? after = null, int count = 100, CancellationToken ct = default)
+            => _reader.QueryMetadataAsync(collection, tenantId, prefix, author, after, count, ct);
+        public async Task<KeyVaultRecordRange?> ReadRangeAsync(string collection, string tenantId, string key, string author,
+            string? version, int offset, int count, CancellationToken ct = default)
+        {
+            RangeReads++;
+            var before = BeforeRange;
+            BeforeRange = null;
+            if (before is not null) await before();
+            return await _reader.ReadRangeAsync(collection, tenantId, key, author, version, offset, count, ct);
+        }
+    }
+
+    private class MeasuredRecords(IKeyVaultRecordStore inner) : IKeyVaultRecordStore
+    {
+        internal int BlockReads, BlockWrites, HeadReads, MaxHeadBytes;
         internal long WrittenBytes;
         internal string? Fault;
         internal readonly HashSet<string> WrittenBlockKeys = [];
         internal readonly Dictionary<string, int> ReadKeys = [];
         public async Task<KeyVaultRecordValue?> GetAsync(string collection, string tenantId, string key, string author, CancellationToken ct = default)
         {
+            if (collection == EncryptedWorkflowRunStore.Collection) HeadReads++;
             if (collection == "flow-execution-blocks-v1") { BlockReads++; ReadKeys[key] = ReadKeys.GetValueOrDefault(key) + 1; }
             return await inner.GetAsync(collection, tenantId, key, author, ct);
         }

@@ -37,3 +37,5 @@ response fields. Thinking is disabled by default; when requested, reasoning cont
 is stripped and is never logged or returned.
 
 CUDA and Vulkan acceleration are intentionally deferred.
+
+The common [generation transport policy](../../docs/native-provider-streaming.md) uses LLamaSharp's native incremental iterator. The runtime checks cancellation and native termination before returning a completed response. It measures the templated prompt at the first native sample and counts generated tokens up to termination. Usage remains unknown if the prompt position is unavailable.

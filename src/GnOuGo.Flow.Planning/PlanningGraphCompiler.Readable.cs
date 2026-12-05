@@ -12,7 +12,7 @@ public sealed partial class PlanningGraphCompiler
     // their lexical scopes and evaluation order; no logical-plan rewriting.
     private static JsonObject ReadableStep(JsonObject step, LoweringScope scope)
     {
-        if (!scope.ReadableMappings || step["input"] is null) return step;
+        if (step["input"] is null) return step;
         var metadata = new JsonObject();
         JsonNode? RewriteInput(JsonNode? value, string pointer)
         {
@@ -34,17 +34,17 @@ public sealed partial class PlanningGraphCompiler
                 program = MappingProgram(group.Arguments[0]);
             }
             var expanded = Expand(program, contracts.Select(c => c.Key).ToHashSet(StringComparer.Ordinal));
-            if (scope.LeanMappings) expanded = SimplifyReadableProgram(expanded, scope.InlineConsumers);
-            if (scope.DirectValues && !scope.ReadableBranches && contracts.Count != 0) expanded = DirectCheckedValues(expanded, contracts);
+            expanded = SimplifyReadableProgram(expanded, true);
+
             ExpressionEvaluator.Validate(expanded);
             if (step["__lexical_contracts"] is JsonObject nested && (step["__lexical_pointer"] is null || step["__lexical_pointer"]!.GetValue<string>() == pointer))
             {
                 foreach (var (name, entry) in nested) contracts.Add(name, entry?.DeepClone());
-                if (!scope.ReadableBranches) QualifyLexicalContracts(expanded, contracts);
+
             }
-            if (scope.ReadableBranches && contracts.Count != 0) expanded = DirectLexicalValues(expanded, contracts, scope.SimplifiedLocals);
+            if (contracts.Count != 0) expanded = DirectLexicalValues(expanded, contracts, true);
             metadata[pointer] = contracts;
-            return JsonValue.Create("${\n" + FormatProgram(expanded, scope.CompactProjections, scope.ReadableBranches) + "\n}");
+            return JsonValue.Create("${\n" + FormatProgram(expanded, true, true) + "\n}");
         }
         step["input"] = RewriteInput(step["input"], "");
         if (metadata.Count != 0) step["expression_contracts"] = metadata;
@@ -53,10 +53,9 @@ public sealed partial class PlanningGraphCompiler
             var text = step["input"]!.GetValue<string>();
             var program = ExpressionSegments.Read(text).Single().Expression;
             var checks = standalone.DeepClone().AsObject();
-            if (scope.ReadableBranches) program = DirectLexicalValues(program, checks, scope.SimplifiedLocals);
-            else QualifyLexicalContracts(program, checks);
+            program = DirectLexicalValues(program, checks, true);
             step["expression_contracts"] = new JsonObject { [""] = checks };
-            step["input"] = "${\n" + FormatProgram(program, true, scope.ReadableBranches) + "\n}";
+            step["input"] = "${\n" + FormatProgram(program, true, true) + "\n}";
         }
         step.Remove("__lexical_contracts"); step.Remove("__lexical_pointer");
         return step;
@@ -81,7 +80,7 @@ public sealed partial class PlanningGraphCompiler
                     var body = Expand(MappingProgram(mapping.Arguments[0]), checkedLocals);
                     // A replaced call may follow `return`. Whitespace from the
                     // nested program must not introduce automatic semicolon insertion.
-                    if (scope.ReadableBranches) body = body.Trim();
+                    body = body.Trim();
                     static bool Address(Node value) => value is Identifier || value is MemberExpression member && Address(member.Object) &&
                         (member.Computed ? member.Property is StringLiteral : member.Property is Identifier);
                     if (Address(mapping.Arguments[1]) && SubstituteSource(body, "(" + source + ")", null) is { } direct)
@@ -91,14 +90,14 @@ public sealed partial class PlanningGraphCompiler
                         var properties = captured.Properties.Cast<Property>().ToArray();
                         // Strict lookup already evaluates its two operands once,
                         // in order. Its capture envelope has no independent check.
-                        if (scope.DirectValues && properties.Length == 2 && new Parser().ParseExpression(body) is
+                        if (properties.Length == 2 && new Parser().ParseExpression(body) is
                             CallExpression { Callee: MemberExpression { Object: Identifier { Name: "m" }, Property: Identifier { Name: "lookup" } }, Arguments.Count: 3 } lookup &&
                             lookup.Arguments[2] is StringLiteral && Enumerable.Range(0, 2).All(i =>
                                 lookup.Arguments[i] is MemberExpression { Object: Identifier { Name: "source" }, Computed: false, Property: Identifier field } &&
                                 field.Name == (properties[i].Key is Identifier key ? key.Name : (properties[i].Key as StringLiteral)?.Value)))
                             return "m.lookup(" + string.Join(", ", properties.Select(p => Rewrite(p.Value))) + ", " +
                                 body[lookup.Arguments[2].Start..lookup.Arguments[2].End] + ")";
-                        if (scope.InlineConsumers && properties.Length == 1)
+                        if (properties.Length == 1)
                         {
                             var argument = properties[0].Value;
                             Node root = argument;
@@ -124,29 +123,26 @@ public sealed partial class PlanningGraphCompiler
                         IEnumerable<Node> Nodes(Node value) => new[] { value }.Concat(value.ChildNodes.SelectMany(Nodes));
                         var bodyNodes = Nodes(new Parser().ParseExpression(body)).ToArray();
                         var used = bodyNodes.OfType<Identifier>().Select(n => n.Name).ToHashSet(StringComparer.Ordinal);
-                        if (scope.InlineConsumers) used.UnionWith(BindingNames());
+                        used.UnionWith(BindingNames());
                         var bindings = properties.Select((p, i) =>
                         {
                             var field = p.Key is Identifier id ? id.Name : ((StringLiteral)p.Key).Value;
                             var stem = "binding_" + (Identifier().IsMatch(field) ? field : i.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                            if (scope.InlineConsumers)
+                            // Use the declared receiving field when a
+                            // captured input has only a physical identity.
+                            // This affects lexical names, never addressing.
+                            var hint = field.Contains("task_", StringComparison.Ordinal) ? bodyNodes.OfType<Property>().FirstOrDefault(property =>
                             {
-                                // Use the declared receiving field when a
-                                // captured input has only a physical identity.
-                                // This affects lexical names, never addressing.
-                                var hint = field.Contains("task_", StringComparison.Ordinal) ? bodyNodes.OfType<Property>().FirstOrDefault(property =>
+                                Node selected = property.Value;
+                                while (selected is MemberExpression member)
                                 {
-                                    Node selected = property.Value;
-                                    while (selected is MemberExpression member)
-                                    {
-                                        if (member.Object is Identifier { Name: "source" })
-                                            return (member.Computed ? (member.Property as StringLiteral)?.Value : (member.Property as Identifier)?.Name) == field;
-                                        selected = member.Object;
-                                    }
-                                    return false;
-                                })?.Key : null;
-                                stem = ProducerName(p.Value, hint is Identifier target ? target.Name : hint is StringLiteral label ? label.Value : field);
-                            }
+                                    if (member.Object is Identifier { Name: "source" })
+                                        return (member.Computed ? (member.Property as StringLiteral)?.Value : (member.Property as Identifier)?.Name) == field;
+                                    selected = member.Object;
+                                }
+                                return false;
+                            })?.Key : null;
+                            stem = ProducerName(p.Value, hint is Identifier target ? target.Name : hint is StringLiteral label ? label.Value : field);
                             var name = stem; var suffix = 2;
                             while (!used.Add(name)) name = stem + "_" + (suffix++).ToString(System.Globalization.CultureInfo.InvariantCulture);
                             return (Field: field, Name: name);

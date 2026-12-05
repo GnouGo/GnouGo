@@ -4,7 +4,7 @@ This correction continues PR #117 from `4bb64d12`. It preserves TaskPlan, compil
 
 ## Retained failure
 
-The [previous Amazon execution](targeted-planning-revisions-2026-10-05.md#fresh-amazon-planning-checkpoint-before-execution) consumed all 44 observation pages but passed a 902,877-byte superset of compact fields to a global decision. Most bytes were action references unnecessary for that decision. Request admission correctly stopped before inference. Its logical journal reached 148,723,254 bytes, including 114,727,213 bytes of repeated execution snapshots. That run is retained and is not replayed.
+The [previous Amazon execution](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/docs/targeted-planning-revisions-2026-10-05.md#fresh-amazon-planning-checkpoint-before-execution) consumed all 44 observation pages but passed a 902,877-byte superset of compact fields to a global decision. Most bytes were action references unnecessary for that decision. Request admission correctly stopped before inference. Its logical journal reached 148,723,254 bytes, including 114,727,213 bytes of repeated execution snapshots. That run is retained and is not replayed.
 
 ## Consumer-specific views
 

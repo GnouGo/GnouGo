@@ -1,0 +1,14 @@
+{
+  "kind": "isolated pinned MCP byte-count contract test",
+  "assemblySha256": "cc145ba13da4fcbe6ca18648f85cd0bcc935321b5aead98a22764a0685bf0cdc",
+  "sourceBytes": 47,
+  "httpStatus": 201,
+  "observedRequestBodies": 2,
+  "observedUploadSha256": "7196567f4821c38340df8c41a4506030863cdfaa3810f846b9a9f372ad26734d",
+  "mismatchedReceiptBytes": 48,
+  "mismatchRejectedBeforeReturn": true,
+  "matchingReceiptBytes": 47,
+  "matchingReceiptReturned": true,
+  "publicReceiptHasDigest": false,
+  "executedDeckCraft": false
+}

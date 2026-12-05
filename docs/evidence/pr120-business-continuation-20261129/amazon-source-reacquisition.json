@@ -1,0 +1,170 @@
+{
+  "scope": "Offline frozen selection and cleanup. The model and Browser adapters used local fixtures. A separate native Browser MCP process contacted only the loopback redirect fixture.",
+  "retainedSource": "e53e7b945c5be7d97097dfcad02aff3cd4637e80",
+  "owner": "amazon-workbook-20261129-c",
+  "revision": 207,
+  "compiledYamlSha256": "7641adb20f453e03eadd93519b87e40a1a3ec62d77e82b339b46211bc8f01c1f",
+  "plan": "Unmodified retained TaskPlan. Read native step results without adding outputs or substituting generated logic.",
+  "acquisition": {
+    "url": "https://www.amazon.fr/s?k=synthetic%20fixture",
+    "format": "observation_complete",
+    "waitUntil": "domcontentloaded",
+    "prefixAttribute": "data-asin",
+    "prefixGroups": 10,
+    "retryArgumentsEqual": true
+  },
+  "populations": {
+    "A": {
+      "id": "fixture-population-A",
+      "rows": 12,
+      "linkCount": 12,
+      "completeFixtureSha256": "4c041fc23aa8c76fe0949938d74158675ce8ac5e8d1738045355a2fa42c454fe"
+    },
+    "B": {
+      "id": "fixture-population-B",
+      "rows": 11,
+      "linkCount": 10,
+      "completeFixtureSha256": "3d8f648a25e6ea5c30f215a1b2eb744be032279de006f1d2bb9a153c4be2dc76"
+    }
+  },
+  "acceptedReacquisition": {
+    "promptInputs": "The review received B\u2019s snapshot ID and text. Classification received B\u2019s ten literal hrefs. Every decision rejected any A-only marker in its prompt.",
+    "firstHref": "https://www.amazon.fr/dp/B000000001?fixture=PopBOnly",
+    "lastHref": "https://www.amazon.fr/dp/B000000010?fixture=PopBOnly",
+    "orderedIndices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "nativeChecksPerProduct": [
+      "inRange",
+      "originalHrefPresent",
+      "exactHref",
+      "increasing"
+    ],
+    "expectedValues": true
+  },
+  "cases": [
+    {
+      "case": "withheld_accepted",
+      "reads": 2,
+      "calls": [
+        "review:B",
+        "classify:B"
+      ],
+      "cleanupCalls": 1,
+      "status": "complete",
+      "proposals": 10,
+      "checks": 10
+    },
+    {
+      "case": "withheld_withheld",
+      "reads": 2,
+      "calls": [
+        "review:B"
+      ],
+      "cleanupCalls": 1,
+      "status": "incomplete",
+      "proposals": 0,
+      "checks": 0
+    },
+    {
+      "case": "withheld_absent",
+      "reads": 2,
+      "calls": [
+        "review:B"
+      ],
+      "cleanupCalls": 1,
+      "workflowError": "CONTRACT_UNSATISFIED",
+      "reason": "No declared selection path was present. [workflow 'main', step 'n_7bd75be62cf86433']"
+    },
+    {
+      "case": "absent_first",
+      "reads": 1,
+      "calls": [],
+      "cleanupCalls": 1,
+      "workflowError": "CONTRACT_UNSATISFIED",
+      "reason": "No declared selection path was present. [workflow 'w_2cdac06716ad6a1d', step 'n_048c4578d78ace32']"
+    },
+    {
+      "case": "withheld_null",
+      "reads": 2,
+      "calls": [
+        "review:B"
+      ],
+      "cleanupCalls": 1,
+      "status": "incomplete",
+      "proposals": 0,
+      "checks": 0
+    },
+    {
+      "case": "null_first",
+      "reads": 1,
+      "calls": [
+        "review:A"
+      ],
+      "cleanupCalls": 1,
+      "status": "incomplete",
+      "proposals": 0,
+      "checks": 0
+    },
+    {
+      "case": "withheld_real_wire",
+      "reads": 2,
+      "calls": [
+        "review:B"
+      ],
+      "cleanupCalls": 1,
+      "status": "incomplete",
+      "proposals": 0,
+      "checks": 0
+    }
+  ],
+  "freshBrowserWire": {
+    "transport": "stdio",
+    "requested": "/search?q=fixture",
+    "final": "/product/landing",
+    "hops": [
+      {
+        "method": "GET",
+        "statusCode": 302
+      },
+      {
+        "method": "GET",
+        "statusCode": 200
+      }
+    ],
+    "snapshotId": "750c59c06a4b4fab847e0bf12e915827",
+    "structuredAndTextPayloadsEqual": true,
+    "observedSourceAccepted": null,
+    "legacyTextMarkerOmitted": true,
+    "wireReceiptSha256": "7f5ddc7ee67121734a77af67b981ab47ac2b8b30608962d11510b963258e1be9",
+    "actualBrowserCloseResult": true
+  },
+  "validation": {
+    "before": "The real redirect regression failed because the successful complete response omitted the property.",
+    "focusedBrowserWireAndSchema": {
+      "passed": 16,
+      "failed": 0,
+      "skipped": 0
+    },
+    "amazonFixtureAndOracle": {
+      "passed": 33,
+      "failed": 0,
+      "skipped": 0
+    },
+    "browserNavigationCompleteCaptureAndWire": {
+      "passed": 59,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "businessDeliverables": "The partial frozen plan declares no public outputs. The verified native selection ends before product visits, workbook creation or publication."
+}

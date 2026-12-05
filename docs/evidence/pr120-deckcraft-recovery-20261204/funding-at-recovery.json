@@ -1,0 +1,20 @@
+{
+  "campaign": "pr120-agent-routing-20261126-30",
+  "authorization": "gnougo-pr120-2026-12-04-supplement-30-eur-once",
+  "previousCeilingEur": 190,
+  "ceilingEur": 220,
+  "authorizedAtUtc": "2026-12-04T07:10:39.5160608+00:00",
+  "historyEntriesBefore": 6,
+  "historyEntriesAfter": 7,
+  "matchingAuthorizationsAfter": 1,
+  "physicalAttempts": 3811,
+  "measuredUsageEur": "162.76691261081072914760720406",
+  "unknownUsageAttempts": 9,
+  "httpReservationsEur": "6.6062255125284738041002277909",
+  "retainedSeparateApplicationEur": "1.9647508919682904737575167342",
+  "originalUnsentHoldEur": "0.6261698599852616064848931466",
+  "balanceAfterResolutionEur": "48.6621109846925065745350514058",
+  "executionVerificationReserveEur": "8.75",
+  "planningAllowanceAfterResolutionEur": "39.9121109846925065745350514058",
+  "newPhysicalAttemptsAtDisposition": 0
+}

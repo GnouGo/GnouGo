@@ -94,7 +94,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
                     Outputs = [new("success", Ref("write", "success")), new("path", Ref("write", "filePath"))],
                     Always = [new() { Id = "close", Kind = "operation", Objective = "Close on success or failure", Operation = Operation("close") }] }
             };
-            var compiled = BusinessCompilation(plan, catalog, "compact-bindings-v15");
+            var compiled = BusinessCompilation(plan, catalog);
             Assert.DoesNotContain("mapping.dynamic", compiled.Yaml); Assert.DoesNotContain("llm.call", compiled.Yaml);
             var items = variant == "empty" ? new JsonArray() : new JsonArray(new JsonObject { ["href"] = null, ["label"] = "Missing product" },
                 new JsonObject { ["href"] = repeated, ["label"] = "Offered first" }, new JsonObject { ["href"] = repeated, ["label"] = "Offered repeat" },

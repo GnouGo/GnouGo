@@ -31,6 +31,8 @@ internal static class PlanningContractCompatibility
         // that source into an inclusive union would lose this useful constraint.
         // Identical reference text is sufficient only in the same schema environment.
         if (JsonNode.DeepEquals(actual, expected) && (!References(actual) || JsonNode.DeepEquals(sourceRoot, targetRoot))) return true;
+        if (PlanningContractShapes.IsNonNullVariantOf(actual, expected) &&
+            (!References(actual) && !References(expected) || JsonNode.DeepEquals(sourceRoot, targetRoot))) return true;
         if (actual["$ref"] is JsonValue sr)
         {
             var siblings = actual.DeepClone().AsObject(); siblings.Remove("$ref");
@@ -81,7 +83,8 @@ internal static class PlanningContractCompatibility
             return sources.Count > 0 && sources.All(s => Contract(s) is { } schema && Fits(Intersect(schema, siblings), expected, sourceRoot, targetRoot, depth + 1, work));
         }
         // Finite domains are checked against the complete target, including oneOf exclusivity.
-        if (Finite(actual) is { Count: <= 256 } finite && !References(actual) && ValidatorComplete(expected))
+        // A standalone const or enum contains instance data and can safely include "$ref" keys.
+        if (Finite(actual) is { Count: <= 256 } finite && (actual.Count == 1 || !References(actual)) && ValidatorComplete(expected))
             return finite.Where(v => PlanningContractValidation.ValidateInstance(v, actual).Count == 0)
                 .All(v => PlanningContractValidation.ValidateInstance(v, expected).Count == 0);
         if ((expected["anyOf"] ?? expected["oneOf"]) is JsonArray targets)

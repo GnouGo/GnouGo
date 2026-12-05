@@ -1,0 +1,524 @@
+{
+  "source_review": "a66514c5",
+  "scope": "Retained local benchmark planning indexes and protected review, model-usage and HTTP campaign journals. Current first-products-v12 policy uses oracle amazon-business-v16.",
+  "indexed_amazon_session_status": {
+    "saved": 4,
+    "stopped": 36,
+    "cancelled": 2,
+    "generating": 1
+  },
+  "saved_first_products_owners": [
+    {
+      "owner": "amazon-workbook-20261129-b",
+      "campaign": "pr120-agent-routing-20261126-30",
+      "source": "f7106d47125e7411381d21345f850d63cc74c09f",
+      "model": "gpt-6.1-terra",
+      "reviewed_requirements": 4,
+      "protected_session_index_status": "saved",
+      "saved_revision": 199,
+      "planning_calls": 79,
+      "planning_settled_eur": "2.3406765375854214123006833714",
+      "runtime_model_output_limit": 32768,
+      "files_delivery_capture": false,
+      "captured_mcp_servers": [
+        "GnOuGo.Browser.Mcp",
+        "GnOuGo.Document.Mcp"
+      ],
+      "execution_status": "completed",
+      "oracle_passed": false,
+      "review_origin": "delegated_test_reviewed",
+      "peak_planning_exposure_eur": "2.6160341685649202733485193623",
+      "physical_peak_source": "docs/evidence/pr120-business-continuation-20261129/amazon-b-planning-physical-exposure.json",
+      "ordinary_reuse": "Completed, incomplete business result. The finalized-read repeat requires a failed, fully finalized predecessor. No Files capture."
+    },
+    {
+      "owner": "improve40-amazon-20261127-234035",
+      "campaign": "pr120-agent-routing-20261126-30",
+      "source": "2c7699f019598def8513140301edc51e00ef142e",
+      "model": "gpt-6.1-terra",
+      "reviewed_requirements": 11,
+      "protected_session_index_status": "saved",
+      "saved_revision": 270,
+      "planning_calls": 106,
+      "planning_settled_eur": "4.3100751708428246013667425971",
+      "runtime_model_output_limit": 4096,
+      "files_delivery_capture": false,
+      "captured_mcp_servers": [
+        "GnOuGo.Browser.Mcp",
+        "GnOuGo.Document.Mcp"
+      ],
+      "execution_status": "failed",
+      "oracle_passed": false,
+      "review_origin": "delegated_test_reviewed",
+      "ordinary_reuse": "Three successor forms already consumed their predecessors. The latest form d77e51f4b9cef37bb24063e5ec55f903 needs reconciliation and never finished cleanup. No Files capture."
+    },
+    {
+      "owner": "win-amazon-first-ten-20261126-090624",
+      "campaign": "pr120-windows-20261125-20",
+      "source": "489f76749baac013d34640bf11b6fd99df554697",
+      "model": "gpt-6.1-terra",
+      "reviewed_requirements": 5,
+      "protected_session_index_status": "saved",
+      "saved_revision": 129,
+      "planning_calls": 46,
+      "planning_settled_eur": "1.8601577503429355281207133061",
+      "runtime_model_output_limit": 4096,
+      "files_delivery_capture": false,
+      "captured_mcp_servers": [
+        "GnOuGo.Browser.Mcp",
+        "GnOuGo.Document.Mcp",
+        "GnOuGo.GithubCopilot.Mcp"
+      ],
+      "execution_status": "failed",
+      "oracle_passed": false,
+      "review_origin": "delegated_test_reviewed",
+      "peak_planning_exposure_eur": "2.0975125743026977594878829448",
+      "peak_ordinal": 46,
+      "physical_chronology": [
+        {
+          "ordinal": 1,
+          "stage": "construction_intent",
+          "prior_settled_eur": "0",
+          "physical_reservation_eur": "0.0412985825331504343850022862",
+          "admission_exposure_eur": "0.0412985825331504343850022862",
+          "settled_eur": "0.0095176040237768632830361225"
+        },
+        {
+          "ordinal": 2,
+          "stage": "construction_select",
+          "prior_settled_eur": "0.0095176040237768632830361225",
+          "physical_reservation_eur": "0.0461431184270690443529949703",
+          "admission_exposure_eur": "0.0556607224508459076360310928",
+          "settled_eur": "0.0070484682213077274805669867"
+        },
+        {
+          "ordinal": 3,
+          "stage": "construction_implementation",
+          "prior_settled_eur": "0.0165660722450845907636031092",
+          "physical_reservation_eur": "0.0652286236854138088705989941",
+          "admission_exposure_eur": "0.0817946959304983996342021033",
+          "settled_eur": "0.0107956104252400548696844993"
+        },
+        {
+          "ordinal": 4,
+          "stage": "construction_discovery",
+          "prior_settled_eur": "0.0273616826703246456332876085",
+          "physical_reservation_eur": "0.0759716506630086877000457247",
+          "admission_exposure_eur": "0.1033333333333333333333333332",
+          "settled_eur": "0.0119272976680384087791495199"
+        },
+        {
+          "ordinal": 5,
+          "stage": "construction_discovery",
+          "prior_settled_eur": "0.0392889803383630544124371284",
+          "physical_reservation_eur": "0.0801851851851851851851851852",
+          "admission_exposure_eur": "0.1194741655235482395976223136",
+          "settled_eur": "0.0130909922267946959304983996"
+        },
+        {
+          "ordinal": 6,
+          "stage": "construction_discovery",
+          "prior_settled_eur": "0.0523799725651577503429355280",
+          "physical_reservation_eur": "0.1060562414266117969821673525",
+          "admission_exposure_eur": "0.1584362139917695473251028805",
+          "settled_eur": "0.0189666209419295839048925469"
+        },
+        {
+          "ordinal": 7,
+          "stage": "construction_discovery",
+          "prior_settled_eur": "0.0713465935070873342478280749",
+          "physical_reservation_eur": "0.2041655235482395976223136717",
+          "admission_exposure_eur": "0.2755121170553269318701417466",
+          "settled_eur": "0.0390214906264288980338363054"
+        },
+        {
+          "ordinal": 8,
+          "stage": "construction_discovery",
+          "prior_settled_eur": "0.1103680841335162322816643803",
+          "physical_reservation_eur": "0.2053406492912665752171925011",
+          "admission_exposure_eur": "0.3157087334247828074988568814",
+          "settled_eur": "0.0383424782807498856881572931"
+        },
+        {
+          "ordinal": 9,
+          "stage": "construction_discovery",
+          "prior_settled_eur": "0.1487105624142661179698216734",
+          "physical_reservation_eur": "0.2817489711934156378600823045",
+          "admission_exposure_eur": "0.4304595336076817558299039779",
+          "settled_eur": "0.0510882487425697302240512117"
+        },
+        {
+          "ordinal": 10,
+          "stage": "construction_discovery",
+          "prior_settled_eur": "0.1997988111568358481938728851",
+          "physical_reservation_eur": "0.2943118427069044352994970279",
+          "admission_exposure_eur": "0.4941106538637402834933699130",
+          "settled_eur": "0.0540763603109282121627800640"
+        },
+        {
+          "ordinal": 11,
+          "stage": "construction_discovery",
+          "prior_settled_eur": "0.2538751714677640603566529491",
+          "physical_reservation_eur": "0.3248696844993141289437585734",
+          "admission_exposure_eur": "0.5787448559670781893004115225",
+          "settled_eur": "0.0611545496113397347965249200"
+        },
+        {
+          "ordinal": 12,
+          "stage": "construction_draft",
+          "prior_settled_eur": "0.3150297210791037951531778691",
+          "physical_reservation_eur": "0.3074919981710105166895290352",
+          "admission_exposure_eur": "0.6225217192501143118427069043",
+          "settled_eur": "0.0547187928669410150891632373"
+        },
+        {
+          "ordinal": 13,
+          "stage": "construction_draft",
+          "prior_settled_eur": "0.3697485139460448102423411064",
+          "physical_reservation_eur": "0.3263214449016918152720621856",
+          "admission_exposure_eur": "0.6960699588477366255144032920",
+          "settled_eur": "0.0573342478280749885688157293"
+        },
+        {
+          "ordinal": 14,
+          "stage": "construction_implementation",
+          "prior_settled_eur": "0.4270827617741197988111568357",
+          "physical_reservation_eur": "0.0981778692272519433013260174",
+          "admission_exposure_eur": "0.5252606310013717421124828531",
+          "settled_eur": "0.0174828532235939643347050754"
+        },
+        {
+          "ordinal": 15,
+          "stage": "construction_implementation",
+          "prior_settled_eur": "0.4445656149977137631458619111",
+          "physical_reservation_eur": "0.1887151348879743941472336534",
+          "admission_exposure_eur": "0.6332807498856881572930955645",
+          "settled_eur": "0.0383127572016460905349794239"
+        },
+        {
+          "ordinal": 16,
+          "stage": "construction_draft",
+          "prior_settled_eur": "0.4828783721993598536808413350",
+          "physical_reservation_eur": "0.2717398262459990855052583448",
+          "admission_exposure_eur": "0.7546181984453589391860996798",
+          "settled_eur": "0.0437700045724737082761774120"
+        },
+        {
+          "ordinal": 17,
+          "stage": "construction_draft",
+          "prior_settled_eur": "0.5266483767718335619570187470",
+          "physical_reservation_eur": "0.3511842706904435299497027892",
+          "admission_exposure_eur": "0.8778326474622770919067215362",
+          "settled_eur": "0.0592706904435299497027892090"
+        },
+        {
+          "ordinal": 18,
+          "stage": "construction_implementation",
+          "prior_settled_eur": "0.5859190672153635116598079560",
+          "physical_reservation_eur": "0.0983424782807498856881572931",
+          "admission_exposure_eur": "0.6842615454961133973479652491",
+          "settled_eur": "0.0187402834933699131229995428"
+        },
+        {
+          "ordinal": 19,
+          "stage": "construction_discovery",
+          "prior_settled_eur": "0.6046593507087334247828074988",
+          "physical_reservation_eur": "0.2544421582075903063557384545",
+          "admission_exposure_eur": "0.8591015089163237311385459533",
+          "settled_eur": "0.0430498399634202103337905807"
+        },
+        {
+          "ordinal": 20,
+          "stage": "construction_draft",
+          "prior_settled_eur": "0.6477091906721536351165980795",
+          "physical_reservation_eur": "0.3519547325102880658436213992",
+          "admission_exposure_eur": "0.9996639231824417009602194787",
+          "settled_eur": "0.0560379515317786922725194330"
+        },
+        {
+          "ordinal": 21,
+          "stage": "construction_draft",
+          "prior_settled_eur": "0.7037471422039323273891175125",
+          "physical_reservation_eur": "0.3847393689986282578875171468",
+          "admission_exposure_eur": "1.0884865112025605852766346593",
+          "settled_eur": "0.0712048468221307727480566987"
+        },
+        {
+          "ordinal": 22,
+          "stage": "construction_draft",
+          "prior_settled_eur": "0.7749519890260631001371742112",
+          "physical_reservation_eur": "0.3945450388660265203475080018",
+          "admission_exposure_eur": "1.1694970278920896204846822130",
+          "settled_eur": "0.0622336534064929126657521719"
+        },
+        {
+          "ordinal": 23,
+          "stage": "construction_local_judge",
+          "prior_settled_eur": "0.8371856424325560128029263831",
+          "physical_reservation_eur": "0.1683882030178326474622770919",
+          "admission_exposure_eur": "1.0055738454503886602652034750",
+          "settled_eur": "0.0288705989940557841792409694"
+        },
+        {
+          "ordinal": 24,
+          "stage": "replan",
+          "prior_settled_eur": "0.8660562414266117969821673525",
+          "physical_reservation_eur": "0.5580727023319615912208504801",
+          "admission_exposure_eur": "1.4241289437585733882030178326",
+          "settled_eur": "0.0920598994055784179240969364"
+        },
+        {
+          "ordinal": 25,
+          "stage": "construction_local_judge",
+          "prior_settled_eur": "0.9581161408321902149062642889",
+          "physical_reservation_eur": "0.3581229995427526291723822588",
+          "admission_exposure_eur": "1.3162391403749428440786465477",
+          "settled_eur": "0.0524005486968449931412894376"
+        },
+        {
+          "ordinal": 26,
+          "stage": "construction_select",
+          "prior_settled_eur": "1.0105166895290352080475537265",
+          "physical_reservation_eur": "0.0507338820301783264746227709",
+          "admission_exposure_eur": "1.0612505715592135345221764974",
+          "settled_eur": "0.0071262002743484224965706447"
+        },
+        {
+          "ordinal": 27,
+          "stage": "construction_implementation",
+          "prior_settled_eur": "1.0176428898033836305441243712",
+          "physical_reservation_eur": "0.1103566529492455418381344307",
+          "admission_exposure_eur": "1.1279995427526291723822588019",
+          "settled_eur": "0.0190512117055326931870141747"
+        },
+        {
+          "ordinal": 28,
+          "stage": "construction_implementation",
+          "prior_settled_eur": "1.0366941015089163237311385459",
+          "physical_reservation_eur": "0.2362802926383173296753543667",
+          "admission_exposure_eur": "1.2729743941472336534064929126",
+          "settled_eur": "0.0446319158664837677183356196"
+        },
+        {
+          "ordinal": 29,
+          "stage": "construction_draft",
+          "prior_settled_eur": "1.0813260173754000914494741655",
+          "physical_reservation_eur": "0.3108733424782807498856881573",
+          "admission_exposure_eur": "1.3921993598536808413351623228",
+          "settled_eur": "0.0497942386831275720164609053"
+        },
+        {
+          "ordinal": 30,
+          "stage": "construction_draft",
+          "prior_settled_eur": "1.1311202560585276634659350708",
+          "physical_reservation_eur": "0.3160059442158207590306355738",
+          "admission_exposure_eur": "1.4471262002743484224965706446",
+          "settled_eur": "0.0529789666209419295839048925"
+        },
+        {
+          "ordinal": 31,
+          "stage": "construction_draft",
+          "prior_settled_eur": "1.1840992226794695930498399633",
+          "physical_reservation_eur": "0.3876543209876543209876543210",
+          "admission_exposure_eur": "1.5717535436671239140374942843",
+          "settled_eur": "0.0732578875171467764060356653"
+        },
+        {
+          "ordinal": 32,
+          "stage": "construction_local_judge",
+          "prior_settled_eur": "1.2573571101966163694558756286",
+          "physical_reservation_eur": "0.2656995884773662551440329218",
+          "admission_exposure_eur": "1.5230566986739826245999085504",
+          "settled_eur": "0.0394901691815272062185642433"
+        },
+        {
+          "ordinal": 33,
+          "stage": "construction_select",
+          "prior_settled_eur": "1.2968472793781435756744398719",
+          "physical_reservation_eur": "0.0542844078646547782350251486",
+          "admission_exposure_eur": "1.3511316872427983539094650205",
+          "settled_eur": "0.0086511202560585276634659351"
+        },
+        {
+          "ordinal": 34,
+          "stage": "construction_implementation",
+          "prior_settled_eur": "1.3054983996342021033379058070",
+          "physical_reservation_eur": "0.1206081390032007315957933242",
+          "admission_exposure_eur": "1.4261065386374028349336991312",
+          "settled_eur": "0.0219935985368084133516232282"
+        },
+        {
+          "ordinal": 35,
+          "stage": "construction_implementation",
+          "prior_settled_eur": "1.3274919981710105166895290352",
+          "physical_reservation_eur": "0.1731595793324188385916780978",
+          "admission_exposure_eur": "1.5006515775034293552812071330",
+          "settled_eur": "0.0309876543209876543209876543"
+        },
+        {
+          "ordinal": 36,
+          "stage": "construction_discovery",
+          "prior_settled_eur": "1.3584796524919981710105166895",
+          "physical_reservation_eur": "0.2261705532693187014174668496",
+          "admission_exposure_eur": "1.5846502057613168724279835391",
+          "settled_eur": "0.0346113397347965249199817101"
+        },
+        {
+          "ordinal": 37,
+          "stage": "construction_discovery",
+          "prior_settled_eur": "1.3930909922267946959304983996",
+          "physical_reservation_eur": "0.2346227709190672153635116598",
+          "admission_exposure_eur": "1.6277137631458619112940100594",
+          "settled_eur": "0.0366392318244170096021947874"
+        },
+        {
+          "ordinal": 38,
+          "stage": "construction_discovery",
+          "prior_settled_eur": "1.4297302240512117055326931870",
+          "physical_reservation_eur": "0.2495358939186099679926840421",
+          "admission_exposure_eur": "1.6792661179698216735253772291",
+          "settled_eur": "0.0392706904435299497027892090"
+        },
+        {
+          "ordinal": 39,
+          "stage": "construction_discovery",
+          "prior_settled_eur": "1.4690009144947416552354823960",
+          "physical_reservation_eur": "0.4125057155921353452217649748",
+          "admission_exposure_eur": "1.8815066300868770004572473708",
+          "settled_eur": "0.0649931412894375857338820302"
+        },
+        {
+          "ordinal": 40,
+          "stage": "construction_draft",
+          "prior_settled_eur": "1.5339940557841792409693644262",
+          "physical_reservation_eur": "0.3124737082761774119798811157",
+          "admission_exposure_eur": "1.8464677640603566529492455419",
+          "settled_eur": "0.0507361682670324645633287609"
+        },
+        {
+          "ordinal": 41,
+          "stage": "construction_draft",
+          "prior_settled_eur": "1.5847302240512117055326931871",
+          "physical_reservation_eur": "0.3463557384545038866026520347",
+          "admission_exposure_eur": "1.9310859625057155921353452218",
+          "settled_eur": "0.0570233196159122085048010974"
+        },
+        {
+          "ordinal": 42,
+          "stage": "construction_draft",
+          "prior_settled_eur": "1.6417535436671239140374942845",
+          "physical_reservation_eur": "0.3485985368084133516232281664",
+          "admission_exposure_eur": "1.9903520804755372656607224509",
+          "settled_eur": "0.0618815729309556470050297211"
+        },
+        {
+          "ordinal": 43,
+          "stage": "construction_draft",
+          "prior_settled_eur": "1.7036351165980795610425240056",
+          "physical_reservation_eur": "0.3483310470964791952446273434",
+          "admission_exposure_eur": "2.0519661636945587562871513490",
+          "settled_eur": "0.0609647919524462734339277549"
+        },
+        {
+          "ordinal": 44,
+          "stage": "construction_local_judge",
+          "prior_settled_eur": "1.7645999085505258344764517605",
+          "physical_reservation_eur": "0.2870598994055784179240969364",
+          "admission_exposure_eur": "2.0516598079561042524005486969",
+          "settled_eur": "0.0448468221307727480566986740"
+        },
+        {
+          "ordinal": 45,
+          "stage": "construction_select",
+          "prior_settled_eur": "1.8094467306812985825331504345",
+          "physical_reservation_eur": "0.0553155006858710562414266118",
+          "admission_exposure_eur": "1.8647622313671696387745770463",
+          "settled_eur": "0.0086671239140374942844078647"
+        },
+        {
+          "ordinal": 46,
+          "stage": "construction_global_judge",
+          "prior_settled_eur": "1.8181138545953360768175582992",
+          "physical_reservation_eur": "0.2793987197073616826703246456",
+          "admission_exposure_eur": "2.0975125743026977594878829448",
+          "settled_eur": "0.0420438957475994513031550069"
+        }
+      ],
+      "nonoverlapping_settled_attempts": 46,
+      "observed_failure": "AGENT_WORKSPACE_UNAVAILABLE",
+      "business_product_visits": 0,
+      "ordinary_reuse": "Failed on AGENT_WORKSPACE_UNAVAILABLE. Its original source predates the reusable review grant required for another form. No Files capture."
+    },
+    {
+      "owner": "win-amazon-first-ten-20261126-093548",
+      "campaign": "pr120-windows-20261125-20",
+      "source": "f06909f2dab10f82e813cf178532552d2575bb12",
+      "model": "gpt-6.1-terra",
+      "reviewed_requirements": 3,
+      "protected_session_index_status": "saved",
+      "saved_revision": 216,
+      "planning_calls": 86,
+      "planning_settled_eur": "3.7404892546867855509830818477",
+      "runtime_model_output_limit": 4096,
+      "files_delivery_capture": false,
+      "captured_mcp_servers": [
+        "GnOuGo.Browser.Mcp",
+        "GnOuGo.Document.Mcp",
+        "GnOuGo.GithubCopilot.Mcp"
+      ],
+      "execution_status": "needs_reconciliation",
+      "oracle_passed": false,
+      "review_origin": "delegated_test_reviewed",
+      "ordinary_reuse": "Journal needs reconciliation and cleanup is incomplete. Its original source predates the reusable review grant. No Files capture."
+    }
+  ],
+  "current_trial": {
+    "owner": "amazon-workbook-20261129-e",
+    "files_delivery_capture": true,
+    "opened_available_after_holds_eur": "3.5644367179383978330699620907",
+    "terminal_settled_eur": "1.4401252847380410022779043281",
+    "derived_remaining_eur": "2.1243114332003568307920577626",
+    "captured_execution_and_verification_reserve_eur": "0.82",
+    "minimum_current_text_call_reservation_eur": "0.256",
+    "previous_observed_b_first_text_call_reservation_eur": "0.3679635535307517084282460137",
+    "final_campaign_audit_available_eur": "2.1243114332003568307920576007",
+    "known_campaign_tariff_eur": "96.45574943052391799544419457",
+    "physical_holds_eur": "0.8634715261958997722095671982",
+    "application_holds_eur": "0.5564676100798254015541806311",
+    "accepted_requirements_in_current_terminal_session": 6,
+    "workflow_output_token_cap": 8192,
+    "separate_execution_proxy_output_token_cap": 16384,
+    "balance_basis": "Use final_campaign_audit_available_eur. The independently reconstructed opening less E receipts differs by less than 1e-24 EUR from aggregation of the final campaign totals."
+  },
+  "limits": [
+    "Physical reservations are transient. A historical peak is an evidence-based planning threshold for that recorded path and tariff, not a mathematical lower bound for new behavior.",
+    "The protected application budget has a distinct valuation. All settled and peak costs here use campaign HTTP journal tariffs, not provider invoices.",
+    "The historical owners predate the authenticated Files delivery capture. A successful generated, caller-downloadable complete execution was not observed for these owners.",
+    "Runtime and verification require headroom beyond planning. The minimum text-call reservation does not fund all visits, extraction, XLSX readback and caller delivery.",
+    "Ordinary retained form execution stays bound to the original owner, saved artifact and its qualifying journal. A fresh business diagnostic cannot inherit that agent or approval."
+  ],
+  "cheapest_observed_profile_comparison": {
+    "owner": "win-amazon-first-ten-20261126-090624",
+    "remaining_if_only_old_peak_reserved_eur": "0.0267988588976590713041746559",
+    "remaining_after_old_total_settled_eur": "0.2641536828574213026713442946",
+    "deficit_old_planning_peak_plus_E_ring_fenced_reserve_eur": "0.7932011411023409286958253441",
+    "deficit_old_planning_peak_plus_one_minimum_current_text_reservation_eur": "0.2292011411023409286958253441",
+    "historic_five_requirements": [
+      "Search the supplied query and extract the product name, description and price",
+      "Save the workbook at its workflow-relative path with three ordered headers",
+      "Capture the unfiltered search and its original ranked cards, including sponsored items",
+      "Visit each selected page in order, distinguish unavailable fields and failed visits",
+      "Write and return the XLSX and close Browser"
+    ],
+    "difference": "The historical workflow used a 4,096-token execution cap and added GithubCopilot MCP. It lacked the modern authenticated same-origin Files delivery contract, ordered cell readback and caller download evidence required by the current workbook qualification."
+  },
+  "inventory_sources": [
+    "43 Amazon-named tenant benchmark planning session index rows, cross-checked against saved/approved/final-review rows for every local index. Other saved rows were Code scenarios.",
+    "pr120-windows-amazon-20261126.json, protected run, usage and all 46 specific inspect-http-request receipts",
+    "pr120-agent-routing-20261126/amazon-attempt-1..7.json (zero saved agents)",
+    "pr120-planner-improvement-20261127/server-amazon-18.json and protected chained form reports",
+    "pr120-business-continuation-20261129/amazon-b-planning-physical-exposure.json",
+    "pr120-business-continuation-20261129/amazon-fresh-owner-reuse.json",
+    "campaign-final-audit.json"
+  ]
+}

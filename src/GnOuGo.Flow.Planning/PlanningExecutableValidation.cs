@@ -11,8 +11,11 @@ namespace GnOuGo.Flow.Planning;
 public static class PlanningExecutableValidation
 {
     public static IReadOnlyList<PlanningDiagnostic> Validate(PlanningGraph graph, PlanningCatalog catalog)
+        => Validate(graph, catalog, advisoryOptimization: false);
+
+    internal static IReadOnlyList<PlanningDiagnostic> Validate(PlanningGraph graph, PlanningCatalog catalog, bool advisoryOptimization)
     {
-        var errors = PlanningStructureValidation.Validate(graph, catalog).ToList();
+        var errors = PlanningStructureValidation.Validate(graph, catalog, advisoryOptimization).ToList();
         // Only broken identities or cycles prevent safe traversal. Report independent
         // contract errors together so one scope error does not consume an entire replan.
         if (errors.Any(d => d.Code is "WORKFLOW_IDENTITIES_INVALID" or "NODE_IDENTITIES_INVALID" or "PORT_IDENTITIES_INVALID" or "ENTRYPOINT_INVALID" or "DEPENDENCY_CYCLE")) return errors;
@@ -24,6 +27,10 @@ public static class PlanningExecutableValidation
         for (var wi = 0; wi < graph.Workflows.Count; wi++)
         {
             var workflow = graph.Workflows[wi]; var path = "/workflows/" + wi;
+            Func<PlanningValue, JsonObject>? resolver = null;
+            JsonObject ResolveContract(PlanningValue value)
+                => (resolver ??= PlanningGraphValidation.ValueContractResolver(graph, workflow, catalog))(value);
+
             Script(workflow.Functions, path + "/functions");
             foreach (var (node, location) in PlanningGraphValidation.Located(workflow.Steps, path + "/steps").Concat(PlanningGraphValidation.Located(workflow.Finally, path + "/finally")))
             {
@@ -32,7 +39,7 @@ public static class PlanningExecutableValidation
                 {
                     try
                     {
-                        var contract = PlanningGraphValidation.ResolveValueContract(graph, workflow, selector, catalog);
+                        var contract = ResolveContract(selector);
                         var outcomes = contract["type"]?.ToString() == "boolean" ? new[] { "true", "false" }
                             : contract["enum"] is JsonArray values ? values.Select(v => v is JsonValue j && j.TryGetValue<string>(out var label) ? label : v?.ToJsonString()).OfType<string>().ToArray() : null;
                         if (outcomes is not null && node.Cases.Any(c => c.Value is not null && !outcomes.Contains(c.Value, StringComparer.Ordinal)))
@@ -48,7 +55,7 @@ public static class PlanningExecutableValidation
                         if (member.Name is not ("items" or "over")) continue;
                         try
                         {
-                            var contract = PlanningGraphValidation.ResolveValueContract(graph, workflow, member.Value, catalog);
+                            var contract = ResolveContract(member.Value);
                             if (contract["type"]?.ToString() != "array" ||
                                 contract["items"] is not JsonObject && contract["maxItems"]?.ToString() != "0")
                                 throw new InvalidOperationException("The loop item schema is unresolved.");
@@ -121,7 +128,7 @@ public static class PlanningExecutableValidation
                 "boolean" => value.Boolean is null,
                 "object" or "projection" or "dynamic_mapping" => value.Members.Select(m => m.Name).Distinct(StringComparer.Ordinal).Count() != value.Members.Count,
                 "null" or "array" or "input" or "output" or "workflow" or "present" or "expression" or "template" or
-                    "predicate" or "arithmetic" or "json" or "flatten" or "lookup" or "loop_item" or "loop_index" or "loop_previous" or "artifact_collection" or PlanningValues.Omitted => false,
+                    "predicate" or "arithmetic" or "string_operation" or "json" or "array_length" or "flatten" or "lookup" or "at_index" or "object_view" or "loop_item" or "loop_index" or "loop_previous" or "artifact_collection" or PlanningValues.Omitted => false,
                 _ => true
             };
             if (value.Kind is "projection" or "dynamic_mapping" && !adaptation) malformed = true;
@@ -234,7 +241,7 @@ public static class PlanningExecutableValidation
         "object" => new JsonObject(value.Members.Where(m => m.Value.Kind != PlanningValues.Omitted).Select(m => new KeyValuePair<string, JsonNode?>(m.Name, Preview(m.Value)))),
         "array" => new JsonArray(value.Items.Select(Preview).ToArray()),
         "workflow" => new JsonObject { ["kind"] = "local", ["name"] = value.Source },
-        "input" or "output" or "loop_item" or "loop_index" or "loop_previous" or "artifact_collection" or "present" or "expression" or "template" or "predicate" or "arithmetic" or "json" or "flatten" or "lookup" => JsonValue.Create("${data.value}"),
+        "input" or "output" or "loop_item" or "loop_index" or "loop_previous" or "artifact_collection" or "present" or "expression" or "template" or "predicate" or "arithmetic" or "string_operation" or "json" or "array_length" or "flatten" or "lookup" or "at_index" or "object_view" => JsonValue.Create("${data.value}"),
         _ => PlanningGraphValidation.Literal(value)
     };
 }

@@ -1,0 +1,24 @@
+{
+  "status": "final_review",
+  "session": "0015537bda1744818123b640c9765a08",
+  "revision": 672,
+  "planningSource": "a34ae7ec4d04eba01d146c0fae09031b52ac018d",
+  "logicalRequests": 307,
+  "acceptedCheckpoints": 19,
+  "requirements": 22,
+  "closedRequirements": 22,
+  "selectedGlobalReview": 306,
+  "reviewRequestId": "0015537bda1744818123b640c9765a08:307:4db1325d2150fc09f1d23c5a7f70baf2cdc92e0cb140adac394b5a3373b35700:1bcbbc2b6ccfed6148a3c0a1b5f4b489f8c099f629ee3213055a93f0b126fbd1",
+  "reviewResponseHash": "4ef762e0940e1bdd0c24790bc8ec1962f5110b9a3ae86452b7876dde42be6802",
+  "decision": {
+    "verdict": "ok",
+    "reason": "The workflow preserves the requested review, revision, eligibility and checked-publication bindings. The independent caller’s download and SHA-256 verification remains due after return; this assessment does not establish runtime delivery."
+  },
+  "finalPlanHash": "63b7f365b2eac39af1fde2ae7f3e25a71f52b5899e55620bb9c3c6129397c2c0",
+  "retainedPublicationPlanHash": "63b7f365b2eac39af1fde2ae7f3e25a71f52b5899e55620bb9c3c6129397c2c0",
+  "diagnostics": [],
+  "approvableArtifactHash": "0ef346652066f061598e4c9aff417de5f51cb7674de0ddabc60fa41471c347f5",
+  "delegatedTaskEvidenceCount": 125,
+  "delegatedRequirementEvidenceCount": 22,
+  "executionObservedAtReview": false
+}

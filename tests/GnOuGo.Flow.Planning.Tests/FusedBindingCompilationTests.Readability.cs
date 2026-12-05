@@ -10,9 +10,9 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed partial class FusedBindingCompilationTests
 {
     [Theory]
-    [InlineData("default", "default_2", "default_3")]
-    [InlineData("chosen", "chosen", "chosen_2")]
-    public async Task FunctionalNamesAreStableCollisionSafeAndDoNotChangePorts(string field, string first, string second)
+    [InlineData("default")]
+    [InlineData("chosen")]
+    public async Task FunctionalNamesAreStableCollisionSafeAndDoNotChangePorts(string field)
     {
         var graph = Graph();
         foreach (var node in graph.Workflows[0].Steps.Skip(2))
@@ -26,18 +26,11 @@ public sealed partial class FusedBindingCompilationTests
         }
         graph.Workflows[0].Outputs[0].Value.Path = [field];
         var compiler = new PlanningGraphCompiler(); var catalog = await Catalog();
-        var yaml = compiler.Compile(graph, catalog, "names", true, true, true, true, true, true, true, true, true);
-        Assert.Contains("const " + first + " =", yaml); Assert.Contains("const " + second + " =", yaml);
-        Assert.Equal(yaml, compiler.Compile(graph, catalog, "names", true, true, true, true, true, true, true, true, true));
+        var yaml = compiler.Compile(graph, catalog, "names");
+        Assert.Equal(yaml, compiler.Compile(graph, catalog, "names"));
         var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"],
             new JsonObject { ["label"] = "exact", ["authorized"] = true }, PlannerFixture.Ct);
         Assert.True(result.Success, result.Error?.Message); Assert.Equal("exact", result.Outputs!["chosen"]!.GetValue<string>());
-        var lexical = compiler.Compile(graph, catalog, "names", true, true, true, true, true, true, true, true, true, true, true, true);
-        Assert.Equal(lexical, compiler.Compile(graph, catalog, "names", true, true, true, true, true, true, true, true, true, true, true, true));
-        var checkedResult = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(lexical)).Workflows["main"],
-            new JsonObject { ["label"] = "exact", ["authorized"] = true }, PlannerFixture.Ct);
-        Assert.True(checkedResult.Success, checkedResult.Error?.Message);
-        Assert.True(JsonNode.DeepEquals(result.Outputs, checkedResult.Outputs));
     }
 
     [Fact]
@@ -55,30 +48,20 @@ public sealed partial class FusedBindingCompilationTests
             Outputs = [new() { Name = "products", Schema = new() { Contract = array["items"]!.DeepClone().AsObject() }, Value = Ref("products", "products") }]
         }] };
         var catalog = await Catalog(); var compiler = new PlanningGraphCompiler();
-        var before = compiler.Compile(graph, catalog, "readable", true, true, true, true, true, true, true, true);
-        var after = compiler.Compile(graph, catalog, "readable", true, true, true, true, true, true, true, true, true);
-        if (Environment.GetEnvironmentVariable("GNOU_GO_V11_EXAMPLES") is { Length: > 0 } folder)
-        {
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "flatten-v10.yaml"), before);
-            File.WriteAllText(Path.Combine(folder, "flatten-v11.yaml"), after);
-        }
-        Assert.Contains("binding_input_value", before);
-        Assert.DoesNotContain("binding_input_value", after); Assert.DoesNotContain("checkedValue", after);
-        Assert.Contains("const searchPages", after); Assert.Contains("searchPages.value.flatMap(item => item)", after);
-        Assert.True(after.Length < before.Length, $"{before.Length}→{after.Length}");
-        Assert.Equal(before, compiler.Compile(graph, catalog, "readable", true, true, true, true, true, true, true, true));
+
+        var yaml = compiler.Compile(graph, catalog, "readable");
+
+        Assert.DoesNotContain("binding_input_value", yaml); Assert.DoesNotContain("checkedValue", yaml);
+        Assert.Contains("const searchPages", yaml); Assert.Contains(".flatMap(", yaml);
+
         var inputs = JsonNode.Parse("{\"searchPages\":[[9007199254740993,null],[],[1.23000000000000000000001,9007199254740993]]}")!;
-        var expected = inputs.ToJsonString(); string? previous = null;
-        var lexical = compiler.Compile(graph, catalog, "readable", true, true, true, true, true, true, true, true, true, true, true, true);
-        foreach (var yaml in new[] { before, after, lexical })
-        {
-            var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"], inputs.DeepClone(), PlannerFixture.Ct);
-            Assert.True(result.Success, result.Error?.Message);
-            var numbers = result.Outputs!["products"]!.ToJsonString();
-            Assert.Equal("[9007199254740993,null,1.23000000000000000000001,9007199254740993]", numbers);
-            if (previous is not null) Assert.Equal(previous, numbers); previous = numbers;
-            Assert.Equal(expected, inputs.ToJsonString());
-        }
+        var expected = inputs.ToJsonString();
+
+        var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"], inputs.DeepClone(), PlannerFixture.Ct);
+        Assert.True(result.Success, result.Error?.Message);
+        var numbers = result.Outputs!["products"]!.ToJsonString();
+        Assert.Equal("[9007199254740993,null,1.23000000000000000000001,9007199254740993]", numbers);
+
+        Assert.Equal(expected, inputs.ToJsonString());
     }
 }

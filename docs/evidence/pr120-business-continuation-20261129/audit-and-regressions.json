@@ -1,0 +1,52 @@
+{
+  "campaign": "pr120-agent-routing-20261126-30",
+  "opening_audit": {
+    "ceiling_eur": 100,
+    "http_attempts": 2162,
+    "known_input_tokens": 32916361,
+    "known_output_tokens": 1122741,
+    "unknown_http_attempts": 3,
+    "usage_at_tariff_eur": "80.09531435079726651480637915",
+    "uncertain_http_reserved_eur": "0.8634715261958997722095671982",
+    "application_reserved_eur": "0.5564676100798254015541806311",
+    "remaining_after_reservations_eur": "18.4847465129270083114298730189",
+    "invoiced_eur": null
+  },
+  "deployment_checks": {
+    "accepted": true,
+    "configuration_exists": true,
+    "material_hash_matches": true,
+    "configuration_matches": true,
+    "host_fingerprint_matches": true,
+    "authorization_binding_matches": true,
+    "failed_checks": []
+  },
+  "terminal_amazon": {
+    "execution": "469ed3e99b11fe8586f3da3e4669a24b",
+    "original_receipt_sha256": "62c251e60ac1741b51d19df39a48283d268ae913071caf323aa8ced5e27aa3db",
+    "capture": "138a2ce94d684204b35937ab834f08bf",
+    "navigation_generation": 6,
+    "records": 1548,
+    "pages": 72,
+    "observed_source_accepted": false
+  },
+  "offline": {
+    "browser_source_publication": {
+      "total": 21,
+      "executed": 21,
+      "passed": 21,
+      "failed": 0
+    },
+    "first_products_and_budget": {
+      "total": 34,
+      "executed": 34,
+      "passed": 34,
+      "failed": 0
+    },
+    "files_release": {
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0
+    }
+  }
+}

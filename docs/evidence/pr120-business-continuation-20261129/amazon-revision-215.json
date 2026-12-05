@@ -1,0 +1,317 @@
+{
+  "source": "a4ae0f90e374443ad23cb646e0f53919295a8f81",
+  "owner": "amazon-workbook-20261129-d",
+  "revision": 215,
+  "checkpoint": 13,
+  "retainedPlanHash": "8e0e58820051c05c6a03525371e71755b4974fcaea273ed1ea631c1cf08c7bc8",
+  "execution": {
+    "status": "stopped",
+    "calls": 83,
+    "repairs": 7,
+    "execution_status": "not_started",
+    "execution_correct": false
+  },
+  "rootOutputs": [],
+  "diagnostic": [
+    {
+      "code": "LLM_BUDGET_EXCEEDED",
+      "location": "/",
+      "message": "The captured planning allowance cannot admit this HTTP attempt.",
+      "required": true,
+      "validationStage": null,
+      "rule": null,
+      "budgetFailure": {
+        "scope": null,
+        "origin": null,
+        "limitKind": null,
+        "allowance": 5.25,
+        "requiredReservation": 6.337642369020501,
+        "currency": null,
+        "dispatchStatus": "not_started"
+      }
+    }
+  ],
+  "phase": "construction_implementation",
+  "step": "revision_17",
+  "block": "block_3",
+  "estimatedInputTokens": 196342,
+  "completeRequestBytes": 588256,
+  "components": [
+    {
+      "component": "construction_context",
+      "serializedBytes": 11061,
+      "estimatedTokens": 3687
+    },
+    {
+      "component": "envelope",
+      "serializedBytes": 504,
+      "estimatedTokens": 424
+    },
+    {
+      "component": "evidence",
+      "serializedBytes": 538581,
+      "estimatedTokens": 179527
+    },
+    {
+      "component": "instructions",
+      "serializedBytes": 5981,
+      "estimatedTokens": 1994
+    },
+    {
+      "component": "interfaces",
+      "serializedBytes": 2304,
+      "estimatedTokens": 768
+    },
+    {
+      "component": "requirements",
+      "serializedBytes": 22475,
+      "estimatedTokens": 7492
+    },
+    {
+      "component": "response_schema",
+      "serializedBytes": 7350,
+      "estimatedTokens": 2450
+    }
+  ],
+  "availableRawCheckpointPages": {
+    "page:checkpoint:10": 282642,
+    "page:checkpoint:11": 1976,
+    "page:checkpoint:12": 190685,
+    "page:checkpoint:9": 160749
+  },
+  "requirementStates": {
+    "req_0": "in_progress",
+    "req_1": "in_progress",
+    "req_2": "in_progress",
+    "req_3": "in_progress",
+    "req_4": "in_progress",
+    "req_5": "remaining",
+    "req_6": "remaining",
+    "req_7": "remaining"
+  },
+  "budget": 5.25,
+  "financialReceipts": {
+    "logicalCalls": 83,
+    "dispatchedSettledPhysicalCalls": 82,
+    "settledEUR": "3.544530751708428246",
+    "settledInputTokens": 1411333,
+    "settledOutputTokens": 72358,
+    "lastAttemptDispatchStatus": "not_started",
+    "verification": "Protected terminal receipt extraction by campaign owner. Admission estimate is separate from settled provider receipts."
+  },
+  "businessExecution": {
+    "workflowRan": false,
+    "runtimeModelCalls": 0,
+    "businessVisits": 0,
+    "businessWorkbookPublished": false,
+    "humanOrDelegatedApproval": false
+  },
+  "realWire": [
+    {
+      "case": "search",
+      "source": "a4ae0f90e374443ad23cb646e0f53919295a8f81",
+      "http": 200,
+      "published": true,
+      "pageAllowance": 24000,
+      "pageCap": 100,
+      "apiStructuredEqualsText": true,
+      "recordCount": 92,
+      "captureTruncated": false,
+      "manifestTruncated": false,
+      "pageCount": 7,
+      "textReviewPresent": false,
+      "textMatchesPresent": true,
+      "prefixPresent": true,
+      "receiptSha256": "fa9a4169431e43b3b63a8d4ba23bd7e3a16890672652b713d5e3f68264a3bb15"
+    },
+    {
+      "case": "detail",
+      "source": "a4ae0f90e374443ad23cb646e0f53919295a8f81",
+      "http": 200,
+      "published": null,
+      "pageAllowance": 12500,
+      "pageCap": 1,
+      "apiStructuredEqualsText": true,
+      "recordCount": 8,
+      "captureTruncated": false,
+      "manifestTruncated": false,
+      "pageCount": 1,
+      "textReviewPresent": false,
+      "textMatchesPresent": false,
+      "prefixPresent": false,
+      "receiptSha256": "faf70ab6bf30cd13f09652efa30542b8bad954253614d61b8301128bcdf6576b"
+    }
+  ],
+  "realWireWorkflowReplays": [
+    {
+      "edge": "missing_real_search",
+      "error": "CONTRACT_UNSATISFIED",
+      "callerResult": null,
+      "productVisits": 0,
+      "confirmedCleanup": 1,
+      "documentCalls": 0,
+      "reason": "No declared selection path was present. [workflow 'w_b1fb878d180a7230', step 'n_6179a43e953f9bb9']"
+    },
+    {
+      "edge": "missing_real_detail",
+      "error": "CONTRACT_UNSATISFIED",
+      "callerResult": null,
+      "productVisits": 1,
+      "confirmedCleanup": 1,
+      "documentCalls": 0,
+      "reason": "No declared selection path was present. [workflow 'w_255db7d35a401092', step 'n_913213098a9221c1']"
+    }
+  ],
+  "scope": {
+    "fixtureEngine": "Pinned compiled TaskPlan, Graph, YAML and native WorkflowEngine with local Browser, Document and model doubles. An observer binding exposes retained selection_gate.finalOutcome only because the retained artifact root outputs are [] and approval is unavailable. Actual source omission receipts came separately from the pinned Browser MCP and real headless browser over loopback. No external source request or workbook was made.",
+    "searchLimit": "92 records and 7 pages at the configured 100-page cap. The actual published source wire omitted textReview.",
+    "detailLimit": "The complete 8-record detail omitted textMatches with the supported 1-page/12500-character allowance. The business source permits up to 100 pages. This test does not establish the same aggregate trimming at that higher setting.",
+    "missingFallback": "The schema has no property-presence guard. Selecting an omitted compact field raises before the review or diagnostic branch. Complete acquisition does not issue another page cursor. Its retained original pages are available, but unconditional first-page review would discard compact evidence or other pages and violate the multi-page requirement."
+  },
+  "reviewProofFiles": [
+    "equality/r205-no-build-before.log",
+    "equality/r205-no-build-after.log",
+    "equality/r205-five-regressions.log",
+    "equality/r215-admitted-real-omission.log",
+    "wire-omission/summary.json",
+    "equality/r215-accepted-order.log",
+    "equality/r215-accepted-five.log"
+  ],
+  "acceptedCheckpointOfflineControls": [
+    {
+      "variant": "ten",
+      "searches": 2,
+      "sourceBSelected": true,
+      "visits": 10,
+      "confirmedClosures": 1,
+      "documentCalls": [
+        "document_write",
+        "document_read",
+        "document_publish"
+      ],
+      "verified": true,
+      "status": null,
+      "returnedVerifiedProducts": null
+    },
+    {
+      "variant": "one_bad_cell",
+      "searches": 2,
+      "sourceBSelected": true,
+      "visits": 10,
+      "confirmedClosures": 1,
+      "documentCalls": [
+        "document_write",
+        "document_read"
+      ],
+      "verified": false,
+      "status": null,
+      "returnedVerifiedProducts": null
+    },
+    {
+      "variant": "one_failed_visit",
+      "searches": 2,
+      "sourceBSelected": true,
+      "visits": 10,
+      "confirmedClosures": 1,
+      "documentCalls": [],
+      "verified": false,
+      "status": null,
+      "returnedVerifiedProducts": null
+    },
+    {
+      "variant": "null_landing",
+      "searches": 2,
+      "sourceBSelected": true,
+      "visits": 0,
+      "confirmedClosures": 1,
+      "documentCalls": [],
+      "verified": false,
+      "status": "incomplete",
+      "returnedVerifiedProducts": []
+    },
+    {
+      "variant": "twice_withheld",
+      "searches": 2,
+      "sourceBSelected": true,
+      "visits": 0,
+      "confirmedClosures": 1,
+      "documentCalls": [],
+      "verified": false,
+      "status": "incomplete",
+      "returnedVerifiedProducts": []
+    }
+  ],
+  "acceptedCheckpointOrderedSelection": [
+    {
+      "proposals": [
+        4,
+        2,
+        3
+      ],
+      "before": [
+        4,
+        3
+      ],
+      "after": [],
+      "discrepancies": 1
+    },
+    {
+      "proposals": [
+        4,
+        2,
+        3,
+        4
+      ],
+      "before": [
+        4,
+        3,
+        4
+      ],
+      "after": [],
+      "discrepancies": 1
+    },
+    {
+      "proposals": [
+        0,
+        2,
+        4
+      ],
+      "before": [
+        0,
+        2,
+        4
+      ],
+      "after": [
+        0,
+        2,
+        4
+      ],
+      "discrepancies": 0
+    }
+  ],
+  "orderedControlEffects": {
+    "perCaseProductVisits": 0,
+    "perCaseDocumentOperations": 0,
+    "perCaseCleanup": 1
+  },
+  "proofSha256": {
+    "equality/r205-no-build-before.log": "0e0d6768d4941bb7d3cdc804bec9b758f90120b15bdad668a8a8526afc680cc1",
+    "equality/r205-no-build-after.log": "bdcfb6220b99f5ec44e4bec68172adf4dd21aad7729d16ef711b94eca4255b64",
+    "equality/r205-five-regressions.log": "e7ef38952454c145dbce50a8762409ded5471e7dd0219030311dd67c83319efe",
+    "equality/r215-admitted-real-omission.log": "a9be6c99a3550f4d0d1235075ac474532174aa258b613bb02d6f020359eea6ee",
+    "wire-omission/summary.json": "bcba8f6610d8493a51be0fedfc5f086b7756c351bded2fe298d10489afbd074f",
+    "equality/r215-accepted-order.log": "bdcfb6220b99f5ec44e4bec68172adf4dd21aad7729d16ef711b94eca4255b64",
+    "equality/r215-accepted-five.log": "e7ef38952454c145dbce50a8762409ded5471e7dd0219030311dd67c83319efe"
+  },
+  "completedProtectedExport": {
+    "logicalCalls": 83,
+    "downloadedExchangeFiles": 83,
+    "eventCount": 362,
+    "firstSequence": 1,
+    "lastSequence": 362,
+    "eventCursorExhausted": true,
+    "callCursorExhausted": true,
+    "eachExchangeHashKeyAndRequestIdMatched": true,
+    "protectedIndexSha256": "3c41cb48f3e02aff830fe61aa9da192d7e24ff723975084845f8333914d298c2"
+  }
+}

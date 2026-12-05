@@ -11,7 +11,7 @@ public sealed class PlanningInputReadinessTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task CompiledExtractionDistinguishesAuthoredEachFromRuntimeDetection(bool each)
+    public async Task CompiledExtractionDistinguishesAuthoredEachFromWholeInput(bool each)
     {
         var input = new TaskType { Kind = "array", Items = new() };
         if (!each) input = new() { Kind = "object", Fields = [new() { Name = "pages", Type = input }] };
@@ -20,12 +20,11 @@ public sealed class PlanningInputReadinessTests
             ResultType = new() { Kind = "object", Fields = [new() { Name = "labels", Type = new() { Kind = "array", Items = new() { Kind = "array", Items = new() } } }] } };
         var plan = new TaskPlan { Inputs = [new() { Name = "evidence", Type = input }], Root = new() { Tasks = [task] } };
         var runtime = new TestRuntime();
-        var request = new PlanningRequest { Options = new() { ["compilation_profile"] = TaskPlanCompiler.CompactProfile,
-            ["mapping_profile"] = TaskPlanCompiler.AdaptiveMappingProfile } };
+        var request = new PlanningRequest();
         var compilation = new TaskPlanCompiler().Compile(plan, await runtime.DiscoverAsync(request, PlannerFixture.Ct), request);
         Assert.Empty(compilation.Diagnostics);
         var result = Assert.Single(PlanningInputReadiness.Assess(compilation, 2, plan));
-        Assert.Contains(each ? "Explicit each" : "Runtime collection detection", result.Description);
+        Assert.Contains(each ? "Explicit each" : "Whole-input extraction", result.Description);
         Assert.Contains("/tasks/observe/inputs/evidence", result.Description);
         Assert.DoesNotContain("LLM input readiness at /workflows", result.Description);
         Assert.Equal("unverified", result.Outcome);
@@ -69,23 +68,6 @@ public sealed class PlanningInputReadinessTests
         Assert.Equal("unverified", result.Outcome);
         Assert.Empty(result.Diagnostics);
         Assert.Equal(before, JsonSerializer.Serialize(compilation.Graph, PlanningJsonContext.Default.PlanningGraph));
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    public void HistoricalReadinessRetainsItsOriginalEvidence(int version)
-    {
-        var node = Mapping(Object(new PlanningMember("observation", Reference("source"))));
-        node.Input.Members.Add(new("infer_each", new() { Kind = "boolean", Boolean = true }));
-        var compilation = Compilation(node);
-        var oldResult = Assert.Single(PlanningInputReadiness.Assess(compilation.Graph!));
-        var retained = Assert.Single(PlanningInputReadiness.Assess(compilation, version));
-        Assert.Equal(oldResult.Id, retained.Id);
-        Assert.Equal(oldResult.Outcome, retained.Outcome);
-        Assert.Equal(oldResult.Description, retained.Description);
-        Assert.Equal(oldResult.Diagnostics, retained.Diagnostics);
-        Assert.Contains("Independent extraction's complete collection", retained.Description);
     }
 
     [Fact]

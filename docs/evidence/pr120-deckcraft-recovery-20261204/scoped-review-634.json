@@ -1,0 +1,53 @@
+{
+  "candidate": {
+    "revision": 629,
+    "reviewRequest": 289,
+    "candidateHash": "63b7f365b2eac39af1fde2ae7f3e25a71f52b5899e55620bb9c3c6129397c2c0",
+    "baseline": "a97b7182159b41c9a313df9a56686576365ac90a34156c23e673bc9972f80d9d",
+    "review": "current_block",
+    "outputCount": 5,
+    "originalReviewContainedOperatorGuidance": false,
+    "replayedReviewContainedOperatorGuidance": true,
+    "guidanceHash": "6daaa001618b85dea4595e2a7622f21f83d8b1bb7e49f8b2504a41ecc3ba8dc0",
+    "modelCallsMadeByReplay": 0
+  },
+  "reviewRenewal": {
+    "fromRevision": 634,
+    "candidateHash": "63b7f365b2eac39af1fde2ae7f3e25a71f52b5899e55620bb9c3c6129397c2c0",
+    "retainedReviewOutcomes": 3,
+    "requiresFreshReview": true,
+    "modelCallsMadeByReplay": 0
+  },
+  "sourceRevision": 634,
+  "requirements": 20,
+  "checkpoints": 17,
+  "reviews": [
+    {
+      "outcome": "needs_change",
+      "verdict": "needs_change",
+      "reason": "The eligible branch returns both publication receipts through the root outputs without verifying either file’s bytes first. The eligibility check covers visual and structural assessment, not file size or SHA-256. Add byte verification before the public references are returned.",
+      "guidanceInReview": false
+    },
+    {
+      "outcome": "reconsideration_issued",
+      "verdict": null,
+      "reason": null,
+      "guidanceInReview": false
+    },
+    {
+      "outcome": "needs_change",
+      "verdict": "needs_change",
+      "reason": "The closed eligible branch returns both publication receipts without verifying the files’ bytes. The existing checks cover slide renders and structure, not the size or SHA-256 of either PPTX. Verify the file bytes before returning the public references.",
+      "guidanceInReview": false
+    }
+  ],
+  "nextRequestJournalCounts": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "executionStarted": false
+}

@@ -24,7 +24,7 @@ public sealed class TaskFieldBindingTests
     {
         var result = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(result.Diagnostics); Assert.NotNull(result.Graph);
-        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(result.Graph, catalog, compilerOwnedRoles: true));
         Assert.Empty(PlanningExecutableValidation.Validate(result.Graph, catalog));
         return result.Graph;
     }
@@ -42,8 +42,7 @@ public sealed class TaskFieldBindingTests
     {
         var catalog = await Catalog(); var plan = Plan();
         var graph = Compile(plan, catalog);
-        var projection = Assert.Single(graph.Workflows.SelectMany(w => w.Finally), n => n.Type == "set" && n.Input.Kind == "projection");
-        Assert.Equal("message", Assert.Single(Assert.Single(projection.Input.Members.Single(m => m.Name == "paths").Value.Items).Items).Text);
+        Assert.Equal("selected", Assert.Single(Assert.Single(graph.Workflows).Outputs).Name);
         Assert.DoesNotContain(graph.Workflows.SelectMany(w => w.Steps.Concat(w.Finally)), n => n.Type == "llm.call");
         Assert.Equal(JsonSerializer.Serialize(graph, PlanningJsonContext.Default.PlanningGraph), JsonSerializer.Serialize(Compile(plan, catalog), PlanningJsonContext.Default.PlanningGraph));
         const string message = "東京 é \"literal\" ${data.other} {{code}}";

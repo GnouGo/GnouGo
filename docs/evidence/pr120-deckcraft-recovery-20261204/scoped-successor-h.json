@@ -1,0 +1,381 @@
+{
+  "campaign": "pr120-agent-routing-20261126-30",
+  "gDisposition": {
+    "appliedUtc": "2026-12-04T19:00:13.2410172+00:00",
+    "source": "b27edf13b4d04d96d4251bb8a0bb08318d157ee9",
+    "run": "30f2b8bd4ccdc8f45250d0034a750cdc",
+    "revision": 1885,
+    "physicalAttemptSha256": "4f22f543f15b16c9c1c30f3e4e6b26fe4aecd4e935af9697d7ea02fd74205e17",
+    "requestId": "d1ba2f077b194c02864eb377f779d9cc-execution:32:8d1593454abbd0dbdd50253fc1fe504ddbe4da1e8d3a86778349a893d6b28886",
+    "evidenceSha256": "d07ef0c51bfdb8636cbd4a797561b81fa42e1cd91da1f4449babc67d5de494ba",
+    "operatorAuthorizationSha256": "8bd3abea947670a4eb0bda3d306e1f087db143b675772e2959c1c15fa0ff12d0",
+    "outcome": "inconclusive",
+    "requestReplayForbidden": true,
+    "runContinuationForbidden": true,
+    "reservationRetained": true,
+    "unchangedHistoricalAuthorizations": 12,
+    "persistedAuthorizations": 13
+  },
+  "preHFinancialAudit": {
+    "ceilingEur": 220,
+    "physical": 3908,
+    "measuredEur": "165.67491049216666135099703516",
+    "unknownHttp": 10,
+    "retainedHttpEur": "6.8461665589544133766868158528",
+    "separateApplicationHoldsEur": "1.9647508919682904737575167342",
+    "remainingEur": "45.5141720569106347985586322458",
+    "protectedWithinRemainingEur": "8.75"
+  },
+  "hLive": {
+    "run": "deckcraft-8-fr-20261204-h",
+    "owner": "740194f0f7494cf5a93e9625d3a70e13",
+    "source": "b27edf13b4d04d96d4251bb8a0bb08318d157ee9",
+    "importedRevision": 37,
+    "throughRevision": 31,
+    "status": "generating",
+    "phase": "construction_local_judge",
+    "paidThroughRevision30": {
+      "phases": {
+        "construction_intent": {
+          "physical": 2,
+          "measuredEur": "0.0178749078850405305821665438"
+        },
+        "construction_local_judge": {
+          "physical": 3,
+          "measuredEur": "0.3910003684598378776713338245"
+        },
+        "construction_global_judge": {
+          "physical": 4,
+          "measuredEur": "0.6166912306558585114222549742"
+        },
+        "replan": {
+          "physical": 1,
+          "measuredEur": "0.1415116064848931466470154753"
+        }
+      },
+      "totalMeasuredEur": "1.1670781134856300663227708178",
+      "remainingAfterTenSettledAttemptsEur": "44.3470939434250047322358614280"
+    },
+    "checkpoints": [
+      {
+        "sequence": 1,
+        "hash": "22ea936d68cf17f4b0bc8b6a09328f8058ae830d0f6eca46859d15a53bbe80d4"
+      },
+      {
+        "sequence": 2,
+        "hash": "6462eca77516c022312c6015d6315900c3e0ac886097743ea14dfb665d9c1b11"
+      }
+    ],
+    "globalRevision30": "needs_change",
+    "submittedCandidate": "96ecc59859fabde9c31d7b73cb48fc6bfa9fc7a141479db4e861d805303e4d05",
+    "submittedTaskCount": 178,
+    "yamlSha256": "ddf99436b5c41da3c7c366fc7af8cd3caa9c8a4be446eab114b1520092f0e02c",
+    "changedFromAcceptedCheckpoint": [
+      "/tasks/step_13_save_after",
+      "/tasks/step_16_final_findings",
+      "/tasks/step_17__public_delivery"
+    ],
+    "requiredDiagnostics": 0,
+    "executionStarted": false,
+    "publicDownloads": 0
+  },
+  "localReviewReproductions": {
+    "closedReusableGroupBefore": {
+      "priorTasks": [
+        "step_4_visual_review"
+      ],
+      "currentTasks": [
+        "step_4_visual_review"
+      ],
+      "visibleEvidence": [],
+      "expectedEvidence": [
+        "project_verified_render_evidence",
+        "checked_native_render_identity",
+        "step_4_check_slide"
+      ],
+      "candidateHash": "21cd8ae2184a138d44eca7a600e93298d01e50035c9700d16e3d92e64acb33ce",
+      "callsAdded": 0
+    },
+    "closedReusableGroupAfter": {
+      "priorTasks": [
+        "step_4_visual_review"
+      ],
+      "currentTasks": [
+        "step_4_visual_review",
+        "step_4_check_slide"
+      ],
+      "visibleEvidence": [
+        "project_verified_render_evidence",
+        "checked_native_render_identity",
+        "step_4_check_slide"
+      ],
+      "expectedEvidence": [
+        "project_verified_render_evidence",
+        "checked_native_render_identity",
+        "step_4_check_slide"
+      ],
+      "candidateHash": "21cd8ae2184a138d44eca7a600e93298d01e50035c9700d16e3d92e64acb33ce",
+      "callsAdded": 0
+    },
+    "operatorClarificationSource": {
+      "revision": 12,
+      "candidateHash": "5f45892707442d251634d011bca01d92ba7c6f92cc48fdf4c8ebbc2989b89746",
+      "retainedGlobalExcerpt": "answer:642:byte_verification_blocked:0:clause:1",
+      "retainedRequirements": 17,
+      "projectedRequirements": 22,
+      "addedOriginals": [
+        "req_16",
+        "req_17",
+        "req_18",
+        "req_20",
+        "req_21"
+      ],
+      "claimSetUnchanged": true,
+      "providerAttempts": 0
+    }
+  },
+  "isolatedControls": {
+    "individualFindingIdentity": {
+      "yamlSha256": "e570c9d0e07bf403c8f5d57afa0691a50b3cbc9437b060c6a9e014617ee685df",
+      "cases": [
+        {
+          "case": "actual slide 0",
+          "findings": 0,
+          "mismatches": 0
+        },
+        {
+          "case": "actual slide 1",
+          "findings": 3,
+          "mismatches": 0
+        },
+        {
+          "case": "actual slide 2",
+          "findings": 2,
+          "mismatches": 0
+        },
+        {
+          "case": "actual slide 3",
+          "findings": 2,
+          "mismatches": 0
+        },
+        {
+          "case": "actual slide 4",
+          "findings": 3,
+          "mismatches": 0
+        },
+        {
+          "case": "actual slide 5",
+          "findings": 0,
+          "mismatches": 0
+        },
+        {
+          "case": "actual slide 6",
+          "findings": 3,
+          "mismatches": 0
+        },
+        {
+          "case": "actual slide 7",
+          "findings": 0,
+          "mismatches": 0
+        },
+        {
+          "case": "slide",
+          "findings": 3,
+          "mismatches": 1
+        },
+        {
+          "case": "sha256",
+          "findings": 3,
+          "mismatches": 1
+        },
+        {
+          "case": "both",
+          "findings": 3,
+          "mismatches": 2
+        },
+        {
+          "case": "empty findings",
+          "findings": 0,
+          "mismatches": 0
+        }
+      ],
+      "providerAttempts": 0
+    },
+    "intermediateReceiptGuard": {
+      "yamlSha256": "8e130990a0f42d3f291fc7dfe8e29e2ed014d8e05167bda7a2610515d601c90b",
+      "cases": [
+        {
+          "case": "correct real byte counts",
+          "returnedReferences": 2,
+          "error": null
+        },
+        {
+          "case": "before size mismatch",
+          "returnedReferences": 0,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "case": "after size mismatch",
+          "returnedReferences": 0,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "case": "missing native count",
+          "returnedReferences": 0,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "case": "zero-byte document",
+          "returnedReferences": 0,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "case": "wrong first name",
+          "returnedReferences": 0,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "case": "wrong second name",
+          "returnedReferences": 0,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "case": "same download reference",
+          "returnedReferences": 0,
+          "error": "INPUT_VALIDATION"
+        }
+      ],
+      "providerAttempts": 0,
+      "productionDownloads": 0
+    },
+    "realPublisherWithControlledFilesReceipt": {
+      "kind": "isolated pinned MCP byte-count contract test",
+      "assemblySha256": "54a303acc6569a6f22c570d18d2fedb35ef8f1a5a104e43fa079b6ebe434775e",
+      "sourceBytes": 60041,
+      "httpStatus": 201,
+      "observedRequestBodies": 2,
+      "observedUploadSha256": "89a7c435eb285b99e8c6ed81dfb3871a7dc38a22879e45540dd7ca892fad611c",
+      "mismatchedReceiptBytes": 60042,
+      "mismatchRejectedBeforeReturn": true,
+      "matchingReceiptBytes": 60041,
+      "matchingReceiptReturned": true,
+      "publicReceiptHasDigest": false,
+      "executedDeckCraft": false
+    },
+    "revision31ReceiptAndFindings": {
+      "yamlSha256": "ddf99436b5c41da3c7c366fc7af8cd3caa9c8a4be446eab114b1520092f0e02c",
+      "cases": [
+        {
+          "case": "two checked producer receipts",
+          "returnedReferences": 2,
+          "error": null
+        },
+        {
+          "case": "empty before",
+          "returnedReferences": 0,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "case": "empty after",
+          "returnedReferences": 0,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "case": "wrong first name",
+          "returnedReferences": 0,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "case": "wrong second name",
+          "returnedReferences": 0,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "case": "missing before path",
+          "returnedReferences": 0,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "case": "missing after path",
+          "returnedReferences": 0,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "case": "duplicate download path",
+          "returnedReferences": 0,
+          "error": "INPUT_VALIDATION"
+        }
+      ],
+      "findingCases": [
+        {
+          "case": "verified clear",
+          "retained": 0
+        },
+        {
+          "case": "verified remaining finding",
+          "retained": 1
+        },
+        {
+          "case": "no reopened final",
+          "retained": 13
+        },
+        {
+          "case": "one final inspection missing",
+          "retained": 14
+        },
+        {
+          "case": "one final review unverified",
+          "retained": 13
+        },
+        {
+          "case": "failed native inspection",
+          "retained": 13
+        }
+      ],
+      "providerAttempts": 0,
+      "productionDownloads": 0
+    }
+  },
+  "localValidation": {
+    "planningAll": 3540,
+    "focusedBusinessReview": 80,
+    "documentAll": 77,
+    "requiredDiagnosticsOnRevision31": 0
+  },
+  "reviewedRepairChain": {
+    "implementation": "75a2993483287013a2aaa0e1c5b4376999406764",
+    "qualifiedWorker": "8140ce951587f47da66d0b03dc5677556179ebdf",
+    "oldPlannerAtRevision34": {
+      "revision": 34,
+      "acceptedCheckpoint": 3,
+      "planHash": "96ecc59859fabde9c31d7b73cb48fc6bfa9fc7a141479db4e861d805303e4d05",
+      "offersFreshGlobalReview": false,
+      "coversOriginalRequirements": 0,
+      "providerAttemptsAdded": 0,
+      "approved": false
+    },
+    "newPlannerAtRevision34": {
+      "revision": 34,
+      "acceptedCheckpoint": 3,
+      "planHash": "96ecc59859fabde9c31d7b73cb48fc6bfa9fc7a141479db4e861d805303e4d05",
+      "offersFreshGlobalReview": true,
+      "coversOriginalRequirements": 24,
+      "providerAttemptsAdded": 0,
+      "approved": false
+    },
+    "newPlannerAtHeldRevision52": {
+      "revision": 52,
+      "acceptedCheckpoint": 3,
+      "planHash": "96ecc59859fabde9c31d7b73cb48fc6bfa9fc7a141479db4e861d805303e4d05",
+      "offersFreshGlobalReview": true,
+      "coversOriginalRequirements": 24,
+      "providerAttemptsAdded": 0,
+      "approved": false
+    },
+    "liveCheckpoint3": "96ecc59859fabde9c31d7b73cb48fc6bfa9fc7a141479db4e861d805303e4d05",
+    "settledPhysicalCallsAtHandoff": 20,
+    "uncertainCallsAtHandoff": 0,
+    "latestPreviewDispatched": false,
+    "targetedTestsPassed": 544
+  }
+}

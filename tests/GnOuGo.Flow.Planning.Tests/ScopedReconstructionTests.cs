@@ -1,0 +1,234 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
+using GnOuGo.Planning.Examples;
+
+namespace GnOuGo.Flow.Planning.Tests;
+
+public sealed class ScopedReconstructionTests
+{
+    [Fact]
+    public async Task ResumedImplementationCarriesTheOperatorsFocusAndPreservesRequirements()
+    {
+        var state = await StoppedAsync();
+        const string guidance = "Continue from the retained result and focus on the outstanding delivery.";
+        var runtime = new TestRuntime();
+        var revised = await new HybridWorkflowPlanner().AdvanceAsync(state, new()
+        {
+            Kind = "revise", ExpectedRevision = state.Revision, ArtifactHash = state.ComputeArtifactHash(),
+            PreserveRequirements = true, Text = guidance
+        }, runtime, PlannerFixture.Ct);
+        Assert.Empty(runtime.Calls);
+        Assert.Equal(PlanningConstruction.Hash(state.Plan), PlanningConstruction.Hash(revised.Plan));
+        Assert.Equal(JsonSerializer.Serialize(state.Requirements, PlanningJsonContext.Default.PlanningRequirements),
+            JsonSerializer.Serialize(revised.Requirements, PlanningJsonContext.Default.PlanningRequirements));
+        var reloaded = PlannerFixture.Clone(revised);
+        reloaded.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var request = PlanningCompactConstruction.ImplementationRequest(reloaded);
+        Assert.Equal(guidance, PlanningRepairPatch.RequestContext(request)["revisionGuidance"]?.ToString());
+    }
+
+    [Fact]
+    public async Task ReconstructsInPlaceOnlyAfterOrdinaryReview()
+    {
+        var state = await StoppedAsync();
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        var independent = JsonSerializer.Serialize(state.Plan!.Root.Tasks[1], PlanningJsonContext.Default.PlanTask);
+        var requests = new List<string>();
+        var runtime = new WorkflowPlanningRuntime(new WorkflowEngine
+        {
+            LLMClient = new CurrentPlanningFixture.LiteralModel(onRequest: request =>
+                requests.Add(request.StructuredOutputSchema!["title"]!.ToString()))
+        }, (_, _) => Task.CompletedTask);
+        var planner = new HybridWorkflowPlanner();
+
+        var command = Reconstruct(state, Conditional());
+        var prepared = await planner.AdvanceAsync(state, command, runtime, PlannerFixture.Ct);
+        Assert.Empty(requests);
+        Assert.Equal(baseline, PlanningConstruction.Hash(prepared.Plan));
+        Assert.Equal(state.ModelCalls, prepared.ModelCalls);
+        Assert.Equal(state.Construction!.Checkpoints.Count, prepared.Construction!.Checkpoints.Count);
+        Assert.Empty(prepared.Construction.Candidate!.Diagnostics);
+        var reviewed = await planner.AdvanceAsync(PlannerFixture.Clone(prepared),
+            new() { ExpectedRevision = prepared.Revision }, runtime, PlannerFixture.Ct);
+        Assert.Equal(["construction_local_judge"], requests);
+        if (reviewed.Construction!.Candidate is not null)
+            reviewed = await planner.AdvanceAsync(reviewed, new() { ExpectedRevision = reviewed.Revision }, runtime, PlannerFixture.Ct);
+        Assert.Equal(prepared.Construction.Candidate.Hash, PlanningConstruction.Hash(reviewed.Plan));
+        Assert.Equal(independent, JsonSerializer.Serialize(reviewed.Plan!.Root.Tasks[1], PlanningJsonContext.Default.PlanTask));
+        Assert.Equal(state.Construction.Checkpoints.Count + 1, reviewed.Construction!.Checkpoints.Count);
+        Assert.Equal("/tasks/result", reviewed.Construction.Checkpoints[^1].Fragment["reconstructedTasks"]![0]!.ToString());
+        Assert.Null(reviewed.ApprovedHash);
+        var resumed = PlannerFixture.Clone(reviewed);
+        resumed.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var next = PlanningCompactConstruction.ImplementationRequest(resumed);
+        Assert.Equal(command.Text, PlanningRepairPatch.RequestContext(next)["revisionGuidance"]?.ToString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RepeatedImportedWorkCanRequestFreshGlobalReviewAfterItsScopedRepair(bool repairAgain)
+    {
+        var state = await StoppedAsync();
+        var construction = state.Construction!;
+        var block = Assert.Single(construction.Compact!.Blocks!);
+        construction.Compact.Blocks!.Clear();
+        construction.Compact.CurrentBlockId = null;
+        // A new owner starts with no source-owner review requests.
+        state.RequestMeasurements?.Clear();
+        var baseline = PlanningConstruction.Clone(state.Plan!);
+        var hash = PlanningConstruction.Hash(baseline);
+        state.Request.Baseline = baseline;
+        state.Request.Options["accepted_plan_source"] = new JsonObject { ["awaitScopedRevision"] = true, ["baselineHash"] = hash };
+        construction.Checkpoints = [new()
+        {
+            Sequence = 1, BaseHash = PlanningConstruction.Hash(null), PlanHash = hash,
+            TaskIds = new TaskPlanSymbols(baseline).Tasks.Keys.ToList(), RequirementIds = [.. block.RequirementIds],
+            Fragment = new() { ["transition"] = "accepted_plan_baseline" }
+        }];
+        foreach (var requirement in construction.Requirements) requirement.Status = "in_progress";
+        var planner = new HybridWorkflowPlanner();
+        var runtime = new WorkflowPlanningRuntime(new WorkflowEngine { LLMClient = new CurrentPlanningFixture.LiteralModel() },
+            (_, _) => Task.CompletedTask);
+        state = await planner.AdvanceAsync(state, Reconstruct(state, Conditional()), runtime, PlannerFixture.Ct);
+        for (var turn = 0; turn < 3 && state.Construction!.Candidate is not null; turn++)
+            state = await planner.AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+        if (repairAgain)
+        {
+            var firstHash = PlanningConstruction.Hash(state.Plan);
+            state.RequestMeasurements!.Add(new() { Phase = PlanningConstruction.GlobalPurpose, Admission = "admitted", BaselineHash = firstHash });
+            state.Status = PlanningStatus.Stopped;
+            var replacement = Conditional();
+            replacement.Condition!.Boolean = false;
+            state = await planner.AdvanceAsync(state, Reconstruct(state, replacement), runtime, PlannerFixture.Ct);
+            for (var turn = 0; turn < 3 && state.Construction!.Candidate is not null; turn++)
+                state = await planner.AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+            Assert.NotEqual(firstHash, PlanningConstruction.Hash(state.Plan));
+        }
+        var history = state.Construction!.Checkpoints;
+        Assert.Equal(repairAgain ? 3 : 2, history.Count);
+        block.CompletionCheckpoint = null;
+        state.Construction.Compact!.Blocks!.Add(block);
+        state.Construction.Compact.CurrentBlockId = block.Id;
+        var offered = PlanningCompactConstruction.ImplementationContext(state)["completionRequirementIds"];
+        Assert.NotNull(offered);
+        Assert.Equal(state.Construction.Requirements.Select(r => r.Id), offered.AsArray().Select(id => id!.ToString()));
+        var transition = PlanningCompactConstruction.PrepareAcceptedTransition(state);
+        Assert.NotNull(transition);
+        Assert.Null(transition.Construction!.Compact!.CurrentBlockId);
+        var candidate = PlanningCompactConstruction.PrepareSelectedClosure(transition)!.Construction!.Candidate!;
+        Assert.True(candidate.Extension.Complete);
+        Assert.False(candidate.BusinessReviewed);
+        Assert.Equal(history[^1].PlanHash, candidate.Hash);
+        Assert.Equal(state.ModelCalls, transition.ModelCalls);
+        var intact = PlannerFixture.Clone(state);
+        var alreadyIssued = PlannerFixture.Clone(state);
+        alreadyIssued.RequestMeasurements!.Add(new() { Phase = PlanningConstruction.GlobalPurpose, Admission = "admitted", BaselineHash = history[^1].PlanHash });
+        Assert.Null(PlanningCompactConstruction.PrepareAcceptedTransition(alreadyIssued));
+        var review = Assert.Single(history[1].Reviews);
+        review["candidateHash"] = hash;
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["completionRequirementIds"]);
+        intact.Request.Options["accepted_plan_source"]!["awaitScopedRevision"] = false;
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(intact)["completionRequirementIds"]);
+        Assert.Null(state.ApprovedHash);
+    }
+
+    [Fact]
+    public async Task AReviewedReconstructionCanSupportAnOrdinaryClaimForItsOriginalBlock()
+    {
+        var state = await StoppedAsync();
+        var original = Assert.Single(state.Construction!.Checkpoints);
+        var compact = state.Construction.Compact!;
+        var block = Assert.Single(compact.Blocks!);
+        block.CompletionCheckpoint = null;
+        compact.CurrentBlockId = block.Id;
+        original.PlanHash = PlanningConstruction.Hash(state.Plan);
+        var runtime = new WorkflowPlanningRuntime(new WorkflowEngine
+        {
+            LLMClient = new CurrentPlanningFixture.LiteralModel()
+        }, (_, _) => Task.CompletedTask);
+        var planner = new HybridWorkflowPlanner();
+        state = await planner.AdvanceAsync(state, Reconstruct(state, Conditional()), runtime, PlannerFixture.Ct);
+        for (var tick = 0; tick < 3 && state.Construction!.Candidate is not null; tick++)
+            state = await planner.AdvanceAsync(PlannerFixture.Clone(state), new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+
+        state = PlannerFixture.Clone(state);
+        state.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var history = state.Construction!.Checkpoints;
+        Assert.Equal(2, history.Count);
+        Assert.Contains("result", history[0].InvalidatedTaskIds);
+        Assert.Same(history[1], Assert.Single(PlanningCompactConstruction.BusinessBlockCheckpoints(state)));
+        Assert.Equal(block.Id, PlanningCompactConstruction.ImplementationContext(state)["acceptedRevision"]?["currentBlockId"]?.ToString());
+
+        state.Construction.Compact!.CurrentStep = new()
+        {
+            BlockId = block.Id, Kind = "close", Scope = "/root", BaseHash = history[1].PlanHash,
+            RequirementIds = block.RequirementIds, CloseScopes = [], DiscoveryComplete = true
+        };
+        var candidate = Assert.IsType<PlanningSession>(PlanningCompactConstruction.PrepareSelectedClosure(state)).Construction!.Candidate!;
+        Assert.Equal(history[1].PlanHash, candidate.Hash);
+        Assert.True(candidate.Extension.CompleteBlock);
+        Assert.False(candidate.BusinessReviewed);
+
+        var originalStep = history[0].Step!;
+        originalStep.BlockId = "another-block";
+        Assert.Empty(PlanningCompactConstruction.BusinessBlockCheckpoints(state));
+        Assert.Null(PlanningCompactConstruction.PrepareSelectedClosure(state));
+        originalStep.BlockId = block.Id;
+        history[1].TaskIds.Add("independent");
+        Assert.Empty(PlanningCompactConstruction.BusinessBlockCheckpoints(state));
+        history[1].TaskIds.Remove("independent");
+        history[1].Reviews.Clear();
+        Assert.Empty(PlanningCompactConstruction.BusinessBlockCheckpoints(state));
+    }
+
+    [Fact]
+    public async Task RejectsUnknownAndCollidingReplacementIdentitiesWithoutChangingAcceptedWork()
+    {
+        var state = await StoppedAsync();
+        var original = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
+        var runtime = new TestRuntime();
+        var planner = new HybridWorkflowPlanner();
+        var unknown = Conditional();
+        unknown.Id = "missing";
+        var duplicate = Conditional();
+        duplicate.Body!.Tasks.Add(new() { Id = "independent", Kind = "value", Objective = "An unrelated identity" });
+
+        await Assert.ThrowsAsync<PlanningConflictException>(() => planner.AdvanceAsync(state, Reconstruct(state, unknown), runtime, PlannerFixture.Ct));
+        await Assert.ThrowsAsync<PlanningConflictException>(() => planner.AdvanceAsync(state, Reconstruct(state, duplicate), runtime, PlannerFixture.Ct));
+        Assert.Equal(original, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
+        Assert.Empty(runtime.Calls);
+        Assert.Empty(runtime.Checkpoints);
+    }
+
+    private static async Task<PlanningSession> StoppedAsync()
+    {
+        var state = await CurrentPlanningFixture.LiteralAsync("scoped-reconstruction", null, null, PlannerFixture.Ct);
+        state.Status = PlanningStatus.Stopped;
+        state.Construction!.Complete = false;
+        state.Construction.OpenScopes = ["/root"];
+        state.Plan!.Root.Tasks.Add(new()
+        {
+            Id = "independent", Kind = "value", Objective = "Retain independent work",
+            Outputs = [new("retained", new() { Kind = "string", Text = "unchanged" })]
+        });
+        return state;
+    }
+
+    private static PlanningCommand Reconstruct(PlanningSession state, PlanTask replacement) => new()
+    {
+        Kind = "revise", ExpectedRevision = state.Revision, ArtifactHash = state.ComputeArtifactHash(),
+        PreserveRequirements = true, Text = "Replace the selected task by explicit structured branches.",
+        ReconstructedTasks = [replacement]
+    };
+
+    private static PlanTask Conditional() => new()
+    {
+        Id = "result", Kind = "conditional", Objective = "Return the required result",
+        Condition = new() { Kind = "boolean", Boolean = true },
+        Body = new() { Outputs = [new("value", new() { Kind = "number", Number = 42 })] },
+        Otherwise = new() { Outputs = [new("value", new() { Kind = "number", Number = 42 })] }
+    };
+}

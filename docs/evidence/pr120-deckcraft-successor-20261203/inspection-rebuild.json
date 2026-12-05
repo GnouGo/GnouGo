@@ -1,0 +1,34 @@
+{
+  "run": "deckcraft-8-fr-20261203-f",
+  "session": "0015537bda1744818123b640c9765a08",
+  "checkpoint": 4,
+  "offline": {
+    "ownerRevision": 220,
+    "acceptedPlanSha256": "37ba8702d2ccdb30ddd0a91980de154cb862e9d6e022782a0cc78b5ee3536662",
+    "trialPlanSha256": "66274be77891f8a8330ff8471a0e6005a013a0c6cc959657fcf97185d1c7c9ec",
+    "scope": "/root",
+    "originalSubtree": ["step_16_inspect_final_slides", "step_16_inspect_final_slide"],
+    "collection": "step_15_final_reviews.reviews",
+    "guardSharedWithProducer": "present(step_14_reopen_after)",
+    "selectedOperation": "cap_48b2b6dfb2ed37598b895229",
+    "openScopesAfterApplyingTrial": [
+      "/tasks/record_review_evidence_result/body",
+      "/tasks/step_15_final_reviews/body",
+      "/root"
+    ],
+    "constructionDiagnostics": [],
+    "rebuildDiagnostics": [],
+    "providerCalls": 0,
+    "workflowExecutions": 0
+  },
+  "live": {
+    "logicalRequest": 112,
+    "questionId": "scoped_revision",
+    "questionRevision": 230,
+    "operatorAnswerRevision": 231,
+    "answer": "Preserve the two sequential loops at the root, their common guard, the original inspection subtree and the failure reasons. Rebuild the remaining tasks in their original scopes and publish on the existing final eligibility condition.",
+    "nextObservedRevision": 232,
+    "nextObservedLogicalRequest": 113,
+    "workflowExecuted": false
+  }
+}

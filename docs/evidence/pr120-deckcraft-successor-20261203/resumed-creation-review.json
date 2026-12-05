@@ -1,0 +1,40 @@
+{
+  "campaign": "pr120-agent-routing-20261126-30",
+  "run": "deckcraft-8-fr-20261203-f",
+  "session": "0015537bda1744818123b640c9765a08",
+  "originalSource": "be108a46445295eb49140753c6e3ac4e663868ac",
+  "resumedSource": "ebd00926c6e14d28ab4d90ad46759881a7ab3110",
+  "resumedUtc": "2026-12-03T10:54:28.7254659+00:00",
+  "priorRevision": 111,
+  "priorObserverSha256": "bc4641311a88fb24e98898663ec4e1f0cdb31d342423945ddf31ee8754df9b47",
+  "nextLogicalRequest": 56,
+  "baselineRecheck": {
+    "plan_sha256": "9ac88eba6957b30f2b7e9e3fcddf7a0590b4da425a68061b581f6dd357694c02",
+    "revision": 111,
+    "contract_count": 16
+  },
+  "checkpoint": 3,
+  "observedRevision": 117,
+  "planHash": "9ac88eba6957b30f2b7e9e3fcddf7a0590b4da425a68061b581f6dd357694c02",
+  "block": "block_2",
+  "objective": "Create the initial editable French GnOuGo presentation and save it as before.pptx in the same business block.",
+  "selectedImportedProducerCount": 38,
+  "dependentCheckpoints": [
+    1
+  ],
+  "closedRequirementIds": [],
+  "localReview": {
+    "purpose": "construction_local_judge",
+    "requestHash": "29f5e9bd12c1f30a85250fe153f951abcca0379796428cb67f85040182ad01d4",
+    "responseHash": "0e7b89e1e39febbe9c8973930375f0048eb01e2a74ca1ef29d8b19f2a451bb2e",
+    "outcome": "ok"
+  },
+  "reviewedActionCount": 120,
+  "publicBindings": [
+    "qualityReport",
+    "findings"
+  ],
+  "approvedHash": null,
+  "savedAgent": null,
+  "executionStarted": false
+}

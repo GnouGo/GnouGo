@@ -1,0 +1,156 @@
+{
+  "source": "e53e7b945c5be7d97097dfcad02aff3cd4637e80",
+  "run": "amazon-workbook-20261129-c",
+  "campaign": "pr120-agent-routing-20261126-30",
+  "reviewed_by": "delegated_test_reviewer",
+  "session_id": "1fdf7d1093c942adbc3a71eca9fdac50",
+  "started_utc": "2026-11-29T15:31:27.777431+00:00",
+  "stopped_utc": "2026-11-29T16:00:00.124949+00:00",
+  "revision": 86,
+  "status": "stopped",
+  "phase": "construction_local_judge",
+  "model_calls": 33,
+  "corrections": 7,
+  "rejected_candidate_sha256": "51823a57ee802f57d4a0668ac3aaea554d4d67521546d2ee394cb6f71209b9ac",
+  "accepted_baseline_sha256": "391b6b3f09c9d67107f7ee34abd935b9e1123ba4ea3862b2c0d1bdd2228cf72e",
+  "diagnostics": [
+    "The prior provenance concern remains: e73979586_33 copies each interpreted href and only marks index-range eligibility. e73979586_28 ignores that eligibility, original-link href and ordering, while e73979586_18 exports the candidates even on an incomplete result. Revise e73979586_27 to check the index range before looking up the original link, validate the observed href and ordering, and return incomplete with the discrepancy and no unverified products on failure. Preserve the acquisition and prefix."
+  ],
+  "review_ready": false,
+  "delegated_approval": false,
+  "execution_started": false,
+  "files_delivered": [],
+  "operator_commands": [
+    {
+      "revision": 66,
+      "accepted_at": 67,
+      "kind": "answer",
+      "question": "immutable_product_guard"
+    },
+    {
+      "revision": 75,
+      "accepted_at": 76,
+      "kind": "revise",
+      "retained_requirements": true,
+      "editable_paths": [
+        "/tasks/decide_prefix/objective",
+        "/tasks/decide_prefix/resultType",
+        "/tasks/bind_products/items",
+        "/tasks/product/requires",
+        "/tasks/product/outputs/entry"
+      ]
+    }
+  ],
+  "server_journaled_attempts_by_phase": {
+    "construction_intent": {
+      "calls": 3,
+      "input_tokens": 7321,
+      "output_tokens": 2955,
+      "tariff_estimate_eur": "0.0201661038605457698275075295"
+    },
+    "construction_select": {
+      "calls": 1,
+      "input_tokens": 2810,
+      "output_tokens": 659,
+      "tariff_estimate_eur": "0.0055717805968787076754586109"
+    },
+    "construction_implementation": {
+      "calls": 4,
+      "input_tokens": 36377,
+      "output_tokens": 2948,
+      "tariff_estimate_eur": "0.0466523683490006388610020990"
+    },
+    "construction_discovery": {
+      "calls": 8,
+      "input_tokens": 107740,
+      "output_tokens": 2660,
+      "tariff_estimate_eur": "0.1104681938486812083599525417"
+    },
+    "construction_draft": {
+      "calls": 6,
+      "input_tokens": 114097,
+      "output_tokens": 15015,
+      "tariff_estimate_eur": "0.1726494478415624714794195492"
+    },
+    "replan": {
+      "calls": 7,
+      "input_tokens": 139519,
+      "output_tokens": 12607,
+      "tariff_estimate_eur": "0.1848626448845486903349456969"
+    },
+    "construction_local_judge": {
+      "calls": 4,
+      "input_tokens": 61715,
+      "output_tokens": 1926,
+      "tariff_estimate_eur": "0.0651136259925161996896960847"
+    }
+  },
+  "server_estimated_cost_eur": "0.6054841653737336862279821119",
+  "input_tokens": 469579,
+  "output_tokens": 38770,
+  "uncertain_calls": 0,
+  "provider_invoiced_cost_eur": null,
+  "campaign_receipts": {
+    "by_phase": {
+      "construction_draft": {
+        "physical_attempts": 6,
+        "input_tokens": 114097,
+        "output_tokens": 15015,
+        "uncertain_attempts": 0,
+        "measured_usage_at_campaign_tariffs_eur": "0.3283075170842824601366742597"
+      },
+      "construction_implementation": {
+        "physical_attempts": 4,
+        "input_tokens": 36377,
+        "output_tokens": 2948,
+        "uncertain_attempts": 0,
+        "measured_usage_at_campaign_tariffs_eur": "0.0962938496583143507972665149"
+      },
+      "replan": {
+        "physical_attempts": 7,
+        "input_tokens": 139519,
+        "output_tokens": 12607,
+        "uncertain_attempts": 0,
+        "measured_usage_at_campaign_tariffs_eur": "0.3752460136674259681093394079"
+      },
+      "construction_discovery": {
+        "physical_attempts": 8,
+        "input_tokens": 107740,
+        "output_tokens": 2660,
+        "uncertain_attempts": 0,
+        "measured_usage_at_campaign_tariffs_eur": "0.2575398633257403189066059225"
+      },
+      "construction_intent": {
+        "physical_attempts": 3,
+        "input_tokens": 7321,
+        "output_tokens": 2955,
+        "uncertain_attempts": 0,
+        "measured_usage_at_campaign_tariffs_eur": "0.0301389521640091116173120728"
+      },
+      "construction_local_judge": {
+        "physical_attempts": 4,
+        "input_tokens": 61715,
+        "output_tokens": 1926,
+        "uncertain_attempts": 0,
+        "measured_usage_at_campaign_tariffs_eur": "0.1493553530751708428246013667"
+      },
+      "construction_select": {
+        "physical_attempts": 1,
+        "input_tokens": 2810,
+        "output_tokens": 659,
+        "uncertain_attempts": 0,
+        "measured_usage_at_campaign_tariffs_eur": "0.0094031890660592255125284738"
+      }
+    },
+    "totals": {
+      "physical_attempts": 33,
+      "input_tokens": 469579,
+      "output_tokens": 38770,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "1.2462847380410022779043280183"
+    },
+    "basis": "Settled physical receipts at the captured campaign tariff and exchange quote. Campaign admission uses this figure."
+  },
+  "server_estimate_basis": "The planning session's usage journal reports its own estimate for these same calls. The campaign balance uses the separate physical receipt amounts above.",
+  "balance_after_checkpoint_eur": "17.2384617748860060335255448189"
+}

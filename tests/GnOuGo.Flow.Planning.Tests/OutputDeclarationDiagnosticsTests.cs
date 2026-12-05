@@ -21,14 +21,6 @@ public sealed class OutputDeclarationDiagnosticsTests
     }
 
     [Fact]
-    public void HistoricalDeclarationDiagnosticsRemainUnchanged()
-    {
-        var result = new TaskPlanCompiler().Compile(Plan("same", true), new());
-        Assert.Contains(result.Diagnostics, d => d.Code == "TASK_IDENTITY_INVALID" && d.Location == "/tasks/assemble/outputs" &&
-            d.Message == "Business identities must be distinct, nonempty and outside reserved namespaces.");
-    }
-
-    [Fact]
     public void NamesAndDiagnosticCountsAreBoundedWithoutExposingValues()
     {
         var plan = Plan("__" + new string('x', 4000), false);
@@ -56,8 +48,8 @@ public sealed class OutputDeclarationDiagnosticsTests
         const string name = "résumé/},{_技术";
         var plan = Plan(name, false);
         plan.Root.Outputs = [new(name, new() { Kind = "output", Source = "assemble", Port = name })];
-        var historical = new PlanningRequest { Options = new JsonObject { ["compilation_profile"] = TaskPlanCompiler.CompactProfile } };
-        var fresh = Request(); fresh.Options["compilation_profile"] = TaskPlanCompiler.CompactProfile;
+        var historical = new PlanningRequest { Options = new JsonObject { } };
+        var fresh = Request();
         var catalog = await TaskPlanCompilerTests.Catalog(new TestRuntime().Actual);
         var oldGraph = new TaskPlanCompiler().Compile(plan, catalog, historical);
         var newGraph = new TaskPlanCompiler().Compile(plan, catalog, fresh);
@@ -66,12 +58,10 @@ public sealed class OutputDeclarationDiagnosticsTests
             System.Text.Json.JsonSerializer.Serialize(newGraph.Graph, PlanningJsonContext.Default.PlanningGraph));
         Assert.Equal(Yaml(oldGraph), Yaml(newGraph));
         string Yaml(TaskCompilation compilation) => new PlanningGraphCompiler().Compile(compilation.Graph!, catalog,
-            name: "generated", descriptions: true, fuseBindings: true, consumerBindings: true, directProjections: true, nativeMappings: true,
-            readableMappings: true, leanMappings: true, compactProjections: true, inlineConsumers: true, directValues: true,
-            checkedControls: true, readableBranches: true, simplifiedLocals: true);
+            name: "generated");
     }
 
-    private static PlanningRequest Request() => new() { Options = new JsonObject { ["planning_diagnostics_version"] = 1 } };
+    private static PlanningRequest Request() => new() { Options = new JsonObject { } };
     private static TaskPlan Plan(string name, bool duplicate) => new() { Root = new() { Tasks = [new()
     {
         Id = "assemble", Kind = "value", Objective = "Assemble declared values", Outputs = duplicate

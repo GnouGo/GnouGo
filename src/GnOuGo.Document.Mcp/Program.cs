@@ -20,7 +20,7 @@ builder.Services.AddSingleton<IConfigureOptions<DocumentServerSettings>, Documen
 builder.Services.AddSingleton<DocumentPolicy>();
 builder.Services.AddSingleton<DocumentOperationHost>();
 builder.Services.AddTransient<DocumentTools>();
-builder.Services
+var mcp = builder.Services
     .AddMcpServer(options =>
     {
         options.ServerInfo = new Implementation
@@ -52,6 +52,8 @@ builder.Services
 
             foreach (var tool in result.Tools)
             {
+                if (tool.Name == "document_read")
+                    tool.OutputSchema = DocumentMcpJson.ReadOutputSchema(tool.OutputSchema!.Value);
                 if (string.Equals(tool.Name, "document_write", StringComparison.Ordinal))
                 {
                     tool.InputSchema = DocumentMcpJson.WriteInputSchema(tool.InputSchema);
@@ -76,6 +78,8 @@ builder.Services
     })
     .WithStdioServerTransport()
     .WithTools<DocumentTools>(DocumentMcpJson.SerializerOptions);
+if (bool.TryParse(builder.Configuration["Document:EnablePublication"], out var publish) && publish)
+    mcp.WithTools<DocumentPublicationTools>(DocumentMcpJson.SerializerOptions);
 
 var host = builder.Build();
 var startupLogger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("GnOuGo.Document.Mcp.Startup");

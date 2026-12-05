@@ -1,6 +1,6 @@
 # Safe planning recovery and live execution blockers
 
-> Historical implementation evidence. The outcome annotations and repair versions described below are superseded by [business TaskPlan simplification](planner-simplification.md). Measurements and failed cohorts remain unchanged.
+> Historical implementation evidence. The outcome annotations and repair versions described below are superseded by [business TaskPlan simplification](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/docs/planner-simplification.md). Measurements and failed cohorts remain unchanged.
 
 ## Reproduced failure
 

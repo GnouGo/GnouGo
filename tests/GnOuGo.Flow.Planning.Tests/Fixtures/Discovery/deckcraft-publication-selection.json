@@ -1,0 +1,161 @@
+{
+  "block": {
+    "id": "block_6",
+    "objective": "Complete eligible public delivery of both presentation versions and enable independent caller verification.",
+    "requirementIds": [
+      "req_9",
+      "req_11",
+      "req_14",
+      "req_15",
+      "req_19"
+    ],
+    "informationNeeds": [
+      "The existing final eligibility condition, final verification outcome, and any observed reason for incomplete review.",
+      "The run-owned before.pptx and after.pptx files and their byte evidence.",
+      "The approved public artifact output and the publication receipts."
+    ],
+    "expectedResults": [
+      "The preserved before and after files and their evidence, with run-owned temporary resources cleaned up.",
+      "On the eligible path, presentationPath and separate beforeDownload and afterDownload references.",
+      "Independent caller evidence of both downloads’ origin, HTTP status, size and SHA-256 compared with the run-owned files.",
+      "On the ineligible path, the existing final assessment and observed reason, without an unsupported publication claim."
+    ],
+    "dependencies": [
+      {
+        "resultId": "result:block_3",
+        "reason": "Provides the planned preserved versions and final visual and structural verification needed to determine delivery eligibility; execution remains unobserved."
+      }
+    ],
+    "successCriteria": [
+      "Use the existing final eligibility condition and already returned data. Publish only on its success path; preserve the observed reason and final assessment otherwise.",
+      "After final verification, make two explicit document_publish calls for workflows/pr120-agent-routing-20261126-30/deckcraft-8-fr-20261203-f/before.pptx and workflows/pr120-agent-routing-20261126-30/deckcraft-8-fr-20261203-f/after.pptx.",
+      "Verify bytes before returning public references. Bind presentationPath to workflows/pr120-agent-routing-20261126-30/deckcraft-8-fr-20261203-f/after.pptx and bind each download output to its respective Files downloadPath receipt.",
+      "After receiving the references, the qualification caller downloads both and records same-origin, HTTP success, size and SHA-256 checks against the run-owned files.",
+      "Propagate operation failures while always cleaning up run-owned temporary resources; preserve both versions and evidence. Do not present planned delivery as observed execution."
+    ]
+  },
+  "step": {
+    "discoveryProtocol": 2,
+    "blockId": "block_6",
+    "id": "step_67",
+    "baseHash": "a97b7182159b41c9a313df9a56686576365ac90a34156c23e673bc9972f80d9d",
+    "scope": "/root",
+    "kind": "conditional",
+    "objective": "Complete eligible public delivery of both presentation versions and enable independent caller verification.",
+    "requirementIds": [
+      "req_9",
+      "req_11",
+      "req_14",
+      "req_15",
+      "req_19"
+    ],
+    "inputTaskIds": [
+      "step_17_final_quality",
+      "step_15_final_reviews",
+      "step_16_assess_quality"
+    ],
+    "inputs": [
+      {
+        "kind": "output",
+        "source": "step_17_final_quality",
+        "port": "eligible"
+      },
+      {
+        "kind": "output",
+        "source": "step_17_final_quality",
+        "port": "qualityReport"
+      },
+      {
+        "kind": "output",
+        "source": "step_15_final_reviews",
+        "port": "reason"
+      },
+      {
+        "kind": "output",
+        "source": "step_16_assess_quality",
+        "port": "reviewEvidence"
+      }
+    ],
+    "dependencyTaskIds": [
+      "step_17_final_quality",
+      "step_15_final_reviews",
+      "step_16_assess_quality"
+    ],
+    "expectedOutputs": [
+      "The preserved before and after files and their evidence, with run-owned temporary resources cleaned up.",
+      "On the eligible path, presentationPath and separate beforeDownload and afterDownload references.",
+      "Independent caller evidence of both downloads’ origin, HTTP status, size and SHA-256 compared with the run-owned files.",
+      "On the ineligible path, the existing final assessment and observed reason, without an unsupported publication claim."
+    ],
+    "operationIds": [
+      "cap_78be3428e5fafd5cedc49e17"
+    ],
+    "outputNames": [
+      "presentationPath",
+      "beforeDownload",
+      "afterDownload"
+    ],
+    "discoveryComplete": true
+  },
+  "publication": {
+    "id": "cap_78be3428e5fafd5cedc49e17",
+    "description": "Publish one existing, host-authorized workspace file to the configured local Files service. Return its same-origin downloadPath to the caller. The upload has an expiry. No file data is included in the model response.",
+    "stepType": "mcp.call",
+    "server": "GnOuGo.Document.Mcp",
+    "method": "document_publish",
+    "kind": "tool",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "filePath": {
+          "description": "Exact authorized file path relative to the workspace root.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "filePath"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "downloadPath": {
+          "type": "string"
+        },
+        "fileName": {
+          "type": "string"
+        },
+        "sizeBytes": {
+          "type": "integer"
+        },
+        "expiresUtc": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "downloadPath",
+        "fileName",
+        "sizeBytes",
+        "expiresUtc"
+      ]
+    },
+    "fixedInput": {},
+    "requestBindings": [],
+    "effectKind": "write",
+    "version": "json-v1:e628b8b7213b3ce00e32e9a595a61b9a8f21991f29c5b4981a9e46e3a3ae7fff",
+    "operation": null,
+    "composition": null,
+    "artifactContract": null,
+    "metadata": {
+      "gnougo": {
+        "effect": {
+          "version": 1,
+          "kind": "write"
+        }
+      }
+    },
+    "exampleResponse": null
+  },
+  "callerClause": "The qualification caller then downloads both references, verifies the same origin, HTTP success, size and SHA-256 against the run-owned files, and records that evidence."
+}

@@ -1,0 +1,102 @@
+{
+  "session": "0015537bda1744818123b640c9765a08",
+  "sourceServerRevision": 504,
+  "previousAcceptedHash": "7ca166a2c2e4ad0b3d87078cffef5385a93e36900ef12979fe10a094d9e66809",
+  "actualRejections": [
+    {
+      "request": 234,
+      "verdict": "needs_change",
+      "requestSha256": "c941e0e236f849872c011ec0ae526fb155ee168f2dc067f95d4e9545eede7abb",
+      "responseSha256": "24bafa60ee5b39ec55065d0b1d331b4e424e01b621c64623af1be62e6949da21",
+      "candidateHash": "7ca166a2c2e4ad0b3d87078cffef5385a93e36900ef12979fe10a094d9e66809",
+      "obligations": [
+        "req_17"
+      ]
+    },
+    {
+      "request": 236,
+      "verdict": "needs_change",
+      "requestSha256": "80474eededfb2f00aa206cdb759d94f91240967f2950db55b9aa331e6e0299ac",
+      "responseSha256": "6e11e3557c7ec34433136c8d0ba185c61551461d37a19d81d399c3517e0b1156",
+      "candidateHash": "7ca166a2c2e4ad0b3d87078cffef5385a93e36900ef12979fe10a094d9e66809",
+      "obligations": [
+        "req_17"
+      ]
+    }
+  ],
+  "observedDefect": "With both original evidence and final identity or digest verification absent, the exported reason omitted the final failure.",
+  "operatorCommand": {
+    "kind": "revise",
+    "preserveRequirements": true,
+    "editablePaths": [
+      "/tasks/record_review_evidence_result/otherwise/outputs/reason"
+    ],
+    "responseRevision": 505
+  },
+  "actualRepairRequest": 237,
+  "actualCandidateRevision": 507,
+  "candidateHash": "a97b7182159b41c9a313df9a56686576365ac90a34156c23e673bc9972f80d9d",
+  "actualBusinessReview": {
+    "request": 238,
+    "verdict": "ok",
+    "requestSha256": "5b71b8335b10b97ee8041cd37bbf03ceae912e8b5431cf752643ad58a3cbe897",
+    "responseSha256": "c6d19362e3f293bdd92caea46be010f52d31070f1d230a271c13b34decea7f22",
+    "candidateHash": "a97b7182159b41c9a313df9a56686576365ac90a34156c23e673bc9972f80d9d",
+    "obligations": null
+  },
+  "checkpoint": {
+    "sequence": 16,
+    "revision": 509,
+    "taskIds": [
+      "record_review_evidence_result"
+    ],
+    "planHash": "a97b7182159b41c9a313df9a56686576365ac90a34156c23e673bc9972f80d9d"
+  },
+  "offlineValidation": {
+    "profile": "F captured TaskPlan and YAML compiler options",
+    "fullCandidateTechnicalFindings": 0,
+    "fullCandidateRebuildFindings": 0,
+    "unchangedOutsideAuthorizedPath": true,
+    "slice": "The corrected conditional and its unchanged nested conditions, with two typed Boolean input producers.",
+    "modelCalls": 0,
+    "runtimeCases": [
+      {
+        "original": true,
+        "final": true,
+        "actual": {
+          "reason": "",
+          "checked": true
+        }
+      },
+      {
+        "original": true,
+        "final": false,
+        "actual": {
+          "reason": "Final render identity or digest was not verified.",
+          "checked": false
+        }
+      },
+      {
+        "original": false,
+        "final": true,
+        "actual": {
+          "reason": "Original review evidence or corresponding findings were missing or unverified.",
+          "checked": false
+        }
+      },
+      {
+        "original": false,
+        "final": false,
+        "actual": {
+          "reason": "Original review evidence or corresponding findings were missing or unverified. Final render identity or digest was not verified.",
+          "checked": false
+        }
+      }
+    ]
+  },
+  "businessExecutionStarted": false,
+  "publicationOutputsAtCheckpoint": [
+    "qualityReport",
+    "findings"
+  ]
+}

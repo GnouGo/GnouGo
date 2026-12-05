@@ -1,0 +1,173 @@
+{
+  "source": "e53e7b945c5be7d97097dfcad02aff3cd4637e80",
+  "owner": "amazon-workbook-20261129-c",
+  "revision": 86,
+  "accepted_baseline_sha256": "391b6b3f09c9d67107f7ee34abd935b9e1123ba4ea3862b2c0d1bdd2228cf72e",
+  "rejected_candidate_sha256": "51823a57ee802f57d4a0668ac3aaea554d4d67521546d2ee394cb6f71209b9ac",
+  "scope": "Offline execution of the direct prefix selection. Typed fixture inputs supply the original links and classifier response. Original MCP effects, later navigation, publication and caller delivery are outside this fixture.",
+  "compiler_profile": "compact-bindings-v15",
+  "compiler": "TaskPlanCompiler and PlanningGraphCompiler with the captured session options and catalogue",
+  "execution": "WorkflowEngine executed both compiled workflows against the same twelve typed inputs.",
+  "verified_revision_paths": [
+    "/tasks/decide_prefix/objective",
+    "/tasks/decide_prefix/resultType",
+    "/tasks/bind_products/items",
+    "/tasks/product/requires",
+    "/tasks/product/outputs/entry",
+    "/tasks/check_selection_count/condition",
+    "/tasks/check_selection_count/body/outputs/reason",
+    "/tasks/check_selection_count/otherwise/outputs/reason",
+    "/tasks/select_prefix/body/outputs/reason",
+    "/tasks/select_prefix/body/outputs/products"
+  ],
+  "sha256": {
+    "recorded.json": "c81413fe6458daefaf20eef3ded098bfdc3ff524a9a679dafdd78ce48a9d4640",
+    "repaired.json": "0f13c7061bad1cffba8bd43dea813117ae946a24f8f771dc4b3ef9b77b626293",
+    "cases.json": "ece916f452077d17d96834db0e7557c47b9bfada889bca6a054312410241e531",
+    "recorded.yaml": "dc6e77fc0ada85a6bc4453bb6ade23ac216f852f3180bd98ba9174263022e6e6",
+    "repaired.yaml": "9fab2edb16cd10c77126b33201b139b2cac3bbb99371bdee66c89b6c06ee4624"
+  },
+  "outcomes": {
+    "ten": {
+      "recorded": {
+        "status": "complete",
+        "products": 10
+      },
+      "repaired": {
+        "status": "complete",
+        "products": 10
+      }
+    },
+    "short": {
+      "recorded": {
+        "status": "incomplete",
+        "products": 2
+      },
+      "repaired": {
+        "status": "incomplete",
+        "products": 0
+      }
+    },
+    "partial": {
+      "recorded": {
+        "status": "incomplete",
+        "products": 2
+      },
+      "repaired": {
+        "status": "incomplete",
+        "products": 2
+      }
+    },
+    "empty": {
+      "recorded": {
+        "status": "incomplete",
+        "products": 0
+      },
+      "repaired": {
+        "status": "incomplete",
+        "products": 0
+      }
+    },
+    "ambiguous": {
+      "recorded": {
+        "status": "needs_navigation",
+        "products": 2
+      },
+      "repaired": {
+        "status": "needs_navigation",
+        "products": 2
+      }
+    },
+    "wrong-href": {
+      "recorded": {
+        "status": "complete",
+        "products": 10
+      },
+      "repaired": {
+        "status": "incomplete",
+        "products": 0
+      }
+    },
+    "wrong-partial": {
+      "recorded": {
+        "status": "incomplete",
+        "products": 2
+      },
+      "repaired": {
+        "status": "incomplete",
+        "products": 0
+      }
+    },
+    "missing-original": {
+      "recorded": {
+        "status": "incomplete",
+        "products": 1
+      },
+      "repaired": {
+        "status": "incomplete",
+        "products": 0
+      }
+    },
+    "duplicate-position": {
+      "recorded": {
+        "status": "complete",
+        "products": 10
+      },
+      "repaired": {
+        "status": "incomplete",
+        "products": 0
+      }
+    },
+    "reordered": {
+      "recorded": {
+        "status": "complete",
+        "products": 10
+      },
+      "repaired": {
+        "status": "incomplete",
+        "products": 0
+      }
+    },
+    "past-end": {
+      "recorded": {
+        "status": "needs_navigation",
+        "products": 2
+      },
+      "repaired": {
+        "status": "incomplete",
+        "products": 0
+      }
+    },
+    "negative": {
+      "recorded": {
+        "status": "incomplete",
+        "products": 1
+      },
+      "repaired": {
+        "status": "incomplete",
+        "products": 0
+      }
+    }
+  },
+  "additional_checks": [
+    "Successful products exactly match the validated original sourceIndex and href in order.",
+    "Distinct source positions may have the same href.",
+    "Invalid selections return the proposed entries, eligibility flags and incoming status in the discrepancy.",
+    "The frozen revision validator accepts all ten targeted paths on the accepted plan."
+  ],
+  "main_tree_regressions": {
+    "planning": {
+      "passed": 65,
+      "failed": 0,
+      "scope": "PositionalBindingTests, ArithmeticCompilationTests, CollectionLengthTests and ExportGlueCompilationTests"
+    },
+    "amazon_profile": {
+      "passed": 62,
+      "failed": 0,
+      "scope": "AmazonFirstProductsTests and AmazonProductContextOracleTests"
+    },
+    "captured_contract": "New sessions capture checked-integer-v1. Rehydrated sessions without that option retain broad arithmetic contracts and their prior graph layout."
+  },
+  "live_delegated_approval": false,
+  "external_calls": 0
+}

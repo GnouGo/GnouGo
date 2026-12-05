@@ -25,33 +25,16 @@ public sealed partial class PlanningGraphCompiler
                 "n_" + Fingerprint(n.Key)[..16], n.CapabilityId!))).ToArray();
 
     public string Compile(PlanningGraph graph, PlanningCatalog catalog, string name = "generated")
-        => Compile(graph, catalog, name, false);
+        => Compile(graph, catalog, name, advisoryOptimization: false);
 
-    internal string Compile(PlanningGraph graph, PlanningCatalog catalog, string name, bool descriptions, bool fuseBindings = false, bool consumerBindings = false, bool directProjections = false, bool nativeMappings = false, bool readableMappings = false, bool leanMappings = false)
-        => Compile(graph, catalog, name, descriptions, fuseBindings, consumerBindings, directProjections, nativeMappings, readableMappings, leanMappings, false);
-
-    internal string Compile(PlanningGraph graph, PlanningCatalog catalog, string name, bool descriptions, bool fuseBindings, bool consumerBindings, bool directProjections, bool nativeMappings, bool readableMappings, bool leanMappings, bool compactProjections)
-        => Compile(graph, catalog, name, descriptions, fuseBindings, consumerBindings, directProjections, nativeMappings, readableMappings, leanMappings, compactProjections, false);
-
-    internal string Compile(PlanningGraph graph, PlanningCatalog catalog, string name, bool descriptions, bool fuseBindings, bool consumerBindings, bool directProjections, bool nativeMappings, bool readableMappings, bool leanMappings, bool compactProjections, bool inlineConsumers)
-        => Compile(graph, catalog, name, descriptions, fuseBindings, consumerBindings, directProjections, nativeMappings, readableMappings, leanMappings, compactProjections, inlineConsumers, false);
-
-    internal string Compile(PlanningGraph graph, PlanningCatalog catalog, string name, bool descriptions, bool fuseBindings, bool consumerBindings, bool directProjections, bool nativeMappings, bool readableMappings, bool leanMappings, bool compactProjections, bool inlineConsumers, bool directValues)
-        => Compile(graph, catalog, name, descriptions, fuseBindings, consumerBindings, directProjections, nativeMappings, readableMappings, leanMappings, compactProjections, inlineConsumers, directValues, false);
-
-    internal string Compile(PlanningGraph graph, PlanningCatalog catalog, string name, bool descriptions, bool fuseBindings, bool consumerBindings, bool directProjections, bool nativeMappings, bool readableMappings, bool leanMappings, bool compactProjections, bool inlineConsumers, bool directValues, bool checkedControls)
-        => Compile(graph, catalog, name, descriptions, fuseBindings, consumerBindings, directProjections, nativeMappings, readableMappings, leanMappings, compactProjections, inlineConsumers, directValues, checkedControls, false);
-
-    internal string Compile(PlanningGraph graph, PlanningCatalog catalog, string name, bool descriptions, bool fuseBindings, bool consumerBindings, bool directProjections, bool nativeMappings, bool readableMappings, bool leanMappings, bool compactProjections, bool inlineConsumers, bool directValues, bool checkedControls, bool readableBranches)
-        => Compile(graph, catalog, name, descriptions, fuseBindings, consumerBindings, directProjections, nativeMappings, readableMappings, leanMappings, compactProjections, inlineConsumers, directValues, checkedControls, readableBranches, false);
-
-    internal string Compile(PlanningGraph graph, PlanningCatalog catalog, string name, bool descriptions, bool fuseBindings, bool consumerBindings, bool directProjections, bool nativeMappings, bool readableMappings, bool leanMappings, bool compactProjections, bool inlineConsumers, bool directValues, bool checkedControls, bool readableBranches, bool simplifiedLocals)
+    internal string Compile(PlanningGraph graph, PlanningCatalog catalog, string name, bool advisoryOptimization)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        var diagnostics = PlanningExecutableValidation.Validate(graph, catalog);
+        var diagnostics = PlanningExecutableValidation.Validate(graph, catalog, advisoryOptimization);
         if (diagnostics.Count != 0) throw new InvalidOperationException(string.Join("; ", diagnostics.Select(d => d.Code + " at " + d.Location + ": " + d.Message)));
-        if (graph.Workflows.Count == 0 || graph.Workflows.Count > 100)
-            throw new InvalidOperationException("A planning graph must contain between 1 and 100 workflows.");
+        var limits = PlanningGraphLimits.From(catalog.Policy);
+        if (graph.Workflows.Count == 0 || !advisoryOptimization && graph.Workflows.Count > limits.Workflows)
+            throw new InvalidOperationException("A planning graph must contain between 1 and " + limits.Workflows + " workflows.");
         EnsureUnique(graph.Workflows.Select(w => w.Key), "workflow");
         if (!graph.Workflows.Any(w => w.Key == graph.Entrypoint))
             throw new InvalidOperationException("The graph entrypoint is missing.");
@@ -63,13 +46,14 @@ public sealed partial class PlanningGraphCompiler
         {
             var allNodes = Enumerate(workflow.Steps).Concat(Enumerate(workflow.Finally)).ToArray();
             EnsureUnique(allNodes.Select(n => n.Key), "node");
-            if (allNodes.Length > 300) throw new InvalidOperationException("A workflow exceeds the 300-node planning limit.");
+            if (!advisoryOptimization && allNodes.Length > limits.StepsPerWorkflow) throw new InvalidOperationException("A workflow exceeds the " + limits.StepsPerWorkflow + "-node planning limit.");
             var nodeIds = allNodes.ToDictionary(n => n.Key, n => "n_" + Fingerprint(n.Key)[..16], StringComparer.Ordinal);
-            var scope = new LoweringScope(catalog, nodeIds, workflowIds, workflow.Inputs.Select(p => p.Name).ToHashSet(StringComparer.Ordinal), allNodes.ToDictionary(n => n.Key, n => n.Type, StringComparer.Ordinal), LoopVariables(allNodes), allNodes.ToDictionary(n => n.Key, StringComparer.Ordinal), graph.Workflows.ToDictionary(w => w.Key, StringComparer.Ordinal), descriptions) { DirectProjections = directProjections, NativeMappings = nativeMappings, ReadableMappings = readableMappings, LeanMappings = leanMappings, CompactProjections = compactProjections, InlineConsumers = inlineConsumers, DirectValues = directValues, CheckedControls = checkedControls, ReadableBranches = readableBranches, SimplifiedLocals = simplifiedLocals };
-            if (compactProjections) PrepareCopyProjections(workflow, scope);
-            if (checkedControls) PreparePureBranches(workflow, scope);
-            if (fuseBindings) PrepareFusion(workflow, scope, consumerBindings);
-            if (checkedControls) PrepareTerminalOutput(workflow, scope);
+            var scope = new LoweringScope(catalog, nodeIds, workflowIds, workflow.Inputs.Select(p => p.Name).ToHashSet(StringComparer.Ordinal), allNodes.ToDictionary(n => n.Key, n => n.Type, StringComparer.Ordinal), LoopVariables(allNodes), allNodes.ToDictionary(n => n.Key, StringComparer.Ordinal), graph.Workflows.ToDictionary(w => w.Key, StringComparer.Ordinal));
+            PrepareCopyProjections(workflow, scope);
+            PreparePureBranches(workflow, scope);
+            PrepareFusion(workflow, scope);
+            PrepareTerminalOutput(workflow, scope);
+            PrepareLocalNames(scope);
             var lowered = new JsonObject();
             if (workflow.Inputs.Count > 0)
             {
@@ -96,15 +80,12 @@ public sealed partial class PlanningGraphCompiler
                     var schema = LowerSchema(output.Schema, catalog);
                     var terminalExpression = scope.TerminalOutput is { } terminal ? LowerFused(terminal, scope, output.Value) : null;
                     schema["expr"] = terminalExpression?["input"]?.DeepClone() ?? JsonValue.Create(ToExpression(output.Value, scope));
-                    if (scope.DirectValues)
-                    {
-                        // Terminal inlining is proven separately; finalization and
-                        // independently observable checks retain their boundaries.
-                        var expression = ReadableStep(terminalExpression ?? new JsonObject { ["input"] = schema["expr"]!.DeepClone() }, scope);
-                        schema["expr"] = expression["input"]?.DeepClone();
-                        if (expression["expression_contracts"] is { } contracts)
-                            schema["expression_contracts"] = contracts.DeepClone();
-                    }
+                    // Terminal inlining is proven separately; finalization and
+                    // independently observable checks retain their boundaries.
+                    var expression = ReadableStep(terminalExpression ?? new JsonObject { ["input"] = schema["expr"]!.DeepClone() }, scope);
+                    schema["expr"] = expression["input"]?.DeepClone();
+                    if (expression["expression_contracts"] is { } contracts)
+                        schema["expression_contracts"] = contracts.DeepClone();
                     outputs[output.Name] = schema;
                 }
                 lowered["outputs"] = outputs;
@@ -124,8 +105,7 @@ public sealed partial class PlanningGraphCompiler
             else if (value is JsonArray array) foreach (var child in array) Visit(child);
         }
         Visit(workflows["main"]);
-        if (checkedControls || graph.Workflows.Any(w => Enumerate(w.Steps).Any(n => n.InternalRole is "typed_projection" or "typed_index_projection")))
-            foreach (var unused in workflows.Select(p => p.Key).Where(n => !reachable.Contains(n)).ToArray()) workflows.Remove(unused);
+        foreach (var unused in workflows.Select(p => p.Key).Where(n => !reachable.Contains(n)).ToArray()) workflows.Remove(unused);
         root["workflows"] = workflows;
         var main = (JsonObject)workflows["main"]!;
         root["skill"] = new JsonObject
@@ -134,9 +114,9 @@ public sealed partial class PlanningGraphCompiler
             ["inputs"] = main["inputs"]?.DeepClone() ?? new JsonObject(),
             ["outputs"] = main["outputs"]?.DeepClone() ?? new JsonObject()
         };
-        var stream = new YamlStream(new YamlDocument(ToYaml(root, checkedControls)));
-        using var writer = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
-        stream.Save(writer, assignAnchors: false);
+        var stream = new YamlStream(new YamlDocument(ToYaml(root)));
+        using var writer = new StringWriter(CultureInfo.InvariantCulture);
+        stream.Save(new Emitter(writer, EmitterSettings.Default.WithNewLine("\n")), assignAnchors: false);
         var yaml = writer.ToString();
         new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         return yaml;
@@ -177,7 +157,7 @@ public sealed partial class PlanningGraphCompiler
         if (node.InternalRole is "typed_projection" or "typed_index_projection" && node.Type is "loop.sequential" or "loop.parallel")
         {
             var projection = LowerCopyLoop(node, scope);
-            if (scope.Descriptions && !string.IsNullOrWhiteSpace(node.Purpose)) projection["description"] = node.Purpose;
+            if (!string.IsNullOrWhiteSpace(node.Purpose)) projection["description"] = node.Purpose;
             return projection;
         }
         // A reviewed empty grouping is an explicit no-op. Runtime sequences require
@@ -186,7 +166,7 @@ public sealed partial class PlanningGraphCompiler
         if (emptySequence && !scope.Catalog.AllowedStepTypes.Contains("set", StringComparer.Ordinal))
             throw new InvalidOperationException("An empty grouping requires the native set step in the locked policy.");
         var result = new JsonObject { ["id"] = scope.NodeIds[node.Key], ["type"] = emptySequence ? "set" : node.Type };
-        if (scope.Descriptions && !string.IsNullOrWhiteSpace(node.Purpose)) result["description"] = node.Purpose;
+        if (!string.IsNullOrWhiteSpace(node.Purpose)) result["description"] = node.Purpose;
         var loweredInput = node.InternalRole == "typed_assembly" ? JsonValue.Create(LowerAssembly(node, scope)) : LowerValue(node.Input, scope);
         var computedSetInput = node.InternalRole == "typed_assembly" || node.Type == "set" && node.Input.Kind is "expression" or "input" or "output" or "loop_item" or "loop_index" or "loop_previous" or "artifact_collection" or "projection";
         var input = loweredInput as JsonObject ?? (computedSetInput ? new JsonObject() : throw new InvalidOperationException("A step input must be a typed object."));
@@ -364,13 +344,13 @@ public sealed partial class PlanningGraphCompiler
             case "workflow" when allowReferences:
                 if (value.Source is null || !scope.WorkflowIds.TryGetValue(value.Source, out var workflow)) throw new InvalidOperationException("Unknown workflow reference.");
                 return new JsonObject { ["kind"] = "local", ["name"] = workflow };
-            case "projection" when allowReferences && PlanningGraphValidation.Member(value, "value") is { Kind: "json" or "predicate" or "arithmetic" or "flatten" or "present" } computed &&
+            case "projection" when allowReferences && PlanningGraphValidation.Member(value, "value") is { Kind: "json" or "predicate" or "arithmetic" or "string_operation" or "array_length" or "flatten" or "present" } computed &&
                 PlanningGraphValidation.Member(value, "each")?.Boolean != true && PlanningGraphValidation.Member(value, "paths") is { Kind: "array", Items.Count: 1 } paths &&
                 paths.Items[0] is { Kind: "array", Items.Count: 0 }:
                 // Keep the envelope visible to final contract validation. The
                 // expression computes only its value; set checks the whole result.
                 return new JsonObject { ["value"] = LowerValue(computed, scope, allowReferences, depth + 1) };
-            case "input" or "output" or "loop_item" or "loop_index" or "loop_previous" or "artifact_collection" or "present" or "expression" or "predicate" or "arithmetic" or "json" or "flatten" or "lookup" or "projection" when allowReferences: return JsonValue.Create(ToExpression(value, scope));
+            case "input" or "output" or "loop_item" or "loop_index" or "loop_previous" or "artifact_collection" or "present" or "expression" or "predicate" or "arithmetic" or "string_operation" or "json" or "array_length" or "flatten" or "lookup" or "at_index" or "object_view" or "projection" when allowReferences: return JsonValue.Create(ToExpression(value, scope));
             case "template" when allowReferences:
                 var template = value.Text ?? "";
                 EnsureUnique(value.Members.Select(m => m.Name), "template binding");
@@ -421,7 +401,7 @@ public sealed partial class PlanningGraphCompiler
                         .Select(s => (JsonNode?)JsonValue.Create(s)).ToArray())).ToArray());
                 sourceExpression = OutputAddress(source.Source, scope) + ".results";
             }
-            else if (scope.DirectProjections && !each && source is { Kind: "output", Source: not null, ResultChannel: null or "default" } &&
+            else if (!each && source is { Kind: "output", Source: not null, ResultChannel: null or "default" } &&
                 scope.Nodes[source.Source] is { Type: "switch" or "sequence" or "parallel" or "loop.sequential" or "loop.parallel" } producer &&
                 selections.AsArray().All(p => ProjectResult(producer, source.Path.Concat(p!.AsArray().Select(s => s!.GetValue<string>())).ToArray(), "source", scope) == "source"))
             {
@@ -436,19 +416,42 @@ public sealed partial class PlanningGraphCompiler
             else sourceExpression = ExpressionBody(source);
             var script = "({value:" + SelectExpression("source", selections, each, scope) + "})";
             GnOuGo.Flow.Core.Scripting.JintSandbox.ValidateMapping(script, learned: false);
-            expression = "checkedMapping(" + ProgramLiteral(script, scope) + "," + sourceExpression + ")";
+            expression = "checkedMapping(" + ProgramLiteral(script) + "," + sourceExpression + ")";
         }
+        else if (value.Kind == "array_length")
+            expression = "((items)=>{if(!Array.isArray(items))throw new Error('Expected an array.');return items.length;})(" +
+                ExpressionBody(value.Items.Single()) + ")";
         else if (value.Kind == "flatten")
         {
             var script = FlattenExpression("source");
             GnOuGo.Flow.Core.Scripting.JintSandbox.ValidateMapping(script, learned: false);
-            expression = "checkedMapping(" + ProgramLiteral(script, scope) + "," + ExpressionBody(value.Items.Single()) + ")";
+            expression = "checkedMapping(" + ProgramLiteral(script) + "," + ExpressionBody(value.Items.Single()) + ")";
+        }
+        else if (value.Kind == "object_view")
+        {
+            var fields = PlanningGraphValidation.Literal(value.Items[1])!.AsObject();
+            var script = PlanningObjectView.Mapping(fields);
+            GnOuGo.Flow.Core.Scripting.JintSandbox.ValidateMapping(script, learned: false);
+            expression = "checkedMapping(" + ProgramLiteral(script) + "," + ExpressionBody(value.Items[0]) + ")";
+        }
+        else if (value.Kind == "at_index")
+        {
+            var script = "m.atIndex(source.collection,source.index)";
+            expression = "checkedMapping(" + ProgramLiteral(script) + ",({collection:" + ExpressionBody(value.Items[0]) + ",index:" + ExpressionBody(value.Items[1]) + "}))";
         }
         else if (value.Kind == "lookup")
         {
             var script = LookupExpression("source.records", "source.selected", value.Text!);
             GnOuGo.Flow.Core.Scripting.JintSandbox.ValidateMapping(script, learned: false);
-            expression = "checkedMapping(" + ProgramLiteral(script, scope) + ",({records:" + ExpressionBody(value.Items[0]) + ",selected:" + ExpressionBody(value.Items[1]) + "}))";
+            expression = "checkedMapping(" + ProgramLiteral(script) + ",({records:" + ExpressionBody(value.Items[0]) + ",selected:" + ExpressionBody(value.Items[1]) + "}))";
+        }
+        else if (value.Kind == "string_operation")
+        {
+            var names = Enumerable.Range(0, value.Items.Count).Select(index => "s" + index.ToString(CultureInfo.InvariantCulture)).ToArray();
+            expression = "((" + string.Join(',', names) + ")=>{if(" + string.Join("||", names.Select(name => "typeof " + name + "!=='string'")) +
+                ")throw new Error('String operands must be nonnullable strings.');return " +
+                (value.Text == "uri_component" ? "encodeURIComponent(s0)" : string.Join('+', names)) + ";})(" +
+                string.Join(',', value.Items.Select(ExpressionBody)) + ")";
         }
         else if (value.Kind == "arithmetic")
         {
@@ -487,7 +490,7 @@ public sealed partial class PlanningGraphCompiler
             var previous = "m.scalar(source) ? source : " + ProjectChildren(scope.Nodes[value.Source].Steps, value.Path,
                 "source" + ResultPath("sequence", value.Path, scope), scope);
             GnOuGo.Flow.Core.Scripting.JintSandbox.ValidateMapping(previous, learned: false);
-            expression = "checkedMapping(" + ProgramLiteral(previous, scope) + ",data" + Segment(variable) + ")";
+            expression = "checkedMapping(" + ProgramLiteral(previous) + ",data" + Segment(variable) + ")";
         }
         else if (value.Kind == "artifact_collection")
         {
@@ -514,7 +517,7 @@ public sealed partial class PlanningGraphCompiler
             expression = OutputAddress(value.Source, scope) + envelope + ResultPath(type, value.Path, scope);
             var projection = ProjectResult(scope.Nodes[value.Source], value.Path, "source", scope);
             GnOuGo.Flow.Core.Scripting.JintSandbox.ValidateMapping(projection, learned: false);
-            if (projection != "source") expression = "checkedMapping(" + ProgramLiteral(projection, scope) + "," + expression + ")";
+            if (projection != "source") expression = "checkedMapping(" + ProgramLiteral(projection) + "," + expression + ")";
         }
         else if (value.Kind == "template")
         {
@@ -717,26 +720,18 @@ public sealed partial class PlanningGraphCompiler
         return result;
     }
 
-    private static YamlNode ToYaml(JsonNode? value, bool compactContracts = false, bool schema = false)
+    private static YamlNode ToYaml(JsonNode? value, bool schema = false)
     {
-        if (!compactContracts) return value switch
-        {
-            JsonObject obj => new YamlMappingNode(obj.Select(p => new KeyValuePair<YamlNode, YamlNode>(new YamlScalarNode(p.Key), ToYaml(p.Value)))),
-            JsonArray array => new YamlSequenceNode(array.Select(item => ToYaml(item))),
-            JsonValue scalar when scalar.TryGetValue<string>(out var text) => new YamlScalarNode(text) { Style = text.Contains('\n') ? ScalarStyle.Literal : ScalarStyle.DoubleQuoted },
-            null => new YamlScalarNode("null") { Style = ScalarStyle.Plain },
-            _ => new YamlScalarNode(value.ToJsonString()) { Style = ScalarStyle.Plain }
-        };
         static bool ShortScalar(JsonNode? node) => node is null || node is JsonValue scalar &&
             (!scalar.TryGetValue<string>(out var text) || text.Length <= 48 && !text.Contains('\n'));
         static bool ShortArray(JsonNode? node) => node is JsonArray { Count: <= 6 } array && array.All(ShortScalar);
         return value switch
         {
             JsonObject obj => new YamlMappingNode(obj.Select(p => new KeyValuePair<YamlNode, YamlNode>(new YamlScalarNode(p.Key),
-                ToYaml(p.Value, compactContracts, schema || p.Key is "schema" or "output_schema"))))
-                { Style = compactContracts && schema && obj.Count <= 4 && obj.All(p => ShortScalar(p.Value) || ShortArray(p.Value)) ? MappingStyle.Flow : MappingStyle.Block },
-            JsonArray array => new YamlSequenceNode(array.Select(item => ToYaml(item, compactContracts, schema)))
-                { Style = compactContracts && schema && ShortArray(array) ? SequenceStyle.Flow : SequenceStyle.Block },
+                ToYaml(p.Value, schema || p.Key is "schema" or "output_schema"))))
+                { Style = schema && obj.Count <= 4 && obj.All(p => ShortScalar(p.Value) || ShortArray(p.Value)) ? MappingStyle.Flow : MappingStyle.Block },
+            JsonArray array => new YamlSequenceNode(array.Select(item => ToYaml(item, schema)))
+                { Style = schema && ShortArray(array) ? SequenceStyle.Flow : SequenceStyle.Block },
             JsonValue scalar when scalar.TryGetValue<string>(out var text) => new YamlScalarNode(text) { Style = text.Contains('\n') ? ScalarStyle.Literal : ScalarStyle.DoubleQuoted },
             null => new YamlScalarNode("null") { Style = ScalarStyle.Plain },
             _ => new YamlScalarNode(value.ToJsonString()) { Style = ScalarStyle.Plain }
@@ -754,28 +749,20 @@ public sealed partial class PlanningGraphCompiler
 
     private static Dictionary<string, (string Item, string Index)> LoopVariables(IEnumerable<PlanningNode> nodes) => nodes.Where(n => n.Type is "loop.sequential" or "loop.parallel").ToDictionary(n => n.Key, n => (n.ItemVar ?? "item", n.IndexVar ?? "i"), StringComparer.Ordinal);
 
-    private sealed record LoweringScope(PlanningCatalog Catalog, Dictionary<string, string> NodeIds, Dictionary<string, string> WorkflowIds, HashSet<string> Inputs, Dictionary<string, string> NodeTypes, Dictionary<string, (string Item, string Index)> LoopVariables, Dictionary<string, PlanningNode> Nodes, Dictionary<string, PlanningWorkflow> Workflows, bool Descriptions)
+    private sealed record LoweringScope(PlanningCatalog Catalog, Dictionary<string, string> NodeIds, Dictionary<string, string> WorkflowIds, HashSet<string> Inputs, Dictionary<string, string> NodeTypes, Dictionary<string, (string Item, string Index)> LoopVariables, Dictionary<string, PlanningNode> Nodes, Dictionary<string, PlanningWorkflow> Workflows)
     {
-        internal bool DirectProjections { get; init; }
-        internal bool NativeMappings { get; init; }
-        internal bool ReadableMappings { get; init; }
-        internal bool LeanMappings { get; init; }
-        internal bool CompactProjections { get; init; }
-        internal bool InlineConsumers { get; init; }
+        internal bool InsidePureCall { get; init; }
         internal HashSet<string> PureBranches { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, Dictionary<string, string>> BranchOutputs { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, string> LexicalOutputs { get; init; } = new(StringComparer.Ordinal);
         internal HashSet<string> LexicalCallOutputs { get; init; } = new(StringComparer.Ordinal);
         internal Dictionary<string, string> InputAliases { get; init; } = new(StringComparer.Ordinal);
         internal string[]? TerminalOutput { get; set; }
-        internal bool CheckedControls { get; init; }
-        internal bool ReadableBranches { get; init; }
-        internal bool SimplifiedLocals { get; init; }
         internal Dictionary<string, (string[] Group, string Pointer, PlanningValue Value)> ControlBindings { get; } = new(StringComparer.Ordinal);
-        internal bool DirectValues { get; init; }
         internal HashSet<string> DirectCopyOutputs { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, string[]> FusedOutputs { get; init; } = new(StringComparer.Ordinal);
         internal HashSet<string> FusedExports { get; init; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, string> LocalNames { get; } = new(StringComparer.Ordinal);
         internal HashSet<string> LocalOutputs { get; init; } = new(StringComparer.Ordinal);
         internal Dictionary<string, (string[] Group, string[] Path, PlanningValue Value)> ConsumerBindings { get; init; } = new(StringComparer.Ordinal);
     }

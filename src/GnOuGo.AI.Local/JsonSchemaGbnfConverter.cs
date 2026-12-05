@@ -109,31 +109,34 @@ internal sealed class JsonSchemaGbnfConverter
 
         var minimum = ReadNonNegativeInteger(schema["minItems"]) ?? 0;
         var maximum = ReadNonNegativeInteger(schema["maxItems"]);
-        if (maximum is null || maximum > MaximumConstrainedArrayItems || minimum > maximum)
+        if (minimum > maximum)
             return "json-array";
+        if (maximum == 0)
+            return AddRule("\"[\" ws \"]\" ws");
 
-        var itemRule = CreateRule(items);
-        var body = new StringBuilder("\"[\" ws");
-        if (minimum == 0)
+        var item = CreateRule(items);
+        var next = $"\",\" ws {item}";
+        var required = Math.Clamp(minimum, 1, MaximumConstrainedArrayItems);
+        var sequence = new StringBuilder(item);
+        for (var index = 1; index < required; index++)
+            sequence.Append(' ').Append(next);
+
+        if (maximum is null or > MaximumConstrainedArrayItems)
         {
-            if (maximum > 0)
-            {
-                body.Append(" (").Append(itemRule);
-                for (var index = 1; index < maximum; index++)
-                    body.Append(" (\",\" ws ").Append(itemRule).Append(")?");
-                body.Append(")?");
-            }
+            // Keep the item schema even when the authoritative validator must check a large count.
+            sequence.Append(" (").Append(next).Append(")*");
         }
         else
         {
-            body.Append(' ').Append(itemRule);
-            for (var index = 1; index < minimum; index++)
-                body.Append(" \",\" ws ").Append(itemRule);
-            for (var index = minimum; index < maximum; index++)
-                body.Append(" (\",\" ws ").Append(itemRule).Append(")?");
+            // Right nesting gives each possible length a single parse.
+            for (var index = required; index < maximum; index++)
+                sequence.Append(" (").Append(next);
+            for (var index = required; index < maximum; index++)
+                sequence.Append(")?");
         }
-        body.Append(""" "]" ws""");
-        return AddRule(body.ToString());
+
+        var elements = minimum == 0 ? $"({sequence})?" : sequence.ToString();
+        return AddRule($"\"[\" ws {elements} \"]\" ws");
     }
 
     private string CreateLiteralRule(string json)

@@ -1,0 +1,39 @@
+{
+  "pr_head": "a67abfcd7c8c9a87d5e96b3290692bc14afa1729",
+  "tested_pr_merge": "5da95e42aa855907eea3a779b8c8fc2d601bcebc",
+  "workflows": [
+    { "name": "Deterministic planner validation", "run": 46295290341, "result": "success" },
+    { "name": "DeckCraft CLI qualification", "run": 46295290367, "result": "success" },
+    { "name": "Frontend and Python dependency validation", "run": 46295290379, "result": "success" },
+    { "name": "ProxyCopilot standalone validation", "run": 46295290288, "result": "success" },
+    { "name": "Build ProxyCopilot Native AOT", "run": 46295290211, "result": "success" }
+  ],
+  "linux": {
+    "job": 141447770474,
+    "tests": {
+      "GnOuGo.Files.Server.Tests": { "passed": 12, "failed": 0 },
+      "GnOuGo.Browser.Mcp.Tests": { "passed": 240, "failed": 0 },
+      "GnOuGo.Flow.Planning.Tests": { "passed": 3433, "failed": 0 },
+      "GnOuGo.Agent.Server.Tests": {
+        "passed": 2878, "skipped": 1, "failed": 0,
+        "passing_counts_by_shard": [2660, 55, 55, 54, 54]
+      }
+    },
+    "agent_server_retention": {
+      "publication": "trimmed self-contained Linux x64",
+      "job_step": "Verify owner retention in the trimmed self-contained Server",
+      "processes": ["write", "inspect before expiry", "recover owners, expire and collect"],
+      "write_receipt": "Wrote two encrypted retention owners.",
+      "verify_receipt": "Recovered both owners, rebuilt their indexes and collected them at the deadline.",
+      "result": "success"
+    },
+    "separate_native_aot_component_smoke": "success"
+  },
+  "deckcraft_roundtrip": {
+    "ubuntu-24.04": { "job": 141447770473, "result": "success" },
+    "macos-15": { "job": 141447770673, "result": "success" },
+    "windows-2025": { "job": 141447770713, "result": "success" }
+  },
+  "windows_server_full_job_on_this_workflow": "skipped",
+  "business_workflows_dispatched_by_these_checks": 0
+}

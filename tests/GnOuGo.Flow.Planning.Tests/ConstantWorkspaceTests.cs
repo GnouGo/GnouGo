@@ -54,7 +54,7 @@ public sealed class ConstantWorkspaceTests
         var original = JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan);
         var compiled = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compiled.Diagnostics);
-        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog, compilerOwnedRoles: true));
         var agent = compiled.Graph!.Workflows[0].Steps.Single(s => s.Type == "agent.run");
         Assert.Equal("workflows/example/project", agent.Input.Members.Single(m => m.Name == "workspace").Value.Text);
         Assert.Equal("string", agent.Input.Members.Single(m => m.Name == "workspace").Value.Kind);
@@ -115,7 +115,7 @@ public sealed class ConstantWorkspaceTests
         plan.Root.Tasks[1] = new() { Id = "scope", Kind = "sequence", Objective = "Nested work", Body = new() { Tasks = [work] } };
         var compiled = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compiled.Diagnostics);
-        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph!, catalog, compilerOwnedRoles: true));
         Assert.Equal("string", compiled.Graph!.Workflows.SelectMany(w => w.Steps).Single(s => s.Type == "agent.run").Input.Members.Single(m => m.Name == "workspace").Value.Kind);
     }
 
@@ -132,6 +132,27 @@ public sealed class ConstantWorkspaceTests
         var changed = JsonSerializer.Deserialize(JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan), PlanningJsonContext.Default.TaskPlan)!;
         changed.Root.Tasks[0].Outputs[0].Value.Members[0].Value.Text = "workflows/elsewhere";
         Assert.Contains(TaskPlanRevisions.Validate(plan, changed, ["/tasks/work/inputs/objective"], catalog), d => d.Code == "REVISION_SCOPE_CHANGED");
+    }
+
+    [Fact]
+    public void RebuildingAnAgentReportsTheExactLiteralThatNeedsScopedRevision()
+    {
+        var (plan, _) = Fixture();
+        var original = plan.Root.Tasks[1];
+        var state = new PlanningSession { Construction = new()
+        {
+            RebuildTasks = [original],
+            RebuildScopes = [new() { Path = "/root", Tasks = [original.Id] }]
+        } };
+        var rebuilt = PlanningConstruction.Clone(plan);
+        var verification = rebuilt.Root.Tasks[1].Inputs.Single(input => input.Name == "verification");
+        var facts = verification.Value.Items[0].Members.Single(member => member.Name == "facts_schema").Value;
+        facts.Members.Add(new("properties", Literal(JsonNode.Parse("""{"index":{"const":1}}"""))));
+        var finding = Assert.Single(PlanningConstruction.RebuildFindings(state, rebuilt, complete: true));
+        Assert.Equal("REVISION_SCOPE_CHANGED", finding.Code);
+        Assert.Equal("/tasks/work", finding.Location);
+        Assert.Contains("/tasks/work/inputs/verification", finding.Message, StringComparison.Ordinal);
+        Assert.Empty(PlanningConstruction.RebuildFindings(state, plan, complete: true));
     }
 
     private static (TaskPlan, PlanningCatalog) Fixture()
