@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
 
@@ -11,8 +12,25 @@ internal static partial class PlanningCompactConstruction
         // and explicitly retrieved evidence remain complete. Only optional
         // navigation descriptions move behind their existing exact addresses.
         if (context["taskEvidence"]?["items"] is JsonArray tasks) CompactTasks(tasks);
-        foreach (var requirement in (context["requirements"] as JsonArray ?? []).OfType<JsonObject>())
+        var requirements = context["requirements"] as JsonArray ?? [];
+        var commitmentPointers = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var index = 0; index < requirements.Count; index++)
         {
+            if (requirements[index] is not JsonObject requirement) continue;
+            if (requirement["commitments"] is JsonArray { Count: > 0 } commitments)
+            {
+                var exact = PlanningJsonTransport.Prompt(commitments);
+                if (commitmentPointers.TryGetValue(exact, out var pointer))
+                {
+                    var reference = new JsonObject { ["commitmentsPointer"] = pointer };
+                    if (Encoding.UTF8.GetByteCount(PlanningJsonTransport.Prompt(reference)) < Encoding.UTF8.GetByteCount(exact))
+                    {
+                        requirement.Remove("commitments");
+                        requirement["commitmentsPointer"] = pointer;
+                    }
+                }
+                else commitmentPointers.Add(exact, $"/requirements/{index}/commitments");
+            }
             if (requirement["acceptedProgress"] is JsonObject progress && progress["checkpointCount"] is JsonValue count &&
                 count.TryGetValue<int>(out var total) && total == 0 && progress["items"] is JsonArray { Count: 0 })
             {

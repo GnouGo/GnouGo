@@ -978,6 +978,31 @@ public sealed class CompactAcceptedTaskNavigationTests
     }
 
     [Fact]
+    public void OversizedAuthoringContextSharesOnlyIdenticalOrderedCommitmentLists()
+    {
+        var list = new JsonArray(new JsonObject { ["operation"] = "first", ["reason"] = new string('漢', 80) },
+            new JsonObject { ["operation"] = "second" });
+        var rows = new JsonArray(
+            new JsonObject { ["id"] = "first", ["commitments"] = list },
+            new JsonObject { ["id"] = "same", ["commitments"] = list.DeepClone() },
+            new JsonObject { ["id"] = "reordered", ["commitments"] = new JsonArray(list[1]!.DeepClone(), list[0]!.DeepClone()) },
+            new JsonObject { ["id"] = "small", ["commitments"] = new JsonArray(1) },
+            new JsonObject { ["id"] = "small-copy", ["commitments"] = new JsonArray(1) });
+        var context = new JsonObject { ["requirements"] = rows };
+        var originalBytes = Encoding.UTF8.GetByteCount(PlanningJsonTransport.Prompt(context));
+        PlanningCompactConstruction.CompactAuthoringNavigation(context);
+        Assert.Equal("/requirements/0/commitments", rows[1]!["commitmentsPointer"]!.GetValue<string>());
+        Assert.Null(rows[1]!["commitments"]);
+        Assert.Same(list, rows[0]!["commitments"]);
+        Assert.Equal("second", rows[2]!["commitments"]![0]!["operation"]!.GetValue<string>());
+        Assert.True(JsonNode.DeepEquals(rows[3]!["commitments"], rows[4]!["commitments"]));
+        Assert.True(Encoding.UTF8.GetByteCount(PlanningJsonTransport.Prompt(context)) < originalBytes);
+        var once = context.ToJsonString();
+        PlanningCompactConstruction.CompactAuthoringNavigation(context);
+        Assert.Equal(once, context.ToJsonString());
+    }
+
+    [Fact]
     public void ProgressSharingDoesNotMergeDifferentViewsOrMakeReferencesWithoutByteSavings()
     {
         var context = PlanningCompactConstruction.OriginalRequirementRows(ProgressState());
