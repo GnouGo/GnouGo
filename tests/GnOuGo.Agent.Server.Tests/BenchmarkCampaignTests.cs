@@ -12,6 +12,38 @@ namespace GnOuGo.Agent.Server.Tests;
 public sealed class BenchmarkCampaignTests
 {
     [Fact]
+    public async Task ScenarioOutcomeSeparatesObservedReadsFromARejectedDeliverable()
+    {
+        var campaign = new BenchmarkCampaign(new Records(), "observed");
+        var run = JsonNode.Parse("""
+            {"campaign":"observed","run":"workbook","scenario":"amazon","execution_run_id":"owned-workflow",
+             "execution_origin":"https://owned.test","execution":{"status":"completed"},
+             "caller_response":{"run":"owned-workflow","agent":"workbook","downloads":[
+               {"status":200,"path":"/file/one","origin":"https://owned.test"},
+               {"status":200,"path":"/file/one","origin":"https://owned.test"},
+               {"status":403,"path":"/file/two","origin":"https://owned.test"},
+               {"status":200,"path":"/file/foreign","origin":"https://foreign.test"}]},
+             "search_evidence":{"visited_product_count":1},
+             "workbook_rows":[["Name","Price"],["item",""]],
+             "oracle":{"passed":false,"findings":["Sensitive provider details","product_price_mismatch"]}}
+            """)!.AsObject();
+        await campaign.SaveAsync("planning-evaluation-runs", "workbook", run, Ct);
+        var report = await LiveCampaignEvidence.ScenarioOutcomeAsync(campaign, "workbook", Ct);
+        Assert.False(report["deliverable_verified"]!.GetValue<bool>());
+        Assert.Equal("product_price_mismatch", report["blocker"]!.ToString());
+        var observations = report["observations"]!;
+        Assert.Equal(1, observations["caller_http_200_downloads"]!.GetValue<int>());
+        Assert.Equal(1, observations["observed_product_visits"]!.GetValue<int>());
+        Assert.Equal(2, observations["workbook_rows_read_including_header"]!.GetValue<int>());
+        Assert.Equal(2, observations["workbook_data_cells_read"]!.GetValue<int>());
+        Assert.DoesNotContain("Sensitive provider details", report.ToJsonString());
+        run["caller_response"]!["run"] = "different-workflow";
+        await campaign.SaveAsync("planning-evaluation-runs", "workbook", run, Ct);
+        report = await LiveCampaignEvidence.ScenarioOutcomeAsync(campaign, "workbook", Ct);
+        Assert.Null(report["observations"]!["caller_http_200_downloads"]);
+    }
+
+    [Fact]
     public async Task ScenarioOutcomeUsesTheSelectedFormAndKeepsPlanningDurationSeparate()
     {
         const string session = "fedcba9876543210fedcba9876543210";

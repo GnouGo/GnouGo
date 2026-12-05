@@ -89,6 +89,35 @@ internal static class LiveCampaignEvidence
             disposition = await campaign.ReadRunDispositionAsync(recordKey, session, ct);
         }
         var outcome = PlanningBenchmarkMeasurements.ScenarioOutcome(run);
+        var checks = new JsonObject();
+        var oracle = run["oracle"] as JsonObject;
+        if (run["execution_run_id"]?.GetValue<string>() is { Length: > 0 } execution &&
+            run["caller_response"] is JsonObject caller && caller["run"]?.ToString() == execution &&
+            caller["agent"]?.ToString() == run["run"]?.ToString() && caller["downloads"] is JsonArray downloads)
+            checks["caller_http_200_downloads"] = downloads.OfType<JsonObject>()
+                .Where(d => d["status"]?.GetValue<int>() == 200 && d["path"]?.ToString() is { Length: > 0 } &&
+                    (run["execution_origin"] is null || d["origin"]?.ToString() == run["execution_origin"]!.ToString()))
+                .Select(d => d["path"]!.ToString()).Distinct(StringComparer.Ordinal).Count();
+        if (run["search_evidence"]?["visited_product_count"] is JsonValue visits)
+            checks["observed_product_visits"] = visits.DeepClone();
+        if (run["workbook_rows"] is JsonArray rows && rows.All(row => row is JsonArray))
+        {
+            checks["workbook_rows_read_including_header"] = rows.Count;
+            checks["workbook_data_cells_read"] = rows.Skip(1).Sum(row => row!.AsArray().Count);
+        }
+        if (oracle?["visual_report"] is JsonObject visual)
+        {
+            if (visual["initial"] is JsonArray original) checks["original_slide_reviews"] = original.Count;
+            if (visual["final"] is JsonArray revised) checks["revised_slide_reviews"] = revised.Count;
+        }
+        if (oracle?["observed_files"] is JsonArray files) checks["changed_files_read"] = files.Count;
+        if (checks.Count > 0) outcome["observations"] = checks;
+        if (outcome["blocker"]?.ToString() == "execution_oracle_failed" && oracle?["findings"] is JsonArray findings)
+        {
+            var code = findings.OfType<JsonValue>().Select(f => f.ToString()).FirstOrDefault(f =>
+                f.Length is > 0 and <= 120 && f.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_'));
+            if (code is not null) outcome["blocker"] = code;
+        }
         if (disposition is not null)
         {
             outcome["retention"] = disposition;

@@ -1,6 +1,5 @@
 {
-  "runtime_source": "816d78d7896eee7b753ba7a20d2afb2d1247c74b",
-  "observed_utc": "2026-12-05T13:45:54+00:00",
+  "observed_utc": "2026-12-05T14:16:18+00:00",
   "accounting": {
     "campaign": "pr120-agent-routing-20261126-30",
     "ceiling_eur": 220,
@@ -18,14 +17,14 @@
       "mode": "live_server",
       "planning": "generating",
       "planning_phase": "construction_implementation",
-      "planning_revision": 89,
-      "accepted_checkpoints": 5,
-      "planning_observed_seconds": 1199.3440386,
+      "planning_revision": 172,
+      "accepted_checkpoints": 8,
+      "planning_observed_seconds": 3062.4771199,
       "execution": "not_started",
       "deliverable_verified": null,
       "blocker": null,
-      "logical_planning_calls": 27,
-      "planning_http_attempts": 26,
+      "logical_planning_calls": 61,
+      "planning_http_attempts": 60,
       "execution_http_attempts": 0,
       "elapsed_seconds": null,
       "planning_elapsed_seconds": null,
@@ -38,7 +37,7 @@
       "plan_origin": "fresh",
       "planning_unresolved_attempts": 0,
       "execution_unresolved_attempts": 0,
-      "planning_known_eur": 1.0256148673544583640383198233,
+      "planning_known_eur": 2.7187108511422254974207811349,
       "execution_known_eur": 0,
       "planning_reserved_eur": 0,
       "execution_reserved_eur": 0
@@ -180,5 +179,49 @@
     },
     "caller_download_receipts": 0,
     "revised_file_at_observation": false
+  },
+  "runtime_sources": {
+    "deckcraft": "816d78d7896eee7b753ba7a20d2afb2d1247c74b"
+  },
+  "awaiting_campaign_lease": [
+    "amazon",
+    "code",
+    "local"
+  ],
+  "local_validation": {
+    "source": "07ffb448d1f57a582bcf85aef0f3f8b4b03f715b",
+    "planning_tests": 3499,
+    "focused_runtime_tests": 101,
+    "provider_dispatches_for_prompt_comparison": 0,
+    "prompt_comparison": [
+      {
+        "phase": "construction_draft",
+        "revision": 63,
+        "shared": 9,
+        "originalContextBytes": 62541,
+        "compactContextBytes": 59211
+      },
+      {
+        "phase": "construction_implementation",
+        "revision": 89,
+        "shared": 8,
+        "originalContextBytes": 50603,
+        "compactContextBytes": 46159
+      },
+      {
+        "phase": "construction_discovery",
+        "revision": 114,
+        "shared": 8,
+        "originalContextBytes": 53940,
+        "compactContextBytes": 49496
+      },
+      {
+        "phase": "construction_draft",
+        "revision": 124,
+        "shared": 8,
+        "originalContextBytes": 46652,
+        "compactContextBytes": 42208
+      }
+    ]
   }
 }
