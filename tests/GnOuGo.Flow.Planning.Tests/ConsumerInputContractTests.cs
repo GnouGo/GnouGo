@@ -45,7 +45,7 @@ public sealed partial class CompactObservationTests
         Assert.Equal(recordCount, pages.Sum(p => p!["records"]!.AsArray().Count));
         var values = new JsonObject { [input] = pages, ["complete"] = true }; var original = values.ToJsonString();
         var model = new Model(input, port, nested: true, limit: 96000, flatten: true);
-        var result = await Execute(plan, values, model, adaptive: true);
+        var result = await Execute(plan, values, model);
         Assert.True(result.Success, result.Error?.Message); Assert.True(JsonNode.DeepEquals(pages, result.Outputs!["original"]));
         Assert.Equal(original, values.ToJsonString()); Assert.Single(model.Mapping);
         Assert.DoesNotContain("middle_required", model.Mapping[0].Prompt); // Outside sampled complete pages.

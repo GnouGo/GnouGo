@@ -32,6 +32,25 @@ public sealed class BenchmarkMeasurementTests
     }
 
     [Fact]
+    public void ExportedRunSeparatesExecutionReceiptsFromPlanningAndCampaignTotals()
+    {
+        var run = JsonNode.Parse("""
+            {"scenario":"review","session":"owner","oracle":"v2","planning_status":"final_review",
+             "result":{"execution_status":"completed","execution_correct":true,"calls":2},
+             "phases":{"draft":{"physical_attempts":2},"review":{"physical_attempts":1}},
+             "planning_session_cost_eur":"0.32","wall_seconds":15.5,
+             "independent_execution":{"business_phase":{"physical_attempts":7,"measured_eur":"0.61"}},
+             "closing":{"physical_attempts":1500}}
+            """)!.AsObject();
+        var report = PlanningBenchmarkMeasurements.ScenarioOutcome(run);
+        Assert.True(report["deliverable_verified"]!.GetValue<bool>());
+        Assert.Equal(3L, report["planning_http_attempts"]!.GetValue<long>());
+        Assert.Equal(7, report["execution_http_attempts"]!.GetValue<int>());
+        Assert.Equal(0.61m, report["execution_known_eur"]!.GetValue<decimal>());
+        Assert.Equal(15.5, report["elapsed_seconds"]!.GetValue<double>());
+    }
+
+    [Fact]
     public void JudgeMetricsUseIndependentLabelsAndKeepUnknownCandidatesUnknown()
     {
         var run = new JsonObject { ["candidate_reviews"] = new JsonArray(

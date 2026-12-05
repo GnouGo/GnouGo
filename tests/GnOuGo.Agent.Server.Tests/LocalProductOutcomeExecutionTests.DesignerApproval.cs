@@ -45,7 +45,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
         Assert.Equal(new[] { "prepare_url", "choose", "choose_details" }, RetainedTasks(corrected.Plan!.Root).Where(t => t.Mode == "interpret").Select(t => t.Id));
         var outputFields = corrected.Requirements!.Outputs!.Single(o => o.Name == "status").Type.Fields;
         Assert.Equal(new[] { "saved", "success" }, outputFields.Select(f => f.Name));
-        output.WriteLine($"APPROVAL before tasks={RetainedTasks(retained.Plan.Root).Count()}; steps={before.Steps}; sets={before.Sets}; yamlBytes={System.Text.Encoding.UTF8.GetByteCount(before.Yaml)}; after tasks={RetainedTasks(corrected.Plan.Root).Count()}; steps={after.Steps}; sets={after.Sets}; yamlBytes={System.Text.Encoding.UTF8.GetByteCount(after.Yaml)}; revisionCalls=3 (2 cleanup discovery,1 proposal); repairs=0; effects=0");
+        output.WriteLine($"APPROVAL before tasks={RetainedTasks(retained.Plan.Root).Count()}; steps={before.Steps}; sets={before.Sets}; yamlBytes={System.Text.Encoding.UTF8.GetByteCount(before.Yaml)}; after tasks={RetainedTasks(corrected.Plan.Root).Count()}; steps={after.Steps}; sets={after.Sets}; yamlBytes={System.Text.Encoding.UTF8.GetByteCount(after.Yaml)}; offlineModelCalls={session.ModelCalls}; repairs={session.ReplanAttempts}; effects={factory.InvocationAttempts}");
         if (Environment.GetEnvironmentVariable("GNOU_GO_APPROVAL_EVIDENCE") is { Length: > 0 } folder)
         {
             Directory.CreateDirectory(folder);

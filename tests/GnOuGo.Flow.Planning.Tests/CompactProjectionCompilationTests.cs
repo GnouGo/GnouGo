@@ -35,7 +35,7 @@ public sealed class CompactProjectionCompilationTests
 
     [Theory]
     [InlineData(0)] [InlineData(3)] [InlineData(1602)]
-    public async Task V11UnwrapsSinglePropertyLiteralsWithoutDroppingProjectionContracts(int count)
+    public async Task UnwrapsSinglePropertyLiteralsWithoutDroppingProjectionContracts(int count)
     {
         var (catalog, compilation) = await Compile(Plan(false)); var graph = compilation.Graph!;
         var yaml = Yaml(graph, catalog);
@@ -88,7 +88,7 @@ public sealed class CompactProjectionCompilationTests
         Assert.Equal(saved, JsonSerializer.Serialize(graph, PlanningJsonContext.Default.PlanningGraph));
         Assert.Equal(yaml, Yaml(graph, catalog));
 
-        Assert.DoesNotContain("outputs:", yaml.Split("output_schema:")[0]);
+        Assert.DoesNotContain(WorkflowParser.Parse(yaml).Workflows["main"].Steps, step => step.Type == "call");
         Assert.DoesNotContain("checkedMapping(", yaml); Assert.Contains("expression_contracts:", yaml);
         if (!single) Assert.Contains("(item, index)", yaml); Assert.DoesNotContain("(item,\n", yaml);
         var input = new JsonObject { ["observations"] = Records(count) }; var original = input.ToJsonString();

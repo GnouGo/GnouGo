@@ -929,7 +929,9 @@ public static class PlanningBenchmarkMeasurements
         if (verified is null && (execution is "completed" or "failed" || variants?.Count > 0))
             verified = row["execution_correct"]?.GetValue<bool>();
         var diagnostics = row["diagnostics"] as JsonArray ?? run["diagnostics"] as JsonArray ?? session?["diagnostics"] as JsonArray;
-        var blocking = diagnostics?.Select(d => d is JsonObject ? d["code"]?.ToString() : d?.ToString())
+        var blocking = diagnostics?.Where(d => d is not JsonObject detail ||
+                detail["required"]?.GetValue<bool>() != false && detail["severity"]?.ToString() != "warning")
+            .Select(d => d is JsonObject ? d["code"]?.ToString() : d?.ToString())
             .FirstOrDefault(d => d is not null);
         var blocker = row["termination_reason"]?.ToString() ?? row["failure"]?.ToString() ?? run["exception_type"]?.ToString();
         if (blocker is null && verified != true)
@@ -946,6 +948,8 @@ public static class PlanningBenchmarkMeasurements
         if (elapsed is null && DateTimeOffset.TryParse(run["started_utc"]?.ToString(), out var start) &&
             DateTimeOffset.TryParse(run["finished_utc"]?.ToString(), out var finish) && finish >= start)
             elapsed = JsonValue.Create((finish - start).TotalSeconds);
+        static decimal? Amount(JsonNode? value) => decimal.TryParse(value?.ToString(), System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var amount) ? amount : null;
         return new JsonObject
         {
             ["scenario"] = scenario.DeepClone(), ["run"] = (run["run"] ?? row["session_id"] ?? run["session_id"])?.DeepClone(),
@@ -956,10 +960,10 @@ public static class PlanningBenchmarkMeasurements
             ["planning_http_attempts"] = fixture ? 0 : (accounting?["planning"]?["physical_attempts"] ?? row["physical_attempts"])?.DeepClone() ?? JsonValue.Create(attempts),
             ["execution_http_attempts"] = fixture ? 0 : (accounting?["execution"]?["physical_attempts"] ?? business?["physical_attempts"])?.DeepClone(),
             ["elapsed_seconds"] = elapsed,
-            ["planning_known_eur"] = fixture ? 0 : (accounting?["planning"]?["known_cost_eur"] ?? run["planning_session_cost_eur"] ?? row["known_cost_eur"])?.DeepClone(),
-            ["execution_known_eur"] = fixture ? 0 : (accounting?["execution"]?["known_cost_eur"] ?? business?["measured_eur"])?.DeepClone(),
-            ["planning_reserved_eur"] = accounting?["planning"]?["reserved_cost_eur"]?.DeepClone(),
-            ["execution_reserved_eur"] = accounting?["execution"]?["reserved_cost_eur"]?.DeepClone()
+            ["planning_known_eur"] = fixture ? 0 : Amount(accounting?["planning"]?["known_cost_eur"] ?? run["planning_session_cost_eur"] ?? row["known_cost_eur"]),
+            ["execution_known_eur"] = fixture ? 0 : Amount(accounting?["execution"]?["known_cost_eur"] ?? business?["measured_eur"]),
+            ["planning_reserved_eur"] = Amount(accounting?["planning"]?["reserved_cost_eur"]),
+            ["execution_reserved_eur"] = Amount(accounting?["execution"]?["reserved_cost_eur"])
         };
     }
 

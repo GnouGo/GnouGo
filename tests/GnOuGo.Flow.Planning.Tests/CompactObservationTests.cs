@@ -114,6 +114,7 @@ public sealed partial class CompactObservationTests(ITestOutputHelper output)
             var business = typed ? value! : JsonNode.Parse(value!["note"]!.ToString())!;
             business["reference"] = business["reference"]!.ToString() + "/" + new string('r', 700);
             business["actionOnly"] = new string('z', 700);
+            value!["irrelevant"] = "unused";
             if (!typed) value!["note"] = business.ToJsonString();
         }
         if (typed) plan.Inputs[0].Type.Items!.Fields.Add(new() { Name = "actionOnly", Type = new() });
@@ -169,7 +170,7 @@ public sealed partial class CompactObservationTests(ITestOutputHelper output)
         var records = values["records"]!.AsArray();
         if (variant == "empty") records.Clear();
         if (variant == "incomplete") values["complete"] = false;
-        if (variant == "oversized_item") records[0]!["irrelevant"] = new string('x', 30000);
+        if (variant == "oversized_item") foreach (var record in records) record!["irrelevant"] = new string('x', 30000);
         if (variant == "missing_observation")
         {
             records[60]!["note"] = "{}";
@@ -242,12 +243,11 @@ public sealed partial class CompactObservationTests(ITestOutputHelper output)
         item["irrelevant"] = new string('x', 1500); return (JsonNode)item;
     }).ToArray()) };
 
-    private static async Task<GnOuGo.Flow.Core.Models.RunResult> Execute(TaskPlan plan, JsonObject values, Model model, bool adaptive = false)
+    private static async Task<GnOuGo.Flow.Core.Models.RunResult> Execute(TaskPlan plan, JsonObject values, Model model)
     {
         var engine = new WorkflowEngine { LLMUsageBudget = new(new() { MaxCalls = 2 }), LLMClient = model, LlmDefaults = new() { Model = "deterministic" }, Limits = new() { MaxMappingInputTokens = model.Limit } };
         var catalog = await new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask).DiscoverAsync(new() { Policy = new() { RequireExternalConfirmation = false } }, PlannerFixture.Ct);
-        var request = new PlanningRequest();
-        var compiled = new TaskPlanCompiler().Compile(plan, catalog, request);
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compiled.Diagnostics); Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph!, catalog));
         var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "generated");
         var doc = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));

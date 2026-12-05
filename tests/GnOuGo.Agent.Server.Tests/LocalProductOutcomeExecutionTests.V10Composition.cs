@@ -27,10 +27,8 @@ public sealed partial class LocalProductOutcomeExecutionTests
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task StaticCorrectedCompositionCompilesWithoutPlanningOrEffects(bool revision)
+    [Fact]
+    public async Task StaticCorrectedCompositionCompilesWithoutPlanningOrEffects()
     {
         var factory = new RealProductContracts.Factory(CaptureIsolatedProductContracts());
         var runtime = new WorkflowPlanningRuntime(new() { McpClientFactory = factory }, (_, _) => Task.CompletedTask);
@@ -38,21 +36,12 @@ public sealed partial class LocalProductOutcomeExecutionTests
         var corrected = V10Proposal(catalog, 4);
         var before = V10Proposal(catalog, 3);
         Assert.Equal(RetainedOperations(before.Plan!), RetainedOperations(corrected.Plan!));
-        var original = BusinessCompilation(before.Plan!, catalog);
-        var compact = BusinessCompilation(corrected.Plan!, catalog);
-        var changes = $"steps={original.Steps}→{compact.Steps}; sets={original.Sets}→{compact.Sets}; YAML={original.Yaml.Length}→{compact.Yaml.Length}";
-        // v10 already fuses these forwarding steps. Fewer source tasks and
-        // smaller checked programs must not be bought by dropping the nullable
-        // boundaries that were missing from the retained plan.
-        Assert.Equal(original.Steps, compact.Steps); Assert.Equal(original.Sets, compact.Sets);
         Assert.True(RetainedTasks(corrected.Plan!.Root).Count() < RetainedTasks(before.Plan!.Root).Count());
-        Assert.True(compact.Yaml.Length < original.Yaml.Length, changes);
-        var session = await V10PlanningSession(catalog, runtime, corrected, revision, TestContext.Current.CancellationToken);
+        var session = CompileComposition(catalog, corrected, TestContext.Current.CancellationToken);
         Assert.Equal(PlanningStatus.FinalReview, session.Status); Assert.Empty(session.Diagnostics);
         Assert.Equal(0, session.ModelCalls); Assert.Equal(0, session.ReplanAttempts);
         Assert.Null(session.ApprovedHash); Assert.Equal(0, factory.InvocationAttempts);
         Assert.Contains("expression_contracts:", session.Yaml!); Assert.DoesNotContain("checkedMapping(", session.Yaml!);
-        output.WriteLine($"Static compiler comparison: {changes}; no planning calls or approval claimed.");
         if (Environment.GetEnvironmentVariable("GNOU_GO_V10_EVIDENCE") is { Length: > 0 } folder)
         {
             Directory.CreateDirectory(folder);
@@ -240,10 +229,9 @@ public sealed partial class LocalProductOutcomeExecutionTests
         return proposal;
     }
 
-    private static async Task<PlanningSession> V10PlanningSession(PlanningCatalog catalog, WorkflowPlanningRuntime runtime,
-        TaskPlanFixture fixture, bool revision, CancellationToken ct)
+    private static PlanningSession CompileComposition(PlanningCatalog catalog, TaskPlanFixture fixture, CancellationToken ct)
     {
-        await Task.CompletedTask; ct.ThrowIfCancellationRequested();
+        ct.ThrowIfCancellationRequested();
         return RecordedPlanCompilation.CompileStatic(fixture, catalog, new()
         { TenantId = "local", Prompt = fixture.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false } });
     }

@@ -97,12 +97,13 @@ public sealed partial class FusedBindingCompilationTests
         Assert.Contains("!== null", after.Expr); // The original assertion still evaluates.
         Assert.Equal(new[] { "first", "guard", "second", "assemble" }, after.ExpressionContracts![""]!.AsObject()
             .OrderBy(c => c.Value!["order"]!.GetValue<int>()).Select(c => c.Value!["origin"]!.GetValue<string>()));
-        string? expected = null;
         var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"],
             JsonNode.Parse("{\"searchPages\":[[9007199254740993.00,null,1.23000000000000000000001]]}"), PlannerFixture.Ct);
         Assert.Equal(!stricterSecondRead, result.Success);
-        var outcome = result.Success ? result.Outputs!.ToJsonString() : result.Error!.Code + ":" + result.Error.Message + ":" + result.Error.Details?["location"];
-        if (expected is not null) Assert.Equal(expected, outcome); expected = outcome;
+        if (result.Success)
+            Assert.Equal("[9007199254740993.00,null,1.23000000000000000000001]", result.Outputs!["products"]!.ToJsonString());
+        else
+            Assert.Null(result.Outputs);
     }
 
     [Theory]
@@ -143,14 +144,12 @@ public sealed partial class FusedBindingCompilationTests
         var yaml = compiler.Compile(graph, catalog, "description");
 
         Assert.Equal(2, WorkflowParser.Parse(yaml).Workflows["main"].Outputs!["description"].Expr!.Split("m.lookup(").Length - 1);
-        string? expected = null;
         var context = new JsonObject { ["selected"] = selected,
             ["offeredBlocks"] = JsonNode.Parse("""[{"reference":"id:one","text":"  Complete\ntext\t é  "}]"""),
             ["originalBlocks"] = JsonNode.Parse("""[{"reference":"id:one","text":"  Complete\ntext\t é  "},{"reference":"other","text":"unrelated"}]""") };
         var result = await new WorkflowEngine().ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"], context, PlannerFixture.Ct);
         Assert.Equal(success, result.Success);
-        var outcome = result.Success ? result.Outputs!.ToJsonString() : result.Error!.Code + ":" + result.Error.Message + ":" + result.Error.Details?["location"];
-        if (expected is not null) Assert.Equal(expected, outcome); expected = outcome;
+        if (!success) Assert.Null(result.Outputs);
         if (success) Assert.Equal(selected is null ? null : "  Complete\ntext\t é  ", result.Outputs!["description"]![0]?.GetValue<string>());
     }
 

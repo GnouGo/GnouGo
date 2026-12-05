@@ -73,14 +73,14 @@ public sealed class PhysicalProjectionCompilationTests(Xunit.ITestOutputHelper o
         Assert.DoesNotContain("Object.fromEntries", expression);
 
         var evaluator = new ExpressionEvaluator();
-        evaluator.Evaluate(expression, Context(JsonValue.Create(true), true, JsonValue.Create(false)));
+        evaluator.EvaluateCheckedExpression(expression, Context(JsonValue.Create(true), true, JsonValue.Create(false)), new());
         long small = 0;
         foreach (var size in new[] { 0, 200_000, 1_250_000 })
         {
             var context = Context(JsonValue.Create(true), true, JsonValue.Create(false), size);
             var original = PlanningGraphCompiler.Fingerprint(context.ToJsonString());
             var start = GC.GetAllocatedBytesForCurrentThread();
-            var result = evaluator.Evaluate(expression, context);
+            var result = evaluator.EvaluateCheckedExpression(expression, context, new());
             var allocated = GC.GetAllocatedBytesForCurrentThread() - start;
             Assert.True(result!["value"]!.GetValue<bool>());
             Assert.Equal(original, PlanningGraphCompiler.Fingerprint(context.ToJsonString()));
@@ -102,9 +102,8 @@ public sealed class PhysicalProjectionCompilationTests(Xunit.ITestOutputHelper o
         var graph = Graph(); var catalog = await Catalog(); var evaluator = new ExpressionEvaluator();
         var context = Context(JsonNode.Parse(first), present, JsonNode.Parse(second));
         var expression = Selection(Compile(graph, catalog));
-        Assert.Equal(expected, evaluator.Evaluate(expression, context)!["value"]?.ToJsonString() ?? "null");
-        // V10 helpers are authorized by expression_contracts, so exercise the
-        // actual checked step boundary rather than a bare expression evaluator.
+        Assert.Equal(expected, evaluator.EvaluateCheckedExpression(expression, context, new())!["value"]?.ToJsonString() ?? "null");
+        // Exercise the checked step with its generated expression contracts.
         var parsed = WorkflowParser.Parse(new PlanningGraphCompiler().Compile(graph, catalog, "projection"));
         var workflow = parsed.Workflows["main"]; var step = workflow.Steps.Single(s => s.Id == Id("checked"));
         step.Input = JsonValue.Create(step.Input!.ToString().Replace("data.steps", "data.inputs", StringComparison.Ordinal));
@@ -115,7 +114,7 @@ public sealed class PhysicalProjectionCompilationTests(Xunit.ITestOutputHelper o
         else Assert.Null(result.Outputs);
         context["steps"]![Id("decision")]!.AsObject().Remove(Id("inside"));
         context["steps"]![Id("decision")]!.AsObject().Remove(Id("right"));
-        Assert.Equal("CONTRACT_UNSATISFIED", Assert.Throws<WorkflowRuntimeException>(() => evaluator.Evaluate(expression, context)).Code);
+        Assert.Equal("CONTRACT_UNSATISFIED", Assert.Throws<WorkflowRuntimeException>(() => evaluator.EvaluateCheckedExpression(expression, context, new())).Code);
     }
 
     [Fact]
@@ -126,13 +125,13 @@ public sealed class PhysicalProjectionCompilationTests(Xunit.ITestOutputHelper o
         graph.Workflows[0].Steps[1].Input = Select(Ref("decision", "inside"), ["left", "flag"]);
         var expression = Selection(Compile(graph, catalog));
         Assert.DoesNotContain("Object.fromEntries", expression);
-        Assert.True(new ExpressionEvaluator().Evaluate(expression, Context(JsonValue.Create(true), true, null))!["value"]!.GetValue<bool>());
+        Assert.True(new ExpressionEvaluator().EvaluateCheckedExpression(expression, Context(JsonValue.Create(true), true, null), new())!["value"]!.GetValue<bool>());
         graph.Workflows[0].Steps[1].Input = Select(Ref("decision"), ["inside"]);
         graph.Workflows[0].Steps[1].OutputSchema = Schema("""{"type":"object","properties":{"value":{"type":"object"}},"required":["value"]}""");
         graph.Workflows[0].Outputs.Clear();
         var current = Compile(graph, catalog);
 
-        var result = new ExpressionEvaluator().Evaluate(Selection(current), Context(JsonValue.Create(true), true, null));
+        var result = new ExpressionEvaluator().EvaluateCheckedExpression(Selection(current), Context(JsonValue.Create(true), true, null), new());
         Assert.True(result!["value"]!["left"]!["flag"]!.GetValue<bool>());
         Assert.Null(result["value"]![Id("left")]);
     }
@@ -149,7 +148,7 @@ public sealed class PhysicalProjectionCompilationTests(Xunit.ITestOutputHelper o
         var store = new InMemoryWorkflowRunStore();
         var engine = new WorkflowEngine { McpClientFactory = factory, RunStore = store, Limits = new() { TenantId = "tenant", RunId = "scalar" } };
         var catalog = await TaskPlanCompilerTests.Catalog(new(engine, (_, _) => Task.CompletedTask));
-        var graph = Graph(); graph.Workflows[0].Outputs.Clear();
+        var graph = Graph(); graph.Workflows[0].Outputs.Clear(); graph.Workflows[0].Finally.Clear();
         graph.Workflows[0].Steps.Add(new() { Key = "guard", Input = Select(Ref("checked", "value"), Array.Empty<string>()),
             OutputSchema = Schema("""{"type":"object","properties":{"value":{"type":"boolean","enum":[true]}},"required":["value"],"additionalProperties":false}""") });
         graph.Workflows[0].Steps.Add(new() { Key = "consume", Type = "mcp.call", CapabilityId = catalog.Capabilities.Single(c => c.Method == "consume").Id,
