@@ -85,15 +85,17 @@ public sealed partial class LocalProductOutcomeExecutionTests
         PlanTask Step(string id, TaskValue guard, string value) => new() { Id = id, Kind = "value", Objective = "Retain the checked " + id + " result.", Requires = guard, Outputs = [new("record", new() { Kind = "string", Text = value })] };
         var plan = new TaskPlan { Inputs = [new() { Name = "destination", Type = new() { Nullable = true } }],
             Root = new() { Tasks = [Step("available", present, "visited"), Step("missing", absent, "absent")], Outputs = [new("record", V10Output("missing", "record"))] } };
-        var failed = new WorkflowCompiler().Compile(WorkflowParser.Parse(BusinessCompilation(plan, catalog).Yaml));
+        var rejected = new TaskPlanCompiler().Compile(plan, catalog);
+        var contradiction = Assert.Single(rejected.Diagnostics);
+        Assert.Equal(("TASK_GUARD_CONTRADICTION", "/tasks/missing/requires"), (contradiction.Code, contradiction.Location));
+        Assert.Contains("/tasks/available/requires", contradiction.Message);
+        Assert.Null(rejected.Graph);
         var inputs = new JsonObject { ["destination"] = destination };
-        var result = await new WorkflowEngine().ExecuteAsync(failed.Workflows[failed.Entrypoint!], inputs, TestContext.Current.CancellationToken);
-        Assert.False(result.Success); Assert.Null(result.Outputs);
         plan.Root = new() { Tasks = [new() { Id = "route", Kind = "conditional", Objective = "Choose exactly one available-data alternative.", Condition = present,
             Body = new() { Outputs = [new("record", new() { Kind = "string", Text = "visited" })] },
             Otherwise = new() { Outputs = [new("record", new() { Kind = "string", Text = "absent" })] } }], Outputs = [new("record", V10Output("route", "record"))] };
         var compiled = new WorkflowCompiler().Compile(WorkflowParser.Parse(BusinessCompilation(plan, catalog).Yaml));
-        result = await new WorkflowEngine().ExecuteAsync(compiled.Workflows[compiled.Entrypoint!], inputs, TestContext.Current.CancellationToken);
+        var result = await new WorkflowEngine().ExecuteAsync(compiled.Workflows[compiled.Entrypoint!], inputs, TestContext.Current.CancellationToken);
         Assert.True(result.Success, result.Error?.Message); Assert.Equal(destination is null ? "absent" : "visited", result.Outputs!["record"]!.ToString());
     }
 

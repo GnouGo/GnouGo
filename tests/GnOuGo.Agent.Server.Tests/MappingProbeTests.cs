@@ -45,7 +45,7 @@ public sealed class MappingProbeTests
         factory.RegisterServer("fixture", new() { Tools = [new() { Name = "observe", EffectKind = "none",
             InputSchema = JsonNode.Parse("""{"type":"object","properties":{"index":{"type":["integer","null"]}},"additionalProperties":false}""") }],
             ToolHandlers = new() { ["observe"] = _ => new() { Content = JsonValue.Create("displayName: observed") } } });
-        var engine = new WorkflowEngine { LLMClient = measured, McpClientFactory = factory, HumanInputProvider = new GnOuGo.Planning.Examples.PlanningCorpus.Human(true), LlmDefaults = new() { Model = "pinned" } };
+        var engine = new WorkflowEngine { LLMUsageBudget = new(new() { MaxCalls = 1 }), LLMClient = measured, McpClientFactory = factory, HumanInputProvider = new GnOuGo.Planning.Examples.PlanningCorpus.Human(true), LlmDefaults = new() { Model = "pinned" } };
         var doc = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml!));
         var result = await engine.ExecuteAsync(doc.Workflows["main"], new JsonObject { ["indices"] = new JsonArray(0, 1) }, TestContext.Current.CancellationToken);
         Assert.True(known == result.Success, result.Error?.Message);

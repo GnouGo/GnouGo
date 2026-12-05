@@ -334,11 +334,9 @@ public sealed partial class LocalProductOutcomeExecutionTests(ITestOutputHelper 
                     var indexing = Assert.Single(WorkflowParser.Parse(session.Yaml!).Workflows.Values.SelectMany(w => w.Steps),
                         s => s.Input?.ToJsonString().Contains(origin, StringComparison.Ordinal) == true ||
                             s.ExpressionContracts?.ToJsonString().Contains(origin, StringComparison.Ordinal) == true);
-                    // v8 moves literal origins out of programs into contract metadata.
-                    // The typed indexing check still belongs to the collection consumer;
-                    // there is no materialization or workflow invocation per copied record.
-                    Assert.Equal("workflow.call", indexing.Type);
-                    Assert.Equal("workflow.call", Assert.Single(checkpoint.Invocations.Values, i => i.Id.EndsWith("/step/" + indexing.Id, StringComparison.Ordinal)).StepType);
+                    // Index the complete collection once and retain the actual checked invocation.
+                    Assert.Equal("set", indexing.Type);
+                    Assert.Equal(indexing.Type, Assert.Single(checkpoint.Invocations.Values, i => i.Id.EndsWith("/step/" + indexing.Id, StringComparison.Ordinal)).StepType);
                     Assert.DoesNotContain(checkpoint.Invocations.Values, i => i.Id.EndsWith("/step/" + origin, StringComparison.Ordinal));
                 }
             }

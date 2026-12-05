@@ -139,12 +139,8 @@ public sealed class LiveWorkflowReviewTests
     {
         var ct = TestContext.Current.CancellationToken; var checkpoints = new List<PlanningSession>();
         var runtime = new WorkflowPlanningRuntime(new WorkflowEngine(), (s, _) => { checkpoints.Add(s); return Task.CompletedTask; });
-        var state = new PlanningSession { Revision = 3, ModelCalls = 2, ReplanAttempts = 1,
-            Request = new() { TenantId = "benchmark", SessionId = "fresh-correction", Name = "Correction fixture", Prompt = "Return a value" },
-            Status = PlanningStatus.FinalReview, Requirements = PlanningCorpus.Requirements("local"), Plan = PlanningCorpus.LiteralResult() };
-        state.Catalog = await runtime.DiscoverAsync(state.Request, ct);
-        state.Graph = new TaskPlanCompiler().Compile(state.Plan, state.Catalog).Graph!;
-        state.Yaml = new PlanningGraphCompiler().Compile(state.Graph, state.Catalog, state.Request.Name);
+        var state = await CurrentPlanningFixture.LiteralAsync("benchmark", "fresh-correction", null, ct);
+        state.ReplanAttempts = 1;
         var command = new PlanningCommand { Kind = "revise", PreserveRequirements = true, ExpectedRevision = state.Revision,
             ArtifactHash = state.ComputeArtifactHash(), Text = "Bind the actual requested input; preserve the accepted intent." };
         if (variant == "stale_revision") command.ExpectedRevision--;
@@ -159,7 +155,9 @@ public sealed class LiveWorkflowReviewTests
         {
             var revised = await LiveWorkflowEvaluation.ReviseAsync(run, command, runtime, ct);
             Assert.Equal(PlanningStatus.Generating, revised.Status); Assert.Null(revised.ApprovedHash); Assert.Null(revised.Yaml);
-            Assert.Equal(2, revised.ModelCalls); Assert.Equal(1, revised.ReplanAttempts); Assert.NotNull(revised.Request.Baseline);
+            Assert.Equal(state.ModelCalls, revised.ModelCalls); Assert.Equal(state.ReplanAttempts, revised.ReplanAttempts);
+            Assert.Equal(PlanningConstruction.Hash(state.Plan), PlanningConstruction.Hash(revised.Plan));
+            Assert.Equal(command.Text, revised.Construction!.RevisionGuidance);
             Assert.Equal(JsonSerializer.Serialize(state.Requirements, PlanningJsonContext.Default.PlanningRequirements), JsonSerializer.Serialize(revised.Requirements, PlanningJsonContext.Default.PlanningRequirements));
             Assert.Single(checkpoints);
         }
