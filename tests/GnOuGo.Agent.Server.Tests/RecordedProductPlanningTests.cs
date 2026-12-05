@@ -16,7 +16,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace GnOuGo.Agent.Server.Tests;
 
-public sealed class RecordedProductPlanningTests(ITestOutputHelper output)
+public sealed class RecordedProductPlanningTests
 {
     private static JsonObject Recording(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "ProductPlanning", name + ".json")))!.AsObject();
 
