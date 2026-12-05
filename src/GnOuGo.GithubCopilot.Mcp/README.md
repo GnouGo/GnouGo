@@ -1,6 +1,6 @@
 # GnOuGo.GithubCopilot.Mcp
 
-Interactive permission and business-question callbacks are serialized within each MCP invocation, including captured asynchronous callbacks. Each question still requires its own answer and retains cancellation, tenant context and permission checks. Earlier qualification with MCP SDK 2.2.0 encountered a separate ten-round input-required limit on long interactive calls. See the [live validation evidence](../../docs/planning-schema-portability-2026-10-02.md).
+Interactive permission and business-question callbacks are serialized within each MCP invocation, including captured asynchronous callbacks. Each question still requires its own answer and retains cancellation, tenant context and permission checks. Earlier qualification with MCP SDK 2.2.0 encountered a separate ten-round input-required limit on long interactive calls. See the [live validation evidence](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/docs/planning-schema-portability-2026-10-02.md).
 
 MCP stdio server for safe code operations on a local project.
 

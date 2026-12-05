@@ -1,7 +1,7 @@
 # Required conditions and guarded finalizer captures
 
 This correction addresses the two retained generation failures in
-[cohort contractsreview20261004e](contracts-and-review-corrections-2026-10-04.md).
+[cohort contractsreview20261004e](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/docs/contracts-and-review-corrections-2026-10-04.md).
 It preserves the planning architecture, runtime executors, `mapping.dynamic`,
 permissions, execution oracles and historical uncertain invocations.
 

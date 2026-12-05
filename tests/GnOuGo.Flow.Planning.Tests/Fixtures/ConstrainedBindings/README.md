@@ -19,4 +19,4 @@ arguments, including escaped text, permission refusal and cleanup. Context tests
 add synthetic distractors; renamed-operation tests preserve the contracts.
 
 Original encrypted records, requests, reservations and historical evidence are
-unchanged. See the [diagnosis and validation report](../../../../docs/planning-constrained-bindings-2026-09-26.md).
+unchanged. See the [diagnosis and validation report](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/docs/planning-constrained-bindings-2026-09-26.md).

@@ -79,5 +79,5 @@ Release. The Server tests cover protocol selection and HTTP routing, preservatio
 of settings, encrypted capture, failed/cancelled calls, parallel stage isolation,
 ownership checks, retention, limits, journal reuse and safe lazy UI expansion.
 The planner Native AOT and published Server persistence smokes remain unchanged.
-See [the validation report](llm-protocol-traces-validation-2026-09-21.md) for this
+See [the validation report](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/docs/llm-protocol-traces-validation-2026-09-21.md) for this
 change's offline and browser results.

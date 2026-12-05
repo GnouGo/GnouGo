@@ -43,7 +43,7 @@ Choose free ports and retain these arguments on subsequent launches. Opening the
 without arguments restores the configured defaults. For isolated tests, also retain the same
 database paths, disabled planning background processing and provider protocol setting;
 changing the telemetry ports alone does not select those settings. See the
-[Desktop validation report](../../docs/planning-desktop-protocol-2026-09-20.md).
+[Desktop validation report](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/docs/planning-desktop-protocol-2026-09-20.md).
 
 Validate the server and telemetry components separately:
 
