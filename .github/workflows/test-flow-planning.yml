@@ -103,6 +103,18 @@ jobs:
           done
       - name: Build isolated live benchmark host
         run: dotnet build tests/GnOuGo.Agent.Planning.Benchmark/GnOuGo.Agent.Planning.Benchmark.csproj -m:1 -warnaserror -p:SkipClientBuild=true
+      - name: Verify fixture scenarios and record outcomes
+        id: fixture_scenarios
+        run: |
+          mkdir -p artifacts
+          dotnet tests/GnOuGo.Agent.Planning.Benchmark/bin/Debug/net11.0/GnOuGo.Agent.Planning.Benchmark.dll --phase fixture --repetitions 1 > artifacts/planning-scenarios.json
+      - name: Retain scenario outcomes
+        if: always() && steps.fixture_scenarios.outcome != 'skipped'
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: planning-scenarios
+          path: artifacts/planning-scenarios.json
+          if-no-files-found: ignore
       - name: Publish and run Native AOT smoke
         run: |
           dotnet publish tests/GnOuGo.Flow.Planning.Smoke/GnOuGo.Flow.Planning.Smoke.csproj -c Release -r linux-x64 --self-contained true -warnaserror -o artifacts/planning-smoke

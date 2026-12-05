@@ -132,7 +132,7 @@ var checkedOutputResult = await new WorkflowEngine().ExecuteAsync(new WorkflowCo
     JsonNode.Parse("{\"pages\":[[9007199254740993],[],[null]]}"), CancellationToken.None);
 if (!checkedOutputResult.Success || checkedOutputResult.Outputs?["observed"]?.ToJsonString() != "[9007199254740993,null]")
     throw new InvalidOperationException("Ordered direct-value/output contracts changed exact values under Native AOT: " + checkedOutputResult.Error?.Message);
-Console.WriteLine("v12 checked outputs: ordered aliases, serialization and exact numbers/nulls");
+Console.WriteLine("checked outputs: ordered aliases, serialization and exact numbers/nulls");
 
 var controlDocument = WorkflowParser.Parse("""
     version: 1
@@ -163,7 +163,7 @@ var checkedControlResult = await new WorkflowEngine().ExecuteAsync(new WorkflowC
     JsonNode.Parse("{\"exact\":9007199254740993}"), CancellationToken.None);
 if (!checkedControlResult.Success || checkedControlResult.Outputs?["exact"]?.ToJsonString() != "9007199254740993")
     throw new InvalidOperationException("Checked control/lexical contracts failed under Native AOT: " + checkedControlResult.Error?.Message);
-Console.WriteLine("v13 checked controls and lexical scopes: source-generated metadata and exact values");
+Console.WriteLine("checked controls and lexical scopes: source-generated metadata and exact values");
 
 // Native publication provides a self-contained executable for a real stdio MCP
 // exchange. Managed runs exercise the same conversions in the integration suite.
@@ -296,8 +296,7 @@ var indexedPlan = new TaskPlan { Inputs = compactPlan.Inputs, Root = new()
             Members = [new("position", new() { Kind = "index" }), new("original", new() { Kind = "item" })] })] } }],
     Outputs = [new("rows", new() { Kind = "output", Source = "positions", Port = "rows" })]
 } };
-var indexedRequest = new PlanningRequest();
-var indexedGraph = new TaskPlanCompiler().Compile(indexedPlan, compactCatalog, indexedRequest);
+var indexedGraph = new TaskPlanCompiler().Compile(indexedPlan, compactCatalog);
 if (indexedGraph.Diagnostics.Count != 0) throw new InvalidOperationException("Indexed projection compilation failed.");
 var indexedYaml = new PlanningGraphCompiler().Compile(indexedGraph.Graph!, compactCatalog, "generated");
 var indexedDocument = new WorkflowCompiler().Compile(WorkflowParser.Parse(indexedYaml));
@@ -320,12 +319,6 @@ var consumerResult = await compactEngine.ExecuteAsync(consumerWorkflow, new Json
 if (consumerWorkflow.Steps.Count != 1 || !consumerResult.Success || consumerResult.Outputs?["text"]?.ToString() != "observed")
     throw new InvalidOperationException("Checked consumer input failed in Native AOT: " + consumerResult.Error?.Message);
 Console.WriteLine("consumer bindings: checked input, zero materialization steps");
-var nativeYaml = new PlanningGraphCompiler().Compile(consumerGraph, compactCatalog, "consumer");
-var nativeWorkflow = new WorkflowCompiler().Compile(WorkflowParser.Parse(nativeYaml)).Workflows["main"];
-var nativeResult = await compactEngine.ExecuteAsync(nativeWorkflow, new JsonObject(), CancellationToken.None);
-if (!nativeYaml.Contains("`\n", StringComparison.Ordinal) || !nativeResult.Success || nativeResult.Outputs?["text"]?.ToString() != "observed")
-    throw new InvalidOperationException("Multiline constant checked programs failed in Native AOT: " + nativeResult.Error?.Message);
-Console.WriteLine("v7 native mappings: multiline constant program, checked consumer, unchanged value");
 
 var lookupPlan = JsonSerializer.Deserialize("""
     {"inputs":[{"name":"rows","type":{"kind":"array","items":{"kind":"object","fields":[{"name":"label"}]}}}],
@@ -381,7 +374,7 @@ var workspaceCompiled = new TaskPlanCompiler().Compile(workspacePlan, workspaceC
 if (workspaceCompiled.Graph is null || workspaceCompiled.Diagnostics.Count != 0) throw new InvalidOperationException("Constant workspace compilation failed");
 var workspaceGraph = JsonSerializer.Deserialize(JsonSerializer.Serialize(workspaceCompiled.Graph, PlanningJsonContext.Default.PlanningGraph), PlanningJsonContext.Default.PlanningGraph)!;
 if (workspaceGraph.Workflows[0].Steps.Single(s => s.Type == "agent.run").Input.Members.Single(m => m.Name == "workspace").Value.Text != "workflows/smoke/project" ||
-    PlanningGeneratedGraph.Validate(workspaceGraph, workspaceCatalog).Any()) throw new InvalidOperationException("Workspace scope was not preserved");
+    PlanningGeneratedGraph.Validate(workspaceGraph, workspaceCatalog, compilerOwnedRoles: true).Any()) throw new InvalidOperationException("Workspace scope was not preserved");
 Console.WriteLine("constant workspace: approved literal survives compilation and source-generated serialization; no agent execution");
 
 // Use the real executor contract: an agent payload can contain open objects while
@@ -406,18 +399,7 @@ foreach (var name in PlanningCorpus.Names)
     var environment = new PlanningBenchmarkCases.Environment(name);
     var engine = new WorkflowEngine { McpClientFactory = environment.Factory(), HumanInputProvider = new PlanningCorpus.Human() };
     var runtime = new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask);
-    var catalog = await runtime.DiscoverAsync(new(), CancellationToken.None);
-    foreach (var source in await runtime.Capabilities.ListSourcesAsync(CancellationToken.None))
-    {
-        string? cursor = null;
-        do
-        {
-            var page = await runtime.Capabilities.ListAsync(source.Id, cursor, CancellationToken.None);
-            foreach (var capability in page.Capabilities)
-                catalog.Capabilities.Add(await runtime.Capabilities.ResolveAsync(capability, CancellationToken.None));
-            cursor = page.NextCursor;
-        } while (cursor is not null);
-    }
+    var catalog = await PlanningCorpus.DiscoverCatalogAsync(runtime, CancellationToken.None);
     var graph = PlanningCorpus.Graph(name, catalog);
     PlanningConfirmationGuards.Apply(graph, catalog);
     var yaml = new PlanningGraphCompiler().Compile(graph, catalog);

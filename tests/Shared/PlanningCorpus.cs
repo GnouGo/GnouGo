@@ -16,6 +16,23 @@ public static class PlanningCorpus
     public static PlanningValue Projection(params (string Name, PlanningValue Value)[] members)
         => new() { Kind = "projection", Members = members.Select(m => new PlanningMember(m.Name, m.Value)).ToList() };
     public static PlanningValue Obj(params (string Name, PlanningValue Value)[] fields) => new() { Kind = "object", Members = fields.Select(f => new PlanningMember(f.Name, f.Value)).ToList() };
+    public static async Task<PlanningCatalog> DiscoverCatalogAsync(WorkflowPlanningRuntime runtime, CancellationToken ct)
+    {
+        var catalog = await runtime.DiscoverAsync(new(), ct);
+        foreach (var source in await runtime.Capabilities.ListSourcesAsync(ct))
+        {
+            string? cursor = null;
+            do
+            {
+                var page = await runtime.Capabilities.ListAsync(source.Id, cursor, ct);
+                foreach (var capability in page.Capabilities)
+                    catalog.Capabilities.Add(await runtime.Capabilities.ResolveAsync(capability, ct));
+                cursor = page.NextCursor;
+            } while (cursor is not null);
+        }
+        return catalog;
+    }
+
     public static PlanningGraph Graph(string name, PlanningCatalog catalog)
     {
         var compiled = new TaskPlanCompiler().Compile(Tasks(name, catalog), catalog);

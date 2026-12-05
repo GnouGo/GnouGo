@@ -20,18 +20,7 @@ internal static class FixtureWorkflowEvaluation
         {
             var discovery = new PlanningBenchmarkCases.Environment(name);
             var runtime = new WorkflowPlanningRuntime(new() { McpClientFactory = discovery.Factory() }, (_, _) => Task.CompletedTask);
-            var catalog = await runtime.DiscoverAsync(new(), ct);
-            foreach (var source in await runtime.Capabilities.ListSourcesAsync(ct))
-            {
-                string? cursor = null;
-                do
-                {
-                    var page = await runtime.Capabilities.ListAsync(source.Id, cursor, ct);
-                    foreach (var capability in page.Capabilities) catalog.Capabilities.Add(await runtime.Capabilities.ResolveAsync(capability, ct));
-                    cursor = page.NextCursor;
-                } while (cursor is not null);
-            }
-
+            var catalog = await PlanningCorpus.DiscoverCatalogAsync(runtime, ct);
             var graph = PlanningCorpus.Graph(name, catalog);
             var findings = PlanningGeneratedGraph.Validate(graph, catalog, compilerOwnedRoles: true).ToList();
             PlanningConfirmationGuards.Apply(graph, catalog);

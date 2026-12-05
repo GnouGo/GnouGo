@@ -67,19 +67,6 @@ public sealed class TaskPlanCompilerTests
         Assert.False(result.Success); Assert.NotNull(result.Error); Assert.Null(result.Outputs);
     }
 
-    internal static async Task<PlanningCatalog> Catalog(WorkflowPlanningRuntime runtime)
-    {
-        var catalog = await runtime.DiscoverAsync(new(), PlannerFixture.Ct);
-        foreach (var source in await runtime.Capabilities.ListSourcesAsync(PlannerFixture.Ct))
-        {
-            string? cursor = null;
-            do
-            {
-                var page = await runtime.Capabilities.ListAsync(source.Id, cursor, PlannerFixture.Ct);
-                foreach (var capability in page.Capabilities) catalog.Capabilities.Add(await runtime.Capabilities.ResolveAsync(capability, PlannerFixture.Ct));
-                cursor = page.NextCursor;
-            } while (cursor is not null);
-        }
-        return catalog;
-    }
+    internal static Task<PlanningCatalog> Catalog(WorkflowPlanningRuntime runtime)
+        => PlanningCorpus.DiscoverCatalogAsync(runtime, PlannerFixture.Ct);
 }

@@ -1,0 +1,322 @@
+{
+  "phase": "fixture",
+  "source_commit": "8b89eb966a2da86d7d854a5c6a53d018f3634180",
+  "scenarios": [
+    {
+      "scenario": "local",
+      "run": null,
+      "repetition": 1,
+      "mode": "fixture",
+      "planning": "compiled_fixture",
+      "execution": "completed",
+      "deliverable_verified": true,
+      "blocker": null,
+      "logical_planning_calls": 0,
+      "planning_http_attempts": 0,
+      "execution_http_attempts": 0,
+      "elapsed_seconds": 10.104,
+      "planning_known_eur": 0,
+      "execution_known_eur": 0,
+      "planning_reserved_eur": null,
+      "execution_reserved_eur": null,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "alternate",
+          "verified": true,
+          "error": null
+        }
+      ]
+    },
+    {
+      "scenario": "read_transform",
+      "run": null,
+      "repetition": 1,
+      "mode": "fixture",
+      "planning": "compiled_fixture",
+      "execution": "completed",
+      "deliverable_verified": true,
+      "blocker": null,
+      "logical_planning_calls": 0,
+      "planning_http_attempts": 0,
+      "execution_http_attempts": 0,
+      "elapsed_seconds": 1.201,
+      "planning_known_eur": 0,
+      "execution_known_eur": 0,
+      "planning_reserved_eur": null,
+      "execution_reserved_eur": null,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "alternate",
+          "verified": true,
+          "error": null
+        }
+      ]
+    },
+    {
+      "scenario": "nullable_defaults",
+      "run": null,
+      "repetition": 1,
+      "mode": "fixture",
+      "planning": "compiled_fixture",
+      "execution": "completed",
+      "deliverable_verified": true,
+      "blocker": null,
+      "logical_planning_calls": 0,
+      "planning_http_attempts": 0,
+      "execution_http_attempts": 0,
+      "elapsed_seconds": 0.627,
+      "planning_known_eur": 0,
+      "execution_known_eur": 0,
+      "planning_reserved_eur": null,
+      "execution_reserved_eur": null,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "alternate",
+          "verified": true,
+          "error": null
+        }
+      ]
+    },
+    {
+      "scenario": "conditional",
+      "run": null,
+      "repetition": 1,
+      "mode": "fixture",
+      "planning": "compiled_fixture",
+      "execution": "completed",
+      "deliverable_verified": true,
+      "blocker": null,
+      "logical_planning_calls": 0,
+      "planning_http_attempts": 0,
+      "execution_http_attempts": 0,
+      "elapsed_seconds": 0.265,
+      "planning_known_eur": 0,
+      "execution_known_eur": 0,
+      "planning_reserved_eur": null,
+      "execution_reserved_eur": null,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "alternate",
+          "verified": true,
+          "error": null
+        }
+      ]
+    },
+    {
+      "scenario": "collections",
+      "run": null,
+      "repetition": 1,
+      "mode": "fixture",
+      "planning": "compiled_fixture",
+      "execution": "completed",
+      "deliverable_verified": true,
+      "blocker": null,
+      "logical_planning_calls": 0,
+      "planning_http_attempts": 0,
+      "execution_http_attempts": 0,
+      "elapsed_seconds": 1.654,
+      "planning_known_eur": 0,
+      "execution_known_eur": 0,
+      "planning_reserved_eur": null,
+      "execution_reserved_eur": null,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "alternate",
+          "verified": true,
+          "error": null
+        }
+      ]
+    },
+    {
+      "scenario": "protected_cleanup",
+      "run": null,
+      "repetition": 1,
+      "mode": "fixture",
+      "planning": "compiled_fixture",
+      "execution": "completed",
+      "deliverable_verified": true,
+      "blocker": null,
+      "logical_planning_calls": 0,
+      "planning_http_attempts": 0,
+      "execution_http_attempts": 0,
+      "elapsed_seconds": 0.582,
+      "planning_known_eur": 0,
+      "execution_known_eur": 0,
+      "planning_reserved_eur": null,
+      "execution_reserved_eur": null,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "failure",
+          "verified": true,
+          "error": "MCP_CALL_ERROR"
+        },
+        {
+          "variant": "cancelled",
+          "verified": true,
+          "error": "CANCELLED"
+        },
+        {
+          "variant": "workflow_denied",
+          "verified": true,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "variant": "permission_unavailable",
+          "verified": true,
+          "error": "NO_HITL_PROVIDER"
+        }
+      ]
+    },
+    {
+      "scenario": "review_french",
+      "run": null,
+      "repetition": 1,
+      "mode": "fixture",
+      "planning": "compiled_fixture",
+      "execution": "completed",
+      "deliverable_verified": true,
+      "blocker": null,
+      "logical_planning_calls": 0,
+      "planning_http_attempts": 0,
+      "execution_http_attempts": 0,
+      "elapsed_seconds": 1.346,
+      "planning_known_eur": 0,
+      "execution_known_eur": 0,
+      "planning_reserved_eur": null,
+      "execution_reserved_eur": null,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "failure",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "incomplete",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "rejected",
+          "verified": true,
+          "error": "MCP_CALL_ERROR"
+        },
+        {
+          "variant": "head_changed",
+          "verified": true,
+          "error": "MCP_CALL_ERROR"
+        },
+        {
+          "variant": "cancelled",
+          "verified": true,
+          "error": "CANCELLED"
+        },
+        {
+          "variant": "workflow_denied",
+          "verified": true,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "variant": "permission_unavailable",
+          "verified": true,
+          "error": "NO_HITL_PROVIDER"
+        }
+      ]
+    },
+    {
+      "scenario": "review_distractors",
+      "run": null,
+      "repetition": 1,
+      "mode": "fixture",
+      "planning": "compiled_fixture",
+      "execution": "completed",
+      "deliverable_verified": true,
+      "blocker": null,
+      "logical_planning_calls": 0,
+      "planning_http_attempts": 0,
+      "execution_http_attempts": 0,
+      "elapsed_seconds": 1.439,
+      "planning_known_eur": 0,
+      "execution_known_eur": 0,
+      "planning_reserved_eur": null,
+      "execution_reserved_eur": null,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "failure",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "incomplete",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "rejected",
+          "verified": true,
+          "error": "MCP_CALL_ERROR"
+        },
+        {
+          "variant": "head_changed",
+          "verified": true,
+          "error": "MCP_CALL_ERROR"
+        },
+        {
+          "variant": "cancelled",
+          "verified": true,
+          "error": "CANCELLED"
+        },
+        {
+          "variant": "workflow_denied",
+          "verified": true,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "variant": "permission_unavailable",
+          "verified": true,
+          "error": "NO_HITL_PROVIDER"
+        }
+      ]
+    }
+  ],
+  "gates_passed": true
+}
