@@ -14,7 +14,11 @@ let stage = 'browser startup';
 const timedOut = error => error?.name === 'TimeoutError' || /^(?:apiRequestContext\.get: )?Timeout \d+ms exceeded\./.test(error?.message ?? '');
 try {
   browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 1080 },
+    // The form stays open with its workflow scene mounted through long-running steps.
+    reducedMotion: mode === 'execute' ? 'reduce' : undefined,
+  });
   if (mode === 'readiness') {
     page.setDefaultTimeout(30_000);
     page.setDefaultNavigationTimeout(30_000);

@@ -8,6 +8,7 @@ using GnOuGo.Flow.Core.Runtime;
 using GnOuGo.Flow.Integrations;
 using GnOuGo.Flow.Integrations.Planning;
 using GnOuGo.Flow.Planning;
+using GnOuGo.KeyVault.Core.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -96,6 +97,20 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
         {
             if (!execution.IsCompleted) warn();
             await execution;
+        }
+    }
+
+    internal static async Task<T> ReadForObservationAsync<T>(string id, Func<string, CancellationToken, Task<T>> read, CancellationToken ct)
+    {
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            try { return await read(id, ct); }
+            catch (KeyVaultAccessException ex) when (ex.IsTransient)
+            {
+                Console.Error.WriteLine($"The workflow observer will retry its read of {id} after transient storage contention.");
+                await Task.Delay(TimeSpan.FromSeconds(1), ct);
+            }
         }
     }
 
@@ -397,7 +412,7 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
             WorkflowRun? journal;
             do
             {
-                journal = await runs.ReadAsync(id, ct);
+                journal = await ReadForObservationAsync(id, runs.ReadAsync, ct);
                 if (journal is not null)
                 {
                     if (journal.Limits.AgentId != _savedId || journal.WorkflowYaml != saved.Yaml ||
@@ -431,7 +446,7 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
                 // A full read takes the same publication lock as the worker. After checking the
                 // submitted identity, wait on the committed phase until a prompt or result is available.
                 do { await Task.Delay(750, ct); }
-                while (journal is not null && await runs.ReadRetentionAsync(id, ct) is { IsValid: true, Phase: OwnerRetention.Active });
+                while (journal is not null && await ReadForObservationAsync(id, runs.ReadRetentionAsync, ct) is { IsValid: true, Phase: OwnerRetention.Active });
             } while (true);
             if (browser is not null)
             {

@@ -1,0 +1,154 @@
+{
+  "scope": "Workflow form qualification observer, its authenticated journal reads and its local browser.",
+  "testedSource": "505a3cf5fed925e3c02d893ea5ebce0cd25f804c",
+  "liveWorker": "8140ce951587f47da66d0b03dc5677556179ebdf",
+  "live": {
+    "workflow": "f89bc11ac0fdb1988e28840c017ed771",
+    "nativeCallsAtReadRecovery": 96,
+    "localOriginalBytes": 60062,
+    "callerDownloadsAtReadRecovery": 0,
+    "retainedAuditFailure": {
+      "sqliteCode": 5,
+      "operation": "GetRecord",
+      "phase": "KeyVaultRecordStore.WriteAuditAsync after the snapshot read",
+      "capturedTraceSha256": "fb0fd2f882707b9ef143613436e05a2f9c1acc19d1ad48cd38e3bce31a15650c"
+    },
+    "regularObserverFailedAtUtc": "2026-12-05T05:20:34.963194Z",
+    "regularObserverRecoveredAtUtc": "2026-12-05T05:20:53Z",
+    "observedRevisionAtRecovery": 5862,
+    "sameWorkerAndRun": true,
+    "businessActionsRetried": 0,
+    "physicalModelCallsRetried": 0,
+    "connectorTargetsCompletedAtSnapshot": [
+      {
+        "actionIndex": 0,
+        "startedUtc": "2026-12-05T02:35:23.6899599+00:00",
+        "completedUtc": "2026-12-05T03:44:17.7096892+00:00",
+        "durationSeconds": 4134.02,
+        "outputs": {
+          "ready": true,
+          "expected": true,
+          "position": 1,
+          "exists": false
+        }
+      },
+      {
+        "actionIndex": 1,
+        "startedUtc": "2026-12-05T03:44:29.4739028+00:00",
+        "completedUtc": "2026-12-05T04:52:45.0248285+00:00",
+        "durationSeconds": 4095.551,
+        "outputs": {
+          "ready": true,
+          "expected": true,
+          "position": 2,
+          "exists": false
+        }
+      }
+    ]
+  },
+  "isolatedSqlite": {
+    "isolated": true,
+    "characters": 1100046,
+    "sqliteCode": 5,
+    "IsTransient": true,
+    "failedIn": "KeyVaultRecordStore.WriteAuditAsync",
+    "firstAttemptSeconds": 7.0519954,
+    "recoverySeconds": 0.3730699,
+    "matchedBytes": true,
+    "sha256": "062ca1a0330210b46767912a33b684f0c9d40cad08a854bafae6695c40ab5620",
+    "successfulAuditedReads": 1,
+    "providerAttempts": 0
+  },
+  "observerChange": {
+    "reads": [
+      "full tenant-owned workflow journal",
+      "committed retention phase"
+    ],
+    "retryCondition": "KeyVaultAccessException.IsTransient",
+    "delaySeconds": 1,
+    "cancellationHonored": true,
+    "nontransientExceptionsPropagate": true
+  },
+  "isolatedAnimation": {
+    "approvedYamlSha256": "ddf99436b5c41da3c7c366fc7af8cd3caa9c8a4be446eab114b1520092f0e02c",
+    "fixture": "The Release Server prepared the initial status scene from the approved H YAML. The local browser mounted it and consumed the workflow start and first step start animation updates.",
+    "workload": "One visible actor, 226 SVG elements, same 1440 by 1080 viewport, complete built Agent.Server JavaScript and CSS, same pending form-response locator.",
+    "chromium": "159.0.8154.6",
+    "sceneFixtureSha256": "01b0def0d3e26a4445ffd3e047a6452e9d91c2e0f7c0c9f6b426245eedafa959",
+    "samples": [
+      {
+        "motionPreference": "no-preference",
+        "wallSeconds": 30.0082591,
+        "rendererSeconds": 13.874955,
+        "gpuProcessSeconds": 29.030501,
+        "visibleActors": 1,
+        "svgElements": 226
+      },
+      {
+        "motionPreference": "reduce",
+        "wallSeconds": 30.0114576,
+        "rendererSeconds": 2.012247,
+        "gpuProcessSeconds": 0.7406179999999978,
+        "visibleActors": 1,
+        "svgElements": 226
+      },
+      {
+        "motionPreference": "reduce",
+        "wallSeconds": 30.015019700000003,
+        "rendererSeconds": 2.014137,
+        "gpuProcessSeconds": 0.7389050000000026,
+        "visibleActors": 1,
+        "svgElements": 226
+      },
+      {
+        "motionPreference": "no-preference",
+        "wallSeconds": 30.034752800000017,
+        "rendererSeconds": 13.69408,
+        "gpuProcessSeconds": 28.937360999999996,
+        "visibleActors": 1,
+        "svgElements": 226
+      }
+    ],
+    "medianRendererPlusGpuCpuSeconds": {
+      "no-preference": 42.768448,
+      "reduce": 2.752954
+    },
+    "workflowExecutions": 0,
+    "modelCalls": 0
+  },
+  "isolatedCaller": {
+    "observerScriptSha256": "a2f4cec09715168d6260cf6e95089db463f17dd685927823301f39a6bc39422d",
+    "submittedReducedMotion": true,
+    "foreignReferenceIgnored": true,
+    "fixtureReceipts": [
+      {
+        "bytes": 20,
+        "sha256": "a3d005e63486d9e3567015d9f9620d267b5ab700d88f63ee0a9d06ec1ed93d2f",
+        "status": 200,
+        "bodyMatched": true,
+        "sameOrigin": true
+      },
+      {
+        "bytes": 19,
+        "sha256": "66b24451ec3f81f3b55d46537db7c6d5f3ddb7c3013f762c6fdcd4f932b14beb",
+        "status": 200,
+        "bodyMatched": true,
+        "sameOrigin": true
+      }
+    ]
+  },
+  "validation": {
+    "focusedServerTests": 61,
+    "failed": 0,
+    "skipped": 0,
+    "warningsTreatedAsErrors": true,
+    "cases": [
+      "a real SQLite writer holding the lifecycle read audit",
+      "a real SQLite writer holding the full journal read audit",
+      "permanent storage failure and cancellation during backoff",
+      "existing review waits and file delivery checks"
+    ],
+    "committedAssemblySha256": "0cd29ecc122d5af7b58b8f890e46f7078d624b6bf20adedf555450152cacbf10",
+    "committedFocusedRerunPassed": 61
+  }
+}
