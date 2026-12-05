@@ -555,6 +555,10 @@ Collections keeps its existing local execution without runtime inference.
 After matching the form submission to its saved workflow, the Server observer polls the
 tenant-owned lifecycle record while the run is active. A waiting, terminal or reconciliation
 phase triggers a full journal read. Stores without a lifecycle record use the full journal.
+If SQLite contention exhausts KeyVault’s internal retries, the observer waits one second and
+repeats the same authenticated read. Cancellation stops the wait. Workflow commands, human
+answers and provider calls follow their own existing execution paths. The headless execution
+form uses the browser's reduced-motion preference while it waits for the response and downloads.
 
 The Server live harness reports a measured provider output cutoff as an
 unqualified budget warning when the last admitted call used its entire issued
