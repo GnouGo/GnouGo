@@ -31,6 +31,18 @@ public sealed class BenchmarkMeasurementTests
         Assert.True(JsonNode.DeepEquals(original, run));
     }
 
+    [Theory]
+    [InlineData("false", "not_started")]
+    [InlineData("true", "started")]
+    [InlineData("\"2026-12-01T10:00:00Z\"", "started")]
+    public void ExecutionStartMarkersRetainTheirRecordedMeaning(string marker, string status)
+    {
+        var run = new JsonObject { ["scenario"] = "case", ["execution_started"] = JsonNode.Parse(marker) };
+        var report = PlanningBenchmarkMeasurements.ScenarioOutcome(run);
+        Assert.Equal(status, report["execution"]?.GetValue<string>());
+        Assert.Null(report["deliverable_verified"]);
+    }
+
     [Fact]
     public void ExportedRunSeparatesExecutionReceiptsFromPlanningAndCampaignTotals()
     {

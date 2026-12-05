@@ -921,7 +921,8 @@ public static class PlanningBenchmarkMeasurements
         var session = run["session"] as JsonObject;
         var execution = row["execution_status"]?.ToString() ?? (run["execution"] as JsonObject)?["status"]?.ToString();
         if (execution is null && variants?.Count > 0) execution = "observed";
-        if (execution is null && run["execution_started"] is not null) execution = "started";
+        if (execution is null && run["execution_started"] is JsonValue started)
+            execution = started.TryGetValue<bool>(out var executed) && !executed ? "not_started" : "started";
         var planning = session?["status"]?.ToString() ?? row["planning_status"]?.ToString()
             ?? run["planning_status"]?.ToString() ?? row["status"]?.ToString();
         if (planning is null && row["final_review"]?.GetValue<bool>() == true) planning = "final_review";
