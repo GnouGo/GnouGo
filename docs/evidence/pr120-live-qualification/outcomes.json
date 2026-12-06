@@ -1,5 +1,5 @@
 {
-  "observed_utc": "2026-12-06T20:22:54.785480+00:00",
+  "observed_utc": "2026-12-06T20:51:56.361068+00:00",
   "accounting": {
     "campaign": "pr120-agent-routing-20261126-30",
     "ceiling_eur": 220,
@@ -9,13 +9,13 @@
     "protected_execution_reserve_eur": 8.75,
     "opening_other_application_exposure_eur": 1.9647508919682904737575167342,
     "latest_audit": {
-      "calls": 4128,
-      "known_cost_eur": 174.89027987315413371650919536,
-      "reserved_cost_eur": 7.2203260099492549389565284541,
-      "unknown_attempts": 11,
+      "calls": 4147,
+      "known_cost_eur": 175.51168508686083968555856906,
+      "reserved_cost_eur": 7.4791322000745312838349367076,
+      "unknown_attempts": 12,
       "other_application_exposure_eur": 1.9660636194754394679177643218,
       "protected_execution_reserve_eur": 8.75,
-      "campaign_headroom_eur": 35.92333049742117187661651186,
+      "campaign_headroom_eur": 35.04311909358918956268872991,
       "basis": "Measured usage at campaign tariff. Historical uncertainties keep their reservations.",
       "inspection_dispatches": 0
     }
@@ -82,6 +82,56 @@
       "repairs": 3,
       "settled_stop_revision": 180,
       "blocker": "Repeated empty completion claim. The operator approved cancellation at the settled response boundary."
+    },
+    {
+      "scenario": "code",
+      "run": "code-52a66f6b-b",
+      "repetition": null,
+      "mode": "live_server",
+      "planning": "final_review",
+      "planning_phase": "review",
+      "planning_revision": 65,
+      "accepted_checkpoints": 2,
+      "planning_observed_seconds": 1294.0599673,
+      "execution": "needs_reconciliation",
+      "deliverable_verified": false,
+      "blocker": "workflow_execution_failed",
+      "logical_planning_calls": 18,
+      "planning_http_attempts": 18,
+      "execution_http_attempts": 1,
+      "elapsed_seconds": 1438.0362976,
+      "planning_elapsed_seconds": 1294.8882592,
+      "execution_elapsed_seconds": 60.4128151,
+      "source": "52a66f6bba27edf1ef377a0cbb4585788db48ca7",
+      "execution_source": null,
+      "session_id": "0fe475d69d5d45ec9d8d8dd52ee66460",
+      "form_attempt": null,
+      "workflow_run_id": "051403ab7302ba11e75b070f1a861a58",
+      "plan_origin": "fresh",
+      "planning_unresolved_attempts": 0,
+      "execution_unresolved_attempts": 1,
+      "planning_known_eur": 0.6214052137067059690493736183,
+      "execution_known_eur": 0,
+      "planning_reserved_eur": 0,
+      "execution_reserved_eur": 0.2588061901252763448784082535,
+      "observations": {
+        "changed_files_read": 0
+      },
+      "artifact_sha256": "5e10f7ade6687d728da3f0ed3c75649bd3dfb141bf15cf41a7471d177d2290fa",
+      "target_head": "37bc8aa5c7654ea747b712dc9fbc7795187c22aa",
+      "target_base": "9acf00097accc10c00fb9e14e18b096f2aaf23b5",
+      "model_repairs": 2,
+      "verified_changed_files": 0,
+      "provider_rejection": {
+        "status": 400,
+        "phase": "provider_rejection",
+        "classification": "InvalidRequest",
+        "parameter": "reasoning_effort",
+        "sdk_function_tools": 11,
+        "reasoning_effort": "medium",
+        "sdk_actions": 0
+      },
+      "checkout_cleanup_verified": false
     }
   ],
   "previous_runs": [

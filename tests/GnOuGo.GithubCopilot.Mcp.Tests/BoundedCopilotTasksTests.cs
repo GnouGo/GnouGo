@@ -285,6 +285,39 @@ public sealed partial class BoundedCopilotTasksTests
         Assert.DoesNotContain("private", result.Failure.Message);
     }
 
+    [Theory]
+    [InlineData("first_rejected", "failed")]
+    [InlineData("prior_call", "needs_reconciliation")]
+    [InlineData("action_admitted", "needs_reconciliation")]
+    [InlineData("transport", "needs_reconciliation")]
+    [InlineData("shutdown_failed", "needs_reconciliation")]
+    public async Task RejectedFirstInferenceRequiresAnEmptyActionHistoryAndSessionClosure(string mode, string expected)
+    {
+        await using var fixture = new Fixture();
+        if (mode == "shutdown_failed")
+            fixture.Host.OnDispose = () => ValueTask.FromException(new IOException("shutdown failed"));
+        fixture.Host.OnSend = async (configuration, handle, _, ct) =>
+        {
+            var bounds = configuration.Request.Configuration.ExecutionBounds!;
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://example.test/responses")
+                { Content = new StringContent("""{"input":"data","max_output_tokens":16}""") };
+            await bounds.ReserveAsync(request, ct);
+            if (mode == "prior_call") await bounds.ReserveAsync(request, ct);
+            if (mode == "action_admitted") Assert.True(bounds.TryAdmitSdkTool("project_write"));
+            var failure = new CopilotInferenceFailure(400, mode == "transport" ? "Transport" : "InvalidRequest",
+                "provider_rejection", 1, null, null, new string('a', 64), null);
+            throw new CopilotSendInterruptedException(new(handle, "session", "", null, [], Completed: false)
+                { InferenceFailure = failure }, false);
+        };
+        var result = await fixture.Tasks.RunAsync(fixture.Context, TestContext.Current.CancellationToken);
+        Assert.Equal(expected, result.Status);
+        Assert.Equal("AGENT_PROVIDER_FAILURE", result.Failure?.Code);
+        Assert.Null(result.Output);
+        Assert.Equal(mode == "prior_call" ? 2 : 1, result.Usage.ModelCalls);
+        Assert.Equal(expected, (await fixture.Tasks.RunAsync(fixture.Context, TestContext.Current.CancellationToken)).Status);
+        Assert.Equal(1, fixture.Host.Sends);
+    }
+
     [Fact]
     public async Task CrashSavingBudgetReceiptKeepsUnknownOutcomeAndItsRecordedAdmissionReason()
     {

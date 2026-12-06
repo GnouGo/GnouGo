@@ -214,6 +214,7 @@ internal sealed class BoundedCopilotTasks(CopilotSessionManager sessions, Copilo
         AgentTaskResult result;
         CopilotSendResult? observed = null;
         var admissionObserved = false;
+        var firstRequestRejected = false;
         var sessionClosed = false;
         try
         {
@@ -286,7 +287,12 @@ internal sealed class BoundedCopilotTasks(CopilotSessionManager sessions, Copilo
             try { await SaveAsync(context, record, CancellationToken.None); }
             finally
             {
-                if (handle is not null && admissionObserved && observed is not null &&
+                // A journaled rejection of the first inference can be terminal once the host
+                // has drained, both action inventories are empty and the managed session closes.
+                firstRequestRejected = observed is { Completed: false, ToolExecutions.Count: 0,
+                    InferenceFailure: { Status: 400, Phase: "provider_rejection", Classification: "InvalidRequest", Attempts: 1 } } &&
+                    bounds.ModelCalls == 1 && bounds.Actions == 0 && !bounds.HasUnresolvedActions;
+                if (handle is not null && (admissionObserved || firstRequestRejected) && observed is not null &&
                     bounds.ToolAdmissionsObserved(observed.ToolExecutions.Count) && CessationObserved(observed, tools))
                 {
                     try
@@ -311,8 +317,12 @@ internal sealed class BoundedCopilotTasks(CopilotSessionManager sessions, Copilo
                 Failure = BudgetFailure(admission, terminal) };
         }
         if (result.Failure is null && observed?.InferenceFailure is { } failure)
+        {
+            if (firstRequestRejected && sessionClosed)
+                result = result with { Status = "failed", Message = failure.Summary };
             result = result with { Failure = new WorkflowError { Code = "AGENT_PROVIDER_FAILURE", Type = "provider",
                 Message = failure.Summary, Retryable = false, Details = JsonSerializer.SerializeToNode(failure, CopilotCoreJsonContext.Default.CopilotInferenceFailure) } };
+        }
         result = result with { Usage = Usage(record, started) };
         record["status"] = result.Status; record["result"] = JsonSerializer.SerializeToNode(result, AgentTaskJsonContext.Default.AgentTaskResult);
         await SaveAsync(context, record, CancellationToken.None);
