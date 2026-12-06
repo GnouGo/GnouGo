@@ -72,9 +72,21 @@ internal static partial class PlanningCompactConstruction
             feedback["rollbackEffect"] = "When an appended step would execute too late, select rollback with one cited task and the ordering reason. Its dependent region reopens for reconstruction. Preserve original objectives, effects, literals, cleanup and relative order; ordinary validation and business review follow.";
         }
         if (compact.CurrentStep is not { DiscoveryComplete: true, Kind: { } kind } ||
-            !NestedControlKinds.Contains(kind, StringComparer.Ordinal) || !NestedControlKinds.Contains(previous["kind"]?.ToString(), StringComparer.Ordinal) ||
             state.Construction!.Candidate is not null || rejected["candidateHash"] is not null ||
-            rejected["diagnostics"] is not JsonArray { Count: 1 } diagnostics || diagnostics[0]?["code"]?.ToString() != "CONSTRUCTION_TENTATIVE_SELECTION" ||
+            rejected["diagnostics"] is not JsonArray { Count: 1 } diagnostics || diagnostics[0]?["code"]?.ToString() != "CONSTRUCTION_TENTATIVE_SELECTION") return feedback;
+
+        var previousKind = previous["kind"]?.ToString();
+        var unreviewed = rejected["reviews"] is JsonArray { Count: 0 };
+        if (kind == "group" && !BlockAnchorConstructed(state) && unreviewed &&
+            NestedControlKinds.Contains(previousKind, StringComparer.Ordinal))
+        {
+            feedback.Remove("reason");
+            feedback["groupDeclaration"] = "This draft offers groups[].body for the reusable work and its named inputs and exports. A group declaration can be accepted before its first call. Keep completeBlock false while caller setup, invocation or output bindings are outstanding. Those contributions can follow in the same business block.";
+            return feedback;
+        }
+        var replacingGroup = previousKind == "group" && unreviewed;
+        if (!NestedControlKinds.Contains(kind, StringComparer.Ordinal) ||
+            !replacingGroup && !NestedControlKinds.Contains(previousKind, StringComparer.Ordinal) ||
             !BusinessFragmentKinds(state).Contains(kind)) return feedback;
 
         // Selection has already seen the earlier model explanation. Draft against
@@ -82,6 +94,8 @@ internal static partial class PlanningCompactConstruction
         feedback.Remove("reason");
         feedback["evidenceRole"] = "Previous tentative selection. Use the current and nested control contracts below for this draft.";
         feedback["currentControl"] = ControlContract(kind);
+        if (replacingGroup)
+            feedback["groupDeclaration"] = "This control can contribute its own work while the block stays open. A separate group selection declares the reusable body. Its caller can select the closed group in a later contribution.";
         var nested = new JsonObject();
         foreach (var child in NestedControlKinds) nested[child] = ControlContract(child);
         feedback["nestedControls"] = nested;

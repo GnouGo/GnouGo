@@ -1074,5 +1074,16 @@
     "shared_prompt_bytes": 55272,
     "exact_context_restored": true,
     "model_dispatches": 0
+  },
+  "group_reselection_readback": {
+    "mode": "offline re-projection of a retained live group draft",
+    "captured_source": "a3d09d3a75e733660318eef845b889110392dac3",
+    "run": "deck-a3d09d3a-a",
+    "captured_call": 44,
+    "accepted_checkpoints": 4,
+    "archived_rejections": 4,
+    "original_reason_still_retrievable": true,
+    "group_declaration_explained": true,
+    "model_dispatches": 0
   }
 }

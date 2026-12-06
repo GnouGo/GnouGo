@@ -76,6 +76,47 @@ public sealed class ReselectionFeedbackTests
     }
 
     [Theory]
+    [InlineData("sequence", "group", "CONSTRUCTION_TENTATIVE_SELECTION", true)]
+    [InlineData("group", "sequence", "CONSTRUCTION_TENTATIVE_SELECTION", true)]
+    [InlineData("sequence", "group", "CONSTRUCTION_STEP_INVALID", false)]
+    [InlineData("group", "group", "CONSTRUCTION_TENTATIVE_SELECTION", false)]
+    public void ReplacementDraftDistinguishesAGroupDeclarationFromItsCaller(string prior, string next, string code, bool tentative)
+    {
+        var (state, _) = FocusedDiscoveryTests.Ready(new("source", 1));
+        var compact = state.Construction!.Compact!;
+        var selected = compact.CurrentStep!;
+        selected.Kind = prior;
+        selected.DiscoveryComplete = true;
+        const string reason = "The selected fragment cannot supply the entire block in one draft.";
+        state.Diagnostics = [new(code, "/step", reason)];
+        PlanningCompactConstruction.Reselect(state, reason);
+        Assert.Equal(reason, PlanningCompactConstruction.ImplementationContext(state)["reselection"]!["reason"]!.ToString());
+        selected.Id = "replacement";
+        selected.Kind = next;
+        compact.CurrentStep = selected;
+        var restored = PlannerFixture.Clone(state);
+        var feedback = PlanningCompactConstruction.Context(restored)["reselection"]!;
+        Assert.Equal("rejected:0", feedback["evidence"]!.ToString());
+        Assert.Equal(reason, restored.Construction!.Compact!.RejectedSteps[0]["reason"]!.ToString());
+        if (tentative)
+        {
+            Assert.Null(feedback["reason"]);
+            Assert.NotNull(feedback["groupDeclaration"]);
+            Assert.Equal(next == "sequence", feedback["currentControl"] is not null);
+            var schema = PlanningConstruction.DraftRequest(restored, repair: false).StructuredOutputSchema!;
+            var groupDeclaration = PlanningSchemaReferences.Walk(schema.AsObject(), "", 0).Any(entry =>
+                entry.Path.EndsWith("/properties/groups", StringComparison.Ordinal) &&
+                entry.Schema["maxItems"]?.GetValue<int>() == 1);
+            Assert.Equal(next == "group", groupDeclaration);
+        }
+        else
+        {
+            Assert.Equal(reason, feedback["reason"]!.ToString());
+            Assert.Null(feedback["groupDeclaration"]);
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void RejectedChoiceRemainsVisibleAtDiscoveryAndDraftAfterReload(bool diagnostic)
