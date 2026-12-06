@@ -435,6 +435,41 @@ public sealed class CompactConstructionTests
     }
 
     [Theory]
+    [InlineData("open", true)]
+    [InlineData("closed", false)]
+    [InlineData("fixed_reselection", false)]
+    public async Task VerifiedRebuildPlacementRemainsSelectableFromAnotherScopePage(string variant, bool offered)
+    {
+        var state = await PlannerFixture.RunAsync(new TestRuntime { Respond = Simple }, Fresh());
+        var plan = state.Plan!;
+        var construction = state.Construction!;
+        var owner = new PlanTask { Id = "container", Kind = "sequence", Objective = "Compute an inner value.",
+            Body = new() { Tasks = [Value("inner")] } };
+        plan.Root.Tasks.Add(owner);
+        const string child = "/tasks/container/body";
+        construction.OpenScopes = [child, "/root"];
+        PlanningConstruction.Rollback(state, "inner", "Rebuild the inner value in its original scope.");
+        construction.OpenScopes = variant == "closed" ? ["/root"] : [child, "/root"];
+        construction.ScopeCursor = construction.OpenScopes.IndexOf("/root");
+        construction.Compact!.CurrentStep = null;
+        if (variant == "fixed_reselection")
+        {
+            construction.Compact.ReplacementScope = "/root";
+            construction.Compact.ReplacementRequirements = ["req_0"];
+        }
+        state.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var before = PlanningConstruction.Hash(state.Plan);
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        var context = JsonNode.Parse(request.Prompt[(request.Prompt.LastIndexOf('\n') + 1)..])!;
+        var scopes = context["scopes"]!.AsArray();
+        Assert.Equal("/root", scopes[0]!["path"]!.ToString());
+        Assert.Equal(offered, scopes.Any(row => row!["path"]!.ToString() == child));
+        Assert.Equal(offered, request.StructuredOutputSchema!.ToJsonString().Contains(JsonSerializer.Serialize(child), StringComparison.Ordinal));
+        Assert.Equal(before, PlanningConstruction.Hash(state.Plan));
+        Assert.Equal(construction.OpenScopes.IndexOf("/root"), construction.ScopeCursor);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task RebuildChecksTheFirstOriginalSubtreeAgainstTheCurrentPlan(bool available)

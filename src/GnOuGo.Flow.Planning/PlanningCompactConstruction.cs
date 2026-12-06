@@ -601,6 +601,7 @@ internal static partial class PlanningCompactConstruction
                 result["responsibilityAt"] = "/block";
             }
         var scopeOffset = ScopeOffset(state);
+        var rebuild = state.Construction!.RebuildTasks.Count > 0 ? RebuildDirectory(state, selection: true) : null;
         var outcomes = state.Requirements!.Outcomes;
         var remaining = state.Construction!.Requirements.Where(r => r.Status != "closed").Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
         // Fresh selection reuses a bounded original page so adjacent constraints
@@ -630,13 +631,13 @@ internal static partial class PlanningCompactConstruction
             ["globalConstraints"] = Sources(state, compact.GlobalSourceIds), ["instructions"] = state.Request.Policy.Instructions,
             ["frontierCount"] = state.Construction.OpenScopes.Count,
             ["nextScopes"] = scopeOffset + 8 < state.Construction.OpenScopes.Count ? "page:scopes:" + (scopeOffset + 8) : null,
-            ["scopes"] = ScopeDirectory(state),
+            ["scopes"] = ScopeDirectory(state, compact.ReplacementScope is null ? CheckedRebuildScope(rebuild) : null),
             ["interfaces"] = state.Construction.Evidence?.ContainsKey("page:interfaces:" + compact.InterfaceOffset) == true ? null : InterfaceDirectory(state, null, compact.InterfaceOffset),
             ["nextInterfaces"] = NextInterfacePage(state, compact.InterfaceOffset, skipRetained: true),
             ["publicOutputs"] = UnseenOutputDirectory(state),
             ["evidence"] = state.Construction.Evidence?.DeepClone(),
             ["diagnostics"] = PlanningJsonTransport.Diagnostics(state.Diagnostics),
-            ["rebuild"] = state.Construction.RebuildTasks.Count > 0 ? RebuildDirectory(state, selection: true) : null,
+            ["rebuild"] = rebuild,
             ["reselection"] = ReselectionContext(state),
             ["budget"] = new JsonObject { ["remainingCalls"] = PlanningModelCalls.RemainingCalls(state) }
         };
@@ -1007,10 +1008,22 @@ internal static partial class PlanningCompactConstruction
     private static int ScopeOffset(PlanningSession state) => state.Construction!.ScopeCursor < state.Construction.OpenScopes.Count
         ? state.Construction.ScopeCursor : 0;
 
-    private static JsonArray ScopeDirectory(PlanningSession state)
+    private static string? CheckedRebuildScope(JsonNode? rebuild) =>
+        (rebuild?["items"] as JsonArray ?? []).Select(row => row?["checkedPlacement"]?["scope"]?.GetValue<string>()).FirstOrDefault(path => path is not null);
+
+    private static JsonArray ScopeDirectory(PlanningSession state, string? checkedScope = null)
     {
         var symbols = new TaskPlanSymbols(state.Plan ?? new TaskPlan());
-        return new JsonArray(state.Construction!.OpenScopes.Skip(ScopeOffset(state)).Take(8).Select(path => symbols.Scopes.Single(s => s.Path == path))
+        var open = state.Construction!.OpenScopes;
+        var paths = open.Skip(ScopeOffset(state)).Take(8).ToList();
+        if (checkedScope is not null && open.Contains(checkedScope, StringComparer.Ordinal) && paths.FirstOrDefault() != checkedScope)
+        {
+            // Keep the cursor anchor. A verified reconstruction can be selected in its
+            // original scope even after a different scope page was inspected.
+            paths.Remove(checkedScope);
+            paths.Insert(Math.Min(1, paths.Count), checkedScope);
+        }
+        return new JsonArray(paths.Select(path => symbols.Scopes.Single(s => s.Path == path))
             .Select(s =>
             {
                 var group = state.Plan?.Groups.SingleOrDefault(g => s.Path == "/groups/" + g.Id + "/body");
