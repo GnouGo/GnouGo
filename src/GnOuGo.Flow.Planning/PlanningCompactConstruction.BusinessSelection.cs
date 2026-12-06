@@ -385,7 +385,7 @@ internal static partial class PlanningCompactConstruction
             compact.CurrentStep is not null || construction.Candidate is not null || compact.ReplacementScope is not null || state.EditablePaths is not null || state.Diagnostics.Any(diagnostic => diagnostic.Required) ||
             compact.SuspendedSteps?.Any(step => step.Status is "waiting" or "resuming") == true ||
             compact.Sources.Any(source => source.Kind is "page" or "answer_page" or "revision_page" && !source.Indexed) ||
-            !IntentDeclarationsComplete(compact) || construction.RebuildTasks.Any(task => !new TaskPlanSymbols(plan).Tasks.ContainsKey(task.Id)) ||
+            !IntentDeclarationsComplete(compact) || !RebuildTasksPresent(state, plan) ||
             plan.Choices.Any(choice => choice.Selected is null) ||
             (state.Requirements?.Outputs ?? []).Any(output => output.Required && plan.Root.Outputs.All(binding => binding.Name != output.Name))) return [];
         var imported = ReviewedScopedBaseline(state);

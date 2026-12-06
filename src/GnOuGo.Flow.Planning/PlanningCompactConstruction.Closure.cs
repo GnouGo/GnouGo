@@ -35,7 +35,15 @@ internal static partial class PlanningCompactConstruction
         IntentDeclarationsComplete(State(state)) &&
         State(state).SuspendedSteps?.Any(step => step.Status is "waiting" or "resuming") != true &&
         (state.Requirements?.Outputs ?? []).Where(output => output.Required).All(output => plan.Root.Outputs.Any(binding => binding.Name == output.Name)) &&
-        state.Construction.RebuildTasks.All(task => new TaskPlanSymbols(plan).Tasks.ContainsKey(task.Id));
+        RebuildTasksPresent(state, plan);
+
+    private static bool RebuildTasksPresent(PlanningSession state, TaskPlan plan)
+    {
+        var required = state.Construction!.RebuildTasks;
+        if (required.Count == 0) return true;
+        var symbols = new TaskPlanSymbols(plan);
+        return required.All(task => symbols.Tasks.ContainsKey(task.Id));
+    }
 
     // A user answer may introduce a new obligation while the unchanged graph is
     // under final review. An input patch to that old closure cannot add its work.
