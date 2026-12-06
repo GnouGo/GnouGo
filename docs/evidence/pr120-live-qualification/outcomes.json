@@ -1,5 +1,5 @@
 {
-  "observed_utc": "2026-12-06T18:48:29.686604+00:00",
+  "observed_utc": "2026-12-06T20:22:54.785480+00:00",
   "accounting": {
     "campaign": "pr120-agent-routing-20261126-30",
     "ceiling_eur": 220,
@@ -9,13 +9,13 @@
     "protected_execution_reserve_eur": 8.75,
     "opening_other_application_exposure_eur": 1.9647508919682904737575167342,
     "latest_audit": {
-      "calls": 4055,
-      "known_cost_eur": 171.88227047742826783589018248,
+      "calls": 4128,
+      "known_cost_eur": 174.89027987315413371650919536,
       "reserved_cost_eur": 7.2203260099492549389565284541,
       "unknown_attempts": 11,
       "other_application_exposure_eur": 1.9660636194754394679177643218,
       "protected_execution_reserve_eur": 8.75,
-      "campaign_headroom_eur": 38.93133989314703775723552474,
+      "campaign_headroom_eur": 35.92333049742117187661651186,
       "basis": "Measured usage at campaign tariff. Historical uncertainties keep their reservations.",
       "inspection_dispatches": 0
     }
@@ -59,6 +59,29 @@
       "execution_started_utc": "2026-12-06T18:48:29.1092577+00:00",
       "execution_observed_by_utc": "2026-12-06T18:48:29.686604+00:00",
       "blocker": null
+    },
+    {
+      "scenario": "code",
+      "run": "code-e61c955c-a",
+      "mode": "live_server",
+      "source": "e61c955c4c989f91eebacd5c3ab8233a60f0c55f",
+      "session_id": "0a678261c01e48b2a97f2d482c97d648",
+      "plan_origin": "fresh",
+      "planning": "cancelled",
+      "execution": "not_started",
+      "deliverable_verified": null,
+      "accepted_checkpoints": 6,
+      "terminal_revision": 181,
+      "planning_http_attempts": 73,
+      "execution_http_attempts": 0,
+      "planning_known_eur": 3.0080093957258658806190125272,
+      "planning_reserved_eur": 0,
+      "execution_known_eur": 0,
+      "elapsed_seconds": 4891.642429,
+      "duration_basis": "Server run start to terminal planning checkpoint",
+      "repairs": 3,
+      "settled_stop_revision": 180,
+      "blocker": "Repeated empty completion claim. The operator approved cancellation at the settled response boundary."
     }
   ],
   "previous_runs": [
@@ -784,6 +807,51 @@
       "token_usage_verified": false,
       "termination": "6 minute native adapter deadline; no completion returned",
       "request_and_response_mapping": "RoutingLLMClientAdapter"
+    },
+    {
+      "outcome": {
+        "scenario": "local",
+        "run": "7d31517ff23196d2ea56f58e18625ac4b40786531bb3c93101af89c33d34e8fc",
+        "repetition": 1,
+        "mode": "live",
+        "planning": "stopped",
+        "planning_phase": null,
+        "planning_revision": null,
+        "accepted_checkpoints": null,
+        "planning_observed_seconds": null,
+        "execution": "not_started",
+        "deliverable_verified": null,
+        "blocker": "MODEL_OUTPUT_LIMIT",
+        "logical_planning_calls": 1,
+        "planning_http_attempts": 0,
+        "execution_http_attempts": 0,
+        "elapsed_seconds": 312.936,
+        "planning_elapsed_seconds": null,
+        "execution_elapsed_seconds": null,
+        "source": "52a66f6bba27edf1ef377a0cbb4585788db48ca7",
+        "execution_source": null,
+        "session_id": "7d31517ff23196d2ea56f58e18625ac4b40786531bb3c93101af89c33d34e8fc",
+        "form_attempt": null,
+        "workflow_run_id": null,
+        "plan_origin": null,
+        "planning_unresolved_attempts": 0,
+        "execution_unresolved_attempts": 0,
+        "planning_known_eur": 0,
+        "execution_known_eur": 0,
+        "planning_reserved_eur": 0,
+        "execution_reserved_eur": 0
+      },
+      "model": "qwen3:0.6b",
+      "backend": "native CPU GGUF",
+      "origin": "fresh user request",
+      "hosted_eur": 0,
+      "native_calls": 1,
+      "native_elapsed_ms": 311828,
+      "token_usage_verified": true,
+      "input_tokens": 1761,
+      "output_tokens": 1024,
+      "termination": "Native output limit with a settled usage receipt",
+      "request_and_response_mapping": "RoutingLLMClientAdapter"
     }
   ],
   "historical_amazon_browser_readback": {
@@ -875,51 +943,75 @@
     "workflow_executed": false
   },
   "fixture_validation_2026_12_06": {
-    "source": "e61c955c4c989f91eebacd5c3ab8233a60f0c55f",
+    "source": "52a66f6bba27edf1ef377a0cbb4585788db48ca7",
     "plan_origin": "compiled_fixture",
     "provider_calls": 0,
     "known_eur": 0,
     "cases": [
       {
         "scenario": "local",
-        "elapsed_seconds": 1.6,
+        "elapsed_seconds": 1.456,
         "deliverable_verified": true
       },
       {
         "scenario": "read_transform",
-        "elapsed_seconds": 0.153,
+        "elapsed_seconds": 0.167,
         "deliverable_verified": true
       },
       {
         "scenario": "nullable_defaults",
-        "elapsed_seconds": 0.19,
+        "elapsed_seconds": 0.244,
         "deliverable_verified": true
       },
       {
         "scenario": "conditional",
-        "elapsed_seconds": 0.087,
+        "elapsed_seconds": 0.094,
         "deliverable_verified": true
       },
       {
         "scenario": "collections",
-        "elapsed_seconds": 0.163,
+        "elapsed_seconds": 0.109,
         "deliverable_verified": true
       },
       {
         "scenario": "protected_cleanup",
-        "elapsed_seconds": 0.111,
+        "elapsed_seconds": 0.104,
         "deliverable_verified": true
       },
       {
         "scenario": "review_french",
-        "elapsed_seconds": 0.177,
+        "elapsed_seconds": 0.194,
         "deliverable_verified": true
       },
       {
         "scenario": "review_distractors",
-        "elapsed_seconds": 0.192,
+        "elapsed_seconds": 0.21,
         "deliverable_verified": true
       }
     ]
+  },
+  "rebuild_completion_check": {
+    "mode": "Deterministic completion check with 256 root tasks and 256 reusable-group tasks, all marked for reconstruction.",
+    "build": "Release",
+    "provider_calls": 0,
+    "before_revision": "52a66f6bba27edf1ef377a0cbb4585788db48ca7",
+    "after_revision": "097125c0",
+    "before": {
+      "tasks": 512,
+      "rebuilds": 512,
+      "milliseconds": 243.2689,
+      "allocatedBytes": 230275984,
+      "missingRejected": true,
+      "providerCalls": 0
+    },
+    "after": {
+      "tasks": 512,
+      "rebuilds": 512,
+      "milliseconds": 2.6936,
+      "allocatedBytes": 460152,
+      "missingRejected": true,
+      "providerCalls": 0
+    },
+    "measure": "One warmed call on the same host. Elapsed time varies with machine load. Allocations cover the current thread."
   }
 }
