@@ -181,13 +181,13 @@ public sealed partial class PlanningTraceUiTests
         {
             var response = await _inner.CallAsync(request, ct);
             var json = response.Json!.AsObject(); var schema = request.StructuredOutputSchema!.AsObject();
-            if (json["clauses"] is JsonArray)
+            if (json["intent"] is JsonObject intent && intent["clauses"] is JsonArray clauses)
             {
                 var context = JsonNode.Parse(request.Prompt[(request.Prompt.LastIndexOf('\n') + 1)..])!;
                 var text = context["sources"]![0]!["text"]!.ToString();
                 var split = text.IndexOf("Preserve", StringComparison.Ordinal);
-                var declaration = json["clauses"]![0]!;
-                json["clauses"] = new JsonArray(new JsonObject { ["text"] = text[..split], ["kind"] = "requirement",
+                var declaration = clauses[0]!;
+                intent["clauses"] = new JsonArray(new JsonObject { ["text"] = text[..split], ["kind"] = "requirement",
                     ["inputs"] = declaration["inputs"]!.DeepClone(), ["outputs"] = declaration["outputs"]!.DeepClone() },
                     new JsonObject { ["text"] = text[split..], ["kind"] = "requirement", ["inputs"] = new JsonArray(), ["outputs"] = new JsonArray() });
             }
