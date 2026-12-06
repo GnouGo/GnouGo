@@ -91,9 +91,12 @@ public sealed partial class LlamaSharpLocalLLMRuntime : ILocalLLMRuntime, ILocal
                 () => { generationStarted = true; activity?.SetTag("gnougo.llm.stream.native_tokens", sampling.GeneratedTokens); }, ct);
             var termination = output.Reason;
             var text = StripThinking(output.Text).Trim();
-            var toolCalls = ParseToolCalls(text);
-            var json = TryParseJson(text);
-            if (request.StructuredOutputSchema is not null)
+            // A native length stop has a usage receipt even if the last JSON token was cut off.
+            // Only a completed structured generation can supply a typed result or a tool call.
+            var complete = termination == "stop";
+            var toolCalls = complete ? ParseToolCalls(text) : null;
+            var json = complete ? TryParseJson(text) : null;
+            if (complete && request.StructuredOutputSchema is not null)
             {
                 if (json is null)
                     throw new LocalLLMException(
@@ -118,7 +121,7 @@ public sealed partial class LlamaSharpLocalLLMRuntime : ILocalLLMRuntime, ILocal
             activity?.SetStatus(ActivityStatusCode.Ok);
             return new LLMClientResponse
             {
-                Text = text,
+                Text = complete || request.StructuredOutputSchema is null ? text : string.Empty,
                 Json = json,
                 ToolCalls = toolCalls,
                 Usage = usage,
