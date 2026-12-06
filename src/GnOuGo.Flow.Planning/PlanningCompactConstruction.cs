@@ -378,7 +378,7 @@ internal static partial class PlanningCompactConstruction
                 ("taskId", PlanningSchemas.Enum(targets.Select(id => id!.ToString()).ToArray())), ("reason", Text(2048))));
             schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("rollback"));
         }
-        ConstrainSelectionBindings(state, displayed, schema);
+        ConstrainSelectionBindings(state, displayed, schema, symbols);
         ConstrainSelectionEvidence(state, displayed, schema);
         var result = PlanningSchemas.Compact(schema);
         if (offersScopeReuse) result["description"] = "reuseScopeOutputs preserves accepted leaf exports and keeps the business block open.";
@@ -993,7 +993,7 @@ internal static partial class PlanningCompactConstruction
                 var opening = group is null ? null : GroupOpening(state, group.Id);
                 var objective = s.Owner?.Objective ?? opening?.Objective;
                 var description = objective is null ? null : NavigationDescription(objective);
-                var inputGroup = group ?? ScopeGroup(state, s.Path);
+                var inputGroup = group ?? ScopeGroup(state, s.Path, symbols);
                 var entry = TrimNavigation(new JsonObject { ["path"] = s.Path, ["owner"] = s.Owner?.Id, ["kind"] = group is null ? s.Owner?.Kind : "group",
                 ["objective"] = description, [ObjectiveTextCompleteField(state)] = objective is null ? null : JsonValue.Create(description == objective),
                 ["requirementIds"] = opening is null ? null : new JsonArray(opening.RequirementIds.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()),
@@ -1215,10 +1215,10 @@ internal static partial class PlanningCompactConstruction
         return result;
     }
 
-    internal static TaskGroup? ScopeGroup(PlanningSession state, string scope)
+    internal static TaskGroup? ScopeGroup(PlanningSession state, string scope, TaskPlanSymbols? symbols = null)
     {
-        if (state.Plan is not { } plan) return null;
-        var owner = new TaskPlanSymbols(plan).Scopes.SingleOrDefault(s => s.Path == scope);
+        if (state.Plan is not { Groups.Count: > 0 } plan) return null;
+        var owner = (symbols ?? new TaskPlanSymbols(plan)).FindScope(scope);
         while (owner?.Parent is not null) owner = owner.Parent;
         return owner is null ? null : plan.Groups.SingleOrDefault(group => ReferenceEquals(group.Body, owner.Source));
     }

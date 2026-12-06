@@ -7,10 +7,10 @@ internal static partial class PlanningCompactConstruction
 {
     // Context and grammar share one displayed page; the compiler establishes
     // lexical availability. New fragment references retain ordinary TaskValue grammar.
-    private static void ConstrainSelectionBindings(PlanningSession state, JsonObject page, JsonObject schema)
+    private static void ConstrainSelectionBindings(PlanningSession state, JsonObject page, JsonObject schema, TaskPlanSymbols? symbols)
     {
         var plan = state.Plan ?? new TaskPlan { Inputs = state.Requirements!.Inputs!.ToList() };
-        var symbols = new TaskPlanSymbols(plan);
+        symbols ??= new TaskPlanSymbols(plan);
         var offered = new Dictionary<string, HashSet<string?>>(StringComparer.Ordinal);
         void Collect(JsonNode? node)
         {
@@ -48,7 +48,16 @@ internal static partial class PlanningCompactConstruction
         var emptyObject = PlanningSchemas.Type("object"); emptyObject["maxProperties"] = 0;
         JsonObject Imports(string scope, PlanningConstructionCheckpoint? owner = null)
         {
-            if (cached.TryGetValue((scope, owner?.Sequence ?? 0), out var prior)) return prior.DeepClone().AsObject();
+            var key = (scope, owner?.Sequence ?? 0);
+            if (!cached.TryGetValue(key, out var bindings))
+            {
+                bindings = BuildImports(scope, owner);
+                cached.Add(key, bindings);
+            }
+            return bindings.DeepClone().AsObject();
+        }
+        JsonObject BuildImports(string scope, PlanningConstructionCheckpoint? owner)
+        {
             var name = "selected_import_" + serial++;
             var values = new List<TaskValue>();
             foreach (var (id, ports) in offered.OrderBy(pair => pair.Key, StringComparer.Ordinal))
@@ -60,10 +69,10 @@ internal static partial class PlanningCompactConstruction
             }
             if (owner is null)
             {
-                values.AddRange((ScopeGroup(state, scope)?.Inputs ?? plan.Inputs).Select(input => new TaskValue { Kind = "input", Source = input.Name }));
+                values.AddRange((ScopeGroup(state, scope, symbols)?.Inputs ?? plan.Inputs).Select(input => new TaskValue { Kind = "input", Source = input.Name }));
                 values.AddRange(plan.Choices.Where(choice => choice.Alternatives.Any(alternative => alternative.Id == (choice.Selected ?? choice.Recommended)))
                     .Select(choice => new TaskValue { Kind = "choice", Source = choice.Id }));
-                for (var boundary = symbols.Scopes.SingleOrDefault(boundary => boundary.Path == scope); boundary is not null; boundary = boundary.Parent)
+                for (var boundary = symbols.FindScope(scope); boundary is not null; boundary = boundary.Parent)
                     if (boundary.Owner?.Kind == "foreach")
                     { values.Add(new() { Kind = "item" }); values.Add(new() { Kind = "index" }); break; }
             }
@@ -91,9 +100,7 @@ internal static partial class PlanningCompactConstruction
             }
             if (branches.Count == 0) return PlanningSchemas.Array(PlanningSchemas.String(), 0, 0);
             definitions[name] = new JsonObject { ["anyOf"] = branches };
-            var result = PlanningSchemas.Array(PlanningSchemas.Ref(name), 0, PlanningOptimizationThresholds.Maximum(state, 8));
-            cached[(scope, owner?.Sequence ?? 0)] = result;
-            return result.DeepClone().AsObject();
+            return PlanningSchemas.Array(PlanningSchemas.Ref(name), 0, PlanningOptimizationThresholds.Maximum(state, 8));
         }
         var steps = schema["properties"]!["step"]!["anyOf"]?.AsArray();
         var variants = steps?.FirstOrDefault(node => node?["anyOf"] is JsonArray)?["anyOf"]?.AsArray();

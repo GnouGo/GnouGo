@@ -4,7 +4,7 @@ Each advance starts from the session revision and its accepted plan. The coordin
 
 The intent response selects one action in the provider schema. It can index the original clauses, request linked originals that are available, or ask for clarification. An issued request retains its original response schema during recovery.
 
-While fitting implementation choices into a request, the planner shares a scope lookup across candidate pages. It follows actual parent scopes to decide which boundaries can close, including inside reusable groups.
+While fitting implementation choices into a request, the planner shares a scope lookup across candidate pages. It follows actual parent scopes to decide which boundaries can close, including inside reusable groups. Action variants on the same page also share the computed import choices for their scope and producer checkpoint. This includes scopes with no eligible imports.
 
 A reusable group declares an isolated interface and body. A call supplies its inputs. Conditional branches, loops, exports, public returns and finalizers keep their own scopes. A suspended consumer can resume when its exact prerequisite is available under the applicable review and ownership rules.
 
