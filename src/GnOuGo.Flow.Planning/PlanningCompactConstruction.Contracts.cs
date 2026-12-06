@@ -526,6 +526,46 @@ internal static partial class PlanningCompactConstruction
         _ => false
     };
 
+    private static bool FollowsPartialCheckpoint(PlanningSession state, PlanningConstructionStep step, JsonObject rejected)
+    {
+        if (!PlanningTokenThresholds.OptimizationAdvisory(state.Request) || !step.DiscoveryComplete || step.OperationIds.Count == 0 ||
+            rejected["step"] is not JsonObject previous || state.Construction!.Checkpoints.LastOrDefault() is not { Step: { } accepted } checkpoint)
+            return false;
+        return checkpoint.Fragment["completeBlock"]?.GetValue<bool>() == false && checkpoint.InvalidatedTaskIds.Count == 0 &&
+            step.BlockId == State(state).CurrentBlockId && accepted.BlockId == step.BlockId && previous["blockId"]?.ToString() == step.BlockId &&
+            accepted.Scope == step.Scope && previous["scope"]?.ToString() == step.Scope && previous["baseHash"]?.ToString() == checkpoint.BaseHash &&
+            step.BaseHash == checkpoint.PlanHash && step.BaseHash == PlanningConstruction.Hash(state.Plan);
+    }
+
+    private static void RetainArchivedContractEvidence(PlanningSession state, PlanningConstructionStep step, JsonObject inspected, JsonObject retained, bool sameBaseline)
+    {
+        // A partial contribution changes the plan, while exact contract data for the
+        // next selected operations can still match. Leave every prior binding and decision in its journal.
+        var candidates = step.DiscoveryComplete
+            ? DescriptorCandidates(state, PlanningDiscoveryFocus.VisiblePages(state))
+                .Where(c => c.Operation!.Version == c.Version && step.OperationIds.Contains(c.Operation.Id, StringComparer.Ordinal))
+            : InspectionCandidates(state);
+        var identities = candidates.Select(c => ContractIdentity(c.Operation!.Id, c.Version)).ToHashSet(StringComparer.Ordinal);
+        foreach (var (address, original) in inspected)
+        {
+            var parts = address.Split(':', 3);
+            if (parts.Length < 2 || parts[0] is not ("contract" or "schema" or "schema-page" or "port-page" or "description") ||
+                !identities.Contains(parts[1]) || !sameBaseline && parts[0] is ("contract" or "description")) continue;
+            JsonNode? current;
+            try { current = LoadContractEvidence(state, address, recordSchemaSelection: false); }
+            catch (PlanningResponseException) { continue; }
+            if (current is null || !JsonNode.DeepEquals(original, current)) continue;
+            var alreadyRetained = retained.ContainsKey(address);
+            retained[address] = current;
+            if (!sameBaseline && !alreadyRetained && Encoding.UTF8.GetByteCount(retained.ToJsonString()) > ContinuedScopePreviewBytes)
+            {
+                retained.Remove(address);
+                continue;
+            }
+            if (parts[0] == "schema" && !step.SchemaPointers.Contains(address, StringComparer.Ordinal)) step.SchemaPointers.Add(address);
+        }
+    }
+
     private static JsonObject? ArchiveReselectionEvidence(PlanningSession state, PlanningConstructionStep step)
     {
         var evidence = state.Construction!.Evidence?.DeepClone().AsObject();

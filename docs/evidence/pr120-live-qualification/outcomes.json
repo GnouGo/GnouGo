@@ -1085,5 +1085,66 @@
     "original_reason_still_retrievable": true,
     "group_declaration_explained": true,
     "model_dispatches": 0
+  },
+  "latest_predefined_workflows": {
+    "source": "a610c77c5a16f9e916b85b9ef41299686ee60d9b",
+    "plan_origin": "compiled_fixture",
+    "provider_calls": 0,
+    "known_eur": 0,
+    "cases": [
+      {
+        "scenario": "local",
+        "elapsed_seconds": 2.813,
+        "deliverable_verified": true
+      },
+      {
+        "scenario": "read_transform",
+        "elapsed_seconds": 0.312,
+        "deliverable_verified": true
+      },
+      {
+        "scenario": "nullable_defaults",
+        "elapsed_seconds": 0.409,
+        "deliverable_verified": true
+      },
+      {
+        "scenario": "conditional",
+        "elapsed_seconds": 0.15,
+        "deliverable_verified": true
+      },
+      {
+        "scenario": "collections",
+        "elapsed_seconds": 0.204,
+        "deliverable_verified": true
+      },
+      {
+        "scenario": "protected_cleanup",
+        "elapsed_seconds": 0.202,
+        "deliverable_verified": true
+      },
+      {
+        "scenario": "review_french",
+        "elapsed_seconds": 0.402,
+        "deliverable_verified": true
+      },
+      {
+        "scenario": "review_distractors",
+        "elapsed_seconds": 0.426,
+        "deliverable_verified": true
+      }
+    ]
+  },
+  "partial_checkpoint_contract_readback": {
+    "mode": "Offline re-projection of a retained draft after accepting its prerequisite. Each restored entry was compared with the encrypted original.",
+    "source": "a3d09d3a75e733660318eef845b889110392dac3",
+    "run": "deck-a3d09d3a-a",
+    "captured_call": 75,
+    "accepted_checkpoints": 5,
+    "subsequent_physical_calls_examined": 2,
+    "original_distinct_evidence_requests": 9,
+    "exact_original_reads_available_before_drafting": 7,
+    "selected_schema_branches": 4,
+    "provider_calls": 0,
+    "accepted_plan_unchanged": true
   }
 }

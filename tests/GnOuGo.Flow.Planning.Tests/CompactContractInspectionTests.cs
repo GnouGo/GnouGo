@@ -264,11 +264,22 @@ public sealed partial class CompactDiscoveryProtocolTests
     }
 
     [Theory]
-    [InlineData("current", true)]
-    [InlineData("denied", false)]
-    [InlineData("differentVersion", false)]
-    [InlineData("differentSchema", false)]
-    public async Task ReplacingAControlReusesInspectedInputAndOutputBranchesDisplayedBeforeItsLastCheckpoint(string change, bool available)
+    [InlineData("current", false, true)]
+    [InlineData("knownBinding", false, true)]
+    [InlineData("denied", false, false)]
+    [InlineData("differentVersion", false, false)]
+    [InlineData("differentSchema", false, false)]
+    [InlineData("current", true, true)]
+    [InlineData("denied", true, false)]
+    [InlineData("differentVersion", true, false)]
+    [InlineData("differentSchema", true, false)]
+    [InlineData("otherScope", true, false)]
+    [InlineData("otherBlock", true, false)]
+    [InlineData("unselected", true, false)]
+    [InlineData("closedBlock", true, false)]
+    [InlineData("unrelatedBaseline", true, false)]
+    [InlineData("invalidated", true, false)]
+    public async Task ReplacementReusesVerifiedSchemaBranchesOnItsOwnBaselineOrAfterAnAcceptedPartialContribution(string change, bool afterCheckpoint, bool available)
     {
         var (state, runtime) = await Ready();
         AddOperations(state, 1);
@@ -303,6 +314,24 @@ public sealed partial class CompactDiscoveryProtocolTests
             Id = "replacement", BlockId = previous.BlockId, BaseHash = previous.BaseHash, Scope = previous.Scope,
             Kind = "foreach", Objective = previous.Objective, RequirementIds = previous.RequirementIds.ToList(), OperationIds = ["operation_0"]
         };
+        var replacement = state.Construction.Compact.CurrentStep;
+        if (change == "knownBinding") replacement.DiscoveryComplete = true;
+        if (afterCheckpoint)
+        {
+            state.Construction.Compact.ReplacementScope = null;
+            state.Plan!.Root.Tasks[0].Objective = "Accepted prerequisite in this scope";
+            replacement.BaseHash = PlanningConstruction.Hash(state.Plan);
+            replacement.DiscoveryComplete = true;
+            state.Construction.Checkpoints.Add(new()
+            {
+                Sequence = 1, BaseHash = change == "unrelatedBaseline" ? "unrelated" : previous.BaseHash,
+                PlanHash = replacement.BaseHash, Step = previous, Fragment = new() { ["completeBlock"] = change == "closedBlock" },
+                InvalidatedTaskIds = change == "invalidated" ? ["changed"] : []
+            });
+            if (change == "otherScope") replacement.Scope = "/other";
+            if (change == "otherBlock") replacement.BlockId = "other";
+            if (change == "unselected") replacement.OperationIds = ["another"];
+        }
         if (change == "denied") state.Catalog!.Policy.DeniedCapabilityIds.Add("operation_0");
         if (change == "differentVersion") state.Discovery.Pages[0].Capabilities[0] = state.Discovery.Pages[0].Capabilities[0] with { Version = "later" };
         if (change == "differentSchema") state.Discovery.Resolved.Single(c => c.Id == "operation_0").OutputSchema["description"] = "Updated restriction";
