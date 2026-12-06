@@ -314,13 +314,13 @@
       "application": "Microsoft PowerPoint",
       "version": "16.0",
       "build": "20625",
-      "title": "GnOuGo en Ã©quipe",
+      "title": "GnOuGo en équipe",
       "slides": 8,
       "rows": [
-        "Ã‰tape|Dossiers|VÃ©rifiÃ©s",
+        "Étape|Dossiers|Vérifiés",
         "Planification|12|10",
         "Validation|18|16",
-        "ExÃ©cution|24|21"
+        "Exécution|24|21"
       ],
       "categories": [
         "Nord",
@@ -345,14 +345,14 @@
       "stage_shapes_on_slide_2": 3,
       "native_table_matches_powerpoint_readback": true,
       "native_column_chart": {
-        "title": "DonnÃ©es de test synthÃ©tiques",
+        "title": "Données de test synthétiques",
         "series": "Dossiers"
       },
       "slide_5_embedded_png_matches_supplied_bytes": true,
       "rendered_slides_inspected": 8,
       "original_visual_finding": {
         "slide": 7,
-        "shape_text": "ContrÃ´les satisfaisants ?",
+        "shape_text": "Contrôles satisfaisants ?",
         "finding": "The words wrap mid-word inside the decision diamond."
       }
     }
@@ -1191,5 +1191,20 @@
     "previously_selected_companion_offered_after": true,
     "original_operation_still_offered": true,
     "model_dispatches": 0
+  },
+  "checkpoint_fragment_continuation_readback": {
+    "mode": "Offline re-projection of the checkpoint fragment reads at an unchanged generated plan. The six pages requested by the next real response were present.",
+    "source": "a3d09d3a75e733660318eef845b889110392dac3",
+    "run": "deck-a3d09d3a-a",
+    "checkpoint": 17,
+    "explicit_request": 145,
+    "next_recorded_request": 146,
+    "explicit_pages": 6,
+    "next_recorded_pages": 6,
+    "next_recorded_pages_already_available": 6,
+    "extra_pages": 6,
+    "extra_projected_page_utf8_bytes": 14846,
+    "accepted_plan_unchanged": true,
+    "provider_dispatches": 0
   }
 }

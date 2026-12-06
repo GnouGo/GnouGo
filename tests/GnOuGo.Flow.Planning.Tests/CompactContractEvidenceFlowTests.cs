@@ -424,6 +424,57 @@ public sealed class CompactContractEvidenceFlowTests
         Assert.True(JsonNode.DeepEquals(retained!["items"]![0], JsonNode.Parse(original.ToString())));
     }
 
+    [Theory]
+    [InlineData("continued")]
+    [InlineData("changed_parent")]
+    [InlineData("followup_too_large")]
+    public async Task ContinuingACheckpointReadsOnlyWholeVerifiedPagesThatFitTheFollowup(string variant)
+    {
+        var state = await ThreeProducerState();
+        state.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var construction = state.Construction!;
+        construction.Compact!.CurrentStep = null;
+        construction.Evidence = null;
+        construction.EvidenceRequests.Clear();
+        construction.Checkpoints = [new()
+        {
+            Sequence = 1, PlanHash = PlanningConstruction.Hash(state.Plan),
+            Fragment = new() { ["detail"] = new string('é', 50_000) }
+        }];
+        const string first = "page:checkpoint-fragment:0:0";
+        var calls = state.ModelCalls;
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        LLMRequest Followup(PlanningSession probe) => new()
+        {
+            Prompt = variant == "followup_too_large" && probe.Construction!.Evidence!.Count > 2
+                ? new string('x', 500_000) : "Read the selected pages.",
+            StructuredOutputSchema = JsonNode.Parse("""{"type":"object","properties":{"ready":{"type":"boolean"}},"required":["ready"],"additionalProperties":false}""")
+        };
+        void Read(string address) => PlanningConstruction.LoadEvidence(state, [address], followup: Followup,
+            purpose: PlanningCompactConstruction.ImplementationPurpose);
+
+        Read(first);
+        Assert.Single(construction.Evidence!);
+        var next = construction.Evidence![first]!["next"]!.ToString();
+        if (variant == "changed_parent") construction.Evidence[first]!["jsonText"] = "Changed source";
+        Read(next);
+        Assert.Equal(variant == "continued", construction.Evidence.Count > 2);
+        var extraBytes = 0;
+        var visited = new HashSet<string>(StringComparer.Ordinal) { first };
+        while (construction.Evidence[next] is JsonObject page)
+        {
+            Assert.True(visited.Add(next));
+            Assert.True(PlanningCompactConstruction.LoadEvidence(state, next, out var original));
+            Assert.True(JsonNode.DeepEquals(original, page));
+            if (visited.Count > 2) extraBytes += System.Text.Encoding.UTF8.GetByteCount(PlanningJsonTransport.Prompt(page));
+            next = page["next"]!.ToString();
+        }
+        Assert.Equal(construction.Evidence.Count, visited.Count);
+        Assert.InRange(extraBytes, 0, 16 * 1024);
+        Assert.Equal(calls, state.ModelCalls);
+        Assert.Equal(baseline, PlanningConstruction.Hash(state.Plan));
+    }
+
     [Fact]
     public async Task SelectionStartsWithTheLatestReviewedReconstruction()
     {

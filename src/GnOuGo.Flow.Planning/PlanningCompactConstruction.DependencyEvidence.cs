@@ -90,6 +90,21 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
+    internal static bool ContinuesInspectedCheckpoint(PlanningSession state, string address) =>
+        address.StartsWith("page:checkpoint-fragment:", StringComparison.Ordinal) &&
+        (state.Construction!.Evidence ?? []).Any(pair => pair.Value is JsonObject page && page["next"]?.ToString() == address &&
+            pair.Key.StartsWith("page:checkpoint-fragment:", StringComparison.Ordinal) && OriginalPageContinuation(state, pair.Key) == address);
+
+    internal static string? OriginalPageContinuation(PlanningSession state, string address)
+    {
+        if (IsOriginalDescriptionAddress(address)) return OriginalDescriptionContinuation(state, address);
+        if (address.Split(':') is not ["page", "checkpoint-fragment", var index, var offset] ||
+            !int.TryParse(index, out var i) || !int.TryParse(offset, out var start) ||
+            state.Construction!.Evidence?[address] is not JsonObject retained ||
+            !JsonNode.DeepEquals(retained, CheckpointFragmentPage(state, i, start))) return null;
+        return retained["next"]?.ToString();
+    }
+
     private static JsonObject? CheckpointFragmentPage(PlanningSession state, int index, int offset)
     {
         var checkpoints = state.Construction!.Checkpoints;
