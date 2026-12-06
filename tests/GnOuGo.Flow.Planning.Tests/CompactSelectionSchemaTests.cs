@@ -444,8 +444,8 @@ public sealed class CompactSelectionSchemaTests
             var context = JsonNode.Parse(request.Prompt[(request.Prompt.LastIndexOf('\n') + 1)..])!;
             return new() { Json = new JsonObject
             {
-                ["evidenceRequests"] = null, ["clarifications"] = null, ["clauses"] = new JsonArray(clauses.Select((text, index) => (JsonNode)new JsonObject
-                { ["text"] = text, ["kind"] = index == clauses.Length - 1 ? "global" : "requirement", ["inputs"] = new JsonArray(), ["outputs"] = new JsonArray() }).ToArray())
+                ["intent"] = new JsonObject { ["clauses"] = new JsonArray(clauses.Select((text, index) => (JsonNode)new JsonObject
+                { ["text"] = text, ["kind"] = index == clauses.Length - 1 ? "global" : "requirement", ["inputs"] = new JsonArray(), ["outputs"] = new JsonArray() }).ToArray()) }
             } };
         } };
         var state = await new HybridWorkflowPlanner().AdvanceAsync(PlannerFixture.Capture(new() { Request = new()

@@ -215,7 +215,7 @@ internal static partial class PlanningCompactConstruction
         return new JsonObject { ["type"] = type, ["literal"] = literal, ["output"] = input, ["input"] = withDefault };
     }
 
-    internal static JsonObject ImplementationSchema(PlanningSession state, JsonObject? page = null)
+    internal static JsonObject ImplementationSchema(PlanningSession state, JsonObject? page = null, TaskPlanSymbols? symbols = null)
     {
         var displayed = page ?? ImplementationContext(state);
         var compact = State(state);
@@ -305,17 +305,18 @@ internal static partial class PlanningCompactConstruction
             }
             foreach (var scope in replacement is not null ? [replacement] : scopes ?? state.Construction!.OpenScopes.ToArray())
             {
+                symbols ??= new TaskPlanSymbols(state.Plan ?? new TaskPlan());
                 var close = template.DeepClone().AsObject();
                 close["properties"]!["scope"] = PlanningSchemas.Enum(scope);
                 close["properties"]!["kind"] = PlanningSchemas.Enum("close");
                 close["properties"]!["groupId"] = PlanningSchemas.Type("null");
                 var selected = new PlanningConstructionStep { Scope = scope, Kind = "close",
                     CloseRequirementIds = closingRequirements.ToList() };
-                var target = (scope != "/root" || selected.CloseRequirementIds.Count <= 4) && ClosurePresentation(state, selected).CloseScope
+                var target = (scope != "/root" || selected.CloseRequirementIds.Count <= 4) && ClosurePresentation(state, selected, symbols).CloseScope
                     ? PlanningSchemas.Array(PlanningSchemas.Enum(scope), 0, 1) : EmptyArray();
                 AddSelectionFields(close, EmptyArray(), target);
                 choices.Add((JsonNode)close);
-                if (AcceptedScopeCheckpoint(state, scope) is not null)
+                if (AcceptedScopeCheckpoint(state, scope, symbols) is not null)
                 {
                     offersScopeReuse = true;
                     choices.Add((JsonNode)PlanningSchemas.Object(("scope", PlanningSchemas.Enum(scope)), ("kind", PlanningSchemas.Enum("close")),

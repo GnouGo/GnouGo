@@ -66,7 +66,7 @@ internal static partial class PlanningCompactConstruction
     private static int OpenDescendants(PlanningSession state, TaskPlanSymbols symbols, string path) =>
         state.Construction!.OpenScopes.Count(open =>
         {
-            for (var parent = symbols.Scopes.SingleOrDefault(scope => scope.Path == open)?.Parent; parent is not null; parent = parent.Parent)
+            for (var parent = symbols.FindScope(open)?.Parent; parent is not null; parent = parent.Parent)
                 if (parent.Path == path) return true;
             return false;
         });
@@ -126,7 +126,7 @@ internal static partial class PlanningCompactConstruction
         return probe;
     }
 
-    private static PlanningConstructionCheckpoint? AcceptedScopeCheckpoint(PlanningSession state, string path)
+    private static PlanningConstructionCheckpoint? AcceptedScopeCheckpoint(PlanningSession state, string path, TaskPlanSymbols? symbols = null)
     {
         var compact = State(state);
         if (path == "/root" || state.Plan is not { } plan || CurrentBlock(state) is not { CompletionCheckpoint: null } ||
@@ -134,8 +134,8 @@ internal static partial class PlanningCompactConstruction
             compact.ReplacementScope is not null || compact.ResumingStepId is not null || compact.SuspendedSteps?.Any(Active) == true ||
             compact.PendingCommitments.Any(item => item.Value.Count > 0) ||
             !state.Construction!.OpenScopes.Contains(path, StringComparer.Ordinal) || HasUnfinishedRebuild(state)) return null;
-        var symbols = new TaskPlanSymbols(plan);
-        var scope = symbols.Scopes.SingleOrDefault(scope => scope.Path == path);
+        symbols ??= new TaskPlanSymbols(plan);
+        var scope = symbols.FindScope(path);
         if (scope is null || scope.Source.Outputs.Count == 0 || OpenDescendants(state, symbols, path) != 0) return null;
         return BusinessBlockCheckpoints(state).LastOrDefault(checkpoint =>
             checkpoint.Step!.Scope == path || scope.Owner is { } owner && checkpoint.TaskIds.Contains(owner.Id));

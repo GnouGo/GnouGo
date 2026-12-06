@@ -105,6 +105,18 @@ public static class PlanningCorpus
     /// <summary>Projects fixture DTOs to the exact strict transport schema. Never used in production.</summary>
     public static JsonNode? Transport(JsonNode? value, JsonObject schema, JsonObject root)
     {
+        if (ReferenceEquals(schema, root) && schema["properties"]?["intent"]?["anyOf"] is JsonArray intents &&
+            value is JsonObject intent && !intent.ContainsKey("intent"))
+        {
+            var selected = new JsonObject();
+            foreach (var branch in intents.OfType<JsonObject>())
+            {
+                var field = branch["properties"]!.AsObject().Single();
+                if (intent[field.Key] is { } member)
+                    selected[field.Key] = Transport(member, field.Value!.AsObject(), root);
+            }
+            return new JsonObject { ["intent"] = selected };
+        }
         var evidenceObjects = ReferenceEquals(schema, root) && GnOuGo.Flow.Planning.PlanningEvidenceSelectionWire.Issued(root);
         if (evidenceObjects && value is JsonObject)
             value = GnOuGo.Flow.Planning.PlanningEvidenceSelectionWire.WireResponse(value, root);

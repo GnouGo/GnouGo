@@ -112,7 +112,7 @@ public sealed class PlanningClarificationExecutionTests
             Calls++; Requests.Add(request);
             var schema = request.StructuredOutputSchema!.AsObject();
             var context = JsonNode.Parse(request.Prompt[(request.Prompt.LastIndexOf('\n') + 1)..])!.AsObject();
-            if (!_asked && schema["properties"]?["clauses"] is not null)
+            if (!_asked && schema["properties"]?["intent"] is not null)
             {
                 _asked = true;
                 var response = new JsonObject { ["sourceId"] = context["sources"]![0]!["id"]!.DeepClone(),
@@ -121,7 +121,7 @@ public sealed class PlanningClarificationExecutionTests
                 return Task.FromResult(new LLMResponse { Json = PlanningCorpus.Transport(response, schema, schema),
                     Usage = new JsonObject { ["input_tokens"] = 10, ["output_tokens"] = 5 } });
             }
-            if (schema["properties"]?["clauses"] is not null && context["sources"]![0]!["text"]!.ToString() is var text &&
+            if (schema["properties"]?["intent"] is not null && context["sources"]![0]!["text"]!.ToString() is var text &&
                 !text.Contains("Return the required public", StringComparison.Ordinal))
             {
                 var response = new JsonObject { ["sourceId"] = context["sources"]![0]!["id"]!.DeepClone(),

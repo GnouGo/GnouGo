@@ -12,6 +12,9 @@ internal sealed class TaskPlanSymbols
     }
     internal sealed record Site(TaskValue Value, Scope Scope, string Path);
     internal List<Scope> Scopes { get; } = [];
+    private ILookup<string, Scope>? _scopesByPath;
+    internal Scope? FindScope(string path) =>
+        (_scopesByPath ??= Scopes.ToLookup(scope => scope.Path, StringComparer.Ordinal))[path].SingleOrDefault();
     internal Dictionary<string, (PlanTask Task, Scope Scope)> Tasks { get; } = new(StringComparer.Ordinal);
     internal Dictionary<string, Site> Values { get; } = new(StringComparer.Ordinal);
     internal HashSet<string> InvalidIds { get; }

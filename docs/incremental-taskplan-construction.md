@@ -2,6 +2,10 @@
 
 Each advance starts from the session revision and its accepted plan. The coordinator resumes issued work first. It then selects a business block, discovers the contracts needed for the next contribution, and validates a candidate against the accepted baseline. A block can span several drafts. Unfinished scope results stay unavailable to consumers.
 
+The intent response selects one action in the provider schema. It can index the original clauses, request linked originals that are available, or ask for clarification. An issued request retains its original response schema during recovery.
+
+While fitting implementation choices into a request, the planner shares a scope lookup across candidate pages. It follows actual parent scopes to decide which boundaries can close, including inside reusable groups.
+
 A reusable group declares an isolated interface and body. A call supplies its inputs. Conditional branches, loops, exports, public returns and finalizers keep their own scopes. A suspended consumer can resume when its exact prerequisite is available under the applicable review and ownership rules.
 
 Technical validation checks types, dependencies, contract versions, visibility and provenance on a candidate copy. The business reviewer assesses behavior against the original request. A scoped repair invalidates dependent work and requires renewed review. Only global review of the completed workflow can lead to artifact-bound approval.

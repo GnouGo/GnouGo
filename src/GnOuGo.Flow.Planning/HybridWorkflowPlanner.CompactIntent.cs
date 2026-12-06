@@ -18,6 +18,8 @@ public sealed partial class HybridWorkflowPlanner
         using var correction = new PlanningCorrectionAttempt(state, state.Diagnostics.Any(d => d.Required));
         var response = await CompactCallAsync(state, runtime, PlanningCompactConstruction.IntentPurpose,
             () => PlanningCompactConstruction.IntentRequest(state, source), ct, correction);
+        // The issued schema has already been checked. Older requests used three nullable root fields.
+        response = response["intent"] ?? response;
         if (new[] { "clauses", "evidenceRequests", "clarifications" }.Count(name => response[name] is not null) != 1)
             PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/", "Return one complete intent index, missing original evidence request or clarification.");
         if (response["evidenceRequests"] is JsonArray evidence)

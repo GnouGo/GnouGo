@@ -374,8 +374,8 @@ public sealed class CompactRequirementPageTests
         clauses ??= ["Read the original values. ", "Preserve their order and duplicates. ", "Return the complete result."];
         var runtime = new TestRuntime { Respond = (request, _) => new() { Json = new JsonObject
         {
-            ["evidenceRequests"] = null, ["clarifications"] = null, ["clauses"] = new JsonArray(clauses.Select(text => (JsonNode)new JsonObject
-            { ["text"] = text, ["kind"] = "requirement", ["inputs"] = new JsonArray(), ["outputs"] = new JsonArray() }).ToArray())
+            ["intent"] = new JsonObject { ["clauses"] = new JsonArray(clauses.Select(text => (JsonNode)new JsonObject
+            { ["text"] = text, ["kind"] = "requirement", ["inputs"] = new JsonArray(), ["outputs"] = new JsonArray() }).ToArray()) }
         } } };
         var state = await Advance(PlannerFixture.Capture(new() { Request = new()
         { TenantId = "requirement-pages", Prompt = string.Concat(clauses), Options = new() { ["automatic_correction"] = true } } }), runtime);

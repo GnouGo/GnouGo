@@ -13,17 +13,18 @@ internal static partial class PlanningCompactConstruction
         ? "maxTasksPerDraft is an advisory target for the whole recursive contribution, including nested bodies and cleanup. Retain coherent behavior intact; exceeding the target produces a host warning and never permits truncation. Contract cardinalities and runtime resource limits still apply."
         : RecursiveTaskBudgetSemantics;
 
-    internal static (bool CloseScope, bool Complete) ClosurePresentation(PlanningSession state, PlanningConstructionStep? selected = null)
+    internal static (bool CloseScope, bool Complete) ClosurePresentation(PlanningSession state, PlanningConstructionStep? selected = null,
+        TaskPlanSymbols? symbols = null)
     {
         var construction = state.Construction!;
         var compact = State(state);
         var step = selected ?? compact.CurrentStep!;
-        var symbols = new TaskPlanSymbols(state.Plan ?? new TaskPlan());
+        symbols ??= new TaskPlanSymbols(state.Plan ?? new TaskPlan());
         var open = construction.OpenScopes;
         // Scope addresses are global task identities, not hierarchical paths.
         var hasOpenChild = open.Any(path =>
         {
-            for (var parent = symbols.Scopes.SingleOrDefault(s => s.Path == path)?.Parent; parent is not null; parent = parent.Parent)
+            for (var parent = symbols.FindScope(path)?.Parent; parent is not null; parent = parent.Parent)
                 if (parent.Path == step.Scope) return true;
             return false;
         });

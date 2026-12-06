@@ -10,21 +10,22 @@ internal static partial class PlanningCompactConstruction
         Understand the exact original source in one pass. Return consecutive verbatim clauses whose text concatenates to the entire source, including whitespace, without omissions or duplication. Keep related actions and restrictions together; clauses are acceptance criteria, not tasks or scopes. Classify each as requirement or global (a crosscutting invariant).
         Keep the actor with each original obligation. For independent acceptance after return, declare the workflow results the caller consumes. External observations remain qualification criteria.
         Declare typed caller inputs and public returns per clause. Declare information requested for the caller, including a report without another delivery channel. Give an unnamed human-readable return a source-derived name and string type when its representation is left open. Content delivered by a specified effect or file needs no duplicate return. Internal resources are private. Preserve names, types, requiredness, nullability, enums and literal defaults; do not invent types or defaults. Use any only for explicitly unconstrained data. Combine evidence about the same declaration. Existing interfaces are immutable. Absent array bounds are null; maxItems:0 permits only []. String enum:null is unrestricted. default:null is absent; {"kind":"null"} is an explicit null default. Public outputs have no defaults.
-        Use originalContext and retrieved sources for linked naming/type constraints before clarification. A continuation's first clause keeps the preceding kind. Return exactly one action: clauses, evidenceRequests for missing displayed original addresses, or clarifications for genuinely missing business facts. Emit compact JSON, preserving original strings exactly. No tools, tasks or workflow outline.
+        Use originalContext and retrieved sources for linked naming/type constraints before clarification. A continuation's first clause keeps the preceding kind. Return one intent object containing clauses, evidenceRequests for missing displayed original addresses, or clarifications for genuinely missing business facts. Emit compact JSON, preserving original strings exactly. No tools, tasks or workflow outline.
         """;
 
     internal static JsonObject IntentSchema(PlanningConstructionSource source, IEnumerable<string>? addresses = null, bool diagnostic = false)
     {
         var evidence = (addresses ?? []).ToArray();
-        var clarifications = PlanningSchemas.Clarifications(diagnostic);
-        var schema = PlanningSchemas.Object(
-            ("clauses", PlanningSchemas.Nullable(PlanningSchemas.Array(PlanningSchemas.Object(
-                ("text", Text(source.Text.Length)), ("kind", PlanningSchemas.Enum("requirement", "global")),
-                ("inputs", PlanningSchemas.Array(PlanningSchemas.Ref("input"), 0, diagnostic ? null : 16)),
-                ("outputs", PlanningSchemas.Array(PlanningSchemas.Ref("output"), 0, diagnostic ? null : 16))), 1, diagnostic ? null : 128))),
-            ("evidenceRequests", evidence.Length == 0 ? PlanningSchemas.Type("null") :
-                PlanningSchemas.Nullable(PlanningSchemas.Array(PlanningSchemas.Enum(evidence), 1, diagnostic ? null : 8))),
-            ("clarifications", PlanningSchemas.Nullable(clarifications)));
+        var clause = PlanningSchemas.Object(
+            ("text", Text(source.Text.Length)), ("kind", PlanningSchemas.Enum("requirement", "global")),
+            ("inputs", PlanningSchemas.Array(PlanningSchemas.Ref("input"), 0, diagnostic ? null : 16)),
+            ("outputs", PlanningSchemas.Array(PlanningSchemas.Ref("output"), 0, diagnostic ? null : 16)));
+        var clauses = PlanningSchemas.Array(clause, 1, diagnostic ? null : 128);
+        var alternatives = new JsonArray(PlanningSchemas.Object(("clauses", clauses)));
+        if (evidence.Length > 0)
+            alternatives.Add((JsonNode)PlanningSchemas.Object(("evidenceRequests", PlanningSchemas.Array(PlanningSchemas.Enum(evidence), 1, diagnostic ? null : 8))));
+        alternatives.Add((JsonNode)PlanningSchemas.Object(("clarifications", PlanningSchemas.Clarifications(diagnostic))));
+        var schema = PlanningSchemas.Object(("intent", new JsonObject { ["anyOf"] = alternatives }));
         schema["$defs"] = InterfaceTypeDefinitions(diagnostic);
         return PlanningSchemas.Compact(schema);
     }

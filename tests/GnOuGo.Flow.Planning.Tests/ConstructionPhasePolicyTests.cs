@@ -33,9 +33,9 @@ public sealed class ConstructionPhasePolicyTests
         var runtime = new TestRuntime { Respond = (_, purpose) =>
         {
             Assert.Equal("construction_intent", purpose);
-            return new() { Json = new JsonObject { ["evidenceRequests"] = null, ["clarifications"] = null,
+            return new() { Json = new JsonObject { ["intent"] = new JsonObject {
                 ["clauses"] = new JsonArray(new JsonObject { ["text"] = state.Request.Prompt, ["kind"] = "requirement",
-                    ["inputs"] = new JsonArray(), ["outputs"] = new JsonArray() }) } };
+                    ["inputs"] = new JsonArray(), ["outputs"] = new JsonArray() }) } } };
         } };
         state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
         Assert.Empty(state.Diagnostics); Assert.Single(runtime.Calls);

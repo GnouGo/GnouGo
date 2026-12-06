@@ -78,8 +78,8 @@ public sealed class InitialRequirementsHostTests
         public async Task<LLMResponse> CallAsync(LLMRequest request, CancellationToken ct)
         {
             var response = await _literal.CallAsync(request, ct);
-            if (request.StructuredOutputSchema?["properties"]?["clauses"] is not null && (++_indexCalls == 1 || repeatInvalid))
-                response.Json!["clauses"]![0]!["text"] = "Omitted exact original evidence";
+            if (request.StructuredOutputSchema?["properties"]?["intent"] is not null && (++_indexCalls == 1 || repeatInvalid))
+                response.Json!["intent"]!["clauses"]![0]!["text"] = "Omitted exact original evidence";
             Assert.Empty(PlanningContractValidation.ValidateInstanceFindings(response.Json!, request.StructuredOutputSchema!));
             return response;
         }

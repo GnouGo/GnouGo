@@ -411,7 +411,7 @@ public sealed class CompactConstructionClosureTests
             ["inputs"] = response["inputs"]!.DeepClone(), ["outputs"] = response["outputs"]!.DeepClone() }) };
         response = PlanningCorpus.Transport(response, schema, schema)!.AsObject();
         Assert.Empty(PlanningContractValidation.ValidateInstanceFindings(response, schema));
-        var input = response["clauses"]![0]!["inputs"]!.Deserialize(PlanningJsonContext.Default.ListTaskInput)!.Single();
+        var input = response["intent"]!["clauses"]![0]!["inputs"]!.Deserialize(PlanningJsonContext.Default.ListTaskInput)!.Single();
         Assert.Equal(minimum, input.Type.MinItems);
         Assert.Equal(maximum, input.Type.MaxItems);
         var roundTrip = JsonSerializer.Deserialize(JsonSerializer.Serialize(input, PlanningJsonContext.Default.TaskInput), PlanningJsonContext.Default.TaskInput)!;

@@ -113,7 +113,7 @@ public sealed class CompactIntentIndexingTests
         Assert.NotEmpty(PlanningContractValidation.ValidateInstanceFindings(response, strict));
         Assert.Empty(PlanningContractValidation.ValidateInstanceFindings(response, diagnostic));
         Assert.Equal(300, TaskPlanCompiler.TypeSchema(input.Type)["maxItems"]!.GetValue<int>());
-        response["clauses"]![0]!["inputs"]![0]!["type"]!["kind"] = "invented";
+        response["intent"]!["clauses"]![0]!["inputs"]![0]!["type"]!["kind"] = "invented";
         Assert.NotEmpty(PlanningContractValidation.ValidateInstanceFindings(response, diagnostic));
     }
 
@@ -122,13 +122,29 @@ public sealed class CompactIntentIndexingTests
     {
         var source = new PlanningConstructionSource { Text = "Preserve the exact linked originals." };
         var addresses = Enumerable.Range(0, 9).Select(index => "source:original_" + index).ToArray();
-        var response = new JsonObject { ["clauses"] = null, ["clarifications"] = null,
-            ["evidenceRequests"] = new JsonArray(addresses.Select(address => (JsonNode)JsonValue.Create(address)!).ToArray()) };
+        var intent = new JsonObject { ["evidenceRequests"] = new JsonArray(addresses.Select(address => (JsonNode)JsonValue.Create(address)!).ToArray()) };
+        var response = new JsonObject { ["intent"] = intent };
         Assert.NotEmpty(PlanningContractValidation.ValidateInstanceFindings(response, PlanningCompactConstruction.IntentSchema(source, addresses)));
         var diagnostic = PlanningCompactConstruction.IntentSchema(source, addresses, diagnostic: true);
         Assert.Empty(PlanningContractValidation.ValidateInstanceFindings(response, diagnostic));
-        response["evidenceRequests"]![8] = "source:unissued";
+        intent["evidenceRequests"]![8] = "source:unissued";
         Assert.NotEmpty(PlanningContractValidation.ValidateInstanceFindings(response, diagnostic));
+    }
+
+    [Fact]
+    public void FreshIntentCannotCombineAnIndexWithAnotherAction()
+    {
+        var schema = PlanningCompactConstruction.IntentSchema(new() { Text = Objective }, ["source:previous"]);
+        var index = new JsonObject { ["clauses"] = new JsonArray(new JsonObject { ["text"] = Objective,
+            ["kind"] = "requirement", ["inputs"] = new JsonArray(), ["outputs"] = new JsonArray() }) };
+        var response = new JsonObject { ["intent"] = index };
+        Assert.Empty(PlanningContractValidation.ValidateInstanceFindings(response, schema));
+        index["evidenceRequests"] = new JsonArray("source:previous");
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstanceFindings(response, schema));
+        index.Remove("clauses");
+        Assert.Empty(PlanningContractValidation.ValidateInstanceFindings(response, schema));
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstanceFindings(response,
+            PlanningCompactConstruction.IntentSchema(new() { Text = Objective })));
     }
 
     [Fact]
@@ -207,6 +223,34 @@ public sealed class CompactIntentIndexingTests
         Assert.Equal(savedReceipt ? 0 : 1, physical);
         Assert.True(PlanningCompactConstruction.SourcesComplete(state));
         Assert.Equal(0, state.ReplanAttempts);
+    }
+
+    [Fact]
+    public async Task RecoveredFlatIntentUsesItsIssuedGrammar()
+    {
+        var state = Fresh("Preserve the supplied order.");
+        PlanningCompactConstruction.InitializeSources(state);
+        var clause = PlanningSchemas.Object(("text", PlanningSchemas.Type("string")), ("kind", PlanningSchemas.Enum("requirement", "global")),
+            ("inputs", PlanningSchemas.Array(PlanningSchemas.Type("string"), 0, 0)),
+            ("outputs", PlanningSchemas.Array(PlanningSchemas.Type("string"), 0, 0)));
+        var legacy = PlanningSchemas.Object(("clauses", PlanningSchemas.Nullable(PlanningSchemas.Array(clause, 1, 128))),
+            ("evidenceRequests", PlanningSchemas.Type("null")), ("clarifications", PlanningSchemas.Type("null")));
+        var issued = PlanningModelCalls.PrepareRequest(state, PlanningCompactConstruction.IntentPurpose, state.Request.Prompt, legacy);
+        state.PendingCall = new() { Id = issued.ClientRequestId!, Purpose = PlanningCompactConstruction.IntentPurpose, Request = issued };
+        state.Status = PlanningStatus.Generating;
+        state.ModelCalls = 1;
+        var runtime = new TestRuntime { Respond = (request, _) =>
+        {
+            Assert.Equal(issued.ClientRequestId, request.ClientRequestId);
+            Assert.True(JsonNode.DeepEquals(issued.StructuredOutputSchema, request.StructuredOutputSchema));
+            return new() { Json = new JsonObject { ["clauses"] = new JsonArray(new JsonObject { ["text"] = state.Request.Prompt,
+                ["kind"] = "requirement", ["inputs"] = new JsonArray(), ["outputs"] = new JsonArray() }),
+                ["evidenceRequests"] = null, ["clarifications"] = null } };
+        } };
+        var recovered = await Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Empty(recovered.Diagnostics);
+        Assert.Equal(1, recovered.ModelCalls);
+        Assert.Equal(state.Request.Prompt, Assert.Single(recovered.Requirements!.Outcomes).Description);
     }
 
     [Fact]

@@ -19,7 +19,7 @@ public sealed class DiagnosticClarificationTargetsTests
         questions[0] = questions[0] with { Recommended = recommended };
         var wire = JsonSerializer.SerializeToNode(questions, PlanningJsonContext.Default.ListPlanningQuestion)!.AsArray();
         wire[0]!["recommended"] = recommended;
-        var response = new JsonObject { ["clauses"] = null, ["evidenceRequests"] = null, ["clarifications"] = wire };
+        var response = new JsonObject { ["intent"] = new JsonObject { ["clarifications"] = wire } };
         foreach (var diagnostic in new[] { false, true })
         {
             var schema = PlanningCompactConstruction.IntentSchema(new() { Text = "Select the requested presentation." }, diagnostic: diagnostic);

@@ -186,7 +186,6 @@ public sealed class CompactConstructionTests
         {
             if (purpose == PlanningCompactConstruction.IntentPurpose)
             {
-                if (request.StructuredOutputSchema!["properties"]!["clauses"] is null) return Wire(request, Index(request));
                 var response = Index(request);
                 response["clauses"] = new JsonArray(clauses.Select((text, index) => (JsonNode)new JsonObject { ["text"] = text, ["kind"] = "requirement", ["inputs"] = new JsonArray(), ["outputs"] = index == 1 ? Index(request)["clauses"]![0]!["outputs"]!.DeepClone() : new JsonArray() }).ToArray());
                 return Wire(request, response);

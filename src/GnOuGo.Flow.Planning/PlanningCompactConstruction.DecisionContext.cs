@@ -259,6 +259,7 @@ internal static partial class PlanningCompactConstruction
         // Explicit evidence and authoritative originals are never candidates for
         // this presentation reduction; only bounded navigation descriptions are.
         var page = initial.DeepClone().AsObject();
+        var symbols = new TaskPlanSymbols(state.Plan ?? new TaskPlan());
         var request = Render(page);
         var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, ImplementationPurpose);
         var limit = phase.MaxInputTokens;
@@ -334,7 +335,7 @@ internal static partial class PlanningCompactConstruction
         // cursor/evidence mutation or extra semantic call is introduced here.
         return request;
 
-        LLMRequest Render(JsonObject displayed) => Request(instructions, displayed, ImplementationSchema(state, displayed), ImplementationPurpose);
+        LLMRequest Render(JsonObject displayed) => Request(instructions, displayed, ImplementationSchema(state, displayed, symbols), ImplementationPurpose);
         PlanningRequestMeasurement Measure(LLMRequest candidate) => PlanningRequestMeasurements.Measure(PlanningModelCalls.PrepareRequest(state, ImplementationPurpose,
             candidate.Prompt, candidate.StructuredOutputSchema!.AsObject(), requiredReviewCalls: reviewHeadroom), ImplementationPurpose, limit);
     }
