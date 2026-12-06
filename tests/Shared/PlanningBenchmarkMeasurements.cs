@@ -984,7 +984,8 @@ public static class PlanningBenchmarkMeasurements
             ["workflow_run_id"] = run["execution_run_id"]?.DeepClone(),
             ["plan_origin"] = fixture ? "compiled_fixture" : run["accepted_plan_source"] is JsonObject ? "accepted_baseline" :
                 run["scoped_resumptions"] is JsonArray { Count: > 0 } ? "resumed" :
-                run["phase"]?.ToString() == "server_planning" && run["session_id"] is not null ? "fresh" : null,
+                run["phase"]?.ToString() == "server_planning" && run["session_id"] is not null ||
+                row["mode"]?.ToString() == "live" && row["plan_origin"]?.ToString() == "fresh" ? "fresh" : null,
             ["planning_unresolved_attempts"] = accounting?["planning"]?["unknown_attempts"]?.DeepClone(),
             ["execution_unresolved_attempts"] = accounting?["execution"]?["unknown_attempts"]?.DeepClone(),
             ["planning_known_eur"] = fixture ? 0 : Amount(accounting?["planning"]?["known_cost_eur"] ?? run["planning_session_cost_eur"] ?? row["known_cost_eur"]),

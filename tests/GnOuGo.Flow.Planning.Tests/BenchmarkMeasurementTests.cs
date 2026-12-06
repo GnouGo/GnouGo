@@ -6,6 +6,19 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class BenchmarkMeasurementTests
 {
     [Theory]
+    [InlineData("live", "fresh", "fresh")]
+    [InlineData("live", null, null)]
+    [InlineData("fixture", null, "compiled_fixture")]
+    public void PilotOriginSurvivesAStopBeforeExecution(string mode, string? capturedOrigin, string? expected)
+    {
+        var row = new JsonObject { ["case"] = "local", ["mode"] = mode, ["plan_origin"] = capturedOrigin,
+            ["planning_status"] = "stopped", ["execution_status"] = "not_started" };
+        var report = PlanningBenchmarkMeasurements.ScenarioOutcome(row);
+        Assert.Equal(expected, report["plan_origin"]?.ToString());
+        Assert.Null(report["deliverable_verified"]);
+    }
+
+    [Theory]
     [InlineData("submitted", null)]
     [InlineData("completed", false)]
     [InlineData("completed", true)]

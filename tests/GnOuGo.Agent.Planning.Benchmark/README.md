@@ -12,6 +12,8 @@ dotnet run --project tests/GnOuGo.Agent.Planning.Benchmark -- --phase fixture --
 
 Use `--case <name>` to select one case. The runner records the planning status, logical calls, execution variants, safety violations and elapsed time. The final JSON summary includes one scenario row per run. Deliverable checks use the scenario oracle, including ordered results, reopened files or independently captured effects where applicable.
 
+The `plan_origin` field identifies a compiled fixture or a fresh generation attempt, including a pilot that stopped before producing a plan. The execution status and oracle record whether a deliverable was produced and verified.
+
 Planner validation publishes this JSON as the `planning-scenarios` CI artifact. The [recorded fixture results](../../docs/evidence/pr120-planner-cleanup/fixture-results.json) include every variant, its outcome and the elapsed time.
 
 ## Report exported runs

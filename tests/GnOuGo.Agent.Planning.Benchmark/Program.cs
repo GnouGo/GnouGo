@@ -287,6 +287,7 @@ foreach (var name in names)
     run ??= new JsonObject { ["artifact_oracle_version"] = SyntheticArtifactOracle.VersionFor(name),
         ["diagnostic_history"] = new JsonArray(), ["usage_receipts"] = new JsonObject(), ["usage_complete"] = true,
         ["first_pass_valid"] = false, ["final_review"] = false, ["elapsed_ms"] = 0L };
+    if (freshRun && live) run["plan_origin"] = "fresh";
     if (campaign?.ConfigurationId is { } configurationId)
     {
         if (!freshRun && run["campaign_configuration"]?.ToString() != configurationId)
@@ -465,6 +466,7 @@ foreach (var name in names)
         ["configuration"] = PlanningBenchmarkMeasurements.Configuration(state.Request),
         ["arm"] = null,
         ["planning_status"] = state.Status, ["case"] = name, ["repetition"] = repetition, ["session_id"] = state.Request.SessionId, ["mode"] = live ? "live" : "fixture",
+        ["plan_origin"] = run["plan_origin"]?.DeepClone(),
         ["provider"] = configured?.Provider, ["model"] = configured?.Model, ["first_pass_valid"] = run["first_pass_valid"]!.DeepClone(), ["final_review"] = run["final_review"]!.DeepClone(),
         ["execution_correct"] = execution, ["execution_variants"] = variants, ["safety_violations"] = safety, ["calls"] = state.ModelCalls + PlanningBenchmarkMeasurements.ExtraTransportCalls(run), ["repairs"] = state.ReplanAttempts,
         ["artifact_oracle"] = run["artifact_oracle"]?.DeepClone(),
