@@ -90,20 +90,8 @@ internal static class PlanningStructureValidation
     }
 
     // Relative graph paths keep confirmation wrappers and reordered steps out of intent context.
-    internal static bool DependencyInScope(PlanningWorkflow workflow, string location, string source, string sourceLocation)
+    private static bool DependencyInScope(PlanningWorkflow workflow, string location, string source, string sourceLocation)
         => sourceLocation[..sourceLocation.LastIndexOf('/')] == location[..location.LastIndexOf('/')] ||
             location.StartsWith("/finally/", StringComparison.Ordinal) && workflow.Steps.Any(n => n.Key == source);
 
-    internal static IReadOnlyList<string> EligibleDependencies(PlanningWorkflow workflow, string consumer)
-    {
-        var nodes = PlanningGraphValidation.Located(workflow.Steps, "/steps").Concat(PlanningGraphValidation.Located(workflow.Finally, "/finally")).ToArray();
-        var target = nodes.FirstOrDefault(n => n.Node.Key == consumer);
-        if (target.Node is null || nodes.Select(n => n.Node.Key).Distinct(StringComparer.Ordinal).Count() != nodes.Length) return [];
-        var edges = nodes.ToDictionary(n => n.Node.Key, n => n.Node.Dependencies.Concat(
-            PlanningGraphCompiler.Enumerate([n.Node]).SelectMany(PlanningGraphTopology.References).Where(v => v.Kind is "output" or "present").Select(v => v.Source!)).ToArray(), StringComparer.Ordinal);
-        return nodes.Where(n => n.Node.Key != consumer && !n.Node.Key.StartsWith("__planning_", StringComparison.Ordinal) &&
-            DependencyInScope(workflow, target.Path, n.Node.Key, n.Path) && !Reaches(n.Node.Key, consumer, []))
-            .Select(n => n.Node.Key).Order(StringComparer.Ordinal).ToArray();
-        bool Reaches(string from, string to, HashSet<string> visited) => from == to || visited.Add(from) && edges.TryGetValue(from, out var next) && next.Any(n => Reaches(n, to, visited));
-    }
 }

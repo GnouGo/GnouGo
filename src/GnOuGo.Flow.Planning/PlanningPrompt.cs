@@ -1,8 +1,6 @@
-using System.Text.Json.Nodes;
-
 namespace GnOuGo.Flow.Planning;
 
-// Shared targeted-repair guidance and lossless schema presentation helpers.
+// Shared targeted-repair guidance.
 internal sealed partial class PlanningPrompt
 {
     private const string EvidenceInstructions = "Keep original IDs/exact values, order/repeats, missing/null; invent no results/provenance.";
@@ -24,22 +22,4 @@ internal sealed partial class PlanningPrompt
     internal const string GuardCorrectionInstructions = "For a diagnosed nullable nonboolean reference v used as requires, use v != null; optionally conjoin declared nonnullable Boolean fields of that same producer. " +
         "For example, keep ready AND payload as ready AND (payload != null) only when payload is the diagnosed nullable operand. " +
         "An already valid Boolean assertion remains unchanged. Do not replace success with presence, add OR, change producers or remove assertions. Preserve independent objectives and contracts exactly.";
-
-    internal static void ShareOperationSchemas(JsonObject context)
-    {
-        var nodes = new List<JsonObject>();
-        foreach (var operation in context["operations"]!.AsArray())
-            foreach (var port in operation!["inputs"]!.AsArray().Concat(operation["outputs"]!.AsArray()))
-            {
-                if (port!["type"] is not JsonObject schema || schema.ToJsonString().Contains("\"$", StringComparison.Ordinal)) continue;
-                var schemas = PlanningSchemaReferences.Walk(schema, "", 0).Select(p => p.Schema).ToArray();
-                // Existing references keep their original containing schema and base.
-                // Walk only schema positions, never examples, defaults or enum values.
-                nodes.AddRange(schemas);
-            }
-        var shared = new JsonObject(); context["schemas"] = shared;
-        PlanningSchemas.ShareRepeatedSchemas(context, shared, 30, nodes, "#/schemas/");
-        if (shared.Count == 0) context.Remove("schemas");
-    }
-
 }

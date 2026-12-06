@@ -303,8 +303,6 @@ public sealed partial class PlanningGraphCompiler
         current[property] = binding.Value?.DeepClone();
     }
 
-    internal static JsonNode? ReadPointer(JsonNode? node, string pointer) => PlanningSchemaReferences.Read(node, pointer);
-
     private static JsonObject Retry(Core.Models.RetryPolicy retry) => new()
     {
         ["max"] = retry.Max,
@@ -744,8 +742,6 @@ public sealed partial class PlanningGraphCompiler
         foreach (var value in values)
             if (string.IsNullOrWhiteSpace(value) || !seen.Add(value)) throw new InvalidOperationException($"Empty or duplicate {kind} key.");
     }
-
-    internal static string LoopVariable(string key, bool index) => (index ? "index_" : "item_") + Fingerprint(key)[..16];
 
     private static Dictionary<string, (string Item, string Index)> LoopVariables(IEnumerable<PlanningNode> nodes) => nodes.Where(n => n.Type is "loop.sequential" or "loop.parallel").ToDictionary(n => n.Key, n => (n.ItemVar ?? "item", n.IndexVar ?? "i"), StringComparer.Ordinal);
 

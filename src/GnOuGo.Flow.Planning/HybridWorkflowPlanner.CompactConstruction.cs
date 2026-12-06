@@ -171,11 +171,6 @@ public sealed partial class HybridWorkflowPlanner
         return response;
     }
 
-    internal static string CompactActionFingerprint(PlanningSession state, string action)
-    {
-        return action + ":progress:" + PlanningProgress.Fingerprint(state);
-    }
-
     private static PlanningRequirements ReadConstructionInterfaces(PlanningSession state, JsonNode response, string sourceKind)
     {
         var requirements = CloneConstructionRequirements(state);

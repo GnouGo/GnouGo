@@ -202,12 +202,16 @@ public sealed class PlanningPromptPresentationTests
             { ["first"] = records, ["second"] = records.DeepClone() },
             ["required"] = new JsonArray("first", "second"), ["additionalProperties"] = false,
             ["default"] = new JsonObject { ["first"] = records.DeepClone(), ["second"] = records.DeepClone() } };
+        var scoped = JsonNode.Parse("""{"$defs":{"s0":{"type":"string","enum":["opaque"]}},"$ref":"#/$defs/s0"}""")!;
         var context = new JsonObject { ["interfaces"] = new JsonArray(new JsonObject
-            { ["value"] = new JsonObject { ["kind"] = "output", ["source"] = "accepted" }, ["schema"] = schema }) };
+            { ["value"] = new JsonObject { ["kind"] = "output", ["source"] = "accepted" }, ["schema"] = schema },
+            new JsonObject { ["value"] = new JsonObject { ["kind"] = "output", ["source"] = "other" }, ["schema"] = scoped }) };
         var prompt = "Keep all original obligations.\n" + context.ToJsonString();
         var compact = PlanningPromptPresentation.ShareDuplicateContractSchemas(prompt);
         Assert.True(compact.Length < prompt.Length - 500);
-        var shown = JsonNode.Parse(compact[(compact.LastIndexOf('\n') + 1)..])!["interfaces"]![0]!["schema"]!.AsObject();
+        var interfaces = JsonNode.Parse(compact[(compact.LastIndexOf('\n') + 1)..])!["interfaces"]!;
+        Assert.True(JsonNode.DeepEquals(scoped, interfaces[1]!["schema"]));
+        var shown = interfaces[0]!["schema"]!.AsObject();
         Assert.NotNull(shown["$defs"]);
         Assert.True(JsonNode.DeepEquals(schema["default"], shown["default"]));
         var expanded = PlanningSchemaReferences.ExpandLocalReferences(shown); expanded.Remove("$defs");

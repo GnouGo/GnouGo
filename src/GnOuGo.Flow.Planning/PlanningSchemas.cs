@@ -171,7 +171,7 @@ internal static class PlanningSchemas
     // Lossless JSON Schema factoring keeps per-operation domains affordable.
     // DTO values and contract checks do not change; only duplicate wire schemas do.
     internal static void ShareRepeatedSchemas(JsonObject root, JsonObject definitions, int minimumSize = 80,
-        IEnumerable<JsonObject>? schemaNodes = null, string referencePrefix = "#/$defs/")
+        IEnumerable<JsonObject>? schemaNodes = null)
     {
         var nodes = new List<JsonObject>();
         void Visit(JsonNode? node)
@@ -200,7 +200,7 @@ internal static class PlanningSchemas
             var schema = attached[0]; var ordinal = definitions.Count;
             while (definitions.ContainsKey("s" + ordinal)) ordinal++;
             var name = "s" + ordinal;
-            JsonObject Reference() => new() { ["$ref"] = referencePrefix + name };
+            JsonObject Reference() => new() { ["$ref"] = "#/$defs/" + name };
             var referenceLength = Reference().ToJsonString().Length;
             var size = schema.ToJsonString().Length;
             if ((size - referenceLength) * attached.Length <= size + name.Length + 4) continue;

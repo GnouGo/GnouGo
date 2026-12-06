@@ -9,14 +9,7 @@ namespace GnOuGo.Flow.Planning;
 public static class PlanningGraphValidation
 {
     public static IReadOnlyList<PlanningDiagnostic> Validate(PlanningGraph graph, PlanningCatalog catalog)
-        => ValidateCore(graph, catalog, null);
-
-    internal static Dictionary<string, JsonObject> DescribeResults(PlanningWorkflow workflow, PlanningCatalog catalog, PlanningGraph? graph = null)
-    {
-        var results = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
-        ValidateCore(graph ?? new PlanningGraph { Workflows = [workflow] }, catalog, results, workflow.Key);
-        return results;
-    }
+        => ValidateCore(graph, catalog);
 
     internal static Func<PlanningValue, JsonObject> ValueContractResolver(PlanningGraph graph, PlanningWorkflow workflow, PlanningCatalog catalog)
     {
@@ -27,11 +20,11 @@ public static class PlanningGraphValidation
     internal static Func<PlanningValue, JsonObject?> OptionalValueContractResolver(PlanningGraph graph, PlanningWorkflow workflow, PlanningCatalog catalog)
     {
         Func<PlanningValue, JsonObject?>? resolver = null;
-        ValidateCore(graph, catalog, null, workflow.Key, resolved: callback => resolver = callback);
+        ValidateCore(graph, catalog, workflow.Key, resolved: callback => resolver = callback);
         return resolver ?? throw new InvalidOperationException("The public output has no established workflow.");
     }
 
-    private static IReadOnlyList<PlanningDiagnostic> ValidateCore(PlanningGraph graph, PlanningCatalog catalog, Dictionary<string, JsonObject>? results,
+    private static IReadOnlyList<PlanningDiagnostic> ValidateCore(PlanningGraph graph, PlanningCatalog catalog,
         string? targetWorkflow = null, Action<Func<PlanningValue, JsonObject?>>? resolved = null)
     {
         var errors = new List<PlanningDiagnostic>();
@@ -92,13 +85,6 @@ public static class PlanningGraphValidation
             }
             foreach (var (node, location) in nodes)
             {
-                if (results is not null)
-                    try
-                    {
-                        if (ValueSchema(new() { Kind = "output", Source = node.Key }, new(StringComparer.Ordinal)) is { } contract)
-                            results[node.Key] = contract;
-                    }
-                    catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException) { }
                 try
                 {
                     if (node.OutputSchema is not null)
