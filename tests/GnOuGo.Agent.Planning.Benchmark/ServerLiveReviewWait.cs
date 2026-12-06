@@ -43,7 +43,7 @@ internal static class ServerLiveReviewWait
     }
 
     internal static async Task<bool> WaitAsync(PlanningSession reviewed,
-        Func<Task<PlanningSession?>> load, Func<bool> reviewStarted, Func<bool> reviewReady,
+        Func<Task<PlanningSession?>> load, Func<bool> reviewStarted, Func<Task<bool>> tryOwnReview,
         Func<Task> requireNotCancelled, CancellationToken ct)
     {
         var artifact = reviewed.ComputeArtifactHash();
@@ -66,7 +66,7 @@ internal static class ServerLiveReviewWait
             if (latest.Status != PlanningStatus.FinalReview || latest.ApprovedHash is not null || latest.ComputeArtifactHash() != artifact)
                 throw new PlanningConflictException("The review-ready artifact changed without a new revision.");
             await requireNotCancelled();
-            if (reviewReady()) return true;
+            if (await tryOwnReview()) return true;
             await Task.Delay(1000, ct);
         }
     }

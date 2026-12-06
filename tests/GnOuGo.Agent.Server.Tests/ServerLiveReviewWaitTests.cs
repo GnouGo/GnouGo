@@ -161,7 +161,7 @@ public sealed class ServerLiveReviewWaitTests
             EditablePaths = [$"/tasks/{task.Id}/outputs/{task.Outputs[0].Name}"], Text = "Correct only this owned result binding."
         }, runtime, TestContext.Current.CancellationToken);
         Assert.False(await ServerLiveReviewWait.WaitAsync(state, () => Task.FromResult<PlanningSession?>(revised),
-            () => false, () => false, () => Task.CompletedTask, TestContext.Current.CancellationToken));
+            () => false, () => Task.FromResult(false), () => Task.CompletedTask, TestContext.Current.CancellationToken));
         Assert.Equal(before, Serialize(state));
         Assert.Equal(state.ModelCalls, revised.ModelCalls); Assert.Equal(state.ReplanAttempts, revised.ReplanAttempts);
         Assert.Equal(JsonSerializer.Serialize(state.Usage, PlanningJsonContext.Default.LLMUsageBudgetSnapshot),
@@ -181,7 +181,7 @@ public sealed class ServerLiveReviewWaitTests
         var latest = Clone(original); latest.Revision++; latest.Status = status;
         using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
         Assert.False(await ServerLiveReviewWait.WaitAsync(original, () => Task.FromResult<PlanningSession?>(latest),
-            () => false, () => false, () => Task.CompletedTask, stop.Token));
+            () => false, () => Task.FromResult(false), () => Task.CompletedTask, stop.Token));
         Assert.Equal(before, Serialize(original));
         Assert.Null(latest.ApprovedHash);
     }
@@ -191,7 +191,7 @@ public sealed class ServerLiveReviewWaitTests
     {
         var state = await CurrentPlanningFixture.LiteralAsync("benchmark", "review-cancelled", null, TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<PlanningConflictException>(() => ServerLiveReviewWait.WaitAsync(state,
-            () => Task.FromResult<PlanningSession?>(state), () => true, () => true,
+            () => Task.FromResult<PlanningSession?>(state), () => true, () => Task.FromResult(true),
             () => throw new PlanningConflictException("Cancellation is pending."), TestContext.Current.CancellationToken));
         Assert.Null(state.ApprovedHash);
     }
@@ -205,18 +205,18 @@ public sealed class ServerLiveReviewWaitTests
         var latest = Clone(state); latest.Revision++;
         using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
         await Assert.ThrowsAsync<PlanningConflictException>(() => ServerLiveReviewWait.WaitAsync(state,
-            () => Task.FromResult<PlanningSession?>(latest), () => true, () => complete,
+            () => Task.FromResult<PlanningSession?>(latest), () => true, () => Task.FromResult(complete),
             () => Task.CompletedTask, stop.Token));
     }
 
     [Fact]
-    public async Task CompleteExactReviewBecomesReadyWithoutChangingTheArtifact()
+    public async Task CompleteExactReviewWaitsForOwnershipAndRechecksCancellation()
     {
         var state = await CurrentPlanningFixture.LiteralAsync("benchmark", "review-ready", null, TestContext.Current.CancellationToken);
         var before = Serialize(state); var checks = 0;
         Assert.True(await ServerLiveReviewWait.WaitAsync(state, () => Task.FromResult<PlanningSession?>(state),
-            () => true, () => true, () => { checks++; return Task.CompletedTask; }, TestContext.Current.CancellationToken));
-        Assert.Equal(1, checks); Assert.Equal(before, Serialize(state)); Assert.Null(state.ApprovedHash);
+            () => true, () => Task.FromResult(checks == 2), () => { checks++; return Task.CompletedTask; }, TestContext.Current.CancellationToken));
+        Assert.Equal(2, checks); Assert.Equal(before, Serialize(state)); Assert.Null(state.ApprovedHash);
     }
 
     [Theory]
@@ -237,7 +237,7 @@ public sealed class ServerLiveReviewWaitTests
             case "artifact": latest.Graph = null; break;
         }
         await Assert.ThrowsAsync<PlanningConflictException>(() => ServerLiveReviewWait.WaitAsync(state,
-            () => Task.FromResult(change == "missing" ? null : latest), () => true, () => true,
+            () => Task.FromResult(change == "missing" ? null : latest), () => true, () => Task.FromResult(true),
             () => Task.CompletedTask, TestContext.Current.CancellationToken));
     }
 

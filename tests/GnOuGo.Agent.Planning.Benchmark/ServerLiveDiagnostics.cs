@@ -176,10 +176,6 @@ internal static partial class ServerLiveDiagnostics
         var financialForecastMode = SchemaPortabilityCampaign.Option(args, "--financial-forecast-mode") ?? "strict";
         if (financialForecastMode is not ("strict" or "experimental_warning")) throw new ArgumentException("Invalid financial forecast mode.");
         model.AdvisoryFinancialForecasts = financialForecastMode == "experimental_warning";
-        if (planning || recheckApproval || previousForm is not null)
-            await campaign.RequireRetainedApplicationHoldsAsync(model.RetainedExternalReservationsEur, CancellationToken.None, requireComplete: model.AdvisoryFinancialForecasts,
-                activeState: pendingOwner, activeRequest: pendingOwner?.PendingCall?.Request);
-
         if (!retained && (previous is null) != (resumeRevision is null))
             throw new PlanningConflictException("A fresh run needs an unused identity. Scoped resumption needs the original stopped run.");
         var planningAllowance = fundingScope?["current_authorized_ceiling_eur"]?.GetValue<decimal>();
@@ -194,9 +190,9 @@ internal static partial class ServerLiveDiagnostics
                 throw new ArgumentException("The planning envelope requires calls, tokens, elapsed time, EUR cost and a positive execution/verification reserve.");
         }
         var diagnosticEnvelope = UsesDiagnosticEnvelope(planningEnvelope, previous);
-        if (diagnosticEnvelope)
-            await campaign.RequireRetainedApplicationHoldsAsync(model.RetainedExternalReservationsEur, CancellationToken.None, requireComplete: true,
-                activeState: pendingOwner, activeRequest: pendingOwner?.PendingCall?.Request);
+        if (planning || recheckApproval || previousForm is not null || diagnosticEnvelope)
+            await campaign.RequireRetainedApplicationHoldsAsync(model.RetainedExternalReservationsEur, CancellationToken.None,
+                requireComplete: diagnosticEnvelope || model.AdvisoryFinancialForecasts, activeState: pendingOwner, activeRequest: pendingOwner?.PendingCall?.Request);
         if (planning && planningAllowance is { } ceiling)
         {
             var accounting = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: CancellationToken.None);
@@ -1802,13 +1798,16 @@ internal static partial class ServerLiveDiagnostics
             ["revision"] = state.Revision, ["artifact_hash"] = state.ComputeArtifactHash() }.ToJsonString());
         // Review files acknowledge the already generated immutable artifact. They cannot edit it.
         var authorizationPath = Path.Combine(output, "authorization.json"); var reviewPath = Path.Combine(output, "review.json");
+        var contexts = app.Services.GetRequiredService<IDbContextFactory<PlanningDbContext>>();
+        FileStream? acquired = null;
         if (!await ServerLiveReviewWait.WaitAsync(state,
             () => app.Services.GetRequiredService<PlanningSessionService>().GetAsync(state.Request.SessionId, CancellationToken.None),
             () => File.Exists(authorizationPath) || File.Exists(reviewPath),
-            () => File.Exists(authorizationPath) && File.Exists(reviewPath),
+            async () => File.Exists(authorizationPath) && File.Exists(reviewPath) &&
+                (acquired = await PlanningSessionLease.TryAcquireAsync(contexts, state.Request.TenantId,
+                    state.Request.SessionId, app.Lifetime.ApplicationStopping)) is not null,
             () => RequireNotCancelledAsync(app, state, CancellationToken.None), app.Lifetime.ApplicationStopping)) return false;
-        await using var lease = await PlanningSessionLease.TryAcquireAsync(app.Services.GetRequiredService<IDbContextFactory<PlanningDbContext>>(),
-            state.Request.TenantId, state.Request.SessionId, CancellationToken.None) ?? throw new PlanningConflictException("The reviewed session has another active owner.");
+        await using var lease = acquired!;
         var latest = await app.Services.GetRequiredService<IPlanningSessionStore>().LoadAsync(state.Request.TenantId, state.Request.SessionId, CancellationToken.None);
         if (latest?.Revision != state.Revision || latest.Status != PlanningStatus.FinalReview || latest.ComputeArtifactHash() != state.ComputeArtifactHash())
             throw new PlanningConflictException("The review-ready session changed while awaiting delegated review.");
