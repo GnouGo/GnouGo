@@ -1063,5 +1063,16 @@
       "providerCalls": 0
     },
     "measure": "One warmed call on the same host. Elapsed time varies with machine load. Allocations cover the current thread."
+  },
+  "draft_operation_view_readback": {
+    "mode": "offline projection of a retained live draft request",
+    "captured_source": "a3d09d3a75e733660318eef845b889110392dac3",
+    "run": "deck-a3d09d3a-a",
+    "call_number": 14,
+    "operation_count": 12,
+    "original_prompt_bytes": 57852,
+    "shared_prompt_bytes": 55272,
+    "exact_context_restored": true,
+    "model_dispatches": 0
   }
 }

@@ -568,13 +568,7 @@ internal static partial class PlanningCompactConstruction
             }
         // These views are embedded under this exact contract. Their schema paths,
         // coupled ancestor constraints and reference closures remain unchanged.
-        if (views[0]["view"] is JsonValue description && description.TryGetValue<string>(out _) &&
-            views.All(view => JsonNode.DeepEquals(view["view"], description)) &&
-            (contract["selectedSchemaView"] is null || JsonNode.DeepEquals(contract["selectedSchemaView"], description)))
-        {
-            contract["selectedSchemaView"] = description.DeepClone();
-            foreach (var view in views) view.Remove("view");
-        }
+        PlanningPromptPresentation.ShareViewInstruction(contract, "selectedSchemaView", views);
         foreach (var view in views)
             foreach (var key in identity) view.Remove(key);
     }

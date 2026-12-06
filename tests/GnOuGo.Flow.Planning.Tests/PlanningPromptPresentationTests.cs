@@ -5,6 +5,31 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class PlanningPromptPresentationTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DraftCanShareAnInstructionOnlyWhenItAppliesToEveryOperation(bool identical)
+    {
+        var instruction = "Use the bound evidence address to expand optional input constraints.";
+        var context = new JsonObject { ["operations"] = new JsonArray(
+            new JsonObject { ["id"] = "read", ["view"] = instruction, ["description"] = "Read the input" },
+            new JsonObject { ["id"] = "write", ["view"] = identical ? instruction : "Verify the output." }) };
+        var original = "Draft the workflow.\n" + context.ToJsonString();
+        var compact = PlanningPromptPresentation.ShareDuplicateContractSchemas(original);
+        if (!identical) { Assert.Equal(original, compact); return; }
+        Assert.True(compact.Length < original.Length);
+        Assert.Equal(compact, PlanningPromptPresentation.ShareDuplicateContractSchemas(compact));
+        var restored = JsonNode.Parse(compact[(compact.LastIndexOf('\n') + 1)..])!.AsObject();
+        var shared = restored["viewForAllOperations"]!.GetValue<string>();
+        restored.Remove("viewForAllOperations");
+        foreach (var row in restored["operations"]!.AsArray())
+        {
+            Assert.False(row!.AsObject().ContainsKey("view"));
+            row["view"] = shared;
+        }
+        Assert.True(JsonNode.DeepEquals(context, restored));
+    }
+
     [Fact]
     public void EvidenceSharesOnlyTheExactImportedOutputSchemaAndKeepsItsReferenceClosure()
     {

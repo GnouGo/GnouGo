@@ -1,6 +1,6 @@
 # Progressive TaskPlan construction
 
-Each advance starts from the session revision and its accepted plan. The coordinator resumes issued work first. It then selects a business block, discovers the contracts needed for the next contribution, and validates a candidate against the accepted baseline. A block can span several drafts. Unfinished scope results stay unavailable to consumers.
+Each advance starts from the session revision and its accepted plan. The coordinator resumes issued work first. It then selects a business block, discovers the contracts needed for the next contribution, and validates a candidate against the accepted baseline. A block can span several drafts. When every operation in a draft has the same instruction for reading its contract, the prompt shows that instruction once. Each operation retains its own bindings and evidence addresses. Unfinished scope results stay unavailable to consumers.
 
 The intent response selects one action in the provider schema. It can index the original clauses, request linked originals that are available, or ask for clarification. An issued request retains its original response schema during recovery.
 

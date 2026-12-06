@@ -264,6 +264,8 @@ public static class PlanningPromptPresentation
         var sharedCheckpointTasks = ShareCheckpointDeclarations(context);
         var sharedPrefix = false;
         var operations = context["operations"] as JsonArray ?? [];
+        var sharedOperationView = operations.Count > 1 && operations.All(row => row is JsonObject) &&
+            ShareViewInstruction(context, "viewForAllOperations", operations.Cast<JsonObject>().ToArray());
         var evidence = context["evidence"] as JsonObject ?? [];
         var ancestorLocations = new Dictionary<(string Id, string Version, string Hash, string Ancestors), string>();
         var schemas = new Dictionary<(string Id, string Version, string Hash, string Pointer, string Schema), string>();
@@ -346,7 +348,7 @@ public static class PlanningPromptPresentation
                 if (presented.StartsWith("/evidence/", StringComparison.Ordinal) && schema.ToJsonString().Length <= presented.Length + (shared ? 24 : 320)) continue;
                 row.Remove("schema"); row["schemaPresentedAt"] = presented; shared = true;
             }
-        if (!shared && !sharedTasks && !sharedTaskPages && !sharedAncestors && !sharedPrefix && !sharedSiblings && !sharedResults && !sharedReviewContracts && !sharedReviewSnapshots && !sharedRepairSnapshots && !sharedCheckpointSteps && !sharedCheckpointTasks && !composedFields && !sharedReselection) return prompt;
+        if (!shared && !sharedTasks && !sharedTaskPages && !sharedAncestors && !sharedPrefix && !sharedSiblings && !sharedResults && !sharedReviewContracts && !sharedReviewSnapshots && !sharedRepairSnapshots && !sharedCheckpointSteps && !sharedCheckpointTasks && !composedFields && !sharedReselection && !sharedOperationView) return prompt;
         if (sharedCheckpointTasks)
             context["checkpointTaskPresentation"] = "Each declarationAt is a JSON pointer relative to the same checkpoint fragment. It holds the complete byte-identical task at that list position. Each occurrence retains its own scope and bindings.";
         if (sharedCheckpointSteps)
@@ -376,6 +378,16 @@ public static class PlanningPromptPresentation
         if (sharedTaskPages)
             context["taskPagePresentation"] = "A task page's itemsPresentedAt points to its complete ordered items array in this context. Its offset, total and continuation belong to the page.";
         return prompt[..(offset + 1)] + PlanningJsonTransport.Prompt(context);
+    }
+
+    internal static bool ShareViewInstruction(JsonObject owner, string sharedField, IReadOnlyList<JsonObject> rows)
+    {
+        if (rows.Count == 0 || rows[0]["view"] is not JsonValue description || !description.TryGetValue<string>(out _) ||
+            rows.Any(row => !JsonNode.DeepEquals(row["view"], description)) ||
+            owner[sharedField] is { } existing && !JsonNode.DeepEquals(existing, description)) return false;
+        owner[sharedField] = description.DeepClone();
+        foreach (var row in rows) row.Remove("view");
+        return true;
     }
 
     private static bool ShareReselectionEvidence(JsonObject context)
