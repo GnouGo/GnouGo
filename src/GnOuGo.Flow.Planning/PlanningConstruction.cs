@@ -76,7 +76,10 @@ internal static partial class PlanningConstruction
             if (extension.ContinuationBinding is not null)
                 Fail("CONSTRUCTION_CONTINUATION_INVALID", "/extension/continuationBinding",
                     "An empty fragment cannot supply a continuation producer. To reuse an accepted output, return to implementation selection through an available reselectStep and choose its eligible checkpoint and binding with resumeStep.");
-            Fail("REPLAN_NO_PROGRESS", extension.Scope, "An extension must add work, declare an output or close an existing obligation.");
+            Fail("REPLAN_NO_PROGRESS", extension.Scope,
+                extension.CompleteBlock == true && construction.Compact?.CurrentStep?.Kind == "close"
+                    ? "This empty completion claim has no eligible basis in the selected contributions or open obligations. Reconsider the selected action and its cited producers using the retained checkpoint evidence."
+                    : "An extension must add work, declare an output or close an existing obligation.");
         }
         if (extension.Choices.Any(c => c.Selected is not null)) Fail("CHOICE_SELECTION_FORBIDDEN", "/choices", "Choice selections remain host-owned.");
         var plan = state.Plan is null ? new TaskPlan { Inputs = state.Requirements?.Inputs ?? [] } : Clone(state.Plan);

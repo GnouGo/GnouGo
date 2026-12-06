@@ -12,6 +12,8 @@ Technical validation checks types, dependencies, contract versions, visibility a
 
 ## Recovery and accounting
 
+A block can fulfill an output obligation by returning a value computed in an earlier block. Its local review, the exact public binding and the surviving producer can establish eligibility for global review. The global reviewer still assesses the whole workflow. When an empty completion claim has insufficient evidence, advisory runs retain the rejection in the next repair request so the generator can reconsider its selection.
+
 The journal records the accepted checkpoint, issued request, configuration, receipts and charge reservations. Restart recovers that evidence before dispatching more work. Missing responses, pending clarification and uncertain effects have distinct recovery paths. Cancellation preserves outstanding liabilities.
 
 Token targets and construction limits come from the captured policy. In an oversized authoring prompt, requirements with identical ordered commitments can point to the first full list in that request. The stored requirements retain every commitment. In a repair prompt, findings with the same long obligation or explanation link to its first occurrence. Each finding keeps its own target, evidence and edit authority. Protected diagnostic settings can make optimization targets advisory. Financial admission, physical provider constraints, execution permissions and explicit workflow budgets stay enforceable.

@@ -412,8 +412,8 @@ internal static partial class PlanningCompactConstruction
             var closure = accepted.SingleOrDefault(checkpoint => checkpoint.Sequence == block.CompletionCheckpoint &&
                 checkpoint.Step?.BlockId == block.Id && checkpoint.Fragment["completeBlock"]?.GetValue<bool>() == true);
             if (closure is null) continue;
-            if (closure.TaskIds.Count == 0 && closure.PlanHash == closure.BaseHash &&
-                closure.Step is { Kind: "close", DependencyTaskIds.Count: > 0 } step &&
+            if (closure.TaskIds.Count == 0 && closure.Step is { Kind: "close", DependencyTaskIds.Count: > 0 } step &&
+                (closure.PlanHash == closure.BaseHash || ReviewedPublicOutputs(state, block, closure, step)) &&
                 step.DependencyTaskIds.All(reachable.Contains) && step.DependencyTaskIds.All(id => construction.Checkpoints.Any(
                     owner => owner.Sequence < closure.Sequence && owner.TaskIds.Contains(id) && !owner.InvalidatedTaskIds.Contains(id))))
                 remaining.ExceptWith(closure.RequirementIds);
@@ -427,6 +427,24 @@ internal static partial class PlanningCompactConstruction
                 sources.All(source => pageIds.Any(page => source.StartsWith(page + ":clause:", StringComparison.Ordinal))));
         }
         return remaining.Count == 0 ? requirements : [];
+    }
+
+    private static bool ReviewedPublicOutputs(PlanningSession state, PlanningConstructionBlock block,
+        PlanningConstructionCheckpoint checkpoint, PlanningConstructionStep step)
+    {
+        // Binding an existing producer to a public return changes the plan hash
+        // without adding a task. Authenticate that exact plan and its selected exports.
+        if (step.Scope != "/root" || step.OutputNames.Count == 0 || state.Plan is not { } plan ||
+            checkpoint.Fragment["outputs"] is not JsonArray { Count: > 0 } outputs ||
+            checkpoint.PlanHash != PlanningConstruction.Hash(plan) || BusinessBlockReview(state, block) is null)
+            return false;
+        var names = step.OutputNames.ToHashSet(StringComparer.Ordinal);
+        var cited = step.DependencyTaskIds.ToHashSet(StringComparer.Ordinal);
+        var declared = plan.Root.Outputs.Where(output => names.Contains(output.Name)).ToList();
+        return declared.Count == names.Count && declared.Count == outputs.Count &&
+            declared.All(output => output.Value is { Kind: "output", Source: { } source } &&
+                cited.Contains(source)) &&
+            JsonNode.DeepEquals(outputs, JsonSerializer.SerializeToNode(declared, PlanningJsonContext.Default.ListTaskOutput));
     }
 
     private static PlanningConstructionCheckpoint? ReviewedScopedBaseline(PlanningSession state)

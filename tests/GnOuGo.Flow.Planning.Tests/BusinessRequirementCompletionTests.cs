@@ -8,6 +8,47 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class BusinessRequirementCompletionTests
 {
     [Fact]
+    public async Task RejectedEmptyCompletionReachesTheNextAdvisoryRepair()
+    {
+        var (state, runtime) = await BusinessReviewProtocolTests.Ready(advisoryOptimization: true);
+        state.Request.Options["diagnostic_progress_policy"] = "advisory-v1";
+        state.Construction!.Candidate = null;
+        var step = state.Construction.Compact!.CurrentStep!;
+        step.Kind = "close";
+        step.CloseRequirementIds.Clear();
+        var initialHash = PlanningConstruction.Hash(state.Plan);
+        runtime.Respond = (_, _) => new() { Json = new JsonObject
+        {
+            ["extension"] = new JsonObject { ["requirementIds"] = new JsonArray("work"), ["completeBlock"] = true },
+            ["clarifications"] = null, ["evidenceRequests"] = null, ["reselectStep"] = null
+        } };
+
+        state = await Advance(state, runtime);
+        var rejection = Assert.Single(state.Diagnostics, finding => finding.Code == "REPLAN_NO_PROGRESS");
+        Assert.Equal(PlanningStatus.Generating, state.Status);
+        Assert.Null(state.Construction!.Candidate);
+        Assert.Equal(initialHash, PlanningConstruction.Hash(state.Plan));
+        Assert.Contains(state.ThresholdWarnings!, warning => warning.Kind == "repeated_strategy");
+
+        runtime.Respond = (request, purpose) =>
+        {
+            Assert.Equal("replan", purpose);
+            Assert.Contains(rejection.Message, request.Prompt, StringComparison.Ordinal);
+            return new() { Json = new JsonObject
+            {
+                ["extension"] = null, ["clarifications"] = null, ["evidenceRequests"] = null,
+                ["reselectStep"] = new JsonObject { ["reason"] = "Select the missing numeric contribution from the original requirement.",
+                    ["disposition"] = "abandon", ["prerequisite"] = null }
+            } };
+        };
+        state = await Advance(Clone(state), runtime);
+        Assert.Equal(2, runtime.Calls.Count);
+        Assert.Null(state.Construction!.Compact!.CurrentStep);
+        Assert.Equal(initialHash, PlanningConstruction.Hash(state.Plan));
+        Assert.Null(state.ApprovedHash);
+    }
+
+    [Fact]
     public async Task EmptyGroupOpeningRetainsUnreviewedContributionWithoutClaimingOriginalCompletion()
     {
         var (state, runtime) = await Opening();

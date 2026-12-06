@@ -136,6 +136,46 @@ public sealed class BusinessBlockCompletionAffordanceTests
         Assert.True(HybridWorkflowPlanner.NeedsBusinessReview(restored, restored.Construction.Candidate!));
     }
 
+    [Fact]
+    public async Task ReviewedExportOfAnExistingProducerCanOfferGlobalReview()
+    {
+        var (state, runtime) = await Partial();
+        var compact = state.Construction!.Compact!;
+        var block = new PlanningConstructionBlock
+        {
+            Id = "delivery", Objective = "Return the accepted number.", RequirementIds = ["later"],
+            ExpectedResults = ["The public result"], SuccessCriteria = ["The caller receives the computed number."],
+            Dependencies = [new() { ResultId = "result:" + compact.CurrentBlockId, Reason = "Return its computed value." }]
+        };
+        compact.Blocks!.Add(block);
+        compact.CurrentBlockId = block.Id;
+        var step = compact.CurrentStep!;
+        step.BlockId = block.Id; step.Kind = "close"; step.DiscoveryComplete = true;
+        step.RequirementIds = ["later"]; step.OutputNames = ["result"];
+        step.InputTaskIds = ["compute"]; step.DependencyTaskIds = ["compute"];
+        step.Inputs = [new() { Kind = "output", Source = "compute", Port = "result" }];
+        state.Requirements!.Outputs = [new() { Name = "result", Type = new() { Kind = "number" } }];
+        state.Construction.Candidate = PlanningConstruction.Apply(state, new()
+        {
+            Scope = "/root", CompleteBlock = true, RequirementIds = ["later"],
+            Outputs = [new("result", step.Inputs.Single())]
+        });
+        runtime.Respond = (_, purpose) =>
+        {
+            Assert.Equal(PlanningConstruction.LocalPurpose, purpose);
+            return new() { Json = BusinessReviewProtocolTests.Report("ok") };
+        };
+        state = await BusinessReviewProtocolTests.Advance(state, runtime);
+        var closure = state.Construction!.Checkpoints[^1];
+        Assert.Empty(closure.TaskIds);
+        Assert.NotEqual(closure.BaseHash, closure.PlanHash);
+        Assert.Contains("completionRequirementIds", PlanningCompactConstruction.SelectionSchema(state).ToJsonString(), StringComparison.Ordinal);
+        Assert.Null(state.ApprovedHash);
+
+        closure.Reviews.Clear();
+        Assert.DoesNotContain("completionRequirementIds", PlanningCompactConstruction.SelectionSchema(state).ToJsonString(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]

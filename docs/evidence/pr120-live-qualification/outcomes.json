@@ -859,6 +859,21 @@
     "provider_calls": 0,
     "mode": "offline projection of the retained request"
   },
+  "public_output_closure_readback": {
+    "origin": "code-e61c955c-a",
+    "planning_owner": "0a678261c01e48b2a97f2d482c97d648",
+    "mode": "offline business selection at accepted checkpoint 6, with the subsequent unaccepted selection removed",
+    "accepted_checkpoint": 6,
+    "source": "e61c955c4c989f91eebacd5c3ab8233a60f0c55f",
+    "public_bindings_added": 1,
+    "tasks_added": 0,
+    "local_review_authenticated": true,
+    "final_review_offered_before": [],
+    "final_review_offered_after": ["req_0", "req_1", "req_2", "req_3", "req_4", "req_5"],
+    "provider_calls": 0,
+    "workflow_approved": false,
+    "workflow_executed": false
+  },
   "fixture_validation_2026_12_06": {
     "source": "e61c955c4c989f91eebacd5c3ab8233a60f0c55f",
     "plan_origin": "compiled_fixture",

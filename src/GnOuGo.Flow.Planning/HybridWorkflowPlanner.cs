@@ -193,7 +193,8 @@ public sealed partial class HybridWorkflowPlanner(TimeProvider? timeProvider = n
                 {
                     PlanningOptimizationThresholds.RejectedRepeat(state, "REPLAN_NO_PROGRESS",
                         JsonSerializer.SerializeToNode(ex.Diagnostics, PlanningJsonContext.Default.ListPlanningDiagnostic));
-                    state.Diagnostics.RemoveAll(diagnostic => diagnostic.Code == "REPLAN_NO_PROGRESS");
+                    // Continuing after a rejected response still needs its concrete
+                    // validation findings in the next selection or scoped repair.
                     state.Status = PlanningStatus.Generating;
                 }
                 else Stop(state);
