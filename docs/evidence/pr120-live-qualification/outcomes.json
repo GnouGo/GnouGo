@@ -834,6 +834,31 @@
       "blocker": "unretained_diagnostic_application_hold"
     }
   },
+  "selection_page_benchmark": {
+    "case": "EveryIndependentScopePageKeepsExactOmissionLinksAndChoiceDomains(count: 500)",
+    "mode": "deterministic scope pagination",
+    "provider_calls": 0,
+    "before": {
+      "revision": "e61c955c4c989f91eebacd5c3ab8233a60f0c55f",
+      "seconds": 344.703
+    },
+    "after": {
+      "revision": "5505b195cd02b6a9f97b7c0456c1baf1f22f9258",
+      "seconds": 85.931
+    },
+    "measurement": "Single filtered test project on the same host. Other machine activity varied."
+  },
+  "repair_prompt_readback": {
+    "origin": "code-e61c955c-a",
+    "planning_owner": "0a678261c01e48b2a97f2d482c97d648",
+    "captured_revision": 94,
+    "before_utf8_bytes": 119789,
+    "after_utf8_bytes": 117064,
+    "shared_fields": 8,
+    "restored_all_finding_fields": true,
+    "provider_calls": 0,
+    "mode": "offline projection of the retained request"
+  },
   "fixture_validation_2026_12_06": {
     "source": "e61c955c4c989f91eebacd5c3ab8233a60f0c55f",
     "plan_origin": "compiled_fixture",

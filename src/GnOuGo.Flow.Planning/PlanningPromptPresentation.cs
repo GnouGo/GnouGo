@@ -352,7 +352,7 @@ public static class PlanningPromptPresentation
         if (sharedCheckpointSteps)
             context["checkpointStepPresentation"] = "sameStepAsItem refers to the full step at that zero-based item in this checkpoint page. Replace only its baseHash with the displayed baseHash.";
         if (sharedRepairSnapshots)
-            context["repairSnapshotPresentation"] = "beforePresentedAt points to the identical current snapshot. obligationsPresentedAt points to the identical ordered obligations on an earlier finding. Original evidence pointers identify the observations.";
+            context["repairSnapshotPresentation"] = "beforePresentedAt points to the identical current snapshot. For obligations, obligation or explanation, a PresentedAt pointer gives that exact field on an earlier finding. Each finding retains its own target and evidence pointers.";
         if (sharedReselection)
             context["reselectionEvidencePresentation"] = "unchangedEvidence lists archived items whose full value appears under the same address in this request's evidence.";
         if (sharedReviewSnapshots)
@@ -643,20 +643,13 @@ public static class PlanningPromptPresentation
     {
         if (context["repair"] is not JsonObject || context["defectProgress"] is not JsonArray findings) return false;
         var shared = false;
-        var obligations = new Dictionary<string, int>(StringComparer.Ordinal);
+        var originals = new Dictionary<(string Field, string Exact), int>();
         for (var i = 0; i < findings.Count; i++)
         {
             if (findings[i] is not JsonObject finding) continue;
-            if (finding["obligations"] is JsonArray originals && !finding.ContainsKey("obligationsPresentedAt"))
-            {
-                var exact = originals.ToJsonString();
-                if (exact.Length > 320 && !obligations.TryAdd(exact, i))
-                {
-                    finding.Remove("obligations");
-                    finding["obligationsPresentedAt"] = $"/defectProgress/{obligations[exact]}/obligations";
-                    shared = true;
-                }
-            }
+            ShareField(finding, i, "obligations", finding["obligations"] as JsonArray);
+            ShareField(finding, i, "obligation", finding["obligation"] as JsonObject);
+            ShareField(finding, i, "explanation", finding["explanation"] as JsonValue);
             if (finding.ContainsKey("beforePresentedAt") ||
                 finding["before"] is not JsonObject snapshot || snapshot["value"] is null ||
                 !JsonNode.DeepEquals(snapshot, finding["current"]) || snapshot.ToJsonString().Length <= 320) continue;
@@ -665,6 +658,16 @@ public static class PlanningPromptPresentation
             shared = true;
         }
         return shared;
+
+        void ShareField(JsonObject finding, int index, string field, JsonNode? value)
+        {
+            if (value is null || finding.ContainsKey(field + "PresentedAt")) return;
+            var exact = value.ToJsonString();
+            if (exact.Length <= 320 || originals.TryAdd((field, exact), index)) return;
+            finding.Remove(field);
+            finding[field + "PresentedAt"] = $"/defectProgress/{originals[(field, exact)]}/{field}";
+            shared = true;
+        }
     }
 
     private static bool ShareUnchangedReviewSnapshots(JsonObject context)

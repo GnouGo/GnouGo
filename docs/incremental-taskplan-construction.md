@@ -14,6 +14,6 @@ Technical validation checks types, dependencies, contract versions, visibility a
 
 The journal records the accepted checkpoint, issued request, configuration, receipts and charge reservations. Restart recovers that evidence before dispatching more work. Missing responses, pending clarification and uncertain effects have distinct recovery paths. Cancellation preserves outstanding liabilities.
 
-Token targets and construction limits come from the captured policy. In an oversized authoring prompt, requirements with identical ordered commitments can point to the first full list in that request. The stored requirements retain every commitment. Protected diagnostic settings can make optimization targets advisory. Financial admission, physical provider constraints, execution permissions and explicit workflow budgets stay enforceable.
+Token targets and construction limits come from the captured policy. In an oversized authoring prompt, requirements with identical ordered commitments can point to the first full list in that request. The stored requirements retain every commitment. In a repair prompt, findings with the same long obligation or explanation link to its first occurrence. Each finding keeps its own target, evidence and edit authority. Protected diagnostic settings can make optimization targets advisory. Financial admission, physical provider constraints, execution permissions and explicit workflow budgets stay enforceable.
 
 See the [architecture](workflow-planning-v9.md) and [diagnostic planning guide](diagnostic-planning.md).

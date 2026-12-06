@@ -82,12 +82,19 @@ public sealed class PlanningPromptPresentationTests
     }
 
     [Fact]
-    public void RepairFindingsShareOnlyIdenticalOrderedObligations()
+    public void RepairFindingsShareOnlyIdenticalObligationsAndExplanationsAcrossDistinctTargets()
     {
         var originals = new JsonArray(new string('x', 600), "deliver");
         var findings = new JsonArray(new JsonObject { ["obligations"] = originals.DeepClone() },
             new JsonObject { ["obligations"] = originals.DeepClone() },
             new JsonObject { ["obligations"] = new JsonArray("deliver", new string('x', 600)) });
+        foreach (var (index, row) in findings.OfType<JsonObject>().Index())
+        {
+            row["id"] = $"finding-{index}";
+            row["explanation"] = new string(index == 1 ? 'y' : 'x', 500);
+            row["obligation"] = new JsonObject { ["text"] = new string(index == 2 ? 'z' : 'x', 450) };
+            row["targets"] = new JsonArray($"/tasks/task_{index}");
+        }
         var context = new JsonObject { ["repair"] = new JsonObject(), ["defectProgress"] = findings };
         var original = "Repair.\n" + context.ToJsonString();
         var compact = PlanningPromptPresentation.ShareDuplicateContractSchemas(original);
@@ -98,7 +105,19 @@ public sealed class PlanningPromptPresentationTests
         Assert.Null(shown[1]!["obligations"]);
         shown[1]!.AsObject().Remove("obligationsPresentedAt");
         shown[1]!["obligations"] = shown[0]!["obligations"]!.DeepClone();
+        Assert.Null(shown[1]!["explanationPresentedAt"]);
+        Assert.Null(shown[2]!["obligationPresentedAt"]);
+        Restore(1, "obligation");
+        Restore(2, "explanation");
         Assert.True(JsonNode.DeepEquals(findings, shown));
+
+        void Restore(int index, string field)
+        {
+            Assert.Equal($"/defectProgress/0/{field}", shown[index]![field + "PresentedAt"]!.ToString());
+            Assert.Null(shown[index]![field]);
+            shown[index]!.AsObject().Remove(field + "PresentedAt");
+            shown[index]![field] = shown[0]![field]!.DeepClone();
+        }
     }
 
     [Fact]
