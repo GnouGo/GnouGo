@@ -1914,6 +1914,9 @@ internal static partial class ServerLiveDiagnostics
         }
         var accepted = report["oracle"]!["passed"]!.GetValue<bool>();
         report["result"]!["execution_correct"] = accepted; report["result"]!["execution_status"] = "completed";
+        report["passed"] = accepted;
+        report["planning_finished_utc"] ??= report["finished_utc"]?.DeepClone();
+        report["finished_utc"] = DateTimeOffset.UtcNow;
         await campaign.SaveAsync("planning-evaluation-runs", report["run"]!.ToString(), report);
         Console.WriteLine(new JsonObject { ["session_id"] = state.Request.SessionId, ["execution_success"] = report["execution"]!["success"]!.DeepClone(), ["oracle_passed"] = accepted }.ToJsonString());
         if (!accepted) Environment.ExitCode = 1;

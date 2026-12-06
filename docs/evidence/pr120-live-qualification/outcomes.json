@@ -1,5 +1,5 @@
 {
-  "observed_utc": "2026-12-05T15:41:32+00:00",
+  "observed_utc": "2026-12-06T18:48:29.686604+00:00",
   "accounting": {
     "campaign": "pr120-agent-routing-20261126-30",
     "ceiling_eur": 220,
@@ -9,16 +9,59 @@
     "protected_execution_reserve_eur": 8.75,
     "opening_other_application_exposure_eur": 1.9647508919682904737575167342,
     "latest_audit": {
-      "calls": 4049,
-      "known_cost_eur": 171.84608541847469377546276906,
+      "calls": 4055,
+      "known_cost_eur": 171.88227047742826783589018248,
       "reserved_cost_eur": 7.2203260099492549389565284541,
       "unknown_attempts": 11,
-      "other_application_exposure_eur": null,
-      "blocker": "unretained_diagnostic_application_hold",
+      "other_application_exposure_eur": 1.9660636194754394679177643218,
+      "protected_execution_reserve_eur": 8.75,
+      "campaign_headroom_eur": 38.93133989314703775723552474,
+      "basis": "Measured usage at campaign tariff. Historical uncertainties keep their reservations.",
       "inspection_dispatches": 0
     }
   },
   "current_runs": [
+    {
+      "scenario": "local",
+      "run": "small-pr120-2d7b4dd2-a",
+      "mode": "live_server",
+      "source": "2d7b4dd2df90265dc8bcfc00df32292d375ea948",
+      "execution_source": "31fbe7467e4ba206bc30417b154dc3d8dd545e16",
+      "production_sources_unchanged_on_resume": true,
+      "plan_origin": "fresh",
+      "planning": "approved",
+      "reviewed_revision": 19,
+      "session_id": "2e46c6b3def74dea9fdc037567d3b253",
+      "execution": "completed",
+      "oracle": {
+        "version": "native-result42-v1",
+        "independent": true,
+        "passed": true
+      },
+      "deliverable_verified": true,
+      "artifact_sha256": "2a1a20dd68602b9da77303dcf786b73914be35bed2f1cb4948149502ed5fd2b0",
+      "outputs": {
+        "result": 42
+      },
+      "logical_planning_calls": 6,
+      "planning_http_attempts": 6,
+      "execution_http_attempts": 0,
+      "planning_repairs": 0,
+      "planning_known_eur": 0.0361850589535740604274134119,
+      "execution_known_eur": 0,
+      "planning_reserved_eur": 0,
+      "planning_elapsed_seconds": 770.37197,
+      "execution_elapsed_seconds": null,
+      "execution_note": "The retained Server harness stored the planning finish time. A separate process compiled and executed the reviewed YAML and checked its one numeric output against 6 times 7.",
+      "independent_execution_ms": 725.5225,
+      "started_utc": "2026-12-06T17:26:54.7518022+00:00",
+      "planning_finished_utc": "2026-12-06T17:39:45.1237724+00:00",
+      "execution_started_utc": "2026-12-06T18:48:29.1092577+00:00",
+      "execution_observed_by_utc": "2026-12-06T18:48:29.686604+00:00",
+      "blocker": null
+    }
+  ],
+  "previous_runs": [
     {
       "scenario": "deckcraft",
       "run": "deckcraft-fresh-pr120-816d78d7-b",
@@ -50,9 +93,7 @@
       "execution_known_eur": 0,
       "planning_reserved_eur": 0.3741594509948415622697126013,
       "execution_reserved_eur": 0
-    }
-  ],
-  "previous_runs": [
+    },
     {
       "scenario": "deckcraft",
       "run": "deckcraft-8-fr-20261204-h",
@@ -212,35 +253,6 @@
   "runtime_sources": {
     "deckcraft": "816d78d7896eee7b753ba7a20d2afb2d1247c74b"
   },
-  "hosted_runs_not_started": {
-    "amazon": {
-      "planning": "not_started",
-      "execution": "not_started",
-      "deliverable_verified": null,
-      "physical_attempts": 0,
-      "known_cost_eur": 0,
-      "elapsed_seconds": null,
-      "blocker": "unretained_diagnostic_application_hold"
-    },
-    "code": {
-      "planning": "not_started",
-      "execution": "not_started",
-      "deliverable_verified": null,
-      "physical_attempts": 0,
-      "known_cost_eur": 0,
-      "elapsed_seconds": null,
-      "blocker": "unretained_diagnostic_application_hold"
-    },
-    "local": {
-      "planning": "not_started",
-      "execution": "not_started",
-      "deliverable_verified": null,
-      "physical_attempts": 0,
-      "known_cost_eur": 0,
-      "elapsed_seconds": null,
-      "blocker": "unretained_diagnostic_application_hold"
-    }
-  },
   "deckcraft_recovery": {
     "run": "deckcraft-fresh-pr120-816d78d7-b",
     "accepted_checkpoints": 12,
@@ -263,8 +275,12 @@
       "application_reservation_eur": 0.3754721785019905564299601889,
       "included_http_reservation_eur": 0.3741594509948415622697126013,
       "additional_application_exposure_eur": 0.0013127275071489941602475876,
-      "applied": false,
-      "confirmed_with_published_runtime": true
+      "applied": true,
+      "confirmed_with_published_runtime": true,
+      "applied_at_utc": "2026-12-06T17:14:43.1958867+00:00",
+      "outcome": "inconclusive",
+      "request_replay_forbidden": true,
+      "run_continuation_forbidden": true
     },
     "accepted_group_tasks": 3,
     "loop_calling_group": {
@@ -725,6 +741,49 @@
       "execution_environment": "isolated benchmark case",
       "prepared_prompt_tokens_from_independent_tokenizer": 1755,
       "token_usage_verified": false
+    },
+    {
+      "outcome": {
+        "scenario": "local",
+        "run": "a3128f12af7385a7e4a89a5ef9c2ac98466614d865fe59eaa1b5c9aec6bfce40",
+        "repetition": 1,
+        "mode": "live",
+        "planning": "stopped",
+        "planning_phase": null,
+        "planning_revision": null,
+        "accepted_checkpoints": null,
+        "planning_observed_seconds": null,
+        "execution": "not_started",
+        "deliverable_verified": null,
+        "blocker": "unknown_usage",
+        "logical_planning_calls": 1,
+        "planning_http_attempts": 0,
+        "execution_http_attempts": 0,
+        "elapsed_seconds": 362.957,
+        "planning_elapsed_seconds": null,
+        "execution_elapsed_seconds": null,
+        "source": "2d7b4dd2df90265dc8bcfc00df32292d375ea948",
+        "execution_source": null,
+        "session_id": "a3128f12af7385a7e4a89a5ef9c2ac98466614d865fe59eaa1b5c9aec6bfce40",
+        "form_attempt": null,
+        "workflow_run_id": null,
+        "plan_origin": null,
+        "planning_unresolved_attempts": 0,
+        "execution_unresolved_attempts": 0,
+        "planning_known_eur": 0,
+        "execution_known_eur": 0,
+        "planning_reserved_eur": 0,
+        "execution_reserved_eur": 0
+      },
+      "model": "qwen3:0.6b",
+      "backend": "GnOuGo.AI.Local",
+      "origin": "fresh",
+      "hosted_eur": 0,
+      "native_calls": 1,
+      "native_elapsed_ms": 361064,
+      "token_usage_verified": false,
+      "termination": "6 minute native adapter deadline; no completion returned",
+      "request_and_response_mapping": "RoutingLLMClientAdapter"
     }
   ],
   "historical_amazon_browser_readback": {
@@ -745,5 +804,82 @@
     "new_model_calls": 0,
     "generated_workflow_executed": false,
     "workbook_verified": false
+  },
+  "hosted_runs_not_started_as_of_2026_12_05": {
+    "amazon": {
+      "planning": "not_started",
+      "execution": "not_started",
+      "deliverable_verified": null,
+      "physical_attempts": 0,
+      "known_cost_eur": 0,
+      "elapsed_seconds": null,
+      "blocker": "unretained_diagnostic_application_hold"
+    },
+    "code": {
+      "planning": "not_started",
+      "execution": "not_started",
+      "deliverable_verified": null,
+      "physical_attempts": 0,
+      "known_cost_eur": 0,
+      "elapsed_seconds": null,
+      "blocker": "unretained_diagnostic_application_hold"
+    },
+    "local": {
+      "planning": "not_started",
+      "execution": "not_started",
+      "deliverable_verified": null,
+      "physical_attempts": 0,
+      "known_cost_eur": 0,
+      "elapsed_seconds": null,
+      "blocker": "unretained_diagnostic_application_hold"
+    }
+  },
+  "fixture_validation_2026_12_06": {
+    "source": "e61c955c4c989f91eebacd5c3ab8233a60f0c55f",
+    "plan_origin": "compiled_fixture",
+    "provider_calls": 0,
+    "known_eur": 0,
+    "cases": [
+      {
+        "scenario": "local",
+        "elapsed_seconds": 1.6,
+        "deliverable_verified": true
+      },
+      {
+        "scenario": "read_transform",
+        "elapsed_seconds": 0.153,
+        "deliverable_verified": true
+      },
+      {
+        "scenario": "nullable_defaults",
+        "elapsed_seconds": 0.19,
+        "deliverable_verified": true
+      },
+      {
+        "scenario": "conditional",
+        "elapsed_seconds": 0.087,
+        "deliverable_verified": true
+      },
+      {
+        "scenario": "collections",
+        "elapsed_seconds": 0.163,
+        "deliverable_verified": true
+      },
+      {
+        "scenario": "protected_cleanup",
+        "elapsed_seconds": 0.111,
+        "deliverable_verified": true
+      },
+      {
+        "scenario": "review_french",
+        "elapsed_seconds": 0.177,
+        "deliverable_verified": true
+      },
+      {
+        "scenario": "review_distractors",
+        "elapsed_seconds": 0.192,
+        "deliverable_verified": true
+      }
+    ]
   }
 }
