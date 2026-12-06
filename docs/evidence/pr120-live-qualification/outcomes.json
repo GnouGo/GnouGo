@@ -280,13 +280,13 @@
       "application": "Microsoft PowerPoint",
       "version": "16.0",
       "build": "20625",
-      "title": "GnOuGo en équipe",
+      "title": "GnOuGo en Ã©quipe",
       "slides": 8,
       "rows": [
-        "Étape|Dossiers|Vérifiés",
+        "Ã‰tape|Dossiers|VÃ©rifiÃ©s",
         "Planification|12|10",
         "Validation|18|16",
-        "Exécution|24|21"
+        "ExÃ©cution|24|21"
       ],
       "categories": [
         "Nord",
@@ -311,14 +311,14 @@
       "stage_shapes_on_slide_2": 3,
       "native_table_matches_powerpoint_readback": true,
       "native_column_chart": {
-        "title": "Données de test synthétiques",
+        "title": "DonnÃ©es de test synthÃ©tiques",
         "series": "Dossiers"
       },
       "slide_5_embedded_png_matches_supplied_bytes": true,
       "rendered_slides_inspected": 8,
       "original_visual_finding": {
         "slide": 7,
-        "shape_text": "Contrôles satisfaisants ?",
+        "shape_text": "ContrÃ´les satisfaisants ?",
         "finding": "The words wrap mid-word inside the decision diamond."
       }
     }
@@ -1146,5 +1146,16 @@
     "selected_schema_branches": 4,
     "provider_calls": 0,
     "accepted_plan_unchanged": true
+  },
+  "replacement_companion_readback": {
+    "mode": "Offline re-projection of a retained implementation selection. The generated plan and catalog are unchanged.",
+    "source": "a3d09d3a75e733660318eef845b889110392dac3",
+    "run": "deck-a3d09d3a-a",
+    "captured_call": 84,
+    "accepted_checkpoints": 5,
+    "previously_selected_companion_offered_before": false,
+    "previously_selected_companion_offered_after": true,
+    "original_operation_still_offered": true,
+    "model_dispatches": 0
   }
 }

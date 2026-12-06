@@ -478,12 +478,36 @@ internal static partial class PlanningCompactConstruction
             if (size > remaining) continue;
             remaining -= size;
             shown = true;
+            offered.Add(page.Address);
             yield return page;
         }
-        if (shown || rejected?["step"]?["operationIds"] is not JsonArray { Count: > 0 } previous) yield break;
+        if (rejected?["step"] is not JsonObject last || last["operationIds"] is not JsonArray { Count: > 0 } previous) yield break;
         var ids = previous.Select(id => id!.ToString()).ToHashSet(StringComparer.Ordinal);
+        // Keep the most recent companion from the same responsibility in reach when a narrower
+        // replacement lost it. Only current canonical pages supply selectable operation IDs.
+        var companions = State(state).RejectedSteps.AsEnumerable().Reverse().Skip(1).Select(entry => entry["step"])
+            .TakeWhile(step => step is not null && JsonNode.DeepEquals(step["baseHash"], last["baseHash"]) &&
+                JsonNode.DeepEquals(step["scope"], last["scope"]) && JsonNode.DeepEquals(step["blockId"], last["blockId"]) &&
+                JsonNode.DeepEquals(step["requirementIds"], last["requirementIds"]))
+            .Select(step => (step!["operationIds"] as JsonArray ?? []).Select(id => id!.ToString()).ToHashSet(StringComparer.Ordinal))
+            .FirstOrDefault(earlier => earlier.Overlaps(ids) && !earlier.IsSubsetOf(ids));
+        if (companions is not null)
+        {
+            companions.ExceptWith(ids);
+            foreach (var page in available.Where(page => !offered.Contains(page.Address) &&
+                page.Page["items"]!.AsArray().Any(row => companions.Contains(row!["id"]!.ToString()))))
+            {
+                var size = System.Text.Encoding.UTF8.GetByteCount(page.Page.ToJsonString());
+                if (size > remaining) continue;
+                remaining -= size;
+                offered.Add(page.Address);
+                yield return page;
+                break;
+            }
+        }
+        if (shown) yield break;
         foreach (var page in available)
-            if ((pages.Count == 2 || page.Page["items"]!.AsArray().Any(row => ids.Contains(row!["id"]!.ToString()))) &&
+            if (!offered.Contains(page.Address) && (pages.Count == 2 || page.Page["items"]!.AsArray().Any(row => ids.Contains(row!["id"]!.ToString()))) &&
                 System.Text.Encoding.UTF8.GetByteCount(page.Page.ToJsonString()) <= Math.Min(remaining, ContractDescriptionPageSize))
             {
                 yield return page;

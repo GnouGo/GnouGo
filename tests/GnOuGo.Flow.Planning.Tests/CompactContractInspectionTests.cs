@@ -72,6 +72,38 @@ public sealed partial class CompactDiscoveryProtocolTests
     }
 
     [Theory]
+    [InlineData("same", true)]
+    [InlineData("otherScope", false)]
+    [InlineData("differentBaseline", false)]
+    [InlineData("unrelated", false)]
+    [InlineData("denied", false)]
+    public async Task ReplacementOffersAnEarlierCompanionAlongsideTheNamedOperation(string change, bool available)
+    {
+        var (state, _) = await Ready();
+        AddOperations(state, 12);
+        var catalog = new InspectionCatalog();
+        state.Discovery.Resolved.AddRange(state.Discovery.Pages[0].Capabilities.Select(catalog.Contract));
+        var compact = state.Construction!.Compact!;
+        compact.CurrentStep!.OperationIds = ["operation_4"];
+        state.Diagnostics = [new("CONSTRUCTION_RESELECTION_REQUIRED", "/step", "An additional operation is necessary.")];
+        PlanningCompactConstruction.Reselect(state, "The selected read_4 needs a companion.");
+        var earlier = compact.RejectedSteps.Single().DeepClone().AsObject();
+        earlier["step"]!["operationIds"] = new JsonArray(change == "unrelated" ? "operation_1" : "operation_4", "operation_8");
+        if (change == "otherScope") earlier["step"]!["scope"] = "/other";
+        if (change == "differentBaseline") earlier["step"]!["baseHash"] = "previous";
+        if (change == "denied") state.Catalog!.Policy.DeniedCapabilityIds.Add("operation_8");
+        compact.RejectedSteps.Insert(0, earlier);
+        var calls = state.ModelCalls;
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        var pages = Context(request)["evidence"]!.AsObject().SelectMany(pair => pair.Value?["items"] as JsonArray ?? []);
+        Assert.Contains(pages, row => row?["id"]?.ToString() == "operation_4");
+        Assert.Equal(available, pages.Any(row => row?["id"]?.ToString() == "operation_8"));
+        Assert.Equal(available, request.StructuredOutputSchema!.ToJsonString().Contains("\"operation_8\"", StringComparison.Ordinal));
+        Assert.Null(state.Construction.Evidence);
+        Assert.Equal(calls, state.ModelCalls);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ContractInspectionJournalsEachReadWithoutBindingOrChangingAcceptedWork(bool interrupt)
