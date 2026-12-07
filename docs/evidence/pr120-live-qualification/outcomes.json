@@ -1,5 +1,5 @@
 {
-  "observed_utc": "2026-12-07T00:57:22.400723+00:00",
+  "observed_utc": "2026-12-07T01:37:46.329058+00:00",
   "accounting": {
     "campaign": "pr120-agent-routing-20261126-30",
     "ceiling_eur": 220,
@@ -140,14 +140,14 @@
       "mode": "live_server",
       "planning": "generating",
       "planning_phase": "replanning",
-      "planning_revision": 450,
+      "planning_revision": 530,
       "accepted_checkpoints": 17,
-      "planning_observed_seconds": 14389.2185501,
+      "planning_observed_seconds": 16786.0909626,
       "execution": "not_started",
       "deliverable_verified": null,
       "blocker": "CONSTRUCTION_EVIDENCE_UNKNOWN",
-      "logical_planning_calls": 191,
-      "planning_http_attempts": 190,
+      "logical_planning_calls": 231,
+      "planning_http_attempts": 231,
       "execution_http_attempts": 0,
       "elapsed_seconds": null,
       "planning_elapsed_seconds": null,
@@ -158,14 +158,14 @@
       "form_attempt": null,
       "workflow_run_id": null,
       "plan_origin": "fresh",
-      "planning_unresolved_attempts": 0,
+      "planning_unresolved_attempts": 1,
       "execution_unresolved_attempts": 0,
-      "planning_known_eur": 8.366721168017686072218128223,
+      "planning_known_eur": 9.955163043478260869565217393,
       "execution_known_eur": 0,
-      "planning_reserved_eur": 0,
+      "planning_reserved_eur": 0.3344947494473102431834929993,
       "execution_reserved_eur": 0,
-      "observed_utc": "2026-12-07T00:57:22.400723+00:00",
-      "observation": "The first two business blocks passed review, including the generated slide-review group. The third block rolled back 33 dependent tasks. After a scope clarification, the operator requested a local correction to the nullable extraction of two retained values. The original host repeatedly offered an accepted objective that its candidate reader could not retrieve. The workflow had reached 17 checkpoints and had yet to execute."
+      "observed_utc": "2026-12-07T01:37:46.329058+00:00",
+      "observation": "The first two business blocks passed review, including the generated slide-review group. The third block rolled back 33 dependent tasks. After a scope clarification, the operator requested a local correction to the nullable extraction of two retained values. The original host rejected an objective change and repeatedly offered an accepted objective that its candidate reader could not retrieve. Response 224 produced another patch with the same rollback conflict. A read-only check after response 227 found all attempts settled and 17 checkpoints. At the later financial observation a new planning request was outstanding. The workflow had yet to execute."
     }
   ],
   "previous_runs": [
@@ -1121,49 +1121,49 @@
     "model_dispatches": 0
   },
   "latest_predefined_workflows": {
-    "source": "e1086297d8ed24e2c2c4eade10da12228216a7f9",
+    "source": "baa7247a5a763a281d0297d5e804b9f927547fed",
     "plan_origin": "compiled_fixture",
     "provider_calls": 0,
     "known_eur": 0,
     "cases": [
       {
         "scenario": "local",
-        "elapsed_seconds": 5.169,
+        "elapsed_seconds": 2.805,
         "deliverable_verified": true
       },
       {
         "scenario": "read_transform",
-        "elapsed_seconds": 0.41,
+        "elapsed_seconds": 0.302,
         "deliverable_verified": true
       },
       {
         "scenario": "nullable_defaults",
-        "elapsed_seconds": 0.61,
+        "elapsed_seconds": 0.444,
         "deliverable_verified": true
       },
       {
         "scenario": "conditional",
-        "elapsed_seconds": 0.243,
+        "elapsed_seconds": 0.181,
         "deliverable_verified": true
       },
       {
         "scenario": "collections",
-        "elapsed_seconds": 0.314,
+        "elapsed_seconds": 0.225,
         "deliverable_verified": true
       },
       {
         "scenario": "protected_cleanup",
-        "elapsed_seconds": 0.372,
+        "elapsed_seconds": 0.21,
         "deliverable_verified": true
       },
       {
         "scenario": "review_french",
-        "elapsed_seconds": 0.763,
+        "elapsed_seconds": 0.502,
         "deliverable_verified": true
       },
       {
         "scenario": "review_distractors",
-        "elapsed_seconds": 0.603,
+        "elapsed_seconds": 0.476,
         "deliverable_verified": true
       }
     ]
@@ -1251,12 +1251,12 @@
     "mode": "Independent compilation and execution of the previously approved, generated YAML.",
     "plan_origin": "retained_generated_artifact",
     "generation_source": "2d7b4dd2df90265dc8bcfc00df32292d375ea948",
-    "execution_source": "e1086297d8ed24e2c2c4eade10da12228216a7f9",
+    "execution_source": "baa7247a5a763a281d0297d5e804b9f927547fed",
     "artifact_sha256": "2a1a20dd68602b9da77303dcf786b73914be35bed2f1cb4948149502ed5fd2b0",
     "outputs": {
       "result": 42
     },
-    "execution_ms": 1593.3399,
+    "execution_ms": 529.5966,
     "provider_calls": 0,
     "known_eur": 0
   },
@@ -1284,5 +1284,14 @@
     "schema_utf8_bytes_before": 13107,
     "schema_utf8_bytes_after": 13005,
     "provider_dispatches": 0
+  },
+  "release_validation": {
+    "source": "baa7247a5a763a281d0297d5e804b9f927547fed",
+    "planning_tests_passed": 3550,
+    "workflow_runtime_mapping_and_iteration_tests_passed": 213,
+    "server_mapping_tests_passed": 27,
+    "server_restart_ownership_and_journal_tests_passed": 124,
+    "release_projects_built_without_warnings": 6,
+    "compiled_fixture_cases_passed": 8
   }
 }
