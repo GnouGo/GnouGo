@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using GnOuGo.Agent.Server.Planning;
 using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Models;
 using GnOuGo.Flow.Planning;
 using GnOuGo.KeyVault.Core.Services;
 using GnOuGo.Flow.Core.Runtime;
@@ -180,6 +181,74 @@ public sealed partial class BenchmarkPermanentRetentionTests
             Assert.Empty(await campaign.OwnedRecordsAsync("planning-evaluation-session-policy", Ct));
         }
         finally { if (Directory.Exists(workspace)) Directory.Delete(workspace, true); }
+    }
+
+    [Theory]
+    [InlineData("expired")]
+    [InlineData("financial_refusal")]
+    [InlineData("server_deadline_in_future")]
+    [InlineData("attempt_deadline_in_future")]
+    [InlineData("body")]
+    [InlineData("provider_id")]
+    [InlineData("retrieved_receipt")]
+    [InlineData("foreign_attempt")]
+    [InlineData("physical_tools")]
+    [InlineData("different_wire")]
+    public async Task ExpiredServerDeadlinePreservesTheUnconfirmedAttempt(string variant)
+    {
+        const string collection = "planning-evaluation-runs";
+        const string kind = BenchmarkCampaign.ExpiredPlanningAttemptRetention;
+        var workspace = Path.Combine(Path.GetTempPath(), "GnOuGo.ServerRetention", Guid.NewGuid().ToString("N"));
+        await using var fixture = await PlanningPersistenceTests.StoreFixture.CreateAsync(Path.Combine(workspace, ".GnOuGo/data/live-server", InterruptedServerRun));
+        var campaign = await SeedInterruptedServerAsync(fixture, diagnostic: true);
+        var state = (await fixture.Store.LoadAsync("benchmark", Session, Ct))!;
+        state.Status = PlanningStatus.Stopped;
+        state.Diagnostics.Add(new(ErrorCodes.LlmBudgetExceeded, "/", variant == "financial_refusal"
+            ? "The captured planning allowance cannot admit this HTTP attempt." : "The captured planning deadline is exhausted."));
+        state.Revision++;
+        Assert.True(await fixture.Store.TrySaveAsync(state, state.Revision - 1, Ct));
+        var run = (await campaign.LoadAsync(collection, InterruptedServerRun, Ct))!;
+        run["session"] = JsonSerializer.SerializeToNode(state, PlanningJsonContext.Default.PlanningSession);
+        run["result"]!["status"] = PlanningStatus.Stopped;
+        await campaign.SaveAsync(collection, InterruptedServerRun, run, Ct);
+
+        var stopped = state.UpdatedAtUtc;
+        var server = JsonNode.Parse((await fixture.Records.GetAsync("agent-planning-model-http-v11", "benchmark", RequestId, "test", Ct))!.Value)!;
+        server["deadline_utc"] = stopped.AddMinutes(variant == "server_deadline_in_future" ? 1 : -1);
+        await fixture.Records.UpsertAsync("agent-planning-model-http-v11", "benchmark", RequestId, server.ToJsonString(), "test", Ct);
+        const string endpoint = "https://example.test/chat/completions";
+        var payload = new JsonObject { ["model"] = state.PendingCall!.Request.Model, ["messages"] = new JsonArray() };
+        if (variant == "physical_tools") payload["tools"] = new JsonArray(new JsonObject());
+        var body = payload.ToJsonString();
+        var attempt = new JsonObject { ["Id"] = variant == "foreign_attempt" ? "another:1" : RequestId + ":1",
+            ["StartedAtUtc"] = stopped.AddHours(-7), ["DeadlineAtUtc"] = variant == "attempt_deadline_in_future" ? stopped.AddMinutes(1) : stopped.AddHours(-7).AddMinutes(10) };
+        if (variant == "body") attempt["PartialBodyBase64"] = "YQ==";
+        if (variant == "provider_id") attempt["ProviderResponseId"] = "recoverable";
+        var journal = (await campaign.LoadAsync(BenchmarkHttpJournal.Collection, RequestId, Ct))!;
+        journal["cost_ceiling_eur"] = .9m;
+        journal["transport"] = new JsonObject { ["Fingerprint"] = PlanningGraphCompiler.Fingerprint("POST\n" + endpoint + "\n" + body),
+            ["RequestMethod"] = "POST", ["Endpoint"] = endpoint, ["RequestBody"] = variant == "different_wire" ? "{}" : body,
+            ["Attempts"] = new JsonArray(attempt) };
+        await campaign.SaveAsync(BenchmarkHttpJournal.Collection, RequestId, journal, Ct);
+        await campaign.SaveAsync("planning-evaluation-failures", RequestId, new() { ["stage"] = "dispatch", ["exception_type"] = "WorkflowRuntimeException" }, Ct);
+        if (variant == "retrieved_receipt") await campaign.SaveAsync("planning-evaluation-retrieved-chat", RequestId, new(), Ct);
+
+        Task<JsonObject> Inspect() => campaign.InspectPermanentRetentionAsync(collection, InterruptedServerRun, RequestId, Ct, kind, workspace);
+        if (variant != "expired")
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(Inspect);
+            return;
+        }
+        var prior = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: Ct);
+        var preview = await Inspect();
+        Assert.Equal("unknown", preview["evidence"]!["dispatch_certainty"]!.ToString());
+        var closure = await campaign.ApplyPermanentRetentionAsync(collection, InterruptedServerRun, RequestId,
+            preview["evidence_hash"]!.ToString(), Operator, Authorization, Ct, kind, workspace);
+        Assert.True(closure["request_replay_forbidden"]!.GetValue<bool>());
+        Assert.True(closure["run_continuation_forbidden"]!.GetValue<bool>());
+        var cold = new BenchmarkCampaign(fixture.Records, "retention");
+        Assert.Equal(.05m, await cold.RetainedApplicationReservationsAsync(Ct));
+        Assert.True(JsonNode.DeepEquals(prior, await BenchmarkHttpJournal.AccountingAsync(cold, ct: Ct)));
     }
 
     [Theory]

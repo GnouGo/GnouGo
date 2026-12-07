@@ -16,6 +16,18 @@ The `plan_origin` field identifies a compiled fixture or a fresh generation atte
 
 Planner validation publishes this JSON as the `planning-scenarios` CI artifact. The [recorded fixture results](../../docs/evidence/pr120-planner-cleanup/fixture-results.json) include every variant, its outcome and the elapsed time.
 
+## Recover a planning deadline with an unconfirmed attempt
+
+For a stopped Server planning request whose captured deadline elapsed with a single
+unconfirmed physical attempt, preview `retain-uncertain-request` with
+`--retention-kind expired-unconfirmed-planning-attempt` and the original run,
+collection and request ID. The preview checks the captured deadlines, tool-free
+request, receipt stores and both reservations. With operator authorization, apply
+the exact preview hash to permanently close the old request and run. The HTTP hold
+and any uncovered part of the application hold remain in the campaign. Run a fresh
+`financial-audit` before admitting an independent session and preserve its
+execution and verification reserve.
+
 ## Report exported runs
 
 ```sh

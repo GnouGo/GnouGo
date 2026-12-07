@@ -16,6 +16,7 @@ internal sealed partial class BenchmarkCampaign
     internal const string SingleHttp504Retention = "single-http-504";
     internal const string InterruptedProcessRetention = "interrupted-process";
     internal const string ExhaustedPlanningRetriesRetention = "exhausted-planning-retries";
+    internal const string ExpiredPlanningAttemptRetention = "expired-unconfirmed-planning-attempt";
     internal const string UnstartedServerCostRetention = "unstarted-server-planning-cost";
     internal const string UnstartedPlanningRetention = "unstarted-planning-request";
     internal const string CancelledPlanningRetention = "cancelled-planning-request";
@@ -142,7 +143,7 @@ internal sealed partial class BenchmarkCampaign
             return await InspectProviderProbeRetentionAsync(collection, runKey, requestId, ct);
         if (retentionKind == RuntimeDiagnosticRetention)
             return await InspectRuntimeDiagnosticRetentionAsync(collection, runKey, requestId, ct);
-        if (retentionKind is not (InterruptedProcessRetention or ExhaustedPlanningRetriesRetention or UnstartedPlanningRetention or UnstartedServerCostRetention or CancelledPlanningRetention) &&
+        if (retentionKind is not (InterruptedProcessRetention or ExhaustedPlanningRetriesRetention or ExpiredPlanningAttemptRetention or UnstartedPlanningRetention or UnstartedServerCostRetention or CancelledPlanningRetention) &&
             !UsesServerOnlyReservation(retentionKind))
             throw new InvalidOperationException("New closures require the active captured-transport retention mode; historical closures remain immutable.");
         var run = await LoadAsync(collection, runKey, ct) ?? throw new InvalidOperationException("No retained planning run.");
@@ -153,7 +154,7 @@ internal sealed partial class BenchmarkCampaign
             await using var scope = await OpenInterruptedServerAsync(run, collection, runKey, workspace, ct);
             return await InspectInterruptedServerAsync(run, collection, runKey, requestId, scope, ct, retentionKind!);
         }
-        if (retentionKind == UnstartedServerCostRetention) throw new InvalidOperationException("A stopped Server planning owner is required.");
+        if (retentionKind is UnstartedServerCostRetention or ExpiredPlanningAttemptRetention) throw new InvalidOperationException("A stopped Server planning owner is required.");
         if (serverOnly) throw new InvalidOperationException("Server-only reservation retention requires the original Server run.");
         var state = ReadCurrentSession(run["session"]);
         var pending = state.PendingCall;
@@ -400,7 +401,7 @@ internal sealed partial class BenchmarkCampaign
     }
 
     private async Task<bool> InspectTerminalServerHoldAsync(JsonObject run, string requestId, string? retentionKind, CancellationToken ct) =>
-        retentionKind is (CancelledPlanningRetention or ExhaustedPlanningRetriesRetention) &&
+        retentionKind is (CancelledPlanningRetention or ExhaustedPlanningRetriesRetention or ExpiredPlanningAttemptRetention) &&
         (run["session"]?["request"]?["options"]?[PlanningApplicationBudget.OptionName]?["diagnosticFunding"] is JsonObject ||
          retentionKind == CancelledPlanningRetention &&
          (await LoadAsync(BenchmarkHttpJournal.Collection, requestId, ct))?["transport"]?["Attempts"] is JsonArray { Count: 0 });
@@ -426,6 +427,11 @@ internal sealed partial class BenchmarkCampaign
                 (evidence["retention_kind"]?.ToString() != CancelledPlanningRetention ||
                  evidence["application_reservation_in_campaign_http"]?.GetValue<bool>() != true ||
                  evidence["operator_cancellation_hash"]?.ToString() is not { Length: 64 } markerHash || !markerHash.All(Uri.IsHexDigit)) ||
+            evidence["retention_kind"]?.ToString() == ExpiredPlanningAttemptRetention &&
+                (!ValidInterruptedServerEvidence(evidence) || evidence["outcome_evidence"]?.ToString() != "deadline_elapsed_without_attempt_outcome" ||
+                 evidence["source_evidence"]?.ToString() != "server_session_and_frozen_configuration" ||
+                 evidence["application_reservation_in_campaign_http"]?.GetValue<bool>() != true ||
+                 !JsonNode.DeepEquals(evidence["failure_hash"], evidence["cancellation_failure_hash"])) ||
             evidence["retention_kind"]?.ToString() == ExhaustedPlanningRetriesRetention && evidence.ContainsKey("retained_application_reservation_eur") &&
                 (!ValidInterruptedServerEvidence(evidence) || evidence["outcome_evidence"]?.ToString() != "native_stream_timed_out_without_completion" ||
                  evidence["application_reservation_in_campaign_http"]?.GetValue<bool>() != true ||
@@ -481,7 +487,7 @@ internal sealed partial class BenchmarkCampaign
 
     private static bool IsRetentionKind(string? kind) =>
         kind is null or SingleHttp500Retention or SingleHttp502Retention or SingleHttp504Retention or InterruptedProcessRetention or
-            ExhaustedPlanningRetriesRetention or UnstartedPlanningRetention or UnstartedServerCostRetention or CancelledPlanningRetention or
+            ExhaustedPlanningRetriesRetention or ExpiredPlanningAttemptRetention or UnstartedPlanningRetention or UnstartedServerCostRetention or CancelledPlanningRetention or
             ProviderProbeRetention or RuntimeDiagnosticRetention or FinalizedSdkRetention or UnreceivedExecutionRetention || UsesServerOnlyReservation(kind);
 
     private static JsonObject? UnfundedRetryEvidence(JsonObject? journal, JsonObject? failure, JsonObject accounting, decimal ceiling)
