@@ -16,8 +16,9 @@ public sealed partial class HybridWorkflowPlanner
         PlanningConstructionSource source, CancellationToken ct)
     {
         using var correction = new PlanningCorrectionAttempt(state, state.Diagnostics.Any(d => d.Required));
+        LLMRequest? issued = null;
         var response = await CompactCallAsync(state, runtime, PlanningCompactConstruction.IntentPurpose,
-            () => PlanningCompactConstruction.IntentRequest(state, source), ct, correction);
+            () => PlanningCompactConstruction.IntentRequest(state, source), ct, correction, request => issued = request);
         // The issued schema has already been checked. Older requests used three nullable root fields.
         response = response["intent"] ?? response;
         if (new[] { "clauses", "evidenceRequests", "clarifications" }.Count(name => response[name] is not null) != 1)
@@ -45,6 +46,7 @@ public sealed partial class HybridWorkflowPlanner
             PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", "/clauses", "Verbatim clauses must cover the entire exact original source, in order, without omissions or duplication.");
         if (clauses.Any(clause => clause!["kind"]!.ToString() == "requirement" && string.IsNullOrWhiteSpace(clause["text"]!.ToString())))
             PlanningConstruction.Fail("REQUIREMENTS_INVALID", "/clauses", "Whitespace cannot be a business requirement.");
+        ExpandFixedInterfaceReferences(clauses, issued!);
         var next = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
         var compact = PlanningCompactConstruction.State(next);
         var original = compact.Sources.Single(s => s.Id == source.Id && s.Version == source.Version);
@@ -85,4 +87,29 @@ public sealed partial class HybridWorkflowPlanner
         state.Diagnostics = next.Diagnostics;
         state.Phase = next.Phase;
     }
+
+    private static void ExpandFixedInterfaceReferences(JsonArray clauses, LLMRequest issued)
+    {
+        // A previously issued request can carry an older prompt and complete declarations.
+        if (!clauses.Any(clause => new[] { "inputs", "outputs" }.Any(field =>
+                clause![field]!.AsArray().Any(item => item is JsonObject { Count: 1 } row && row["name"] is not null)))) return;
+        var context = JsonNode.Parse(issued.Prompt[(issued.Prompt.LastIndexOf('\n') + 1)..])!;
+        if (context["fixedInterfaceReferences"]?.GetValue<bool>() != true) return;
+        foreach (var (field, directory) in new[] { ("inputs", "existingInputs"), ("outputs", "existingOutputs") })
+        {
+            var accepted = context[directory]!.AsArray().ToDictionary(item => item!["name"]!.GetValue<string>(), StringComparer.Ordinal);
+            foreach (var clause in clauses)
+            {
+                var references = clause![field]!.AsArray();
+                for (var index = 0; index < references.Count; index++)
+                {
+                    if (references[index] is not JsonObject { Count: 1 } reference || reference["name"]?.GetValue<string>() is not { } name ||
+                        !accepted.TryGetValue(name, out var original))
+                        throw new PlanningConflictException("An interface reference must identify a declaration in the issued intent request.");
+                    references[index] = original!.DeepClone();
+                }
+            }
+        }
+    }
+
 }

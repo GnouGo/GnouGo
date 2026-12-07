@@ -41,6 +41,47 @@ public sealed class CompactIntentIndexingTests
         Assert.Equal(0, runtime.Discoveries);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AcceptedInterfaceNamesResolveToTheIssuedDeclarations(bool link)
+    {
+        var state = await Advance(Fresh(), new TestRuntime { Respond = (request, _) => Wire(request, Index(request)) });
+        state.Plan = new TaskPlan { Inputs = state.Requirements!.Inputs! };
+        state.AnswerHistory = [new(2, [new("format", "Which report?", [], null)], [new("format", Text: "Use the existing report.")])];
+        var before = JsonSerializer.Serialize(state.Requirements, PlanningJsonContext.Default.PlanningRequirements);
+        var runtime = new TestRuntime { Respond = (request, _) =>
+        {
+            var context = Context(request);
+            Assert.True(context["fixedInterfaceReferences"]!.GetValue<bool>());
+            var schema = request.StructuredOutputSchema!.AsObject();
+            var response = CurrentPlanningFixture.Intent(context);
+            var clause = response["clauses"]![0]!;
+            if (link)
+            {
+                clause["inputs"] = new JsonArray(new JsonObject { ["name"] = "query" });
+                clause["outputs"] = new JsonArray(new JsonObject { ["name"] = "reportPath" });
+            }
+            var wire = Wire(request, response);
+            Assert.Empty(PlanningContractValidation.ValidateInstanceFindings(wire.Json!, schema));
+            var changed = wire.Json!.DeepClone();
+            changed["intent"]!["clauses"]![0]!["outputs"] = new JsonArray(new JsonObject { ["name"] = "other" });
+            Assert.NotEmpty(PlanningContractValidation.ValidateInstanceFindings(changed, schema));
+            changed["intent"]!["clauses"]![0]!["outputs"] = Declarations(new TaskInput { Name = "reportPath", Type = new() { Kind = "number" } });
+            Assert.NotEmpty(PlanningContractValidation.ValidateInstanceFindings(changed, schema));
+            return wire;
+        } };
+        state = await Advance(state, runtime);
+        Assert.Empty(state.Diagnostics);
+        var accepted = JsonNode.Parse(before)!;
+        Assert.True(JsonNode.DeepEquals(accepted["inputs"], Declarations(state.Requirements!.Inputs!.ToArray())));
+        Assert.True(JsonNode.DeepEquals(accepted["outputs"], Declarations(state.Requirements.Outputs!.ToArray())));
+        var answer = Assert.Single(state.Construction!.Compact!.Sources, source => source.Id.StartsWith("answer:", StringComparison.Ordinal) && source.Kind == "requirement");
+        Assert.True(JsonNode.DeepEquals(link ? accepted["inputs"] : new JsonArray(), Declarations(answer.Inputs!.ToArray())));
+        Assert.True(JsonNode.DeepEquals(link ? accepted["outputs"] : new JsonArray(), Declarations(answer.Outputs!.ToArray())));
+        Assert.Single(runtime.Calls);
+    }
+
     [Fact]
     public async Task ResumedIntentIndexesTheSourceAndItsAnswerWithTheSamePublicReturn()
     {

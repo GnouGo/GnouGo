@@ -1,5 +1,5 @@
 {
-  "observed_utc": "2026-12-06T23:45:29.23011+00:00",
+  "observed_utc": "2026-12-06T23:57:54.6007387+00:00",
   "accounting": {
     "campaign": "pr120-agent-routing-20261126-30",
     "ceiling_eur": 220,
@@ -140,14 +140,14 @@
       "mode": "live_server",
       "planning": "clarification",
       "planning_phase": "construction_implementation",
-      "planning_revision": 387,
+      "planning_revision": 396,
       "accepted_checkpoints": 17,
-      "planning_observed_seconds": 10099.3533963,
+      "planning_observed_seconds": 10844.724025,
       "execution": "not_started",
       "deliverable_verified": null,
       "blocker": null,
-      "logical_planning_calls": 160,
-      "planning_http_attempts": 160,
+      "logical_planning_calls": 164,
+      "planning_http_attempts": 164,
       "execution_http_attempts": 0,
       "elapsed_seconds": null,
       "planning_elapsed_seconds": null,
@@ -160,12 +160,12 @@
       "plan_origin": "fresh",
       "planning_unresolved_attempts": 0,
       "execution_unresolved_attempts": 0,
-      "planning_known_eur": 7.2325280950626381724392041266,
+      "planning_known_eur": 7.3306788872512896094325718495,
       "execution_known_eur": 0,
       "planning_reserved_eur": 0,
       "execution_reserved_eur": 0,
-      "observed_utc": "2026-12-06T23:45:29.23011+00:00",
-      "observation": "The first two business blocks passed review, including the generated slide-review group. The third block rolled back 33 dependent tasks. After one was rebuilt, the model identified an open loop scope that the funded selection schema omitted. All 160 provider requests had settled at this observation."
+      "observed_utc": "2026-12-06T23:57:54.6007387+00:00",
+      "observation": "The first two business blocks passed review, including the generated slide-review group. The third block rolled back 33 dependent tasks. After one was rebuilt, the model reported that the required loop scope was absent from the selection schema. The operator answered. The session returned to clarification with that blocker after 164 settled provider requests."
     }
   ],
   "previous_runs": [
@@ -1216,6 +1216,21 @@
     "verified_scope_previously_offered": false,
     "verified_scope_now_offered": true,
     "scope_cursor_unchanged": true,
+    "provider_dispatches": 0
+  },
+  "fixed_interface_readback": {
+    "mode": "Offline response-schema replay against the original provider receipts and accepted interface.",
+    "source": "a3d09d3a75e733660318eef845b889110392dac3",
+    "run": "deck-a3d09d3a-a",
+    "captured_call": 162,
+    "next_accepted_call": 163,
+    "existing_inputs": 0,
+    "existing_outputs": 6,
+    "previous_schema_accepted_new_output": true,
+    "updated_schema_rejected_new_output": true,
+    "updated_schema_accepted_existing_output": true,
+    "previous_schema_utf8_bytes": 4310,
+    "updated_schema_utf8_bytes": 1847,
     "provider_dispatches": 0
   }
 }

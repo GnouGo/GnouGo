@@ -94,8 +94,6 @@ internal static partial class PlanningModelCalls
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
             request.StructuredOutputSchema = PlanningEvidenceSelectionWire.Project(
                 PlanningPromptPresentation.OrderBoundedArrayAlternativesFirst(request.StructuredOutputSchema!));
-        if (purpose == PlanningCompactConstruction.IntentPurpose)
-            request.Prompt = PlanningPromptPresentation.PresentIntentDeclarationFields(request.Prompt);
         if (purpose == PlanningCompactConstruction.SelectPurpose)
             request.Prompt = PlanningPromptPresentation.PresentBusinessDependencyFields(request.Prompt);
         var compactPrompt = request.Prompt;

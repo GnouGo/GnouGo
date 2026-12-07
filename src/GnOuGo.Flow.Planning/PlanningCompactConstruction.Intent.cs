@@ -6,28 +6,43 @@ namespace GnOuGo.Flow.Planning;
 
 internal static partial class PlanningCompactConstruction
 {
-    internal const string IntentInstructions = """
+    private const string IntentCoverage = """
         Understand the exact original source in one pass. Return consecutive verbatim clauses whose text concatenates to the entire source, including whitespace, without omissions or duplication. Keep related actions and restrictions together; clauses are acceptance criteria, not tasks or scopes. Classify each as requirement or global (a crosscutting invariant).
         Keep the actor with each original obligation. For independent acceptance after return, declare the workflow results the caller consumes. External observations remain qualification criteria.
-        Declare typed caller inputs and public returns per clause. Declare information requested for the caller, including a report without another delivery channel. Give an unnamed human-readable return a source-derived name and string type when its representation is left open. Content delivered by a specified effect or file needs no duplicate return. Internal resources are private. Preserve names, types, requiredness, nullability, enums and literal defaults; do not invent types or defaults. Use any only for explicitly unconstrained data. Combine evidence about the same declaration. Existing interfaces are immutable. Absent array bounds are null; maxItems:0 permits only []. String enum:null is unrestricted. default:null is absent; {"kind":"null"} is an explicit null default. Public outputs have no defaults.
+        """;
+    private const string IntentAction = """
         Use originalContext and retrieved sources for linked naming/type constraints before clarification. A continuation's first clause keeps the preceding kind. Return one intent object containing clauses, evidenceRequests for missing displayed original addresses, or clarifications for genuinely missing business facts. Emit compact JSON, preserving original strings exactly. No tools, tasks or workflow outline.
         """;
+    internal const string IntentInstructions = IntentCoverage + "\n" + """
+        Declare typed caller inputs and public returns per clause. Declare information requested for the caller, including a report without another delivery channel. Give an unnamed human-readable return a source-derived name and string type when its representation is left open. Content delivered by a specified effect or file needs no duplicate return. Internal resources are private. Preserve names, types, requiredness, nullability, enums and literal defaults; do not invent types or defaults. Use any only for explicitly unconstrained data. Combine evidence about the same declaration. Existing interfaces are immutable. Absent array bounds are null; maxItems:0 permits only []. String enum:null is unrestricted. default:null is absent; {"kind":"null"} is an explicit null default. Public outputs have no defaults.
+        """ + "\n" + IntentAction;
+    private const string FixedInterfaceInstructions = IntentCoverage + "\n" +
+        "The existing caller inputs and public returns are fixed. In each clause, reference an applicable declaration by its exact name. " +
+        "Use an empty list when the clause supplies no evidence for a declaration. Each reference keeps the original type, requiredness and default." +
+        "\n" + IntentAction;
 
-    internal static JsonObject IntentSchema(PlanningConstructionSource source, IEnumerable<string>? addresses = null, bool diagnostic = false)
+    internal static JsonObject IntentSchema(PlanningConstructionSource source, IEnumerable<string>? addresses = null, bool diagnostic = false, PlanningRequirements? fixedInterface = null)
     {
         var evidence = (addresses ?? []).ToArray();
         var clause = PlanningSchemas.Object(
             ("text", Text(source.Text.Length)), ("kind", PlanningSchemas.Enum("requirement", "global")),
-            ("inputs", PlanningSchemas.Array(PlanningSchemas.Ref("input"), 0, diagnostic ? null : 16)),
-            ("outputs", PlanningSchemas.Array(PlanningSchemas.Ref("output"), 0, diagnostic ? null : 16)));
+            ("inputs", Declarations("input", fixedInterface?.Inputs)), ("outputs", Declarations("output", fixedInterface?.Outputs)));
         var clauses = PlanningSchemas.Array(clause, 1, diagnostic ? null : 128);
         var alternatives = new JsonArray(PlanningSchemas.Object(("clauses", clauses)));
         if (evidence.Length > 0)
             alternatives.Add((JsonNode)PlanningSchemas.Object(("evidenceRequests", PlanningSchemas.Array(PlanningSchemas.Enum(evidence), 1, diagnostic ? null : 8))));
         alternatives.Add((JsonNode)PlanningSchemas.Object(("clarifications", PlanningSchemas.Clarifications(diagnostic))));
         var schema = PlanningSchemas.Object(("intent", new JsonObject { ["anyOf"] = alternatives }));
-        schema["$defs"] = InterfaceTypeDefinitions(diagnostic);
+        schema["$defs"] = fixedInterface is null ? InterfaceTypeDefinitions(diagnostic) : new JsonObject();
         return PlanningSchemas.Compact(schema);
+
+        JsonObject Declarations(string definition, List<TaskInput>? accepted)
+        {
+            if (fixedInterface is null) return PlanningSchemas.Array(PlanningSchemas.Ref(definition), 0, diagnostic ? null : 16);
+            if (accepted is not { Count: > 0 }) return PlanningSchemas.Array(PlanningSchemas.String(), 0, 0);
+            var names = PlanningSchemas.Enum(accepted.Select(item => item.Name).ToArray());
+            return PlanningSchemas.Array(PlanningSchemas.Object(("name", names)), 0, diagnostic ? null : 16);
+        }
     }
 
     internal static LLMRequest IntentRequest(PlanningSession state, PlanningConstructionSource source, IEnumerable<PlanningConstructionSource>? prospective = null)
@@ -66,7 +81,13 @@ internal static partial class PlanningCompactConstruction
                 ["existingOutputs"] = System.Text.Json.JsonSerializer.SerializeToNode(state.Requirements?.Outputs ?? [], PlanningJsonContext.Default.ListTaskInput),
                 ["diagnostics"] = PlanningJsonTransport.Diagnostics(state.Diagnostics)
             };
-            return Request(IntentInstructions, context, IntentSchema(source, addresses, PlanningTokenThresholds.OptimizationAdvisory(state.Request)), IntentPurpose);
+            var fixedInterface = state.Plan is not null && (source.Kind != "page" || state.Construction!.Checkpoints.Count != 0)
+                ? state.Requirements : null;
+            if (fixedInterface is not null) context["fixedInterfaceReferences"] = true;
+            var request = Request(fixedInterface is null ? IntentInstructions : FixedInterfaceInstructions, context,
+                IntentSchema(source, addresses, PlanningTokenThresholds.OptimizationAdvisory(state.Request), fixedInterface), IntentPurpose);
+            if (fixedInterface is null) request.Prompt = PlanningPromptPresentation.PresentIntentDeclarationFields(request.Prompt);
+            return request;
         }
     }
 
