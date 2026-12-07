@@ -109,10 +109,12 @@
         "finish_frames": 0,
         "usage_frames": 0,
         "exact_receipt_get_status": 404,
+        "exact_receipt_recheck_status": 404,
         "generation_retries": 0,
         "timeout_retention_preview_sha256": "7f80570ac90b161d71bf259c41a3f20ee470067a963cdf7943f3f4c2c3aefe30"
       },
       "isolated_position_guard_check": {
+        "proposed_reconstructed_tasks": "deck-2f90efe9-proposed-position-guard.json",
         "scope": "One accepted guard repeated the preceding count test. Its objective also required eight observed indices in order and the exact first title.",
         "cases": 11,
         "original_accepted_wrong_index_or_title_cases": 9,
@@ -151,6 +153,10 @@
       "server_deadline_utc": "2026-12-07T11:55:55.7257195Z",
       "permanent_retention": {
         "worker_source": "2f90efe9a68636bbf2a135f87e08b3ddf14d078a",
+        "release_retention_tests_passed": 315,
+        "release_server_tests_passed": 2996,
+        "release_server_opt_in_tests_passed_separately": 3,
+        "qualified_cli_roundtrip_passed_separately": 1,
         "applied_utc": "2026-12-07T21:00:22.3665130Z",
         "evidence_sha256": "cc5e7b9fb5383016b167f2646f9f71aeb71c82161a624e408ed032687ab5a028",
         "authorization_sha256": "f85fc56ba51a5f562065c6cadf27f4d2c99a915a71d01ed566530affe4a8c804",
