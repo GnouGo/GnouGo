@@ -1,5 +1,5 @@
 {
-  "observed_utc": "2026-12-07T11:06:14+00:00",
+  "observed_utc": "2026-12-07T18:43:53+00:00",
   "accounting": {
     "campaign": "pr120-agent-routing-20261126-30",
     "ceiling_eur": 220,
@@ -19,10 +19,60 @@
       "campaign_headroom_after_protected_reserve_eur": 12.3390844583644290615833487482,
       "globally_available_funding": null,
       "basis": "Measured usage at campaign tariff. Historical uncertainties keep their reservations.",
-      "inspection_dispatches": 0
+      "inspection_dispatches": 0,
+      "scope": "Last complete admission audit, after Code and before DeckCraft. Current admission is blocked.",
+      "subsequent_admission": {
+        "status": "blocked",
+        "audit_error": "unretained_diagnostic_application_hold",
+        "run": "deck-e004df59-baseline-b",
+        "complete_audit_attempts": 2,
+        "physical_ledger_verified_separately": {
+          "calls": 4507,
+          "known_cost_eur": 191.00435734183504749690713389,
+          "reserved_cost_eur": 7.965232052690596132766403178,
+          "unknown_attempts": 13,
+          "cost_upper_bound_eur": 198.96958939452564362967353707
+        },
+        "attempt_http_reservation_eur": 0.4860998526160648489314664701,
+        "same_attempt_server_reservation_eur": 0.4879825942042403481159151930,
+        "same_attempt_server_excess_eur": 0.0018827415881754991844487229,
+        "additional_spend_admitted_eur": 0
+      }
     }
   },
   "current_runs": [
+    {
+      "scenario": "deckcraft",
+      "run": "deck-e004df59-baseline-b",
+      "repetition": null,
+      "mode": "live_server",
+      "planning": "stopped",
+      "planning_phase": "construction_draft",
+      "planning_revision": 64,
+      "accepted_checkpoints": 2,
+      "planning_observed_seconds": 27500.5110383,
+      "execution": "not_started",
+      "deliverable_verified": null,
+      "blocker": "LLM_BUDGET_EXCEEDED",
+      "logical_planning_calls": 31,
+      "planning_http_attempts": 31,
+      "execution_http_attempts": 0,
+      "elapsed_seconds": 27502.7528437,
+      "planning_elapsed_seconds": 27502.7528437,
+      "execution_elapsed_seconds": null,
+      "source": "e004df597269d2bcfd3c86da1cde92f20b07bbf9",
+      "execution_source": null,
+      "session_id": "49cd8bf72f3943eeb51cfb23d371712c",
+      "form_attempt": null,
+      "workflow_run_id": null,
+      "plan_origin": "accepted_baseline",
+      "planning_unresolved_attempts": 1,
+      "execution_unresolved_attempts": 0,
+      "planning_known_eur": 1.5386376197494473102431834929,
+      "execution_known_eur": 0,
+      "planning_reserved_eur": 0.4860998526160648489314664701,
+      "execution_reserved_eur": 0
+    },
     {
       "scenario": "code",
       "run": "code-e004df59-a",
@@ -1420,9 +1470,10 @@
         "amazon": "Retained cancellation with one unknown physical call. The original owner is closed to resumption."
       },
       "runs": [
-        "code-e004df59-a"
+        "code-e004df59-a",
+        "deck-e004df59-baseline-b"
       ],
-      "accounting_through": "The financial audit includes the completed Code run and precedes admission of the new DeckCraft owner.",
+      "accounting_through": "The last complete admission audit includes Code. Separate read-only physical accounting includes DeckCraft. Two attempts to rerun the complete audit after DeckCraft were refused because of its unresolved application hold.",
       "deckcraft_startup": {
         "run": "deck-e004df59-baseline",
         "result": "The qualified CLI was absent from the process environment. Startup stopped during runtime construction before a planning session or provider request.",
@@ -1437,7 +1488,38 @@
         "tasks": 53,
         "requirements": 8,
         "transferred_completion_claims": 0,
-        "status": "Compatibility verified. Fresh planning is in progress."
+        "status": "At revision 64 the planner stopped at its captured deadline after physical attempt 31 remained unconfirmed.",
+        "new_checkpoints": 1,
+        "newly_accepted_task_count": 6,
+        "latest_accepted_plan_hash": "38a8018079d1a6fb65640f7721a399b3157bf9391ad82c49532ab10da34f94d0",
+        "pending_purpose": "construction_draft",
+        "pending_outcome": "no_retained_completion",
+        "unconfirmed_request_interval_seconds": 25770.7801502,
+        "host_observation": "Windows recorded system idle sleep at 11:25 UTC, a transition to hibernation at 14:25 UTC and wake at 18:34 UTC. The elapsed time includes this interval.",
+        "unknown_retries": 0
+      },
+      "deckcraft_reconciliation": {
+        "run": "deck-e004df59-baseline-b",
+        "physical_attempt_sha256": "af133070a4a529767cbeb7f15728ad4ff57b906edbaeb7aa6e3fd4838fcfa5af",
+        "request_body_sha256": "ef4ec88448252b0c283d973ee1a283f2d6ac563c9c5d5241f59e8741b3f9fb3e",
+        "attempt_started_utc": "2026-12-07T11:25:30.9960039+00:00",
+        "server_receipt": false,
+        "campaign_receipt": false,
+        "provider_response_id": null,
+        "observed_http_status": null,
+        "body_or_partial_body_available": false,
+        "receipt_lookup": "The stored-completion reader requires a captured provider response ID. The local preflight stopped before a provider GET.",
+        "permanent_retention_preview": "The read-only exhausted-planning-retries preview requires the exact stopped Server diagnosis and declined this deadline failure. No closure was applied.",
+        "generation_retries": 0
+      },
+      "amazon_admission": {
+        "source": "e004df597269d2bcfd3c86da1cde92f20b07bbf9",
+        "status": "Fresh planning withheld by the campaign admission audit.",
+        "reason": "unretained_diagnostic_application_hold",
+        "workflow_executed": false,
+        "workbook_verified": false,
+        "new_provider_dispatches": 0,
+        "new_cost_eur": 0
       },
       "amazon_browser_replay": {
         "mode": "Offline verification of the preserved ten-visit browser diagnostic on the corrected runtime.",
