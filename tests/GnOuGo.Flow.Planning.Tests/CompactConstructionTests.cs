@@ -326,6 +326,52 @@ public sealed class CompactConstructionTests
         Assert.Empty(runtime.Calls);
     }
 
+    [Theory]
+    [InlineData("tasks", "changed", true)]
+    [InlineData("always", "changed", true)]
+    [InlineData("tasks", "identical", true)]
+    [InlineData("tasks", "longer", false)]
+    [InlineData("tasks", "different_copy", false)]
+    [InlineData("tasks", "other_path", false)]
+    [InlineData("tasks", "unoffered", false)]
+    public void ScopedRepairPresentsTheAcceptedObjectiveWhenItFitsInPlaceOfAnExactCopy(string phase, string variant, bool shared)
+    {
+        var state = Fresh();
+        var current = new string('b', 280);
+        var task = Value("entry");
+        task.Objective = variant switch { "longer" => new string('a', 310), "identical" => current, _ => "Keep the accepted objective." };
+        state.Plan = new() { Root = new() };
+        (phase == "tasks" ? state.Plan.Root.Tasks : state.Plan.Root.Always).Add(task);
+        state.Construction!.Candidate = new() { AuthorizedPaths = ["/tasks/entry/" + (variant == "other_path" ? "resultType" : "objective")] };
+        var address = "task-objective:entry@" + PlanningGraphCompiler.Fingerprint(task.Objective) + ":0";
+        var offered = new HashSet<string>(StringComparer.Ordinal) { "task:entry" };
+        if (variant != "unoffered") offered.Add(address);
+        var displayed = new JsonObject { ["id"] = task.Id, ["scope"] = "/root", ["phase"] = phase, ["objective"] = current };
+        var repair = displayed.DeepClone().AsObject();
+        if (variant == "different_copy") repair["objective"] = "Another objective.";
+        var context = new JsonObject { ["draft"] = new JsonObject { [phase] = new JsonArray(displayed) },
+            ["repair"] = new JsonObject { ["tasks"] = new JsonArray(repair) } };
+        var before = context.ToJsonString();
+
+        PlanningCompactConstruction.PresentScopedRepairObjectives(state, context, offered);
+
+        if (shared)
+        {
+            Assert.Equal("/draft/" + phase + "/0/objective", repair["objectivePresentedAt"]!.ToString());
+            Assert.Equal(current, displayed["objective"]!.ToString());
+            Assert.Equal(variant == "identical" ? null : task.Objective, repair["acceptedObjective"]?.ToString());
+            Assert.False(repair.ContainsKey("objective"));
+            Assert.True(context.ToJsonString().Length < before.Length);
+            var firstProjection = context.ToJsonString();
+            offered.Add(address);
+            PlanningCompactConstruction.PresentScopedRepairObjectives(state, context, offered);
+            Assert.Equal(firstProjection, context.ToJsonString());
+        }
+        else Assert.Equal(before, context.ToJsonString());
+        Assert.Equal(!shared && variant != "unoffered", offered.Contains(address));
+        Assert.Contains("task:entry", offered);
+    }
+
     [Fact]
     public async Task TargetedRevisionCanRecoverOnlyTheIdenticalRolledBackRegion()
     {

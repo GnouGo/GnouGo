@@ -112,6 +112,7 @@ internal static partial class PlanningCompactConstruction
         foreach (var global in (context["globalConstraints"] as JsonArray ?? []).OfType<JsonObject>())
             RemoveDisplayedClause(state, addresses, global, global["text"]);
         RemoveDisplayedSelectedOutputs(state, context, addresses);
+        PresentScopedRepairObjectives(state, context, addresses);
         var visibleTaskLinks = NavigationEvidence(state, [context["taskEvidence"]]);
         if (context["scopeContext"] is JsonObject scope && scope["path"]?.ToString() is { } path &&
             context["scopeEvidence"]?.ToString() == "scope:" + path && scope["taskCount"]?.GetValue<int>() > 0)
@@ -163,6 +164,49 @@ internal static partial class PlanningCompactConstruction
         bool ChildrenReachable(JsonObject task) => task["scopes"] is not JsonArray children || children.All(child =>
             visibleTaskLinks.Contains("scope:" + child) || child?.ToString() is { } path && context["evidence"]?["scope:" + path] is JsonObject shown &&
             JsonNode.DeepEquals(shown, PlanningConstruction.ScopeEvidence(state, path)));
+    }
+
+    internal static void PresentScopedRepairObjectives(PlanningSession state, JsonObject context, HashSet<string> addresses)
+    {
+        if (context["draft"] is not JsonObject draft || context["repair"]?["tasks"] is not JsonArray tasks ||
+            state.Construction?.Candidate?.AuthorizedPaths is not { Count: > 0 } paths || state.Plan is null) return;
+
+        var repairs = tasks.OfType<JsonObject>().ToDictionary(task => task["id"]!.ToString(), StringComparer.Ordinal);
+        TaskPlanSymbols? accepted = null;
+        foreach (var phase in new[] { "tasks", "always" })
+        {
+            if (draft[phase] is not JsonArray declarations) continue;
+            for (var index = 0; index < declarations.Count; index++)
+            {
+                if (declarations[index] is not JsonObject task || task["id"]?.ToString() is not { } id ||
+                    !paths.Contains("/tasks/" + id + "/objective", StringComparer.Ordinal) ||
+                    !repairs.TryGetValue(id, out var repair) || task["objective"] is not JsonValue objective ||
+                    !JsonNode.DeepEquals(task["scope"], repair["scope"]) ||
+                    !JsonNode.DeepEquals(task["phase"], repair["phase"])) continue;
+                accepted ??= new TaskPlanSymbols(state.Plan);
+                if (!accepted.Tasks.TryGetValue(id, out var prior)) continue;
+                var address = TaskObjectiveAddress(prior.Task, 0);
+                if (!addresses.Contains(address)) continue;
+
+                // Use the space occupied by the second copy for the accepted version.
+                // Longer originals stay available through their ordinary paged address.
+                var pointer = FormattableString.Invariant($"/draft/{phase}/{index}/objective");
+                if (repair["objectivePresentedAt"]?.ToString() == pointer && !repair.ContainsKey("objective") &&
+                    (repair["acceptedObjective"]?.ToString() ?? objective.ToString()) == prior.Task.Objective)
+                {
+                    addresses.Remove(address);
+                    continue;
+                }
+                if (!JsonNode.DeepEquals(objective, repair["objective"])) continue;
+                var replacement = new JsonObject { ["objectivePresentedAt"] = pointer };
+                if (prior.Task.Objective != objective.ToString()) replacement["acceptedObjective"] = prior.Task.Objective;
+                var previous = new JsonObject { ["objective"] = objective.DeepClone() };
+                if (replacement.ToJsonString().Length >= previous.ToJsonString().Length) continue;
+                repair.Remove("objective");
+                foreach (var (name, value) in replacement) repair[name] = value!.DeepClone();
+                addresses.Remove(address);
+            }
+        }
     }
 
     internal static bool IsEvidenceAdmissionLimit(PlanningDiagnostic diagnostic) => diagnostic.Required &&
