@@ -1,5 +1,5 @@
 {
-  "observed_utc": "2026-12-07T08:45:41+00:00",
+  "observed_utc": "2026-12-07T11:06:14+00:00",
   "accounting": {
     "campaign": "pr120-agent-routing-20261126-30",
     "ceiling_eur": 220,
@@ -9,20 +9,72 @@
     "protected_execution_reserve_eur": 8.75,
     "opening_other_application_exposure_eur": 1.9647508919682904737575167342,
     "latest_audit": {
-      "calls": 4455,
-      "known_cost_eur": 188.39973317086968272166763473,
+      "calls": 4476,
+      "known_cost_eur": 189.46571972208560018666395022,
       "reserved_cost_eur": 7.4791322000745312838349367076,
       "unknown_attempts": 12,
       "other_application_exposure_eur": 1.9660636194754394679177643218,
       "protected_execution_reserve_eur": 8.75,
-      "campaign_headroom_eur": 22.1550710095803465265796642382,
-      "campaign_headroom_after_protected_reserve_eur": 13.4050710095803465265796642382,
+      "campaign_headroom_eur": 21.0890844583644290615833487482,
+      "campaign_headroom_after_protected_reserve_eur": 12.3390844583644290615833487482,
       "globally_available_funding": null,
       "basis": "Measured usage at campaign tariff. Historical uncertainties keep their reservations.",
       "inspection_dispatches": 0
     }
   },
   "current_runs": [
+    {
+      "scenario": "code",
+      "run": "code-e004df59-a",
+      "repetition": null,
+      "mode": "live_server",
+      "planning": "final_review",
+      "planning_phase": "review",
+      "planning_revision": 57,
+      "accepted_checkpoints": 2,
+      "planning_observed_seconds": 825.0792083,
+      "execution": "completed",
+      "deliverable_verified": true,
+      "blocker": null,
+      "logical_planning_calls": 14,
+      "planning_http_attempts": 14,
+      "execution_http_attempts": 7,
+      "elapsed_seconds": 1521.1448811,
+      "planning_elapsed_seconds": 825.5460902,
+      "execution_elapsed_seconds": 576.0257928,
+      "source": "e004df597269d2bcfd3c86da1cde92f20b07bbf9",
+      "execution_source": null,
+      "session_id": "53914105bde642e7b3e3002e2dc32457",
+      "form_attempt": null,
+      "workflow_run_id": "10e75debd593d8a7b602de1353e4bd7f",
+      "plan_origin": "fresh",
+      "planning_unresolved_attempts": 0,
+      "execution_unresolved_attempts": 0,
+      "planning_known_eur": 0.3878408253500368459837877672,
+      "execution_known_eur": 0.6781457258658806190125276347,
+      "planning_reserved_eur": 0,
+      "execution_reserved_eur": 0,
+      "observations": {
+        "changed_files_read": 8
+      },
+      "artifact_sha256": "fda2870b8f923081f00925ec2b3c3dbd69082b62282d976dcb72b5cbbe5569de",
+      "target_head": "37bc8aa5c7654ea747b712dc9fbc7795187c22aa",
+      "target_base": "9acf00097accc10c00fb9e14e18b096f2aaf23b5",
+      "report_sha256": "762932f08b567ff2f74618d6d77721986b51c4fd36687ab8221e2cd2aeb448fc",
+      "report_bytes": 3390,
+      "reported_findings": 3,
+      "reported_limitations": 1,
+      "checkout_cleanup_verified": true,
+      "verified_sdk_profile": {
+        "http_200": 7,
+        "endpoint_path": "/v1/chat/completions",
+        "model": "gpt-6.1-terra",
+        "reasoning_effort": "none",
+        "max_completion_tokens": 8192,
+        "function_tools": 10,
+        "custom_tools": 1
+      }
+    },
     {
       "scenario": "local",
       "run": "small-pr120-2d7b4dd2-a",
@@ -169,7 +221,7 @@
       "execution_reserved_eur": 0,
       "clarification_utc": "2026-12-07T02:49:29.4430005+00:00",
       "duration_basis": "Run start through the saved clarification, including earlier operator waits.",
-      "observation": "The first two business blocks passed review. The third block rolled back 33 dependent tasks. The original host offered an accepted objective it could not retrieve and subsequently required removal of a precondition for which the issued slot allowed only replacement. At revision 685 the session has one clarification, 17 checkpoints and no pending model call. Its original host still holds the campaign lease."
+      "observation": "The first two business blocks passed review. The third block rolled back 33 dependent tasks. The original host offered an accepted objective it could not retrieve and subsequently required removal of a precondition for which the issued slot allowed only replacement. At revision 685 the session has one clarification, 17 checkpoints and no pending model call. Its original host released the campaign lease before the corrected qualification."
     }
   ],
   "previous_runs": [
@@ -1338,25 +1390,70 @@
     },
     "deterministic_validation": {
       "test_source": "df6bfeb3",
-      "baseline_regressions_reproduced": ["baseline_only_objective_unreadable", "missing_remove_for_original_absent_precondition"],
+      "baseline_regressions_reproduced": [
+        "baseline_only_objective_unreadable",
+        "missing_remove_for_original_absent_precondition"
+      ],
       "focused_contract_and_navigation_tests_passed": 311,
       "admission_tests_passed": 154,
       "bundled_local_sdk_fixture_tests_passed_separately": 2,
       "scoped_restart_outcome": "The third fixture response used the accepted value and prior rejection to change one slot. The corrected candidate advanced with the accepted plan intact.",
-      "provider_dispatches": 0
+      "provider_dispatches": 0,
+      "release_solution_tests_passed": 10533,
+      "release_solution_tests_skipped": 9,
+      "release_solution_tests_failed": 0,
+      "release_test_projects": 33,
+      "release_warnings": 0,
+      "qualified_deckcraft_cli_roundtrip_passed_separately": 1
     },
     "fresh_live_validation": {
-      "run_requested": "code-e0bc72c8-a",
-      "mode": "Corrected server-live-plan entry point with the original campaign and a fresh run identity.",
-      "result": "Campaign lease acquisition failed before session creation. The DeckCraft operator session holds the exclusive lease at revision 685.",
-      "code_previous_execution": "needs_reconciliation",
-      "deckcraft_resume": "An unanswered clarification requires the original production sources.",
-      "amazon_previous_execution": "Planning cancelled with one uncertain request. The retained run forbids continuation.",
-      "new_plans": 0,
-      "workflows_executed": 0,
-      "deliverables_verified": 0,
-      "provider_dispatches": 0,
-      "new_cost_eur": 0
+      "source": "e004df597269d2bcfd3c86da1cde92f20b07bbf9",
+      "mode": "Fresh paid live qualification with a new session and workspace for each admitted run. Figures by scenario are in current_runs.",
+      "earlier_start_refusal": {
+        "run": "code-e0bc72c8-a",
+        "reason": "The previous DeckCraft host held the exclusive campaign lease. It released the lease before the new Code workflow began.",
+        "provider_dispatches": 0
+      },
+      "historical_owners": {
+        "code": "Prior execution remains reserved for reconciliation.",
+        "deckcraft": "Revision 685 had 17 accepted checkpoints and zero unsettled attempts.",
+        "amazon": "Retained cancellation with one unknown physical call. The original owner is closed to resumption."
+      },
+      "runs": [
+        "code-e004df59-a"
+      ],
+      "accounting_through": "The financial audit includes the completed Code run and precedes admission of the new DeckCraft owner.",
+      "deckcraft_startup": {
+        "run": "deck-e004df59-baseline",
+        "result": "The qualified CLI was absent from the process environment. Startup stopped during runtime construction before a planning session or provider request.",
+        "provider_dispatches": 0
+      },
+      "deckcraft_accepted_baseline": {
+        "run": "deck-e004df59-baseline-b",
+        "source_revision": 685,
+        "source_checkpoint": 17,
+        "source_hash": "b73a86a5d07759eb452c0fc3cd90d955e837fc0fac56decefed8b8cbabbdec11",
+        "destination_hash": "024377fbc4983b83b8d096c012316fc147a9727908f73888cc3fb89e5ab94756",
+        "tasks": 53,
+        "requirements": 8,
+        "transferred_completion_claims": 0,
+        "status": "Compatibility verified. Fresh planning is in progress."
+      },
+      "amazon_browser_replay": {
+        "mode": "Offline verification of the preserved ten-visit browser diagnostic on the corrected runtime.",
+        "run": "amazon-visits-v12-win-02",
+        "events_sha256": "be1f9e4f5ebf6069e40ea954f8c4db73d7703df6ccdc9cfcb1ad9cbb325a4313",
+        "events": 15,
+        "v16_findings": [
+          "complete_owned_search_required",
+          "source_resolutions_incomplete",
+          "first_product_visits_incomplete"
+        ],
+        "workbook_verified": false,
+        "seconds": 1.2504251,
+        "provider_dispatches": 0,
+        "cost_eur": 0
+      }
     }
   },
   "release_validation": {
