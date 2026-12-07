@@ -282,6 +282,50 @@ public sealed class CompactConstructionTests
         Assert.Equal("remaining", Assert.Single(state.Construction!.Requirements).Status);
     }
 
+    [Theory]
+    [InlineData("authorized")]
+    [InlineData("outside_path")]
+    [InlineData("other_step")]
+    [InlineData("stale_base")]
+    public async Task ScopedRevisionOfARestoredTaskKeepsTheOriginalAndRemainingRollbackContract(string variant)
+    {
+        var state = await PlannerFixture.RunAsync(new TestRuntime { Respond = Simple }, Fresh());
+        PlanningConstruction.Rollback(state, "greet", "Rebuild the original greeting.");
+        state.Plan!.Root.Tasks.Add(Value());
+        state.Status = PlanningStatus.Stopped;
+        const string path = "/tasks/greet/outputs/message";
+        var command = new PlanningCommand { Kind = "revise", ExpectedRevision = state.Revision, PreserveRequirements = true,
+            ArtifactHash = state.ComputeArtifactHash(), EditablePaths = [path], Text = "Correct the greeting value." };
+        var runtime = new TestRuntime { Respond = (_, _) => throw new InvalidOperationException("Revision should enter repair without dispatch.") };
+        state = await new HybridWorkflowPlanner().AdvanceAsync(state, command, runtime, PlannerFixture.Ct);
+        var construction = state.Construction!;
+        var draft = construction.Candidate!;
+        var task = draft.Plan.Root.Tasks.Single(item => item.Id == "greet");
+        task.Outputs[0] = new("message", new() { Kind = "string", Text = "Hello again" });
+        if (variant == "outside_path") task.Objective = "A different responsibility.";
+        if (variant == "other_step") construction.Compact!.CurrentStep!.Kind = "value";
+        if (variant == "stale_base") draft.BaseHash = new string('0', 64);
+        draft.Hash = PlanningConstruction.Hash(draft.Plan);
+        var originalHistory = JsonSerializer.Serialize(construction.Invalidations.Single().Tasks.Single(), PlanningJsonContext.Default.PlanTask);
+        Assert.Contains(PlanningConstruction.RebuildFindings(state, draft.Plan, false), finding => finding.Code == "REVISION_SCOPE_CHANGED");
+        var revised = PlanningConstruction.RevisedRebuildFields(state, draft);
+        var findings = PlanningConstruction.RebuildFindings(state, draft.Plan, false, revised);
+        if (variant == "authorized")
+        {
+            Assert.Empty(findings);
+            Assert.Equal("Hello", construction.RebuildTasks.Single().Outputs[0].Value.Text);
+            var checkpoint = new PlanningConstructionCheckpoint();
+            PlanningConstruction.AcceptRevisedRebuildFields(state, draft, checkpoint);
+            Assert.Equal(path, Assert.Single(checkpoint.Fragment["authorizedRebuildPaths"]!.AsArray())!.ToString());
+            var resumed = PlannerFixture.Clone(state);
+            Assert.Empty(PlanningConstruction.RebuildFindings(resumed, draft.Plan, false));
+            Assert.Equal("Hello again", resumed.Construction!.RebuildTasks.Single().Outputs[0].Value.Text);
+        }
+        else Assert.Contains(findings, finding => finding.Code == "REVISION_SCOPE_CHANGED");
+        Assert.Equal(originalHistory, JsonSerializer.Serialize(construction.Invalidations.Single().Tasks.Single(), PlanningJsonContext.Default.PlanTask));
+        Assert.Empty(runtime.Calls);
+    }
+
     [Fact]
     public async Task TargetedRevisionCanRecoverOnlyTheIdenticalRolledBackRegion()
     {
@@ -1037,6 +1081,27 @@ public sealed class CompactConstructionTests
 
         var historical = PlanningCompactConstruction.ImplementationContext(state);
         Assert.Equal(owner.Objective, historical["scopes"]!.AsArray().Single(item => item!["owner"]?.ToString() == owner.Id)!["objective"]!.ToString());
+    }
+
+    [Theory]
+    [InlineData("accepted", true)]
+    [InlineData("candidate", true)]
+    [InlineData("stale", false)]
+    [InlineData("unknown", false)]
+    public async Task RepairCanReadTheExactVersionOfAnAcceptedOrTentativeObjective(string version, bool found)
+    {
+        var state = await PlannerFixture.RunAsync(new TestRuntime { Respond = Simple }, Fresh());
+        var accepted = state.Plan!;
+        var candidate = PlanningConstruction.Clone(accepted);
+        var original = accepted.Root.Tasks.Single().Objective;
+        var changed = candidate.Root.Tasks.Single();
+        changed.Objective = "Correct the wording.";
+        state.Construction!.Candidate = new() { BaseHash = version == "stale" ? "obsolete" : PlanningConstruction.Hash(accepted), Plan = candidate };
+        var requested = version == "candidate" ? changed.Objective : version == "unknown" ? "A different task." : original;
+        var address = "task-objective:" + changed.Id + "@" + PlanningGraphCompiler.Fingerprint(requested) + ":0";
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var page));
+        Assert.Equal(found ? requested : null, page?["text"]?.ToString());
+        Assert.Equal(original, accepted.Root.Tasks.Single().Objective);
     }
 
     [Fact]

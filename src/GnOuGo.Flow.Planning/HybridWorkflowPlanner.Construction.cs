@@ -304,7 +304,8 @@ public sealed partial class HybridWorkflowPlanner
         foreach (var choice in candidate.Choices.Where(c => c.Selected is null)) choice.Selected = choice.Recommended;
         draft.Diagnostics = TaskPlanCompiler.ValidateConstruction(candidate, state.Catalog!, state.Request,
             draft.OpenScopes.ToHashSet(StringComparer.Ordinal), declaredOutputs: state.Requirements?.Outputs).Diagnostics.Concat(extensionFindings).Distinct().ToList();
-        draft.Diagnostics.AddRange(PlanningConstruction.RebuildFindings(state, candidate, draft.Extension.Complete));
+        draft.Diagnostics.AddRange(PlanningConstruction.RebuildFindings(state, candidate, draft.Extension.Complete,
+            PlanningConstruction.RevisedRebuildFields(state, draft)));
         if (draft.Extension.Complete)
         {
             if (draft.Diagnostics.Count == 0)
@@ -520,6 +521,7 @@ public sealed partial class HybridWorkflowPlanner
             if (draft.Extension.Choices.Count > 0)
                 checkpoint.Fragment["choices"] = new JsonArray(draft.Extension.Choices.Select(c => (JsonNode?)JsonValue.Create(c.Id)).ToArray());
         }
+        PlanningConstruction.AcceptRevisedRebuildFields(state, draft, checkpoint);
         state.Plan = draft.Plan; construction.OpenScopes = draft.OpenScopes; construction.Checkpoints.Add(checkpoint);
         foreach (var requirement in construction.Requirements.Where(r => draft.Extension.RequirementIds.Contains(r.Id, StringComparer.Ordinal)))
         { requirement.Checkpoints.Add(checkpoint.Sequence); }

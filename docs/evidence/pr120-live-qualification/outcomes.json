@@ -1232,5 +1232,19 @@
     "previous_schema_utf8_bytes": 4310,
     "updated_schema_utf8_bytes": 1847,
     "provider_dispatches": 0
+  },
+  "scoped_rebuild_readback": {
+    "mode": "Offline replay of the generated scoped patch and versioned objective read from the same qualification journal.",
+    "source": "a3d09d3a75e733660318eef845b889110392dac3",
+    "run": "deck-a3d09d3a-a",
+    "first_patch": 165,
+    "checkpoint": 17,
+    "authorized_paths": 6,
+    "retained_tasks": 33,
+    "previous_rebuild_findings": 1,
+    "updated_rebuild_findings": 0,
+    "later_original_objective_read": true,
+    "accepted_plan_and_journal_unchanged": true,
+    "provider_dispatches": 0
   }
 }

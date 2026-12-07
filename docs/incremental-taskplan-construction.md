@@ -8,7 +8,7 @@ While fitting implementation choices into a request, the planner shares a scope 
 
 A reusable group declares an isolated interface and body. A call supplies its inputs. Conditional branches, loops, exports, public returns and finalizers keep their own scopes. A suspended consumer can resume when its exact prerequisite is available under the applicable review and ownership rules.
 
-Technical validation checks types, dependencies, contract versions, visibility and provenance on a candidate copy. The business reviewer assesses behavior against the original request. A scoped repair invalidates dependent work and requires renewed review. Only global review of the completed workflow can lead to artifact-bound approval.
+Technical validation checks types, dependencies, contract versions, visibility and provenance on a candidate copy. The business reviewer assesses behavior against the original request. A scoped repair invalidates dependent work and requires renewed review. During an unfinished rollback, an explicit revision can correct fields of an already restored task. The engine checks its unchanged base and applies only authorized field changes to the current rebuild contract after acceptance. The invalidation retains the original declaration, lexical scope and task order. Repair evidence can retrieve the accepted or tentative objective by its exact version. Only global review of the completed workflow can lead to artifact-bound approval.
 
 ## Recovery and accounting
 

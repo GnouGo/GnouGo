@@ -529,7 +529,15 @@ internal static partial class PlanningCompactConstruction
         var task = site.Task;
         if (objective)
         {
-            if (address != TaskObjectiveAddress(task, offset) || offset > task.Objective.Length) return true;
+            if (address != TaskObjectiveAddress(task, offset))
+            {
+                // A repair can present the candidate and the accepted version of the same task.
+                if (state.Construction?.Candidate is not { } candidate || state.Plan is not { } accepted ||
+                    candidate.BaseHash != PlanningConstruction.Hash(accepted) || !new TaskPlanSymbols(accepted).Tasks.TryGetValue(id, out var baseline) ||
+                    address != TaskObjectiveAddress(baseline.Task, offset)) return true;
+                task = baseline.Task;
+            }
+            if (offset > task.Objective.Length) return true;
             var length = OriginalPageLength(task.Objective, offset);
             value = new JsonObject { ["task"] = task.Id, ["version"] = PlanningGraphCompiler.Fingerprint(task.Objective),
                 ["offset"] = offset, ["totalCharacters"] = task.Objective.Length, ["text"] = task.Objective.Substring(offset, length),

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
 
@@ -59,12 +60,59 @@ internal static partial class PlanningConstruction
         state.Plan = restored;
     }
 
-    internal static IEnumerable<PlanningDiagnostic> RebuildFindings(PlanningSession state, TaskPlan candidate, bool complete)
+    // A scoped operator revision can address a task already restored within an unfinished rollback.
+    // Replace only its authorized fields in the current rebuild contract. The invalidation keeps the historical task.
+    internal static Dictionary<string, PlanTask>? RevisedRebuildFields(PlanningSession state, PlanningConstructionCandidate candidate)
+    {
+        if (state.Construction is not { RebuildTasks.Count: > 0, RevisionGuidance: not null, Compact.CurrentStep: { Kind: "revision" } step } construction ||
+            candidate.AuthorizedPaths is not { Count: > 0 } paths || state.Plan is null ||
+            step.Objective != construction.RevisionGuidance || step.BaseHash != candidate.BaseHash || candidate.BaseHash != Hash(state.Plan)) return null;
+        var accepted = new TaskPlanSymbols(state.Plan);
+        var revised = new TaskPlanSymbols(candidate.Plan);
+        Dictionary<string, PlanTask>? changes = null;
+        foreach (var original in construction.RebuildTasks)
+        {
+            var prefix = "/tasks/" + original.Id + "/";
+            var fields = paths.Where(path => path.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+            if (fields.Length == 0 || !accepted.Tasks.TryGetValue(original.Id, out var previous) || !revised.Tasks.TryGetValue(original.Id, out var updated)) continue;
+            var expected = JsonSerializer.SerializeToNode(original, PlanningJsonContext.Default.PlanTask)!;
+            var destinations = PlanningRepairPatch.Index(expected);
+            var prior = PlanningRepairPatch.Index(JsonSerializer.SerializeToNode(previous.Task, PlanningJsonContext.Default.PlanTask)!);
+            var sources = PlanningRepairPatch.Index(JsonSerializer.SerializeToNode(updated.Task, PlanningJsonContext.Default.PlanTask)!);
+            var changed = false;
+            foreach (var field in fields)
+            {
+                var relative = field[(prefix.Length - 1)..];
+                var destination = PlanningRepairPatch.FindSite(destinations, relative);
+                var source = PlanningRepairPatch.FindSite(sources, relative);
+                if (destination is null || source is null || JsonNode.DeepEquals(source.Node, destination.Node) ||
+                    JsonNode.DeepEquals(source.Node, PlanningRepairPatch.FindSite(prior, relative)?.Node)) continue;
+                destination.Set(source.Node?.DeepClone());
+                changed = true;
+            }
+            if (changed) (changes ??= new(StringComparer.Ordinal)).Add(original.Id, expected.Deserialize(PlanningJsonContext.Default.PlanTask)!);
+        }
+        return changes;
+    }
+
+    internal static void AcceptRevisedRebuildFields(PlanningSession state, PlanningConstructionCandidate candidate, PlanningConstructionCheckpoint checkpoint)
+    {
+        if (RevisedRebuildFields(state, candidate) is not { } revised) return;
+        var retained = state.Construction!.RebuildTasks;
+        for (var index = 0; index < retained.Count; index++)
+            if (revised.TryGetValue(retained[index].Id, out var expected)) retained[index] = expected;
+        checkpoint.Fragment["authorizedRebuildPaths"] = new JsonArray(candidate.AuthorizedPaths!.Where(path =>
+            path.Split('/') is ["", "tasks", var id, ..] && revised.ContainsKey(id)).Select(path => (JsonNode?)JsonValue.Create(path)).ToArray());
+    }
+
+    internal static IEnumerable<PlanningDiagnostic> RebuildFindings(PlanningSession state, TaskPlan candidate, bool complete,
+        IReadOnlyDictionary<string, PlanTask>? revisedFields = null)
     {
         var symbols = new TaskPlanSymbols(candidate);
         var tasks = symbols.Tasks.ToDictionary(t => t.Key, t => t.Value.Task, StringComparer.Ordinal);
-        foreach (var original in state.Construction!.RebuildTasks)
+        foreach (var retained in state.Construction!.RebuildTasks)
         {
+            var original = revisedFields?.GetValueOrDefault(retained.Id) ?? retained;
             if (!tasks.TryGetValue(original.Id, out var restored))
             {
                 if (complete) yield return new("CONSTRUCTION_REBUILD_REMAINING", "/tasks/" + original.Id, "Reconstruct this invalidated task before completing the workflow.");
