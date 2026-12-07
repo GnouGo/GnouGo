@@ -163,6 +163,14 @@ internal static partial class ServerLiveDiagnostics
         var fundingScope = await campaign.FreshAllocationAsync(CancellationToken.None);
         if (run.Length > 70 || !run.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')) throw new ArgumentException("Invalid fresh run identity.");
         var previous = !retained ? await campaign.LoadAsync("planning-evaluation-runs", run) : null;
+        if (localReview && previous is null && resumeRevision is null && sdkWireApi != "responses" &&
+            !(model.McpServers.GetValueOrDefault(BenchmarkCampaign.SdkServer)?.EnvironmentVariables?.Any(pair =>
+                pair.Key.Equals(BenchmarkCampaign.SdkTransportKey, StringComparison.OrdinalIgnoreCase) && pair.Value == BenchmarkCampaign.SdkStructuredTransport) ?? false))
+        {
+            sdkChatToolsReasoningEffort = await model.FreshReviewChatToolsEffortAsync(sdkChatToolsReasoningEffort, CancellationToken.None);
+        }
+        else if (localReview && previous is not null)
+            sdkChatToolsReasoningEffort ??= previous["sdk_chat_tools_reasoning_effort"]?.GetValue<string>();
         var resumeAnswer = previous?["session"]?["status"]?.ToString() == PlanningStatus.Clarification &&
             resumeRevision is not null && args.Contains("--await-planning-clarification", StringComparer.Ordinal);
         if (resumeAnswer && (verifyBaseline is not null || restorePath is not null || settledImport || undispatched is not null))

@@ -893,8 +893,7 @@ internal static partial class PlanningCompactConstruction
             if (recordSchemaSelection && !producerEvidence)
             {
                 var step = state.Construction!.Compact!.CurrentStep!;
-                if (!step.OperationIds.Contains(operation, StringComparer.Ordinal) &&
-                    !InspectionCandidates(state).Any(c => c.Id == capability.Id && c.Version == capability.Version))
+                if (!CanSelectSchemaBranch(state, capability, operation))
                     PlanningConstruction.Fail("CONSTRUCTION_EVIDENCE_INVALID", "/evidenceRequests", "Select the operation for this substep before requesting its schema branches.");
                 if (!step.SchemaPointers.Contains(address, StringComparer.Ordinal)) step.SchemaPointers.Add(address);
             }
@@ -913,6 +912,10 @@ internal static partial class PlanningCompactConstruction
 
     internal static bool IsOriginalDescriptionAddress(string address) =>
         address.StartsWith("description:", StringComparison.Ordinal) || address.StartsWith("source-description:", StringComparison.Ordinal);
+
+    private static bool CanSelectSchemaBranch(PlanningSession state, PlanningCapability capability, string operation) =>
+        State(state).CurrentStep!.OperationIds.Contains(operation, StringComparer.Ordinal) ||
+        InspectionCandidates(state).Any(c => c.Id == capability.Id && c.Version == capability.Version);
 
     internal static string? OriginalDescriptionContinuation(PlanningSession state, string address)
     {

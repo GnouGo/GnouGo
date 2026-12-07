@@ -34,4 +34,6 @@ Use `--schema-portability report` to compare matching source, model, limits and 
 
 The [PR #120 scenario outcomes](../../docs/evidence/pr120-live-qualification/outcomes.json) record the source revisions, observed deliverables, attempts, durations, measured costs and outstanding reservations.
 
+Before fresh local code review planning, the runner checks the campaign's completed native SDK Chat Completions attempts on the pinned endpoint and model. A confirmed rejection of an explicit tool reasoning setting fails preflight. If the default was rejected, the runner can capture `none` when a metered success used the same tool definitions and wire settings. The check issues no provider request. Retained sessions keep their original profile. Final verification still requires the SDK to inspect the pinned checkout and deliver the review.
+
 The [planner architecture](../../docs/workflow-planning-v9.md) describes construction, approval and replay. The [frozen campaign procedures and authorization history](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/tests/GnOuGo.Agent.Planning.Benchmark/README.md) document the commands and gates used for earlier runs. Their scoped grants apply only to their recorded owners.

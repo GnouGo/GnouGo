@@ -40,6 +40,22 @@ internal static partial class PlanningConstruction
         var projected = PlanningContractValidation.ProjectStructuredOutputSchema(schema);
         var context = PlanningCompactConstruction.Context(state, useCandidate: true);
         context["repair"] = PlanningRepairContext.Build(authority);
+        if (state.Construction.Candidate is { LastRejectedRepair: { } rejected } current &&
+            rejected["candidate"]?.ToString() == current.Hash && rejected["base"]?.ToString() == current.BaseHash)
+        {
+            var feedback = rejected.DeepClone();
+            if (feedback["repeatedOnSamePlan"]?.GetValue<bool>() == true && state.Plan is not null &&
+                current.BaseHash == Hash(state.Plan) && feedback["edits"] is JsonArray edits)
+            {
+                var accepted = PlanningRepairPatch.Index(JsonSerializer.SerializeToNode(state.Plan, PlanningJsonContext.Default.TaskPlan)!);
+                foreach (var edit in edits.OfType<JsonObject>())
+                    if (edit["location"]?.ToString() is { } path && authority.RevisionScope.Contains(path, StringComparer.Ordinal) &&
+                        PlanningRepairPatch.FindSite(accepted, path) is { } site)
+                        edit["acceptedValue"] = PlanningJsonTransport.TaskPlanPart(site.Node?.DeepClone());
+            }
+            context["repair"]!["lastRejectedPatch"] = feedback;
+            guidance += " Use the rejected edits and their diagnostics below. Change only the affected slots. Request missing evidence or use reselection when the issued choices permit it.";
+        }
         if (PriorRepairObservations(state) is { } history) context["priorRepairObservations"] = history;
         PlanningCompactConstruction.ConstrainDraftEvidence(state, context, projected);
         return PlanningCompactConstruction.Request(state, (guidance is null ? "" : guidance + "\n") + PlanningPrompt.RepairInstructions +

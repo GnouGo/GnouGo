@@ -42,11 +42,11 @@ internal static partial class PlanningCompactConstruction
         if (context["knownOperations"] is JsonObject directory && directory["next"]?.ToString() is { } next && context["evidence"]?[next] is JsonObject shown &&
             JsonNode.DeepEquals(shown, LoadKnownOperationPage(state, next)))
             addresses.Remove(next);
-        if (State(state).CurrentStep is null) addresses.RemoveWhere(address => !AvailableBeforeSelection(state, address));
+        if (State(state).CurrentStep is null) addresses.RemoveWhere(address => !CanOfferContractEvidence(state, address));
         ConstrainEvidenceChoices(state, context, schema, addresses, maximum: 4);
     }
 
-    private static bool AvailableBeforeSelection(PlanningSession state, string address)
+    private static bool CanOfferContractEvidence(PlanningSession state, string address)
     {
         var separator = address.IndexOf(':');
         if (separator < 0) return true;
@@ -61,7 +61,12 @@ internal static partial class PlanningCompactConstruction
         var version = Uri.UnescapeDataString(identity[(at + 1)..]);
         if (identity != ContractIdentity(operation, version)) return false;
         var tail = end < 0 ? "" : rest[(end + 1)..];
-        try { return CanInspectProducerContractEvidence(state, ExactContract(state, operation, version), kind, tail); }
+        try
+        {
+            var capability = ExactContract(state, operation, version);
+            return State(state).CurrentStep is not null && CanSelectSchemaBranch(state, capability, operation) ||
+                CanInspectProducerContractEvidence(state, capability, kind, tail);
+        }
         catch (PlanningResponseException) { return false; }
     }
 
@@ -113,6 +118,9 @@ internal static partial class PlanningCompactConstruction
             RemoveDisplayedClause(state, addresses, global, global["text"]);
         RemoveDisplayedSelectedOutputs(state, context, addresses);
         PresentScopedRepairObjectives(state, context, addresses);
+        // A retained directory may also describe an operation outside this substep.
+        // Apply the same branch access check as the reader before issuing its link.
+        addresses.RemoveWhere(address => address.StartsWith("schema:", StringComparison.Ordinal) && !CanOfferContractEvidence(state, address));
         var visibleTaskLinks = NavigationEvidence(state, [context["taskEvidence"]]);
         if (context["scopeContext"] is JsonObject scope && scope["path"]?.ToString() is { } path &&
             context["scopeEvidence"]?.ToString() == "scope:" + path && scope["taskCount"]?.GetValue<int>() > 0)
@@ -169,7 +177,8 @@ internal static partial class PlanningCompactConstruction
     internal static void PresentScopedRepairObjectives(PlanningSession state, JsonObject context, HashSet<string> addresses)
     {
         if (context["draft"] is not JsonObject draft || context["repair"]?["tasks"] is not JsonArray tasks ||
-            state.Construction?.Candidate?.AuthorizedPaths is not { Count: > 0 } paths || state.Plan is null) return;
+            state.Construction?.Candidate is not { AuthorizedPaths: { Count: > 0 } paths } candidate || state.Plan is null ||
+            candidate.BaseHash != PlanningConstruction.Hash(state.Plan)) return;
 
         var repairs = tasks.OfType<JsonObject>().ToDictionary(task => task["id"]!.ToString(), StringComparer.Ordinal);
         TaskPlanSymbols? accepted = null;
@@ -188,22 +197,22 @@ internal static partial class PlanningCompactConstruction
                 var address = TaskObjectiveAddress(prior.Task, 0);
                 if (!addresses.Contains(address)) continue;
 
-                // Use the space occupied by the second copy for the accepted version.
-                // Longer originals stay available through their ordinary paged address.
+                // Show the accepted value beside the candidate, paging long originals at their exact version.
                 var pointer = FormattableString.Invariant($"/draft/{phase}/{index}/objective");
-                if (repair["objectivePresentedAt"]?.ToString() == pointer && !repair.ContainsKey("objective") &&
-                    (repair["acceptedObjective"]?.ToString() ?? objective.ToString()) == prior.Task.Objective)
-                {
-                    addresses.Remove(address);
-                    continue;
-                }
-                if (!JsonNode.DeepEquals(objective, repair["objective"])) continue;
-                var replacement = new JsonObject { ["objectivePresentedAt"] = pointer };
-                if (prior.Task.Objective != objective.ToString()) replacement["acceptedObjective"] = prior.Task.Objective;
-                var previous = new JsonObject { ["objective"] = objective.DeepClone() };
-                if (replacement.ToJsonString().Length >= previous.ToJsonString().Length) continue;
+                if (!JsonNode.DeepEquals(objective, repair["objective"]) && repair["objectivePresentedAt"]?.ToString() != pointer) continue;
                 repair.Remove("objective");
-                foreach (var (name, value) in replacement) repair[name] = value!.DeepClone();
+                repair["objectivePresentedAt"] = pointer;
+                if (prior.Task.Objective != objective.ToString())
+                {
+                    var length = OriginalPageLength(prior.Task.Objective, 0);
+                    repair["acceptedObjective"] = prior.Task.Objective[..length];
+                    if (length < prior.Task.Objective.Length)
+                    {
+                        var next = TaskObjectiveAddress(prior.Task, length);
+                        repair["nextAcceptedObjective"] = next;
+                        addresses.Add(next);
+                    }
+                }
                 addresses.Remove(address);
             }
         }
@@ -569,11 +578,11 @@ internal static partial class PlanningCompactConstruction
         if (versionSeparator <= 0) return true;
         var encoded = identity[..versionSeparator];
         var id = Uri.UnescapeDataString(encoded);
-        if (Uri.EscapeDataString(id) != encoded || !new TaskPlanSymbols(plan).Tasks.TryGetValue(id, out var site)) return true;
-        var task = site.Task;
+        if (Uri.EscapeDataString(id) != encoded) return true;
+        var task = new TaskPlanSymbols(plan).Tasks.TryGetValue(id, out var site) ? site.Task : null;
         if (objective)
         {
-            if (address != TaskObjectiveAddress(task, offset))
+            if (task is null || address != TaskObjectiveAddress(task, offset))
             {
                 // A repair can present the candidate and the accepted version of the same task.
                 if (state.Construction?.Candidate is not { } candidate || state.Plan is not { } accepted ||
@@ -589,6 +598,7 @@ internal static partial class PlanningCompactConstruction
         }
         else
         {
+            if (task is null) return true;
             var names = NavigationPorts(state, task).ToArray();
             if (address != TaskPortsAddress(task.Id, names, offset)) return true;
             if (offset >= names.Length && offset != 0) return true;

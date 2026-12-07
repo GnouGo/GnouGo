@@ -78,6 +78,8 @@ public sealed class PlanningConstructionCandidate
     public int Corrections { get; set; }
     public bool BusinessReviewed { get; set; }
     public List<string>? AuthorizedPaths { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonObject? LastRejectedRepair { get; set; }
 }
 
 /// <summary>A bounded edit envelope containing only existing semantic TaskPlan types.</summary>

@@ -31,9 +31,8 @@ internal partial class RepairJsonContext : JsonSerializerContext;
 
 internal static class PlanningRepairPatch
 {
-    // Version 13 adds an additive edit for an existing Boolean predicate.
-    // Already issued version 12 requests retain their exact vocabulary and hash.
-    internal const int CurrentVersion = 13;
+    // Older issued requests keep their original slot vocabulary and authority hash.
+    internal const int CurrentVersion = 14;
     internal static int Version(PlanningSession state) => CurrentVersion;
     internal static JsonObject Template(PlanningSession state) => PlanningSchemas.TaskPlanGrammar(state);
     internal sealed record Slot(string Id, string Location, string Kind, JsonObject ValueSchema, string[] Actions);
@@ -102,6 +101,10 @@ internal static class PlanningRepairPatch
                 if (site is not null && symbols.Values.ContainsKey(path))
                     schema = TypedValue(path) ?? schema;
                 actions.Add("replace");
+                if (version >= 14 && path.Split('/') is ["", "tasks", var owner, "requires"] &&
+                    site?.Node is not null && state.Diagnostics.Any(d => d.Required && d.Code == "REVISION_SCOPE_CHANGED" && d.Location == path) &&
+                    state.Construction?.RebuildTasks.SingleOrDefault(task => task.Id == owner) is { Requires: null })
+                    actions.Add("remove");
                 if (version >= 13 && path.Split('/') is ["", "tasks", _, "condition" or "requires"] &&
                     symbols.Values.TryGetValue(path, out var guard) && guard.Value.Kind == "predicate")
                     actions.Add("conjoin");
@@ -325,7 +328,7 @@ internal static class PlanningRepairPatch
     {
         var repair = RequestContext(request)["repair"];
         var version = repair?["version"]?.GetValue<int>();
-        if (version is 12 or CurrentVersion)
+        if (version is 12 or 13 or CurrentVersion)
         {
             if (state.EditablePaths is not null)
             {

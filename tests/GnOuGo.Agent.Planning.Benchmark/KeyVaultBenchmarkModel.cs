@@ -1170,6 +1170,51 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
             throw new ArgumentException("Invalid explicit SDK Chat Completions tool reasoning effort.");
     }
 
+    internal async Task<string?> FreshReviewChatToolsEffortAsync(string? requested, CancellationToken ct)
+    {
+        var provider = _options.ResolveProvider(Provider)!;
+        var endpoint = new Uri(OpenAiEndpoints.ChatCompletions(provider.Url, provider.ApiVersion));
+        var observations = new List<(string Shape, string Effort, bool Accepted, DateTimeOffset Time)>();
+        var keys = await _campaign.OwnedKeysAsync(BenchmarkHttpJournal.Collection, ct);
+        foreach (var key in keys)
+        {
+            var id = key[(_campaign.Id.Length + 1)..];
+            var separator = id.IndexOf("-copilot:", StringComparison.Ordinal);
+            if (separator != 32 || !Guid.TryParseExact(id[..separator], "N", out _)) continue;
+            var record = await _campaign.LoadAsync(BenchmarkHttpJournal.Collection, id, ct);
+            if (record?["transport"] is not JsonObject wire || wire["Endpoint"]?.ToString() != endpoint.AbsoluteUri ||
+                wire["RequestMethod"]?.ToString() != "POST" || wire["Attempts"] is not JsonArray attempts ||
+                attempts.LastOrDefault() is not JsonObject last || last["ResponseBodyComplete"]?.GetValue<bool>() != true ||
+                last["CompletedAtUtc"]?.GetValue<DateTimeOffset>() is not { } time ||
+                last["Status"]?.GetValue<int>() is not (200 or 400) || wire["RequestBody"]?.GetValue<string>() is not { } body) continue;
+            var payload = JsonNode.Parse(body)!.AsObject();
+            if (payload["model"]?.ToString() != Model || payload["tools"] is not JsonArray tools ||
+                !tools.Any(tool => tool?["type"]?.ToString() == "function")) continue;
+            var accepted = last["Status"]!.GetValue<int>() == 200;
+            if (accepted ? record["usage"] is null : last["FailurePhase"]?.ToString() != "provider_rejection" ||
+                last["Body"]?.GetValue<string>() is not { } error || !RejectedToolReasoning(error)) continue;
+            var effort = payload["reasoning_effort"]?.ToString() ?? "provider-default";
+            // Compare the full tool declarations and wire settings. The conversation and
+            // bounded per-invocation output allocation differ between physical calls.
+            payload.Remove("messages");
+            payload.Remove("reasoning_effort");
+            payload.Remove("max_completion_tokens");
+            observations.Add((PlanningGraphCompiler.Fingerprint(payload.ToJsonString()), effort, accepted, time));
+        }
+        var latest = observations.GroupBy(row => (row.Shape, row.Effort)).Select(group => group.MaxBy(row => row.Time)).ToList();
+        var rejected = latest.Where(row => row.Effort == (requested ?? "medium") && !row.Accepted).ToArray();
+        if (rejected.Length == 0) return requested;
+        if (requested is null && rejected.All(failure => latest.Any(row => row.Shape == failure.Shape && row.Effort == "none" && row.Accepted)))
+            return "none";
+        throw new InvalidOperationException("The selected Chat Completions SDK tool reasoning effort was rejected on the pinned endpoint and model. Select a verified tool profile before planning.");
+
+        static bool RejectedToolReasoning(string error)
+        {
+            try { return JsonNode.Parse(error) is JsonObject body && body["error"] is JsonObject detail && detail["param"]?.ToString() == "reasoning_effort"; }
+            catch (JsonException) { return false; }
+        }
+    }
+
     // GPT-5 uses o200k_base. Count the full visible JSON envelope with headroom
     // for chat framing; retain the larger byte-based reservation for EUR safety.
     internal static int ExecutionInputEstimate(string body) => checked((int)Math.Ceiling(ExecutionTokenizer.Value.CountTokens(body) * 1.25) + 4096);

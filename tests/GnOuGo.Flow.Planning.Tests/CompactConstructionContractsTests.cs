@@ -10,6 +10,25 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class CompactConstructionContractsTests
 {
     [Fact]
+    public void RepairOffersOnlyReadableBranchesFromRetainedContractDirectories()
+    {
+        var state = State();
+        state.Discovery.Resolved.Add(Capability("previous", "Previously used operation."));
+        const string selected = "schema:read@v1:/input/properties/value";
+        const string previous = "schema:previous@v1:/input/properties/value";
+        var context = new JsonObject { ["repair"] = new JsonObject { ["contracts"] = new JsonArray(
+            new JsonObject { ["schemaEvidence"] = previous }, new JsonObject { ["schemaEvidence"] = selected }) } };
+        var schema = PlanningCompactConstruction.DraftSchema(state);
+        PlanningCompactConstruction.ConstrainDraftEvidence(state, context, schema);
+        var choices = schema["properties"]!["evidenceRequests"]!.ToJsonString();
+        Assert.DoesNotContain(previous, choices, StringComparison.Ordinal);
+        Assert.Contains(selected, choices, StringComparison.Ordinal);
+        Assert.Empty(state.Construction!.Compact!.CurrentStep!.SchemaPointers);
+        PlanningConstruction.LoadEvidence(state, [selected]);
+        Assert.Contains(selected, state.Construction.Compact.CurrentStep.SchemaPointers);
+    }
+
+    [Fact]
     public void IntermediateControlDerivesCommitmentsFromContributedOperations()
     {
         var state = State();

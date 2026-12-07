@@ -1061,6 +1061,42 @@ public sealed partial class BenchmarkAdmissionTests
         Assert.Equal(0L, (await BenchmarkHttpJournal.AccountingAsync(fixture.Campaign, ct: Ct))["calls"]!.GetValue<long>());
     }
 
+    [Theory]
+    [InlineData("matching", true)]
+    [InlineData("other_tools", false)]
+    [InlineData("other_model", false)]
+    [InlineData("other_endpoint", false)]
+    public async Task FreshReviewRequiresMatchingSdkWireEvidenceBeforeChoosingAnotherEffort(string control, bool verified)
+    {
+        using var fixture = new Fixture();
+        using var handler = new ToolReasoningHandler();
+        using var http = new HttpClient(handler);
+        using var model = RuntimeModel(fixture, RuntimeOptions(), http);
+        var uri = "https://example.invalid/v1/chat/completions";
+        const string body = """{"model":"pinned","messages":[{"role":"user","content":"inspect"}],"tools":[{"type":"custom","custom":{"name":"edit"}},{"type":"function","function":{"name":"view"}}],"max_tokens":8192}""";
+        var owner = Guid.NewGuid().ToString("N");
+        var headers = new Dictionary<string, string> { ["X-GnOuGo-Inference-Upstream"] = uri, ["X-GnOuGo-Inference-Request"] = "accepted" };
+        Assert.Equal(200, (await model.ProxyInferenceAsync(owner, headers, body, Ct, "none")).Status);
+        var acceptedId = owner + "-copilot:" + PlanningGraphCompiler.Fingerprint("accepted");
+        var accepted = (await fixture.Campaign.LoadAsync(BenchmarkHttpJournal.Collection, acceptedId, Ct))!;
+        var wire = accepted["transport"]!;
+        if (control == "other_endpoint") wire["Endpoint"] = uri.Replace("example.invalid", "other.invalid", StringComparison.Ordinal);
+        if (control is "other_model" or "other_tools")
+        {
+            var payload = JsonNode.Parse(wire["RequestBody"]!.ToString())!;
+            if (control == "other_model") payload["model"] = "other";
+            else payload["tools"]!.AsArray().RemoveAt(0);
+            wire["RequestBody"] = payload.ToJsonString();
+        }
+        await fixture.Campaign.SaveAsync(BenchmarkHttpJournal.Collection, acceptedId, accepted, Ct);
+        headers["X-GnOuGo-Inference-Request"] = "rejected";
+        Assert.Equal(400, (await model.ProxyInferenceAsync(owner, headers, body, Ct)).Status);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => model.FreshReviewChatToolsEffortAsync("medium", Ct));
+        if (verified) Assert.Equal("none", await model.FreshReviewChatToolsEffortAsync(null, Ct));
+        else await Assert.ThrowsAsync<InvalidOperationException>(() => model.FreshReviewChatToolsEffortAsync(null, Ct));
+        Assert.Equal(2, handler.Calls);
+    }
+
     private sealed class ToolReasoningHandler : HttpMessageHandler
     {
         internal int Calls;

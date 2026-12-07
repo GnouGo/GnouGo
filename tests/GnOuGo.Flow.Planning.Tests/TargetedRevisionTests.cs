@@ -13,6 +13,36 @@ public sealed class TargetedRevisionTests
     private static string Plan(TaskPlan? plan) => JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan);
 
     [Fact]
+    public void ScopedRebuildCanRestoreAnAbsentPreconditionOnlyAtItsDiagnosedSlot()
+    {
+        var state = PlannerFixture.Session();
+        state.Catalog = new();
+        state.Plan = PlanningCorpus.Greeting();
+        var original = PlanningConstruction.Clone(state.Plan).Root.Tasks.Single();
+        var task = state.Plan.Root.Tasks.Single();
+        task.Requires = new() { Kind = "boolean", Boolean = true };
+        var path = "/tasks/" + task.Id + "/requires";
+        state.EditablePaths = state.RevisionScope = [path];
+        state.Construction = new() { RebuildTasks = [original] };
+        state.Diagnostics = [new("REVISION_SCOPE_CHANGED", path, "The original precondition was absent. Omit requires.")];
+        var patch = new RepairPatch { Edits = [new() { Slot = "s0", Action = "remove" }] };
+        var historical = new LLMRequest
+        {
+            Prompt = "Repair\n" + new JsonObject { ["repair"] = new JsonObject { ["version"] = 13, ["authority"] = PlanningRepairPatch.Authority(state, 13) } },
+            StructuredOutputSchema = PlanningRepairPatch.Schema(state, PlanningRepairPatch.Template(state), 13)
+        };
+        Assert.Throws<PlanningResponseException>(() => PlanningRepairPatch.Apply(state, patch, historical));
+        var corrected = PlanningRepairPatch.Apply(state, patch, RepairPatchTests.Request(state));
+        Assert.Null(corrected.Root.Tasks.Single().Requires);
+        Assert.NotNull(task.Requires);
+        state.Diagnostics.Clear();
+        Assert.DoesNotContain("remove", RepairPatchTests.Slots(state).Single().Actions);
+        original.Requires = task.Requires;
+        state.Diagnostics = [new("REVISION_SCOPE_CHANGED", path, "Restore the original expression.")];
+        Assert.DoesNotContain("remove", RepairPatchTests.Slots(state).Single().Actions);
+    }
+
+    [Fact]
     public void ExistingIssuedGuardRetainsItsVersionAndRejectsAdditiveOrRedundantEdits()
     {
         var state = PlannerFixture.Session();

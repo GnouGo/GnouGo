@@ -453,7 +453,18 @@ public sealed partial class HybridWorkflowPlanner
         if (correction.Clarifications is { } questions)
         { PlanningClarifications.Suspend(state, questions); state.PendingQuestions = questions; state.Status = PlanningStatus.Clarification; return; }
         if (correction.Patch is null) PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/patch", "Return the issued semantic repair.");
-        var revised = PlanningRepairPatch.Apply(repairState, correction.Patch!, request, draft.OpenScopes.ToHashSet(StringComparer.Ordinal));
+        TaskPlan revised;
+        try { revised = PlanningRepairPatch.Apply(repairState, correction.Patch!, request, draft.OpenScopes.ToHashSet(StringComparer.Ordinal)); }
+        catch (PlanningResponseException ex)
+        {
+            RememberRejection(ex.Diagnostics);
+            throw;
+        }
+        catch (WorkflowRuntimeException ex) when (ex.Code == "REPLAN_NO_PROGRESS")
+        {
+            RememberRejection([new(ex.Code, "/patch", ex.Message)]);
+            throw;
+        }
         if (guardPaths.Length > 0)
         {
             var before = new TaskPlanSymbols(draft.Plan); var after = new TaskPlanSymbols(revised);
@@ -465,7 +476,12 @@ public sealed partial class HybridWorkflowPlanner
         PlanningConstruction.PreserveAccepted(state, revised);
         var hash = PlanningConstruction.Hash(revised);
         if (hash == draft.Hash || PlanningConstruction.PreviouslyRejected(state, draft, hash))
-            throw new WorkflowRuntimeException("REPLAN_NO_PROGRESS", "The correction repeated a rejected candidate or made no semantic change.");
+        {
+            const string message = "The correction repeated a rejected candidate or made no semantic change.";
+            RememberRejection([new("REPLAN_NO_PROGRESS", "/patch", message)]);
+            throw new WorkflowRuntimeException("REPLAN_NO_PROGRESS", message);
+        }
+        draft.LastRejectedRepair = null;
         draft.Plan = revised; draft.Hash = hash; draft.BusinessReviewed = false;
         PlanningConstruction.InvalidateRevisedCheckpoints(state);
         // Task/scope evidence describes the previous candidate. Its consumed
@@ -474,6 +490,21 @@ public sealed partial class HybridWorkflowPlanner
         PlanningConstruction.RefreshCandidate(state);
         construction.PendingReviewContext = null; construction.PendingReviewHash = null;
         await ValidateConstructionCandidateAsync(state, runtime, ct);
+        if (draft.Diagnostics.Count > 0) RememberRejection(draft.Diagnostics);
+
+        void RememberRejection(IEnumerable<PlanningDiagnostic> diagnostics)
+        {
+            var slots = PlanningRepairPatch.RequestContext(request)["repair"]!["slots"]!.AsArray();
+            var edits = normalized["patch"]!["edits"]!.DeepClone().AsArray();
+            foreach (var edit in edits.OfType<JsonObject>())
+                if (slots.FirstOrDefault(slot => slot!["id"]!.ToString() == edit["slot"]?.ToString())?["location"] is { } location)
+                    edit["location"] = location.DeepClone();
+            var findings = PlanningJsonTransport.Diagnostics(diagnostics);
+            var repeated = draft.LastRejectedRepair is { } prior && prior["candidate"]?.ToString() == draft.Hash &&
+                prior["base"]?.ToString() == draft.BaseHash && JsonNode.DeepEquals(prior["diagnostics"], findings);
+            draft.LastRejectedRepair = new() { ["candidate"] = draft.Hash, ["base"] = draft.BaseHash,
+                ["edits"] = edits, ["diagnostics"] = findings, ["repeatedOnSamePlan"] = repeated };
+        }
     }
 
     private static async Task AcceptConstructionAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)
