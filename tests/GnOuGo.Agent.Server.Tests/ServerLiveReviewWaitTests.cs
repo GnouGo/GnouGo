@@ -242,6 +242,40 @@ public sealed class ServerLiveReviewWaitTests
     }
 
     [Theory]
+    [InlineData("settled", true)]
+    [InlineData("pending", false)]
+    [InlineData("unmeasured", false)]
+    [InlineData("no_question", false)]
+    [InlineData("different_run", false)]
+    [InlineData("execution_started", false)]
+    [InlineData("changed_snapshot", false)]
+    public void UnansweredClarificationCanResumeOnlyAtItsExactSettledRevision(string variant, bool eligible)
+    {
+        const string request = "question:1:request:schema";
+        var state = new PlanningSession
+        {
+            Request = new() { TenantId = "benchmark", SessionId = "question", Name = "user-request" },
+            Revision = 7, Status = PlanningStatus.Clarification, ModelCalls = 1,
+            RequestMeasurements = [new() { RequestId = request }],
+            PendingQuestions = variant == "no_question" ? [] : [new("format", "Which format?", [], null)],
+            PendingCall = variant == "pending" ? new() { Id = request } : null,
+            Usage = new() { JournaledAttempts = new Dictionary<string, LLMJournaledAttempt>
+                { [request + ":attempt:1"] = new(20, 20, 1, 1, variant == "unmeasured" ? null : new(2, 1, 3, 0.1m, 0.1m, new string('a', 64))) } }
+        };
+        var report = new JsonObject
+        {
+            ["session_id"] = "question", ["run"] = variant == "different_run" ? "another" : state.Request.Name,
+            ["session"] = JsonNode.Parse(Serialize(state)),
+            ["result"] = new JsonObject { ["status"] = state.Status, ["execution_status"] = "not_started" }
+        };
+        if (variant == "execution_started") report["execution_started"] = true;
+        if (variant == "changed_snapshot") report["session"]!["revision"] = 6;
+        if (eligible) ServerLiveDiagnostics.RequireScopedResume(report, state, "7", resumeAnswer: true);
+        else Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(report, state, "7", resumeAnswer: true));
+        Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(report, state, "7"));
+    }
+
+    [Theory]
     [InlineData("settled")]
     [InlineData("pending")]
     [InlineData("unsettled")]

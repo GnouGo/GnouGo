@@ -163,6 +163,10 @@ internal static partial class ServerLiveDiagnostics
         var fundingScope = await campaign.FreshAllocationAsync(CancellationToken.None);
         if (run.Length > 70 || !run.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')) throw new ArgumentException("Invalid fresh run identity.");
         var previous = !retained ? await campaign.LoadAsync("planning-evaluation-runs", run) : null;
+        var resumeAnswer = previous?["session"]?["status"]?.ToString() == PlanningStatus.Clarification &&
+            resumeRevision is not null && args.Contains("--await-planning-clarification", StringComparer.Ordinal);
+        if (resumeAnswer && (verifyBaseline is not null || restorePath is not null || settledImport || undispatched is not null))
+            throw new PlanningConflictException("An unanswered clarification resumes on the original production sources with its captured state.");
         var pendingOwner = undispatched is null ? null :
             previous?["session"]?.Deserialize(PlanningJsonContext.Default.PlanningSession)
             ?? throw new PlanningConflictException("The interrupted run has no saved observation.");
@@ -718,7 +722,7 @@ internal static partial class ServerLiveDiagnostics
         PlanningSession? baselineToVerify = null;
         // Hold the normal owner lease through the MCP and configuration checks. Automatic
         // recovery may otherwise run a generating session as soon as the host starts.
-        await using var importLease = settledImport || undispatched is not null
+        await using var importLease = settledImport || undispatched is not null || resumeAnswer
             ? await PlanningSessionLease.TryAcquireAsync(app.Services.GetRequiredService<IDbContextFactory<PlanningDbContext>>(),
                 previous!["session"]!["request"]!["tenantId"]!.ToString(), previous["session_id"]!.ToString(), CancellationToken.None)
                 ?? throw new PlanningConflictException("The imported session still has an active owner.")
@@ -733,8 +737,9 @@ internal static partial class ServerLiveDiagnostics
                 RequireUndispatchedOwner(previous, current, resumeRevision!, undispatched);
                 await VerifyUndispatchedImportAsync(campaign, current, CancellationToken.None);
             }
-            else RequireScopedResume(previous, current, resumeRevision!, settledImport);
-            if (settledImport || undispatched is not null)
+            else RequireScopedResume(previous, current, resumeRevision!, settledImport, resumeAnswer);
+            if (resumeAnswer) await RequireNotCancelledAsync(app, current, CancellationToken.None);
+            if (settledImport || undispatched is not null || resumeAnswer)
             {
                 if (selectedTransport is null || !JsonNode.DeepEquals(current.Request.Options[PlanningTransportPolicies.OptionName],
                         JsonSerializer.SerializeToNode(selectedTransport, PlanningJsonContext.Default.PlanningTransportPolicy)))
@@ -1158,6 +1163,16 @@ internal static partial class ServerLiveDiagnostics
                             ["revision"] = revision, ["calls"] = state.ModelCalls,
                             ["diagnostics"] = new JsonArray(state.Diagnostics.Select(d => (JsonNode)JsonValue.Create(d.Code)).ToArray()) }.ToJsonString());
                     }
+                    if (awaitingAnswer && app.Lifetime.ApplicationStopping.IsCancellationRequested && CanResumeUnansweredClarification(report, state))
+                    {
+                        if (observer is { HasExited: false })
+                        {
+                            observer.Kill(entireProcessTree: true);
+                            await observer.WaitForExitAsync();
+                        }
+                        Console.WriteLine(new JsonObject { ["parked_planning_answer"] = id, ["revision"] = state.Revision }.ToJsonString());
+                        break;
+                    }
                     if (!awaitingAnswer && (PlanningStatus.IsWaiting(state.Status) || PlanningStatus.IsTerminal(state.Status)))
                     {
                         if (awaitScopedRevision && ServerLiveReviewWait.CanOfferScopedRevision(state))
@@ -1443,15 +1458,25 @@ internal static partial class ServerLiveDiagnostics
             throw new PlanningConflictException("Retained execution requires unchanged production source and the original frozen tools.");
     }
 
-    internal static void RequireScopedResume(JsonObject previous, PlanningSession current, string expectedRevision, bool settledImport = false)
+    internal static void RequireScopedResume(JsonObject previous, PlanningSession current, string expectedRevision,
+        bool settledImport = false, bool resumeAnswer = false)
     {
+        var eligible = resumeAnswer ? !settledImport && CanResumeUnansweredClarification(previous, current) :
+            settledImport ? CanResumeSettledImport(previous, current) : ServerLiveReviewWait.CanOfferScopedRevision(current);
         if (previous["execution_started"] is not null || previous["saved_agent_id"] is not null ||
             previous["session_id"]?.ToString() != current.Request.SessionId ||
             expectedRevision != current.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
-            !(settledImport ? CanResumeSettledImport(previous, current) : ServerLiveReviewWait.CanOfferScopedRevision(current)) ||
+            !eligible ||
             !JsonNode.DeepEquals(previous["session"], JsonSerializer.SerializeToNode(current, PlanningJsonContext.Default.PlanningSession)))
             throw new PlanningConflictException("Scoped resumption requires the exact unexecuted revision at the selected recovery boundary.");
     }
+
+    private static bool CanResumeUnansweredClarification(JsonObject previous, PlanningSession current) =>
+        current.Status == PlanningStatus.Clarification && current.Request.TenantId == "benchmark" &&
+        current.Request.Name == previous["run"]?.ToString() && current.PendingQuestions is { Count: > 0 } &&
+        current.PendingCall is null && current.ApprovedHash is null && current.SavedAgentId is null &&
+        previous["result"]?["status"]?.ToString() == PlanningStatus.Clarification && previous["result"]?["execution_status"]?.ToString() == "not_started" &&
+        HasSettledRequestSequence(current);
 
     private static bool CanResumeSettledImport(JsonObject previous, PlanningSession current)
     {
