@@ -391,10 +391,14 @@ public sealed class CompactConstructionTests
         state.Status = PlanningStatus.Stopped;
         const string path = "/tasks/greet/outputs/message";
         var planner = new HybridWorkflowPlanner();
-        var runtime = new TestRuntime { Respond = (request, _) => Wire(request, new()
+        var runtime = new TestRuntime { Respond = (request, _) =>
         {
-            ["patch"] = new JsonObject { ["edits"] = new JsonArray(new JsonObject { ["slot"] = "s0", ["action"] = "replace", ["value"] = original.DeepClone() }) }
-        }) };
+            var value = original.DeepClone();
+            if (Context(request)["repair"]?["lastRejectedPatch"]?["edits"]?[0]?["acceptedValue"] is not null)
+                value["text"] = "Hello again";
+            return Wire(request, new() { ["patch"] = new JsonObject { ["edits"] = new JsonArray(
+                new JsonObject { ["slot"] = "s0", ["action"] = "replace", ["value"] = value }) } });
+        } };
         state = await planner.AdvanceAsync(state, new() { Kind = "revise", ExpectedRevision = state.Revision,
             PreserveRequirements = true, ArtifactHash = state.ComputeArtifactHash(), EditablePaths = [path],
             Text = "Correct the greeting value." }, runtime, PlannerFixture.Ct);
@@ -409,6 +413,10 @@ public sealed class CompactConstructionTests
         Assert.Equal("Hello", edit["acceptedValue"]!["value"]!["text"]!.ToString());
         Assert.Equal("REPLAN_NO_PROGRESS", Assert.Single(feedback["diagnostics"]!.AsArray())!["code"]!.ToString());
         Assert.Equal(hash, PlanningConstruction.Hash(state.Plan));
+        var corrected = state.Construction!.Candidate!;
+        Assert.Equal("Hello again", corrected.Plan.Root.Tasks.Single().Outputs.Single().Value.Text);
+        Assert.DoesNotContain(corrected.Diagnostics, finding => finding.Code == "REPLAN_NO_PROGRESS");
+        Assert.Null(corrected.LastRejectedRepair);
     }
 
     [Fact]
