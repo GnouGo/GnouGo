@@ -1,5 +1,5 @@
 {
-  "observed_utc": "2026-12-07T21:06:18Z",
+  "observed_utc": "2026-12-07T22:07:37Z",
   "accounting": {
     "campaign": "pr120-agent-routing-20261126-30",
     "ceiling_eur": 220,
@@ -21,7 +21,17 @@
       "campaign_headroom_eur": 19.0624642444107414032242498853,
       "campaign_headroom_after_protected_reserve_eur": 10.3124642444107414032242498853,
       "globally_available_funding": null,
-      "inspection_dispatches": 0
+      "inspection_dispatches": 0,
+      "subsequent_admission": {
+        "run": "deck-2f90efe9-baseline-b",
+        "status": "blocked",
+        "audit_error": "unretained_diagnostic_application_hold",
+        "physical_attempts": 4543,
+        "known_cost_eur": 192.50333486578493695895577075,
+        "http_reserved_eur": 8.263127225866719935271930076,
+        "unknown_attempts": 14,
+        "retained_application_reservations_eur": null
+      }
     },
     "pre_incident_audit": {
       "calls": 4476,
@@ -56,6 +66,64 @@
     }
   },
   "current_runs": [
+    {
+      "scenario": "deckcraft",
+      "run": "deck-2f90efe9-baseline-b",
+      "source": "2f90efe9a68636bbf2a135f87e08b3ddf14d078a",
+      "mode": "live_server",
+      "plan_origin": "accepted_baseline",
+      "source_run": "deck-e004df59-baseline-b",
+      "source_revision": 64,
+      "source_checkpoint": 2,
+      "source_plan_hash": "38a8018079d1a6fb65640f7721a399b3157bf9391ad82c49532ab10da34f94d0",
+      "destination_baseline_hash": "e5458b0b454f87b99db7db34572770ef2cd407e3a751f9c22bb7919fd6c1aa71",
+      "qualified_cli_sha256": "ca9be24adfcbb9667060b3f8aeebf8fcd51655d4389622fade27765d26dbd394",
+      "session_id": "1af669b1bcc04e2fbdb8763b91b7d9f5",
+      "planning": "stopped",
+      "planning_phase": "construction_draft",
+      "planning_revision": 80,
+      "accepted_checkpoints": 5,
+      "latest_accepted_plan_hash": "d08a52b11e79b88141d27bff7a0200d51fec09e3819e46321bff932645ae3a4b",
+      "planning_http_attempts": 36,
+      "logical_planning_calls": 36,
+      "execution_http_attempts": 0,
+      "execution": "not_started",
+      "deliverable_verified": false,
+      "elapsed_seconds": 2758.179414,
+      "host_awake_elapsed_seconds_estimate": 2758.179414,
+      "elapsed_basis": "Run start through stop. Windows system-required sleep inhibition was active and no sleep entry was observed.",
+      "planning_unresolved_attempts": 1,
+      "planning_known_eur": 1.4989775239498894620486366982,
+      "planning_reserved_eur": 0.2978951731761238025055268976,
+      "same_attempt_application_hold_eur": 0.2970593649332719742291762540,
+      "blocker": "MODEL_DISPATCH_UNVERIFIABLE",
+      "attempt_36": {
+        "observed_http_status": 200,
+        "timeout_seconds": 600,
+        "failure_phase": "response_body",
+        "partial_bytes": 5878556,
+        "data_frames_read": 17881,
+        "incomplete_last_frame": true,
+        "text_characters": 284400,
+        "trailing_whitespace_characters": 283820,
+        "finish_frames": 0,
+        "usage_frames": 0,
+        "exact_receipt_get_status": 404,
+        "generation_retries": 0,
+        "timeout_retention_preview_sha256": "7f80570ac90b161d71bf259c41a3f20ee470067a963cdf7943f3f4c2c3aefe30"
+      },
+      "isolated_position_guard_check": {
+        "scope": "One accepted guard repeated the preceding count test. Its objective also required eight observed indices in order and the exact first title.",
+        "cases": 11,
+        "original_accepted_wrong_index_or_title_cases": 9,
+        "corrected_accepted_wrong_index_or_title_cases": 0,
+        "corrected_accepted_valid_case": true,
+        "short_deck_rejected_before_and_after": true,
+        "full_plan_compile_diagnostics_before_and_after": 0,
+        "provider_dispatches": 0,
+        "live_applied": false
+      }
+    },
     {
       "scenario": "deckcraft",
       "run": "deck-e004df59-baseline-b",
