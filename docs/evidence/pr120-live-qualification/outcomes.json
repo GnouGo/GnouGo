@@ -1,5 +1,5 @@
 {
-  "observed_utc": "2026-12-07T18:43:53+00:00",
+  "observed_utc": "2026-12-07T21:06:18Z",
   "accounting": {
     "campaign": "pr120-agent-routing-20261126-30",
     "ceiling_eur": 220,
@@ -9,6 +9,21 @@
     "protected_execution_reserve_eur": 8.75,
     "opening_other_application_exposure_eur": 1.9647508919682904737575167342,
     "latest_audit": {
+      "observed_utc": "2026-12-07T21:06:18Z",
+      "scope": "After permanent retention of request 31 and before admitting the next DeckCraft session.",
+      "calls": 4507,
+      "known_cost_eur": 191.00435734183504749690713389,
+      "reserved_cost_eur": 7.965232052690596132766403178,
+      "unknown_attempts": 13,
+      "cost_upper_bound_eur": 198.96958939452564362967353707,
+      "other_application_exposure_eur": 1.9679463610636149671022130447,
+      "protected_execution_reserve_eur": 8.75,
+      "campaign_headroom_eur": 19.0624642444107414032242498853,
+      "campaign_headroom_after_protected_reserve_eur": 10.3124642444107414032242498853,
+      "globally_available_funding": null,
+      "inspection_dispatches": 0
+    },
+    "pre_incident_audit": {
       "calls": 4476,
       "known_cost_eur": 189.46571972208560018666395022,
       "reserved_cost_eur": 7.4791322000745312838349367076,
@@ -20,7 +35,7 @@
       "globally_available_funding": null,
       "basis": "Measured usage at campaign tariff. Historical uncertainties keep their reservations.",
       "inspection_dispatches": 0,
-      "scope": "Last complete admission audit, after Code and before DeckCraft. Current admission is blocked.",
+      "scope": "After Code and before the interrupted DeckCraft session.",
       "subsequent_admission": {
         "status": "blocked",
         "audit_error": "unretained_diagnostic_application_hold",
@@ -66,6 +81,22 @@
       "blocker_detail": "The captured Server planning deadline elapsed. The Server recorded no monetary refusal for request 31.",
       "physical_attempt_deadline_utc": "2026-12-07T11:35:30.9960039Z",
       "server_deadline_utc": "2026-12-07T11:55:55.7257195Z",
+      "permanent_retention": {
+        "worker_source": "2f90efe9a68636bbf2a135f87e08b3ddf14d078a",
+        "applied_utc": "2026-12-07T21:00:22.3665130Z",
+        "evidence_sha256": "cc5e7b9fb5383016b167f2646f9f71aeb71c82161a624e408ed032687ab5a028",
+        "authorization_sha256": "f85fc56ba51a5f562065c6cadf27f4d2c99a915a71d01ed566530affe4a8c804",
+        "outcome": "inconclusive",
+        "request_replay_forbidden": true,
+        "run_continuation_forbidden": true,
+        "unchanged_original_record_entries": 7,
+        "prior_authorizations_verified": 14,
+        "new_authorizations": 1,
+        "application_hold_eur": 0.4879825942042403481159151930,
+        "http_hold_eur": 0.4860998526160648489314664701,
+        "uncovered_application_hold_eur": 0.0018827415881754991844487229,
+        "provider_dispatches": 0
+      },
       "logical_planning_calls": 31,
       "planning_http_attempts": 31,
       "execution_http_attempts": 0,
