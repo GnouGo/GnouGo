@@ -107,6 +107,7 @@ public sealed class RoutingLLMClient
         {
             throw;
         }
+        catch (StructuredOutputStalledException) { throw; }
         catch (Exception ex)
         {
             LLMHttpRetryContext.Current?.RethrowJournalFailure();

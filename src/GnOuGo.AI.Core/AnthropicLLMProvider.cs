@@ -16,7 +16,7 @@ public sealed class AnthropicLLMProvider : ILLMProvider, ILLMModelCatalogProvide
 {
 	public const string DefaultEndpoint = "https://api.anthropic.com/v1";
 	private const string AnthropicVersion = "2023-06-01";
-	private const string StructuredOutputToolName = "gnougo_structured_output";
+	internal const string StructuredOutputToolName = "gnougo_structured_output";
 
 	private static readonly TimeSpan BackgroundInitialPollDelay = TimeSpan.FromSeconds(2);
 	private static readonly TimeSpan BackgroundMaxPollDelay = TimeSpan.FromSeconds(15);

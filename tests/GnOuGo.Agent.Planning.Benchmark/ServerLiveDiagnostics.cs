@@ -316,6 +316,8 @@ internal static partial class ServerLiveDiagnostics
                 $"--TypedWorkflowPlanning:TransportPolicy:BaseDelayMilliseconds={transport.BaseDelayMilliseconds}",
                 $"--TypedWorkflowPlanning:TransportPolicy:MaxDelayMilliseconds={transport.MaxDelayMilliseconds}",
                 $"--TypedWorkflowPlanning:TransportPolicy:MaxTotalDelayMilliseconds={transport.MaxTotalDelayMilliseconds}" }).ToArray();
+            if (transport.MaxStructuralWhitespaceRegenerations is { } regenerations)
+                hostArgs = hostArgs.Append($"--TypedWorkflowPlanning:TransportPolicy:MaxStructuralWhitespaceRegenerations={regenerations}").ToArray();
             if (transport.IndependentGenerationMaxElapsedMilliseconds is { } total)
                 hostArgs = hostArgs.Append($"--TypedWorkflowPlanning:TransportPolicy:IndependentGenerationMaxElapsedMilliseconds={total}").ToArray();
         }
@@ -518,6 +520,19 @@ internal static partial class ServerLiveDiagnostics
                 SchemaPortabilityCampaign.Option(args, "--probe-output-tokens") is { } allocation
                     ? int.Parse(allocation, System.Globalization.CultureInfo.InvariantCulture) : original?.MaxTokens ?? 1024,
                 SchemaPortabilityCampaign.Option(args, "--probe-structured-strict") is { } strict ? bool.Parse(strict) : null);
+            if (SchemaPortabilityCampaign.Option(args, "--probe-contract-file") is { } contractFile)
+            {
+                if (original is null || args.Any(a => a.StartsWith("--probe-", StringComparison.Ordinal) &&
+                    a is not ("--probe-source-request" or "--probe-contract-file")))
+                    throw new ArgumentException("A reduced contract comparison requires an owned source request and unchanged model settings.");
+                var fixture = JsonNode.Parse(await File.ReadAllTextAsync(contractFile, context.RequestAborted))!.AsObject();
+                request.Prompt = fixture["prompt"]!.GetValue<string>();
+                request.StructuredOutputSchema = fixture["schema"]!.DeepClone().AsObject();
+                if (PlanningContractValidation.ValidateSchema(request.StructuredOutputSchema.AsObject(), strict: true).Count > 0)
+                    throw new ArgumentException("The reduced probe schema is invalid.");
+                request.ClientRequestId = null;
+                request.ClientRequestId = run + ":probe:" + nonce + ":" + PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(request, PlanningJsonContext.Default.LLMRequest));
+            }
             if (SchemaPortabilityCampaign.Option(args, "--probe-prompt-amendment") is { } amendmentFile)
             {
                 if (original is null || args.Any(a => a.StartsWith("--probe-", StringComparison.Ordinal) &&

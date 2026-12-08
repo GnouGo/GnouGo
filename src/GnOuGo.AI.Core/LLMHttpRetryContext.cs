@@ -172,10 +172,11 @@ public sealed class LLMHttpRetryContext
     internal ILLMHttpRetryJournal Journal { get; }
     internal LLMProviderRetryPolicyOptions? PolicyOverride { get; }
     internal int? IndependentGenerationMaxElapsedMilliseconds { get; }
+    internal int? MaxStructuralWhitespaceRegenerations { get; }
     private ExceptionDispatchInfo? _journalFailure;
 
     public LLMHttpRetryContext(string requestId, ILLMHttpRetryJournal journal, LLMProviderRetryPolicyOptions? policyOverride = null,
-        int? independentGenerationMaxElapsedMilliseconds = null, TimeProvider? time = null)
+        int? independentGenerationMaxElapsedMilliseconds = null, TimeProvider? time = null, int? maxStructuralWhitespaceRegenerations = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(requestId);
         ArgumentNullException.ThrowIfNull(journal);
@@ -188,6 +189,9 @@ public sealed class LLMHttpRetryContext
             policyOverride.AttemptTimeoutMilliseconds <= 0 || policyOverride.BaseDelayMilliseconds <= 0 ||
             policyOverride.MaxDelayMilliseconds < policyOverride.BaseDelayMilliseconds || policyOverride.MaxTotalDelayMilliseconds < 0))
             throw new ArgumentException("A confirmed-response policy requires at most three attempts and no uncertain retries.", nameof(policyOverride));
+        if (maxStructuralWhitespaceRegenerations is < 0 or > 1 || maxStructuralWhitespaceRegenerations.HasValue && policyOverride is null)
+            throw new ArgumentOutOfRangeException(nameof(maxStructuralWhitespaceRegenerations));
+        MaxStructuralWhitespaceRegenerations = maxStructuralWhitespaceRegenerations;
         Time = time ?? TimeProvider.System;
         RequestId = requestId;
         Journal = journal;
@@ -230,7 +234,7 @@ public sealed class LLMHttpRetryContext
         ArgumentNullException.ThrowIfNull(journal);
         var owner = Ambient.Value ?? throw new InvalidOperationException("An active host HTTP journal is required.");
         Ambient.Value = new(owner.RequestId, new RequiredJournal(owner.Journal, journal), owner.PolicyOverride,
-            owner.IndependentGenerationMaxElapsedMilliseconds);
+            owner.IndependentGenerationMaxElapsedMilliseconds, owner.Time, owner.MaxStructuralWhitespaceRegenerations);
         return new Scope(owner);
     }
 

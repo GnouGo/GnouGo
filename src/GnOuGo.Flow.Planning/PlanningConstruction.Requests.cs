@@ -75,6 +75,8 @@ internal static partial class PlanningConstruction
         {
             foreach (var task in (scope["tasks"] as JsonArray ?? []).Concat(scope["always"] as JsonArray ?? []).OfType<JsonObject>())
             {
+                PlanningConditionGroups.NormalizeField(task, "requires");
+                PlanningConditionGroups.NormalizeField(task, "condition");
                 if (task["kind"]?.ToString() == "foreach" && task["itemLimit"] is { } limit)
                 {
                     if (task.ContainsKey("maxItems")) throw new PlanningConflictException("The loop contains two iteration limits.");

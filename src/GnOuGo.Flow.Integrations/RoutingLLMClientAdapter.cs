@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
 using GnOuGo.AI.Core;
 using GnOuGo.Flow.Core.Runtime;
+using GnOuGo.Flow.Core.Expressions;
+using GnOuGo.Flow.Core.Models;
 
 namespace GnOuGo.Flow.Integrations;
 
@@ -91,6 +93,11 @@ public sealed class RoutingLLMClientAdapter : ILLMClient, ILLMCapabilityResolver
         try
         {
             aiResponse = await _inner.CallAsync(aiRequest, ct);
+        }
+        catch (StructuredOutputStalledException ex)
+        {
+            throw new WorkflowRuntimeException(ErrorCodes.ModelOutputStalled, ex.Message,
+                details: new JsonObject { ["request_id"] = request.ClientRequestId, ["replay_allowed"] = false });
         }
         catch (LLMProviderException ex)
         {

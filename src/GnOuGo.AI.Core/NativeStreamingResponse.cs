@@ -11,14 +11,15 @@ public static class NativeStreamingResponse
         => ReadAsync(stream, protocol, new LLMHttpAttempt(), static () => Task.CompletedTask, ct);
 
 
-    internal static async Task<JsonObject> ReadAsync(Stream stream, string protocol, LLMHttpAttempt attempt, Func<Task> checkpoint, CancellationToken ct)
+    internal static async Task<JsonObject> ReadAsync(Stream stream, string protocol, LLMHttpAttempt attempt, Func<Task> checkpoint, CancellationToken ct, bool detectStructuralWhitespace = false)
     {
+        var whitespace = detectStructuralWhitespace ? new StructuralWhitespaceMonitor() : null;
         return protocol switch
         {
-            LLMTransportResolver.ChatCompletions => await ChatAsync(stream, attempt, checkpoint, ct),
-            LLMTransportResolver.Responses => await ResponsesAsync(stream, attempt, checkpoint, ct),
-            LLMTransportResolver.Messages => await MessagesAsync(stream, attempt, checkpoint, ct),
-            LLMTransportResolver.OllamaChat => await OllamaAsync(stream, attempt, checkpoint, ct),
+            LLMTransportResolver.ChatCompletions => await ChatAsync(stream, attempt, checkpoint, ct, whitespace),
+            LLMTransportResolver.Responses => await ResponsesAsync(stream, attempt, checkpoint, ct, whitespace),
+            LLMTransportResolver.Messages => await MessagesAsync(stream, attempt, checkpoint, ct, whitespace),
+            LLMTransportResolver.OllamaChat => await OllamaAsync(stream, attempt, checkpoint, ct, whitespace),
             _ => throw Invalid("No native stream reader is available for this protocol.")
         };
     }
@@ -73,7 +74,7 @@ public static class NativeStreamingResponse
         if (attempt.ProviderResponseId is null) { attempt.ProviderResponseId = id; await checkpoint(); }
     }
 
-    private static async Task<JsonObject> ChatAsync(Stream stream, LLMHttpAttempt attempt, Func<Task> checkpoint, CancellationToken ct)
+    private static async Task<JsonObject> ChatAsync(Stream stream, LLMHttpAttempt attempt, Func<Task> checkpoint, CancellationToken ct, StructuralWhitespaceMonitor? whitespace)
     {
         var fragments = new Fragments();
         var result = new JsonObject { ["object"] = "chat.completion" };
@@ -110,6 +111,7 @@ public static class NativeStreamingResponse
                     if (choice["finish_reason"] is not null && delta.Count > 0) throw Invalid("Chat content arrived after its finish reason.");
                     if (delta["role"] is { } role) message["role"] = role.DeepClone();
                     foreach (var key in new[] { "content", "refusal", "reasoning_content", "reasoning" }) fragments.Append(message, key, delta[key]);
+                    if (index == 0) whitespace?.Observe(Text(delta["content"]));
                     await ObserveOutputAsync(attempt, checkpoint, delta["content"], delta["refusal"]);
                     if (delta["function_call"] is JsonObject legacy)
                     {
@@ -184,13 +186,20 @@ public static class NativeStreamingResponse
         return result;
     }
 
-    private static async Task<JsonObject> ResponsesAsync(Stream stream, LLMHttpAttempt attempt, Func<Task> checkpoint, CancellationToken ct)
+    private static async Task<JsonObject> ResponsesAsync(Stream stream, LLMHttpAttempt attempt, Func<Task> checkpoint, CancellationToken ct, StructuralWhitespaceMonitor? whitespace)
     {
+        var parts = whitespace is null ? null : new Dictionary<(int Output, int Content), StructuralWhitespaceMonitor>();
         await foreach (var data in SseParser.ReadDataAsync(stream, ct))
         {
             var evt = Object(data);
             var type = Text(evt["type"]);
             if (type == "error") throw ReportedError(evt["error"] ?? evt, attempt);
+            if (parts is not null && type == "response.output_text.delta")
+            {
+                var key = (Index(evt["output_index"]), Index(evt["content_index"]));
+                if (!parts.TryGetValue(key, out var part)) parts.Add(key, part = new());
+                part.Observe(Text(evt["delta"]));
+            }
             if (type is "response.output_text.delta" or "response.refusal.delta" or "response.function_call_arguments.delta")
                 await ObserveOutputAsync(attempt, checkpoint, evt["delta"]);
             if (type != "keepalive" && evt["sequence_number"] is JsonValue sequence && sequence.TryGetValue<long>(out var cursor))
@@ -216,7 +225,7 @@ public static class NativeStreamingResponse
         throw new IOException("Responses stream ended without a terminal response event.");
     }
 
-    private static async Task<JsonObject> MessagesAsync(Stream stream, LLMHttpAttempt attempt, Func<Task> checkpoint, CancellationToken ct)
+    private static async Task<JsonObject> MessagesAsync(Stream stream, LLMHttpAttempt attempt, Func<Task> checkpoint, CancellationToken ct, StructuralWhitespaceMonitor? whitespace)
     {
         var fragments = new Fragments();
         JsonObject? message = null;
@@ -262,6 +271,9 @@ public static class NativeStreamingResponse
                     var block = blocks[index];
                     if (Text(delta["type"]) is "text_delta" or "refusal_delta" or "input_json_delta")
                         await ObserveOutputAsync(attempt, checkpoint, delta["text"], delta["refusal"], delta["partial_json"]);
+                    if (Text(delta["type"]) == "input_json_delta" && Text(block["type"]) == "tool_use" &&
+                        Text(block["name"]) == AnthropicLLMProvider.StructuredOutputToolName)
+                        whitespace?.Observe(Text(delta["partial_json"]));
                     switch (Text(delta["type"]))
                     {
                         case "text_delta": fragments.Append(block, "text", delta["text"]); break;
@@ -308,7 +320,7 @@ public static class NativeStreamingResponse
         return message;
     }
 
-    private static async Task<JsonObject> OllamaAsync(Stream stream, LLMHttpAttempt attempt, Func<Task> checkpoint, CancellationToken ct)
+    private static async Task<JsonObject> OllamaAsync(Stream stream, LLMHttpAttempt attempt, Func<Task> checkpoint, CancellationToken ct, StructuralWhitespaceMonitor? whitespace)
     {
         var fragments = new Fragments();
         var message = new JsonObject { ["role"] = "assistant", ["content"] = "" };
@@ -320,6 +332,7 @@ public static class NativeStreamingResponse
             if (chunk["error"] is { } error) throw ReportedError(error, attempt);
             if (chunk["message"] is not JsonObject delta) throw Invalid("Ollama returned an invalid native message.");
             fragments.Append(message, "content", delta["content"]);
+            whitespace?.Observe(Text(delta["content"]));
             fragments.Append(message, "thinking", delta["thinking"]);
             await ObserveOutputAsync(attempt, checkpoint, delta["content"]);
             if (delta["tool_calls"] is JsonArray calls)

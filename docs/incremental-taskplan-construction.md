@@ -23,3 +23,23 @@ The journal records the accepted checkpoint, issued request, configuration, rece
 Token targets and construction limits come from the captured policy. The first page of a historical checkpoint previews its original JSON. When the planner requests its continuation, the coordinator can load up to 16 KiB of additional whole pages across the selected chains. It checks the source, each next link and the complete follow-up request before retaining the additional evidence. In an oversized authoring prompt, requirements with identical ordered commitments can point to the first full list in that request. The stored requirements retain every commitment. In a repair prompt, findings with the same long obligation or explanation link to its first occurrence. Each finding keeps its own target, evidence and edit authority. Protected diagnostic settings can make optimization targets advisory. Financial admission, physical provider constraints, execution permissions and explicit workflow budgets stay enforceable.
 
 See the [architecture](workflow-planning-v9.md) and [diagnostic planning guide](diagnostic-planning.md).
+
+### Ordered conditions and stalled structured streams
+
+Fresh construction drafts and version 15 scoped guard repairs accept `{"all":[...]}` and
+`{"any":[...]}` at a task's `requires` or `condition`. Each group contains at least two
+typed Boolean clauses. A nested group keeps its own operator. After exact response
+validation, the planner lowers each group to a balanced binary TaskPlan predicate in
+the original evaluation order. The existing compiler checks nullability and implements
+short-circuit evaluation. An issued `conjoin` edit supplies only the new checks and
+preserves the accepted guard as the left operand.
+
+Fresh default journaled planning captures `maxStructuralWhitespaceRegenerations: 1`.
+Explicit transport profiles can set this field to zero for detection alone or one
+for a single independent regeneration within the existing physical-attempt ceiling.
+Historical captures without the field keep their issued behavior. At 4,096 consecutive
+JSON whitespace characters outside a string, the native reader stops and journals
+the partial response. A live, synchronous tool-free call can then reserve another
+physical attempt with the identical request. A missing terminal receipt keeps the
+first attempt's usage reserved. Recovery after interruption cannot authorize a new
+send from the stopped attempt. No partial content enters a checkpoint.

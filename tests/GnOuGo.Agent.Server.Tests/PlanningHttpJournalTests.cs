@@ -77,6 +77,45 @@ public sealed class PlanningHttpJournalTests
         Assert.True(JsonNode.Parse(host.Handler.Bodies[0])!["stream"]!.GetValue<bool>());
     }
 
+    [Theory]
+    [InlineData(true, false, 1)]
+    [InlineData(false, false, 1)]
+    [InlineData(true, true, 1)]
+    [InlineData(false, true, 0)]
+    public async Task WhitespaceStallKeepsPartialEvidenceAndReservationsAcrossColdReload(bool workflow, bool repeated, int regenerations)
+    {
+        await using var host = await Host.CreateAsync(workflow, [200, 200], streaming: true, whitespaceRegenerations: regenerations);
+        var stalled = "data: {\"id\":\"first\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{" + new string(' ', 4096) + "\"}}]}\n\n";
+        host.Handler.BeforeSend = count =>
+        {
+            host.Handler.NativeBody = count == 1 || repeated ? stalled : NativeBody(false);
+            return Task.CompletedTask;
+        };
+        await host.OpenAsync();
+        var request = host.Issue();
+        if (repeated) Assert.Equal(ErrorCodes.ModelOutputStalled,
+            (await Assert.ThrowsAsync<WorkflowRuntimeException>(() => host.CallAsync(request))).Code);
+        else Assert.Equal("secret result", (await host.CallAsync(request)).Json!["value"]!.ToString());
+        var attempts = (await host.TransportAsync(request))["transport"]!["Attempts"]!.AsArray();
+        Assert.Equal(1 + regenerations, attempts.Count);
+        Assert.Equal(attempts.Count, attempts.Select(a => a!["Id"]!.ToString()).Distinct().Count());
+        Assert.All(attempts.Take(repeated ? attempts.Count : 1), a =>
+        {
+            Assert.Equal(StructuredOutputStalledException.Failure, a!["Failure"]!.ToString());
+            Assert.Equal(StructuredOutputStalledException.Failure, a["TerminationStatus"]!.ToString());
+            Assert.Contains(new string(' ', 4096), Encoding.UTF8.GetString(Convert.FromBase64String(a["PartialBodyBase64"]!.ToString())));
+            Assert.Null(a["AssembledBody"]);
+        });
+        var usage = await host.UsageAsync();
+        Assert.Equal(attempts.Count, usage.JournaledAttempts!.Count);
+        Assert.Equal(repeated ? 0 : 1, usage.JournaledAttempts.Values.Count(a => a.VerifiedUsage is not null));
+        await host.OpenAsync();
+        if (repeated) await Assert.ThrowsAsync<WorkflowRuntimeException>(() => host.CallAsync(request));
+        else Assert.Equal("secret result", (await host.CallAsync(request)).Json!["value"]!.ToString());
+        Assert.Equal(Serialize(usage), Serialize(await host.UsageAsync()));
+        Assert.Equal(attempts.Count, host.Handler.Bodies.Count);
+    }
+
     private static string NativeBody(bool truncated) =>
         "data: {\"id\":\"r\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{\\\"value\\\":\\\"secret result\\\"}\"}}]}\n\n" +
         (truncated ? "" : "data: {\"id\":\"r\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"r\",\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5}}\n\ndata: [DONE]\n\n");
@@ -508,7 +547,7 @@ public sealed class PlanningHttpJournalTests
         private string BudgetCollection => _workflow ? "flow-planning-budgets-v11" : PlanningBudgetSink.Collection;
         internal string HttpCollection => _workflow ? "flow-planning-model-http-v11" : PlanningModelJournal.HttpCollection;
 
-        private Host(PlanningPersistenceTests.StoreFixture fixture, bool workflow, int[] statuses, LLMUsageBudgetScope? parent, bool streaming, bool independent)
+        private Host(PlanningPersistenceTests.StoreFixture fixture, bool workflow, int[] statuses, LLMUsageBudgetScope? parent, bool streaming, bool independent, int? whitespaceRegenerations)
         {
             Fixture = fixture; Records = new(fixture.Records); _workflow = workflow; _parent = parent;
             Handler = new(statuses); _http = new(Handler);
@@ -536,12 +575,12 @@ public sealed class PlanningHttpJournalTests
                     ["construction_limits"] = JsonSerializer.SerializeToNode(new PlanningConstructionOptions { PhasePolicy = policy }, PlanningJsonContext.Default.PlanningConstructionOptions) }
             } };
             PlanningTransportPolicies.Capture(_initial.Request, new() { Version = independent ? 2 : 1, MaxUncertainRetries = independent ? 1 : 0,
-                IndependentGenerationMaxElapsedMilliseconds = independent ? 10_000 : null,
+                IndependentGenerationMaxElapsedMilliseconds = independent ? 10_000 : null, MaxStructuralWhitespaceRegenerations = whitespaceRegenerations,
                 BaseDelayMilliseconds = 1, MaxDelayMilliseconds = 1, MaxTotalDelayMilliseconds = 10 });
         }
 
-        internal static async Task<Host> CreateAsync(bool workflow, int[] statuses, LLMUsageBudgetScope? parent = null, bool streaming = false, bool independent = false) =>
-            new(await PlanningPersistenceTests.StoreFixture.CreateAsync(), workflow, statuses, parent, streaming, independent);
+        internal static async Task<Host> CreateAsync(bool workflow, int[] statuses, LLMUsageBudgetScope? parent = null, bool streaming = false, bool independent = false, int? whitespaceRegenerations = null) =>
+            new(await PlanningPersistenceTests.StoreFixture.CreateAsync(), workflow, statuses, parent, streaming, independent, whitespaceRegenerations);
 
         internal async Task OpenAsync()
         {

@@ -93,7 +93,8 @@ public sealed class PlanningHttpModelJournal(
             AttemptTimeoutMilliseconds = policy.AttemptTimeoutMilliseconds,
             BaseDelayMilliseconds = policy.BaseDelayMilliseconds, MaxDelayMilliseconds = policy.MaxDelayMilliseconds,
             MaxTotalDelayMilliseconds = policy.MaxTotalDelayMilliseconds
-        }, policy.IndependentGenerationMaxElapsedMilliseconds).Activate();
+        }, policy.IndependentGenerationMaxElapsedMilliseconds, maxStructuralWhitespaceRegenerations:
+            request.StructuredOutputSchema is null ? null : policy.MaxStructuralWhitespaceRegenerations).Activate();
         var response = await client.CallAsync(request, deadline.Token);
         using var flush = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         record = await ReadAsync(flush.Token) ?? throw Conflict();
@@ -152,7 +153,8 @@ public sealed class PlanningHttpModelJournal(
             if (DateTimeOffset.UtcNow >= record["deadline_utc"]!.GetValue<DateTimeOffset>()) throw Exhausted();
             if (state.Attempts[^1] is not { Status: null, Failure: null, Body: null } ||
                 oldCount > 0 && previous!.Attempts[^1].Status is null &&
-                !(Policy.Version == 2 && previous.Attempts[^1] is {
+                !AllowsWhitespaceRegeneration(previous!) &&
+                !(Policy.Version == 2 && previous!.Attempts[^1] is {
                     RetryDecision: "abandoned; independent tool-free generation retry", CompletedAtUtc: not null,
                     Failure: "transport" or "timeout", Body: null, AssembledBody: null,
                     ProtocolComplete: not true, UsageKnown: not true, StreamFailure: null, ProviderErrorCode: null } &&
@@ -172,6 +174,14 @@ public sealed class PlanningHttpModelJournal(
         record["transport"] = JsonSerializer.SerializeToNode(state, LLMHttpRetryJsonContext.Default.LLMHttpRetryState);
         await WriteAsync(record, ct);
     }
+
+    private bool AllowsWhitespaceRegeneration(LLMHttpRetryState previous) =>
+        Policy.MaxStructuralWhitespaceRegenerations == 1 && request.StructuredOutputSchema is not null &&
+        previous.Attempts.Count(a => a.Failure == StructuredOutputStalledException.Failure) == 1 &&
+        previous.Attempts[^1] is { Failure: StructuredOutputStalledException.Failure, StreamFailure: StructuredOutputStalledException.Failure,
+            TerminationStatus: StructuredOutputStalledException.Failure, RetryDecision: StructuredOutputStalledException.Regenerate,
+            CompletedAtUtc: not null, ObservedStatus: >= 200 and < 300, Status: null, Body: null, AssembledBody: null,
+            ProtocolComplete: not true, UsageKnown: not true };
 
     private async Task<JsonObject?> ReadAsync(CancellationToken ct)
     {

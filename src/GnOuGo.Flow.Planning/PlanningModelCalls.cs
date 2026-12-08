@@ -255,8 +255,11 @@ internal static partial class PlanningModelCalls
                 failure.Code is ErrorCodes.LlmBudgetExceeded or ErrorCodes.LlmBudgetUnverifiable &&
                 failure.Details?["dispatch_status"]?.ToString() == "not_started" &&
                 (failure.Details["request_id"] is null || failure.Details["request_id"]?.ToString() == call.Id);
-            if (activeMeasurement is not null) activeMeasurement.Result = refused ? "financial_refusal_before_dispatch" : "no_retained_completion";
-            PlanningInspection.Record(state, purpose, ct.IsCancellationRequested ? "cancelled" : "blocked", refused
+            var streamStalled = error is WorkflowRuntimeException { Code: ErrorCodes.ModelOutputStalled };
+            if (activeMeasurement is not null) activeMeasurement.Result = streamStalled ? "output_stalled" : refused ? "financial_refusal_before_dispatch" : "no_retained_completion";
+            PlanningInspection.Record(state, purpose, ct.IsCancellationRequested ? "cancelled" : "blocked", streamStalled
+                ? "Structural whitespace stopped generation. Inspect the partial native attempts and their reservations."
+                : refused
                 ? "Financial admission refused before provider dispatch; retained reservations remain unchanged."
                 : "No verified completion; inspect the retained HTTP attempts.", call.Id);
             throw;

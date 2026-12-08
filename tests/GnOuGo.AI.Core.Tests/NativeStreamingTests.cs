@@ -10,6 +10,22 @@ public sealed class NativeStreamingTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public async Task StructuredContentExcludesReasoningAndPreservesEscapesAcrossDeltas()
+    {
+        var spaces = new string(' ', 5000);
+        string Delta(string text) => Event(new { id = "r", choices = new[] { new { index = 0, delta = new { content = text, reasoning_content = spaces } } } });
+        var body = ": " + spaces + "\n\n" + Delta("{\"value\":\"quoted\\") + Delta("\"" + spaces) +
+            Delta("\\\\") + Delta("\"" + spaces[..4095]) + Delta("}") +
+            Event(new { id = "r", choices = new[] { new { index = 0, delta = new { }, finish_reason = "stop" } } }) +
+            "data: [DONE]\n\n";
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(body));
+        var assembled = await NativeStreamingResponse.ReadAsync(stream, LLMTransportResolver.ChatCompletions, new(),
+            () => Task.CompletedTask, Ct, detectStructuralWhitespace: true);
+        Assert.Equal("quoted\"" + spaces + "\\", JsonNode.Parse(assembled["choices"]![0]!["message"]!["content"]!.ToString())!["value"]!.ToString());
+    }
+
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

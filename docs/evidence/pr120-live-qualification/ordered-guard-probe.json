@@ -1,0 +1,668 @@
+{
+  "prompt": "Generate a compact TaskPlan requires guard. First require completion of step_3_validate_observed_slide_order using present. Read the ordered slides port of step_1_extract_overview. Require exactly eight slides, each slide at position i to have integer field index equal to i (check every position 0 through 7), and field title at position 0 to equal \"GnOuGo en équipe\". Guard length before indexing and preserve evaluation order. Use the typed expressions in the schema. Return the complete JSON object.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "requires": {
+        "$ref": "#/$defs/25"
+      }
+    },
+    "required": [
+      "requires"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "1": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/1a"
+          },
+          {
+            "$ref": "#/$defs/19"
+          },
+          {
+            "$ref": "#/$defs/17"
+          },
+          {
+            "$ref": "#/$defs/16"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "object"
+                ]
+              },
+              "members": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/4"
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "members"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "array"
+                ]
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/1"
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "json",
+                  "flatten"
+                ]
+              },
+              "items": {
+                "$ref": "#/$defs/1e"
+              }
+            },
+            "required": [
+              "kind",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "array_length"
+                ]
+              },
+              "items": {
+                "$ref": "#/$defs/1e"
+              }
+            },
+            "required": [
+              "kind",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "$ref": "#/$defs/11"
+          },
+          {
+            "$ref": "#/$defs/e"
+          },
+          {
+            "$ref": "#/$defs/18"
+          },
+          {
+            "$ref": "#/$defs/14"
+          },
+          {
+            "$ref": "#/$defs/10"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "item",
+                  "index"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "arithmetic"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "enum": [
+                  "negate"
+                ]
+              },
+              "items": {
+                "$ref": "#/$defs/1e"
+              }
+            },
+            "required": [
+              "kind",
+              "text",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "arithmetic"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "enum": [
+                  "add",
+                  "subtract",
+                  "multiply",
+                  "divide",
+                  "remainder"
+                ]
+              },
+              "items": {
+                "$ref": "#/$defs/1f"
+              }
+            },
+            "required": [
+              "kind",
+              "text",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "string_operation"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "enum": [
+                  "concat"
+                ]
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/1"
+                },
+                "minItems": 2,
+                "maxItems": 16
+              }
+            },
+            "required": [
+              "kind",
+              "text",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "string_operation"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "enum": [
+                  "uri_component"
+                ]
+              },
+              "items": {
+                "$ref": "#/$defs/1e"
+              }
+            },
+            "required": [
+              "kind",
+              "text",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "$ref": "#/$defs/d"
+          },
+          {
+            "$ref": "#/$defs/c"
+          },
+          {
+            "$ref": "#/$defs/b"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "lookup"
+                ]
+              },
+              "port": {
+                "$ref": "#/$defs/27"
+              },
+              "items": {
+                "$ref": "#/$defs/1f"
+              }
+            },
+            "required": [
+              "kind",
+              "port",
+              "items"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "4": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/$defs/1"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "5": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/16"
+          },
+          {
+            "$ref": "#/$defs/11"
+          },
+          {
+            "$ref": "#/$defs/e"
+          },
+          {
+            "$ref": "#/$defs/18"
+          },
+          {
+            "$ref": "#/$defs/14"
+          },
+          {
+            "$ref": "#/$defs/10"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "item"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "$ref": "#/$defs/d"
+          },
+          {
+            "$ref": "#/$defs/c"
+          },
+          {
+            "$ref": "#/$defs/b"
+          }
+        ]
+      },
+      "b": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "predicate"
+            ]
+          },
+          "predicate": {
+            "type": "string",
+            "enum": [
+              "equal",
+              "not_equal",
+              "less",
+              "less_equal",
+              "greater",
+              "greater_equal"
+            ]
+          },
+          "items": {
+            "$ref": "#/$defs/1f"
+          }
+        },
+        "required": [
+          "kind",
+          "predicate",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "c": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "predicate"
+            ]
+          },
+          "predicate": {
+            "type": "string",
+            "enum": [
+              "and",
+              "or"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/5"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "required": [
+          "kind",
+          "predicate",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "d": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "predicate"
+            ]
+          },
+          "predicate": {
+            "type": "string",
+            "enum": [
+              "not"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/5"
+            },
+            "minItems": 1,
+            "maxItems": 1
+          }
+        },
+        "required": [
+          "kind",
+          "predicate",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "e": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "field"
+            ]
+          },
+          "items": {
+            "$ref": "#/$defs/1e"
+          },
+          "port": {
+            "$ref": "#/$defs/27"
+          }
+        },
+        "required": [
+          "kind",
+          "items",
+          "port"
+        ],
+        "additionalProperties": false
+      },
+      "10": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "output"
+            ]
+          },
+          "source": {
+            "$ref": "#/$defs/1b"
+          },
+          "port": {
+            "$ref": "#/$defs/26"
+          }
+        },
+        "required": [
+          "kind",
+          "source",
+          "port"
+        ],
+        "additionalProperties": false
+      },
+      "11": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "at_index"
+            ]
+          },
+          "items": {
+            "$ref": "#/$defs/1f"
+          }
+        },
+        "required": [
+          "kind",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "14": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "choice",
+              "present"
+            ]
+          },
+          "source": {
+            "$ref": "#/$defs/1b"
+          }
+        },
+        "required": [
+          "kind",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "16": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "boolean"
+            ]
+          },
+          "boolean": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "boolean"
+        ],
+        "additionalProperties": false
+      },
+      "17": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "number"
+            ]
+          },
+          "number": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "number"
+        ],
+        "additionalProperties": false
+      },
+      "18": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "input"
+            ]
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "19": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "string"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "1a": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "1b": {
+        "type": "string",
+        "pattern": "^([A-Za-z0-9-][A-Za-z0-9_-]*|_[A-Za-z0-9-][A-Za-z0-9_-]*|_)$"
+      },
+      "1e": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/1"
+        },
+        "minItems": 1,
+        "maxItems": 1
+      },
+      "1f": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/1"
+        },
+        "minItems": 2,
+        "maxItems": 2
+      },
+      "25": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/5"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "26": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "27": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    }
+  }
+}

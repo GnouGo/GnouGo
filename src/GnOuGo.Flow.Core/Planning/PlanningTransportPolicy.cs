@@ -11,6 +11,9 @@ public sealed class PlanningTransportPolicy
     public int Version { get; set; } = 1;
     public int MaxAttempts { get; set; } = 3;
     public int MaxUncertainRetries { get; set; }
+    /// <summary>Null preserves historical transport behavior. Zero detects a stall, one also permits a fresh attempt.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MaxStructuralWhitespaceRegenerations { get; set; }
     public int AttemptTimeoutMilliseconds { get; set; } = 600_000;
     public int BaseDelayMilliseconds { get; set; } = 1_000;
     public int MaxDelayMilliseconds { get; set; } = 30_000;
@@ -43,7 +46,7 @@ public static class PlanningTransportPolicies
         var independent = policy.Version == 2 && policy.MaxUncertainRetries is >= 1 and <= 2 &&
             policy.MaxUncertainRetries < policy.MaxAttempts && policy.IndependentGenerationMaxElapsedMilliseconds is > 0 and <= 3_660_000;
         if (!(policy.Version == 1 && policy.MaxUncertainRetries == 0 && policy.IndependentGenerationMaxElapsedMilliseconds is null || independent) ||
-            policy.MaxAttempts is < 1 or > 3 ||
+            policy.MaxStructuralWhitespaceRegenerations is < 0 or > 1 || policy.MaxAttempts is < 1 or > 3 ||
             policy.AttemptTimeoutMilliseconds <= 0 || policy.BaseDelayMilliseconds <= 0 ||
             policy.MaxDelayMilliseconds < policy.BaseDelayMilliseconds || policy.MaxTotalDelayMilliseconds < 0)
             throw new PlanningConflictException("Unsupported or invalid captured planning transport policy.");
@@ -60,7 +63,7 @@ public static class PlanningTransportPolicies
                 throw new PlanningConflictException("The captured planning transport policy cannot change.");
             return existing;
         }
-        policy ??= new();
+        policy ??= new() { MaxStructuralWhitespaceRegenerations = 1 };
         Validate(policy);
         request.Options[OptionName] = JsonSerializer.SerializeToNode(policy, PlanningJsonContext.Default.PlanningTransportPolicy);
         return Read(request)!;

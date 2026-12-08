@@ -66,6 +66,13 @@ public sealed class TargetedRevisionTests
         Assert.Throws<PlanningResponseException>(() => PlanningRepairPatch.Apply(restored, patch, old));
         var fresh = RepairPatchTests.Request(restored);
         Assert.Equal("REPLAN_NO_PROGRESS", Assert.Throws<WorkflowRuntimeException>(() => PlanningRepairPatch.Apply(restored, patch, fresh)).Code);
+        edit.Value = JsonNode.Parse("""{"all":[{"kind":"boolean","boolean":false},{"kind":"boolean","boolean":true}]}""");
+        var amended = PlanningRepairPatch.Apply(restored, patch, fresh).Root.Tasks[0].Requires!;
+        Assert.Equal("and", amended.Predicate);
+        Assert.True(TaskPlanRevisions.Same(task.Requires, amended.Items[0]));
+        Assert.Equal("and", amended.Items[1].Predicate);
+        Assert.False(amended.Items[1].Items[0].Boolean);
+        Assert.True(amended.Items[1].Items[1].Boolean);
         edit.Action = "replace";
         edit.Value = new JsonObject { ["kind"] = "boolean", ["boolean"] = false };
         Assert.False(PlanningRepairPatch.Apply(restored, patch, old).Root.Tasks[0].Requires!.Boolean);

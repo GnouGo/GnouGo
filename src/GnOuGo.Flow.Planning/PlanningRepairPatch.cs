@@ -32,7 +32,7 @@ internal partial class RepairJsonContext : JsonSerializerContext;
 internal static class PlanningRepairPatch
 {
     // Older issued requests keep their original slot vocabulary and authority hash.
-    internal const int CurrentVersion = 14;
+    internal const int CurrentVersion = 15;
     internal static int Version(PlanningSession state) => CurrentVersion;
     internal static JsonObject Template(PlanningSession state) => PlanningSchemas.TaskPlanGrammar(state);
     internal sealed record Slot(string Id, string Location, string Kind, JsonObject ValueSchema, string[] Actions);
@@ -198,6 +198,12 @@ internal static class PlanningRepairPatch
             if (actions.Count == 0 || schema["enum"] is JsonArray { Count: 0 })
                 throw new WorkflowRuntimeException("REPAIR_SCOPE_INVALID", "The diagnosed repair slot cannot be resolved safely. Explicitly revise the requirements; no broader repair was authorized.",
                     details: new JsonObject { ["location"] = path });
+            if (version >= 15 && path.Split('/') is ["", "tasks", _, "requires" or "condition"] &&
+                schema["$ref"]?.ToString() == "#/$defs/value")
+            {
+                PlanningConditionGroups.AddDefinition(definitions);
+                schema = PlanningSchemas.Ref(PlanningConditionGroups.Definition);
+            }
             slots.Add(new("s" + slots.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), path, kind, schema, actions.ToArray()));
         }
         foreach (var slot in structuralSlots)
@@ -328,7 +334,7 @@ internal static class PlanningRepairPatch
     {
         var repair = RequestContext(request)["repair"];
         var version = repair?["version"]?.GetValue<int>();
-        if (version is 12 or 13 or CurrentVersion)
+        if (version is 12 or 13 or 14 or CurrentVersion)
         {
             if (state.EditablePaths is not null)
             {
@@ -376,11 +382,14 @@ internal static class PlanningRepairPatch
         {
             var slot = slots[edit.Slot];
             var index = Index(tree); var site = FindSite(index, slot.Location);
+            // The raw patch remains the issued evidence. Only the local edit uses canonical operands.
+            var value = slot.ValueSchema["$ref"]?.ToString() == "#/$defs/" + PlanningConditionGroups.Definition && edit.Value is not null
+                ? PlanningConditionGroups.Canonical(edit.Value) : edit.Value;
             if (edit.Action == "remove") site!.Remove();
             else if (edit.Action == "conjoin")
             {
                 var existing = symbols.Values[slot.Location].Value;
-                var additional = edit.Value!.Deserialize(PlanningJsonContext.Default.TaskValue)!;
+                var additional = value!.Deserialize(PlanningJsonContext.Default.TaskValue)!;
                 var retained = Conjuncts(existing).ToArray();
                 if (Conjuncts(additional).All(check => check is { Kind: "boolean", Boolean: true } ||
                     retained.Any(current => TaskPlanRevisions.Same(current, check))))
@@ -391,18 +400,18 @@ internal static class PlanningRepairPatch
             else if (edit.Action == "remove_owned")
             {
                 var owned = TaskPlanRevisions.OwnedInput(symbols, slot.Location, state.Catalog)!;
-                var value = PlanningCapabilityArguments.WithoutOwned(owned, slot.Location.Split('/')[4], symbols.Values[slot.Location].Value)!;
-                site!.Node!["value"] = JsonSerializer.SerializeToNode(value, PlanningJsonContext.Default.TaskValue);
+                var withoutOwned = PlanningCapabilityArguments.WithoutOwned(owned, slot.Location.Split('/')[4], symbols.Values[slot.Location].Value)!;
+                site!.Node!["value"] = JsonSerializer.SerializeToNode(withoutOwned, PlanningJsonContext.Default.TaskValue);
             }
             else if (slot.Kind == "exports")
-                foreach (var output in edit.Value!.AsArray()) site!.Node!.AsArray().Add(output!.DeepClone());
+                foreach (var output in value!.AsArray()) site!.Node!.AsArray().Add(output!.DeepClone());
             else if (edit.Action == "add")
             {
                 var split = slot.Location.LastIndexOf('/');
-                index[slot.Location[..split]].Node!.AsArray().Add((JsonNode)new JsonObject { ["name"] = slot.Location[(split + 1)..], ["value"] = edit.Value?.DeepClone() });
+                index[slot.Location[..split]].Node!.AsArray().Add((JsonNode)new JsonObject { ["name"] = slot.Location[(split + 1)..], ["value"] = value?.DeepClone() });
             }
-            else if (slot.Kind is "value" or "reference" && site!.Node is JsonObject binding && binding.ContainsKey("name") && binding.ContainsKey("value")) binding["value"] = edit.Value?.DeepClone();
-            else site!.Set(edit.Value?.DeepClone());
+            else if (slot.Kind is "value" or "reference" && site!.Node is JsonObject binding && binding.ContainsKey("name") && binding.ContainsKey("value")) binding["value"] = value?.DeepClone();
+            else site!.Set(value?.DeepClone());
         }
         var candidate = tree.Deserialize(PlanningJsonContext.Default.TaskPlan)!;
         var findings = TaskPlanRevisions.Validate(baseline, candidate, state.RevisionScope, state.Catalog, state.EditablePaths).ToList();

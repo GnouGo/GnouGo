@@ -31,6 +31,7 @@ public static class LLMTransportResolver
     public const string MessageBatches = "MessageBatches";
     public const string OllamaChat = "OllamaChat";
     public const string Local = "Local";
+    internal static readonly HttpRequestOptionsKey<bool> StructuredContentKey = new("gnougo.llm.structured_content");
     internal static readonly HttpRequestOptionsKey<LLMTransportSelection> SelectionKey = new("gnougo.llm.transport");
 
     public static string Protocol(ModelProviderOptions provider, bool background) => provider.ResolvedType switch
@@ -123,6 +124,15 @@ public static class LLMTransportResolver
         if (message.Content is not ByteArrayContent content) throw new InvalidOperationException("Generation requires a captured JSON body.");
         // ByteArrayContent is already materialized; no network or arbitrary asynchronous content is read here.
         var body = JsonNode.Parse(content.ReadAsByteArrayAsync().GetAwaiter().GetResult())!.AsObject();
+        // Inspect the effective payload after provider sanitization. Reasoning and ordinary
+        // tool arguments do not carry the planning response contract.
+        var structuredTool = selection.Protocol == Messages && body["tools"] is JsonArray { Count: 1 } tools &&
+            tools[0]?["name"]?.ToString() == AnthropicLLMProvider.StructuredOutputToolName &&
+            body["tool_choice"]?["name"]?.ToString() == AnthropicLLMProvider.StructuredOutputToolName;
+        var structuredContent = structuredTool || body["tools"] is null or JsonArray { Count: 0 } &&
+            (body["response_format"]?["type"]?.ToString() == "json_schema" ||
+             body["text"]?["format"]?["type"]?.ToString() == "json_schema" || body["format"] is JsonObject);
+        message.Options.Set(StructuredContentKey, structuredContent);
         if (selection.IsStreaming)
         {
             body["stream"] = true;

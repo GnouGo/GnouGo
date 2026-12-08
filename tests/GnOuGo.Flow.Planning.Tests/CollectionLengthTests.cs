@@ -44,9 +44,11 @@ public sealed class CollectionLengthTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task NullableArrayCountUsesTheRetainedShortCircuitGuard(bool present)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task NullableArrayCountUsesTheRetainedShortCircuitGuard(bool present, bool flat)
     {
         var state = PlannerFixture.Session();
         var source = LookupCompilationTests.Input("rows");
@@ -55,8 +57,25 @@ public sealed class CollectionLengthTests
         var match = new TaskValue { Kind = "predicate", Predicate = "equal", Items = [count, new() { Kind = "number", Number = 0 }] };
         var type = LookupCompilationTests.ArrayOf(new() { Kind = "string" });
         type.Nullable = true;
-        var plan = new TaskPlan { Inputs = [new() { Name = "rows", Type = type }], Root = new() { Outputs = [
-            new("empty", new() { Kind = "predicate", Predicate = "and", Items = [available, match] })] } };
+        var guard = new TaskValue { Kind = "predicate", Predicate = "and", Items = [available, match] };
+        if (flat)
+        {
+            var definitions = PlanningSchemas.ConstructionDefinitions(state, "value");
+            PlanningConditionGroups.AddDefinition(definitions);
+            var schema = PlanningSchemas.Ref(PlanningConditionGroups.Definition);
+            schema["$defs"] = definitions;
+            var wire = JsonNode.Parse("""
+                {"all":[{"kind":"boolean","boolean":true},
+                  {"kind":"predicate","predicate":"not_equal","items":[{"kind":"input","source":"rows"},{"kind":"null"}]},
+                  {"any":[{"kind":"predicate","predicate":"equal","items":[{"kind":"array_length","items":[{"kind":"input","source":"rows"}]},{"kind":"number","number":0}]},{"kind":"boolean","boolean":false}]}]}
+                """)!;
+            Assert.Empty(PlanningContractValidation.ValidateInstance(wire, schema));
+            Assert.NotEmpty(PlanningContractValidation.ValidateInstance(new JsonObject { ["all"] = new JsonArray(wire["all"]![0]!.DeepClone(),
+                new JsonObject { ["kind"] = "number", ["number"] = 1 }) }, schema));
+            guard = System.Text.Json.JsonSerializer.Deserialize(PlanningConditionGroups.Canonical(wire),
+                PlanningJsonContext.Default.TaskValue)!;
+        }
+        var plan = new TaskPlan { Inputs = [new() { Name = "rows", Type = type }], Root = new() { Outputs = [new("empty", guard)] } };
         var catalog = await new TestRuntime().DiscoverAsync(state.Request, PlannerFixture.Ct);
         var compilation = new TaskPlanCompiler().Compile(plan, catalog, state.Request);
         Assert.Empty(compilation.Diagnostics);

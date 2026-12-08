@@ -68,6 +68,13 @@ internal static partial class PlanningCompactConstruction
             definitions["nestedTask"] = new JsonObject { ["anyOf"] = nested };
             nestedTask = "nestedTask";
         }
+        PlanningConditionGroups.AddDefinition(definitions);
+        foreach (var task in tasks.Concat(definitions["nestedTask"]?["anyOf"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            if (task["properties"] is not JsonObject fields) continue;
+            fields["requires"] = PlanningSchemas.Nullable(PlanningSchemas.Ref(PlanningConditionGroups.Definition));
+            if (fields.ContainsKey("condition")) fields["condition"] = PlanningSchemas.Ref(PlanningConditionGroups.Definition);
+        }
         // Related technical work shares one bounded recursive TaskPlan fragment.
         // Apply counts descendants, so nesting cannot evade the task allowance.
         definitions["scope"] = PlanningSchemas.Object(("tasks", PlanningSchemas.Array(PlanningSchemas.Ref(nestedTask), 0, maximum)),
@@ -98,8 +105,7 @@ internal static partial class PlanningCompactConstruction
                 FormattableString.Invariant($" Set foreach.itemLimit (1..{TaskPlanCompiler.MaximumIterationItems}) beside items and body on each loop, including inner loops. When a producer enumerates the remaining arguments, iterate that ordered collection once. Guard a nullable collection on the loop and put each item's checks beside its consumer. A fixed chain of conditionals cannot cover an unknown runtime count.")
             : "";
         if (createsScopes)
-            controlGuidance += " " + PlanningSchemas.BinaryGuardGuidance +
-                " Include executable work or a bound output when opening a control or group. A fragment containing only empty bodies requires an existing evidence-linked unresolved prerequisite. Moving continueInScope into a body does not supply that prerequisite.";
+            controlGuidance += " Include executable work or a bound output when opening a control or group. A fragment containing only empty bodies requires an existing evidence-linked unresolved prerequisite. Moving continueInScope into a body does not supply that prerequisite.";
         if (kinds.Contains("value"))
             controlGuidance += "\nA flatten value concatenates one array of arrays in order. To prepend an item to a source array, supply a singleton array containing that item followed by the bound source array inside the outer array. This preserves an array-valued item as one element.";
         if (kinds.Contains("conditional") && step.OperationIds.Count > 0)
@@ -220,7 +226,7 @@ internal static partial class PlanningCompactConstruction
         }
         // Compact removes presentation annotations from the shared grammar. Put
         // back only the semantics needed by this selected kind and scope.
-        projected["description"] = DraftSemantics(state, step);
+        projected["description"] = DraftSemantics(state, step) + " " + PlanningConditionGroups.Guidance;
         if (eligible.Length > 0 && State(state).SuspendedSteps?.LastOrDefault(Active) is { Status: "waiting" })
             projected["description"] += " Associate the retained prerequisite with its exact producer output or field in continuationBinding. Review confirms its meaning. wholeResultMismatch names a required field outside that consumer's type. For partial work, keep the producer, use a null binding and continue in scope.";
         if (eligible.Length > 0 && ResumedConsumerParent(state) is not null)

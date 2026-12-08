@@ -183,6 +183,7 @@ public static class HttpRequestHelper
         using var template = requestFactory();
         template.Options.TryGetValue(LLMTransportResolver.SelectionKey, out var transport);
         var streaming = transport?.IsStreaming == true;
+        template.Options.TryGetValue(LLMTransportResolver.StructuredContentKey, out var structuredContent);
         var context = template.Method == HttpMethod.Get ? null : LLMHttpRetryContext.Current;
         var confirmedOnly = context?.PolicyOverride is not null;
         if (context?.PolicyOverride is { } capturedPolicy)
@@ -235,7 +236,18 @@ public static class HttpRequestHelper
         {
             ct.ThrowIfCancellationRequested();
             var previous = state.Attempts.LastOrDefault();
-            if (previous is not null)
+            if (previous?.Failure == StructuredOutputStalledException.Failure)
+            {
+                if (originalFailure is not StructuredOutputStalledException stall) throw new InvalidOperationException(
+                    "A retained whitespace stall cannot authorize dispatch after interruption.");
+                var regenerate = context?.MaxStructuralWhitespaceRegenerations == 1 && previous.UsageKnown != true &&
+                    state.Attempts.Count < retryPolicy.MaxAttempts &&
+                    state.Attempts.Count(a => a.Failure == StructuredOutputStalledException.Failure) == 1;
+                previous.RetryDecision = regenerate ? StructuredOutputStalledException.Regenerate : "blocked; structural whitespace regeneration exhausted";
+                await SaveAsync(ct).ConfigureAwait(false);
+                if (!regenerate) throw stall;
+            }
+            else if (previous is not null)
             {
                 // A fired generation timer is authoritative even if UTC clock resolution
                 // still shows time remaining. Only a new receipt-recovery invocation may
@@ -403,7 +415,8 @@ public static class HttpRequestHelper
                         throw new InvalidDataException("The configured provider did not return the requested native streaming protocol.");
                     }
                     var assembled = await NativeStreamingResponse.ReadAsync(capturedStream, transport.Protocol, attempt,
-                        () => capturedStream.CheckpointAsync(timeout.Token), timeout.Token).ConfigureAwait(false);
+                        () => capturedStream.CheckpointAsync(timeout.Token), timeout.Token,
+                        structuredContent && context?.MaxStructuralWhitespaceRegenerations.HasValue == true).ConfigureAwait(false);
                     timeout.Token.ThrowIfCancellationRequested();
                     attempt.AssembledBody = JsonSerializer.Serialize(assembled, StreamingJsonContext.Default.JsonObject);
                     attempt.Body = capturedStream.CompleteText();
@@ -439,6 +452,12 @@ public static class HttpRequestHelper
                 if (!ct.IsCancellationRequested && timeout.IsCancellationRequested && generationLimitedAttempt)
                     attempt.IndependentGenerationDurationExhausted = true;
             }
+            catch (StructuredOutputStalledException ex)
+            {
+                originalFailure = ex;
+                attempt.TerminationStatus = attempt.StreamFailure = StructuredOutputStalledException.Failure;
+                attempt.Failure = ct.IsCancellationRequested ? "cancelled" : StructuredOutputStalledException.Failure;
+            }
             catch (TimeoutException ex) { originalFailure = ex; attempt.Failure = ct.IsCancellationRequested ? "cancelled" : "timeout"; }
             catch (Exception ex) when (streaming && ex is IOException or InvalidDataException or JsonException)
             {
@@ -464,7 +483,9 @@ public static class HttpRequestHelper
                     System.Diagnostics.Activity.Current?.SetTag("gnougo.llm.stream.termination", attempt.TerminationStatus);
                     System.Diagnostics.Activity.Current?.SetTag("gnougo.llm.stream.usage_known", attempt.UsageKnown);
                 }
-                if (streaming && attempt.ProtocolComplete != true && attempt.ObservedStatus is >= 200 and < 300)
+                if (attempt.Failure == StructuredOutputStalledException.Failure)
+                    attempt.RetryDecision = "stopped; structural whitespace in structured content";
+                else if (streaming && attempt.ProtocolComplete != true && attempt.ObservedStatus is >= 200 and < 300)
                     attempt.RetryDecision = "blocked; incomplete native stream; exact receipt recovery required";
                 else if (attempt.ProtocolComplete == true && attempt.Status is >= 200 and < 300 && attempt.Failure is null)
                     attempt.RetryDecision = CompletedDecision;
