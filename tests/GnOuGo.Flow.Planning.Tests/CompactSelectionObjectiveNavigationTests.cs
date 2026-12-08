@@ -8,6 +8,35 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class CompactSelectionObjectiveNavigationTests
 {
     [Fact]
+    public async Task RawObservationLinksToAnAcceptedExtractionInTheSameScope()
+    {
+        var state = await EmptyState();
+        PlanTask Extraction(string id, string mode) => new()
+        {
+            Id = id, Kind = "transform", Mode = mode, Objective = "Return the observed shape ID.",
+            Inputs = [new("observation", new() { Kind = "output", Source = "inspect" })],
+            ResultType = new() { Kind = "object", Fields = [new() { Name = "shapeId", Type = new() { Kind = "integer" } }] }
+        };
+        state.Plan!.Root.Tasks.AddRange([
+            new() { Id = "inspect", Kind = "operation", Objective = "Read the native object." },
+            Extraction("interpret_observation", "interpret"),
+            new() { Id = "nested", Kind = "sequence", Body = new() { Tasks = [Extraction("child_projection", "extract")] } }]);
+        for (var index = 0; index < 4; index++)
+            state.Plan.Root.Tasks.Add(new() { Id = $"retained_{index}", Kind = "value", Objective = "Retain the observation." });
+        state.Plan.Root.Tasks.Add(Extraction("existing_shape", "extract"));
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        var raw = Assert.Single(PlanningCompactConstruction.ImplementationContext(state)["interfaces"]!.AsArray(), row => row?["task"]?.ToString() == "inspect")!;
+        var link = Assert.Single(raw["extractedBy"]!.AsArray())!;
+        Assert.Equal("existing_shape", link["producer"]!.ToString());
+        Assert.Equal("shapeId", Assert.Single(link["ports"]!.AsArray())!.ToString());
+        const string address = "page:interfaces:8";
+        Assert.Equal(address, link["address"]!.ToString());
+        Assert.Empty(PlanningContractValidation.ValidateInstance(EvidenceAction(state, address), request.StructuredOutputSchema!));
+        PlanningConstruction.LoadEvidence(state, [address]);
+        Assert.Contains(state.Construction!.Evidence![address]!.AsArray(), row => row?["task"]?.ToString() == "existing_shape");
+    }
+
+    [Fact]
     public async Task SelectionCanJumpToAnIndexedProducerWithoutReadingIntermediateInterfaces()
     {
         var state = await EmptyState();

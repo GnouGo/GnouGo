@@ -1198,6 +1198,7 @@ internal static partial class PlanningCompactConstruction
         var symbols = new TaskPlanSymbols(plan);
         var ids = selected?.ToHashSet(StringComparer.Ordinal);
         var tasks = ids is null ? symbols.Tasks.Values.Skip(offset).Take(TaskInterfacePageSize) : symbols.Tasks.Values.Where(t => ids.Contains(t.Task.Id));
+        var observations = new Dictionary<(string Scope, string Task), JsonObject>();
         foreach (var site in tasks)
         {
             var task = site.Task;
@@ -1211,7 +1212,10 @@ internal static partial class PlanningCompactConstruction
             entry["nextPorts"] = ports.Length > 8 ? TaskPortsAddress(task.Id, ports, 8) : null;
             entry["evidence"] = "task:" + task.Id;
             result.Add((JsonNode)TrimNavigation(entry));
+            if (task.Kind == "operation" && ids is null && state.Construction!.Candidate is null && State(state).CurrentStep is null)
+                observations[(site.Scope.Path, task.Id)] = entry;
         }
+        if (observations.Count > 0) AddExtractionLinks(symbols, observations);
         foreach (var input in plan.Inputs.Skip(offset).Take(8))
             result.Add((JsonNode)InputDirectoryEntry(state, input));
         foreach (var choice in plan.Choices.Skip(offset).Take(4))
@@ -1233,6 +1237,25 @@ internal static partial class PlanningCompactConstruction
             AddAcceptedProducerPorts(state, rows, rows.Select(row => row["task"]?.ToString()).OfType<string>().ToHashSet(StringComparer.Ordinal));
         }
         return result;
+    }
+
+    private static void AddExtractionLinks(TaskPlanSymbols symbols, Dictionary<(string Scope, string Task), JsonObject> observations)
+    {
+        foreach (var (index, (task, scope)) in symbols.Tasks.Values.Index())
+        {
+            if (task is not { Kind: "transform", Mode: "extract", ResultType.Fields.Count: > 0 }) continue;
+            var page = index - index % TaskInterfacePageSize;
+            var sources = task.Inputs.Select(input => input.Value).Where(value => value is { Kind: "output", Port: null })
+                .Select(value => value.Source).OfType<string>().Distinct(StringComparer.Ordinal);
+            foreach (var source in sources)
+            {
+                if (!observations.TryGetValue((scope.Path, source), out var row)) continue;
+                var links = (JsonArray)(row["extractedBy"] ??= new JsonArray());
+                if (links.Count < 3)
+                    links.Add((JsonNode)new JsonObject { ["producer"] = task.Id, ["ports"] = List(task.ResultType.Fields.Take(4).Select(field => field.Name)),
+                        ["address"] = FormattableString.Invariant($"page:interfaces:{page}") });
+            }
+        }
     }
 
     private static JsonObject InputDirectoryEntry(PlanningSession state, TaskInput input)
