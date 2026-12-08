@@ -122,6 +122,8 @@ internal static class LiveCampaignEvidence
         {
             outcome["retention"] = disposition;
             outcome["blocker"] = disposition["reason"]?.DeepClone();
+            if (disposition["reason"]?.ToString() == "cancelled-planning-request")
+                outcome["stop_category"] = "cancellation";
         }
         return outcome;
     }

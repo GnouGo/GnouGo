@@ -201,11 +201,14 @@ internal static partial class PlanningCompactConstruction
         if (state.Plan is null || construction.Candidate is not null || construction.RevisionGuidance is null ||
             construction.Checkpoints.LastOrDefault(item => item.Step?.Kind == "revision") is not { Step: { } step, TaskIds.Count: > 0 } patch ||
             step.Objective != construction.RevisionGuidance || HybridWorkflowPlanner.ReviewedCheckpoint(state, patch) is null) return null;
-        if (patch.PlanHash != PlanningConstruction.Hash(state.Plan))
+        var planHash = PlanningConstruction.Hash(state.Plan);
+        if (patch.PlanHash != planHash)
         {
+            if (construction.Checkpoints[^1].PlanHash != planHash) return null;
             var accepted = new TaskPlanSymbols(state.Plan);
             var snapshots = patch.Fragment["tasks"] as JsonArray;
             if (snapshots is null || !patch.TaskIds.All(id => accepted.Tasks.TryGetValue(id, out var current) &&
+                current.Scope.Path == step.Scope &&
                 snapshots.Any(task => task?["id"]?.ToString() == id && JsonNode.DeepEquals(task,
                     PlanningConstruction.Node(current.Task, PlanningJsonContext.Default.PlanTask))))) return null;
         }

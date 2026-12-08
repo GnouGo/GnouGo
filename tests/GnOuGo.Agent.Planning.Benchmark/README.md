@@ -40,6 +40,12 @@ To report an authenticated Server run by its campaign record key, use the same b
 
 ## Live qualification
 
+The `scenario-outcome` view also reports admitted calls by phase, known planning tokens, closed and total requirements, public bindings, answer batches and recorded operator revisions. A missing historical field is null. A stopped owner can retain a pre-dispatch financial refusal in its last request even after its pending call has been resolved. Inspect the retention disposition for subsequent operator actions.
+
+Use `--schema-portability financial-audit --measure-reads --workspace <workspace> --campaign <campaign>` to time a cold and a warm read of the same ledger under the campaign lease. The audit checks the two totals for equality and times application hold verification separately. For a single physical exchange, `--schema-portability inspect-http-request --workspace <workspace> --campaign <campaign> --request-id <issued-id>` reports native body bytes and available timing boundaries. The send-to-headers interval includes transport and network time. The headers-to-completion interval includes stream transfer, decoding and local processing.
+
+Run `dotnet run -c Release --project tests/GnOuGo.Flow.Planning.Smoke -- --compare-literal` to compare separate and combined intent decisions in one local process. The first pair warms both paths. Each row reconciles serialized request components, recovers the global review, approves the exact artifact and checks the executed numeric output. The model responses in this measurement are scripted.
+
 Live campaigns use the tenant's encrypted evidence store. Before dispatch, inspect the existing campaign, captured model and tariffs, authorization, outstanding reservations, execution reserve and remaining balance. Planning, approval, effectful execution and caller verification have separate authority. Each physical retry consumes its own admission. An unresolved response keeps its reservation and requires exact-request reconciliation before another attempt. Parameter changes and operator revisions retain their own provenance.
 
 Use `--schema-portability report` to compare matching source, model, limits and cohorts. Its qualification gate requires consecutive fresh runs and both Collections variants. The local code-review oracle checks the pinned checkout and report. The workbook oracle checks observations, exact rows and cleanup. DeckCraft qualification reopens the native presentations and checks the caller's downloads.

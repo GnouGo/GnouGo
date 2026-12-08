@@ -83,6 +83,13 @@ public sealed class ScopedReconstructionTests
         var later = PlanningRepairPatch.RequestContext(PlanningCompactConstruction.ImplementationRequest(PlannerFixture.Clone(fieldEdit)));
         Assert.Null(later["revisionGuidance"]);
         Assert.Equal(checkpoint.Sequence, later["acceptedRevision"]!["sequence"]!.GetValue<int>());
+        var superseded = PlannerFixture.Clone(fieldEdit);
+        var changed = new TaskPlanSymbols(superseded.Plan!).Tasks[checkpoint.TaskIds[0]].Task;
+        changed.Objective += " (changed)";
+        superseded.Construction!.Checkpoints[^1].PlanHash = PlanningConstruction.Hash(superseded.Plan!);
+        var afterChange = PlanningRepairPatch.RequestContext(PlanningCompactConstruction.ImplementationRequest(superseded));
+        Assert.Equal(command.Text, afterChange["revisionGuidance"]?.ToString());
+        Assert.Null(afterChange["acceptedRevision"]);
         checkpoint.Reviews.Clear();
         var unreviewed = PlanningRepairPatch.RequestContext(PlanningCompactConstruction.ImplementationRequest(fieldEdit));
         Assert.Equal(command.Text, unreviewed["revisionGuidance"]?.ToString());

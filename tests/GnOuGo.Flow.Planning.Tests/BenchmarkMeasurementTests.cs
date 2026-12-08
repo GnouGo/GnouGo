@@ -20,6 +20,18 @@ public sealed class BenchmarkMeasurementTests
     }
 
     [Theory]
+    [InlineData("stopped", "financial")]
+    [InlineData("generating", null)]
+    public void TerminalRefusalSurvivesResolutionWithoutClassifyingAnActiveRun(string status, string? category)
+    {
+        var state = JsonNode.Parse("""{"diagnostics":[],"requestMeasurements":[{"result":"financial_refusal_before_dispatch"}]}""")!.AsObject();
+        state["status"] = status;
+        var outcome = PlanningBenchmarkMeasurements.ScenarioOutcome(new() { ["scenario"] = "case", ["session"] = state });
+        Assert.Equal(category, outcome["stop_category"]?.ToString());
+        Assert.Equal(category is null ? null : "financial_refusal_before_dispatch", outcome["blocker"]?.ToString());
+    }
+
+    [Theory]
     [InlineData("live", "fresh", "fresh")]
     [InlineData("live", null, null)]
     [InlineData("fixture", null, "compiled_fixture")]

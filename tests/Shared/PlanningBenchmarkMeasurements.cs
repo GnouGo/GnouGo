@@ -964,8 +964,13 @@ public static class PlanningBenchmarkMeasurements
             elapsed = JsonValue.Create(Seconds(start, finish));
         static decimal? Amount(JsonNode? value) => decimal.TryParse(value?.ToString(), System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture, out var amount) ? amount : null;
-        var budget = diagnostics?.OfType<JsonObject>().FirstOrDefault(d => d["code"]?.ToString() == blocker)?["budgetFailure"];
         var measurements = session?["requestMeasurements"] as JsonArray;
+        // Resolving an undispatched owner can clear its terminal diagnostics.
+        // The last issued request still retains the actual refusal.
+        var terminalRefusal = planning == PlanningStatus.Stopped &&
+            measurements?.LastOrDefault()?["result"]?.ToString() == "financial_refusal_before_dispatch";
+        if (blocker is null && terminalRefusal) blocker = "financial_refusal_before_dispatch";
+        var budget = diagnostics?.OfType<JsonObject>().FirstOrDefault(d => d["code"]?.ToString() == blocker)?["budgetFailure"];
         var obligations = session?["construction"]?["requirements"] as JsonArray;
         var bound = session?["plan"]?["root"]?["outputs"] as JsonArray;
         var stopCategory = budget?["limitKind"]?.ToString() switch
@@ -973,6 +978,7 @@ public static class PlanningBenchmarkMeasurements
             "elapsed_ms" => "deadline",
             "estimated_cost" => "financial",
             _ when budget?["currency"] is not null => "financial",
+            _ when terminalRefusal && blocker is "financial_refusal_before_dispatch" or "LLM_BUDGET_EXCEEDED" => "financial",
             _ when blocker is "MODEL_DISPATCH_UNVERIFIABLE" or "MODEL_REQUEST_REJECTED" or "MODEL_OUTPUT_STALLED" => "provider_or_transport",
             _ when planning == PlanningStatus.Clarification => "clarification",
             _ when execution == "failed" => "execution",
@@ -984,6 +990,7 @@ public static class PlanningBenchmarkMeasurements
         return new JsonObject
         {
             ["scenario"] = scenario.DeepClone(), ["run"] = (run["run"] ?? row["session_id"] ?? run["session_id"])?.DeepClone(),
+            ["provider"] = run["provider"]?.DeepClone(), ["model"] = run["model"]?.DeepClone(),
             ["repetition"] = row["repetition"]?.DeepClone(), ["mode"] = row["mode"]?.DeepClone() ??
                 (run["host"]?.ToString() == "GnOuGo.Agent.Server" ? JsonValue.Create("live_server") : null),
             ["planning"] = planning, ["planning_phase"] = session?["phase"]?.DeepClone(),

@@ -9,16 +9,16 @@ using GnOuGo.Planning.Examples;
 
 internal static class CompactConstructionSmoke
 {
-    internal static async Task RunAsync()
+    internal static async Task RunAsync(bool selectFirstBlock = true)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var fresh = await CurrentPlanningFixture.LiteralAsync("smoke", "current-literal", null, CancellationToken.None, selectFirstBlock: true);
+        var fresh = await CurrentPlanningFixture.LiteralAsync("smoke", "current-literal", null, CancellationToken.None, selectFirstBlock);
         var planningMs = clock.Elapsed.TotalMilliseconds;
-        if (fresh.SchemaVersion != 11 || fresh.ModelCalls != 4 || fresh.Construction is not { Complete: true, Candidate: null } ||
+        if (fresh.SchemaVersion != 11 || fresh.ModelCalls != (selectFirstBlock ? 4 : 5) || fresh.Construction is not { Complete: true, Candidate: null } ||
             fresh.ApprovedHash is not null || fresh.RequestMeasurements?.Any(measurement =>
                 measurement.Components.Sum(component => component.SerializedBytes) != measurement.CompleteRequestBytes) != false)
             throw new InvalidOperationException("Current construction or reconciled measurements failed under Native AOT.");
-        var pending = await CurrentPlanningFixture.PendingLiteralReviewAsync("smoke", "current-recovery", CancellationToken.None, selectFirstBlock: true);
+        var pending = await CurrentPlanningFixture.PendingLiteralReviewAsync("smoke", "current-recovery", CancellationToken.None, selectFirstBlock);
         var exact = JsonSerializer.Serialize(pending.PendingCall!.Request, PlanningJsonContext.Default.LLMRequest);
         var calls = pending.ModelCalls;
         pending = JsonSerializer.Deserialize(JsonSerializer.Serialize(pending, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
@@ -27,17 +27,23 @@ internal static class CompactConstructionSmoke
         var receipt = new SavedReview(exact);
         IPlanningRuntime runtime = receipt;
         var planner = new HybridWorkflowPlanner();
+        clock.Restart();
         var reviewed = await planner.AdvanceAsync(pending, new() { ExpectedRevision = pending.Revision }, runtime, CancellationToken.None);
+        var recoveredReviewMs = clock.Elapsed.TotalMilliseconds;
         if (reviewed.Status != PlanningStatus.FinalReview || reviewed.PendingCall is not null || reviewed.ModelCalls != calls || receipt.Calls != 1)
             throw new InvalidOperationException("Saved current review did not recover without another reservation: " + reviewed.Status +
                 "; calls=" + receipt.Calls + "; " + string.Join("; ", reviewed.Diagnostics.Select(diagnostic => diagnostic.Code + ":" + diagnostic.Message)));
+        clock.Restart();
         PlanningArtifactApproval.Verify(reviewed);
         reviewed = await planner.AdvanceAsync(reviewed, new() { Kind = "approve", ExpectedRevision = reviewed.Revision,
             ArtifactHash = reviewed.ComputeArtifactHash(), ReviewedRequirementIds = reviewed.Requirements!.Outcomes.Select(requirement => requirement.Id).ToList() }, runtime, CancellationToken.None);
         if (reviewed.Status != PlanningStatus.Approved || receipt.Calls != 1)
             throw new InvalidOperationException("Explicit artifact approval bypassed or repeated the current business review.");
+        var approvalMs = clock.Elapsed.TotalMilliseconds;
         var engine = new WorkflowEngine();
+        clock.Restart();
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(reviewed.Yaml!));
+        var executableCompilationMs = clock.Elapsed.TotalMilliseconds;
         clock.Restart();
         var result = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), CancellationToken.None);
         var executionMs = clock.Elapsed.TotalMilliseconds;
@@ -46,17 +52,21 @@ internal static class CompactConstructionSmoke
         Console.WriteLine(new JsonObject
         {
             ["scenario"] = "literal", ["mode"] = "scripted_model", ["providerDispatches"] = 0,
-            ["planningMs"] = planningMs, ["executionMs"] = executionMs, ["verifiedResult"] = result.Outputs["result"]!.DeepClone(),
+            ["combinedIntent"] = selectFirstBlock, ["planningMs"] = planningMs, ["recoveredReviewMs"] = recoveredReviewMs,
+            ["approvalMs"] = approvalMs, ["executableCompilationMs"] = executableCompilationMs,
+            ["executionMs"] = executionMs, ["verifiedResult"] = result.Outputs["result"]!.DeepClone(),
             ["requests"] = new JsonArray(fresh.RequestMeasurements!.Select(row => (JsonNode)new JsonObject
             {
-                ["phase"] = row.Phase, ["bytes"] = row.CompleteRequestBytes, ["invocationMs"] = row.DurationMilliseconds
+                ["phase"] = row.Phase, ["bytes"] = row.CompleteRequestBytes, ["invocationMs"] = row.DurationMilliseconds,
+                ["components"] = new JsonObject(row.Components.Select(c =>
+                    KeyValuePair.Create<string, JsonNode?>(c.Component, JsonValue.Create(c.SerializedBytes))))
             }).ToArray())
         }.ToJsonString());
         await StringMappingAsync(reviewed.Catalog!);
         var archive = JsonSerializer.SerializeToNode(reviewed, PlanningJsonContext.Default.PlanningSession)!;
         archive["schemaVersion"] = 10;
         try { PlanningSessionStorage.Read(archive.ToJsonString(), "smoke", "current-recovery"); }
-        catch (PlanningConflictException) { Console.WriteLine("current construction: four calls, exact global receipt recovery, explicit approval, format-11 rejection and executed result passed"); return; }
+        catch (PlanningConflictException) { Console.WriteLine($"current construction: {fresh.ModelCalls} calls, exact global receipt recovery, explicit approval, format-11 rejection and executed result passed"); return; }
         throw new InvalidOperationException("The obsolete planning format was accepted.");
     }
 
