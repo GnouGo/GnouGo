@@ -39,7 +39,8 @@ Explicit transport profiles can set this field to zero for detection alone or on
 for a single independent regeneration within the existing physical-attempt ceiling.
 Historical captures without the field keep their issued behavior. At 4,096 consecutive
 JSON whitespace characters outside a string, the native reader stops and journals
-the partial response. A live, synchronous tool-free call can then reserve another
+the partial response. Interleaved native output parts keep independent JSON string
+and whitespace state. A live, synchronous tool-free call can then reserve another
 physical attempt with the identical request. A missing terminal receipt keeps the
 first attempt's usage reserved. Recovery after interruption cannot authorize a new
 send from the stopped attempt. No partial content enters a checkpoint.

@@ -27,6 +27,37 @@ public sealed class NativeStreamingTests
 
 
     [Theory]
+    [InlineData(LLMTransportResolver.Messages)]
+    [InlineData(LLMTransportResolver.Responses)]
+    public async Task WhitespaceStallBelongsToOneNativeOutputBlock(string protocol)
+    {
+        string Delta(int index, string fragment) => protocol == LLMTransportResolver.Messages
+            ? Event(new { type = "content_block_delta", index, delta = new { type = "input_json_delta", partial_json = fragment } })
+            : Event(new { type = "response.output_text.delta", output_index = 0, content_index = index, delta = fragment });
+        string Start(int index) => Event(new { type = "content_block_start", index,
+            content_block = new { type = "tool_use", id = "tool" + index, name = AnthropicLLMProvider.StructuredOutputToolName } });
+
+        var header = protocol == LLMTransportResolver.Messages
+            ? Event(new { type = "message_start", message = new { id = "r" } }) + Start(0) + Start(1)
+            : "";
+        var body = header + Delta(0, "{" + new string(' ', 4095)) + Delta(1, "{\"value\":\"") + Delta(0, "\t");
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(body));
+        await Assert.ThrowsAsync<StructuredOutputStalledException>(() => NativeStreamingResponse.ReadAsync(
+            stream, protocol, new(), () => Task.CompletedTask, Ct, detectStructuralWhitespace: true));
+    }
+
+    [Fact]
+    public async Task OllamaThinkingDoesNotContributeToStructuredOutputWhitespace()
+    {
+        var line = JsonSerializer.Serialize(new { message = new { content = "{", thinking = new string(' ', 5000) }, done = false });
+        var finish = JsonSerializer.Serialize(new { message = new { content = new string(' ', 4095) + "}" }, done = true, done_reason = "stop" });
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(line + "\n" + finish + "\n"));
+        var assembled = await NativeStreamingResponse.ReadAsync(stream, LLMTransportResolver.OllamaChat, new(),
+            () => Task.CompletedTask, Ct, detectStructuralWhitespace: true);
+        Assert.Empty(JsonNode.Parse(assembled["message"]!["content"]!.ToString())!.AsObject());
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task FirstOutputTimingExcludesInitialEnvelopesAndReasoningAndSurvivesColdReload(bool incomplete)

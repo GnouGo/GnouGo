@@ -63,7 +63,15 @@ public sealed class ScopedReconstructionTests
         var resumed = PlannerFixture.Clone(reviewed);
         resumed.Phase = PlanningCompactConstruction.ImplementationPurpose;
         var next = PlanningCompactConstruction.ImplementationRequest(resumed);
-        Assert.Equal(command.Text, PlanningRepairPatch.RequestContext(next)["revisionGuidance"]?.ToString());
+        var context = PlanningRepairPatch.RequestContext(next);
+        Assert.Null(context["revisionGuidance"]);
+        Assert.Equal(command.Text, context["acceptedRevision"]?["requestedChange"]?.ToString());
+        Assert.Equal(prepared.Construction.Candidate.Hash, context["acceptedRevision"]?["checkpointHash"]?.ToString());
+
+        resumed.Construction!.RevisionGuidance = "Check an additional outstanding binding.";
+        var additional = PlanningRepairPatch.RequestContext(PlanningCompactConstruction.ImplementationRequest(resumed));
+        Assert.Equal(resumed.Construction.RevisionGuidance, additional["revisionGuidance"]?.ToString());
+        Assert.Null(additional["acceptedRevision"]?["requestedChange"]);
     }
 
     [Theory]

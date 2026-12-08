@@ -14,8 +14,17 @@ internal static partial class PlanningCompactConstruction
             return Request(instructions, context, schema, purpose);
         if (state.Construction?.RevisionGuidance is { } guidance)
         {
-            context["revisionGuidance"] = guidance;
-            instructions += "\nUse revisionGuidance to focus implementation within the original requirements and available actions.";
+            if (context["acceptedRevision"] is JsonObject accepted &&
+                state.Construction.Checkpoints.LastOrDefault()?.Step?.Objective == guidance)
+            {
+                accepted["requestedChange"] = guidance;
+                instructions += "\nThe listed reconstructed tasks passed review for acceptedRevision.requestedChange. Reuse those declarations and continue with the remaining obligations in the offered scopes.";
+            }
+            else
+            {
+                context["revisionGuidance"] = guidance;
+                instructions += "\nApply revisionGuidance to outstanding work within the original requirements and available actions. Preserve edits already accepted in the checkpoints.";
+            }
         }
         if (purpose == DiscoveryPurpose && DiscoveryNameMenu(state, out _) is { } names)
             context["bindByName"] = names;

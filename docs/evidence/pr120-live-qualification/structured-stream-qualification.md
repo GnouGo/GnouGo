@@ -51,3 +51,11 @@ The full planner suite passed all 3,557 tests on `adc2b5e2`. AI.Core passed 413 
 The previous Code review run, `code-e004df59-a`, generated the verified 3,390-byte report with three findings and one limitation. Its 14 planning attempts cost EUR 0.387841 and its seven execution attempts cost EUR 0.678146. This qualification kept that artifact without running the scenario again.
 
 The retained DeckCraft session had five accepted checkpoints and no verified PowerPoint deliverable. The proposed repair passes all eleven local cases when compiled into TaskPlan. This is an authored witness. The earlier Amazon browser observations provide no verified generated workbook. The [historical run ledger](outcomes.json) records the artifact and execution evidence for both scenarios.
+
+## Live DeckCraft continuation
+
+A new Server session on `adc2b5e2`, `deck-adc2b5e2-positions-a`, imported the last accepted plan from the retained session. Its scoped command replaced only the guard of `step_4_validate_exact_slide_positions`. The real local judge accepted the change. Checkpoint 2 has plan hash `9f7d3e069ecb4462858800c87253e7d72a1534d48da8f94c3117fe1971eb9b40`. Reading the accepted guard back, compiling it and running it through the workflow engine gave the expected outcome in all 12 cases. This guard came from the scoped command. The two independent probes both generated the same compiler-rejected guard described above.
+
+The fifth model call asked for the root scope to perform that edit again. Its issued implementation prompt showed both the accepted reconstruction and the original change request as active guidance. The operator supplied the checkpoint and its verified result, and the same planning session continued. The follow-up implementation now attaches the matching change request to its reviewed checkpoint when selecting the next step. A different outstanding instruction still appears as active guidance. The live session uses its original binary.
+
+The full planner suite passed all 3,557 tests after this adjustment. In an independent transport regression, inserting a second Anthropic structured tool block between whitespace fragments masked the first block's stall. Isolating the JSON state by native block index made the regression pass. All 416 AI.Core tests passed, including interleaved Responses content and Ollama reasoning.
