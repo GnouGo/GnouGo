@@ -98,7 +98,7 @@ internal static class PlanningProgress
                 if (checkpoint.Progress is not { } mark) return null;
                 if (!milestone(mark)) continue;
                 return new JsonObject { ["checkpoint"] = checkpoint.Sequence, ["logicalCalls"] = state.ModelCalls - mark.LogicalCalls,
-                    ["activeMs"] = state.ActiveMilliseconds - mark.ActiveMilliseconds,
+                    ["activeMs"] = state.ActiveMilliseconds >= mark.ActiveMilliseconds ? state.ActiveMilliseconds - mark.ActiveMilliseconds : null,
                     ["estimatedCost"] = usage is not null && usage.EstimatedCostCurrency == mark.Currency ? usage.EstimatedCost - mark.EstimatedCost : null,
                     ["currency"] = mark.Currency };
             }
@@ -108,6 +108,21 @@ internal static class PlanningProgress
         var behavior = Since(mark => mark.NewBehaviors > 0 || mark.ChangedPublicBindings > 0);
         var obligation = Since(mark => mark.NewlyClosedRequirements > 0);
         return behavior is null && obligation is null ? null : new() { ["sinceAcceptedBehavior"] = behavior, ["sinceClosedObligation"] = obligation };
+    }
+
+    // An intermediate save can contain a new fragment before its progress is measured.
+    // Finalize that mark with the same clock and settled budget as the durable session.
+    internal static int SettleCheckpointAccounting(PlanningSession state, int previousCount)
+    {
+        var checkpoints = state.Construction?.Checkpoints;
+        var count = checkpoints?.Count ?? 0;
+        if (count <= previousCount) return count;
+        var checkpoint = checkpoints![^1];
+        if (checkpoint.Progress is not { } mark) return previousCount;
+        var usage = SettledUsage(state);
+        checkpoint.Progress = mark with { ActiveMilliseconds = state.ActiveMilliseconds,
+            EstimatedCost = usage?.EstimatedCost, Currency = usage?.EstimatedCostCurrency };
+        return count;
     }
 
     private static GnOuGo.Flow.Core.Runtime.LLMUsageBudgetSnapshot? SettledUsage(PlanningSession state) =>

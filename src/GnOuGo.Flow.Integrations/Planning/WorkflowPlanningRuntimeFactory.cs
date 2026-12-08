@@ -176,15 +176,18 @@ public sealed partial class WorkflowPlanningRuntimeFactory(IKeyVaultRecordStore 
                 }
             }
             var committedProgress = PlanningRetentionCheckpoint.From(state);
+            var accountedCheckpoints = state.Construction?.Checkpoints.Count ?? 0;
             var retained = state.Retention;
             async Task Checkpoint(PlanningSession snapshot, CancellationToken token)
             {
                 if (retained is { Phase: not OwnerRetention.Active } && retained.IsDue(retention.Clock.GetUtcNow()))
                     throw new PlanningConflictException("owner_expired");
                 snapshot.Usage = budget.Snapshot;
+                var nextAccountedCheckpoints = PlanningProgress.SettleCheckpointAccounting(snapshot, accountedCheckpoints);
                 var progress = PlanningRetentionCheckpoint.From(snapshot);
                 snapshot.Retention = retained?.ForPlanning(snapshot, retention.Clock.GetUtcNow(), progress != committedProgress);
                 await records.UpsertAsync(Sessions, tenant, key, JsonSerializer.Serialize(snapshot, PlanningJsonContext.Default.PlanningSession), Author, token);
+                accountedCheckpoints = nextAccountedCheckpoints;
                 retained = snapshot.Retention;
                 committedProgress = progress;
             }

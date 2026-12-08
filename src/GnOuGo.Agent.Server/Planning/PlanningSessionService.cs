@@ -534,13 +534,16 @@ public sealed partial class PlanningSessionService(
         };
         runtime.ConfigureAgentRunners(engine);
         var revision = current.Revision;
+        var accountedCheckpoints = current.Construction?.Checkpoints.Count ?? 0;
         var adapter = new WorkflowPlanningRuntime(engine, async (state, token) =>
         {
             if (state.Revision <= revision) state.Revision = revision + 1;
             state.Usage = budget.Snapshot;
             state.ActiveMilliseconds = current.ActiveMilliseconds + clock.Elapsed.TotalMilliseconds;
+            var nextAccountedCheckpoints = PlanningProgress.SettleCheckpointAccounting(state, accountedCheckpoints);
             state.UpdatedAtUtc = DateTimeOffset.UtcNow;
             if (!await store.TrySaveAsync(state, revision, token)) throw new PlanningConflictException("A newer planning revision was saved.");
+            accountedCheckpoints = nextAccountedCheckpoints;
             revision = state.Revision;
         }, capabilities: null, capabilitySnapshots: new GnOuGo.Flow.Integrations.Planning.PlanningCapabilitySnapshotJournal(records)) { ApprovalReviews = approvalReviews };
         var updated = await planner.AdvanceAsync(current, command, adapter, ct);

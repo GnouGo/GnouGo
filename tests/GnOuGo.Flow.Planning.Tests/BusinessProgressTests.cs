@@ -8,6 +8,34 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class BusinessProgressTests
 {
     [Fact]
+    public void DurableCheckpointUsesFinalHostClockAndCostOnlyForTheNewMilestone()
+    {
+        var state = PlannerFixture.Session();
+        var checkpoint = new PlanningConstructionCheckpoint { Sequence = 1, Step = new() };
+        state.Construction!.Checkpoints.Add(checkpoint);
+        var accounted = PlanningProgress.SettleCheckpointAccounting(state, 0);
+        Assert.Equal(0, accounted);
+
+        checkpoint.Progress = new(4, 499_061, 0.01m, "EUR", 1, 1, 1);
+        state.ModelCalls = 4;
+        state.ActiveMilliseconds = 420_500;
+        state.Usage = new() { CostEstimateAvailable = true, EstimatedCost = 0.02m, EstimatedCostCurrency = "EUR" };
+        Assert.Null(PlanningProgress.DeliveryIntervals(state)!["sinceAcceptedBehavior"]!["activeMs"]);
+        accounted = PlanningProgress.SettleCheckpointAccounting(state, accounted);
+        Assert.Equal(1, accounted);
+        Assert.Equal(0, PlanningProgress.DeliveryIntervals(state)!["sinceClosedObligation"]!["activeMs"]!.GetValue<double>());
+        Assert.Equal(0m, PlanningProgress.DeliveryIntervals(state)!["sinceAcceptedBehavior"]!["estimatedCost"]!.GetValue<decimal>());
+
+        var resumed = PlannerFixture.Clone(state);
+        resumed.ActiveMilliseconds += 30;
+        resumed.Usage = resumed.Usage! with { EstimatedCost = 0.03m };
+        Assert.Equal(1, PlanningProgress.SettleCheckpointAccounting(resumed, accounted));
+        var interval = PlanningProgress.DeliveryIntervals(resumed)!["sinceClosedObligation"]!;
+        Assert.Equal(30, interval["activeMs"]!.GetValue<double>());
+        Assert.Equal(0.01m, interval["estimatedCost"]!.GetValue<decimal>());
+    }
+
+    [Fact]
     public void DiscoveryAndTentativeBehaviorDoNotResetAcceptedCheckpointIntervals()
     {
         var before = PlannerFixture.Session();
