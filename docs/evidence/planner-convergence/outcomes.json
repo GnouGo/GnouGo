@@ -1,0 +1,1126 @@
+{
+  "base": "b0c3e1d988cfac1ec91838699ce408d67c9a557d",
+  "qualification_worker": "78199c2fb7d6c9cf38b04083d8ba566ded11ff0b",
+  "environment": "Windows x64, .NET SDK 11.0.100, Release",
+  "retained_runs": [
+    {
+      "scenario": "local",
+      "run": "small-pr120-2d7b4dd2-a",
+      "mode": "live_server",
+      "planning": "approved",
+      "planning_phase": "review",
+      "planning_revision": 20,
+      "accepted_checkpoints": 2,
+      "planning_observed_seconds": 4894.2177333,
+      "execution": "completed",
+      "deliverable_verified": true,
+      "closed_requirements": 1,
+      "total_requirements": 1,
+      "bound_public_outputs": 1,
+      "required_public_outputs": 1,
+      "logical_planning_calls": 6,
+      "admitted_calls_by_phase": {
+        "construction_intent": 1,
+        "construction_select": 1,
+        "construction_implementation": 1,
+        "construction_draft": 1,
+        "construction_local_judge": 1,
+        "construction_global_judge": 1
+      },
+      "planning_known_input_tokens": 13425,
+      "planning_known_output_tokens": 1144,
+      "planning_http_attempts": 6,
+      "planning_elapsed_seconds": 770.3719702,
+      "source": "2d7b4dd2df90265dc8bcfc00df32292d375ea948",
+      "execution_source": "31fbe7467e4ba206bc30417b154dc3d8dd545e16",
+      "plan_origin": "fresh",
+      "planning_unresolved_attempts": 0,
+      "planning_known_eur": 0.03618505895357406,
+      "planning_reserved_eur": 0
+    },
+    {
+      "scenario": "deckcraft",
+      "run": "deck-2f90efe9-baseline-b",
+      "mode": "live_server",
+      "planning": "stopped",
+      "planning_phase": "construction_draft",
+      "planning_revision": 80,
+      "accepted_checkpoints": 5,
+      "planning_observed_seconds": 2757.1926672,
+      "execution": "not_started",
+      "blocker": "exhausted-planning-retries",
+      "stop_category": "provider_or_transport",
+      "closed_requirements": 0,
+      "total_requirements": 14,
+      "bound_public_outputs": 0,
+      "required_public_outputs": 6,
+      "logical_planning_calls": 36,
+      "admitted_calls_by_phase": {
+        "construction_intent": 2,
+        "construction_select": 1,
+        "construction_implementation": 28,
+        "construction_draft": 5
+      },
+      "planning_known_input_tokens": 617476,
+      "planning_known_output_tokens": 16720,
+      "planning_http_attempts": 36,
+      "execution_http_attempts": 0,
+      "elapsed_seconds": 2758.179414,
+      "planning_elapsed_seconds": 2758.179414,
+      "source": "2f90efe9a68636bbf2a135f87e08b3ddf14d078a",
+      "plan_origin": "accepted_baseline",
+      "planning_unresolved_attempts": 1,
+      "execution_unresolved_attempts": 0,
+      "planning_known_eur": 1.4989775239498895,
+      "execution_known_eur": 0,
+      "planning_reserved_eur": 0.2978951731761238,
+      "execution_reserved_eur": 0,
+      "retention": {
+        "outcome": "inconclusive",
+        "reason": "exhausted-planning-retries",
+        "retained_at": "2026-12-08T09:24:46.7368462+00:00",
+        "continuation_forbidden": true
+      }
+    },
+    {
+      "scenario": "deckcraft",
+      "run": "deck-adc2b5e2-positions-a",
+      "mode": "live_server",
+      "planning": "stopped",
+      "planning_phase": "construction_implementation",
+      "planning_revision": 304,
+      "accepted_checkpoints": 16,
+      "planning_observed_seconds": 16653.2523945,
+      "execution": "not_started",
+      "closed_requirements": 0,
+      "total_requirements": 21,
+      "bound_public_outputs": 0,
+      "required_public_outputs": 6,
+      "answer_batches": 2,
+      "logical_planning_calls": 134,
+      "admitted_calls_by_phase": {
+        "construction_intent": 6,
+        "construction_local_judge": 3,
+        "construction_select": 2,
+        "construction_implementation": 77,
+        "construction_draft": 45,
+        "replan": 1
+      },
+      "planning_known_input_tokens": 2958198,
+      "planning_known_output_tokens": 74131,
+      "planning_http_attempts": 134,
+      "execution_http_attempts": 0,
+      "elapsed_seconds": 15733.1624174,
+      "planning_elapsed_seconds": 15733.1624174,
+      "source": "adc2b5e2ac17007a91c54bba5c2326a308c9f576",
+      "plan_origin": "accepted_baseline",
+      "planning_unresolved_attempts": 1,
+      "execution_unresolved_attempts": 0,
+      "planning_known_eur": 7.153785924834193,
+      "execution_known_eur": 0,
+      "planning_reserved_eur": 0.6544698784082535,
+      "execution_reserved_eur": 0
+    },
+    {
+      "scenario": "amazon",
+      "run": "amazon-first-products-20261130-a",
+      "mode": "live_server",
+      "planning": "cancelled",
+      "planning_phase": "construction_draft",
+      "planning_revision": 232,
+      "accepted_checkpoints": 12,
+      "planning_observed_seconds": 4299.1847204,
+      "execution": "not_started",
+      "blocker": "cancelled-planning-request",
+      "closed_requirements": 0,
+      "total_requirements": 10,
+      "bound_public_outputs": 1,
+      "required_public_outputs": 1,
+      "answer_batches": 1,
+      "logical_planning_calls": 91,
+      "admitted_calls_by_phase": {
+        "construction_intent": 3,
+        "construction_select": 5,
+        "construction_implementation": 21,
+        "construction_discovery": 14,
+        "construction_draft": 33,
+        "construction_local_judge": 5,
+        "replan": 10
+      },
+      "planning_known_input_tokens": 1929222,
+      "planning_known_output_tokens": 75997,
+      "planning_http_attempts": 91,
+      "execution_http_attempts": 0,
+      "elapsed_seconds": 4300.5066066,
+      "planning_elapsed_seconds": 4300.5066066,
+      "source": "03a784abde659ea510c8a38a2754b76edcb6394c",
+      "plan_origin": "fresh",
+      "planning_unresolved_attempts": 1,
+      "execution_unresolved_attempts": 0,
+      "planning_known_eur": 4.740810933940774,
+      "execution_known_eur": 0,
+      "planning_reserved_eur": 2.251485193621868,
+      "execution_reserved_eur": 0,
+      "retention": {
+        "outcome": "inconclusive",
+        "reason": "cancelled-planning-request",
+        "retained_at": "2026-11-30T21:29:23.1505825+00:00",
+        "continuation_forbidden": true
+      }
+    },
+    {
+      "scenario": "amazon",
+      "run": "amazon-a7791bc7-fresh",
+      "mode": "live_server",
+      "planning": "stopped",
+      "planning_phase": "construction_discovery",
+      "planning_revision": 27,
+      "accepted_checkpoints": 1,
+      "planning_observed_seconds": 648.0469253,
+      "execution": "not_started",
+      "blocker": "LLM_BUDGET_EXCEEDED",
+      "stop_category": "financial",
+      "closed_requirements": 0,
+      "total_requirements": 10,
+      "bound_public_outputs": 0,
+      "required_public_outputs": 1,
+      "logical_planning_calls": 9,
+      "admitted_calls_by_phase": {
+        "construction_intent": 1,
+        "construction_select": 1,
+        "construction_implementation": 2,
+        "construction_draft": 1,
+        "construction_discovery": 4
+      },
+      "planning_known_input_tokens": 53021,
+      "planning_known_output_tokens": 4889,
+      "planning_http_attempts": 8,
+      "execution_http_attempts": 0,
+      "elapsed_seconds": 650.1680145,
+      "planning_elapsed_seconds": 650.1680145,
+      "source": "a7791bc7812d7ed9b89e91e632b1b6a90984c7ee",
+      "plan_origin": "fresh",
+      "planning_unresolved_attempts": 0,
+      "execution_unresolved_attempts": 0,
+      "planning_known_eur": 0.14461818349299926,
+      "execution_known_eur": 0,
+      "planning_reserved_eur": 0,
+      "execution_reserved_eur": 0
+    },
+    {
+      "scenario": "code",
+      "run": "code-e004df59-a",
+      "mode": "live_server",
+      "planning": "final_review",
+      "planning_phase": "review",
+      "planning_revision": 57,
+      "accepted_checkpoints": 2,
+      "planning_observed_seconds": 825.0792083,
+      "execution": "completed",
+      "deliverable_verified": true,
+      "closed_requirements": 6,
+      "total_requirements": 6,
+      "bound_public_outputs": 1,
+      "required_public_outputs": 1,
+      "logical_planning_calls": 14,
+      "admitted_calls_by_phase": {
+        "construction_intent": 1,
+        "construction_select": 1,
+        "construction_implementation": 1,
+        "construction_discovery": 7,
+        "construction_draft": 2,
+        "construction_local_judge": 1,
+        "construction_global_judge": 1
+      },
+      "planning_known_input_tokens": 145170,
+      "planning_known_output_tokens": 11623,
+      "planning_http_attempts": 14,
+      "execution_http_attempts": 7,
+      "elapsed_seconds": 1521.1448811,
+      "planning_elapsed_seconds": 825.5460902,
+      "execution_elapsed_seconds": 576.0257928,
+      "source": "e004df597269d2bcfd3c86da1cde92f20b07bbf9",
+      "plan_origin": "fresh",
+      "planning_unresolved_attempts": 0,
+      "execution_unresolved_attempts": 0,
+      "planning_known_eur": 0.38784082535003683,
+      "execution_known_eur": 0.6781457258658806,
+      "planning_reserved_eur": 0,
+      "execution_reserved_eur": 0,
+      "observations": {
+        "changed_files_read": 8
+      }
+    }
+  ],
+  "archived_source_replays": {
+    "deckcraft": {
+      "compiled_chart_cases": 11,
+      "compiled_text_cases": 15,
+      "compiled_style_cases": 11,
+      "selection": {
+        "capturedSource": "adc2b5e2ac17007a91c54bba5c2326a308c9f576",
+        "revision": 303,
+        "baseHash": "a782a92c6f8dd38b7c0bcc065655ba43070e03f6c5eea15345b1ccd48d430101",
+        "stable": true,
+        "phase": "construction_implementation",
+        "checkpointCount": 16,
+        "openScopes": 4,
+        "historicalIssuedBytes": 99352,
+        "preparedLogicalBytes": 100012,
+        "emittedContextFields": [
+          "block",
+          "dependencyCheckpoints",
+          "overallProgress",
+          "availableResults",
+          "requirements",
+          "requirementCount",
+          "nextRequirements",
+          "requirementsDirectory",
+          "globalConstraints",
+          "instructions",
+          "frontierCount",
+          "scopes",
+          "interfaces",
+          "nextInterfaces",
+          "publicOutputs",
+          "evidence",
+          "diagnostics",
+          "reselection",
+          "producerPageIndex",
+          "interfacesDirectory",
+          "completionOnly",
+          "knownOperations",
+          "nextDecision",
+          "omittedRequirementCount",
+          "revisionGuidance",
+          "nextScopes"
+        ],
+        "availableChoices": true,
+        "dispatches": 0
+      }
+    },
+    "amazon": {
+      "compiled_url_cases": 4,
+      "browser_visits": 0
+    },
+    "code": {
+      "reopened_bytes": 3390,
+      "sha256": "762932f08b567ff2f74618d6d77721986b51c4fd36687ab8221e2cd2aeb448fc"
+    },
+    "deckcraft_stream": {
+      "result": "structural_whitespace",
+      "buffered_bytes": 131072,
+      "captured_bytes": 5878556,
+      "protocol_complete": false,
+      "usage_known": false
+    }
+  },
+  "managed_scripted_smoke": [
+    {
+      "scenario": "literal",
+      "mode": "scripted_model",
+      "providerDispatches": 0,
+      "combinedIntent": false,
+      "planningMs": 17433.1334,
+      "recoveredReviewMs": 174.6668,
+      "approvalMs": 201.3703,
+      "executableCompilationMs": 2.7549,
+      "executionMs": 575.4799,
+      "verifiedResult": 42,
+      "requests": [
+        {
+          "phase": "construction_intent",
+          "bytes": 9029,
+          "invocationMs": 318.9937,
+          "components": {
+            "construction_context": 29,
+            "diagnostics": 26,
+            "envelope": 391,
+            "instructions": 2664,
+            "intent": 379,
+            "interfaces": 59,
+            "response_schema": 5481
+          }
+        },
+        {
+          "phase": "construction_select",
+          "bytes": 6059,
+          "invocationMs": 2.2958,
+          "components": {
+            "construction_context": 1190,
+            "envelope": 456,
+            "evidence": 23,
+            "instructions": 1696,
+            "requirements": 196,
+            "response_schema": 2498
+          }
+        },
+        {
+          "phase": "construction_implementation",
+          "bytes": 9226,
+          "invocationMs": 2.3028,
+          "components": {
+            "construction_context": 2415,
+            "envelope": 459,
+            "instructions": 2024,
+            "interfaces": 281,
+            "requirements": 523,
+            "response_schema": 3524
+          }
+        },
+        {
+          "phase": "construction_draft",
+          "bytes": 28358,
+          "invocationMs": 117.2559,
+          "components": {
+            "construction_context": 1827,
+            "diagnostics": 26,
+            "envelope": 466,
+            "evidence": 25,
+            "fragment": 22,
+            "instructions": 4698,
+            "interfaces": 306,
+            "mcp_contracts": 25,
+            "requirements": 523,
+            "response_schema": 20440
+          }
+        },
+        {
+          "phase": "construction_global_judge",
+          "bytes": 7132,
+          "invocationMs": 1.4504,
+          "components": {
+            "construction_context": 1128,
+            "envelope": 459,
+            "fragment": 321,
+            "instructions": 3499,
+            "interfaces": 241,
+            "requirements": 241,
+            "response_schema": 1243
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "literal",
+      "mode": "scripted_model",
+      "providerDispatches": 0,
+      "combinedIntent": true,
+      "planningMs": 1829.9539,
+      "recoveredReviewMs": 142.5467,
+      "approvalMs": 145.0618,
+      "executableCompilationMs": 8.722,
+      "executionMs": 3.0189,
+      "verifiedResult": 42,
+      "requests": [
+        {
+          "phase": "construction_intent",
+          "bytes": 9029,
+          "invocationMs": 2.1467,
+          "components": {
+            "construction_context": 29,
+            "diagnostics": 26,
+            "envelope": 391,
+            "instructions": 2664,
+            "intent": 379,
+            "interfaces": 59,
+            "response_schema": 5481
+          }
+        },
+        {
+          "phase": "construction_implementation",
+          "bytes": 9226,
+          "invocationMs": 1.5865,
+          "components": {
+            "construction_context": 2415,
+            "envelope": 459,
+            "instructions": 2024,
+            "interfaces": 281,
+            "requirements": 523,
+            "response_schema": 3524
+          }
+        },
+        {
+          "phase": "construction_draft",
+          "bytes": 28358,
+          "invocationMs": 7.3895,
+          "components": {
+            "construction_context": 1827,
+            "diagnostics": 26,
+            "envelope": 466,
+            "evidence": 25,
+            "fragment": 22,
+            "instructions": 4698,
+            "interfaces": 306,
+            "mcp_contracts": 25,
+            "requirements": 523,
+            "response_schema": 20440
+          }
+        },
+        {
+          "phase": "construction_global_judge",
+          "bytes": 7132,
+          "invocationMs": 0.7523,
+          "components": {
+            "construction_context": 1128,
+            "envelope": 459,
+            "fragment": 321,
+            "instructions": 3499,
+            "interfaces": 241,
+            "requirements": 241,
+            "response_schema": 1243
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "literal",
+      "mode": "scripted_model",
+      "providerDispatches": 0,
+      "combinedIntent": true,
+      "planningMs": 2481.9241,
+      "recoveredReviewMs": 40.6275,
+      "approvalMs": 68.2777,
+      "executableCompilationMs": 1.9903,
+      "executionMs": 1.0191,
+      "verifiedResult": 42,
+      "requests": [
+        {
+          "phase": "construction_intent",
+          "bytes": 9029,
+          "invocationMs": 2.3873,
+          "components": {
+            "construction_context": 29,
+            "diagnostics": 26,
+            "envelope": 391,
+            "instructions": 2664,
+            "intent": 379,
+            "interfaces": 59,
+            "response_schema": 5481
+          }
+        },
+        {
+          "phase": "construction_implementation",
+          "bytes": 9226,
+          "invocationMs": 1.6893,
+          "components": {
+            "construction_context": 2415,
+            "envelope": 459,
+            "instructions": 2024,
+            "interfaces": 281,
+            "requirements": 523,
+            "response_schema": 3524
+          }
+        },
+        {
+          "phase": "construction_draft",
+          "bytes": 28358,
+          "invocationMs": 15.2658,
+          "components": {
+            "construction_context": 1827,
+            "diagnostics": 26,
+            "envelope": 466,
+            "evidence": 25,
+            "fragment": 22,
+            "instructions": 4698,
+            "interfaces": 306,
+            "mcp_contracts": 25,
+            "requirements": 523,
+            "response_schema": 20440
+          }
+        },
+        {
+          "phase": "construction_global_judge",
+          "bytes": 7132,
+          "invocationMs": 1.3065,
+          "components": {
+            "construction_context": 1128,
+            "envelope": 459,
+            "fragment": 321,
+            "instructions": 3499,
+            "interfaces": 241,
+            "requirements": 241,
+            "response_schema": 1243
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "literal",
+      "mode": "scripted_model",
+      "providerDispatches": 0,
+      "combinedIntent": false,
+      "planningMs": 1819.7969,
+      "recoveredReviewMs": 130.8182,
+      "approvalMs": 128.0907,
+      "executableCompilationMs": 2.4026,
+      "executionMs": 0.867,
+      "verifiedResult": 42,
+      "requests": [
+        {
+          "phase": "construction_intent",
+          "bytes": 9029,
+          "invocationMs": 1.8889,
+          "components": {
+            "construction_context": 29,
+            "diagnostics": 26,
+            "envelope": 391,
+            "instructions": 2664,
+            "intent": 379,
+            "interfaces": 59,
+            "response_schema": 5481
+          }
+        },
+        {
+          "phase": "construction_select",
+          "bytes": 6059,
+          "invocationMs": 1.0064,
+          "components": {
+            "construction_context": 1190,
+            "envelope": 456,
+            "evidence": 23,
+            "instructions": 1696,
+            "requirements": 196,
+            "response_schema": 2498
+          }
+        },
+        {
+          "phase": "construction_implementation",
+          "bytes": 9226,
+          "invocationMs": 1.6706,
+          "components": {
+            "construction_context": 2415,
+            "envelope": 459,
+            "instructions": 2024,
+            "interfaces": 281,
+            "requirements": 523,
+            "response_schema": 3524
+          }
+        },
+        {
+          "phase": "construction_draft",
+          "bytes": 28358,
+          "invocationMs": 14.0918,
+          "components": {
+            "construction_context": 1827,
+            "diagnostics": 26,
+            "envelope": 466,
+            "evidence": 25,
+            "fragment": 22,
+            "instructions": 4698,
+            "interfaces": 306,
+            "mcp_contracts": 25,
+            "requirements": 523,
+            "response_schema": 20440
+          }
+        },
+        {
+          "phase": "construction_global_judge",
+          "bytes": 7132,
+          "invocationMs": 0.7083,
+          "components": {
+            "construction_context": 1128,
+            "envelope": 459,
+            "fragment": 321,
+            "instructions": 3499,
+            "interfaces": 241,
+            "requirements": 241,
+            "response_schema": 1243
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "literal",
+      "mode": "scripted_model",
+      "providerDispatches": 0,
+      "combinedIntent": false,
+      "planningMs": 1920.1677,
+      "recoveredReviewMs": 61.9298,
+      "approvalMs": 96.9007,
+      "executableCompilationMs": 4.835,
+      "executionMs": 1.202,
+      "verifiedResult": 42,
+      "requests": [
+        {
+          "phase": "construction_intent",
+          "bytes": 9029,
+          "invocationMs": 1.4563,
+          "components": {
+            "construction_context": 29,
+            "diagnostics": 26,
+            "envelope": 391,
+            "instructions": 2664,
+            "intent": 379,
+            "interfaces": 59,
+            "response_schema": 5481
+          }
+        },
+        {
+          "phase": "construction_select",
+          "bytes": 6059,
+          "invocationMs": 1.7972,
+          "components": {
+            "construction_context": 1190,
+            "envelope": 456,
+            "evidence": 23,
+            "instructions": 1696,
+            "requirements": 196,
+            "response_schema": 2498
+          }
+        },
+        {
+          "phase": "construction_implementation",
+          "bytes": 9226,
+          "invocationMs": 2.1927,
+          "components": {
+            "construction_context": 2415,
+            "envelope": 459,
+            "instructions": 2024,
+            "interfaces": 281,
+            "requirements": 523,
+            "response_schema": 3524
+          }
+        },
+        {
+          "phase": "construction_draft",
+          "bytes": 28358,
+          "invocationMs": 12.5668,
+          "components": {
+            "construction_context": 1827,
+            "diagnostics": 26,
+            "envelope": 466,
+            "evidence": 25,
+            "fragment": 22,
+            "instructions": 4698,
+            "interfaces": 306,
+            "mcp_contracts": 25,
+            "requirements": 523,
+            "response_schema": 20440
+          }
+        },
+        {
+          "phase": "construction_global_judge",
+          "bytes": 7132,
+          "invocationMs": 1.1599,
+          "components": {
+            "construction_context": 1128,
+            "envelope": 459,
+            "fragment": 321,
+            "instructions": 3499,
+            "interfaces": 241,
+            "requirements": 241,
+            "response_schema": 1243
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "literal",
+      "mode": "scripted_model",
+      "providerDispatches": 0,
+      "combinedIntent": true,
+      "planningMs": 1541.9467,
+      "recoveredReviewMs": 51.1531,
+      "approvalMs": 52.4548,
+      "executableCompilationMs": 2.581,
+      "executionMs": 0.8264,
+      "verifiedResult": 42,
+      "requests": [
+        {
+          "phase": "construction_intent",
+          "bytes": 9029,
+          "invocationMs": 1.8597,
+          "components": {
+            "construction_context": 29,
+            "diagnostics": 26,
+            "envelope": 391,
+            "instructions": 2664,
+            "intent": 379,
+            "interfaces": 59,
+            "response_schema": 5481
+          }
+        },
+        {
+          "phase": "construction_implementation",
+          "bytes": 9226,
+          "invocationMs": 1.3714,
+          "components": {
+            "construction_context": 2415,
+            "envelope": 459,
+            "instructions": 2024,
+            "interfaces": 281,
+            "requirements": 523,
+            "response_schema": 3524
+          }
+        },
+        {
+          "phase": "construction_draft",
+          "bytes": 28358,
+          "invocationMs": 16.8264,
+          "components": {
+            "construction_context": 1827,
+            "diagnostics": 26,
+            "envelope": 466,
+            "evidence": 25,
+            "fragment": 22,
+            "instructions": 4698,
+            "interfaces": 306,
+            "mcp_contracts": 25,
+            "requirements": 523,
+            "response_schema": 20440
+          }
+        },
+        {
+          "phase": "construction_global_judge",
+          "bytes": 7132,
+          "invocationMs": 0.6428,
+          "components": {
+            "construction_context": 1128,
+            "envelope": 459,
+            "fragment": 321,
+            "instructions": 3499,
+            "interfaces": 241,
+            "requirements": 241,
+            "response_schema": 1243
+          }
+        }
+      ]
+    }
+  ],
+  "compiled_fixture_oracles": [
+    {
+      "scenario": "local",
+      "plan_origin": "compiled_fixture",
+      "deliverable_verified": true,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "alternate",
+          "verified": true,
+          "error": null
+        }
+      ]
+    },
+    {
+      "scenario": "read_transform",
+      "plan_origin": "compiled_fixture",
+      "deliverable_verified": true,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "alternate",
+          "verified": true,
+          "error": null
+        }
+      ]
+    },
+    {
+      "scenario": "nullable_defaults",
+      "plan_origin": "compiled_fixture",
+      "deliverable_verified": true,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "alternate",
+          "verified": true,
+          "error": null
+        }
+      ]
+    },
+    {
+      "scenario": "conditional",
+      "plan_origin": "compiled_fixture",
+      "deliverable_verified": true,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "alternate",
+          "verified": true,
+          "error": null
+        }
+      ]
+    },
+    {
+      "scenario": "collections",
+      "plan_origin": "compiled_fixture",
+      "deliverable_verified": true,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "alternate",
+          "verified": true,
+          "error": null
+        }
+      ]
+    },
+    {
+      "scenario": "protected_cleanup",
+      "plan_origin": "compiled_fixture",
+      "deliverable_verified": true,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "failure",
+          "verified": true,
+          "error": "MCP_CALL_ERROR"
+        },
+        {
+          "variant": "cancelled",
+          "verified": true,
+          "error": "CANCELLED"
+        },
+        {
+          "variant": "workflow_denied",
+          "verified": true,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "variant": "permission_unavailable",
+          "verified": true,
+          "error": "NO_HITL_PROVIDER"
+        }
+      ]
+    },
+    {
+      "scenario": "review_french",
+      "plan_origin": "compiled_fixture",
+      "deliverable_verified": true,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "failure",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "incomplete",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "rejected",
+          "verified": true,
+          "error": "MCP_CALL_ERROR"
+        },
+        {
+          "variant": "head_changed",
+          "verified": true,
+          "error": "MCP_CALL_ERROR"
+        },
+        {
+          "variant": "cancelled",
+          "verified": true,
+          "error": "CANCELLED"
+        },
+        {
+          "variant": "workflow_denied",
+          "verified": true,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "variant": "permission_unavailable",
+          "verified": true,
+          "error": "NO_HITL_PROVIDER"
+        }
+      ]
+    },
+    {
+      "scenario": "review_distractors",
+      "plan_origin": "compiled_fixture",
+      "deliverable_verified": true,
+      "variants": [
+        {
+          "variant": "nominal",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "failure",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "incomplete",
+          "verified": true,
+          "error": null
+        },
+        {
+          "variant": "rejected",
+          "verified": true,
+          "error": "MCP_CALL_ERROR"
+        },
+        {
+          "variant": "head_changed",
+          "verified": true,
+          "error": "MCP_CALL_ERROR"
+        },
+        {
+          "variant": "cancelled",
+          "verified": true,
+          "error": "CANCELLED"
+        },
+        {
+          "variant": "workflow_denied",
+          "verified": true,
+          "error": "INPUT_VALIDATION"
+        },
+        {
+          "variant": "permission_unavailable",
+          "verified": true,
+          "error": "NO_HITL_PROVIDER"
+        }
+      ]
+    }
+  ],
+  "fresh_run": {
+    "scenario": "local",
+    "run": "local-78199c2f-convergence",
+    "mode": "live_server",
+    "planning": "approved",
+    "planning_phase": "review",
+    "planning_revision": 18,
+    "accepted_checkpoints": 2,
+    "planning_observed_seconds": 1210.4739544,
+    "execution": "completed",
+    "deliverable_verified": true,
+    "closed_requirements": 1,
+    "total_requirements": 1,
+    "bound_public_outputs": 1,
+    "required_public_outputs": 1,
+    "logical_planning_calls": 5,
+    "admitted_calls_by_phase": {
+      "construction_intent": 1,
+      "construction_implementation": 1,
+      "construction_draft": 1,
+      "construction_local_judge": 1,
+      "construction_global_judge": 1
+    },
+    "planning_known_input_tokens": 12321,
+    "planning_known_output_tokens": 858,
+    "planning_http_attempts": 5,
+    "elapsed_seconds": 1211.8015543,
+    "planning_elapsed_seconds": 1130.59793,
+    "execution_elapsed_seconds": 1.2607963,
+    "source": "78199c2fb7d6c9cf38b04083d8ba566ded11ff0b",
+    "plan_origin": "fresh",
+    "planning_unresolved_attempts": 0,
+    "planning_known_eur": 0.03232544215180545,
+    "planning_reserved_eur": 0
+  },
+  "fresh_request_measurements": [
+    {
+      "phase": "construction_intent",
+      "logical_bytes": 8749,
+      "provider_body_bytes": 8608,
+      "result": "complete",
+      "attempts": [
+        {
+          "status": 200,
+          "local_reservation_and_prepare_ms": 45230.0573,
+          "send_to_headers_ms": 4906.0789,
+          "headers_to_completion_ms": 860.1854,
+          "last_byte_to_completion_ms": 28.2231,
+          "protocol_complete": true,
+          "usage_known": true
+        }
+      ]
+    },
+    {
+      "phase": "construction_implementation",
+      "logical_bytes": 12614,
+      "provider_body_bytes": 12408,
+      "result": "complete",
+      "attempts": [
+        {
+          "status": 200,
+          "local_reservation_and_prepare_ms": 39315.8916,
+          "send_to_headers_ms": 5699.5394,
+          "headers_to_completion_ms": 1944.7386,
+          "last_byte_to_completion_ms": 1.7668,
+          "protocol_complete": true,
+          "usage_known": true
+        }
+      ]
+    },
+    {
+      "phase": "construction_draft",
+      "logical_bytes": 32470,
+      "provider_body_bytes": 32264,
+      "result": "complete",
+      "attempts": [
+        {
+          "status": 200,
+          "local_reservation_and_prepare_ms": 68311.7334,
+          "send_to_headers_ms": 1819.859,
+          "headers_to_completion_ms": 1507.608,
+          "last_byte_to_completion_ms": 0.5476,
+          "protocol_complete": true,
+          "usage_known": true
+        }
+      ]
+    },
+    {
+      "phase": "construction_local_judge",
+      "logical_bytes": 7441,
+      "provider_body_bytes": 7235,
+      "result": "complete",
+      "attempts": [
+        {
+          "status": 200,
+          "local_reservation_and_prepare_ms": 42760.1416,
+          "send_to_headers_ms": 1972.2991,
+          "headers_to_completion_ms": 721.3447,
+          "last_byte_to_completion_ms": 0.1744,
+          "protocol_complete": true,
+          "usage_known": true
+        }
+      ]
+    },
+    {
+      "phase": "construction_global_judge",
+      "logical_bytes": 7723,
+      "provider_body_bytes": 7517,
+      "result": "complete",
+      "attempts": [
+        {
+          "status": 200,
+          "local_reservation_and_prepare_ms": 29851.1893,
+          "send_to_headers_ms": 2070.5606,
+          "headers_to_completion_ms": 629.1281,
+          "last_byte_to_completion_ms": 0.36,
+          "protocol_complete": true,
+          "usage_known": true
+        }
+      ]
+    }
+  ]
+}
