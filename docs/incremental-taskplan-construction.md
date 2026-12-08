@@ -43,3 +43,5 @@ the partial response. A live, synchronous tool-free call can then reserve anothe
 physical attempt with the identical request. A missing terminal receipt keeps the
 first attempt's usage reserved. Recovery after interruption cannot authorize a new
 send from the stopped attempt. No partial content enters a checkpoint.
+
+The [structured stream qualification](evidence/pr120-live-qualification/structured-stream-qualification.md) records the two native captures, the ordered guard comparison and the live campaign outcomes.

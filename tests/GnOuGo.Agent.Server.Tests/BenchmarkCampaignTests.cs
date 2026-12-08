@@ -497,7 +497,7 @@ public sealed class BenchmarkCampaignTests
     }
 
     [Theory]
-    [InlineData("none")] [InlineData("receipt")] [InlineData("usage")] [InlineData("artifact")]
+    [InlineData("none")] [InlineData("undispatched")] [InlineData("receipt")] [InlineData("usage")] [InlineData("artifact")]
     [InlineData("tools")] [InlineData("empty-attempts")] [InlineData("body")]
     [InlineData("policy")] [InlineData("owner")] [InlineData("configuration")]
     public async Task IndependentProbeRetentionPreservesEveryOriginalAndReservation(string defect)
@@ -541,8 +541,17 @@ public sealed class BenchmarkCampaignTests
             if (defect == "policy") changed["effective_transport_policy"]!["effective_retry_policy"]!["MaxAttempts"] = 2;
             await campaign.SaveAsync(BenchmarkHttpJournal.Collection, id, changed, Ct);
         }
+        if (defect == "undispatched")
+        {
+            var prepared = (await campaign.LoadAsync(BenchmarkHttpJournal.Collection, id, Ct))!;
+            prepared["transport"] = JsonSerializer.SerializeToNode(new LLMHttpRetryState(), LLMHttpRetryJsonContext.Default.LLMHttpRetryState);
+            await campaign.SaveAsync(BenchmarkHttpJournal.Collection, id, prepared, Ct);
+            await campaign.SaveAsync("planning-evaluation-failures", id, new() { ["stage"] = "dispatch", ["exception_type"] = "OperationCanceledException" }, Ct);
+            run.Remove("effective_http");
+            run["physical_http_attempts"] = 0;
+        }
         await campaign.SaveAsync("planning-evaluation-runs", runId, run, Ct);
-        if (defect != "none")
+        if (defect is not ("none" or "undispatched"))
         {
             await Assert.ThrowsAsync<InvalidOperationException>(() => campaign.InspectPermanentRetentionAsync("planning-evaluation-runs", runId, id, Ct, BenchmarkCampaign.ProviderProbeRetention));
             return;
@@ -560,7 +569,7 @@ public sealed class BenchmarkCampaignTests
         Assert.Equal(accounting, (await BenchmarkHttpJournal.AccountingAsync(campaign, ct: Ct)).ToJsonString());
         foreach (var original in originals)
             Assert.Equal(original.Value, (await campaign.LoadAsync(original.Key, original.Key == "planning-evaluation-runs" ? runId : id, Ct))!.ToJsonString());
-        Assert.Equal(3m, (await BenchmarkHttpJournal.AccountingAsync(campaign, ct: Ct))["reserved_cost_eur"]!.GetValue<decimal>());
+        Assert.Equal(defect == "undispatched" ? 0m : 3m, (await BenchmarkHttpJournal.AccountingAsync(campaign, ct: Ct))["reserved_cost_eur"]!.GetValue<decimal>());
     }
 
     [Fact]

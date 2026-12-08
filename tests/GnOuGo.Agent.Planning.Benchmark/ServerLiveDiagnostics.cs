@@ -887,7 +887,13 @@ internal static partial class ServerLiveDiagnostics
         try
         {
             var url = GnOuGoAgentWebHost.ResolvePublishedEndpoints(app).AppBaseAddress!;
-            using var client = new HttpClient(new HttpClientHandler { CookieContainer = new CookieContainer() }) { BaseAddress = new Uri(url), Timeout = TimeSpan.FromMinutes(12) };
+            // A cold financial audit precedes provider dispatch. The loopback probe must
+            // not consume the native attempt's timeout while checking the campaign ledger.
+            var probe = args.ElementAtOrDefault(1) == "server-live-probe";
+            using var client = new HttpClient(new HttpClientHandler { CookieContainer = new CookieContainer() })
+            {
+                BaseAddress = new Uri(url), Timeout = probe ? Timeout.InfiniteTimeSpan : TimeSpan.FromMinutes(12)
+            };
             var launch = app.Services.GetRequiredService<LocalOperatorBootstrap>().CreateLaunchAddress(client.BaseAddress);
             using var auth = await client.PostAsync("/local-operator/session", new StringContent(launch.Fragment[1..])); auth.EnsureSuccessStatusCode();
             var csrf = await client.GetFromJsonAsync<JsonObject>("/api/planning/antiforgery");
@@ -1266,7 +1272,8 @@ internal static partial class ServerLiveDiagnostics
             }
             else
             {
-                using var response = await client.PostAsync("/api/planning/live-provider-probe", new StringContent("{}")); response.EnsureSuccessStatusCode();
+                using var response = await client.PostAsync("/api/planning/live-provider-probe", new StringContent("{}"), app.Lifetime.ApplicationStopping);
+                response.EnsureSuccessStatusCode();
                 Console.WriteLine(await response.Content.ReadAsStringAsync());
                 if (report["passed"]?.GetValue<bool>() != true) Environment.ExitCode = 1;
             }
