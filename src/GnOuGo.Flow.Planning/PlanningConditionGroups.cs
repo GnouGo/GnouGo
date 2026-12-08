@@ -6,7 +6,7 @@ namespace GnOuGo.Flow.Planning;
 internal static class PlanningConditionGroups
 {
     internal const string Definition = "conditionGroup";
-    internal const string Guidance = "For a series of Boolean checks use all or any with an ordered array of clauses. Nest groups to preserve mixed logic. Checks short-circuit in the supplied order.";
+    internal const string Guidance = "Group Boolean clauses with all or any. Nested groups preserve logic. Array order controls short-circuiting.";
 
     internal static void AddDefinition(JsonObject definitions)
     {

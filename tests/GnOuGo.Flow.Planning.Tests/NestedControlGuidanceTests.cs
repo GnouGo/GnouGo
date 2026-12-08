@@ -17,9 +17,9 @@ public sealed class NestedControlGuidanceTests
         step.Kind = kind;
         step.CloseRequirementIds.Clear();
         var schema = PlanningCompactConstruction.DraftSchema(state);
-        Assert.Contains(PlanningConditionGroups.Guidance, PlanningConstruction.DraftRequest(state, false).Prompt, StringComparison.Ordinal);
         Assert.Contains(Objects(schema), node => node["properties"]?["kind"]?["enum"] is JsonArray values && values.Any(value => value?.ToString() == "foreach"));
         var guidance = schema["description"]!.ToString();
+        Assert.Contains(PlanningConditionGroups.Guidance, guidance, StringComparison.Ordinal);
         Assert.Contains(PlanningCompactConstruction.ValueSemantics, guidance, StringComparison.Ordinal);
         Assert.Contains("Each foreach body output becomes an array on the enclosing task", guidance, StringComparison.Ordinal);
         Assert.Contains("array-valued outputs remain nested", guidance, StringComparison.Ordinal);

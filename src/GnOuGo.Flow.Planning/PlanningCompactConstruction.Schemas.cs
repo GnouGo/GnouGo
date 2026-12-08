@@ -316,7 +316,8 @@ internal static partial class PlanningCompactConstruction
              step.Kind == "group" && !BlockAnchorConstructed(state));
         var controls = new HashSet<string>(kinds.Where(kind => NestedControlKinds.Contains(kind, StringComparer.Ordinal)), StringComparer.Ordinal);
         if (nestedControls) controls.UnionWith(NestedControlKinds);
-        var hints = new List<string> { ReusableGroupSemantics, SelectedExpectationsSemantics };
+        var hints = new List<string> { ReusableGroupSemantics,
+            step.ExpectedOutputs.Count > 0 ? SelectedExpectationsSemantics : "Preserve original outcomes, cleanup, task objectives and literals." };
         if (controlExports.Count > 0)
             hints.Add("At this same scope a different control may bind an exported port of the accepted control in its condition, inputs or body. Continue this block with that binding.");
         if (sequenceGuardSources.Count > 0)
