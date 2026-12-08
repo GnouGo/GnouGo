@@ -964,6 +964,23 @@ public static class PlanningBenchmarkMeasurements
             elapsed = JsonValue.Create(Seconds(start, finish));
         static decimal? Amount(JsonNode? value) => decimal.TryParse(value?.ToString(), System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture, out var amount) ? amount : null;
+        var budget = diagnostics?.OfType<JsonObject>().FirstOrDefault(d => d["code"]?.ToString() == blocker)?["budgetFailure"];
+        var measurements = session?["requestMeasurements"] as JsonArray;
+        var obligations = session?["construction"]?["requirements"] as JsonArray;
+        var bound = session?["plan"]?["root"]?["outputs"] as JsonArray;
+        var stopCategory = budget?["limitKind"]?.ToString() switch
+        {
+            "elapsed_ms" => "deadline",
+            "estimated_cost" => "financial",
+            _ when budget?["currency"] is not null => "financial",
+            _ when blocker is "MODEL_DISPATCH_UNVERIFIABLE" or "MODEL_REQUEST_REJECTED" or "MODEL_OUTPUT_STALLED" => "provider_or_transport",
+            _ when planning == PlanningStatus.Clarification => "clarification",
+            _ when execution == "failed" => "execution",
+            _ when verified == false && execution == "completed" => "verification",
+            _ when blocker == "LLM_BUDGET_EXCEEDED" => "budget",
+            _ when blocking is not null && blocker == blocking => "planning",
+            _ => null
+        };
         return new JsonObject
         {
             ["scenario"] = scenario.DeepClone(), ["run"] = (run["run"] ?? row["session_id"] ?? run["session_id"])?.DeepClone(),
@@ -974,8 +991,19 @@ public static class PlanningBenchmarkMeasurements
             ["accepted_checkpoints"] = (session?["construction"]?["checkpoints"] as JsonArray)?.Count,
             ["planning_observed_seconds"] = Seconds(start, lastPlanningUpdate),
             ["execution"] = execution ?? (variants is null ? null : "not_started"),
-            ["deliverable_verified"] = verified, ["blocker"] = blocker,
-            ["logical_planning_calls"] = (row["logical_planning_calls"] ?? row["calls"])?.DeepClone(),
+            ["deliverable_verified"] = verified, ["blocker"] = blocker, ["stop_category"] = stopCategory,
+            ["budget_failure"] = budget?.DeepClone(),
+            ["closed_requirements"] = obligations?.Count(item => item?["status"]?.ToString() == "closed"),
+            ["total_requirements"] = obligations?.Count, ["bound_public_outputs"] = bound?.Count,
+            ["required_public_outputs"] = (session?["requirements"]?["outputs"] as JsonArray)?.Count(item => item?["required"]?.GetValue<bool>() != false),
+            ["answer_batches"] = (session?["answerHistory"] as JsonArray)?.Count,
+            ["operator_revisions"] = (run["planning_revisions"] as JsonArray)?.Count,
+            ["logical_planning_calls"] = (row["logical_planning_calls"] ?? session?["modelCalls"] ?? row["calls"])?.DeepClone(),
+            ["admitted_calls_by_phase"] = measurements is null ? null : new JsonObject(measurements.OfType<JsonObject>()
+                .Where(m => m["admission"]?.ToString() == "admitted" && m["phase"] is not null)
+                .GroupBy(m => m["phase"]!.ToString()).Select(group => KeyValuePair.Create<string, JsonNode?>(group.Key, JsonValue.Create(group.Count())))),
+            ["planning_known_input_tokens"] = accounting?["planning"]?["known_input_tokens"]?.DeepClone(),
+            ["planning_known_output_tokens"] = accounting?["planning"]?["known_output_tokens"]?.DeepClone(),
             ["planning_http_attempts"] = fixture ? 0 : (accounting?["planning"]?["physical_attempts"] ?? row["physical_attempts"])?.DeepClone() ?? JsonValue.Create(attempts),
             ["execution_http_attempts"] = fixture ? 0 : (accounting?["execution"]?["physical_attempts"] ?? business?["physical_attempts"])?.DeepClone(),
             ["elapsed_seconds"] = elapsed, ["planning_elapsed_seconds"] = Seconds(start, planningFinish), ["execution_elapsed_seconds"] = executionElapsed,

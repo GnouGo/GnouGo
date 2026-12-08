@@ -55,6 +55,13 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
         {
             var row = attempt!.AsObject();
             var summary = TransportEvent(row, "Id");
+            double? Duration(string first, string last) =>
+                row[first]?.GetValue<DateTimeOffset>() is { } start && row[last]?.GetValue<DateTimeOffset>() is { } end && end >= start
+                    ? (end - start).TotalMilliseconds : null;
+            summary["local_reservation_and_prepare_ms"] = Duration("StartedAtUtc", "SendInvokedAtUtc");
+            summary["send_to_headers_ms"] = Duration("SendInvokedAtUtc", "HeadersReceivedAtUtc");
+            summary["headers_to_completion_ms"] = Duration("HeadersReceivedAtUtc", "CompletedAtUtc");
+            summary["last_byte_to_completion_ms"] = Duration("LastByteAtUtc", "CompletedAtUtc");
             summary["observed_status"] = row["ObservedStatus"]?.GetValue<int>();
             summary["protocol_complete"] = row["ProtocolComplete"]?.GetValue<bool>();
             summary["usage_known"] = row["UsageKnown"]?.GetValue<bool>();
@@ -379,7 +386,7 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
                 item["knownInputTokens"] = checked(item["knownInputTokens"]!.GetValue<long>() + row.InputTokens);
                 item["knownOutputTokens"] = checked(item["knownOutputTokens"]!.GetValue<long>() + row.OutputTokens);
                 item["measuredUsageTariffEstimateEur"] = LLMUsageBudgetScope.SumCostConservatively(item["measuredUsageTariffEstimateEur"]!.GetValue<decimal>(), row.MeasuredCost ?? 0m);
-                item["unresolvedReservationEur"] = LLMUsageBudgetScope.SumCostConservatively(new[] { item["unresolvedReservationEur"]!.GetValue<decimal>() }.Concat(Enumerable.Repeat(row.CostCeiling, pending)).ToArray());
+                if (pending > 0) item["unresolvedReservationEur"] = LLMUsageBudgetScope.SumCostConservatively(new[] { item["unresolvedReservationEur"]!.GetValue<decimal>() }.Concat(Enumerable.Repeat(row.CostCeiling, pending)).ToArray());
                 if (row.Attempts == 0) item["zeroAttemptRequests"]!.AsArray().Add(key);
             }
             if (requestId is not null && key.StartsWith(session, StringComparison.Ordinal))
@@ -392,7 +399,7 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
             uncertain += pending;
             reservedInput += pending * row.InputCeiling;
             reservedOutput += pending * row.OutputCeiling;
-            reservedCost = LLMUsageBudgetScope.SumCostConservatively(new[] { reservedCost }.Concat(Enumerable.Repeat(row.CostCeiling, pending)).ToArray());
+            if (pending > 0) reservedCost = LLMUsageBudgetScope.SumCostConservatively(new[] { reservedCost }.Concat(Enumerable.Repeat(row.CostCeiling, pending)).ToArray());
             if (row.MeasuredCost is { } measuredCost)
             {
                 input += row.InputTokens; output += row.OutputTokens;

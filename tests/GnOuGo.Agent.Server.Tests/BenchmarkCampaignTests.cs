@@ -642,7 +642,7 @@ public sealed class BenchmarkCampaignTests
         records.ForbidList = true;
         var accounting = await BenchmarkHttpJournal.AccountingAsync(current, ct: Ct);
         Assert.Equal(0m, accounting["cost_upper_bound_eur"]!.GetValue<decimal>());
-        Assert.True(records.MetadataQueries >= 3);
+        Assert.Equal(2, records.MetadataQueries);
         await current.CallAsync(new() { ClientRequestId = "new:1:hash" }, _ => Task.CompletedTask,
             _ => Task.FromResult(new LLMResponse { Text = "received" }), Ct);
         Assert.DoesNotContain(records.ReadKeys, key => key.StartsWith("old:", StringComparison.Ordinal));

@@ -39,13 +39,13 @@ internal sealed partial class BenchmarkCampaign(IKeyVaultRecordStore records, st
     }
 
     private static async Task<IReadOnlyList<KeyVaultRecordMetadata>> OwnedMetadataAsync(IKeyVaultRecordReader reader,
-        string collection, string prefix, CancellationToken ct)
+        string collection, string prefix, CancellationToken ct, int pageSize = 100)
     {
         var owned = new Dictionary<string, KeyVaultRecordMetadata>(StringComparer.Ordinal);
         KeyVaultRecordCursor? cursor = null;
         while (true)
         {
-            var page = await reader.QueryMetadataAsync(collection, "benchmark", prefix, Author, cursor, 100, ct);
+            var page = await reader.QueryMetadataAsync(collection, "benchmark", prefix, Author, cursor, pageSize, ct);
             foreach (var row in page.Records)
             {
                 if (!row.Key.StartsWith(prefix, StringComparison.Ordinal)) throw AdmissionFailure("campaign_record_owner_mismatch");

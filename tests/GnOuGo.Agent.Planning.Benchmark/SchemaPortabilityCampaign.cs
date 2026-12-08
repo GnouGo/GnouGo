@@ -11,23 +11,35 @@ using GnOuGo.Workspace;
 
 internal static class SchemaPortabilityCampaign
 {
-    internal static async Task WriteFinancialAuditAsync(BenchmarkCampaign campaign, TextWriter output, CancellationToken ct)
+    internal static async Task WriteFinancialAuditAsync(BenchmarkCampaign campaign, TextWriter output, CancellationToken ct, double? leaseMs = null)
     {
         var authorization = await campaign.LoadAsync("planning-evaluation-configuration", "spending-authorization", ct);
         var closure = await campaign.LoadAsync("planning-evaluation-configuration", "spending-closure", ct);
+        var clock = Stopwatch.StartNew();
+        var accounting = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: ct, includeSessions: true);
+        var firstReadMs = clock.Elapsed.TotalMilliseconds;
         var audit = new JsonObject { ["campaign"] = campaign.Id, ["ceilingEur"] = await campaign.CostCeilingAsync(ct),
             ["spendingClosed"] = closure is not null,
             ["ceilingSource"] = authorization is null ? "code_default_50_eur" : "persisted_spending_authorizations",
             ["ceilingHistory"] = new JsonArray((authorization?["history"]?.AsArray() ?? []).Select(entry => (JsonNode)new JsonObject {
                 ["previousCeilingEur"] = entry?["previous_ceiling_eur"]?.DeepClone(), ["ceilingEur"] = entry?["ceiling_eur"]?.DeepClone(),
                 ["authorizedAtUtc"] = entry?["authorized_at"]?.DeepClone(), ["authorizationHash"] = PlanningGraphCompiler.Fingerprint(entry?["authorization"]?.ToString() ?? "") }).ToArray()),
-            ["accounting"] = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: ct, includeSessions: true),
+            ["accounting"] = accounting,
             ["retainedApplicationReservationsEur"] = null,
             ["globallyAvailableFunding"] = null, ["fundingLimitation"] = "External session pricing and lost historical ledger evidence are not established by this campaign-only read.",
             ["modelDispatches"] = 0, ["historicalChanges"] = false };
+        if (leaseMs is not null)
+        {
+            clock.Restart();
+            var warm = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: ct, includeSessions: true);
+            audit["httpLedgerReadMs"] = new JsonObject { ["cold"] = firstReadMs, ["warm"] = clock.Elapsed.TotalMilliseconds,
+                ["campaignLease"] = leaseMs, ["sameAccounting"] = JsonNode.DeepEquals(accounting, warm) };
+        }
         try
         {
+            clock.Restart();
             audit["retainedApplicationReservationsEur"] = await campaign.RetainedApplicationReservationsAsync(ct);
+            if (leaseMs.HasValue) audit["applicationReservationVerificationMs"] = clock.Elapsed.TotalMilliseconds;
         }
         catch (WorkflowRuntimeException ex) when (ex.Code == ErrorCodes.LlmBudgetUnverifiable && ex.Details?["reason"] is JsonValue reason)
         {
@@ -108,7 +120,14 @@ internal static class SchemaPortabilityCampaign
         }
         if (phase == "financial-audit")
         {
-            await WriteFinancialAuditAsync(campaign, Console.Out, CancellationToken.None);
+            var start = Stopwatch.GetTimestamp();
+            // A matched cold/warm pair needs stable campaign membership. Ordinary audits
+            // remain available while a worker owns the campaign.
+            using var measurementLease = args.Contains("--measure-reads", StringComparer.Ordinal)
+                ? new FileStream(Path.Combine(root, ".GnOuGo", "data", "planning-evaluation", campaignId + ".lock"),
+                    FileMode.Open, FileAccess.Read, FileShare.None) : null;
+            await WriteFinancialAuditAsync(campaign, Console.Out, CancellationToken.None,
+                measurementLease is null ? null : Stopwatch.GetElapsedTime(start).TotalMilliseconds);
             return;
         }
         if (phase == "inspect-configuration")

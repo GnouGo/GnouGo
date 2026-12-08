@@ -390,7 +390,9 @@ public static class HttpRequestHelper
             try
             {
                 timeout.Token.ThrowIfCancellationRequested();
+                if (context is not null) attempt.SendInvokedAtUtc = utcNow();
                 received = await http.SendAsync(request, context is null && !streaming ? completionOption : HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                if (context is not null) attempt.HeadersReceivedAtUtc = utcNow();
                 attempt.ObservedStatus = (int)received.StatusCode;
                 if (!received.IsSuccessStatusCode) attempt.FailurePhase = "provider_rejection";
                 attempt.ProviderRetryDelay = ProviderRetryDelay.Read(received.Headers, utcNow());

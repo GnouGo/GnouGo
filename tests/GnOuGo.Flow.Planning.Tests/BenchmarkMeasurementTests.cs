@@ -6,6 +6,20 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class BenchmarkMeasurementTests
 {
     [Theory]
+    [InlineData("elapsed_ms", "deadline")]
+    [InlineData("estimated_cost", "financial")]
+    public void BudgetStopsRetainTheirDimensionAndOnlyAdmittedCalls(string kind, string category)
+    {
+        var state = JsonNode.Parse("""{"modelCalls":1,"requestMeasurements":[{"admission":"admitted","phase":"construction_intent"},{"admission":"rejected","phase":"construction_draft"}],"diagnostics":[{"code":"LLM_BUDGET_EXCEEDED","budgetFailure":{}}]}""")!.AsObject();
+        state["diagnostics"]![0]!["budgetFailure"]!["limitKind"] = kind;
+        var report = PlanningBenchmarkMeasurements.ScenarioOutcome(new() { ["scenario"] = "case", ["session"] = state });
+        Assert.Equal(category, report["stop_category"]!.ToString());
+        Assert.Equal(1, report["admitted_calls_by_phase"]!["construction_intent"]!.GetValue<int>());
+        Assert.Null(report["admitted_calls_by_phase"]!["construction_draft"]);
+        Assert.Null(report["deliverable_verified"]);
+    }
+
+    [Theory]
     [InlineData("live", "fresh", "fresh")]
     [InlineData("live", null, null)]
     [InlineData("fixture", null, "compiled_fixture")]

@@ -93,6 +93,11 @@ public sealed class LLMHttpAttempt
     /// <summary>First nonempty assistant text, refusal or tool payload; not schema validation or protocol completion.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTimeOffset? FirstOutputAtUtc { get; set; }
+    // Transport timing observations only. Neither boundary is a delivery receipt.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? SendInvokedAtUtc { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? HeadersReceivedAtUtc { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? RetryDecision { get; set; }
