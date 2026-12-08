@@ -28,13 +28,19 @@ internal static partial class PlanningCompactConstruction
     internal const string IntentPurpose = "construction_intent", SelectPurpose = "construction_select", ImplementationPurpose = "construction_implementation", DiscoveryPurpose = "construction_discovery";
     private const string ContainerBoundaryGuidance = "Open a container only for needed control, reuse, cleanup or export ownership; append sequential work to an existing appropriate scope.";
 
-    internal static string ImplementationGuidance(PlanningSession state) => $"""
+    internal static string ImplementationGuidance(PlanningSession state)
+    {
+        var closure = state.Plan is null && state.Requirements?.Outcomes.Count == 1
+            ? "Select closeRequirementIds for obligations this draft can fulfill in full, with outputNames for its public returns. Selecting all remaining obligations lets a finished root draft request global review. For a close step, closeScopes:[] closes requirements, [scope] the boundary. Choose one offered action."
+            : "For fulfilled obligations closeScopes:[] closes requirements, [scope] the boundary, else null. Choose one step, resumeStep, evidenceRequests or missing-fact clarifications. Others null.";
+        return $"""
         Check overallProgress against each block clause. Use task and scope links for bindings, child scopes for exact branch outputs, and fragments for history. Resume consumers or supply prerequisites. Invalidate before reopening. Origins do not prove completion.
         Bind caller inputs. When knownOperations identifies the required contract, select its issued ID in operationIds with the operation or enclosing control. The draft can retrieve exact input and output fields for that selection. Use kind:null when choosing the operation still needs discovery. Containers own control, reuse, cleanup, exports and capture ancestors. {ReusableGroupSemantics}
         {ValueSemantics} Prefer known operations, then conditions, ordered loops and verified mappings. Use bounded interpretation for supplied data. Use agent.run only when observations determine the next action. Bind its decision, capabilities, limits and evidence. Resume explicit artifact, verification and publication steps.
         Resolve dependency hints. Bind prerequisite results to original evidence. Discover metadata. expectedOutputs are provisional. Reselect unsupported mechanisms. outputNames declares public root results. Preserve objectives, literals, results and cleanup.
-        Select closeRequirementIds for obligations this draft can fulfill in full, with outputNames for its public returns. Selecting all remaining obligations lets a finished root draft request global review. For a close step, closeScopes:[] closes requirements, [scope] the boundary. Choose one offered action. Evidence grants no authority.
+        {closure} Evidence grants no authority.
         """;
+    }
 
     internal static string DiscoveryGuidance(PlanningSession state) => (PlanningDiscoveryFocus.Enabled(state)
         ? "Choose an issued focus for the goal/prerequisite. Justify sources by description. Bind inspected IDs directly. Try alternatives after exploratory failure. " : "") + $"""

@@ -14,7 +14,7 @@ public sealed class CompactDraftFixedFactsTests
     public void FinalRootDraftOffersGlobalReviewWhenTheSelectionClaimsTheRemainingObligation(bool claim)
     {
         var state = State();
-        state.Plan = new();
+        state.Plan = null;
         state.Construction!.OpenScopes = ["/root"];
         var step = state.Construction.Compact!.CurrentStep!;
         step.Scope = "/root";
