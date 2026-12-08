@@ -230,8 +230,16 @@ internal static partial class PlanningCompactConstruction
             ? (displayed["scopes"] as JsonArray ?? ScopeDirectory(state)).Select(scope => scope!["path"]!.ToString())
                 .Concat(state.Construction!.OpenScopes.Where(path => displayed["evidence"]?["scope:" + path] is JsonObject detail && detail["path"]?.ToString() == path))
                 .Distinct(StringComparer.Ordinal).ToArray() : null;
-        var hasClosedGroup = state.Plan?.Groups.Any(group =>
-            !state.Construction!.OpenScopes.Contains("/groups/" + group.Id + "/body", StringComparer.Ordinal)) == true;
+        const int groupMenuSize = 8;
+        var closedGroups = state.Plan?.Groups.Where(group => !GroupBodyOpen(state.Construction!.OpenScopes, group.Id))
+            .Select(group => group.Id).Take(groupMenuSize + 1).ToArray() ?? [];
+        var hasClosedGroup = closedGroups.Length > 0;
+        JsonObject GroupId()
+        {
+            var schema = Text(state, 96);
+            if (closedGroups.Length <= groupMenuSize) schema["enum"] = List(closedGroups);
+            return schema;
+        }
         var completionOnly = CompletionOnly(state);
         var offersScopeReuse = false;
         var kinds = completionOnly ? ["close"] : TaskKinds.Where(kind => (kind != "call" || hasClosedGroup) && (kind != "operation")).ToArray();
@@ -244,7 +252,7 @@ internal static partial class PlanningCompactConstruction
                 : scopes is { Length: > 0 } ? PlanningSchemas.Enum(scopes) : Text(state, 192)),
             ("kind", !completionOnly ? PlanningSchemas.Nullable(PlanningSchemas.Enum(kinds)) : PlanningSchemas.Enum(kinds)),
             ("objective", Text(state, 512)), ("requirementIds", selectedRequirements), ("inputs", PlanningSchemas.Array(PlanningSchemas.Ref("import"), 0, PlanningOptimizationThresholds.Maximum(state, 8))),
-            ("groupId", hasClosedGroup ? PlanningSchemas.Nullable(Text(state, 96)) : PlanningSchemas.Type("null")),
+            ("groupId", hasClosedGroup ? PlanningSchemas.Nullable(GroupId()) : PlanningSchemas.Type("null")),
             ("dependencyTaskIds", Strings(state, 0, PlanningOptimizationThresholds.Maximum(state, 8))), ("expectedOutputs", Strings(state, 0, PlanningOptimizationThresholds.Maximum(state, 4))),
             ("closeRequirementIds", closingRequirements.Length == 0 ? EmptyArray() :
                 PlanningSchemas.Array(PlanningSchemas.Enum(closingRequirements), 0, PlanningOptimizationThresholds.Maximum(state, 4))));
@@ -270,7 +278,7 @@ internal static partial class PlanningCompactConstruction
             if (hasClosedGroup && !completionOnly)
             {
                 step["properties"]!["kind"] = PlanningSchemas.Enum("call");
-                step["properties"]!["groupId"] = Text(state, 96);
+                step["properties"]!["groupId"] = GroupId();
                 step = new JsonObject { ["anyOf"] = new JsonArray(local, step) };
             }
             else step = local;
@@ -341,7 +349,7 @@ internal static partial class PlanningCompactConstruction
             {
                 var composedCall = template.DeepClone().AsObject();
                 composedCall["properties"]!["kind"] = PlanningSchemas.Enum(kinds.Where(kind => SupportsBusinessFragment(kind) && kind != "call").ToArray());
-                composedCall["properties"]!["groupId"] = Text(state, 96);
+                composedCall["properties"]!["groupId"] = GroupId();
                 AddSelectionFields(composedCall, known.Length == 0 ? EmptyArray()
                     : PlanningSchemas.Array(PlanningSchemas.Enum(known), 0, PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft)), PlanningSchemas.Type("null"));
                 choices.Add((JsonNode)composedCall);
@@ -1226,7 +1234,7 @@ internal static partial class PlanningCompactConstruction
                 ["evidence"] = "choice:" + choice.Id });
         foreach (var group in plan.Groups.Skip(offset).Take(4))
         {
-            var open = state.Construction!.OpenScopes.Any(s => s == "/groups/" + group.Id + "/body" || s.StartsWith("/groups/" + group.Id + "/body/", StringComparison.Ordinal));
+            var open = GroupBodyOpen(state.Construction!.OpenScopes, group.Id);
             if (open) continue; // Open group interfaces are already in the scope directory and are not consumable call targets.
             result.Add((JsonNode)new JsonObject { ["group"] = group.Id, ["open"] = open,
                 ["inputs"] = new JsonArray(group.Inputs.Take(8).Select(i => (JsonNode?)JsonValue.Create(i.Name)).ToArray()), ["inputCount"] = group.Inputs.Count,
@@ -1267,6 +1275,12 @@ internal static partial class PlanningCompactConstruction
         return entry;
     }
 
+    private static bool GroupBodyOpen(IEnumerable<string> openScopes, string id)
+    {
+        var path = "/groups/" + id + "/body";
+        return openScopes.Any(scope => scope == path || scope.StartsWith(path + "/", StringComparison.Ordinal));
+    }
+
     internal static JsonObject? GroupInterface(PlanningSession state, string id, TaskConstructionValidation? verified = null, bool candidate = false)
     {
         var plan = candidate ? state.Construction!.Candidate!.Plan : state.Plan;
@@ -1274,7 +1288,7 @@ internal static partial class PlanningCompactConstruction
         if (group is null) return null;
         var path = "/groups/" + id + "/body";
         var openScopes = candidate ? state.Construction!.Candidate!.OpenScopes : state.Construction!.OpenScopes;
-        var open = openScopes.Any(s => s == path || s.StartsWith(path + "/", StringComparison.Ordinal));
+        var open = GroupBodyOpen(openScopes, id);
         var result = new JsonObject { ["id"] = id, ["open"] = open,
             ["hash"] = PlanningGraphCompiler.Fingerprint(PlanningConstruction.Node(group, PlanningJsonContext.Default.TaskGroup)!.ToJsonString()),
             ["inputs"] = PlanningConstruction.Node(group.Inputs, PlanningJsonContext.Default.ListTaskInput), ["outputs"] = null };

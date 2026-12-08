@@ -522,6 +522,22 @@ public sealed class CompactSelectionObjectiveNavigationTests
             ["operationIds"] = new JsonArray(), ["closeScopes"] = null
         };
         Assert.Empty(PlanningContractValidation.ValidateInstance(response, PlanningCompactConstruction.ImplementationSchema(state)));
+        state.Plan.Groups.Add(new() { Id = "unfinished", Body = new() });
+        state.Construction!.OpenScopes.Add("/groups/unfinished/body");
+        response["baseHash"] = PlanningConstruction.Hash(state.Plan);
+        var schema = PlanningCompactConstruction.ImplementationRequest(state).StructuredOutputSchema!;
+        foreach (var kind in new[] { "call", "foreach" })
+        {
+            response["step"]!["kind"] = kind;
+            response["step"]!["inputs"] = new JsonArray();
+            response["step"]!["groupId"] = "reusable";
+            Assert.Empty(PlanningContractValidation.ValidateInstance(response, schema));
+            foreach (var unavailable in new[] { "unfinished", "undeclared" })
+            {
+                response["step"]!["groupId"] = unavailable;
+                Assert.NotEmpty(PlanningContractValidation.ValidateInstance(response, schema));
+            }
+        }
         PlanningCompactConstruction.ValidateSelection(state, new() { Scope = "/root", Kind = "call", GroupId = "reusable",
             Objective = "Use the declared reusable result.", RequirementIds = ["req_0"], Inputs = [new() { Kind = "input", Source = "caller_value" }] });
         Assert.Empty(state.Construction!.Checkpoints);
