@@ -740,6 +740,42 @@ public sealed class BenchmarkCampaignTests
             BenchmarkHttpJournal.AccountingAsync(campaign, ct: Ct));
     }
 
+    [Fact]
+    public async Task ChangedPublicationDuringColdVerificationFailsClosedAndCanBeReadAgain()
+    {
+        var records = new Records { VersionedHttpMetadata = true };
+        var reader = new BenchmarkCampaign(records, "current");
+        var writer = new BenchmarkCampaign(records, "current");
+        const string request = "session:1:hash";
+        var journal = new BenchmarkHttpJournal(writer, request, 10, 10, 3m);
+        await journal.PrepareAsync(Ct);
+        var captured = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var published = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        records.AfterMetadataSnapshot = () =>
+        {
+            captured.TrySetResult();
+            return published.Task.WaitAsync(Ct);
+        };
+        var reading = BenchmarkHttpJournal.AccountingAsync(reader, ct: Ct);
+        try
+        {
+            await captured.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+            var row = (await writer.LoadAsync(BenchmarkHttpJournal.Collection, request, Ct))!;
+            row["transport"]!["Attempts"]!.AsArray().Add(new JsonObject { ["Id"] = "physical-1" });
+            await writer.SaveAsync(BenchmarkHttpJournal.Collection, request, row, Ct);
+        }
+        finally
+        {
+            published.TrySetResult();
+        }
+        var error = await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() => reading);
+        Assert.Equal("campaign_record_changed_during_inspection", error.Details!["reason"]!.ToString());
+        records.AfterMetadataSnapshot = null;
+        var current = await BenchmarkHttpJournal.AccountingAsync(reader, ct: Ct);
+        Assert.Equal(3m, current["reserved_cost_eur"]!.GetValue<decimal>());
+        Assert.True(JsonNode.DeepEquals(current, await BenchmarkHttpJournal.AccountingAsync(new(records, "current"), ct: Ct)));
+    }
+
     [Theory]
     [InlineData("owner")]
     [InlineData("missing")]
@@ -2831,6 +2867,7 @@ public sealed class BenchmarkCampaignTests
         internal bool VersionedDispatchEvidence;
         internal bool StorageIdentity;
         internal int MetadataQueries;
+        internal Func<Task>? AfterMetadataSnapshot;
         internal string? HideKey;
         internal Func<KeyVaultRecordMetadataPage, KeyVaultRecordMetadataPage>? MutateMetadata;
         internal readonly List<string> ReadKeys = [];
@@ -2852,7 +2889,7 @@ public sealed class BenchmarkCampaignTests
         public Task<IReadOnlyList<KeyVaultRecordValue>> ListAsync(string c, string t, string a, CancellationToken ct = default) => ForbidList
             ? throw new InvalidOperationException("Tenant-wide history hydration is forbidden.")
             : Task.FromResult<IReadOnlyList<KeyVaultRecordValue>>(_rows.Values.Where(r => r.Collection == c && r.TenantId == t).ToArray());
-        public Task<KeyVaultRecordMetadataPage> QueryMetadataAsync(string c, string t, string prefix, string a, KeyVaultRecordCursor? after = null, int count = 100, CancellationToken ct = default)
+        public async Task<KeyVaultRecordMetadataPage> QueryMetadataAsync(string c, string t, string prefix, string a, KeyVaultRecordCursor? after = null, int count = 100, CancellationToken ct = default)
         {
             ct.ThrowIfCancellationRequested(); MetadataQueries++;
             var rows = _rows.Values.Where(r => r.Collection == c && r.TenantId == t && r.Key.StartsWith(prefix, StringComparison.Ordinal))
@@ -2864,7 +2901,8 @@ public sealed class BenchmarkCampaignTests
                 versioned ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(r.Value))) : null,
                 versioned ? r.Value.Length : null) { StorageId = r.StorageId }).ToArray();
             var page = new KeyVaultRecordMetadataPage(selected, selected.Length == 0 ? after : new(selected[^1].UpdatedAt.UtcTicks, selected[^1].Key), rows.Length > count);
-            return Task.FromResult(MutateMetadata?.Invoke(page) ?? page);
+            if (AfterMetadataSnapshot is { } snapshot) await snapshot();
+            return MutateMetadata?.Invoke(page) ?? page;
         }
         public Task<KeyVaultRecordMetadata?> GetMetadataAsync(string c, string t, string k, string a, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<KeyVaultRecordRange?> ReadRangeAsync(string c, string t, string k, string a, string? version, int offset, int count, CancellationToken ct = default) => throw new NotSupportedException();
