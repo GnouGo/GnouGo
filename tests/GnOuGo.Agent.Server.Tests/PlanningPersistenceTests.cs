@@ -315,6 +315,10 @@ public sealed class PlanningPersistenceTests
         var store = new EfPlanningSessionStore(fixture, fixture.Records, new(2, clock));
         var owner = new PlanningSession { Request = new() { TenantId = "tenant", SessionId = "plan" }, Status = PlanningStatus.Clarification };
         Assert.True(await store.TrySaveAsync(owner, null, Ct));
+        await store.SweepAsync("tenant", Ct);
+        // Owner leases leave a persistent lock file. An unexpired head needs no lease.
+        Assert.Empty(Directory.GetFiles(Path.Combine(fixture.Root, "planning.db.leases"), "*.lock"));
+        Assert.NotNull(await store.LoadAsync("tenant", "plan", Ct));
         clock.Now = clock.Now.AddDays(2);
         Assert.Null(await store.LoadAsync("tenant", "plan", Ct));
         owner.Revision++;

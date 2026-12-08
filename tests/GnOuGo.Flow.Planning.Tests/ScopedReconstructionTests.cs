@@ -68,6 +68,19 @@ public sealed class ScopedReconstructionTests
         Assert.Equal(command.Text, context["acceptedRevision"]?["requestedChange"]?.ToString());
         Assert.Equal(prepared.Construction.Candidate.Hash, context["acceptedRevision"]?["checkpointHash"]?.ToString());
 
+        var fieldEdit = PlannerFixture.Clone(resumed);
+        var checkpoint = fieldEdit.Construction!.Checkpoints[^1];
+        // Field patches retain the local review but omit the reconstructed-task marker.
+        Assert.True(checkpoint.Fragment.Remove("reconstructedTasks"));
+        var patched = PlanningRepairPatch.RequestContext(PlanningCompactConstruction.ImplementationRequest(fieldEdit));
+        Assert.Null(patched["revisionGuidance"]);
+        Assert.Equal(command.Text, patched["acceptedRevision"]?["requestedChange"]?.ToString());
+        Assert.Null(patched["acceptedRevision"]?["currentBlockId"]);
+        checkpoint.Reviews.Clear();
+        var unreviewed = PlanningRepairPatch.RequestContext(PlanningCompactConstruction.ImplementationRequest(fieldEdit));
+        Assert.Equal(command.Text, unreviewed["revisionGuidance"]?.ToString());
+        Assert.Null(unreviewed["acceptedRevision"]);
+
         resumed.Construction!.RevisionGuidance = "Check an additional outstanding binding.";
         var additional = PlanningRepairPatch.RequestContext(PlanningCompactConstruction.ImplementationRequest(resumed));
         Assert.Equal(resumed.Construction.RevisionGuidance, additional["revisionGuidance"]?.ToString());

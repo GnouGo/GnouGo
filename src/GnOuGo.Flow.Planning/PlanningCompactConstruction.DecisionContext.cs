@@ -18,7 +18,7 @@ internal static partial class PlanningCompactConstruction
                 state.Construction.Checkpoints.LastOrDefault()?.Step?.Objective == guidance)
             {
                 accepted["requestedChange"] = guidance;
-                instructions += "\nThe listed reconstructed tasks passed review for acceptedRevision.requestedChange. Reuse those declarations and continue with the remaining obligations in the offered scopes.";
+                instructions += "\nThe listed task edits passed review for acceptedRevision.requestedChange. Reuse those declarations. Continue any remaining obligations in that request and in the original requirements within the offered scopes.";
             }
             else
             {

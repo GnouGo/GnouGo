@@ -78,6 +78,9 @@ public sealed partial class EfPlanningSessionStore
 
     private async Task CollectAsync(string tenant, string id, string? historicalKey, CancellationToken ct)
     {
+        // A sweep must not take command ownership just to skip a current plan.
+        // Recheck the head under both leases before collecting any candidate.
+        if (await ReadHeadAsync(records, tenant, id, ct) is { } current && !current.Retention.IsDue(_policy.Clock.GetUtcNow())) return;
         await using var owner = await PlanningSessionLease.TryAcquireAsync(contexts, tenant, id, ct);
         if (owner is null) return;
         await using var write = await PlanningSessionLease.AcquireWriteAsync(contexts, tenant, id, ct);

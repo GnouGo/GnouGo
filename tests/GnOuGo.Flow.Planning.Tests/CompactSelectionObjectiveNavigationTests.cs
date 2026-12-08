@@ -31,9 +31,34 @@ public sealed class CompactSelectionObjectiveNavigationTests
         Assert.Equal("shapeId", Assert.Single(link["ports"]!.AsArray())!.ToString());
         const string address = "page:interfaces:8";
         Assert.Equal(address, link["address"]!.ToString());
+        Assert.DoesNotContain(address, PlanningCompactConstruction.NavigationEvidence([raw]));
         Assert.Empty(PlanningContractValidation.ValidateInstance(EvidenceAction(state, address), request.StructuredOutputSchema!));
+        PlanningConstruction.LoadEvidence(state, ["page:interfaces:0"]);
+        var retainedPage = PlanningCompactConstruction.ImplementationRequest(state);
+        Assert.Empty(PlanningContractValidation.ValidateInstance(EvidenceAction(state, address), retainedPage.StructuredOutputSchema!));
         PlanningConstruction.LoadEvidence(state, [address]);
         Assert.Contains(state.Construction!.Evidence![address]!.AsArray(), row => row?["task"]?.ToString() == "existing_shape");
+    }
+
+    [Fact]
+    public async Task InspectedOpenScopeCanBeSelectedAfterAdvancingTheDirectory()
+    {
+        var state = await EmptyState();
+        const string body = "/tasks/review/body";
+        state.Plan!.Root.Tasks.Add(new() { Id = "review", Kind = "sequence", Body = new() });
+        var construction = state.Construction!;
+        construction.OpenScopes = [body, "/root"];
+        PlanningConstruction.LoadEvidence(state, ["scope:" + body]);
+        PlanningConstruction.LoadEvidence(state, ["page:scopes:1"]);
+        Assert.Equal(1, construction.ScopeCursor);
+        var context = PlanningCompactConstruction.ImplementationContext(state);
+        Assert.Equal("/root", Assert.Single(context["scopes"]!.AsArray())!["path"]!.ToString());
+        var action = LocalInputAction(state, "caller_value");
+        action["step"]!["scope"] = body;
+        action["step"]!["inputs"] = new JsonArray();
+        Assert.Empty(PlanningContractValidation.ValidateInstance(action, PlanningCompactConstruction.ImplementationRequest(state).StructuredOutputSchema!));
+        construction.OpenScopes.Remove(body);
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(action, PlanningCompactConstruction.ImplementationRequest(state).StructuredOutputSchema!));
     }
 
     [Fact]

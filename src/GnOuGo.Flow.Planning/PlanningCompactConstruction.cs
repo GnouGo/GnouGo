@@ -227,7 +227,9 @@ internal static partial class PlanningCompactConstruction
         var requirements = CurrentBlock(state)?.RequirementIds.ToArray() ?? SelectionRequirementIds(state);
         var closingRequirements = requirements.Where(id => CanClaimRequirementCompletion(state, id)).ToArray();
         var scopes = replacement is null
-            ? (displayed["scopes"] as JsonArray ?? ScopeDirectory(state)).Select(scope => scope!["path"]!.ToString()).ToArray() : null;
+            ? (displayed["scopes"] as JsonArray ?? ScopeDirectory(state)).Select(scope => scope!["path"]!.ToString())
+                .Concat(state.Construction!.OpenScopes.Where(path => displayed["evidence"]?["scope:" + path] is JsonObject detail && detail["path"]?.ToString() == path))
+                .Distinct(StringComparer.Ordinal).ToArray() : null;
         var hasClosedGroup = state.Plan?.Groups.Any(group =>
             !state.Construction!.OpenScopes.Contains("/groups/" + group.Id + "/body", StringComparer.Ordinal)) == true;
         var completionOnly = CompletionOnly(state);
@@ -622,7 +624,7 @@ internal static partial class PlanningCompactConstruction
             ["block"] = CurrentBlock(state) is { } block ? ImplementationBlockContext(state, block) : null,
             ["completionRequirementIds"] = CurrentBlock(state) is not null && progress.CompletionIds.Length > 0 ? List(progress.CompletionIds) : null,
             ["dependencyCheckpoints"] = DependencyCheckpoints(state),
-            ["acceptedRevision"] = LatestReviewedReconstruction(state),
+            ["acceptedRevision"] = LatestReviewedRevision(state),
             ["overallProgress"] = OverallProgress(state, progress),
             ["availableResults"] = progress.Results,
             ["baseHash"] = PlanningConstruction.Hash(state.Plan),
