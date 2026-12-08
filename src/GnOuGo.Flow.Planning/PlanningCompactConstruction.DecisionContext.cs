@@ -8,14 +8,20 @@ namespace GnOuGo.Flow.Planning;
 
 internal static partial class PlanningCompactConstruction
 {
-    internal static LLMRequest Request(PlanningSession state, string instructions, JsonObject context, JsonObject schema, string purpose)
+    internal static LLMRequest Request(PlanningSession state, string instructions, JsonObject context, JsonObject? schema, string purpose)
     {
+        // Selection derives its schema from the final displayed page. Every
+        // other phase supplies an independently issued response contract.
+        if (purpose != ImplementationPurpose) ArgumentNullException.ThrowIfNull(schema);
         if (purpose is not (ImplementationPurpose or DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan"))
-            return Request(instructions, context, schema, purpose);
+            return Request(instructions, context, schema!, purpose);
         if (state.Construction?.RevisionGuidance is { } guidance)
         {
+            if (purpose is DiscoveryPurpose or PlanningConstruction.DraftPurpose && context["acceptedRevision"] is null &&
+                State(state).CurrentStep?.Kind != "revision" && ReviewedFieldChange(state) is { } reviewed)
+                context["acceptedRevision"] = reviewed;
             if (context["acceptedRevision"] is JsonObject accepted &&
-                state.Construction.Checkpoints.LastOrDefault()?.Step?.Objective == guidance)
+                (accepted["requestedChange"]?.ToString() == guidance || state.Construction.Checkpoints.LastOrDefault()?.Step?.Objective == guidance))
             {
                 accepted["requestedChange"] = guidance;
                 instructions += "\nThe listed task edits passed review for acceptedRevision.requestedChange. Reuse those declarations. Continue any remaining obligations in that request and in the original requirements within the offered scopes.";
@@ -46,11 +52,12 @@ internal static partial class PlanningCompactConstruction
         // whether the unrelated originals would happen to fit this request.
         AddOriginalDecisionContext(state, context);
         var displayed = CompactAcceptedProgressContext(purpose == ImplementationPurpose
-            ? SelectionProducerPageContext(state, context, schema) : context);
+            ? SelectionProducerPageContext(state, context) : context);
         displayed = PageCheckpointHistory(state, displayed);
         if (purpose == DiscoveryPurpose && PlanningTokenThresholds.OptimizationAdvisory(state.Request))
             displayed = OmitDisplayedDirectoryReads(state, displayed);
         var request = Render(displayed);
+        var initialRequest = request;
         var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
         var estimate = ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state, purpose, request.Prompt,
             request.StructuredOutputSchema!.AsObject(), state.Construction!.Limits.DraftOutputTokens));
@@ -60,20 +67,19 @@ internal static partial class PlanningCompactConstruction
         {
             displayed = displayed.DeepClone().AsObject();
             CompactAuthoringNavigation(displayed, compactCheckpoints: purpose != DiscoveryPurpose);
+            initialRequest = null;
         }
-        if (purpose == ImplementationPurpose) return FitSelectionNavigation(state, instructions, displayed);
-        if (purpose is DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan")
-            return FitDraftNavigation(state, instructions, CompactSelectedProducerContractMetadata(displayed), schema, purpose);
-        return Render(displayed);
+        if (purpose == ImplementationPurpose) return FitSelectionNavigation(state, instructions, displayed, initialRequest);
+        return FitDraftNavigation(state, instructions, CompactSelectedProducerContractMetadata(displayed), schema!, purpose);
 
         LLMRequest Render(JsonObject page)
         {
-            var response = purpose == ImplementationPurpose
-                ? ImplementationSchema(state, page) : schema.DeepClone().AsObject();
+            if (purpose == ImplementationPurpose)
+                return Request(instructions, page, ImplementationSchema(state, page), purpose);
+            var response = schema!.DeepClone().AsObject();
             if (response["properties"] is JsonObject properties && properties.ContainsKey("evidenceRequests"))
             {
-                if (purpose == ImplementationPurpose) ConstrainSelectionEvidence(state, page, response);
-                else if (purpose == DiscoveryPurpose) ConstrainDiscoveryEvidence(state, page, response);
+                if (purpose == DiscoveryPurpose) ConstrainDiscoveryEvidence(state, page, response);
                 else ConstrainDraftEvidence(state, page, response);
             }
             return Request(instructions, page, response, purpose);
@@ -264,14 +270,14 @@ internal static partial class PlanningCompactConstruction
             JsonNode.DeepEquals(left[key], right[key]));
     }
 
-    private static LLMRequest FitSelectionNavigation(PlanningSession state, string instructions, JsonObject initial)
+    private static LLMRequest FitSelectionNavigation(PlanningSession state, string instructions, JsonObject initial, LLMRequest? initialRequest)
     {
         // The same request-local page supplies context and response choices.
         // Explicit evidence and authoritative originals are never candidates for
         // this presentation reduction; only bounded navigation descriptions are.
         var page = initial.DeepClone().AsObject();
         var symbols = new TaskPlanSymbols(state.Plan ?? new TaskPlan());
-        var request = Render(page);
+        var request = initialRequest ?? Render(page);
         var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, ImplementationPurpose);
         var limit = phase.MaxInputTokens;
         var reviewHeadroom = RequiredReviewCalls(state);

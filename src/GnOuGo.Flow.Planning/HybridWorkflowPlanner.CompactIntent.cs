@@ -21,7 +21,7 @@ public sealed partial class HybridWorkflowPlanner
             () => PlanningCompactConstruction.IntentRequest(state, source), ct, correction, request => issued = request);
         // The issued schema has already been checked. Older requests used three nullable root fields.
         response = response["intent"] ?? response;
-        if (new[] { "clauses", "evidenceRequests", "clarifications" }.Count(name => response[name] is not null) != 1)
+        if (new[] { "clauses", "evidenceRequests", "clarifications", "singleBlock" }.Count(name => response[name] is not null) != 1)
             PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/", "Return one complete intent index, missing original evidence request or clarification.");
         if (response["evidenceRequests"] is JsonArray evidence)
         {
@@ -41,7 +41,12 @@ public sealed partial class HybridWorkflowPlanner
             correction.EvidenceAccepted();
             return;
         }
-        var clauses = response["clauses"]!.AsArray();
+        var singleBlock = response["singleBlock"];
+        var clauses = singleBlock is null ? response["clauses"]!.AsArray() : new JsonArray(new JsonObject
+        {
+            ["text"] = source.Text, ["kind"] = "requirement", ["inputs"] = singleBlock["inputs"]!.DeepClone(),
+            ["outputs"] = singleBlock["outputs"]!.DeepClone()
+        });
         if (string.Concat(clauses.Select(clause => clause!["text"]!.ToString())) != source.Text)
             PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", "/clauses", "Verbatim clauses must cover the entire exact original source, in order, without omissions or duplication.");
         if (clauses.Any(clause => clause!["kind"]!.ToString() == "requirement" && string.IsNullOrWhiteSpace(clause["text"]!.ToString())))
@@ -76,6 +81,7 @@ public sealed partial class HybridWorkflowPlanner
         PlanningCompactConstruction.MergeContinuation(next, original);
         original.Indexed = true;
         next.Diagnostics.Clear();
+        if (singleBlock is not null) PlanningCompactConstruction.SelectBlock(next, singleBlock["block"]!);
         if (next.Construction!.Candidate is { } candidate && compact.Sources.All(s => s.Indexed))
         {
             candidate.BusinessReviewed = false;

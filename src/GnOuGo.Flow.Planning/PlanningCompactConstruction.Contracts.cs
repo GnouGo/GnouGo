@@ -431,7 +431,7 @@ internal static partial class PlanningCompactConstruction
         else entry["producesOmitted"] = true;
     }
 
-    private static JsonObject SelectionProducerPageContext(PlanningSession state, JsonObject context, JsonObject schema)
+    private static JsonObject SelectionProducerPageContext(PlanningSession state, JsonObject context)
     {
         JsonObject? displayed = null;
         var pages = new List<(int Index, JsonArray Items)>();
@@ -454,7 +454,6 @@ internal static partial class PlanningCompactConstruction
         // Fresh requests issue evidence choices from the exact displayed page.
         // The typed continuation retains every omitted port without enumerating
         // all of its evidence addresses in this request's response grammar.
-        ConstrainSelectionEvidence(state, displayed, schema);
         return displayed;
     }
 

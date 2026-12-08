@@ -8,6 +8,44 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class BusinessProgressTests
 {
     [Fact]
+    public void DiscoveryAndTentativeBehaviorDoNotResetAcceptedCheckpointIntervals()
+    {
+        var before = PlannerFixture.Session();
+        before.Plan = new();
+        before.Construction!.Requirements.Add(new() { Id = "obligation" });
+        var state = PlannerFixture.Clone(before);
+        state.Plan = ProducerPlan("read", "select");
+        state.Plan.Root.Outputs.Add(new("result", new() { Kind = "output", Source = "select", Port = "result" }));
+        state.Construction!.Checkpoints.Add(new() { Sequence = 1, Step = new(), PlanHash = PlanningConstruction.Hash(state.Plan) });
+        state.ModelCalls = 3; state.ActiveMilliseconds = 20;
+        state.Usage = new() { CostEstimateAvailable = true, EstimatedCost = 0.1m, EstimatedCostCurrency = "EUR" };
+        PlanningProgress.RecordCheckpoint(before, state);
+        Assert.Equal(1, state.Construction.Checkpoints[0].Progress!.ChangedPublicBindings);
+        var discovered = PlannerFixture.Clone(state);
+        discovered.Construction!.Evidence = new() { ["source:extra"] = "additional original" };
+        discovered.ModelCalls += 2; discovered.ActiveMilliseconds += 30;
+        discovered.Usage = discovered.Usage! with { EstimatedCost = 0.3m };
+        PlanningProgress.RecordCheckpoint(state, discovered);
+        var intervals = PlanningProgress.DeliveryIntervals(discovered)!;
+        Assert.Equal(2, intervals["sinceAcceptedBehavior"]!["logicalCalls"]!.GetValue<int>());
+        Assert.Equal(30, intervals["sinceAcceptedBehavior"]!["activeMs"]!.GetValue<double>());
+        Assert.Equal(0.2m, intervals["sinceAcceptedBehavior"]!["estimatedCost"]!.GetValue<decimal>());
+        Assert.True(intervals["sinceClosedObligation"]!["sinceStart"]!.GetValue<bool>());
+        var reviewed = PlannerFixture.Clone(discovered);
+        reviewed.Construction!.Requirements[^1].Status = "closed";
+        reviewed.Construction.Checkpoints.Add(new() { Sequence = 2, Step = new(), BaseHash = PlanningConstruction.Hash(reviewed.Plan),
+            PlanHash = PlanningConstruction.Hash(reviewed.Plan) });
+        reviewed.ModelCalls++;
+        PlanningProgress.RecordCheckpoint(discovered, reviewed);
+        Assert.Equal(0, PlanningProgress.DeliveryIntervals(reviewed)!["sinceClosedObligation"]!["logicalCalls"]!.GetValue<int>());
+        Assert.Equal(3, PlanningProgress.DeliveryIntervals(reviewed)!["sinceAcceptedBehavior"]!["logicalCalls"]!.GetValue<int>());
+        reviewed.Usage = reviewed.Usage! with { UncertainCalls = 1 };
+        Assert.Null(PlanningProgress.DeliveryIntervals(reviewed)!["sinceAcceptedBehavior"]!["estimatedCost"]);
+        reviewed.Construction.Checkpoints[0].Progress = null;
+        Assert.Null(PlanningProgress.DeliveryIntervals(reviewed)!["sinceAcceptedBehavior"]);
+    }
+
+    [Fact]
     public void RewordingBusinessCriteriaDoesNotReopenTheSameStrategy()
     {
         var state = PlannerFixture.Session();

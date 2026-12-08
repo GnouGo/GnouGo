@@ -238,6 +238,7 @@ public sealed partial class HybridWorkflowPlanner(TimeProvider? timeProvider = n
         { state.Diagnostics.Add(new(state.PendingCall is null ? "PLANNING_HOST_FAILURE" : "MODEL_DISPATCH_UNVERIFIABLE", "/", "Planning could not safely complete this operation.")); Stop(state); }
         if (command.Kind == "advance") PlanningProgress.Record(state);
         state.ActiveMilliseconds += elapsed.Elapsed.TotalMilliseconds;
+        if (command.Kind == "advance") PlanningProgress.RecordCheckpoint(session, state);
         if (PlanningBudgetOptions.Parse(state.Request.Options)?.MaxElapsed is { } elapsedTarget)
             _ = PlanningOptimizationThresholds.Exceeded(state, "checkpoint", "session_elapsed_ms", (long)state.ActiveMilliseconds, (long)elapsedTarget.TotalMilliseconds);
         state.Revision++; state.UpdatedAtUtc = _time.GetUtcNow();

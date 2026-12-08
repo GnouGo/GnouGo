@@ -8,7 +8,7 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class OverallProgressTests
 {
     [Fact]
-    public async Task BlockedCompletionExposesExactTechnicalFindingsOnlyToInspection()
+    public async Task BlockedCompletionShowsCompilerLocationsDuringImplementationAndFullDiagnosticsInInspection()
     {
         var (state, runtime) = await BusinessSelectionCoverageContextTests.PreparedGroup();
         BusinessSelectionCoverageContextTests.AddCall(state, conditional: false);
@@ -30,7 +30,11 @@ public sealed class OverallProgressTests
             Assert.False(string.IsNullOrWhiteSpace(finding["message"]!.ToString()));
         });
         Assert.False(PlanningCompactConstruction.SelectionContext(state).ContainsKey("technicalFindings"));
-        Assert.False(PlanningCompactConstruction.ImplementationContext(state)["overallProgress"]!.AsObject().ContainsKey("technicalFindings"));
+        var implementation = PlanningCompactConstruction.ImplementationContext(state);
+        Assert.All(implementation["completionBlockers"]!.AsArray(), item =>
+            Assert.Contains(inspected["technicalFindings"]!.AsArray(), finding => finding!["code"]!.ToString() == item!["code"]!.ToString() &&
+                finding["location"]!.ToString() == item["location"]!.ToString()));
+        Assert.False(PlanningCompactConstruction.SelectionContext(state).ContainsKey("completionBlockers"));
         Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
         Assert.Equal(calls, runtime.Calls.Count); Assert.Null(state.ApprovedHash);
     }

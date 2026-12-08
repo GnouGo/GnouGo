@@ -184,15 +184,7 @@ internal static partial class PlanningCompactConstruction
         {
             // A reviewed field patch has no reconstructed-task marker. Report its
             // accepted declarations without conferring block-completion authority.
-            if (state.Phase != ImplementationPurpose || state.Plan is null || construction.Candidate is not null ||
-                construction.Checkpoints.LastOrDefault() is not { Step.Kind: "revision", TaskIds.Count: > 0 } patch ||
-                patch.Step.Objective != construction.RevisionGuidance || patch.PlanHash != PlanningConstruction.Hash(state.Plan) ||
-                HybridWorkflowPlanner.ReviewedCheckpoint(state, patch) is null) return null;
-            return new JsonObject
-            {
-                ["sequence"] = patch.Sequence, ["checkpointHash"] = patch.PlanHash,
-                ["taskIds"] = List(patch.TaskIds.Take(8)), ["taskCount"] = patch.TaskIds.Count
-            };
+            return state.Phase == ImplementationPurpose ? ReviewedFieldChange(state) : null;
         }
         var page = AcceptedCheckpointPage(state, index, 0);
         // The exact history is available from the checkpoint directory. Start
@@ -201,6 +193,24 @@ internal static partial class PlanningCompactConstruction
         if (page is not null && ReviewedCurrentBlockReconstruction(state) is not null)
             page["currentBlockId"] = CurrentBlock(state)!.Id;
         return page;
+    }
+
+    private static JsonObject? ReviewedFieldChange(PlanningSession state)
+    {
+        var construction = state.Construction!;
+        if (state.Plan is null || construction.Candidate is not null || construction.RevisionGuidance is null ||
+            construction.Checkpoints.LastOrDefault(item => item.Step?.Kind == "revision") is not { Step: { } step, TaskIds.Count: > 0 } patch ||
+            step.Objective != construction.RevisionGuidance || HybridWorkflowPlanner.ReviewedCheckpoint(state, patch) is null) return null;
+        if (patch.PlanHash != PlanningConstruction.Hash(state.Plan))
+        {
+            var accepted = new TaskPlanSymbols(state.Plan);
+            var snapshots = patch.Fragment["tasks"] as JsonArray;
+            if (snapshots is null || !patch.TaskIds.All(id => accepted.Tasks.TryGetValue(id, out var current) &&
+                snapshots.Any(task => task?["id"]?.ToString() == id && JsonNode.DeepEquals(task,
+                    PlanningConstruction.Node(current.Task, PlanningJsonContext.Default.PlanTask))))) return null;
+        }
+        return new JsonObject { ["sequence"] = patch.Sequence, ["checkpointHash"] = patch.PlanHash, ["requestedChange"] = step.Objective,
+            ["taskIds"] = List(patch.TaskIds.Take(8)), ["taskCount"] = patch.TaskIds.Count };
     }
 
     private static string CheckpointEvidenceAddress(PlanningSession state, int index, bool fromRequirementProgress = false)

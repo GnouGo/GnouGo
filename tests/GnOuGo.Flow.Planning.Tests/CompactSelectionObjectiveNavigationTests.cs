@@ -11,6 +11,11 @@ public sealed class CompactSelectionObjectiveNavigationTests
     public async Task RawObservationLinksToAnAcceptedExtractionInTheSameScope()
     {
         var state = await EmptyState();
+        state.Catalog!.AllowedStepTypes.AddRange(["mcp.call", "mapping.dynamic", "llm.call", "template.render", "set"]);
+        state.Catalog.Capabilities.Add(new() { Id = "read_shape", Kind = "tool", StepType = "mcp.call", Server = "drawing",
+            Method = "inspect", EffectKind = "read",
+            InputSchema = JsonNode.Parse("""{"type":"object","properties":{},"additionalProperties":false}""")!.AsObject(),
+            OutputSchema = JsonNode.Parse("""{"type":"object","properties":{"shapeId":{"type":"integer"}},"required":["shapeId"],"additionalProperties":false}""")!.AsObject() });
         PlanTask Extraction(string id, string mode) => new()
         {
             Id = id, Kind = "transform", Mode = mode, Objective = "Return the observed shape ID.",
@@ -18,17 +23,28 @@ public sealed class CompactSelectionObjectiveNavigationTests
             ResultType = new() { Kind = "object", Fields = [new() { Name = "shapeId", Type = new() { Kind = "integer" } }] }
         };
         state.Plan!.Root.Tasks.AddRange([
-            new() { Id = "inspect", Kind = "operation", Objective = "Read the native object." },
+            new() { Id = "inspect", Kind = "operation", Operation = "read_shape", Objective = "Read the native object." },
             Extraction("interpret_observation", "interpret"),
-            new() { Id = "nested", Kind = "sequence", Body = new() { Tasks = [Extraction("child_projection", "extract")] } }]);
+            new() { Id = "nested", Kind = "sequence", Objective = "Project within the isolated sequence.",
+                Body = new() { Tasks = [Extraction("child_projection", "extract")] } }]);
         for (var index = 0; index < 4; index++)
-            state.Plan.Root.Tasks.Add(new() { Id = $"retained_{index}", Kind = "value", Objective = "Retain the observation." });
+            state.Plan.Root.Tasks.Add(new() { Id = $"retained_{index}", Kind = "value", Objective = "Retain the observation.",
+                Outputs = [new("index", new() { Kind = "number", Number = index })] });
         state.Plan.Root.Tasks.Add(Extraction("existing_shape", "extract"));
         var request = PlanningCompactConstruction.ImplementationRequest(state);
         var raw = Assert.Single(PlanningCompactConstruction.ImplementationContext(state)["interfaces"]!.AsArray(), row => row?["task"]?.ToString() == "inspect")!;
         var link = Assert.Single(raw["extractedBy"]!.AsArray())!;
         Assert.Equal("existing_shape", link["producer"]!.ToString());
         Assert.Equal("shapeId", Assert.Single(link["ports"]!.AsArray())!.ToString());
+        Assert.Equal("integer", Assert.Single(link["portKinds"]!.AsArray())!.ToString());
+        var action = LocalInputAction(state, "caller_value");
+        action["step"]!["inputs"] = new JsonArray(new JsonObject { ["kind"] = "output", ["source"] = "existing_shape", ["port"] = "shapeId" });
+        var validation = TaskPlanCompiler.ValidateConstruction(state.Plan, state.Catalog, state.Request, state.Construction!.OpenScopes.ToHashSet(),
+            new Dictionary<string, IReadOnlyList<TaskValue>> { ["/root"] = [new() { Kind = "output", Source = "existing_shape", Port = "shapeId" }] });
+        Assert.Empty(validation.Diagnostics);
+        Assert.Empty(PlanningContractValidation.ValidateInstance(action, request.StructuredOutputSchema!));
+        action["step"]!["inputs"]![0]!["source"] = "child_projection";
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(action, request.StructuredOutputSchema!));
         const string address = "page:interfaces:8";
         Assert.Equal(address, link["address"]!.ToString());
         Assert.DoesNotContain(address, PlanningCompactConstruction.NavigationEvidence([raw]));

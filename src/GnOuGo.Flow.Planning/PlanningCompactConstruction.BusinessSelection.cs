@@ -8,9 +8,9 @@ internal static partial class PlanningCompactConstruction
 {
     internal const string BusinessSelectionContract = "business_selection_contract";
     internal const string SelectGuidance = """
-        Use overallProgress to connect final results, global constraints, accepted contributions and remaining composition. Declarations and reachability establish neither business fulfillment nor observed execution.
-        Scope each block to the workflow's contribution. When the original assigns independent acceptance to the caller, name the returned evidence or references as the workflow results and the caller's subsequent checks as external acceptance criteria.
-        Select the next coherent business responsibility from the original request, available contributions and remaining obligations. Describe its objective, information needs, expected results, business dependencies and observable success criteria. Preserve user-required ordering, privacy, reuse and deliverable constraints. Choose neither technical tasks nor implementation structure. Do not turn a helper computation or a generation fragment into a business responsibility. Do not force a fixed number of blocks or collapse unrelated responsibilities into one block. Available contributions are planned behavior, not observed execution results; their review status remains explicit. Depend only on offered results. Retained unresolved needs, current-plan findings and action findings explain why an earlier completion or selection did not advance; they add no original obligations or authority. When the accepted contributions already provide all requested behavior, use the offered completionRequirementIds action to request final global business review instead of selecting the same responsibility again. This is a completion claim, not approval or observed execution success. Missing implementation details belong to implementation; ask a clarification only for a missing business fact. Return the required action object with exactly one offered kind and its payload: block, completion, evidence, or clarification.
+        Choose one offered action. Use overallProgress, the originals and availableResults to select a coherent remaining business responsibility. Preserve ordering, privacy, reuse, delivery and all original criteria. Keep unrelated responsibilities distinct. Helpers, fragments and implementation choices belong to implementation.
+        Give the block's objective, information needs, expected results, offered dependencies and observable success criteria. When the caller independently verifies delivery, describe the returned evidence and the caller's checks separately. Declarations and reachability describe planned behavior. Consult its review status.
+        Findings and unresolved needs explain earlier attempts without adding obligations. If accepted work covers the request, use the offered completionRequirementIds for global review. Clarify only missing business facts.
         """;
 
     internal static PlanningConstructionBlock? CurrentBlock(PlanningSession state) => State(state).Blocks?
@@ -349,19 +349,13 @@ internal static partial class PlanningCompactConstruction
         var requirements = facts.RequirementIds;
         var completion = facts.CompletionIds;
         var results = facts.Results.Select(result => result!["id"]!.ToString()).ToArray();
-        var dependency = PlanningSchemas.Object(("resultId", results.Length == 0 ? BusinessText(state, 256) : PlanningSchemas.Enum(results)), ("reason", BusinessText(state, 512)));
-        var block = PlanningSchemas.Object(("objective", BusinessText(state, 1024)),
-            ("requirementIds", PlanningSchemas.Array(PlanningSchemas.Enum(requirements), 1)),
-            ("informationNeeds", PlanningSchemas.Array(BusinessText(state, 1024))), ("expectedResults", PlanningSchemas.Array(BusinessText(state, 1024), 1)),
-            ("dependencies", results.Length == 0 ? EmptyArray() : PlanningSchemas.Array(dependency)),
-            ("successCriteria", PlanningSchemas.Array(BusinessText(state, 1024), 1)));
         var addresses = State(state).Sources.Where(source => source.Indexed).Select(source => "source:" + source.Id)
             .Concat(ProgressEvidence(state, context).Order(StringComparer.Ordinal))
             .Where(address => !(address.StartsWith("source:", StringComparison.Ordinal) && context["originalPageClauseOrder"]?[address[7..]] is not null))
             .Where(address => state.Construction!.Evidence?.ContainsKey(address) != true).Distinct(StringComparer.Ordinal).ToArray();
         var actions = new JsonArray();
         if (requirements.Length > 0)
-            actions.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("block")), ("block", block)));
+            actions.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("block")), ("block", BusinessBlockSchema(state, requirements, results))));
         if (completion.Length > 0)
             actions.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("completion")),
                 ("completionRequirementIds", PlanningSchemas.Array(PlanningSchemas.Enum(completion), completion.Length, completion.Length))));
@@ -372,6 +366,14 @@ internal static partial class PlanningCompactConstruction
             ("clarifications", PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request)))));
         return PlanningSchemas.Object(("action", new JsonObject { ["anyOf"] = actions }));
     }
+
+    private static JsonObject BusinessBlockSchema(PlanningSession state, string[] requirements, string[] results) =>
+        PlanningSchemas.Object(("objective", BusinessText(state, 1024)),
+            ("requirementIds", PlanningSchemas.Array(PlanningSchemas.Enum(requirements), 1)),
+            ("informationNeeds", PlanningSchemas.Array(BusinessText(state, 1024))), ("expectedResults", PlanningSchemas.Array(BusinessText(state, 1024), 1)),
+            ("dependencies", results.Length == 0 ? EmptyArray() : PlanningSchemas.Array(PlanningSchemas.Object(
+                ("resultId", PlanningSchemas.Enum(results)), ("reason", BusinessText(state, 512))))),
+            ("successCriteria", PlanningSchemas.Array(BusinessText(state, 1024), 1)));
 
     private static string[] FinalReviewRequirementIds(PlanningSession state) => FinalReviewRequirementIds(state, out _);
 

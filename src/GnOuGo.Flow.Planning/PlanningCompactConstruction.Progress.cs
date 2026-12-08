@@ -11,6 +11,7 @@ internal static partial class PlanningCompactConstruction
         if (state.Requirements is null || state.Construction?.Compact is null) return null;
         var facts = new SelectionFacts(state);
         var view = OverallProgress(state, facts);
+        if (PlanningProgress.DeliveryIntervals(state) is { } intervals) view["deliveryIntervals"] = intervals;
         view["acceptedContributions"] = facts.Results.DeepClone();
         view["compositionFindings"] = facts.Findings.DeepClone();
         view["technicalFindings"] = new JsonArray(facts.TechnicalFindings.Select(finding => (JsonNode)new JsonObject
@@ -56,7 +57,7 @@ internal static partial class PlanningCompactConstruction
     internal static LLMRequest ImplementationRequest(PlanningSession state)
     {
         var context = ImplementationContext(state);
-        return Request(state, ImplementationGuidance(state), context, ImplementationSchema(state, context), ImplementationPurpose);
+        return Request(state, ImplementationGuidance(state), context, null, ImplementationPurpose);
     }
 
     private static HashSet<string> ProgressEvidence(PlanningSession state, JsonObject context)

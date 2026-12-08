@@ -29,6 +29,18 @@ internal static partial class PlanningCompactConstruction
             foreach (var (_, child) in obj) Collect(child);
         }
         Collect(page["interfaces"]); Collect(page["evidence"]); Collect(page["requirements"]);
+        // Extraction links already identify exact accepted producers. A model can
+        // bind the previewed ports directly. BuildImports still checks each scope.
+        var interfacePages = (page["evidence"] as JsonObject ?? []).Where(pair => pair.Key.StartsWith("page:interfaces:", StringComparison.Ordinal))
+            .Select(pair => pair.Value).Prepend(page["interfaces"]).OfType<JsonArray>();
+        foreach (var row in interfacePages.SelectMany(entries => entries.OfType<JsonObject>()))
+            foreach (var link in (row["extractedBy"] as JsonArray ?? []).OfType<JsonObject>())
+                if (link["producer"]?.ToString() is { } id && symbols.Tasks.TryGetValue(id, out var site) &&
+                    site.Task is { Kind: "transform", Mode: "extract" } && site.Scope.Path == row["scope"]?.ToString())
+                {
+                    if (!offered.TryGetValue(id, out var ports)) offered[id] = ports = new(StringComparer.Ordinal);
+                    foreach (var port in link["ports"] as JsonArray ?? []) ports.Add(port!.GetValue<string>());
+                }
         // An exact contract port page has an operation identity, not a task ID.
         // Join it only to already displayed producers of that original operation.
         foreach (var (address, node) in page["evidence"] as JsonObject ?? [])

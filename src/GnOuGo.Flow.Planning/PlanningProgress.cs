@@ -66,6 +66,54 @@ internal static class PlanningProgress
 
     internal static void Record(PlanningSession state) => Record(state, null, annotate: true);
 
+    internal static void RecordCheckpoint(PlanningSession before, PlanningSession state)
+    {
+        var construction = state.Construction;
+        if (construction?.Checkpoints.LastOrDefault() is not { Step: not null, Progress: null } checkpoint ||
+            construction.Checkpoints.Count != (before.Construction?.Checkpoints.Count ?? 0) + 1 ||
+            state.Plan is null) return;
+        var changes = new HashSet<string>(StringComparer.Ordinal);
+        if (checkpoint.PlanHash != checkpoint.BaseHash || !(before.Construction?.OpenScopes ?? []).SequenceEqual(construction.OpenScopes))
+        {
+            changes = new Behavior(state.Plan, construction.OpenScopes).Facts();
+            if (before.Plan is not null) changes.ExceptWith(new Behavior(before.Plan, before.Construction?.OpenScopes ?? []).Facts());
+        }
+        var closed = construction.Requirements.Where(requirement => requirement.Status == "closed").Select(requirement => requirement.Id)
+            .Except((before.Construction?.Requirements ?? []).Where(requirement => requirement.Status == "closed").Select(requirement => requirement.Id)).Count();
+        var usage = SettledUsage(state);
+        checkpoint.Progress = new(state.ModelCalls, state.ActiveMilliseconds, usage?.EstimatedCost, usage?.EstimatedCostCurrency,
+            changes.Count(id => id.StartsWith("task:", StringComparison.Ordinal)), changes.Count(id => id.StartsWith("public:", StringComparison.Ordinal)), closed);
+    }
+
+    internal static JsonObject? DeliveryIntervals(PlanningSession state)
+    {
+        var checkpoints = state.Construction!.Checkpoints;
+        var usage = SettledUsage(state);
+        JsonObject? Since(Func<PlanningCheckpointProgress, bool> milestone)
+        {
+            for (var index = checkpoints.Count - 1; index >= 0; index--)
+            {
+                var checkpoint = checkpoints[index];
+                // Missing historical measurements cannot establish a last milestone.
+                if (checkpoint.Progress is not { } mark) return null;
+                if (!milestone(mark)) continue;
+                return new JsonObject { ["checkpoint"] = checkpoint.Sequence, ["logicalCalls"] = state.ModelCalls - mark.LogicalCalls,
+                    ["activeMs"] = state.ActiveMilliseconds - mark.ActiveMilliseconds,
+                    ["estimatedCost"] = usage is not null && usage.EstimatedCostCurrency == mark.Currency ? usage.EstimatedCost - mark.EstimatedCost : null,
+                    ["currency"] = mark.Currency };
+            }
+            return new JsonObject { ["sinceStart"] = true, ["logicalCalls"] = state.ModelCalls,
+                ["activeMs"] = state.ActiveMilliseconds, ["estimatedCost"] = usage?.EstimatedCost, ["currency"] = usage?.EstimatedCostCurrency };
+        }
+        var behavior = Since(mark => mark.NewBehaviors > 0 || mark.ChangedPublicBindings > 0);
+        var obligation = Since(mark => mark.NewlyClosedRequirements > 0);
+        return behavior is null && obligation is null ? null : new() { ["sinceAcceptedBehavior"] = behavior, ["sinceClosedObligation"] = obligation };
+    }
+
+    private static GnOuGo.Flow.Core.Runtime.LLMUsageBudgetSnapshot? SettledUsage(PlanningSession state) =>
+        state.Usage is { CostEstimateAvailable: true, UncertainCalls: 0 } usage &&
+        usage.JournaledAttempts?.Values.Any(attempt => attempt.VerifiedUsage is null) != true ? usage : null;
+
     internal static void RecordOriginal(PlanningSession state, string text)
     {
         Initialize(state);

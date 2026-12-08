@@ -670,6 +670,13 @@ internal static partial class PlanningCompactConstruction
         if (context["reselection"] is null && compact.ReplacementScope is not null && compact.RejectedSteps.Count > 0)
             context["reselectionHistory"] = new JsonObject { ["evidence"] = "rejected:" + (compact.RejectedSteps.Count - 1) };
         if (progress.Findings.Count > 0) context["currentPlanFindings"] = progress.Findings;
+        if (progress.TechnicalFindings.Count > 0)
+        {
+            // Exact compiler locations explain why completion is unavailable.
+            // Keep the full diagnostics in inspection and out of business selection.
+            context["completionBlockers"] = new JsonArray(progress.TechnicalFindings.DistinctBy(finding => (finding.Code, finding.Location))
+                .Take(4).Select(finding => (JsonNode)new JsonObject { ["code"] = finding.Code, ["location"] = finding.Location }).ToArray());
+        }
         {
             // The anchor and issued continuation already identify the displayed
             // page. These storage counters add no requirement text or authority.
@@ -712,6 +719,8 @@ internal static partial class PlanningCompactConstruction
         AddNavigationCompositions(state, context, known: true);
         {
             context["nextDecision"] = SelectionDecision(state, context["continuation"] as JsonObject);
+            if (PlanningProgress.DeliveryIntervals(state)?["sinceAcceptedBehavior"]?["logicalCalls"]?.GetValue<int>() is > 0 and var calls)
+                context["nextDecision"]!["callsSinceAcceptedBehavior"] = calls;
             // Keep the exact need once, as the immediate semantic target. The
             // waiting consumer's original objective and authority remain visible.
             if (context["nextDecision"]!["prerequisite"] is not null)
@@ -1263,6 +1272,7 @@ internal static partial class PlanningCompactConstruction
                 var links = (JsonArray)(row["extractedBy"] ??= new JsonArray());
                 if (links.Count < 3)
                     links.Add((JsonNode)new JsonObject { ["producer"] = task.Id, ["ports"] = List(task.ResultType.Fields.Take(4).Select(field => field.Name)),
+                        ["portKinds"] = List(task.ResultType.Fields.Take(4).Select(field => field.Type.Kind)),
                         ["address"] = FormattableString.Invariant($"page:interfaces:{page}") });
             }
         }
