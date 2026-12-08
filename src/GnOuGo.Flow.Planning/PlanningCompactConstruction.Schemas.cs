@@ -106,6 +106,8 @@ internal static partial class PlanningCompactConstruction
             : "";
         if (createsScopes)
             controlGuidance += " Include executable work or a bound output when opening a control or group. A fragment containing only empty bodies requires an existing evidence-linked unresolved prerequisite. Moving continueInScope into a body does not supply that prerequisite.";
+        if (closure.Complete && step.Scope == "/root" && step.Kind != "close")
+            controlGuidance += "\nIf this draft fulfills every original obligation and exports the public results, request global review here with closeScopes:[\"/root\"], completeBlock:true and complete:true.";
         if (kinds.Contains("value"))
             controlGuidance += "\nA flatten value concatenates one array of arrays in order. To prepend an item to a source array, supply a singleton array containing that item followed by the bound source array inside the outer array. This preserves an array-valued item as one element.";
         if (kinds.Contains("conditional") && step.OperationIds.Count > 0)

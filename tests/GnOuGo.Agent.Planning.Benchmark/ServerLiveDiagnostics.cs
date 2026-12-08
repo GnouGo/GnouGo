@@ -1912,6 +1912,7 @@ internal static partial class ServerLiveDiagnostics
         var compiled = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml!));
         if (scenario is "local" or "collections" or ReviewBoundaryQualification.Scenario)
         {
+            report["execution_harness_source"] ??= report["source"]?.DeepClone();
             report["execution_started"] = DateTimeOffset.UtcNow;
             await campaign.SaveAsync("planning-evaluation-runs", report["run"]!.ToString(), report);
             var variants = new JsonArray();
@@ -1932,7 +1933,7 @@ internal static partial class ServerLiveDiagnostics
             var boundary = scenario == ReviewBoundaryQualification.Scenario ? ReviewBoundaryQualification.Evidence(state) : null;
             var passed = variants.All(v => v!["oracle_passed"]!.GetValue<bool>()) && (boundary is null || boundary["observed"]!.GetValue<bool>());
             if (boundary is not null) report["unchanged_plan_review"] = boundary;
-            report["execution"] = new JsonObject { ["success"] = passed, ["variants"] = variants };
+            report["execution"] = new JsonObject { ["success"] = passed, ["variants"] = variants, ["provider_dispatches"] = 0 };
             report["oracle"] = new JsonObject { ["version"] = scenario == "local" ? "native-result42-v1" : scenario == ReviewBoundaryQualification.Scenario ? ReviewBoundaryQualification.Version : "collections-native-variants-v1", ["independent"] = true, ["passed"] = passed };
         }
         else

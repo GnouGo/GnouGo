@@ -9,6 +9,23 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class CompactDraftFixedFactsTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FinalRootDraftOffersGlobalReviewWhenTheSelectionClaimsTheRemainingObligation(bool claim)
+    {
+        var state = State();
+        state.Plan = new();
+        state.Construction!.OpenScopes = ["/root"];
+        var step = state.Construction.Compact!.CurrentStep!;
+        step.Scope = "/root";
+        step.CloseRequirementIds = claim ? ["req"] : [];
+        var schema = PlanningCompactConstruction.DraftSchema(state, out var guidance);
+        Assert.Equal(claim, guidance.Contains("request global review here", StringComparison.Ordinal));
+        Assert.Equal(claim, schema["properties"]!["extension"]!.ToJsonString().Contains("\"complete\"", StringComparison.Ordinal));
+        Assert.Equal(claim, PlanningCompactConstruction.ClosurePresentation(state).Complete);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void IndependentDraftDeclaresItsResultNameOnceAndCompilesWithTheExactPort(bool nested)

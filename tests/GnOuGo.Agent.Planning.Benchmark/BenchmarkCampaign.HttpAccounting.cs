@@ -32,9 +32,7 @@ internal sealed partial class BenchmarkCampaign
                 row => HttpContribution.From(JsonNode.Parse(row.Value)!.AsObject()), StringComparer.Ordinal);
 
         var contributions = new Dictionary<string, HttpContribution>(StringComparer.Ordinal);
-        // The KeyVault reader admits 200 revisions per page. Each page requires
-        // a separate authenticated read even when every contribution is warm.
-        foreach (var revision in await OwnedMetadataAsync(reader, collection, prefix, ct, pageSize: 200))
+        foreach (var revision in await OwnedMetadataAsync(reader, collection, prefix, ct))
         {
             ct.ThrowIfCancellationRequested();
             if (_httpContributions.TryGetValue(revision.Key, out var cached) && cached.Revision == revision)
