@@ -1,5 +1,18 @@
 # Structured stream and ordered guard qualification
 
+## Scenario results on December 8
+
+| Run | Complete and schema-valid / physical attempts | Known input / output tokens (included reasoning) | Active planning | Measured / held EUR | Business outcome |
+| --- | ---: | --- | ---: | ---: | --- |
+| DeckCraft historical baseline | 35 / 36 | 617,476 / 16,720 (10,561) | 45.53 min | 1.498978 / 0.297895 | Five accepted checkpoints. Request 36 produced prolonged structural whitespace. |
+| DeckCraft continuation | 133 / 134 | 2,958,198 / 74,131 (50,515) | 241.13 min | 7.153786 / 0.654470 | Sixteen accepted checkpoints. The next reservation exceeded the ceiling. No execution or verified presentation pair. |
+| Amazon historical first-products run | 90 / 91 | 1,929,222 / 75,997 (41,380) | 67.22 min | 4.740811 / 2.251485 | Twelve checkpoints before cancellation. No verified workbook. |
+| Amazon fresh run | 8 / 8 | 53,021 / 4,889 (1,274) | 10.61 min | 0.144618 / 0.000000 | One accepted checkpoint. The next reservation failed before dispatch. No product visits or verified workbook. |
+
+The retained Code review run produced the verified 3,390-byte report. Its SHA-256 is `762932f08b567ff2f74618d6d77721986b51c4fd36687ab8221e2cd2aeb448fc`. No new Code review calls were made. Of the three scenarios, Code review has a verified deliverable.
+
+The historical DeckCraft stream contained provider-emitted whitespace. The local replay now stops at 4,096 consecutive structural whitespace characters. The two matched provider probes each finished, but each returned the same invalid business guard. The live continuation generated long, valid flat and nested guards in larger planning contexts. Those observations support keeping shared schema definitions and the single, same-request regeneration policy.
+
 ## Native evidence
 
 | Capture | Issued contract and provider response | Stream outcome |
@@ -88,6 +101,30 @@ The group was already closed. Its `choice`, `targetId`, correction arguments, st
 
 Replaying the selection from checkpoint 9 with the updated implementation schema listed both accepted group IDs, `step_5_review` and `step_8__target_decision`, for direct and enclosing-control calls. Existing groups whose bodies are open remain unavailable to callers. The live model used the earlier schema and operator guidance.
 
+The model abandoned a second candidate-assessment loop after finding the equivalent accepted step. Checkpoint 11 recorded the ordered correction loop. Checkpoint 12 paired each finding with its original slide index and render digest and extracted matched correction arguments. Checkpoint 13 added inspection of the proposed native target.
+
+Call 123 generated an eleven-clause text-edit condition. The accepted branch selects the finding's slide and uses the inspected native object ID and observed replacement text. The response passed its issued schema, stopped normally in 87.32 seconds on its first attempt, and used 24,429 input and 3,385 output tokens, including 1,887 reasoning tokens, at EUR 0.071847. The normalized condition matched checkpoint 14 exactly (condition SHA-256 `42a3a3421d51e435d52638fe8a8a534f8dfdb7c6771c635906bb48789091657a`). An isolated workflow compiled that condition, allowed the supported correction and rejected all 14 cases varying the finding, edit, slide, native IDs, editability, operation or replacement text.
+
+Call 125 generated six ordered conditions for extracting style evidence, including a nested three-way disjunction for native fill, move and resize. It passed the issued schema, stopped normally in 67.32 seconds on its first attempt, and used 26,861 input and 2,596 output tokens, including 1,280 reasoning tokens, at EUR 0.073814. Its normalized condition matched checkpoint 15 exactly (condition SHA-256 `766a969c56185b0dd7079447e6ceda0a0e109e7f562f687af5d6cd51c57b8e1a`). An isolated compiled workflow allowed all three style choices and rejected eight unsupported or unsubstantiated inputs. Both sets of [generated correction conditions](deck-adc2b5e2-generated-correction-guards.json) came from live responses. The isolated checks invoked no provider or business tool.
+
+Checkpoint 16 added a guarded lookup of the native fill command. Its plan hash was `a782a92c6f8dd38b7c0bcc065655ba43070e03f6c5eea15345b1ccd48d430101`. Call 130 asked to reselect the step so it could inspect the lookup result before editing. The next three completed calls retrieved evidence. Logical request 134 was refused before dispatch, with a projected exposure of EUR 220.052470 against the authorized EUR 220. Four scopes remained open. The root still had none of the six required outputs. Execution, publication and verification of the before/after presentation pair were outstanding.
+
+The two journals and the captured tariff reproduced the refusal at revision 303. They confirmed zero physical attempts for request 134, with an attempt ceiling of EUR 0.380306. The Server's unsent-request command released its EUR 0.379402 application hold at revision 304. It preserved all sixteen checkpoints and their last accepted hash, left the session stopped and kept the earlier HTTP 500 reservation. The proof hash was bf86cc7ab3af0b1d11f58060b4dbe4127422407a68c417413e5f3b295fae0a95. The subsequent audit counted 4,680 physical attempts in the campaign and EUR 0.327836 in remaining planning capacity after all holds and the EUR 8.75 execution and verification reserve.
+
 ## Amazon source check
 
 The archived November 30 Amazon checkpoint compiled with its ten requirements and existing workbook and publication bindings. A proposed correction required a present observation and an HTTP status from 200 through 299 before interpreting a product visit. The compiled condition passed 16 local combinations of status and snapshot presence. The Server's ownership check found that the source session's reuse window ended at 21:13 UTC on December 2. The archive and these local checks establish no new Browser observations or workbook delivery.
+
+## Fresh Amazon qualification
+
+The fresh run on source `a7791bc7` used the approved first-products scope, the same deployment and medium reasoning, with an 8,192-token output limit for all three planning phases. All 90 completed responses in the prior first-products run had used at most 5,265 output tokens, including reasoning. Two drafts had exceeded 4,096. The lower limit reduced the amount needed to reserve an attempt. The matched schema experiment above retained its original settings.
+
+Call 4 generated deterministic URL construction from the required public query. Checkpoint 1 accepted the URI-component encoding and concatenation with the fixed Amazon.fr search prefix (plan hash `776a07ea717409667f725c6a247844b17fc2f8f691bacd91d86d65969d75f0f3`). An isolated workflow compiled that accepted task and verified four exact URLs, covering the requested query, accented characters, reserved delimiters and a literal percent sign. The isolated checks did not contact Amazon.
+
+The live planner then requested the registered Browser operation contract for the first search observation. All eight dispatched responses were complete and passed their issued schemas, with no retry or unknown usage. Logical request 9 stopped in discovery at revision 27. The captured application had already accounted for EUR 0.071424 against its EUR 0.327836 allowance and required another EUR 0.257544 for the new request. The refusal preceded any physical attempt or application hold for request 9. The scenario had no Browser visit, workbook write, read-back or verified product rows. The live observer also logged a Blazor renderer error during teardown, after the Server had recorded the budget stop.
+
+## Final campaign audit and validation
+
+The read-only audit counted 4,688 physical attempts, EUR 199.809242 measured and EUR 9.289594 held against 16 attempts with unresolved usage. Other application reservations accounted for EUR 1.967946. After the EUR 8.75 execution and verification reserve, EUR 0.183218 remained from the EUR 220 ceiling. These figures use recorded usage and the campaign's captured tariffs. The final Amazon request's 95,349-byte input bound alone required EUR 0.219779. Reducing its output limit would still leave that request above the remaining planning capacity.
+
+All 3,560 planner tests passed on source a7791bc7. The Release qualification host built with zero warnings and errors. AI.Core passed 416 tests on 16314902, including the native stream regressions. The planner, runtime and host integration job, native AOT smoke and trimmed Server retention check passed in [GitHub validation](https://github.com/GnouGo/GnouGo/actions/runs/48088312138). The macOS arm64 proxy AOT and roundtrip jobs were retried, but GitHub reported that neither job acquired a hosted runner.
