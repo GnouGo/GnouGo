@@ -114,6 +114,7 @@ public sealed partial class CompactObservationTests(ITestOutputHelper output)
             var business = typed ? value! : JsonNode.Parse(value!["note"]!.ToString())!;
             business["reference"] = business["reference"]!.ToString() + "/" + new string('r', 700);
             business["actionOnly"] = new string('z', 700);
+            value!["irrelevant"] = "unused";
             if (!typed) value!["note"] = business.ToJsonString();
         }
         if (typed) plan.Inputs[0].Type.Items!.Fields.Add(new() { Name = "actionOnly", Type = new() });
@@ -169,7 +170,7 @@ public sealed partial class CompactObservationTests(ITestOutputHelper output)
         var records = values["records"]!.AsArray();
         if (variant == "empty") records.Clear();
         if (variant == "incomplete") values["complete"] = false;
-        if (variant == "oversized_item") records[0]!["irrelevant"] = new string('x', 30000);
+        if (variant == "oversized_item") foreach (var record in records) record!["irrelevant"] = new string('x', 30000);
         if (variant == "missing_observation")
         {
             records[60]!["note"] = "{}";
@@ -195,20 +196,12 @@ public sealed partial class CompactObservationTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task SinglePlanningCallReachesReviewWithExplicitModesSourcesAndUnchangedSchema()
+    public async Task ValidatedBehaviorRetainsExplicitModesSourcesAndOriginalValues()
     {
         var plan = Plan(false, "records", "observations");
-        var runtime = new TestRuntime { Proposal = new() { Plan = plan, Requirements = new()
-        {
-            Summary = "Compare complete observations and return matching labels", Inputs = plan.Inputs,
-            Outputs = [new() { Name = "labels", Type = new() { Kind = "array", Items = new() } }],
-            Outcomes = [new("compare", "Compare all observed records with the requested group")]
-        } } };
-        var state = PlannerFixture.Session(); state.Request.Prompt = runtime.Proposal.Requirements.Summary;
-        state.Request.Generation.MaxInputTokensPerRequest = 24000;
-        state = await PlannerFixture.RunAsync(runtime, state);
-        Assert.True(state.Status == PlanningStatus.FinalReview, string.Join("; ", state.Diagnostics));
-        Assert.Equal(1, state.ModelCalls); Assert.Equal(0, state.ReplanAttempts);
+        var catalog = await new WorkflowPlanningRuntime(new(), (_, _) => Task.CompletedTask).DiscoverAsync(new(), PlannerFixture.Ct);
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog);
+        Assert.Empty(compiled.Diagnostics);
         var review = WebUtility.HtmlDecode(PlanningReviewFormatter.TaskDiagram(plan));
         Assert.Contains("transform, extract", review); Assert.Contains("transform, interpret", review);
         Assert.Contains("records ← input records", review); Assert.Contains("observations ← compact.observations", review);
@@ -250,15 +243,13 @@ public sealed partial class CompactObservationTests(ITestOutputHelper output)
         item["irrelevant"] = new string('x', 1500); return (JsonNode)item;
     }).ToArray()) };
 
-    private static async Task<GnOuGo.Flow.Core.Models.RunResult> Execute(TaskPlan plan, JsonObject values, Model model, bool adaptive = false)
+    private static async Task<GnOuGo.Flow.Core.Models.RunResult> Execute(TaskPlan plan, JsonObject values, Model model)
     {
-        var engine = new WorkflowEngine { LLMUsageBudget = adaptive ? new(new() { MaxCalls = 2 }) : null, LLMClient = model, LlmDefaults = new() { Model = "deterministic" }, Limits = new() { MaxMappingInputTokens = model.Limit } };
+        var engine = new WorkflowEngine { LLMUsageBudget = new(new() { MaxCalls = 2 }), LLMClient = model, LlmDefaults = new() { Model = "deterministic" }, Limits = new() { MaxMappingInputTokens = model.Limit } };
         var catalog = await new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask).DiscoverAsync(new() { Policy = new() { RequireExternalConfirmation = false } }, PlannerFixture.Ct);
-        var request = new PlanningRequest { Options = new() { ["compilation_profile"] = TaskPlanCompiler.CompactProfile } };
-        if (adaptive) request.Options["mapping_profile"] = TaskPlanCompiler.AdaptiveMappingProfile;
-        var compiled = new TaskPlanCompiler().Compile(plan, catalog, request);
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compiled.Diagnostics); Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph!, catalog));
-        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "generated", true, true, true);
+        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "generated");
         var doc = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         return await engine.ExecuteAsync(doc.Workflows[doc.Entrypoint!], values, PlannerFixture.Ct);
     }

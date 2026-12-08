@@ -1,0 +1,94 @@
+{
+  "session": "0015537bda1744818123b640c9765a08",
+  "selectionRequest": 229,
+  "citedProducers": 7,
+  "selectedInputs": 12,
+  "existingPublicOutput": "findings",
+  "closedRequirementIds": [],
+  "closedScopes": [],
+  "modelCallsDuringReplay": 0,
+  "replays": [
+    {
+      "observedRevision": 488,
+      "recordedHost": {
+        "revision": 488,
+        "request": 229,
+        "block": "block_5",
+        "planHash": "7ca166a2c2e4ad0b3d87078cffef5385a93e36900ef12979fe10a094d9e66809",
+        "citedProducers": 7,
+        "inputs": 12,
+        "prepared": false,
+        "basis": [],
+        "phase": null,
+        "ordinaryDraftPhase": "construction_implementation",
+        "ordinaryDraftDiagnostics": [
+          "REPLAN_NO_PROGRESS"
+        ],
+        "modelCalls": 0
+      },
+      "updatedHost": {
+        "revision": 488,
+        "request": 229,
+        "block": "block_5",
+        "planHash": "7ca166a2c2e4ad0b3d87078cffef5385a93e36900ef12979fe10a094d9e66809",
+        "citedProducers": 7,
+        "inputs": 12,
+        "prepared": true,
+        "basis": [
+          4,
+          6,
+          7,
+          8,
+          11,
+          12,
+          13
+        ],
+        "phase": "construction_local_judge",
+        "ordinaryDraftPhase": "construction_local_judge",
+        "ordinaryDraftDiagnostics": [],
+        "modelCalls": 0
+      }
+    },
+    {
+      "observedRevision": 496,
+      "recordedHost": {
+        "revision": 496,
+        "request": 229,
+        "block": "block_5",
+        "planHash": "7ca166a2c2e4ad0b3d87078cffef5385a93e36900ef12979fe10a094d9e66809",
+        "citedProducers": 7,
+        "inputs": 12,
+        "prepared": false,
+        "basis": [],
+        "phase": null,
+        "ordinaryDraftPhase": "construction_draft",
+        "ordinaryDraftDiagnostics": [
+          "REPLAN_NO_PROGRESS"
+        ],
+        "modelCalls": 0
+      },
+      "updatedHost": {
+        "revision": 496,
+        "request": 229,
+        "block": "block_5",
+        "planHash": "7ca166a2c2e4ad0b3d87078cffef5385a93e36900ef12979fe10a094d9e66809",
+        "citedProducers": 7,
+        "inputs": 12,
+        "prepared": true,
+        "basis": [
+          4,
+          6,
+          7,
+          8,
+          11,
+          12,
+          13
+        ],
+        "phase": "construction_local_judge",
+        "ordinaryDraftPhase": "construction_local_judge",
+        "ordinaryDraftDiagnostics": [],
+        "modelCalls": 0
+      }
+    }
+  ]
+}

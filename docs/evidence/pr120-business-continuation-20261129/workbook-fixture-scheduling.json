@@ -1,0 +1,257 @@
+{
+  "hostedFailedRun": 46300508084,
+  "hostedFailedSource": "4fa3d3f4",
+  "hostedFailures": [
+    {
+      "case": "V11CompositionExecutesOriginalObservationsAndExactWorkbook(variant: \"repeated\")",
+      "partition": "part-2",
+      "utc": "2026-11-29T19:46:16.3763481Z",
+      "requiredMilliseconds": 122639.7558,
+      "realAllowanceMilliseconds": 120000,
+      "stage": "mapping.dynamic",
+      "allocatedBytes": 5418709992,
+      "logicalJournalBytes": 101337380
+    },
+    {
+      "case": "DesignerCompositionExecutesExactWorkbookAndNullableVisits(variant: \"repeated\")",
+      "partition": "part-1",
+      "utc": "2026-11-29T19:46:16.4807782Z",
+      "requiredMilliseconds": 121103.5626,
+      "realAllowanceMilliseconds": 120000,
+      "stage": "llm.call",
+      "allocatedBytes": 6336017568,
+      "logicalJournalBytes": 103979028
+    },
+    {
+      "case": "DesignerCompositionExecutesExactWorkbookAndNullableVisits(variant: \"missing\")",
+      "partition": "part-1",
+      "utc": "2026-11-29T19:50:43.6737604Z",
+      "requiredMilliseconds": 120800.4522,
+      "realAllowanceMilliseconds": 120000,
+      "stage": "mapping.dynamic",
+      "allocatedBytes": 5444791352,
+      "logicalJournalBytes": 94018895
+    }
+  ],
+  "windowsOriginalSource": "2dfcb25e7d984ed0437eeb5edd6d1813e15fa8d7",
+  "windowsOriginalFailures": [
+    {
+      "case": "RealStdioContractsAndLocalBrowserExecutionProduceIndependentlyVerifiedWorkbook(variant: \"pages-compact-complete-flat\")",
+      "duration": "00:00:15.0600000",
+      "sharedBrowserStartupDeadline": true,
+      "workflowElapsedReservationMilliseconds": null
+    },
+    {
+      "case": "RealStdioContractsAndLocalBrowserExecutionProduceIndependentlyVerifiedWorkbook(variant: \"pages-compact-complete\")",
+      "duration": "00:00:21.3820000",
+      "sharedBrowserStartupDeadline": true,
+      "workflowElapsedReservationMilliseconds": null
+    },
+    {
+      "case": "RealStdioContractsAndLocalBrowserExecutionProduceIndependentlyVerifiedWorkbook(variant: \"pages-compact-complete-flat-lookup-indexed\")",
+      "duration": "00:00:20.2640000",
+      "sharedBrowserStartupDeadline": true,
+      "workflowElapsedReservationMilliseconds": null
+    },
+    {
+      "case": "DesignerApprovalCompositionWritesExactThreeColumnWorkbook(variant: \"null_href\")",
+      "duration": "00:02:42.2990000",
+      "sharedBrowserStartupDeadline": false,
+      "workflowElapsedReservationMilliseconds": 126941.0282
+    }
+  ],
+  "windowsOriginalBinarySerialRepeat": [
+    {
+      "case": "DesignerApprovalCompositionWritesExactThreeColumnWorkbook(variant: \"null_href\")",
+      "outcome": "Passed",
+      "duration": "00:02:48.5310000"
+    },
+    {
+      "case": "RealStdioContractsAndLocalBrowserExecutionProduceIndependentlyVerifiedWorkbook(variant: \"pages-compact-complete\")",
+      "outcome": "Passed",
+      "duration": "00:00:14.0900000"
+    },
+    {
+      "case": "RealStdioContractsAndLocalBrowserExecutionProduceIndependentlyVerifiedWorkbook(variant: \"pages-compact-complete-flat\")",
+      "outcome": "Failed",
+      "duration": "00:00:09.0910000"
+    },
+    {
+      "case": "RealStdioContractsAndLocalBrowserExecutionProduceIndependentlyVerifiedWorkbook(variant: \"pages-compact-complete-flat-lookup-indexed\")",
+      "outcome": "Failed",
+      "duration": "00:00:18.8190000"
+    }
+  ],
+  "causes": {
+    "hosted": "Four separately launched workbook test processes shared the runner despite the fixture class declaring a nonparallel collection. The two repeated variants hit the captured 120-second workflow time limit within the same second.",
+    "windows": "The stdio fixture overrode the normal 45-second Browser navigation budget with three seconds. The complete-observation acquisition includes Chromium startup within its shared deadline. Two cases crossed that deadline again on a serial frozen-binary repeat, during navigation and startup respectively."
+  },
+  "changes": {
+    "source": "6dd338c0b4082eac7b010b5c96bfe92452d5b96d",
+    "testPackagesOrProductionRuntimeChanged": false,
+    "browserPolicy": "The business fixture uses the standard Browser shared deadline. Dedicated Browser tests exercise short deadline expiry and cancellation.",
+    "workflowElapsedLimitMilliseconds": 120000,
+    "partitioning": "Run the ordinary Server tests and then the complete workbook collection, one test host at a time. Each independently discovered test name must appear exactly once.",
+    "frozenWindowsInventory": {
+      "remainder": 2658,
+      "workbooks": 218,
+      "total": 2876
+    },
+    "partitionRegression": {
+      "before": "The current fixture group was split across four processes.",
+      "after": "All five scheduler and inventory tests passed."
+    }
+  },
+  "fixedSourceWindows": {
+    "configuration": "Release",
+    "buildWarnings": 0,
+    "buildErrors": 0,
+    "testAssemblySha256": "3b907240893c563d2454f9f114a0d584619b19bed535b38f982c3db56401e63a",
+    "exactTheoryDisplayNamesValidatedBeforeAndAfterExecution": true,
+    "dispatchedProviderRequests": 0,
+    "fixtureModel": "deterministic local adapter",
+    "results": [
+      {
+        "case": "DesignerCompositionExecutesExactWorkbookAndNullableVisits(variant: \"repeated\")",
+        "totalDuration": "00:02:33.2050000",
+        "fixtureReportedMeasurement": "elapsedMs",
+        "milliseconds": 92452.0,
+        "outcome": "Passed"
+      },
+      {
+        "case": "DesignerCompositionExecutesExactWorkbookAndNullableVisits(variant: \"missing\")",
+        "totalDuration": "00:02:18.1030000",
+        "fixtureReportedMeasurement": "elapsedMs",
+        "milliseconds": 105684.0,
+        "outcome": "Passed"
+      },
+      {
+        "case": "RealStdioContractsAndLocalBrowserExecutionProduceIndependentlyVerifiedWorkbook(variant: \"pages-compact-complete-flat\")",
+        "totalDuration": "00:00:15.4450000",
+        "fixtureReportedMeasurement": "executionMs",
+        "milliseconds": 10213.5,
+        "outcome": "Passed"
+      },
+      {
+        "case": "RealStdioContractsAndLocalBrowserExecutionProduceIndependentlyVerifiedWorkbook(variant: \"pages-compact-complete-flat-lookup-indexed\")",
+        "totalDuration": "00:00:18.4800000",
+        "fixtureReportedMeasurement": "executionMs",
+        "milliseconds": 11159.5,
+        "outcome": "Passed"
+      },
+      {
+        "case": "RealStdioContractsAndLocalBrowserExecutionProduceIndependentlyVerifiedWorkbook(variant: \"pages-compact-complete\")",
+        "totalDuration": "00:00:18.7460000",
+        "fixtureReportedMeasurement": "executionMs",
+        "milliseconds": 12931.0,
+        "outcome": "Passed"
+      },
+      {
+        "case": "DesignerApprovalCompositionWritesExactThreeColumnWorkbook(variant: \"null_href\")",
+        "totalDuration": "00:01:44.2560000",
+        "fixtureReportedMeasurement": "elapsedMs",
+        "milliseconds": 77896.0,
+        "outcome": "Passed"
+      },
+      {
+        "case": "V11CompositionExecutesOriginalObservationsAndExactWorkbook(variant: \"repeated\")",
+        "totalDuration": "00:02:01.5530000",
+        "fixtureReportedMeasurement": "elapsedMs",
+        "milliseconds": 101595.0,
+        "outcome": "Passed"
+      }
+    ],
+    "trxSha256": "a626c051554ff992662f7e284e5653d2a309684538aadc12a197e1ca5aa3473e",
+    "exitCode": 0
+  },
+  "measurementNotes": "Total case duration includes plan preparation, execution and independent workbook verification. The fixture labels executionMs around the workflow invocation. Its elapsedMs diagnostic also includes post-execution journal inspection.",
+  "hostedVerification": {
+    "pr_head": "6dd338c0b4082eac7b010b5c96bfe92452d5b96d",
+    "tested_pr_merge": "693d70da3b0ffe8b647eec14855063a235894855",
+    "workflows": [
+      {
+        "name": "Build ProxyCopilot Native AOT",
+        "id": 46306600941,
+        "status": "success",
+        "url": "https://github.com/GnouGo/GnouGo/actions/runs/46306600941"
+      },
+      {
+        "name": "DeckCraft CLI qualification",
+        "id": 46306600956,
+        "status": "success",
+        "url": "https://github.com/GnouGo/GnouGo/actions/runs/46306600956"
+      },
+      {
+        "name": "Deterministic planner validation",
+        "id": 46306600927,
+        "status": "success",
+        "url": "https://github.com/GnouGo/GnouGo/actions/runs/46306600927"
+      },
+      {
+        "name": "Frontend and Python dependency validation",
+        "id": 46306601006,
+        "status": "success",
+        "url": "https://github.com/GnouGo/GnouGo/actions/runs/46306601006"
+      },
+      {
+        "name": "ProxyCopilot standalone validation",
+        "id": 46306600976,
+        "status": "success",
+        "url": "https://github.com/GnouGo/GnouGo/actions/runs/46306600976"
+      }
+    ],
+    "linux": {
+      "job": 141483261413,
+      "tests": {
+        "GnOuGo.Browser.Mcp.Tests": {
+          "passed": 241,
+          "skipped": 0
+        },
+        "GnOuGo.Document.Mcp.Tests": {
+          "passed": 77,
+          "skipped": 0
+        },
+        "GnOuGo.Files.Server.Tests": {
+          "passed": 12,
+          "skipped": 0
+        },
+        "GnOuGo.Flow.Planning.Tests": {
+          "passed": 3434,
+          "skipped": 0
+        },
+        "GnOuGo.Agent.Server.Tests": {
+          "passed": 2882,
+          "skipped": 1,
+          "by_host": {
+            "remainder": {
+              "Total tests": 2665,
+              "Passed": 2664,
+              "Skipped": 1
+            },
+            "workbooks": {
+              "Total tests": 218,
+              "Passed": 218
+            }
+          }
+        }
+      },
+      "published_server_retention": "Trimmed self-contained linux-x64 Agent.Server. Three process starts covered write, pre-expiry access and recovery, expiration and collection.",
+      "separate_planner_native_aot_smoke": "passed"
+    },
+    "deckcraft_native_cli": {
+      "roundtrip (macos-15)": {
+        "job": 141483261289,
+        "result": "success"
+      },
+      "roundtrip (windows-2025)": {
+        "job": 141483261554,
+        "result": "success"
+      },
+      "roundtrip (ubuntu-24.04)": {
+        "job": 141483261585,
+        "result": "success"
+      }
+    },
+    "business_model_calls": 0
+  }
+}

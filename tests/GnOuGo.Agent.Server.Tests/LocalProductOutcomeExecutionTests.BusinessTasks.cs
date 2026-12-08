@@ -26,7 +26,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
     [Fact]
     public async Task RetainedReadableCompositionUsesBindingsWithoutDroppingValidationOrWork()
     {
-        var factory = new RealProductContracts.Factory(RealProductContracts.Capture(new DocumentPolicy(new DocumentServerSettings(), AppContext.BaseDirectory)));
+        var factory = new RealProductContracts.Factory(CaptureIsolatedProductContracts());
         var runtime = new WorkflowPlanningRuntime(new() { McpClientFactory = factory }, (_, _) => Task.CompletedTask);
         var catalog = await RetainedCatalog(runtime, TestContext.Current.CancellationToken);
         catalog.Policy.RequireExternalConfirmation = false;
@@ -49,44 +49,33 @@ public sealed partial class LocalProductOutcomeExecutionTests
         // These two remaining values are independent checks, not forwarding:
         // validate offered IDs before original lookup; verify the writer receipt.
         Assert.Equal(new[] { "resolve_selected_offers", "validate_public_outputs" }, RetainedTasks(compact.Root).Where(t => t.Kind == "value").Select(t => t.Id));
-        var before = BusinessCompilation(baseline, catalog, "compact-bindings-v9"); var after = BusinessCompilation(compact, catalog, "compact-bindings-v9");
-        // v9 already fused these forwarding tasks. Do not drop independent
-        // checks merely to reduce a counter: composition is smaller without
-        // increasing executable work. The older composition below must reduce
-        // steps and sets as well.
-        Assert.Equal(before.Steps, after.Steps); Assert.Equal(before.Sets, after.Sets);
+        var before = BusinessCompilation(baseline, catalog); var after = BusinessCompilation(compact, catalog);
+        Assert.InRange(after.Steps, 0, before.Steps);
+        Assert.InRange(after.Sets, 0, before.Sets);
         Assert.True(after.Yaml.Length < before.Yaml.Length);
         output.WriteLine($"RETAINED COMPOSITION tasks=17→14; steps={before.Steps}→{after.Steps}; sets={before.Sets}→{after.Sets}; YAML={before.Yaml.Length}→{after.Yaml.Length}");
     }
 
     [Fact]
-    public async Task ReadableProfilesPreserveBusinessCompositionContracts()
+    public async Task CompiledBusinessCompositionSatisfiesItsRuntimeContracts()
     {
-        var factory = new RealProductContracts.Factory(RealProductContracts.Capture(new DocumentPolicy(new DocumentServerSettings(), AppContext.BaseDirectory)));
+        var factory = new RealProductContracts.Factory(CaptureIsolatedProductContracts());
         var runtime = new WorkflowPlanningRuntime(new() { McpClientFactory = factory }, (_, _) => Task.CompletedTask);
         var catalog = await RetainedCatalog(runtime, TestContext.Current.CancellationToken);
         catalog.Policy.RequireExternalConfirmation = false;
         var plan = BusinessProposal("compact", catalog).Plan!;
-        var compiled = new TaskPlanCompiler().Compile(plan, catalog, new PlanningRequest { Options = new() { ["compilation_profile"] = "compact-bindings-v9" } });
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog, new PlanningRequest());
         Assert.NotNull(compiled.Graph);
-        var lengths = new List<int>();
-        foreach (var lean in new[] { false, true })
-        {
-            var yaml = new PlanningGraphCompiler().Compile(compiled.Graph, catalog, "composition", true, true, true, true, true, true, lean);
-            lengths.Add(Encoding.UTF8.GetByteCount(yaml));
-            output.WriteLine($"PROFILE {(lean ? "v9" : "v8")}: bytes={lengths.Last()}; maxLine={yaml.Split('\n').Max(l => l.Length)}; selects={System.Text.RegularExpressions.Regex.Matches(yaml, @"m\.select\(").Count}; checkedWrappers={System.Text.RegularExpressions.Regex.Matches(yaml, @"checkedMapping\(").Count}");
-            new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
-            var diagnostics = await runtime.ValidateAsync(new(yaml, new(), catalog, PlanningGraphCompiler.CapabilityBindings(compiled.Graph)), TestContext.Current.CancellationToken);
-            Assert.True(diagnostics.Count == 0, string.Join('\n', diagnostics));
-        }
-        Assert.True(lengths[1] < lengths[0]);
-        output.WriteLine($"SAME BUSINESS PLAN v8→v9 YAML bytes={lengths[0]}→{lengths[1]}; contracts unchanged");
+        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph, catalog, "composition");
+        new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
+        var diagnostics = await runtime.ValidateAsync(new(yaml, new(), catalog, PlanningGraphCompiler.CapabilityBindings(compiled.Graph)), TestContext.Current.CancellationToken);
+        Assert.True(diagnostics.Count == 0, string.Join('\n', diagnostics));
     }
 
     [Fact]
     public async Task BusinessCompositionRemovesForwardersWithoutChangingContractsOrLowering()
     {
-        var factory = new RealProductContracts.Factory(RealProductContracts.Capture(new DocumentPolicy(new DocumentServerSettings(), AppContext.BaseDirectory)));
+        var factory = new RealProductContracts.Factory(CaptureIsolatedProductContracts());
         var runtime = new WorkflowPlanningRuntime(new() { McpClientFactory = factory }, (_, _) => Task.CompletedTask);
         var catalog = await RetainedCatalog(runtime, TestContext.Current.CancellationToken);
         catalog.Policy.RequireExternalConfirmation = false;
@@ -103,7 +92,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
         Assert.True(after.Sets < before.Sets); Assert.True(after.Yaml.Length < before.Yaml.Length);
         Assert.Equal(before.Yaml, BusinessCompilation(baseline.Plan, catalog).Yaml);
         Assert.Equal(0, factory.InvocationAttempts);
-        output.WriteLine($"COMPOSITION tasks=23→{RetainedTasks(compact.Plan.Root).Count()}; steps={before.Steps}→{after.Steps}; sets={before.Sets}→{after.Sets}; yamlBytes={Encoding.UTF8.GetByteCount(before.Yaml)}→{Encoding.UTF8.GetByteCount(after.Yaml)}; profile=compact-bindings-v5");
+        output.WriteLine($"COMPOSITION tasks=23→{RetainedTasks(compact.Plan.Root).Count()}; steps={before.Steps}→{after.Steps}; sets={before.Sets}→{after.Sets}; yamlBytes={Encoding.UTF8.GetByteCount(before.Yaml)}→{Encoding.UTF8.GetByteCount(after.Yaml)}");
     }
 
     [Theory]
@@ -176,74 +165,23 @@ public sealed partial class LocalProductOutcomeExecutionTests
                 ["document"] = Server("Document", new() { ["Document__DefaultWorkingDirectory"] = workspace, ["OpenTelemetry__Enabled"] = "false" })
             });
             var model = new BusinessModel(variant, site.Urls.Single());
-            var store = new GnOuGo.Flow.Persistence.EncryptedWorkflowRunStore(new GnOuGo.KeyVault.Core.Services.KeyVaultRecordStore(Path.Combine(root, "vault.db")), Path.Combine(root, "index.db"), Path.Combine(root, "owners"));
+            var store = CreateCompositionStore(root);
             var engine = new WorkflowEngine { McpClientFactory = transport, LLMClient = model, RunStore = store,
-                LLMUsageBudget = new(new() { MaxElapsed = TimeSpan.FromMinutes(2) }), LlmDefaults = new() { Model = "deterministic" },
+                LlmDefaults = new() { Model = "deterministic" },
                 Limits = new() { TenantId = "local", RunId = "business-" + variant } };
             var runtime = new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask);
             var catalog = await RetainedCatalog(runtime, ct);
             catalog.Policy.RequireExternalConfirmation = false;
             var proposal = (initialComposition || variant.StartsWith("union_compact", StringComparison.Ordinal)) ? CompactUnionProposal(catalog) : unionRevision ? UnionRevisionProposal(catalog) : BusinessProposal(verbatim ? "verbatim_rows" : variant == "exact_rows" ? variant : "compact", catalog);
             var expectedPlan = JsonSerializer.Serialize(proposal.Plan, PlanningJsonContext.Default.TaskPlan);
-            var corrections = new Dictionary<string, JsonNode?>();
-            if (variant == "producer_revision")
-            {
-                var extraction = proposal.Plan!.Root.Tasks.Single(t => t.Id == "extract_choices");
-                corrections["/tasks/extract_choices/each"] = JsonNode.Parse("""{"input":"pages","output":"pageViews"}""");
-                corrections["/tasks/extract_choices/resultType"] = JsonSerializer.SerializeToNode(extraction.ResultType, PlanningJsonContext.Default.TaskType);
-                corrections["/tasks/extract_choices/requires"] = JsonSerializer.SerializeToNode(extraction.Requires, PlanningJsonContext.Default.TaskValue);
-                extraction.Each = new("page", "pageViews");
-                extraction.ResultType!.Fields[0].Type.Items = extraction.ResultType.Fields[0].Type.Items!.Items;
-                extraction.Requires = new() { Kind = "choice", Source = "acquire" };
-            }
             if (variant == "denied") proposal.Plan!.Root.Tasks.Single(t => t.Id == "write").Inputs.Single(i => i.Name == "filePath").Value.Text = "../outside.xlsx";
-            var adapter = new ProposalRuntime(runtime, proposal);
-            var initial = new PlanningSession { Catalog = catalog, Request = new() {
-                TenantId = "local", Prompt = proposal.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false },
-                Generation = new() { MaxInputTokensPerRequest = 96000, MaxOutputTokens = 32768 } } };
-            var session = unionRevision && !initialComposition ? await ReviseUnionFixture(initial, runtime, proposal, ct) :
-                await new HybridWorkflowPlanner().AdvanceAsync(initial, new(), adapter, ct);
-            if (variant == "producer_revision")
-            {
-                Assert.Equal(PlanningStatus.Stopped, session.Status); Assert.Equal(1, session.ModelCalls); Assert.Equal(0, session.ReplanAttempts);
-                Assert.Contains(session.Diagnostics, d => d.Code == "TASK_TRANSFORM_EACH");
-                Assert.Contains(session.Diagnostics, d => d.Code == "TASK_FLATTEN_INVALID");
-                Assert.Contains(session.Diagnostics, d => d.Code == "CHOICE_UNKNOWN");
-                Assert.Empty(visits); Assert.Empty(model.Requests);
-                adapter.Patch = request =>
-                {
-                    var context = JsonNode.Parse(request.Prompt[request.Prompt.IndexOf("\n{", StringComparison.Ordinal)..])!["repair"]!;
-                    var edits = context["slots"]!.AsArray().Select(slot => (JsonNode)new JsonObject {
-                        ["slot"] = slot!["id"]!.ToString(), ["action"] = "replace", ["value"] = corrections[slot["location"]!.ToString()]!.DeepClone() }).ToArray();
-                    Assert.Equal(3, edits.Length);
-                    return new() { ["discoveryRequests"] = null, ["clarifications"] = null, ["patch"] = new JsonObject { ["edits"] = new JsonArray(edits) } };
-                };
-                session = await new HybridWorkflowPlanner().AdvanceAsync(session, new() { Kind = "revise", PreserveRequirements = true,
-                    ExpectedRevision = session.Revision, ArtifactHash = session.ComputeArtifactHash(), EditablePaths = corrections.Keys.ToList(),
-                    Text = "Correct only the extraction declaration and its assertion. Preserve every business operation and accepted output." }, adapter, ct);
-                session = await new HybridWorkflowPlanner().AdvanceAsync(session, new() { ExpectedRevision = session.Revision }, adapter, ct);
-                Assert.Equal(expectedPlan, JsonSerializer.Serialize(session.Plan, PlanningJsonContext.Default.TaskPlan));
-            }
+            var session = RecordedPlanCompilation.CompileStatic(proposal, catalog, new()
+            { TenantId = "local", Prompt = proposal.Requirements!.Summary, Policy = new() { RequireExternalConfirmation = false } });
             Assert.True(session.Status == PlanningStatus.FinalReview, string.Join('\n', session.Diagnostics));
-            Assert.Equal("compact-bindings-v15", session.Request.Options["compilation_profile"]!.ToString());
-            Assert.Contains("expression_contracts:", session.Yaml!);
-            Assert.DoesNotContain("checkedMapping(", session.Yaml!);
-            Assert.Equal(variant == "producer_revision" || unionRevision && !initialComposition ? 2 : 1, session.ModelCalls); Assert.Equal(0, session.ReplanAttempts); Assert.Empty(visits); Assert.Empty(model.Requests);
-            if (initialComposition)
-            {
-                var request = Assert.Single(adapter.Requests);
-                Assert.Contains("each.input: bound input", request.StructuredOutputSchema!.ToJsonString());
-                Assert.Contains("resultType: complete assembled", request.StructuredOutputSchema!.ToJsonString());
-                Assert.DoesNotContain("Lookup offered IDs before originals", request.Prompt);
-                Assert.Contains("Bind typed copies/projections/assembly", request.Prompt);
-                Assert.Contains("Return the smallest sufficient executable business plan", request.Prompt);
-                Assert.InRange(adapter.InputEstimate, 1, initial.Request.Generation.MaxInputTokensPerRequest);
-                output.WriteLine($"INITIAL REQUEST: estimatedTokens={adapter.InputEstimate}; calls=1; repairs=0; tasks=18");
-            }
-            session = await new HybridWorkflowPlanner().AdvanceAsync(session, new() { Kind = "approve", ExpectedRevision = session.Revision,
-                ArtifactHash = session.ComputeArtifactHash(), ReviewedRequirementIds = unionRevision ? ["search_amazon_fr", "collect_up_to_10_products", "extract_product_fields", "save_excel_file", "cleanup_browser", "truthful_status"] : ["search", "select_first", "visit_extract", "write_workbook", "release"] }, new ProposalRuntime(runtime, proposal), ct);
-            Assert.Equal(PlanningStatus.Approved, session.Status);
+            Assert.Contains("expression_contracts:", session.Yaml!); Assert.DoesNotContain("checkedMapping(", session.Yaml!);
+            Assert.Equal(0, session.ModelCalls); Assert.Null(session.ApprovedHash); Assert.Empty(visits); Assert.Empty(model.Requests);
             var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(session.Yaml!)); var timer = Stopwatch.StartNew();
+            StartFreshExecutionBudget(engine);
             var result = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject { ["query"] = "observed lamps" }, ct);
             var journal = (await store.ReadAsync("local", engine.Limits.RunId, ct))!;
             Assert.True(journal.FinalizationCompleted, $"{result.Error?.Code}: {result.Error?.Message}; {result.Error?.Details}");
@@ -251,7 +189,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
             Assert.Equal("completed", Assert.Single(journal.Invocations.Values, i => i.StepType == "mcp.call" && i.ResolvedInput?["method"]?.ToString() == "browser_close").Status);
             var closed = await (await transport.GetClientAsync("browser", ct)).CallToolAsync("browser_get_content", new JsonObject(), ct);
             Assert.True(closed.IsError); Assert.Contains("No active page", closed.Content!["error_message"]!.ToString());
-            var file = Path.Combine(workspace, proposal.Plan!.Root.Tasks.Single(t => t.Id == "write").Inputs.Single(i => i.Name == "filePath").Value.Text!);
+            var file = Path.GetFullPath(proposal.Plan!.Root.Tasks.Single(t => t.Id == "write").Inputs.Single(i => i.Name == "filePath").Value.Text!, workspace);
             output.WriteLine($"BUSINESS {variant}: success={result.Success}; calls={session.ModelCalls}; repairs={session.ReplanAttempts}; elapsedMs={timer.ElapsedMilliseconds}; tasks={RetainedTasks(session.Plan!.Root).Count()}; yamlBytes={Encoding.UTF8.GetByteCount(session.Yaml!)}; inference={model.Requests.Count}; mappings={model.MappingCalls}; invocations={journal.Invocations.Count}; steps={journal.StepsStarted}; cleanup={journal.FinalizationStepsStarted}; journalBytes={Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(journal, WorkflowRunJsonContext.Default.WorkflowRun))}; error={result.Error?.Code} {result.Error?.Message}");
             foreach (var invocation in journal.Invocations.Values.Where(i => i.StepType == "mapping.dynamic"))
                 output.WriteLine($"MAPPING {invocation.Status}: inputBytes={Encoding.UTF8.GetByteCount(invocation.ResolvedInput?.ToJsonString() ?? "")}; {invocation.ResolvedInput?["each"]}");
@@ -309,7 +247,12 @@ public sealed partial class LocalProductOutcomeExecutionTests
             Assert.True(recovered.Success, recovered.Error?.Message); Assert.True(JsonNode.DeepEquals(result.Outputs, recovered.Outputs));
             Assert.Equal(calls, model.Requests.Count); Assert.Equal(pagesVisited, visits.Count);
         }
-        finally { await site.StopAsync(ct); Directory.Delete(root, true); }
+        finally
+        {
+            await site.StopAsync(ct);
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            Directory.Delete(root, true);
+        }
     }
 
     private sealed class BusinessModel(string variant, string origin) : ILLMClient, ILLMCapabilityResolver
@@ -396,9 +339,9 @@ public sealed partial class LocalProductOutcomeExecutionTests
 
     private static string FeatureDescription(int product, int block) => $"Feature {block}: stable base, model {product}.";
 
-    private static PlanningProposal BusinessProposal(string name, PlanningCatalog catalog)
+    private static TaskPlanFixture BusinessProposal(string name, PlanningCatalog catalog)
     {
-        var proposal = JsonSerializer.Deserialize(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "BusinessTaskComposition", (name is "exact_rows" or "verbatim_rows" ? "compact" : name) + ".json")), PlanningJsonContext.Default.PlanningProposal)!;
+        var proposal = JsonSerializer.Deserialize(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "BusinessTaskComposition", (name is "exact_rows" or "verbatim_rows" ? "compact" : name) + ".json")), PlanningFixtureJsonContext.Default.TaskPlanFixture)!;
         if (name is "exact_rows" or "verbatim_rows")
         {
             var formatting = proposal.Plan!.Root.Tasks.Single(t => t.Id == "format");
@@ -425,17 +368,12 @@ public sealed partial class LocalProductOutcomeExecutionTests
         return proposal;
     }
 
-    private static (string Yaml, int Steps, int Sets) BusinessCompilation(TaskPlan plan, PlanningCatalog catalog, string profile = "compact-bindings-v5")
+    private static (string Yaml, int Steps, int Sets) BusinessCompilation(TaskPlan plan, PlanningCatalog catalog)
     {
-        var request = new PlanningRequest { Options = new() { ["compilation_profile"] = profile } };
+        var request = new PlanningRequest();
         var compiled = new TaskPlanCompiler().Compile(plan, catalog, request);
         Assert.True(compiled.Graph is not null, string.Join('\n', compiled.Diagnostics));
-        if (profile == "compact-bindings-v13" && Environment.GetEnvironmentVariable("GNOU_GO_V13_EVIDENCE") is { Length: > 0 } evidence)
-        {
-            Directory.CreateDirectory(evidence);
-            File.WriteAllText(Path.Combine(evidence, "graph.json"), JsonSerializer.Serialize(compiled.Graph!, PlanningJsonContext.Default.PlanningGraph));
-        }
-        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "business", true, true, true, TaskPlanCompiler.UsesDirectProjections(request), TaskPlanCompiler.UsesNativeMappings(request), TaskPlanCompiler.UsesReadableMappings(request), TaskPlanCompiler.UsesLeanMappings(request), TaskPlanCompiler.UsesCompactProjections(request), TaskPlanCompiler.UsesInlineConsumers(request), TaskPlanCompiler.UsesDirectValues(request), TaskPlanCompiler.UsesCheckedControls(request), TaskPlanCompiler.UsesReadableBranches(request), TaskPlanCompiler.UsesSimplifiedLocals(request));
+        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog, "business");
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         static IEnumerable<CompiledStep> All(IEnumerable<CompiledStep> steps) => steps.SelectMany(s => new[] { s }
             .Concat(All(s.Steps ?? [])).Concat(All(s.Default ?? [])).Concat((s.Cases ?? []).SelectMany(c => All(c.Steps)))

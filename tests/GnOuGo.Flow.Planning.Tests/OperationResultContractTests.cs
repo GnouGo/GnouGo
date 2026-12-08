@@ -9,6 +9,68 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class OperationResultContractTests
 {
+    [Fact]
+    public async Task RepeatedTargetInspectionReusesOneBodyAndChecksTheActualTargetBeforeEditing()
+    {
+        var targets = new[] { 0, 7, 2 };
+        // The original loop used a fixed target in its approved verification schema.
+        var requirement = new AgentVerificationRequirement("read", "mcp.result", "fixture.inspect",
+            Schema("""{"type":"object","required":["request"],"properties":{"request":{"type":"object","required":["target"],"properties":{"target":{"const":0}}}}}"""));
+        var frozen = new AgentTaskContext("tenant", "run", "inspect", new() { Verification = [requirement] });
+        foreach (var target in targets)
+        {
+            var observed = new AgentTaskResult("completed", null, [new("read", "mcp.result", "fixture.inspect",
+                new() { ["request"] = new JsonObject { ["target"] = target } })], [], new(0, 0, 1));
+            var checkedTarget = Assert.Single(await new EvidenceAgentTaskVerifier().VerifyAsync(frozen, observed, PlannerFixture.Ct));
+            Assert.Equal(target == 0, checkedTarget.Passed);
+        }
+
+        var inspected = new List<int>();
+        var edits = new List<int>();
+        var contract = Schema("""{"type":"object","required":["target"],"properties":{"target":{"type":"integer"}}}""");
+        var factory = new InMemoryMcpClientFactory();
+        factory.RegisterServer("fixture", new() { Tools =
+        [
+            new() { Name = "inspect", InputSchema = contract, OutputSchema = contract, EffectKind = "read" },
+            new() { Name = "edit", InputSchema = contract, OutputSchema = contract, EffectKind = "write" }
+        ], ToolHandlers = new()
+        {
+            ["inspect"] = args =>
+            {
+                var target = args!["target"]!.GetValue<int>();
+                inspected.Add(target);
+                return new() { Content = new JsonObject { ["target"] = target == 2 ? 3 : target } };
+            },
+            ["edit"] = args =>
+            {
+                edits.Add(args!["target"]!.GetValue<int>());
+                return new() { Content = args.DeepClone() };
+            }
+        } });
+        var engine = new WorkflowEngine { McpClientFactory = factory };
+        var catalog = await Catalog(engine);
+        string Operation(string name) => TaskOperations.Describe(catalog.Capabilities.Single(cap => cap.Method == name)).Id;
+        var expected = new TaskValue { Kind = "input", Source = "target" };
+        var inspectedTarget = Reference("inspect", "target");
+        var plan = new TaskPlan { Groups = [new() { Id = "handle_target", Inputs = [new() { Name = "target", Type = new() { Kind = "integer" } }],
+            Body = new() { Tasks =
+            [
+                new() { Id = "inspect", Kind = "operation", Objective = "Inspect the requested target", Operation = Operation("inspect"),
+                    Inputs = [new("target", expected)] },
+                new() { Id = "guard", Kind = "conditional", Objective = "Edit the matched target",
+                    Condition = new() { Kind = "predicate", Predicate = "equal", Items = [inspectedTarget, expected] },
+                    Body = new() { Tasks = [new() { Id = "edit", Kind = "operation", Objective = "Edit the observed target",
+                        Operation = Operation("edit"), Inputs = [new("target", inspectedTarget)] }] }, Otherwise = new() }
+            ] } }], Root = new() { Tasks = [new() { Id = "each_target", Kind = "foreach", Objective = "Handle each observed target",
+                MaxItems = 3, MaxConcurrency = 1, Items = new() { Kind = "array", Items = targets.Select(n => new TaskValue { Kind = "number", Number = n }).ToList() },
+                Body = new() { Tasks = [new() { Id = "handle", Kind = "call", Group = "handle_target", Objective = "Handle this target",
+                    Inputs = [new("target", new() { Kind = "item" })] }] } }] } };
+        var result = await Execute(plan, catalog, engine, compact: true);
+        Assert.True(result.Success, result.Error?.Message);
+        Assert.Equal(targets, inspected);
+        Assert.Equal(new[] { 0, 7 }, edits);
+    }
+
     [Theory]
     [InlineData("root", false)]
     [InlineData("sequence", false)]
@@ -47,6 +109,14 @@ public sealed class OperationResultContractTests
             Assert.True(JsonNode.DeepEquals(expected["evidence"], envelope["evidence"]));
             Assert.True(JsonNode.DeepEquals(expected["usage"], envelope["usage"]));
             Assert.True(JsonNode.DeepEquals(expected["artifacts"], envelope["artifacts"]));
+            var contract = catalog.Capabilities.Single(c => c.StepType == "agent.run").OutputSchema;
+            Assert.Empty(PlanningContractValidation.ValidateInstance(envelope, contract));
+            var failed = envelope.DeepClone();
+            failed["verification"]![0]!["passed"] = false;
+            Assert.NotEmpty(PlanningContractValidation.ValidateInstance(failed, contract));
+            failed = envelope.DeepClone();
+            failed["status"] = "needs_reconciliation";
+            Assert.NotEmpty(PlanningContractValidation.ValidateInstance(failed, contract));
             Assert.Equal("completed", envelope["status"]!.ToString());
             Assert.True(envelope["verification"]![0]!["passed"]!.GetValue<bool>());
             Assert.Equal("check", envelope["verification"]![0]!["requirement_id"]!.ToString());
@@ -158,6 +228,128 @@ public sealed class OperationResultContractTests
         Assert.True(JsonNode.DeepEquals(boundary == "foreach" ? new JsonArray(expected!.DeepClone(), expected.DeepClone()) : expected, result.Outputs!["result"]));
     }
 
+    [Theory]
+    [InlineData("matching")]
+    [InlineData("empty")]
+    [InlineData("other_object")]
+    [InlineData("array")]
+    [InlineData("array_index")]
+    [InlineData("root_constraint")]
+    [InlineData("opaque_contract")]
+    [InlineData("open_contract")]
+    [InlineData("undeclared_field")]
+    [InlineData("matching", true)]
+    [InlineData("empty", true)]
+    [InlineData("other_object", true)]
+    [InlineData("array_index", true)]
+    [InlineData("root_constraint", true)]
+    [InlineData("opaque_contract", true)]
+    [InlineData("open_contract", true)]
+    [InlineData("undeclared_field", true)]
+    [InlineData("matching", false, true)]
+    [InlineData("matching", false, true, true)]
+    [InlineData("array_index", false, true)]
+    [InlineData("other_object", false, true)]
+    [InlineData("open_contract", false, true)]
+    [InlineData("unproven_alternative", false, true)]
+    public async Task RequiredFieldOfAClosedMcpResultVariantChecksBeforeDispatch(string variant, bool retainInObject = false,
+        bool forwardThroughBranches = false, bool alternate = false)
+    {
+        var resultSchema = Schema("""{"oneOf":[{"type":"null"},{"type":"object","properties":{"label":{"type":"string"}},"required":["label"],"additionalProperties":false},{"type":"object","properties":{"message":{"type":"string"}},"required":["message"],"additionalProperties":false},{"type":"array","items":{"type":"string"}}]}""");
+        if (forwardThroughBranches)
+            resultSchema["oneOf"]!.AsArray().Add(Schema("""{"type":"object","properties":{"label":{"type":"string"},"extra":{"type":"string"}},"required":["label"],"additionalProperties":false}"""));
+        if (variant == "opaque_contract") resultSchema["oneOf"]!.AsArray().Add(new JsonObject());
+        if (variant == "open_contract") resultSchema["oneOf"]![1]!["additionalProperties"] = true;
+        if (variant == "root_constraint") resultSchema["maxProperties"] = 0;
+        var selectedField = variant == "array_index" ? "0" : "message";
+        if (variant == "array_index")
+            resultSchema["oneOf"]![2] = Schema("""{"type":"object","properties":{"0":{"type":"string"}},"required":["0"],"additionalProperties":false}""");
+        var source = variant switch
+        {
+            "array" or "array_index" => (JsonNode)new JsonArray("another"),
+            "other_object" => new JsonObject { ["label"] = "different" },
+            _ => new JsonObject { ["message"] = variant == "empty" ? "" : "observed" }
+        };
+        var empty = Schema("""{"type":"object","properties":{},"additionalProperties":false}""");
+        var message = Schema("""{"type":"object","properties":{"message":{"type":"string"}},"required":["message"],"additionalProperties":false}""");
+        var received = new List<string>();
+        var factory = new InMemoryMcpClientFactory();
+        factory.RegisterServer("service", new()
+        {
+            Tools = [new() { Name = "read", InputSchema = empty, OutputSchema = resultSchema, EffectKind = "read" },
+                new() { Name = "deliver", InputSchema = message, OutputSchema = empty, EffectKind = "write" }],
+            ToolHandlers = new() { ["read"] = _ => new() { Content = source.DeepClone() },
+                ["deliver"] = args => { received.Add(args!["message"]!.GetValue<string>()); return new() { Content = new JsonObject() }; } }
+        });
+        var engine = new WorkflowEngine { McpClientFactory = factory };
+        var catalog = await Catalog(engine);
+        string Operation(string method) => TaskOperations.Describe(catalog.Capabilities.Single(c => c.Server == "service" && c.Method == method)).Id;
+        TaskValue Whole() => retainInObject
+            ? TaskFieldBindingTests.Field(Reference("retain", "bundle"), "observation")
+            : forwardThroughBranches ? Reference("forward", "observed") : Reference("obtain", null);
+        TaskValue Field() => TaskFieldBindingTests.Field(Whole(), variant == "undeclared_field" ? "missing" : selectedField);
+        TaskValue Compare(string op, params TaskValue[] operands) => new() { Kind = "predicate", Predicate = op, Items = [.. operands] };
+        var plan = new TaskPlan { Root = new() { Tasks = [
+            new() { Id = "obtain", Kind = "operation", Objective = "Read the current result.", Operation = Operation("read") },
+            new() { Id = "deliver", Kind = "operation", Objective = "Deliver the observed message.", Operation = Operation("deliver"),
+                Requires = Compare("and", Compare("not_equal", Whole(), new()), Compare("not_equal", Field(), Text(""))),
+                Inputs = [new("message", Field())] }] } };
+        if (retainInObject)
+            plan.Root.Tasks.Insert(1, new() { Id = "retain", Kind = "value", Objective = "Retain the complete source observation.",
+                Outputs = [new("bundle", new() { Kind = "object", Members = [new("observation", Reference("obtain"))] })] });
+        if (forwardThroughBranches)
+        {
+            var choose = new PlanTask
+            {
+                Id = "choose", Kind = "conditional", Objective = "Return the observation from either path.",
+                Condition = alternate ? new() { Kind = "boolean", Boolean = false } : Compare("not_equal", Reference("obtain"), new()),
+                Body = new() { Outputs = [new("observed", Reference("obtain"))] },
+                Otherwise = new() { Outputs = [new("observed", variant == "unproven_alternative" ? Text("fallback") : Reference("obtain"))] }
+            };
+            plan.Root.Tasks.Insert(1, new() { Id = "forward", Kind = "sequence", Objective = "Forward the observation.",
+                Body = new() { Tasks = [choose], Outputs = [new("observed", Reference("choose", "observed"))] } });
+        }
+        var state = PlannerFixture.Session();
+        state.Requirements = PlannerFixture.Requirements(); state.Catalog = catalog;
+        var grammar = PlanningSchemas.TaskPlanGrammar(state);
+        var wire = PlanningCorpus.Transport(JsonSerializer.SerializeToNode(plan, PlanningJsonContext.Default.TaskPlan), grammar, grammar)!;
+        Assert.Empty(PlanningContractValidation.ValidateInstance(wire, grammar));
+        var parsed = wire.Deserialize(PlanningJsonContext.Default.TaskPlan)!;
+        if (variant is "opaque_contract" or "open_contract" or "undeclared_field" or "unproven_alternative")
+        {
+            Assert.Contains(new TaskPlanCompiler().Compile(parsed, catalog).Diagnostics, d => d.Code is "TASK_FIELD_TYPE" or "TASK_FIELD_UNKNOWN");
+            return;
+        }
+        foreach (var compact in new[] { false, true })
+        {
+            received.Clear();
+            var run = await Execute(parsed, catalog, engine, compact);
+            Assert.Equal(variant == "matching", run.Success);
+            Assert.Equal(variant == "matching" ? new[] { "observed" } : [], received);
+        }
+    }
+
+    [Fact]
+    public void RemovingANullAlternativeCannotGrantAValueExcludedByOneOf()
+    {
+        var original = Schema("""{"oneOf":[{"type":"null"},{}]}""");
+        var changed = Schema("""{"oneOf":[{}]}""");
+        Assert.Empty(PlanningContractValidation.ValidateInstance(null, changed));
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(null, original));
+        Assert.False(PlanningContractCompatibility.Fits(changed, original));
+    }
+
+    [Theory]
+    [InlineData("const")]
+    [InlineData("enum")]
+    public void LiteralSchemaArgumentsCanContainReferenceKeys(string keyword)
+    {
+        var literal = Schema("""{"type":"object","properties":{"finding":{"$ref":"#/$defs/finding"}},"$defs":{"finding":{"type":"string"}}}""");
+        var source = new JsonObject { [keyword] = keyword == "const" ? literal : new JsonArray(literal) };
+        Assert.True(PlanningContractCompatibility.Fits(source, Schema("""{"type":"object"}""")));
+        Assert.False(PlanningContractCompatibility.Fits(source, Schema("""{"type":"object","required":["label"]}""")));
+    }
+
     [Fact]
     public void ImportPreservesConstraintsAndDoesNotInterpretInstanceDataAsSchemas()
     {
@@ -205,13 +397,15 @@ public sealed class OperationResultContractTests
         Assert.Contains("Producer: /tasks/produce", located.Message);
     }
 
-    private static async Task<GnOuGo.Flow.Core.Models.RunResult> Execute(TaskPlan plan, PlanningCatalog catalog, WorkflowEngine engine)
+    private static async Task<GnOuGo.Flow.Core.Models.RunResult> Execute(TaskPlan plan, PlanningCatalog catalog, WorkflowEngine engine, bool compact = false)
     {
-        var compiled = new TaskPlanCompiler().Compile(plan, catalog);
+        var request = new PlanningRequest();
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog, request);
         Assert.Empty(compiled.Diagnostics); Assert.NotNull(compiled.Graph);
-        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph, catalog));
+        Assert.Empty(PlanningGeneratedGraph.Validate(compiled.Graph, catalog, compilerOwnedRoles: true));
         Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph, catalog));
-        var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(new PlanningGraphCompiler().Compile(compiled.Graph, catalog)));
+        var yaml = compact ? new PlanningGraphCompiler().Compile(compiled.Graph, catalog, "variants") : new PlanningGraphCompiler().Compile(compiled.Graph, catalog);
+        var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         return await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), PlannerFixture.Ct);
     }
 

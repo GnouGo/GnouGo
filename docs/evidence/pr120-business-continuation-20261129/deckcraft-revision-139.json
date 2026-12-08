@@ -1,0 +1,105 @@
+{
+  "source": "82d8932d03a54edd6abd74fadba745eba8c1b720",
+  "owner": "deckcraft-8-fr-20261129-e",
+  "session": "9d77482081c6424b9067dea6adc62ac9",
+  "revision": 139,
+  "partial_plan_sha256": "be66690912ee805518e49b9ef0ae00c17f4b1f07483094a14c62bf640becc4ab",
+  "stage": "accepted planning checkpoint",
+  "planning_repairs": 2,
+  "group": {
+    "id": "visual_review_group",
+    "parameters": [
+      [
+        "slideIndex",
+        "integer"
+      ],
+      [
+        "reviewContext",
+        "string"
+      ]
+    ],
+    "steps": [
+      [
+        "visual_review_agent",
+        "operation"
+      ],
+      [
+        "extract_render_identity",
+        "transform"
+      ]
+    ],
+    "exports": [
+      "review",
+      "renderEvidence",
+      "observedDigest",
+      "identityMatched"
+    ],
+    "canonical_json_sha256": "57ee9b5a20366301ba6676ec07b6d45e3292261450d91409a4bc6216ffeefa7a"
+  },
+  "accepted_visual_review_group_definitions": 1,
+  "accepted_review_foreach_bodies": 0,
+  "workflow_executed": false,
+  "slides_rendered": 0,
+  "model_image_inspections": 0,
+  "pptx_files_delivered": [],
+  "usage_by_phase": {
+    "construction_discovery": {
+      "physical_attempts": 16,
+      "input_tokens": 219555,
+      "output_tokens": 4195,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.5192369020501138952164009112"
+    },
+    "construction_draft": {
+      "physical_attempts": 9,
+      "input_tokens": 209605,
+      "output_tokens": 12719,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.5354054669703872437357630981"
+    },
+    "construction_local_judge": {
+      "physical_attempts": 2,
+      "input_tokens": 27029,
+      "output_tokens": 1100,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.0665808656036446469248291572"
+    },
+    "construction_select": {
+      "physical_attempts": 2,
+      "input_tokens": 7618,
+      "output_tokens": 1422,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.0238314350797266514806378132"
+    },
+    "construction_intent": {
+      "physical_attempts": 1,
+      "input_tokens": 2344,
+      "output_tokens": 3149,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.0196856492027334851936218679"
+    },
+    "construction_implementation": {
+      "physical_attempts": 14,
+      "input_tokens": 232477,
+      "output_tokens": 4572,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.5503895216400911161731207290"
+    },
+    "replan": {
+      "physical_attempts": 1,
+      "input_tokens": 20372,
+      "output_tokens": 3822,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.0638177676537585421412300683"
+    }
+  },
+  "physical_total": {
+    "physical_attempts": 45,
+    "input_tokens": 719000,
+    "output_tokens": 30979,
+    "uncertain_attempts": 0,
+    "measured_usage_at_campaign_tariffs_eur": "1.7789476082004555808656036449"
+  },
+  "agent_server_usage_estimate_eur": "0.7975677649",
+  "provider_invoiced_eur": null
+}

@@ -15,6 +15,10 @@ internal sealed class DocumentServerSettingsOptionsConfigurator(IConfiguration c
         settings.MaxFileSizeBytes = ReadInt64(section, nameof(DocumentServerSettings.MaxFileSizeBytes), settings.MaxFileSizeBytes);
         settings.AllowedExtensions = ReadStringList(section, nameof(DocumentServerSettings.AllowedExtensions), settings.AllowedExtensions);
         settings.AllowedWorkingRoots = ReadStringList(section, nameof(DocumentServerSettings.AllowedWorkingRoots), settings.AllowedWorkingRoots);
+        settings.EnablePublication = bool.TryParse(section[nameof(settings.EnablePublication)], out var enabled) && enabled;
+        settings.FilesOrigin = section[nameof(settings.FilesOrigin)];
+        settings.FilesTenantId = section[nameof(settings.FilesTenantId)];
+        settings.PublicationFiles = ReadStringList(section, nameof(settings.PublicationFiles), settings.PublicationFiles);
     }
 
     private static string ReadString(IConfiguration section, string key, string currentValue)

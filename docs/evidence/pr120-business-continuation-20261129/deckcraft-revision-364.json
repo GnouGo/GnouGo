@@ -1,0 +1,287 @@
+{
+  "run": "deckcraft-8-fr-20261129-e",
+  "source": "82d8932d03a54edd6abd74fadba745eba8c1b720",
+  "campaign": "pr120-agent-routing-20261126-30",
+  "model": "gpt-6.1-terra",
+  "runnerSha256": "cc10307648ef127a2ae67adeb7ee7f955329737854de1b31dadf80e62dcb652e",
+  "deckcraftSource": "4a980c33ddf37eb64157777fcaeab6d19baa5878",
+  "deckcraftExecutableSha256": "ca9be24adfcbb9667060b3f8aeebf8fcd51655d4389622fade27765d26dbd394",
+  "phasePolicySha256": "3e02e27174abd50e969656b13e5c890d51657f109ecbe0911e58f16042f84890",
+  "startedUtc": "2026-11-29T17:55:26.8022493+00:00",
+  "terminalSessionUpdateUtc": "2026-11-29T19:25:34.1960903+00:00",
+  "frontendReadiness": {
+    "assetsDelivered": true,
+    "helperRegistered": true,
+    "interactiveCircuit": true
+  },
+  "planningEnvelope": {
+    "maximumCostEur": "8.90",
+    "maximumCalls": 180,
+    "maximumTokens": 9000000,
+    "maximumElapsedMilliseconds": 7200000,
+    "separateExecutionVerificationReserveEur": "3.25"
+  },
+  "terminal": {
+    "revision": 364,
+    "status": "stopped",
+    "phase": "construction_implementation",
+    "diagnostic": "LLM_BUDGET_EXCEEDED",
+    "logicalModelCalls": 138,
+    "replans": 4,
+    "elapsedActiveMilliseconds": "5234514.199100001",
+    "executionStatus": "not_started",
+    "qualified": false
+  },
+  "campaignReceiptAccounting": {
+    "basis": "Settled physical attempts from the protected owner receipt usage.benchmark_cost_eur at captured campaign tariffs.",
+    "providerInvoicedEur": null,
+    "byPhase": {
+      "replan": {
+        "physical_attempts": 3,
+        "input_tokens": 54944,
+        "output_tokens": 6325,
+        "uncertain_attempts": 0,
+        "measured_usage_at_campaign_tariffs_eur": "0.1539726651480637813211845102"
+      },
+      "construction_implementation": {
+        "physical_attempts": 72,
+        "input_tokens": 1634431,
+        "output_tokens": 30771,
+        "uncertain_attempts": 0,
+        "measured_usage_at_campaign_tariffs_eur": "3.8632642369020501138952164009"
+      },
+      "construction_discovery": {
+        "physical_attempts": 18,
+        "input_tokens": 255000,
+        "output_tokens": 4743,
+        "uncertain_attempts": 0,
+        "measured_usage_at_campaign_tariffs_eur": "0.6024738041002277904328018224"
+      },
+      "construction_draft": {
+        "physical_attempts": 39,
+        "input_tokens": 891109,
+        "output_tokens": 46728,
+        "uncertain_attempts": 0,
+        "measured_usage_at_campaign_tariffs_eur": "2.2427448747152619589977220957"
+      },
+      "construction_local_judge": {
+        "physical_attempts": 2,
+        "input_tokens": 27029,
+        "output_tokens": 1100,
+        "uncertain_attempts": 0,
+        "measured_usage_at_campaign_tariffs_eur": "0.0665808656036446469248291572"
+      },
+      "construction_select": {
+        "physical_attempts": 2,
+        "input_tokens": 7618,
+        "output_tokens": 1422,
+        "uncertain_attempts": 0,
+        "measured_usage_at_campaign_tariffs_eur": "0.0238314350797266514806378132"
+      },
+      "construction_intent": {
+        "physical_attempts": 1,
+        "input_tokens": 2344,
+        "output_tokens": 3149,
+        "uncertain_attempts": 0,
+        "measured_usage_at_campaign_tariffs_eur": "0.0196856492027334851936218679"
+      }
+    },
+    "totals": {
+      "physical_attempts": 137,
+      "input_tokens": 2872475,
+      "output_tokens": 94238,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "6.9725535307517084282460136675"
+    }
+  },
+  "undispatchedRequest": {
+    "ordinal": 138,
+    "requestSha256": "99a2679fc91feb46891e8d0c40ff919ddb7b5d7ab7b6a9c1755a609c9c8cd645",
+    "phase": "construction_implementation",
+    "promptUtf8Bytes": 238894,
+    "completeRequestBytes": 387380,
+    "estimatedInputTokens": 129383,
+    "maxOutputTokens": 32768,
+    "stage": "preflight",
+    "reason": "planning_cost_reservation_exhausted",
+    "dispatchStatus": "not_started",
+    "requiredReservationWithSettledUseEur": "8.962476082004555808656036447",
+    "shortfallAgainstPlanningAllowanceEur": "0.062476082004555808656036447",
+    "physicalTransportAttempts": 0,
+    "physicalProviderReceipts": 0
+  },
+  "applicationJournal": {
+    "entries": 138,
+    "entriesWithoutVerifiedUsage": 1,
+    "lastEntryInputTokenCeiling": 387380,
+    "lastEntryOutputTokenCeiling": 32768,
+    "lastUnverifiedReservationEur": "1.9920233640595053390526603998",
+    "applicationEstimatedTotalIncludingReservationEur": "5.0436478963219859450579538193"
+  },
+  "construction": {
+    "businessRequirements": 13,
+    "completedRequirements": 0,
+    "acceptedCheckpoints": 27,
+    "acceptedTaskCount": 73,
+    "lastAcceptedCheckpoint": 27,
+    "planSha256": "874b437db1766e2293eb46144e27cb64f54c49d072263c8734b27893cfc5e823",
+    "rootScopeOpen": true,
+    "activeBusinessBlock": "block_2",
+    "dependency": "result:block_1",
+    "visualGroup": "visual_review_group",
+    "visualAgentBodies": 1,
+    "slideSpecificVisionBranches": 0,
+    "originalReviewLoop": {
+      "task": "original_review_pass_8",
+      "slideIndices": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "finalReviewLoop": {
+      "task": "review_final_slides",
+      "slideIndices": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "findingsCorrectionLoop": "correct_findings",
+    "reopenedStructureLoop": "inspect_final_slides",
+    "requiredPublicOutputs": [
+      "inspectedImageDigests",
+      "insufficientQualityReport",
+      "presentationPath",
+      "beforeDownload",
+      "afterDownload",
+      "findings",
+      "resolutions"
+    ],
+    "boundPublicOutputs": [
+      "inspectedImageDigests",
+      "findings",
+      "insufficientQualityReport",
+      "resolutions"
+    ],
+    "reviewApproved": false,
+    "agentSaved": false
+  },
+  "finalPlanningDecisions": {
+    "lastAcceptedTask": "derive_observed_resolutions",
+    "baselineSha256": "874b437db1766e2293eb46144e27cb64f54c49d072263c8734b27893cfc5e823",
+    "evidenceOnlyDecisions": [
+      {
+        "ordinal": 131,
+        "requestSha256": "a9ee6927731ac3e5294faa67478eb2368e6e987e7523aa43750d44a8de101899",
+        "requestedEvidence": 9,
+        "promptUtf8Bytes": 48537,
+        "completeRequestBytes": 79440,
+        "estimatedInputTokens": 26736,
+        "inputTokens": 17582,
+        "outputTokens": 567,
+        "campaignTariffEur": "0.0426332574031890660592255125"
+      },
+      {
+        "ordinal": 132,
+        "requestSha256": "67b1fa3525b398c39c01402cb6b1c834edf96e5da4b6983c428b53a395521144",
+        "requestedEvidence": 2,
+        "promptUtf8Bytes": 58638,
+        "completeRequestBytes": 95440,
+        "estimatedInputTokens": 32070,
+        "inputTokens": 20257,
+        "outputTokens": 162,
+        "campaignTariffEur": "0.0468815489749430523917995444"
+      },
+      {
+        "ordinal": 133,
+        "requestSha256": "81d090e9bc3b47f99399ff3a0b014edfb3e755439d399003bd3af698f69c9593",
+        "requestedEvidence": 6,
+        "promptUtf8Bytes": 61797,
+        "completeRequestBytes": 100678,
+        "estimatedInputTokens": 33816,
+        "inputTokens": 20835,
+        "outputTokens": 325,
+        "campaignTariffEur": "0.0489407744874715261958997722"
+      },
+      {
+        "ordinal": 134,
+        "requestSha256": "53d15630b7d60017a714743d2f9675249a32252b3edeb0fcb886d3d7b4ce6c64",
+        "requestedEvidence": 6,
+        "promptUtf8Bytes": 83274,
+        "completeRequestBytes": 134356,
+        "estimatedInputTokens": 45042,
+        "inputTokens": 26997,
+        "outputTokens": 315,
+        "campaignTariffEur": "0.0629316628701594533029612756"
+      },
+      {
+        "ordinal": 135,
+        "requestSha256": "40b7cccabd2585ad678cc7eea9ce3c5fc5bc46fe7b3d1b8187ba45c86708a194",
+        "requestedEvidence": 8,
+        "promptUtf8Bytes": 120894,
+        "completeRequestBytes": 195034,
+        "estimatedInputTokens": 65268,
+        "inputTokens": 36714,
+        "outputTokens": 378,
+        "campaignTariffEur": "0.0853530751708428246013667426"
+      },
+      {
+        "ordinal": 136,
+        "requestSha256": "fcc258bd009e35d67a4ce0f6e1b89bf24856593daefe93c400c46a3a306ef739",
+        "requestedEvidence": 7,
+        "promptUtf8Bytes": 164654,
+        "completeRequestBytes": 265742,
+        "estimatedInputTokens": 88837,
+        "inputTokens": 48024,
+        "outputTokens": 292,
+        "campaignTariffEur": "0.1107243735763097949886104784"
+      },
+      {
+        "ordinal": 137,
+        "requestSha256": "268220d438b99a98244fe08dff1dd5d5ad8ce566d92ccd44ed959323b683af77",
+        "requestedEvidence": 4,
+        "promptUtf8Bytes": 227863,
+        "completeRequestBytes": 370626,
+        "estimatedInputTokens": 123798,
+        "inputTokens": 64801,
+        "outputTokens": 448,
+        "campaignTariffEur": "0.1496514806378132118451025057"
+      }
+    ],
+    "settledCampaignTariffEur": "0.5471161731207289293849658314",
+    "newAcceptedTasksDuringSequence": 0,
+    "distinctEvidenceAddressesRetained": 42,
+    "nonproductiveModelCallsAtTerminal": 8
+  },
+  "observedPlanDefects": [
+    "The chart revision omits the inspected shape id from chart.data after go_to_slide. A separate pinned CLI regression confirmed that go_to_slide clears selection and that the inspected native id permits an explicitly targeted edit.",
+    "The final slide review sends fixed text without the earlier slide, problem and original render digest. Its strict vision-agent output schema has no resolutions property. The later deterministic transform cannot provide a resolution observed by the decision that consumed the final render."
+  ],
+  "businessEvidence": {
+    "workspaceFiles": [
+      {
+        "name": "illustration.png",
+        "bytes": 16412
+      }
+    ],
+    "beforePptx": false,
+    "afterPptx": false,
+    "inspectedRenderedSlides": 0,
+    "multimodalFinishDecisions": 0,
+    "confirmedNativeChartRevision": false,
+    "confirmedVisualCorrection": false,
+    "callerFormAnswer": false,
+    "verifiedFilesDownloads": 0
+  }
+}

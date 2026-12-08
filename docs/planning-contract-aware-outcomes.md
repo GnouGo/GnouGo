@@ -1,6 +1,6 @@
 # Contract-aware generation and compositional outcomes
 
-> Historical implementation evidence. The outcome annotations and repair versions described below are superseded by [business TaskPlan simplification](planner-simplification.md). Measurements and failed cohorts remain unchanged.
+> Historical implementation evidence. The outcome annotations and repair versions described below are superseded by [business TaskPlan simplification](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/docs/planner-simplification.md). Measurements and failed cohorts remain unchanged.
 
 This correction covers Copilot session `4ad7dd6c82af4bd3924ea25a3edc44cd` and product-search session `fba8eeb59c3240c8b147267abff64945`. Sanitized responses, issued requests, diagnostics and repair history are retained in `tests/GnOuGo.Flow.Planning.Tests/Fixtures/ContractAwarePlanning`. Neither saved workflow is modified or rerun.
 

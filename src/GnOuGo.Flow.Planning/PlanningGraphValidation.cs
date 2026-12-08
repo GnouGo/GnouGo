@@ -9,17 +9,7 @@ namespace GnOuGo.Flow.Planning;
 public static class PlanningGraphValidation
 {
     public static IReadOnlyList<PlanningDiagnostic> Validate(PlanningGraph graph, PlanningCatalog catalog)
-        => ValidateCore(graph, catalog, null);
-
-    internal static Dictionary<string, JsonObject> DescribeResults(PlanningWorkflow workflow, PlanningCatalog catalog, PlanningGraph? graph = null)
-    {
-        var results = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
-        ValidateCore(graph ?? new PlanningGraph { Workflows = [workflow] }, catalog, results, workflow.Key);
-        return results;
-    }
-
-    internal static JsonObject ResolveValueContract(PlanningGraph graph, PlanningWorkflow workflow, PlanningValue value, PlanningCatalog catalog)
-        => ValueContractResolver(graph, workflow, catalog)(value);
+        => ValidateCore(graph, catalog);
 
     internal static Func<PlanningValue, JsonObject> ValueContractResolver(PlanningGraph graph, PlanningWorkflow workflow, PlanningCatalog catalog)
     {
@@ -30,11 +20,11 @@ public static class PlanningGraphValidation
     internal static Func<PlanningValue, JsonObject?> OptionalValueContractResolver(PlanningGraph graph, PlanningWorkflow workflow, PlanningCatalog catalog)
     {
         Func<PlanningValue, JsonObject?>? resolver = null;
-        ValidateCore(graph, catalog, null, workflow.Key, resolved: callback => resolver = callback);
+        ValidateCore(graph, catalog, workflow.Key, resolved: callback => resolver = callback);
         return resolver ?? throw new InvalidOperationException("The public output has no established workflow.");
     }
 
-    private static IReadOnlyList<PlanningDiagnostic> ValidateCore(PlanningGraph graph, PlanningCatalog catalog, Dictionary<string, JsonObject>? results,
+    private static IReadOnlyList<PlanningDiagnostic> ValidateCore(PlanningGraph graph, PlanningCatalog catalog,
         string? targetWorkflow = null, Action<Func<PlanningValue, JsonObject?>>? resolved = null)
     {
         var errors = new List<PlanningDiagnostic>();
@@ -45,6 +35,9 @@ public static class PlanningGraphValidation
         for (var wi = 0; wi < graph.Workflows.Count; wi++)
         {
             var workflow = graph.Workflows[wi];
+            // A resolver uses this workflow's producer index and the graph's declared
+            // child interfaces. Full validation has no target and checks every workflow.
+            if (targetWorkflow is not null && workflow.Key != targetWorkflow) continue;
             var path = "/workflows/" + wi;
             var nodes = Located(workflow.Steps, path + "/steps").Concat(Located(workflow.Finally, path + "/finally")).ToArray();
             var byKey = nodes.GroupBy(n => n.Node.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Node, StringComparer.Ordinal);
@@ -92,13 +85,6 @@ public static class PlanningGraphValidation
             }
             foreach (var (node, location) in nodes)
             {
-                if (results is not null && workflow.Key == targetWorkflow)
-                    try
-                    {
-                        if (ValueSchema(new() { Kind = "output", Source = node.Key }, new(StringComparer.Ordinal)) is { } contract)
-                            results[node.Key] = contract;
-                    }
-                    catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException) { }
                 try
                 {
                     if (node.OutputSchema is not null)
@@ -281,7 +267,7 @@ public static class PlanningGraphValidation
                 catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException) { /* The reference/schema diagnostic is reported at its own location. */ }
             }
 
-            if (workflow.Key == targetWorkflow) resolved?.Invoke(value => ValueSchema(value, new(StringComparer.Ordinal)));
+            resolved?.Invoke(value => ValueSchema(value, new(StringComparer.Ordinal)));
 
             void CheckContract(PlanningValue? value, JsonObject expected, string location, string consumer, PlanningCapability? capability = null)
             {
@@ -307,7 +293,7 @@ public static class PlanningGraphValidation
 
             void CheckValue(PlanningValue value, string location)
             {
-                if (value.Kind is "predicate" or "arithmetic" or "json" or "flatten" or "lookup")
+                if (value.Kind is "predicate" or "arithmetic" or "string_operation" or "json" or "array_length" or "flatten" or "lookup" or "at_index" or "object_view")
                     try { _ = ValueSchema(value, new(StringComparer.Ordinal)); }
                     catch (InvalidOperationException ex) { errors.Add(new("COMPUTATION_CONTRACT_INVALID", location, ex.Message)); }
                 if (value.Kind == "workflow" && !graph.Workflows.Any(w => w.Key == value.Source))
@@ -336,7 +322,7 @@ public static class PlanningGraphValidation
             JsonObject? ValueSchema(PlanningValue value, HashSet<string> visiting)
             {
                 if (value.Kind is "projection" or "dynamic_mapping") return null; // Checked only as a complete set input, below.
-                if (value.Kind is "predicate" or "arithmetic" or "json" or "flatten" or "lookup") return PlanningValues.ComputationContract(value, operand => ValueSchema(operand, visiting));
+                if (value.Kind is "predicate" or "arithmetic" or "string_operation" or "json" or "array_length" or "flatten" or "lookup" or "at_index" or "object_view") return PlanningValues.ComputationContract(value, operand => ValueSchema(operand, visiting));
                 if (value.Kind == "present")
                 {
                     if (value.Source is null || !byKey.ContainsKey(value.Source) || value.Path.Count != 0 || value.ResultChannel is not null ||
@@ -434,11 +420,17 @@ public static class PlanningGraphValidation
                             var contract = catalog.Capabilities.FirstOrDefault(c => c.Id == producer.CapabilityId)?.OutputSchema
                                 ?? catalog.StepContracts[producer.Type]?["output"] as JsonObject;
                             schema = contract is null ? null : PlanningOperationResults.Resolve(producer.Type, contract, Member(producer.Input, "output_schema"));
+                            foreach (var handler in producer.OnError.Where(h => h.Action == "continue"))
+                                if (schema is null || handler.SetOutput is not { } fallback ||
+                                    ValueSchema(fallback, visiting) is not { } fallbackSchema || !TypesFit(fallbackSchema, schema))
+                                    throw new InvalidOperationException("The agent can continue without its declared result contract.");
                         }
                         else if (producer.Type == "workflow.call")
                         {
                             var target = graph.Workflows.FirstOrDefault(w => w.Key == Member(producer.Input, "ref")?.Source);
-                            schema = target is null ? null : ObjectSchema(target.Outputs.Select(o => (o.Name, PlanningGraphCompiler.ToJsonSchema(o.Schema, catalog))));
+                            // A workflow call returns exactly its declared exports. Keep
+                            // those members closed while preserving each original child contract.
+                            schema = target is null ? null : ObjectSchema(target.Outputs.Select(o => (o.Name, PlanningGraphCompiler.ToJsonSchema(o.Schema, catalog))), closed: target.Outputs.Count > 0);
                         }
                         else if (producer.Type is "set" or "mapping.dynamic") schema = producer.OutputSchema is not null ? PlanningGraphCompiler.ToJsonSchema(producer.OutputSchema, catalog) : ValueSchema(producer.Input, visiting);
                         else if (producer.Type == "template.render")
@@ -500,7 +492,9 @@ public static class PlanningGraphValidation
                     "null" => new JsonObject { ["type"] = "null" },
                     "object" => ObjectSchema(value.Members.Where(m => m.Value.Kind != PlanningValues.Omitted).Select(m => (m.Name, ValueSchema(m.Value, visiting) ?? new JsonObject())), closed: true),
                     "array" when value.Items.Count == 0 => new JsonObject { ["type"] = "array", ["maxItems"] = 0, ["const"] = new JsonArray() },
-                    "array" => new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["anyOf"] = new JsonArray(value.Items.Select(v => (JsonNode?)(ValueSchema(v, visiting) ?? new JsonObject())).ToArray()) } },
+                    // A projected field can still belong to its producer's schema.
+                    // The inferred union owns copies, including repeated references.
+                    "array" => new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["anyOf"] = new JsonArray(value.Items.Select(v => (ValueSchema(v, visiting) ?? new JsonObject()).DeepClone()).ToArray()) } },
                     _ => null
                 };
                 if (inferred is not null && IsLiteral(value)) inferred["const"] = Literal(value);
@@ -583,6 +577,7 @@ public static class PlanningGraphValidation
 
     internal static JsonObject AtPath(JsonObject root, List<string> path, bool projection = false, bool partial = false)
     {
+        root = PlanningSchemaReferences.ExpandLocalReferences(root);
         return Read(root, 0, 0);
         JsonObject Read(JsonObject current, int position, int depth)
         {

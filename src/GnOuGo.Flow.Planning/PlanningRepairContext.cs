@@ -7,14 +7,16 @@ namespace GnOuGo.Flow.Planning;
 // Read-only slices of the host-owned plan. Context inclusion never grants edits.
 internal static class PlanningRepairContext
 {
-    internal sealed record Selection(TaskPlanSymbols Symbols, HashSet<string> EditableTasks, HashSet<string> Tasks, HashSet<string> Scopes);
+    internal sealed record Selection(TaskPlanSymbols Symbols, HashSet<string> EditableTasks, HashSet<string> Tasks, HashSet<string> Scopes,
+        HashSet<string> IterationProducers);
     internal static Selection Select(PlanningSession state)
     {
         var symbols = new TaskPlanSymbols(state.Plan!);
         var editable = state.RevisionScope.Select(p => p.Split('/')).Where(p => p.Length >= 3 && p[1] == "tasks")
             .Select(p => p[2]).Where(symbols.Tasks.ContainsKey).ToHashSet(StringComparer.Ordinal);
         var tasks = editable.ToHashSet(StringComparer.Ordinal); var scopes = new HashSet<string>(StringComparer.Ordinal);
-        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var visited = new HashSet<(string Id, string? Port, bool Collection)>();
+        var iterationProducers = new HashSet<string>(StringComparer.Ordinal);
         void Scope(TaskPlanSymbols.Scope? scope)
         {
             for (; scope is not null; scope = scope.Parent)
@@ -23,28 +25,60 @@ internal static class PlanningRepairContext
                 if (scope.Owner is { } owner) tasks.Add(owner.Id);
             }
         }
-        void References(TaskValue value)
+        void References(TaskValue value, bool collection = false)
         {
-            foreach (var reference in TaskPlanCompiler.Values(value).Where(v => v.Kind is "output" or "present" && v.Source is not null))
-                Producer(reference.Source!, reference.Port);
+            // Selecting a named control/value export from its whole result is the
+            // same reference as selecting that port directly. Do not pull siblings.
+            if (collection && value is { Kind: "field", Port: { } port, Items: [{ Kind: "output", Source: { } id, Port: null }] } &&
+                symbols.Tasks.TryGetValue(id, out var source) && source.Task.Kind is "value" or "sequence" or "conditional" or "foreach" or "parallel")
+            {
+                Producer(id, port, collection);
+                return;
+            }
+            if (value is { Kind: "output" or "present", Source: { } producer }) Producer(producer, value.Port, collection);
+            foreach (var item in value.Items) References(item, collection);
+            foreach (var member in value.Members) References(member.Value, collection);
         }
-        void Producer(string id, string? port)
+        void Producer(string id, string? port, bool collection = false)
         {
-            if (!symbols.Tasks.TryGetValue(id, out var site) || !visited.Add(id + ":" + port)) return;
-            tasks.Add(id); Scope(site.Scope);
+            if (!symbols.Tasks.TryGetValue(id, out var site) || !visited.Add((id, port, collection))) return;
+            if (collection) iterationProducers.Add(id);
+            else { tasks.Add(id); Scope(site.Scope); }
             // Typed operations/transforms already declare their result contracts.
             // Follow only forwarding/assembly and scope exports, not execution chains.
             if (site.Task.Kind == "value")
-                foreach (var output in site.Task.Outputs.Where(o => port is null || o.Name == port)) References(output.Value);
+                foreach (var output in site.Task.Outputs.Where(o => port is null || o.Name == port)) Forward(output, site.Scope);
             foreach (var child in symbols.Scopes.Where(s => s.Owner == site.Task))
             {
-                scopes.Add(child.Path);
-                foreach (var output in child.Source.Outputs.Where(o => port is null || o.Name == port)) References(output.Value);
+                if (!collection) scopes.Add(child.Path);
+                foreach (var output in child.Source.Outputs.Where(o => port is null || o.Name == port)) Forward(output, child);
+            }
+            void Forward(TaskOutput output, TaskPlanSymbols.Scope scope)
+            {
+                // Show the actual assembly and its guarding declaration once. Pure
+                // forwarding hops need only exact retrieval links in the request.
+                if (collection && TaskPlanCompiler.Values(output.Value).Any(v => v.Kind == "item"))
+                {
+                    tasks.Add(id); scopes.Add(scope.Path);
+                }
+                References(output.Value, collection);
             }
         }
         foreach (var path in state.RevisionScope)
         {
-            if (symbols.Values.TryGetValue(path, out var value)) { Scope(value.Scope); References(value.Value); }
+            if (symbols.Values.TryGetValue(path, out var value))
+            {
+                Scope(value.Scope); References(value.Value);
+                if (state.Diagnostics.Any(d => d.Required && d.Code == "TASK_INPUT_TYPE" && d.Location == path) &&
+                    TaskPlanCompiler.Values(value.Value).Any(v => v.Kind == "item"))
+                {
+                    // The item belongs to the nearest lexical foreach. Its accepted
+                    // collection may have been forwarded through several named exports.
+                    var iteration = value.Scope;
+                    while (iteration.Owner?.Kind != "foreach" && iteration.Parent is not null) iteration = iteration.Parent;
+                    if (iteration.Owner is { Kind: "foreach", Items: { } items }) References(items, collection: true);
+                }
+            }
             foreach (var scope in symbols.Scopes.Where(s => path == s.Path + "/outputs" || path.StartsWith(s.Path + "/outputs/", StringComparison.Ordinal)))
             {
                 Scope(scope);
@@ -76,7 +110,7 @@ internal static class PlanningRepairContext
                 foreach (var boundary in symbols.Scopes.Where(s => s.Owner is not null && path.StartsWith(s.Path + "/outputs/", StringComparison.Ordinal)))
                     if (changed.Add(boundary.Owner!.Id)) pending.Enqueue(boundary.Owner.Id);
             }
-        return new(symbols, editable, tasks, scopes);
+        return new(symbols, editable, tasks, scopes, iterationProducers);
     }
 
     internal static HashSet<string> Operations(PlanningSession state)
@@ -97,7 +131,8 @@ internal static class PlanningRepairContext
                 if (v.Kind == "input" && v.Source is not null) inputs.Add(v.Source);
                 else if (v.Kind == "choice" && v.Source is not null) choices.Add(v.Source);
         }
-        foreach (var id in selection.Tasks.Order(StringComparer.Ordinal))
+        var presentedTasks = state.Construction is null ? selection.Tasks : selection.EditableTasks.Concat(selection.Tasks.Except(selection.EditableTasks).Order(StringComparer.Ordinal).Take(16)).ToHashSet(StringComparer.Ordinal);
+        foreach (var id in presentedTasks.Order(StringComparer.Ordinal))
         {
             var task = symbols.Tasks[id].Task;
             var node = JsonSerializer.SerializeToNode(task, PlanningJsonContext.Default.PlanTask)!.AsObject();
@@ -125,18 +160,38 @@ internal static class PlanningRepairContext
         foreach (var scope in symbols.Scopes.Where(s => selection.Scopes.Contains(s.Path)).OrderBy(s => s.Path, StringComparer.Ordinal))
         {
             var node = new JsonObject { ["location"] = scope.Path,
-                ["taskOrder"] = new JsonArray(scope.Source.Tasks.Select(t => (JsonNode?)JsonValue.Create(t.Id)).ToArray()),
-                ["alwaysOrder"] = new JsonArray(scope.Source.Always.Select(t => (JsonNode?)JsonValue.Create(t.Id)).ToArray()),
+                ["taskOrder"] = new JsonArray(scope.Source.Tasks.Where(t => state.Construction is null || presentedTasks.Contains(t.Id)).Select(t => (JsonNode?)JsonValue.Create(t.Id)).ToArray()),
+                ["alwaysOrder"] = new JsonArray(scope.Source.Always.Where(t => state.Construction is null || presentedTasks.Contains(t.Id)).Select(t => (JsonNode?)JsonValue.Create(t.Id)).ToArray()),
                 ["outputs"] = PlanningJsonTransport.TaskPlanPart(JsonSerializer.SerializeToNode(scope.Source.Outputs, PlanningJsonContext.Default.ListTaskOutput)) };
             if (scope.Owner?.Kind == "foreach") node["items"] = PlanningJsonTransport.TaskPlanPart(JsonSerializer.SerializeToNode(scope.Owner.Items, PlanningJsonContext.Default.TaskValue));
             // Names of alternative ports are enough to discover an explicit binding;
             // full authoritative contracts accompany the relevant producers above.
-            node["availablePorts"] = new JsonArray(scope.Source.Tasks.Where(t => !selection.Tasks.Contains(t.Id)).Select(t => (JsonNode)new JsonObject
+            var portTasks = scope.Source.Tasks.Where(t => !selection.Tasks.Contains(t.Id));
+            if (state.Construction is not null)
+            {
+                portTasks = portTasks.TakeLast(8);
+                node["taskCount"] = scope.Source.Tasks.Count; node["alwaysCount"] = scope.Source.Always.Count;
+                node["originalEvidence"] = "scope:" + scope.Path; node["directoryEvidence"] = "page:tasks:0";
+            }
+            node["availablePorts"] = new JsonArray(portTasks.Select(t => (JsonNode)new JsonObject
             {
                 ["task"] = t.Id,
                 ["ports"] = new JsonArray(Ports(t, state).Select(p => (JsonNode?)JsonValue.Create(p)).ToArray())
             }).ToArray());
             scopeNodes.Add((JsonNode)node);
+        }
+        if (state.Diagnostics.Any(d => d.Required && d.Code == "TASK_ARTIFACT_BINDING" && state.RevisionScope.Contains(d.Location)))
+        {
+            var allowed = PlanningStructuralRepair.Catalog(state).Capabilities
+                .ToDictionary(capability => TaskOperations.Describe(capability).Id, StringComparer.Ordinal);
+            var availablePorts = scopeNodes.SelectMany(scope => scope!["availablePorts"]!.AsArray());
+            var bytes = 0;
+            foreach (var row in taskNodes.Concat(availablePorts).OfType<JsonObject>())
+            {
+                var task = symbols.Tasks[(row["id"] ?? row["task"])!.ToString()].Task;
+                if (task.Kind == "operation" && task.Operation is { } operation && allowed.TryGetValue(operation, out var capability))
+                    PlanningCompactConstruction.AddProducedArtifactPorts(row, capability, ref bytes);
+            }
         }
         foreach (var path in state.RevisionScope)
         {
@@ -146,18 +201,23 @@ internal static class PlanningRepairContext
         var groups = state.Plan!.Groups.Where(g => selection.Scopes.Any(p => p.StartsWith("/groups/" + g.Id + "/", StringComparison.Ordinal)) ||
             state.RevisionScope.Any(p => p.StartsWith("/groups/" + g.Id + "/", StringComparison.Ordinal)) ||
             selection.Tasks.Any(id => symbols.Tasks[id].Task.Group == g.Id));
-        return new JsonObject
+        var result = new JsonObject
         {
             ["version"] = PlanningRepairPatch.Version(state), ["authority"] = PlanningRepairPatch.Authority(state),
             ["editablePaths"] = state.EditablePaths is null ? null : new JsonArray(state.EditablePaths.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray()),
             ["slots"] = new JsonArray(slots.Select(s => (JsonNode)new JsonObject { ["id"] = s.Id, ["location"] = s.Location, ["kind"] = s.Kind,
                 ["actions"] = new JsonArray(s.Actions.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()) }).ToArray()),
             ["tasks"] = taskNodes, ["scopes"] = scopeNodes,
+            ["contracts"] = PlanningCompactConstruction.RepairContractEvidence(state, selection),
             ["inputs"] = PlanningJsonTransport.TaskPlanPart(JsonSerializer.SerializeToNode(state.Plan.Inputs.Where(i => inputs.Contains(i.Name)).ToList(), PlanningJsonContext.Default.ListTaskInput)),
             ["groups"] = new JsonArray(groups.Select(g => (JsonNode)new JsonObject { ["id"] = g.Id,
                 ["inputs"] = PlanningJsonTransport.TaskPlanPart(JsonSerializer.SerializeToNode(g.Inputs, PlanningJsonContext.Default.ListTaskInput)) }).ToArray()),
             ["choices"] = JsonSerializer.SerializeToNode(state.Plan.Choices.Where(c => choices.Contains(c.Id)).ToList(), PlanningJsonContext.Default.ListPlanningChoice)
         };
+        if (selection.IterationProducers.Count > 0)
+            result["producers"] = new JsonArray(selection.IterationProducers.Order(StringComparer.Ordinal).Select(id =>
+                (JsonNode)new JsonObject { ["task"] = id, ["evidence"] = "task:" + id }).ToArray());
+        return result;
     }
 
     private static bool IsLiteral(TaskValue value) => value.Kind is "null" or "string" or "number" or "boolean" ||

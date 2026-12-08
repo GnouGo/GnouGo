@@ -1,0 +1,222 @@
+{
+  "qualification": "DeckCraft H through the original review and the second finding on the chart slide",
+  "source": {
+    "frozenOwnerAndToolBuild": "b27edf13b4d04d96d4251bb8a0bb08318d157ee9",
+    "scopedWorker": "8140ce951587f47da66d0b03dc5677556179ebdf",
+    "testedIntegrationCommit": "e2e9e8f734dae522e555fcbc0849694d24998cff",
+    "integrationChecks": {
+      "passed": 14,
+      "skipped": 1
+    },
+    "localPlanningTestsPassed": 3541,
+    "nativeToolSha256": {
+      "DeckCraft": "ca9be24adfcbb9667060b3f8aeebf8fcd51655d4389622fade27765d26dbd394",
+      "GnOuGo.Document.Mcp": "54a303acc6569a6f22c570d18d2fedb35ef8f1a5a104e43fa079b6ebe434775e"
+    }
+  },
+  "planning": {
+    "owner": "740194f0f7494cf5a93e9625d3a70e13",
+    "savedAgentId": "ad1a09a3-264e-47be-bea6-2db340588227",
+    "checkpoint": 4,
+    "logicalPlanSha256": "96ecc59859fabde9c31d7b73cb48fc6bfa9fc7a141479db4e861d805303e4d05",
+    "yamlSha256": "ddf99436b5c41da3c7c366fc7af8cd3caa9c8a4be446eab114b1520092f0e02c",
+    "artifactSha256": "0e079412393478701c87741cb0930795bc3aa105ba9398ba74c5ca51261e3d8c",
+    "globalReview": [
+      {
+        "purpose": "construction_global_judge",
+        "outcome": "ok",
+        "requestHash": "93305eec4fbb860d15fd52044c20ce981ac4e791a2bc99a1c910f91e34e280ec",
+        "responseHash": "223f93e0e5c5f799b8186d2a0dd9a89ff946412464d121a86cd10f9c3a74e589",
+        "claimsHash": "8c21b67bd46f48ce5318123117fd25d3a00f2d67d0116c60927d73ba23536f78"
+      }
+    ],
+    "originalObligations": 24,
+    "reviewedTasks": 178,
+    "approvalOrigin": "delegated_test",
+    "reviewEvidenceSha256": "db08f27b203443fed6b45913a392ae65f14133fb5356db705cebc5d09ce65d9a",
+    "reviewAuthorizationSha256": "7a4dd09bc0321ce652074f8f0e2c250c3c5a0c15d9018df7ca72806d28e3dde0",
+    "reviewedAtRevision": 60,
+    "approvedAtRevision": 61,
+    "savedAtRevision": 63
+  },
+  "workflow": "f89bc11ac0fdb1988e28840c017ed771",
+  "original": {
+    "bytes": 60062,
+    "sha256": "7b3dda2c5053313df7487f8421e9f0fa5a6fe952083845046b9e6185f3f6d881",
+    "editableTitle": "GnOuGo en équipe",
+    "desktopPowerPoint": "16.0",
+    "slides": 8,
+    "nativeTable": [
+      "Étape|Dossiers|Vérifiés",
+      "Planification|12|10",
+      "Validation|18|16",
+      "Exécution|24|21"
+    ],
+    "chartCategories": [
+      "Nord",
+      "Centre",
+      "Sud"
+    ],
+    "chartValues": [
+      "12.0",
+      "18.0",
+      "24.0"
+    ]
+  },
+  "originalImageReviews": [
+    {
+      "zeroBasedSlide": 0,
+      "renderSha256": "d064f1b2491f3454063d2118d9a3a732e512086827f2b9c405be3b2a974572b8",
+      "findingCount": 0,
+      "physicalFinishRequestKeySha256": "028fe1dada534e9e6150fb2796eff734162a846b4312f217e3a10f68a778bd0f"
+    },
+    {
+      "zeroBasedSlide": 1,
+      "renderSha256": "e7fab1e9c8b6d61f11c59de38d5b5da61873f938ba719ba985dde45ee4998c9f",
+      "findingCount": 1,
+      "physicalFinishRequestKeySha256": "4418d4ef38a0e16ed2411dd284c16cc2f7f956a8871c96080616dc90c9c192d4"
+    },
+    {
+      "zeroBasedSlide": 2,
+      "renderSha256": "b5c8b6722858fc35ef974d157431c855d0227304d8860a4c19abf9086a64a0c3",
+      "findingCount": 0,
+      "physicalFinishRequestKeySha256": "f90701f6dfb25b337ae1b46ea55c97a7ca4c0a79fafbcc20b7406e3adae721b6"
+    },
+    {
+      "zeroBasedSlide": 3,
+      "renderSha256": "b16685b080efc4118a1f6966fcd9799d12175b108f5c6b28a1757295af942157",
+      "findingCount": 2,
+      "physicalFinishRequestKeySha256": "186831f229b32ffe986de0682b3c3544e26897131159f02214575e4810a30658"
+    },
+    {
+      "zeroBasedSlide": 4,
+      "renderSha256": "e2d50d658d59ee46c5cd84594e85e616cd2226c3bef57cc18e1234e2cdfdf1f5",
+      "findingCount": 2,
+      "physicalFinishRequestKeySha256": "8fdb92584a6639d020aa2aece3449c447f4f17165b503310213607979769c533"
+    },
+    {
+      "zeroBasedSlide": 5,
+      "renderSha256": "40733e85d889f76c8e57c5807883e683575349b32a5506d27144e223a72b452d",
+      "findingCount": 0,
+      "physicalFinishRequestKeySha256": "8671d29cb136535e215f5b88281ec6ec30193d497c9fa0fa47271f7afec1eca0"
+    },
+    {
+      "zeroBasedSlide": 6,
+      "renderSha256": "a85ca02987ab8ef1dcfe6f72155f05efc9cea5e354891d9d7afcc31395a29d15",
+      "findingCount": 3,
+      "physicalFinishRequestKeySha256": "7db41b647e83d17e8fe8600877db3f735f008b73d4b6fbee7ce5ed04b5899654"
+    },
+    {
+      "zeroBasedSlide": 7,
+      "renderSha256": "ed32e6bde90f9e8ec7f7e2875798a88c4a02da233772d5383f4a40ad6e398073",
+      "findingCount": 0,
+      "physicalFinishRequestKeySha256": "55b677fd2620f2f4bf9bb2c01788f4a51394acf47395db46dacc42f56d924886"
+    }
+  ],
+  "fundingAtThisBoundary": {
+    "construction_intent": {
+      "physical": 2,
+      "settled": 2,
+      "measuredEur": "0.0178749078850405305821665438",
+      "unresolved": 0
+    },
+    "construction_local_judge": {
+      "physical": 4,
+      "settled": 4,
+      "measuredEur": "0.5409957627118644067796610168",
+      "unresolved": 0
+    },
+    "construction_global_judge": {
+      "physical": 5,
+      "settled": 5,
+      "measuredEur": "0.8286247236551215917464996315",
+      "unresolved": 0
+    },
+    "replan": {
+      "physical": 1,
+      "settled": 1,
+      "measuredEur": "0.1415116064848931466470154753",
+      "unresolved": 0
+    },
+    "construction_select": {
+      "physical": 1,
+      "settled": 1,
+      "measuredEur": "0.0166566875460574797347089167",
+      "unresolved": 0
+    },
+    "construction_implementation": {
+      "physical": 8,
+      "settled": 8,
+      "measuredEur": "0.6063904753131908621960206337",
+      "unresolved": 0
+    },
+    "original image review": {
+      "physical": 16,
+      "settled": 16,
+      "measuredEur": "0.0715848378776713338246131171",
+      "unresolved": 0
+    }
+  },
+  "planningTotal": {
+    "physical": 21,
+    "settled": 21,
+    "measuredEur": "2.1520541635961680176860722178",
+    "unresolved": 0
+  },
+  "observedChanges": {
+    "title": {
+      "id": 258,
+      "text": "GnOuGo en équipe — édition révisée"
+    },
+    "chart": {
+      "id": 270,
+      "categories": [
+        "Nord",
+        "Centre",
+        "Sud"
+      ],
+      "series": [
+        {
+          "name": "Dossiers",
+          "values": [
+            12.0,
+            20,
+            24.0
+          ]
+        }
+      ]
+    },
+    "appliedProcessFills": [
+      {
+        "ids": [
+          262
+        ],
+        "color": "#1B6783"
+      },
+      {
+        "ids": [
+          263
+        ],
+        "color": "#176769"
+      },
+      {
+        "ids": [
+          264
+        ],
+        "color": "#73521F"
+      }
+    ],
+    "chartPositionAndSizeApplied": true,
+    "chartLabelFinding": {
+      "slideIndex": 3,
+      "findingIndex": 1,
+      "recipe": -1,
+      "adaptiveAction": "unsupported",
+      "applied": false
+    }
+  },
+  "deliveryAtThisBoundary": {
+    "revisedPresentationSaved": false,
+    "publicDownloads": 0
+  }
+}

@@ -40,7 +40,7 @@ public sealed partial class PlanningTraceUiTests
         Assert.Equal(state.Revision, command.ExpectedRevision); Assert.Equal(state.ComputeArtifactHash(), command.ArtifactHash);
         Assert.Null(command.ReviewedRequirementIds);
         var saved = (await fixture.Store.LoadAsync("planning-tests", "targeted-ui", Ct))!;
-        Assert.Equal(command.EditablePaths, saved.EditablePaths);
+        Assert.Equal(command.EditablePaths, saved.Construction!.Candidate!.AuthorizedPaths);
         Assert.Equal(requirements, JsonSerializer.Serialize(saved.Requirements, PlanningJsonContext.Default.PlanningRequirements));
         Assert.Equal(state.ModelCalls, saved.ModelCalls); Assert.Null(saved.ApprovedHash);
         Assert.Equal(JsonSerializer.Serialize(state.Plan, PlanningJsonContext.Default.TaskPlan), JsonSerializer.Serialize(saved.Plan, PlanningJsonContext.Default.TaskPlan));
@@ -49,7 +49,6 @@ public sealed partial class PlanningTraceUiTests
 
     [Theory]
     [InlineData("pending")]
-    [InlineData("retired")]
     [InlineData("exhausted")]
     [InlineData("requirements")]
     [InlineData("saved")]
@@ -60,7 +59,6 @@ public sealed partial class PlanningTraceUiTests
         var planner = new RecordingRevisionPlanner(); Configure(fixture, planner);
         var state = RevisionSession();
         if (boundary == "pending") state.PendingCall = new() { Id = "uncertain", Request = new() { Prompt = "Retained request" } };
-        if (boundary == "retired") state.IntentVersion = 1;
         if (boundary == "exhausted") state.ModelCalls = state.Request.MaxModelCalls;
         if (boundary == "requirements") state.Requirements = null;
         if (boundary == "saved") state.Status = PlanningStatus.Saved;
@@ -180,6 +178,7 @@ public sealed partial class PlanningTraceUiTests
     {
         var state = Session("targeted-ui", "Generic field correction", PlanningStatus.Stopped);
         state.Catalog = new();
+        state.Construction = new() { Compact = new() };
         state.Requirements = new() { Summary = "Preserve the observed result", Outcomes = [new("result", "Return observed text")] };
         state.Plan = new() { Root = new() { Tasks = [new() { Id = "consume", Kind = "value", Objective = "Retain the asserted result",
             Requires = new() { Kind = "predicate", Predicate = "and", Items = [new() { Kind = "boolean", Boolean = true }, new() { Kind = "boolean", Boolean = true }] },

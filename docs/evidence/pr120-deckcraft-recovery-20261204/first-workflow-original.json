@@ -1,0 +1,112 @@
+{
+  "workflowRun": "59422162d747b76fd45c5b9db6fee481",
+  "revision": 176,
+  "outcome": "failed at first review",
+  "approvalArtifactSha256": "0ef346652066f061598e4c9aff417de5f51cb7674de0ddabc60fa41471c347f5",
+  "completedDeckCraftCalls": 39,
+  "providerAttempts": 0,
+  "sizeBytes": 60041,
+  "original": {
+    "pptx_sha256": "89a7c435eb285b99e8c6ed81dfb3871a7dc38a22879e45540dd7ca892fad611c",
+    "slides": 8,
+    "slide": "ppt/slides/slide4.xml",
+    "chart": "ppt/charts/chart1.xml",
+    "workbook": "ppt/embeddings/kept1.xlsx",
+    "workbook_sha256": "d2d625d5c9a1caaa02281b8e39c685362db80ba5db9d49352c8048e3d60f2ee3",
+    "formulas": [
+      "Sheet1!$B$1",
+      "Sheet1!$A$2:$A$4",
+      "Sheet1!$B$2:$B$4"
+    ],
+    "title": "GnOuGo en équipe",
+    "categories": [
+      "Nord",
+      "Centre",
+      "Sud"
+    ],
+    "values": [
+      "12",
+      "18",
+      "24"
+    ],
+    "table": [
+      [
+        "Étape",
+        "Dossiers",
+        "Vérifiés"
+      ],
+      [
+        "Planification",
+        "12",
+        "10"
+      ],
+      [
+        "Validation",
+        "18",
+        "16"
+      ],
+      [
+        "Exécution",
+        "24",
+        "21"
+      ]
+    ],
+    "illustration": "ppt/media/image1.png",
+    "illustration_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548",
+    "notes_sources": [
+      [
+        "GnOuGo.Flow.Planning",
+        "GnOuGo.Flow.Core"
+      ],
+      [
+        "GnOuGo.Flow.Planning",
+        "GnOuGo.Agent.Server",
+        "GnOuGo.Flow.Core"
+      ],
+      [
+        "GnOuGo.Flow.Planning",
+        "GnOuGo.Agent.Server",
+        "GnOuGo.Flow.Core"
+      ],
+      [
+        "GnOuGo.Flow.Persistence"
+      ],
+      [
+        "GnOuGo.Flow.Persistence"
+      ],
+      [
+        "GnOuGo.Agent.Server",
+        "GnOuGo.Flow.Integrations"
+      ],
+      [
+        "GnOuGo.Agent.Server",
+        "GnOuGo.Flow.Core"
+      ],
+      [
+        "GnOuGo.Flow.Planning",
+        "GnOuGo.Agent.Server",
+        "GnOuGo.Flow.Core",
+        "GnOuGo.Flow.Integrations",
+        "GnOuGo.Flow.Persistence"
+      ]
+    ]
+  },
+  "independentPowerPoint": {
+    "application": "Microsoft PowerPoint",
+    "version": "16.0",
+    "build": "20625",
+    "slides": 8,
+    "source_sha256": "89a7c435eb285b99e8c6ed81dfb3871a7dc38a22879e45540dd7ca892fad611c"
+  },
+  "visualObservations": [
+    {
+      "slide": 4,
+      "finding": "PowerPoint displays the default chart title below the main heading."
+    },
+    {
+      "slide": 7,
+      "finding": "The narrow decision diamond breaks French words across lines."
+    }
+  ],
+  "publicDownloads": 0
+}

@@ -71,6 +71,26 @@ public sealed class DocumentToolsStructuredOutputTests : IDisposable
     }
 
     [Fact]
+    public async Task ConfiguredPublicationIsDiscoverableAndRequiresItsExactAuthorizedFile()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var client = await McpClient.CreateAsync(new StdioClientTransport(new()
+        {
+            Command = Environment.GetEnvironmentVariable("GNOUGO_DOCUMENT_MCP_TEST_EXECUTABLE")
+                ?? Path.Combine(AppContext.BaseDirectory, "GnOuGo.Document.Mcp" + (OperatingSystem.IsWindows() ? ".exe" : "")),
+            Name = "publication-contract", WorkingDirectory = _root,
+            EnvironmentVariables = new Dictionary<string, string?> { ["Document__DefaultWorkingDirectory"] = _root,
+                ["Document__EnablePublication"] = "true", ["Document__PublicationFiles__0"] = "granted.txt",
+                ["OpenTelemetry__Enabled"] = "false" }
+        }), cancellationToken: ct);
+        var tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "document_publish");
+        Assert.NotNull(tool.ReturnJsonSchema);
+        await File.WriteAllTextAsync(Path.Combine(_root, "different.txt"), "private", ct);
+        var refused = await client.CallToolAsync("document_publish", new Dictionary<string, object?> { ["filePath"] = "different.txt" }, cancellationToken: ct);
+        Assert.True(refused.IsError);
+    }
+
+    [Fact]
     public async Task SuccessfulWriteContractAndErrorsAreDisjointOverStdio()
     {
         var ct = TestContext.Current.CancellationToken;

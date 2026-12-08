@@ -1,0 +1,84 @@
+{
+  "basis": "Campaign receipts, measured tokens at captured EUR tariffs",
+  "session": "0015537bda1744818123b640c9765a08",
+  "lifetime": {
+    "construction_intent": {
+      "httpAttempts": 4,
+      "inputTokens": 10679,
+      "outputTokens": 1559,
+      "costEur": "0.0317727523949889462048636698"
+    },
+    "construction_select": {
+      "httpAttempts": 8,
+      "inputTokens": 40026,
+      "outputTokens": 4731,
+      "costEur": "0.1139646278555637435519528373"
+    },
+    "construction_implementation": {
+      "httpAttempts": 133,
+      "inputTokens": 2970388,
+      "outputTokens": 70505,
+      "costEur": "7.1651575165806927044952100218"
+    },
+    "construction_draft": {
+      "httpAttempts": 114,
+      "inputTokens": 2642982,
+      "outputTokens": 41445,
+      "costEur": "6.2773397199705232129697862930"
+    },
+    "construction_local_judge": {
+      "httpAttempts": 11,
+      "inputTokens": 459229,
+      "outputTokens": 11230,
+      "costEur": "1.1092690677966101694915254238"
+    },
+    "replan": {
+      "httpAttempts": 9,
+      "inputTokens": 255559,
+      "outputTokens": 3913,
+      "costEur": "0.6065424649963154016212232866"
+    },
+    "construction_discovery": {
+      "httpAttempts": 11,
+      "inputTokens": 361506,
+      "outputTokens": 5457,
+      "costEur": "0.8576363301400147383935151067"
+    }
+  },
+  "afterResolution": {
+    "construction_implementation": {
+      "httpAttempts": 3,
+      "inputTokens": 57172,
+      "outputTokens": 1451,
+      "costEur": "0.1383428518791451731761238025"
+    },
+    "construction_draft": {
+      "httpAttempts": 2,
+      "inputTokens": 40037,
+      "outputTokens": 1061,
+      "costEur": "0.0970868644067796610169491526"
+    },
+    "construction_local_judge": {
+      "httpAttempts": 2,
+      "inputTokens": 84006,
+      "outputTokens": 1586,
+      "costEur": "0.2007599484156226971260132646"
+    },
+    "replan": {
+      "httpAttempts": 1,
+      "inputTokens": 35236,
+      "outputTokens": 158,
+      "costEur": "0.0818717759764185703758290346"
+    }
+  },
+  "campaign": {
+    "calls": 3819,
+    "known_cost_eur": "163.28497405148869524930211938",
+    "unknown_attempts": 9,
+    "reserved_cost_eur": "6.6062255125284738041002277909",
+    "ceilingEur": 220,
+    "otherApplicationReservationsEur": "1.9647508919682904737575167342",
+    "availableEur": "48.1440495440145404728401360949",
+    "protectedEur": "8.75"
+  }
+}

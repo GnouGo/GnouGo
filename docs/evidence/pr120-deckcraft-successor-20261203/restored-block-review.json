@@ -1,0 +1,111 @@
+{
+  "run": "deckcraft-8-fr-20261203-f",
+  "session": "0015537bda1744818123b640c9765a08",
+  "revision": 402,
+  "acceptedPlanHash": "7ca166a2c2e4ad0b3d87078cffef5385a93e36900ef12979fe10a094d9e66809",
+  "acceptedContributions": [
+    {
+      "checkpoint": 6,
+      "planHash": "c8a72e7b2bd7c9e525dddff3722788a77b1a8a45e51c1ff70eea6181e5f66a6e",
+      "acceptedTasks": [
+        "step_16_inspect_final_slide",
+        "step_16_inspect_final_slides"
+      ]
+    },
+    {
+      "checkpoint": 7,
+      "planHash": "12179a1defdb649efc2af74724e60dabc5acc1a74e1c16c44c3831f142268eb6",
+      "acceptedTasks": [
+        "step_16_final_findings"
+      ]
+    },
+    {
+      "checkpoint": 8,
+      "planHash": "561084befdc5aac1bef41f3514d8ce597d8a2ab087d172752cd1740d32c699de",
+      "acceptedTasks": [
+        "assess_reopened_evidence",
+        "assess_visual_quality",
+        "classify_review_evidence",
+        "review_reopened_quality",
+        "step_16_assess_quality"
+      ]
+    },
+    {
+      "checkpoint": 9,
+      "planHash": "289b5d153c61a47882fdac635c46fcf688b5145cfbc13da9465c05547bad3026",
+      "acceptedTasks": [
+        "step_17_inspect_title"
+      ]
+    },
+    {
+      "checkpoint": 10,
+      "planHash": "6205b11a692c755c655ed4717a91e4f2178e49c5715e55172054156a2b8265f0",
+      "acceptedTasks": [
+        "step_17_inspect_table"
+      ]
+    },
+    {
+      "checkpoint": 11,
+      "planHash": "634b3c77b61d22abc7553df70d04c18282656761ff3b9e53875dc4bd33920133",
+      "acceptedTasks": [
+        "step_17_inspect_chart"
+      ]
+    },
+    {
+      "checkpoint": 12,
+      "planHash": "95ee5ea83f3213ea5b69d612a4c2a720dc7388cf27d54b95daafc8ddb1a2baa0",
+      "acceptedTasks": [
+        "inspect_reopened_chart",
+        "inspect_reopened_document",
+        "inspect_reopened_table",
+        "inspect_reopened_title",
+        "project_reopened_structure",
+        "step_17_extract_structure"
+      ]
+    },
+    {
+      "checkpoint": 13,
+      "planHash": "7ca166a2c2e4ad0b3d87078cffef5385a93e36900ef12979fe10a094d9e66809",
+      "acceptedTasks": [
+        "classify_final_quality",
+        "step_17_final_quality",
+        "verify_exact_final_requirements"
+      ]
+    }
+  ],
+  "publicOutputs": [
+    "qualityReport",
+    "findings"
+  ],
+  "restoredDeclarations": 25,
+  "remainingRestorationFindings": 0,
+  "published": false,
+  "executed": false,
+  "replays": [
+    {
+      "revision": 402,
+      "oldOfferedHint": false,
+      "oldPreparedClaim": false,
+      "updatedOfferedHint": true,
+      "updatedPreparedClaim": true,
+      "responseSchemaFindings": 0,
+      "planUnchanged": true,
+      "phase": "construction_local_judge",
+      "freshReviewRequired": true,
+      "actualModelCalls": 0
+    },
+    {
+      "revision": 424,
+      "oldOfferedHint": false,
+      "oldPreparedClaim": false,
+      "updatedOfferedHint": true,
+      "updatedPreparedClaim": true,
+      "responseSchemaFindings": 0,
+      "planUnchanged": true,
+      "phase": "construction_local_judge",
+      "freshReviewRequired": true,
+      "actualModelCalls": 0
+    }
+  ],
+  "focusedTestsPassed": 176
+}

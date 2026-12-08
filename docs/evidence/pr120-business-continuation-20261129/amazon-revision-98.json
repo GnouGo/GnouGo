@@ -1,0 +1,457 @@
+{
+  "source": "a66514c5f2cdd6aa3b6facad317c674a6e16ab60",
+  "owner": "amazon-workbook-20261129-e",
+  "scenario": "amazon",
+  "campaign": "pr120-agent-routing-20261126-30",
+  "revision": 98,
+  "terminalState": "stopped",
+  "stage": "replanning",
+  "liveBusinessExecution": {
+    "status": "not_started",
+    "qualification": "unqualified",
+    "approvedArtifact": null,
+    "rootExports": [],
+    "liveCallerResult": null,
+    "productVisits": 0,
+    "workbookPublished": false,
+    "operatorCommandsSent": 0
+  },
+  "planning": {
+    "logicalCalls": 36,
+    "settledPhysicalCalls": 35,
+    "unsettledPhysicalCalls": 0,
+    "settledTariffEUR": "1.4401252847380410022779043281",
+    "settledInputTokens": 564375,
+    "settledOutputTokens": 33920,
+    "planningAllowanceEUR": "2.74",
+    "requiredAdmissionEUR": "2.798576309794988610478359909",
+    "nextPhysicalDispatch": "not_started",
+    "technicalDiagnostics": [
+      {
+        "code": "TASK_INPUT_TYPE",
+        "location": "/tasks/visit/inputs/url",
+        "message": "Produced opaque; expected [\"string\",\"null\"] pattern \"^[Hh][Tt][Tt][Pp][Ss]?://[^/?#\\\\s]\\u002B[^\\\\s]*$\". The business value does not satisfy its authoritative contract. This argument may be omitted; if supplied it must satisfy the contract. Null is not omission."
+      },
+      {
+        "code": "LLM_BUDGET_EXCEEDED",
+        "location": "/",
+        "message": "The captured planning allowance cannot admit this HTTP attempt."
+      }
+    ],
+    "repairs": 3,
+    "acceptedCheckpoints": 4,
+    "acceptedPlanHash": "2e57082d8b5fd2f7fe9343b4fe715ef66ccd0a82f0639dcf66dca002bd9e3b8f",
+    "rejectedCandidateHash": "5148176852f0de16aaf98e580f3aef2c0321ca8890baec9033bc7b9e674185ff",
+    "requirementStages": {
+      "req_0": "in_progress",
+      "req_1": "in_progress",
+      "req_2": "in_progress",
+      "req_3": "in_progress",
+      "req_4": "remaining",
+      "req_5": "in_progress"
+    },
+    "lastRequest": {
+      "phase": "replan",
+      "completeRequestBytes": 273348,
+      "estimatedInputTokens": 91372,
+      "issuedOutputTokens": 16384,
+      "components": [
+        {
+          "component": "construction_context",
+          "serializedBytes": 22578,
+          "estimatedTokens": 7526
+        },
+        {
+          "component": "diagnostics",
+          "serializedBytes": 509,
+          "estimatedTokens": 170
+        },
+        {
+          "component": "envelope",
+          "serializedBytes": 509,
+          "estimatedTokens": 426
+        },
+        {
+          "component": "evidence",
+          "serializedBytes": 155225,
+          "estimatedTokens": 51742
+        },
+        {
+          "component": "fragment",
+          "serializedBytes": 13733,
+          "estimatedTokens": 4578
+        },
+        {
+          "component": "instructions",
+          "serializedBytes": 7546,
+          "estimatedTokens": 2516
+        },
+        {
+          "component": "interfaces",
+          "serializedBytes": 25908,
+          "estimatedTokens": 8636
+        },
+        {
+          "component": "mcp_contracts",
+          "serializedBytes": 19287,
+          "estimatedTokens": 6429
+        },
+        {
+          "component": "objective",
+          "serializedBytes": 145,
+          "estimatedTokens": 49
+        },
+        {
+          "component": "requirements",
+          "serializedBytes": 15523,
+          "estimatedTokens": 5175
+        },
+        {
+          "component": "response_schema",
+          "serializedBytes": 12385,
+          "estimatedTokens": 4129
+        }
+      ]
+    }
+  },
+  "offlineSelection": {
+    "basis": "The accepted revision 61 TaskPlan ran on its source-bound compiler and native WorkflowEngine with fixture models and tools. A temporary root observer exposed the selection outputs of this partial artifact. The genuine successful missing-review response was captured independently from the same Browser source over loopback.",
+    "cases": [
+      {
+        "case": "accepted",
+        "status": "complete",
+        "productPositions": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "discrepancyCount": 0,
+        "searches": 2,
+        "cleanup": 1,
+        "modelFixtureCalls": 2
+      },
+      {
+        "case": "order",
+        "status": "incomplete",
+        "productPositions": [],
+        "discrepancyCount": 1,
+        "searches": 2,
+        "cleanup": 1,
+        "modelFixtureCalls": 2
+      },
+      {
+        "case": "repeated",
+        "status": "incomplete",
+        "productPositions": [],
+        "discrepancyCount": 1,
+        "searches": 2,
+        "cleanup": 1,
+        "modelFixtureCalls": 2
+      },
+      {
+        "case": "cleanPartial",
+        "status": "incomplete",
+        "productPositions": [
+          0,
+          2,
+          4
+        ],
+        "discrepancyCount": 0,
+        "searches": 2,
+        "cleanup": 1,
+        "modelFixtureCalls": 2
+      },
+      {
+        "case": "withheldB",
+        "status": "incomplete",
+        "productPositions": [],
+        "discrepancyCount": 0,
+        "searches": 2,
+        "cleanup": 1,
+        "modelFixtureCalls": 1
+      },
+      {
+        "case": "missingReview",
+        "status": "incomplete",
+        "productPositions": [],
+        "discrepancyCount": 0,
+        "searches": 2,
+        "cleanup": 1,
+        "modelFixtureCalls": 1
+      },
+      {
+        "case": "nullB",
+        "status": "incomplete",
+        "productPositions": [],
+        "discrepancyCount": 0,
+        "searches": 2,
+        "cleanup": 1,
+        "modelFixtureCalls": 1
+      },
+      {
+        "case": "missingPrefix",
+        "status": "incomplete",
+        "productPositions": [],
+        "discrepancyCount": 0,
+        "searches": 2,
+        "cleanup": 1,
+        "modelFixtureCalls": 1
+      },
+      {
+        "case": "emptyPrefix",
+        "status": "incomplete",
+        "productPositions": [],
+        "discrepancyCount": 0,
+        "searches": 2,
+        "cleanup": 1,
+        "modelFixtureCalls": 2
+      }
+    ],
+    "caseDetailedInterpretation": {
+      "accepted": "Distinct population B supplied ten validated original hrefs after population A was withheld.",
+      "order": "The proposal positions [4,2,3] produced a discrepancy and an empty verified list.",
+      "repeated": "The proposal positions [4,2,3,4] produced a discrepancy and an empty verified list.",
+      "cleanPartial": "The ordered partial [0,2,4] survived intact.",
+      "missingReview": "Published HTTP 200 complete source with 92 original records on seven pages omitted its compact review and selected the ordinary insufficient-evidence path.",
+      "missingPrefix": "An injected missing prefix exercised the guard. This control does not establish a published source can lack its requested prefix.",
+      "emptyPrefix": "A published empty prefix allowed an ordered shortfall outcome.",
+      "nullB": "Historical real non-source landing plus fresh availability metadata exercised the null-publication path.",
+      "withheldB": "A second explicit false ended acquisition."
+    },
+    "capturedIncompleteReasonLimitation": "The partial selection returned the capture assessment, actual URL and raw source marker. Explicit labels distinguishing second refusal and absent publication had not passed final business review."
+  },
+  "browserWireViews": [
+    {
+      "case": "search",
+      "source": "a66514c5f2cdd6aa3b6facad317c674a6e16ab60",
+      "http": 200,
+      "published": true,
+      "pageAllowance": 24000,
+      "pageCap": 100,
+      "apiStructuredEqualsText": true,
+      "recordCount": 92,
+      "captureTruncated": false,
+      "manifestTruncated": false,
+      "pageCount": 7,
+      "textReviewPresent": false,
+      "textMatchesPresent": true,
+      "prefixPresent": true,
+      "receiptSha256": "a97ebb9f6d5da3091b6b6c1906caca746160095a4015b84466df5a61fe441fb7"
+    },
+    {
+      "case": "detail",
+      "source": "a66514c5f2cdd6aa3b6facad317c674a6e16ab60",
+      "http": 200,
+      "published": null,
+      "pageAllowance": 12500,
+      "pageCap": 1,
+      "apiStructuredEqualsText": true,
+      "recordCount": 8,
+      "captureTruncated": false,
+      "manifestTruncated": false,
+      "pageCount": 1,
+      "textReviewPresent": false,
+      "textMatchesPresent": false,
+      "prefixPresent": false,
+      "receiptSha256": "d4fa08dfdb2f641d32c0563e0579a74fe587b18f6c1f2273b8e73c1c6a23ec51"
+    }
+  ],
+  "offlineCallerAfterTransportError": {
+    "basis": "The pinned Browser MCP emitted the genuine source connection-reset response over loopback. The matching structured MCP error was replayed into the pinned revision 36 partial workflow. The pinned Agent.Server tenant run endpoint then serialized the resulting isolated in-memory run to an HTTP caller.",
+    "browserStatus": false,
+    "browserErrorCode": "NAVIGATION_FAILED",
+    "browserErrorMessage": "Browser navigation did not complete; no final destination is established.",
+    "endpointReceipt": {
+      "source": "a66514c5f2cdd6aa3b6facad317c674a6e16ab60",
+      "route": "/api/tenants/{tenantId}/runs/{id}",
+      "httpStatus": 200,
+      "status": "failed",
+      "finalizationCompleted": true,
+      "resultSuccess": false,
+      "errorCode": "MCP_CALL_ERROR",
+      "errorMessage": "mcp.call (tool) to 'GnOuGo.Browser.Mcp/browser_get_content' returned an MCP error: Browser navigation did not complete; no final destination is established. [workflow 'w_2cdac06716ad6a1d', step 'n_053485474cdfa346']",
+      "errorDetailKeys": [
+        "message",
+        "mcp_error_code",
+        "mcp_error_message",
+        "content",
+        "correlation_id",
+        "run_id",
+        "trace_id",
+        "span_id",
+        "traceparent",
+        "server",
+        "method",
+        "kind",
+        "status",
+        "response",
+        "failed_workflow",
+        "failed_step_id",
+        "failed_step_type",
+        "execution_phase",
+        "workflow",
+        "step_id",
+        "step_type",
+        "step_status"
+      ],
+      "finalOutcome": null,
+      "actualSourceGet": 1,
+      "actualCleanup": 1
+    },
+    "liveOwnerExecution": "not_started"
+  },
+  "offlineCompilerRepair": {
+    "producerPath": "/tasks/check_original/body/outputs/productBatch",
+    "consumerPath": "/tasks/visit/inputs/url",
+    "existingProducer": "The accepted validator compared model-proposed item.href to the original, then emitted item.href. Its schema lacked the Browser URL pattern.",
+    "testedChange": "Emit the href of the original Browser prefix link at the already range-checked sourceIndex in the validated product batch. Keep the visit URL bound directly to that batch item.",
+    "results": [
+      "The exact original candidate reproduced TASK_INPUT_TYPE at visit.url.",
+      "Changing only the iterator to a named port retained the diagnostic.",
+      "The single producer binding edit passed scoped-path authorization and removed the href error. The remaining partial-candidate diagnostic concerned its open delivery success export.",
+      "With that explicitly unfinished success export temporarily bound to an offline observer, the proposed producer edit compiled through TaskPlan, Graph, YAML and native WorkflowCompiler."
+    ],
+    "operatorSubmitted": false,
+    "appliedToLiveOwner": false
+  },
+  "privateVerificationHashes": {
+    "selection-replay/r61.log": "6309833d71084aa288029248abac32aa0273c8a8d0aa4e448c38316079bc2338",
+    "wire-views/summary.json": "13013e688f7b3c78f3b7bdde5ba33d6d9f872eed68f11a7ed31976f72ed27542",
+    "failure-case/r36-caller-reset-receipt.json": "3eee3b098b1ec9a23558676f0fb285eeec96c59f83f8f7ef17deae271c66944d",
+    "failure-case/complete-failure.json": "868b1790305026498cfeff4aa632c9ad9f56b8157555dd87e361275fcff6f982",
+    "failure-case/r87-href-variants.log": "51d67ddad870837044b4d83f99ad18a21e9d11418874feefe31833ac991edac6",
+    "failure-case/r87-href-with-observer.log": "d5ed2a245f29498f5ec7e23a5f2b60a4d2f8cb4ec19a61603a550e9c7940ef8f",
+    "selection-replay/r61-accepted.json": "07eca78cc0a54f49c4eaf8ce8fd7f676bf44ed0ea81118759a9fd6e147e9462b",
+    "selection-replay/r61-order.json": "9afbaa6a70e8c8e39141606fe264b2e16922b2302f4f8f08e0f949039bdc8856",
+    "selection-replay/r61-repeated.json": "f62ce37c82bce47cff3de89faca51d81f6f4c6b7add88c83fdd699065a6a7d90",
+    "selection-replay/r61-cleanPartial.json": "e812990c7e9986ccafc441f3c03fce4b15f038f3141b0b6fa924b38d98f3ed0a",
+    "selection-replay/r61-withheldB.json": "53d48e5d029967976215af584a9fbb489d181b7d864207c1792be505ea2af6a2",
+    "selection-replay/r61-missingReview.json": "ddd8f70e7f64b8756ab2b2da9f33d53e07879552585b56d481734669700b4095",
+    "selection-replay/r61-nullB.json": "ee439424c9453fbdbb9ed9d630e66223a86f6819708b580573f6218c413840a0",
+    "selection-replay/r61-missingPrefix.json": "ebbab114bf2b842e5ed965deaa5e2ae86dd14a20ccbf5f703422edd32d6e6908",
+    "selection-replay/r61-emptyPrefix.json": "a9ca8ed5f59d7b3eb95cb8d2c2e31e14298ee7ad22fe364a9e8a1c0107293207"
+  },
+  "completedProtectedExport": {
+    "session": "6e240df852924548b09ad61271a506fe",
+    "logicalCalls": 36,
+    "downloadedExchangeFiles": 36,
+    "eventCount": 157,
+    "firstSequence": 1,
+    "lastSequence": 157,
+    "eventCursorExhausted": true,
+    "callCursorExhausted": true,
+    "eachExchangeKeyAndRequestIdMatched": true,
+    "protectedIndexSha256": "a186eda027bf60af9fc49ea2b1eee7be5db3e53ee1c8cf9d52db98acce5b4d80"
+  },
+  "sources": [
+    {
+      "assembly": "GnOuGo.Agent.Planning.Benchmark.dll",
+      "version": "1.0.0+a66514c5f2cdd6aa3b6facad317c674a6e16ab60",
+      "sha256": "9b62d1b64b4b6ea87ff5d946f24c9529f9cd2992ddb449a65370555fede46fe9"
+    },
+    {
+      "assembly": "GnOuGo.Agent.Server.dll",
+      "version": "0.0.0-dev+a66514c5f2cdd6aa3b6facad317c674a6e16ab60",
+      "sha256": "60e2c377812e45c81af38abf082181d6e781e33ecb642181414565579e3fc957"
+    },
+    {
+      "assembly": "GnOuGo.Flow.Core.dll",
+      "version": "1.0.0+a66514c5f2cdd6aa3b6facad317c674a6e16ab60",
+      "sha256": "cfbe2645246a656ae93c12b01b83c10ac86fab19312069313fb6b1c44501ce53"
+    },
+    {
+      "assembly": "GnOuGo.Flow.Planning.dll",
+      "version": "1.0.0+a66514c5f2cdd6aa3b6facad317c674a6e16ab60",
+      "sha256": "01e07a822acb90e91cfa1d92e76c9b6678fd2999d46e914cb2f749bad1537054"
+    },
+    {
+      "assembly": "tools/GnOuGo.Browser.Mcp/GnOuGo.Browser.Mcp.dll",
+      "version": "1.0.0+a66514c5f2cdd6aa3b6facad317c674a6e16ab60",
+      "sha256": "199586f5b9476a81f2631be6c1df8a2802aa0fe1868f8b0c5dc786ce180af069"
+    },
+    {
+      "assembly": "tools/GnOuGo.Document.Mcp/GnOuGo.Document.Mcp.dll",
+      "version": "1.0.0+a66514c5f2cdd6aa3b6facad317c674a6e16ab60",
+      "sha256": "547d905ce4a0ba32d65183a4948f4bf0ad72137b602ebe071bbabeec03880c31"
+    }
+  ],
+  "releaseBuild": {
+    "warnings": 0,
+    "errors": 0
+  },
+  "frontendReadiness": {
+    "evidence": "actual Agent.Server; browser readiness only; no inference",
+    "assetsDelivered": true,
+    "helperRegistered": true,
+    "interactiveCircuit": true,
+    "errors": []
+  },
+  "browserPlanningObserver": {
+    "stderr": "Observer stopped during planning page (timeout).",
+    "planningScreenshotsPresent": false,
+    "explanation": "The separate planning page observer timed out during startup. The interactive readiness test passed, and the protected event and exchange export finished."
+  },
+  "delegatedEvidenceSha256": "e6d392aef638b3c1314ab02140f858a25d452ae21f1b2e2c2375497aefd2928b",
+  "freshBriefRegression": {
+    "source": "ffe7d0f1d92a45f86aaccd3a20b8980c7b96340b",
+    "testedChange": "Use the checked index to take href directly from the Browser prefix links in the one-product batch. The normal visit receives the validated batch field.",
+    "baseline": "a66514c5f2cdd6aa3b6facad317c674a6e16ab60",
+    "baselineContextCases": {
+      "total": 2,
+      "passed": 1,
+      "failed": 1,
+      "sha256": "77f73d94114ff503acc9945fa1669eccc68ed92b6770196853cf60bb9dab3e2c"
+    },
+    "reason": "The scenario asserted an earlier version of the field-extraction instruction. Its updated checks cover the explicit hasTextMatches guard and the extraction inputs for visit status, page identity and observed errors.",
+    "freshAmazonContextAndFirstProductsCases": {
+      "total": 66,
+      "passed": 66,
+      "failed": 0,
+      "sha256": "0ecca7298c53ebac903edec49bb50db7c0e0b567c636d65e2adf7b8a269c1f58"
+    }
+  },
+  "scopedRepairEvidence": {
+    "implementationSource": "a03bfb4a",
+    "integratedSource": "739ca7823fd6527c5c346d72a93f074bbf3e6cd4",
+    "baselineSource": "a66514c5f2cdd6aa3b6facad317c674a6e16ab60",
+    "issuedRevision": 87,
+    "firstRepair": {
+      "editablePaths": [
+        "/tasks/visit/inputs/url"
+      ],
+      "allowedActions": [
+        "replace",
+        "remove"
+      ],
+      "issuedPromptCharacters": 79877,
+      "regeneratedPromptCharacters": 82948,
+      "issuedEstimatedInputTokens": 41995,
+      "regeneratedEstimatedInputTokens": 43990,
+      "checkedOriginalConditionCharacters": 1748,
+      "forwardedBatchExportCharacters": 561,
+      "readOnlyProducerTaskLinks": 6,
+      "sourceOperationLink": true
+    },
+    "alternatives": {
+      "withinOriginalScope": "The pinned compiler accepts reselecting the checked original at the consumer.",
+      "separateScope": "Updating the record exported by the producer requires an edit to the producer."
+    },
+    "originalRegression": "The retained compiler failed the new nested foreach test on the missing source comparison.",
+    "correctedFocusedTests": 136,
+    "providerCalls": 0,
+    "liveRepairCallsAvoided": null,
+    "privateLogHashes": {
+      "repair-iteration-final-suite.log": "c151ea10c4491e6aa5867e64851762599737197fbb5ba4a7eaeec9bf003ac97b",
+      "repair-iteration-pinned-red.log": "3f321733a1a68aa9775fbf9065f9c8fae49c79ecd042a4a1aa6d40b3854de0dc",
+      "amazon-e-review-tool/repair-evidence-offline/measured-final.log": "05317be9bcef797bf61696518cc4fd74b07213ed1d1114b9d99a955b7a68e93c",
+      "amazon-e-review-tool/repair-evidence-offline/compiler-independent.log": "d5ed2a245f29498f5ec7e23a5f2b60a4d2f8cb4ec19a61603a550e9c7940ef8f"
+    }
+  }
+}

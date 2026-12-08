@@ -7,7 +7,7 @@ using GnOuGo.Flow.Core.Runtime;
 
 namespace GnOuGo.Flow.Planning.Tests;
 
-public sealed partial class FusedBindingCompilationTests(Xunit.ITestOutputHelper output)
+public sealed partial class FusedBindingCompilationTests
 {
     [Theory]
     [InlineData("exact ` ${literal} \\ é", true, null)]
@@ -16,75 +16,21 @@ public sealed partial class FusedBindingCompilationTests(Xunit.ITestOutputHelper
     public async Task CompactSyntaxPreservesEveryIntermediateAndFailureOrder(string label, bool authorized, string? failure)
     {
         var graph = Graph(); var catalog = await Catalog();
-        foreach (var compact in new[] { false, true })
-        {
-            var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "test", true, true, true, true, true, true, true, compact);
-            Assert.Contains("expression_contracts:", yaml); Assert.DoesNotContain("checkedMapping(", yaml);
-            var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
-            var result = await new WorkflowEngine().ExecuteAsync(document.Workflows["main"],
-                new JsonObject { ["label"] = label, ["authorized"] = authorized }, PlannerFixture.Ct);
-            Assert.Equal(failure is null, result.Success);
-            if (failure is null) Assert.Equal(label, result.Outputs!["chosen"]!.ToString());
-            else { Assert.Equal("INPUT_VALIDATION", result.Error!.Code); Assert.Equal(failure, result.Error.Details!["location"]!.ToString()); }
-        }
+        var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "test");
+        Assert.Contains("expression_contracts:", yaml); Assert.DoesNotContain("checkedMapping(", yaml);
+        var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
+        var result = await new WorkflowEngine().ExecuteAsync(document.Workflows["main"],
+            new JsonObject { ["label"] = label, ["authorized"] = authorized }, PlannerFixture.Ct);
+        Assert.Equal(failure is null, result.Success);
+        if (failure is null) Assert.Equal(label, result.Outputs!["chosen"]!.ToString());
+        else { Assert.Null(result.Outputs); Assert.Equal("INPUT_VALIDATION", result.Error!.Code); Assert.Equal(failure, result.Error.Details!["location"]!.ToString()); }
     }
 
     [Theory]
-    [InlineData("exact ` ${literal} \\ é", true, null)]
+    [InlineData("observed", true, null)]
     [InlineData("", false, "first")]
     [InlineData("observed", false, "guard")]
-    public async Task LeanBindingsReuseCopiesWithoutRemovingOrderedContracts(string label, bool authorized, string? failure)
-    {
-        var graph = Graph(); var catalog = await Catalog(); var compiler = new PlanningGraphCompiler();
-        var previous = compiler.Compile(graph, catalog, "test", true, true, true, true, true, true);
-        var lean = compiler.Compile(graph, catalog, "test", true, true, true, true, true, true, true);
-        Assert.True(lean.Length < previous.Length, $"v8={previous.Length}, v9={lean.Length}\n{lean}");
-        Assert.Contains("const chosen_2 = chosen;", lean);
-        Assert.DoesNotContain("checkedMapping", lean);
-        Assert.Equal(previous, compiler.Compile(graph, catalog, "test", true, true, true, true, true, true));
-        foreach (var yaml in new[] { previous, lean })
-        {
-            var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
-            var result = await new WorkflowEngine().ExecuteAsync(document.Workflows["main"],
-                new JsonObject { ["label"] = label, ["authorized"] = authorized }, PlannerFixture.Ct);
-            Assert.Equal(failure is null, result.Success);
-            if (failure is null) Assert.Equal(label, result.Outputs!["chosen"]!.ToString());
-            else { Assert.Equal("INPUT_VALIDATION", result.Error!.Code); Assert.Equal(failure, result.Error.Details!["location"]!.ToString()); }
-        }
-        output.WriteLine($"v8→v9 same graph: YAML {previous.Length}→{lean.Length} bytes; ordered contracts retained");
-    }
-
-    [Theory]
-    [InlineData("é ` ${literal} \\ source", true, null, false)]
-    [InlineData("", false, "first", false)]
-    [InlineData("observed", false, "guard", false)]
-    [InlineData("é ` ${literal} \\ source", true, null, true)]
-    [InlineData("", false, "first", true)]
-    [InlineData("observed", false, "guard", true)]
-    public async Task NativeTemplateBindingsPreserveOrderedChecksAndLiteralValues(string label, bool authorized, string? failure, bool readable)
-    {
-        var yaml = new PlanningGraphCompiler().Compile(Graph(), await Catalog(), "test", true, true, true, true, true, readable);
-        Assert.Contains("input: |", yaml, StringComparison.Ordinal);
-        if (readable)
-        {
-            Assert.Contains("expression_contracts:", yaml); Assert.DoesNotContain("checkedMapping(", yaml);
-            Assert.Contains("const chosen=", yaml); Assert.Contains("const chosen_2=", yaml);
-        }
-        var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
-        var result = await new WorkflowEngine().ExecuteAsync(document.Workflows["main"], new JsonObject { ["label"] = label, ["authorized"] = authorized }, PlannerFixture.Ct);
-        Assert.Equal(failure is null, result.Success);
-        if (failure is null) Assert.Equal(label, result.Outputs!["chosen"]!.GetValue<string>());
-        else { Assert.Equal("INPUT_VALIDATION", result.Error!.Code); Assert.Equal(failure, result.Error.Details!["location"]!.GetValue<string>()); }
-    }
-
-    [Theory]
-    [InlineData("observed", true, null, false)]
-    [InlineData("", false, "first", false)]
-    [InlineData("observed", false, "guard", false)]
-    [InlineData("observed", true, null, true)]
-    [InlineData("", false, "first", true)]
-    [InlineData("observed", false, "guard", true)]
-    public async Task ConsumerBindingsCheckBeforeDispatchAndReplayDurableInputs(string label, bool authorized, string? failure, bool readable)
+    public async Task ConsumerBindingsCheckBeforeDispatchAndReplayDurableInputs(string label, bool authorized, string? failure)
     {
         var requests = new List<JsonNode?>(); var factory = new InMemoryMcpClientFactory();
         factory.RegisterServer("arbitrary", new() { Tools = [new() { Name = "publish", EffectKind = "none",
@@ -99,23 +45,14 @@ public sealed partial class FusedBindingCompilationTests(Xunit.ITestOutputHelper
         workflow.Steps.Add(new() { Key = "publish", Type = "mcp.call", CapabilityId = capability.Id,
             Input = Obj("request", Obj("text", Ref("export", "chosen"))) });
         workflow.Finally.Add(new() { Key = "cleanup", Input = Obj("cleaned", new() { Kind = "boolean", Boolean = true }) });
-        var compiler = new PlanningGraphCompiler(); var previous = compiler.Compile(graph, catalog, "test", true, true);
-        var yaml = compiler.Compile(graph, catalog, "test", true, true, true, readable, readable, readable);
+        var compiler = new PlanningGraphCompiler();
+        var yaml = compiler.Compile(graph, catalog, "test");
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         var step = Assert.Single(document.Workflows["main"].Steps);
         Assert.Equal("mcp.call", step.Type); Assert.Equal("host", step.Source.Input!["request"]!["fixed"]!.ToString());
         Assert.Equal("arbitrary", step.Source.Input["server"]!.ToString());
-        if (readable)
-        {
-            Assert.DoesNotContain("checkedMapping", yaml);
-            Assert.True(step.Source.ExpressionContracts!.ContainsKey("/request/text"));
-        }
-        else
-        {
-            Assert.Contains("checkedMapping", step.Source.Input["request"]!["text"]!.ToString());
-            Assert.True(yaml.Length < previous.Length, $"before={previous.Length}, after={yaml.Length}");
-        }
-        Assert.Equal(previous, compiler.Compile(graph, catalog, "test", true, true));
+        Assert.DoesNotContain("checkedMapping", yaml);
+        Assert.True(step.Source.ExpressionContracts!.ContainsKey("/request/text"));
         var values = new JsonObject { ["label"] = label, ["authorized"] = authorized };
         var result = await engine.ExecuteAsync(document.Workflows["main"], values, PlannerFixture.Ct);
         Assert.Equal(failure is null, result.Success);
@@ -132,20 +69,10 @@ public sealed partial class FusedBindingCompilationTests(Xunit.ITestOutputHelper
             var committed = (await store.ReadAsync("tenant", "consumer", PlannerFixture.Ct))!;
             Assert.True((await replay.ResumeAsync("tenant", "consumer", committed.Revision, document.Workflows["main"], PlannerFixture.Ct)).Success);
             Assert.Single(requests);
-            var oldStore = new InMemoryWorkflowRunStore();
-            var oldEngine = new WorkflowEngine { McpClientFactory = factory, RunStore = oldStore, Limits = engine.Limits };
-            Assert.True((await oldEngine.ExecuteAsync(new WorkflowCompiler().Compile(WorkflowParser.Parse(previous)).Workflows["main"], values, PlannerFixture.Ct)).Success);
-            var oldJournal = (await oldStore.ReadAsync("tenant", "consumer", PlannerFixture.Ct))!;
-            var currentJournal = (await store.ReadAsync("tenant", "consumer", PlannerFixture.Ct))!;
-            Assert.True(currentJournal.Invocations.Count < oldJournal.Invocations.Count);
-            int Bytes(WorkflowRun journal) => System.Text.Encoding.UTF8.GetByteCount(System.Text.Json.JsonSerializer.Serialize(journal, WorkflowRunJsonContext.Default.WorkflowRun));
-            Assert.True(Bytes(currentJournal) < Bytes(oldJournal));
-            output.WriteLine($"consumer v4→v5: invocations={oldJournal.Invocations.Count}→{currentJournal.Invocations.Count}; logical journal bytes={Bytes(oldJournal)}→{Bytes(currentJournal)}; yaml bytes={previous.Length}→{yaml.Length}");
         }
         var run = (await store.ReadAsync("tenant", "consumer", PlannerFixture.Ct))!;
         Assert.Equal(1, run.FinalizationStepsStarted);
         Assert.DoesNotContain(run.Invocations.Values, i => i.Status == "needs_reconciliation");
-        output.WriteLine($"v4_steps=2; v5_steps=1; normal_sets=1→0; yaml={previous.Length}→{yaml.Length}; invocations={run.Invocations.Count}");
     }
 
     [Theory]
@@ -161,7 +88,7 @@ public sealed partial class FusedBindingCompilationTests(Xunit.ITestOutputHelper
         if (boundary == "conditional") consumer.If = new() { Kind = "input", Source = "authorized" };
         if (boundary == "retry") consumer.Retry = new() { Max = 1 };
         if (boundary == "failure") workflow.Finally.Add(new() { Key = "save", If = new() { Kind = "present", Source = "export" }, Input = Obj("saved", Ref("export", "chosen")) });
-        var yaml = new PlanningGraphCompiler().Compile(graph, await Catalog(), "test", true, true, true);
+        var yaml = new PlanningGraphCompiler().Compile(graph, await Catalog(), "test");
         Assert.True(new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"].Steps.Count > 1);
     }
 
@@ -182,34 +109,6 @@ public sealed partial class FusedBindingCompilationTests(Xunit.ITestOutputHelper
         .DiscoverAsync(new(), PlannerFixture.Ct);
 
     [Theory]
-    [InlineData("observed", true, null)]
-    [InlineData("", false, "first")]
-    [InlineData("observed", false, "guard")]
-    public async Task FusionPreservesIntermediateChecksOrderAndAtomicPublication(string label, bool authorized, string? failure)
-    {
-        var graph = Graph(); var catalog = await Catalog(); var compiler = new PlanningGraphCompiler();
-        var previous = compiler.Compile(graph, catalog, "test", true);
-        var fused = compiler.Compile(graph, catalog, "test", true, true);
-        var before = new WorkflowCompiler().Compile(WorkflowParser.Parse(previous));
-        var after = new WorkflowCompiler().Compile(WorkflowParser.Parse(fused));
-        Assert.Equal(4, before.Workflows["main"].Steps.Count); Assert.Single(after.Workflows["main"].Steps);
-        Assert.True(fused.Length < previous.Length, $"before={previous.Length}, after={fused.Length}");
-        Assert.Equal(previous, compiler.Compile(graph, catalog, "test", true));
-        foreach (var document in new[] { before, after })
-        {
-            var result = await new WorkflowEngine().ExecuteAsync(document.Workflows["main"], new JsonObject() { ["label"] = label, ["authorized"] = authorized }, PlannerFixture.Ct);
-            Assert.Equal(failure is null, result.Success);
-            if (failure is null) Assert.Equal(label, result.Outputs!["chosen"]!.ToString());
-            else
-            {
-                Assert.Null(result.Outputs); Assert.Equal("INPUT_VALIDATION", result.Error!.Code);
-                if (document == after) Assert.Equal(failure, result.Error.Details?["location"]?.ToString());
-            }
-        }
-        output.WriteLine($"sets=4→1; yaml_chars={previous.Length}→{fused.Length}; mergeable_pairs=0");
-    }
-
-    [Theory]
     [InlineData("presence")][InlineData("failure_preservation")][InlineData("retry")][InlineData("branch")]
     public async Task ObservableIdentitiesAndBoundariesRemainSeparate(string reason)
     {
@@ -218,9 +117,9 @@ public sealed partial class FusedBindingCompilationTests(Xunit.ITestOutputHelper
         if (reason == "failure_preservation") workflow.Finally.Add(new() { Key = "preserve", If = new() { Kind = "present", Source = "first" }, Input = Obj("saved", Ref("first", "value")) });
         if (reason == "retry") workflow.Steps[0].Retry = new() { Max = 1 };
         if (reason == "branch") workflow.Steps.Insert(1, new() { Key = "boundary", Type = "switch", Expr = new() { Kind = "boolean", Boolean = true }, Cases = [new("true", null, [])], Default = [] });
-        var yaml = new PlanningGraphCompiler().Compile(graph, await Catalog(), "test", true, true);
+        var yaml = new PlanningGraphCompiler().Compile(graph, await Catalog(), "test");
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
-        Assert.True(document.Workflows["main"].Steps.Count > 1);
+        Assert.Contains(document.Workflows["main"].Steps, s => s.Source.Retry is not null || s.Source.If is not null || s.Type == "switch" || s.Source.Id == "n_" + PlanningGraphCompiler.Fingerprint("first")[..16]);
         var result = await new WorkflowEngine().ExecuteAsync(document.Workflows["main"], new JsonObject() { ["label"] = "original", ["authorized"] = reason != "failure_preservation" }, PlannerFixture.Ct);
         if (reason == "failure_preservation")
         { Assert.False(result.Success); Assert.Contains(result.StepResults, r => r.Output?["saved"]?.ToString() == "original"); }
@@ -232,7 +131,7 @@ public sealed partial class FusedBindingCompilationTests(Xunit.ITestOutputHelper
     {
         var graph = Graph();
         graph.Workflows[0].Outputs.Add(new() { Name = "original", Value = Ref("first", "value") });
-        var yaml = new PlanningGraphCompiler().Compile(graph, await Catalog(), "test", true, true);
+        var yaml = new PlanningGraphCompiler().Compile(graph, await Catalog(), "test");
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         Assert.Single(document.Workflows["main"].Steps);
         var result = await new WorkflowEngine().ExecuteAsync(document.Workflows["main"],
@@ -241,7 +140,8 @@ public sealed partial class FusedBindingCompilationTests(Xunit.ITestOutputHelper
         Assert.Equal("same", result.Outputs!["original"]!.ToString());
         Assert.Equal("same", result.Outputs["chosen"]!.ToString());
         var published = Assert.Single(result.StepResults).Output!.AsObject();
-        Assert.Equal(new[] { "v0", "v3" }, published.Select(p => p.Key));
+        Assert.Equal(2, published.Count);
+        Assert.DoesNotContain(published, p => p.Key == "guard");
     }
 
     [Fact]

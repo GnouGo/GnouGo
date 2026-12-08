@@ -60,31 +60,21 @@ public sealed class WorkflowCallExecutor : IStepExecutor
 
         WorkflowCallResolution resolution;
         if (ctx.ReadRecordedControl("workflow") is JsonObject saved)
-        {
-            var document = JsonSerializer.Deserialize(saved["document"], WorkflowRunJsonContext.Default.WorkflowDocument)
-                ?? throw new WorkflowRunConflictException("The resolved workflow journal is invalid.");
-            var compiled = new WorkflowCompiler().Compile(document);
-            var name = saved["name"]!.GetValue<string>();
-            resolution = new() { Workflow = compiled.Workflows[saved["workflowKey"]!.GetValue<string>()], WorkflowName = name, CallStackKey = saved["stackKey"]?.GetValue<string>() };
-        }
+            resolution = RestoreResolution(ctx, kind, saved);
         else
         {
             resolution = await ctx.Engine.WorkflowCallResolver.ResolveAsync(new WorkflowCallResolutionContext
-        {
-            Engine = ctx.Engine,
-            Ref = refObj,
-            Kind = kind,
-            CallDepth = ctx.CallDepth,
-            CallStack = ctx.CallStack,
-            ActiveDocument = ctx.ActiveDocument
-        }, ct);
-            await ctx.RecordControlAsync("workflow", () => new JsonObject
             {
-                ["name"] = resolution.WorkflowName, ["workflowKey"] = resolution.Workflow.Name, ["stackKey"] = resolution.CallStackKey,
-                ["document"] = JsonSerializer.SerializeToNode(resolution.Workflow.Document.Source, WorkflowRunJsonContext.Default.WorkflowDocument)
+                Engine = ctx.Engine,
+                Ref = refObj,
+                Kind = kind,
+                CallDepth = ctx.CallDepth,
+                CallStack = ctx.CallStack,
+                ActiveDocument = ctx.ActiveDocument
             }, ct);
+            if (ctx.Engine.Journal is { } journal)
+                await ctx.RecordControlAsync("workflow", () => CaptureResolution(ctx, journal, kind, resolution), ct);
         }
-
 
         if (!string.IsNullOrWhiteSpace(resolution.CallStackKey) && ctx.CallStack.Contains(resolution.CallStackKey))
         {
@@ -94,6 +84,42 @@ public sealed class WorkflowCallExecutor : IStepExecutor
         }
 
         return await ExecuteResolvedWorkflow(ctx, resolution, args, ct);
+    }
+
+    private static JsonObject CaptureResolution(StepExecutionContext ctx, WorkflowRunJournal journal, string kind, WorkflowCallResolution resolution)
+    {
+        var target = resolution.Workflow;
+        var record = new JsonObject { ["name"] = resolution.WorkflowName, ["workflowKey"] = target.Name, ["stackKey"] = resolution.CallStackKey };
+        // The durable entry point checks this definition hash before each execution and resume.
+        if (kind == "local" && journal.RootDocument is { } root && ReferenceEquals(root, ctx.ActiveDocument) && ReferenceEquals(root, target.Document) &&
+            root.Workflows.TryGetValue(target.Name, out var member) && ReferenceEquals(member, target))
+            record["rootDefinitionHash"] = journal.Run.DefinitionHash;
+        else
+            record["document"] = JsonSerializer.SerializeToNode(target.Document.Source, WorkflowRunJsonContext.Default.WorkflowDocument);
+        return record;
+    }
+
+    private static WorkflowCallResolution RestoreResolution(StepExecutionContext ctx, string kind, JsonObject saved)
+    {
+        CompiledDocument compiled;
+        if (saved.ContainsKey("rootDefinitionHash"))
+        {
+            var journal = ctx.Engine.Journal!;
+            if (kind != "local" || journal.RootDocument is not { } root ||
+                saved["rootDefinitionHash"]?.GetValue<string>() != journal.Run.DefinitionHash || saved.ContainsKey("document"))
+                throw new WorkflowRunConflictException("The recorded local workflow definition differs from its execution owner.");
+            compiled = root;
+        }
+        else
+        {
+            var document = JsonSerializer.Deserialize(saved["document"], WorkflowRunJsonContext.Default.WorkflowDocument)
+                ?? throw new WorkflowRunConflictException("The resolved workflow journal is invalid.");
+            compiled = new WorkflowCompiler().Compile(document);
+        }
+        if (saved["workflowKey"]?.GetValue<string>() is not { } key || !compiled.Workflows.TryGetValue(key, out var target) || !ReferenceEquals(compiled, target.Document) ||
+            saved["name"]?.GetValue<string>() is not { } name)
+            throw new WorkflowRunConflictException("The recorded workflow target is unavailable.");
+        return new() { Workflow = target, WorkflowName = name, CallStackKey = saved["stackKey"]?.GetValue<string>() };
     }
 
     internal static async Task<JsonNode?> ExecuteResolvedWorkflow(

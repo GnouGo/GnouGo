@@ -1,0 +1,66 @@
+{
+  "owner": "amazon-workbook-20261129-c",
+  "runSource": "e53e7b945c5be7d97097dfcad02aff3cd4637e80",
+  "revision": 95,
+  "candidateHash": "3ce6f6b492f897ef3f914c125ab67318ce0f83da38b49160c44732c0e58cd2ea",
+  "projection": "product.entry",
+  "reviews": [
+    {
+      "requestNumber": 35,
+      "requestHash": "87c184640647a35d61bb67d4f25e22763542e499d8aaaa6c4899493a7a1c733c",
+      "responseHash": "37a4706219e055863c3a7bd4707415c7973f4a2bf378e6c3c7748b7f3efd439e",
+      "verdict": "needs_change"
+    },
+    {
+      "requestNumber": 37,
+      "requestHash": "548d66be94642a946bf74f041947783b7f697b7b5368a955b4e286a2a9aefd3f",
+      "responseHash": "210b93a8533c6eec451fc29bd8aeaf5988e8c10728001328b5241fbc77000430",
+      "verdict": "needs_change"
+    }
+  ],
+  "finding": "Both reviews treated a right-hand checked read as reachable after a false range predicate. Their projected operand trees retained the guard order. The issued instructions omitted the evaluator’s short-circuit semantics.",
+  "retainedProjectionReplay": {
+    "sameTypedTaskValueForBothReviews": true,
+    "boundsPrecedeIndexedReads": true,
+    "originalValueBytes": 2811,
+    "reprojectedValueBytes": 2326,
+    "modelCalls": 0
+  },
+  "runtimeControls": {
+    "operators": [
+      "and",
+      "or"
+    ],
+    "operandOrders": [
+      "range check first",
+      "indexed read first"
+    ],
+    "positions": [
+      -1,
+      0,
+      1
+    ],
+    "arrayLength": 1,
+    "observed": "The range-first AND returned false and the range-first OR returned true outside the array. Both orders returned true on the matching element. When the indexed read came first both operators failed both bounds with CONTRACT_UNSATISFIED."
+  },
+  "validation": {
+    "beforePresentationChange": {
+      "total": 4,
+      "passed": 0,
+      "failed": 4,
+      "notExecuted": 0
+    },
+    "afterChange": {
+      "total": 88,
+      "passed": 88,
+      "failed": 0,
+      "notExecuted": 0
+    },
+    "afterScope": "BusinessProjection*, BusinessReview* and PositionalBindingTests. The four guard fixtures inspect the final provider-bound local and completed-workflow prompts after request preparation.",
+    "plannerReleaseBuild": {
+      "warnings": 0,
+      "errors": 0
+    }
+  },
+  "liveOutcome": "The original reviews and owner remain authoritative. These offline checks did not produce a new business verdict or execute the Amazon workflow."
+}

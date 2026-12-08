@@ -52,7 +52,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
                 EnvironmentVariables = new() { ["Document__DefaultWorkingDirectory"] = root, ["OpenTelemetry__Enabled"] = "false" }
             } });
             var published = Assert.Single(await (await transport.GetClientAsync("document", ct)).ListToolsAsync(ct), t => t.Name == "document_write");
-            var captured = Assert.Single(RealProductContracts.Capture(new DocumentPolicy(new(), root))["document"]!.AsArray(), t => t!["name"]!.ToString() == "document_write")!;
+            var captured = Assert.Single(RealProductContracts.Capture(new DocumentPolicy(new() { DefaultWorkingDirectory = root }, root))["document"]!.AsArray(), t => t!["name"]!.ToString() == "document_write")!;
             Assert.True(JsonNode.DeepEquals(published.InputSchema, captured["inputSchema"]));
             Assert.True(JsonNode.DeepEquals(published.OutputSchema, captured["outputSchema"]));
             var engine = new WorkflowEngine { McpClientFactory = transport };
@@ -70,7 +70,7 @@ public sealed partial class LocalProductOutcomeExecutionTests
                     Operation = TaskOperations.Describe(catalog.Capabilities.Single(c => c.Method == "document_write")).Id,
                     Inputs = [new("filePath", new() { Kind = "string", Text = "exact.xlsx" }), new("rows", binding)] }],
                     Outputs = [new("path", V10Output("persist", "filePath"))] } };
-            var compiled = BusinessCompilation(plan, catalog, "compact-bindings-v10");
+            var compiled = BusinessCompilation(plan, catalog);
             Assert.DoesNotContain("llm.call", compiled.Yaml); Assert.DoesNotContain("mapping.dynamic", compiled.Yaml);
             var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(compiled.Yaml));
             var result = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject { ["records"] = rows }, ct);

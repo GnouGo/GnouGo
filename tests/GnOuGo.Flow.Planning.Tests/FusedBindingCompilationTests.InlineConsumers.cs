@@ -26,17 +26,14 @@ public sealed partial class FusedBindingCompilationTests
             ["type"] = "object", ["properties"] = new JsonObject(owner.Steps.Select(n => new KeyValuePair<string, JsonNode?>(n.Key, n.OutputSchema!.Contract!.DeepClone()))),
             ["required"] = new JsonArray(owner.Steps.Select(n => (JsonNode?)JsonValue.Create(n.Key)).ToArray()) } }, Value = source });
         var catalog = await Catalog();
-        foreach (var inline in new[] { false, true })
-        {
-            var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "test", true, true, true, true, true, true, true, true, inline);
-            var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
-            Assert.Equal(inline && !whole ? 1 : 4, document.Workflows["main"].Steps[0].Source.Steps!.Count);
-            var input = new JsonObject { ["label"] = new string('x', 1_200_000), ["authorized"] = authorized };
-            var result = await new WorkflowEngine().ExecuteAsync(document.Workflows["main"], input, PlannerFixture.Ct);
-            Assert.Equal(authorized, result.Success);
-            if (authorized) Assert.Equal(input["label"]!.ToString(), result.Outputs!["chosen"]!.ToString());
-            else Assert.Equal("INPUT_VALIDATION", result.Error!.Code);
-        }
+        var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "test");
+        var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
+        Assert.Equal(!whole ? 1 : 4, document.Workflows["main"].Steps[0].Source.Steps!.Count);
+        var input = new JsonObject { ["label"] = new string('x', 1_200_000), ["authorized"] = authorized };
+        var result = await new WorkflowEngine().ExecuteAsync(document.Workflows["main"], input, PlannerFixture.Ct);
+        Assert.Equal(authorized, result.Success);
+        if (authorized) Assert.Equal(input["label"]!.ToString(), result.Outputs!["chosen"]!.ToString());
+        else Assert.Equal("INPUT_VALIDATION", result.Error!.Code);
     }
 
     [Theory]
@@ -52,23 +49,15 @@ public sealed partial class FusedBindingCompilationTests
             new("data", Obj("chosen", Ref("export", "chosen")))] } });
         workflow.Outputs.Add(new() { Name = "text", Value = Ref("render", "text") });
         var catalog = await Catalog();
-        foreach (var inline in new[] { false, true })
-        {
-            var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "test", true, true, true, true, true, true, true, true, inline);
-            var doc = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
-            if (failure is null && Environment.GetEnvironmentVariable("GNOU_GO_V11_EXAMPLES") is { Length: > 0 } folder)
-            {
-                Directory.CreateDirectory(folder);
-                File.WriteAllText(Path.Combine(folder, inline ? "multiple-inputs-v11.yaml" : "multiple-inputs-v10.yaml"), yaml);
-            }
-            Assert.Equal(inline ? 1 : 2, doc.Workflows["main"].Steps.Count);
-            if (inline) Assert.True(doc.Workflows["main"].Steps[0].Source.ExpressionContracts!.ContainsKey(""));
-            var result = await new WorkflowEngine().ExecuteAsync(doc.Workflows["main"], new JsonObject {
-                ["label"] = label, ["authorized"] = authorized, ["pattern"] = "{{chosen}}" }, PlannerFixture.Ct);
-            Assert.Equal(failure is null, result.Success);
-            if (failure is null) Assert.Equal(label, result.Outputs!["text"]!.ToString());
-            else { Assert.Equal("INPUT_VALIDATION", result.Error!.Code); Assert.Equal(failure, result.Error.Details!["location"]!.ToString()); }
-        }
+        var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "test");
+        var doc = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
+        Assert.Single(doc.Workflows["main"].Steps);
+        Assert.True(doc.Workflows["main"].Steps[0].Source.ExpressionContracts!.ContainsKey(""));
+        var result = await new WorkflowEngine().ExecuteAsync(doc.Workflows["main"], new JsonObject {
+            ["label"] = label, ["authorized"] = authorized, ["pattern"] = "{{chosen}}" }, PlannerFixture.Ct);
+        Assert.Equal(failure is null, result.Success);
+        if (failure is null) Assert.Equal(label, result.Outputs!["text"]!.ToString());
+        else { Assert.Equal("INPUT_VALIDATION", result.Error!.Code); Assert.Equal(failure, result.Error.Details!["location"]!.ToString()); }
     }
 
     [Fact]
@@ -79,7 +68,7 @@ public sealed partial class FusedBindingCompilationTests
         workflow.Steps.Add(new() { Key = "render", Type = "template.render", Input = new() { Kind = "object", Members = [
             new("template", new() { Kind = "string", Text = "{{chosen}}" }), new("data", Obj("chosen", Ref("export", "chosen")))] } });
         workflow.Outputs.Add(new() { Name = "text", Value = Ref("render", "text") });
-        var yaml = new PlanningGraphCompiler().Compile(graph, await Catalog(), "test", true, true, true, true, true, true, true, true, true);
+        var yaml = new PlanningGraphCompiler().Compile(graph, await Catalog(), "test");
         var doc = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         Assert.Equal(2, doc.Workflows["main"].Steps.Count);
         Assert.Equal("n_" + PlanningGraphCompiler.Fingerprint("first")[..16], doc.Workflows["main"].Steps[0].Id);
@@ -104,7 +93,7 @@ public sealed partial class FusedBindingCompilationTests
         var graph = Graph(); var workflow = graph.Workflows[0]; workflow.Outputs.Clear();
         workflow.Steps.Add(new() { Key = "publish", Type = "mcp.call", CapabilityId = capability.Id,
             Input = Obj("request", new() { Kind = "object", Members = [new("text", Ref("export", "chosen")), new("other", new() { Kind = "input", Source = "label" })] }) });
-        var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "test", true, true, true, true, true, true, true, true, true);
+        var yaml = new PlanningGraphCompiler().Compile(graph, catalog, "test");
         var doc = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
         // One shared expression would conceal the host-owned /fixed field.
         // Retain preparation instead of weakening literal-binding validation.

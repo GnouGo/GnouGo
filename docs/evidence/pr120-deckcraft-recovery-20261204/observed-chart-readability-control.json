@@ -1,0 +1,586 @@
+{
+  "sourceOwner": "740194f0f7494cf5a93e9625d3a70e13",
+  "execution": "f89bc11ac0fdb1988e28840c017ed771",
+  "worker": "1bc5ca07a67c34249d7a4df347f67122113afbd5",
+  "oneScopedTask": "correct_observed_slide",
+  "workerPublisher": {
+    "root": "gnougo-pr120-dec4-local-calls",
+    "assemblySha256": "7d53333af320431cd2918123c24d53b6473e48cd13a6b1c8e7f8f974e478c578",
+    "previousVersion": "json-v1:e628b8b7213b3ce00e32e9a595a61b9a8f21991f29c5b4981a9e46e3a3ae7fff",
+    "currentVersion": "json-v1:e628b8b7213b3ce00e32e9a595a61b9a8f21991f29c5b4981a9e46e3a3ae7fff",
+    "changedFields": [],
+    "acceptedSavedSelection": true,
+    "toolCalls": 0,
+    "providerAttempts": 0
+  },
+  "unchargedRebuild": {
+    "sourcePlan": "96ecc59859fabde9c31d7b73cb48fc6bfa9fc7a141479db4e861d805303e4d05",
+    "destinationBaseline": "60b0c33152a4ce8d5425b7a4ed6734863361a0fcd25a83498b38320f4c0a7c78",
+    "destinationCandidate": "49f3565c616f28495f34657db08d094be0366c1fc223936333961bebb74ea114",
+    "taskCount": 184,
+    "scopes": 1,
+    "fullDiagnostics": 0,
+    "providerAttempts": 0,
+    "localReviewPhase": "construction_local_judge",
+    "localRequestBytes": 406006,
+    "estimatedInputTokens": 135592,
+    "phaseInputLimit": 8000,
+    "executableRuntimeDiagnostics": 0,
+    "destinationYamlSha256": "bcd6bf1046392700fd32ea0d2a65d90ef274248b64bd2d4857c48215c6afa693",
+    "destinationYamlBytes": 3811442
+  },
+  "retainedScopedTasksFileSha256": "c5a768a247ea36d283d77d045c0550cb944b89a6f4d46f4296c19061745907aa",
+  "caseCount": 36,
+  "matchingEffects": "Against the prior qualified scope, the two positive chart-label cases add only legend=null. All other outcomes, native calls and execution-step counts match.",
+  "runtimeCases": [
+    {
+      "case": "match",
+      "recipeIndex": 0,
+      "slideIndex": 1,
+      "applied": true,
+      "nativeCalls": 7,
+      "stepsExecuted": 236,
+      "nativeCallsSha256": "8208e507705fc048fc9d222779154c63a1c492d852311e6af5efac997ba9098e",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "match",
+      "recipeIndex": 1,
+      "slideIndex": 1,
+      "applied": true,
+      "nativeCalls": 13,
+      "stepsExecuted": 236,
+      "nativeCallsSha256": "239e79028402b33fd57e32b5805da1484d8d9611ece0e3b0d03bc233071b40ad",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "match",
+      "recipeIndex": 2,
+      "slideIndex": 1,
+      "applied": true,
+      "nativeCalls": 15,
+      "stepsExecuted": 416,
+      "nativeCallsSha256": "8789a4a04e7f7b76f6841542631ce48adff5015dae1d1e92721ac7c4a00858e5",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "match",
+      "recipeIndex": 3,
+      "slideIndex": 2,
+      "applied": true,
+      "nativeCalls": 3,
+      "stepsExecuted": 72,
+      "nativeCallsSha256": "c3dc67a52964306e9ad16d115204445a6ce052a0d6ed4bb90d6c55ca58ddc58d",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "match",
+      "recipeIndex": 4,
+      "slideIndex": 3,
+      "applied": true,
+      "nativeCalls": 5,
+      "stepsExecuted": 76,
+      "nativeCallsSha256": "0b7e87b7052042d7352c3ab2e372378f318497a56d1028368f7ee838beaeb4c4",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "match",
+      "recipeIndex": 5,
+      "slideIndex": 4,
+      "applied": true,
+      "nativeCalls": 9,
+      "stepsExecuted": 145,
+      "nativeCallsSha256": "5003e6cb726e7ff8a1e2016d48665a24cdbbb1e4d6aaec5f0b98e2553d6832df",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "match",
+      "recipeIndex": 6,
+      "slideIndex": 4,
+      "applied": true,
+      "nativeCalls": 2,
+      "stepsExecuted": 106,
+      "nativeCallsSha256": "fa362e4303e6f77415eee2abb2d5588e3b756fd8a2332a68b0021c7af6b70b1e",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "match",
+      "recipeIndex": 7,
+      "slideIndex": 6,
+      "applied": true,
+      "nativeCalls": 2,
+      "stepsExecuted": 132,
+      "nativeCallsSha256": "bc3b8b43e6568affb61ce845f6eaeeb9fa44c22d99625348c359716dd33ef5b8",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "match",
+      "recipeIndex": 8,
+      "slideIndex": 6,
+      "applied": true,
+      "nativeCalls": 26,
+      "stepsExecuted": 1182,
+      "nativeCallsSha256": "399b78e96b2de7a6256a6576807bb768df19385944e38b5cdbbd2edf312b1bee",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "match",
+      "recipeIndex": 9,
+      "slideIndex": 6,
+      "applied": true,
+      "nativeCalls": 9,
+      "stepsExecuted": 437,
+      "nativeCallsSha256": "2b29cab7eaa3bc191ca8c0e362ac20a46c3af268de88a3ea574f7a9f8d579e59",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "match",
+      "recipeIndex": 10,
+      "slideIndex": 3,
+      "applied": true,
+      "nativeCalls": 9,
+      "stepsExecuted": 254,
+      "nativeCallsSha256": "d3c45cb9cf7457daed18b3203e9684ff1916a633f9570cf5f2d2aed9c0edbfb0",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "repeat",
+      "recipeIndex": 2,
+      "slideIndex": 1,
+      "applied": true,
+      "nativeCalls": 13,
+      "stepsExecuted": 550,
+      "nativeCallsSha256": "239e79028402b33fd57e32b5805da1484d8d9611ece0e3b0d03bc233071b40ad",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "repeat",
+      "recipeIndex": 6,
+      "slideIndex": 4,
+      "applied": true,
+      "nativeCalls": 1,
+      "stepsExecuted": 131,
+      "nativeCallsSha256": "05489090514b9707491aa81433df7ea19ee86027bcb3b37951bcc207fd54116a",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "repeat",
+      "recipeIndex": 8,
+      "slideIndex": 6,
+      "applied": true,
+      "nativeCalls": 22,
+      "stepsExecuted": 1702,
+      "nativeCallsSha256": "dbe81443d0af7dde2bc8f1cfc26626dc63ed1f466235fc88386e3be8d360c7f1",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "repeat",
+      "recipeIndex": 10,
+      "slideIndex": 3,
+      "applied": true,
+      "nativeCalls": 8,
+      "stepsExecuted": 312,
+      "nativeCallsSha256": "daea53a45188ce937454dd05e3b00f47570916d7d24de649387776297fe0731f",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "missing",
+      "recipeIndex": 2,
+      "slideIndex": 1,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 275,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "A required native target was absent or ambiguous, or the slide already contained duplicate additions."
+    },
+    {
+      "case": "duplicateName",
+      "recipeIndex": 2,
+      "slideIndex": 1,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 401,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "A required native target was absent or ambiguous, or the slide already contained duplicate additions."
+    },
+    {
+      "case": "duplicateId",
+      "recipeIndex": 2,
+      "slideIndex": 1,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 401,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "A required native target was absent or ambiguous, or the slide already contained duplicate additions."
+    },
+    {
+      "case": "nullId",
+      "recipeIndex": 2,
+      "slideIndex": 1,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 338,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "A required native target was absent or ambiguous, or the slide already contained duplicate additions."
+    },
+    {
+      "case": "differentKind",
+      "recipeIndex": 2,
+      "slideIndex": 1,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 338,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "A required native target was absent or ambiguous, or the slide already contained duplicate additions."
+    },
+    {
+      "case": "wrongSlide",
+      "recipeIndex": 2,
+      "slideIndex": 4,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 15,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "delegate-to-unchanged-G-adaptive-path"
+    },
+    {
+      "case": "wrongCanvas",
+      "recipeIndex": 2,
+      "slideIndex": 1,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 19,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "delegate-to-unchanged-G-adaptive-path"
+    },
+    {
+      "case": "unclassified",
+      "recipeIndex": -1,
+      "slideIndex": 1,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 11,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "delegate-to-unchanged-G-adaptive-path"
+    },
+    {
+      "case": "outOfRange",
+      "recipeIndex": 11,
+      "slideIndex": 1,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 11,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "delegate-to-unchanged-G-adaptive-path"
+    },
+    {
+      "case": "ambiguousAddition",
+      "recipeIndex": 2,
+      "slideIndex": 1,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 539,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "A required native target was absent or ambiguous, or the slide already contained duplicate additions."
+    },
+    {
+      "case": "wrongCentre",
+      "recipeIndex": 10,
+      "slideIndex": 3,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 32,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "delegate-to-unchanged-G-adaptive-path"
+    },
+    {
+      "case": "reorderedCategories",
+      "recipeIndex": 10,
+      "slideIndex": 3,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 28,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "delegate-to-unchanged-G-adaptive-path"
+    },
+    {
+      "case": "wrongSeries",
+      "recipeIndex": 10,
+      "slideIndex": 3,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 26,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "delegate-to-unchanged-G-adaptive-path"
+    },
+    {
+      "case": "wrongChartTitle",
+      "recipeIndex": 10,
+      "slideIndex": 3,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 26,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "delegate-to-unchanged-G-adaptive-path"
+    },
+    {
+      "case": "absentChartId",
+      "recipeIndex": 10,
+      "slideIndex": 3,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 24,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "delegate-to-unchanged-G-adaptive-path"
+    },
+    {
+      "case": "wrongChartSlide",
+      "recipeIndex": 10,
+      "slideIndex": 3,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 24,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "delegate-to-unchanged-G-adaptive-path"
+    },
+    {
+      "case": "duplicateChartCaption",
+      "recipeIndex": 10,
+      "slideIndex": 3,
+      "applied": false,
+      "nativeCalls": 0,
+      "stepsExecuted": 299,
+      "nativeCallsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "A required native target was absent or ambiguous, or the slide already contained duplicate additions."
+    },
+    {
+      "case": "foreignOrder",
+      "recipeIndex": 0,
+      "slideIndex": 1,
+      "applied": true,
+      "nativeCalls": 7,
+      "stepsExecuted": 236,
+      "nativeCallsSha256": "8208e507705fc048fc9d222779154c63a1c492d852311e6af5efac997ba9098e",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "renumbered",
+      "recipeIndex": 0,
+      "slideIndex": 1,
+      "applied": true,
+      "nativeCalls": 7,
+      "stepsExecuted": 236,
+      "nativeCallsSha256": "9843ee76605716bcdbf5b21b3f009e25b01d1f53267e231dd974ceddc78fed3e",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "extraUnrelated",
+      "recipeIndex": 0,
+      "slideIndex": 1,
+      "applied": true,
+      "nativeCalls": 7,
+      "stepsExecuted": 269,
+      "nativeCallsSha256": "8208e507705fc048fc9d222779154c63a1c492d852311e6af5efac997ba9098e",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    },
+    {
+      "case": "sameNameDifferentKind",
+      "recipeIndex": 0,
+      "slideIndex": 1,
+      "applied": true,
+      "nativeCalls": 7,
+      "stepsExecuted": 269,
+      "nativeCallsSha256": "8208e507705fc048fc9d222779154c63a1c492d852311e6af5efac997ba9098e",
+      "reason": "Verified the native targets and completed the selected layout repair."
+    }
+  ],
+  "native": {
+    "providerAttempts": 0,
+    "nativeCalls": 192,
+    "beforeSha256": "7b3dda2c5053313df7487f8421e9f0fa5a6fe952083845046b9e6185f3f6d881",
+    "afterSha256": "34ca5ad8537afb883c418ac5235b1c1480984c1f57078c0a760b19152db50f0d",
+    "reopenedSlides": 8,
+    "recipes": [
+      {
+        "recipe": 0,
+        "slide": 1,
+        "observedObjects": 4,
+        "realToolCalls": 7
+      },
+      {
+        "recipe": 1,
+        "slide": 1,
+        "observedObjects": 4,
+        "realToolCalls": 13
+      },
+      {
+        "recipe": 2,
+        "slide": 1,
+        "observedObjects": 4,
+        "realToolCalls": 15
+      },
+      {
+        "recipe": 3,
+        "slide": 2,
+        "observedObjects": 2,
+        "realToolCalls": 3
+      },
+      {
+        "recipe": 3,
+        "slide": 2,
+        "observedObjects": 2,
+        "realToolCalls": 3
+      },
+      {
+        "recipe": 4,
+        "slide": 3,
+        "observedObjects": 2,
+        "realToolCalls": 5
+      },
+      {
+        "recipe": 5,
+        "slide": 4,
+        "observedObjects": 3,
+        "realToolCalls": 9
+      },
+      {
+        "recipe": 5,
+        "slide": 4,
+        "observedObjects": 3,
+        "realToolCalls": 9
+      },
+      {
+        "recipe": 6,
+        "slide": 4,
+        "observedObjects": 3,
+        "realToolCalls": 2
+      },
+      {
+        "recipe": 7,
+        "slide": 6,
+        "observedObjects": 7,
+        "realToolCalls": 2
+      },
+      {
+        "recipe": 8,
+        "slide": 6,
+        "observedObjects": 7,
+        "realToolCalls": 26
+      },
+      {
+        "recipe": 9,
+        "slide": 6,
+        "observedObjects": 11,
+        "realToolCalls": 9
+      },
+      {
+        "recipe": 10,
+        "slide": 3,
+        "observedObjects": 2,
+        "realToolCalls": 9
+      },
+      {
+        "recipe": 2,
+        "slide": 1,
+        "observedObjects": 6,
+        "realToolCalls": 13
+      },
+      {
+        "recipe": 6,
+        "slide": 4,
+        "observedObjects": 4,
+        "realToolCalls": 1
+      },
+      {
+        "recipe": 8,
+        "slide": 6,
+        "observedObjects": 11,
+        "realToolCalls": 22
+      },
+      {
+        "recipe": 10,
+        "slide": 3,
+        "observedObjects": 3,
+        "realToolCalls": 8
+      }
+    ]
+  },
+  "excludedAlternative": {
+    "scopeFileSha256": "1ae34070d300c05ba292101f22eeb56e184ec998647b2f9f2bfd96d3d9154616",
+    "description": "Tried checking the whole observed object order before resolving each existing shape.",
+    "stop": "repeat/2: CONTRACT_UNSATISFIED. The mapping exhausted its cumulative sandbox allowance (time).",
+    "includedInStagedCandidate": false
+  },
+  "publication": "Isolated control only; no caller downloads.",
+  "chartVerification": {
+    "sourceTasksSha256": "c5a768a247ea36d283d77d045c0550cb944b89a6f4d46f4296c19061745907aa",
+    "sourceWorkflow": "f89bc11ac0fdb1988e28840c017ed771",
+    "worker": "1bc5ca07a67c34249d7a4df347f67122113afbd5",
+    "actualNativeCalls": 192,
+    "actualProviderRequests": 0,
+    "physicalDownloads": 0,
+    "controlledOriginalSha256": "7b3dda2c5053313df7487f8421e9f0fa5a6fe952083845046b9e6185f3f6d881",
+    "controlledAfterSha256": "34ca5ad8537afb883c418ac5235b1c1480984c1f57078c0a760b19152db50f0d",
+    "independentAfterSha256": "ab9d66dc598a44f7d3fd60b8261fe5a5eaebd9bec7bdf0579e5a9479dee752ac",
+    "changedOOXMLPartsAgainstPrevious": [
+      "ppt/charts/chart1.xml"
+    ],
+    "exactChartPartSha256": "79ad6c6ab790a61dc46affbc4db28eb86c96f65a17d462ac64c3b8a3c0e06569",
+    "lexicallyDifferentButStructurallyIdenticalPartsAgainstIndependentSave": [
+      "ppt/slides/slide2.xml",
+      "ppt/slides/slide7.xml"
+    ],
+    "desktopExportDigests": [
+      "908ffd772197186d4fa81d0895156d4011f5b98f92608e5d82f26a20c5d9393c",
+      "f1d258af0c5175dcb41c420bdfd6e24d4eeeb142e4a1b4d2459a0445a22434ff",
+      "2ab27bb0c125b12ae36e1a7942231e1e303f205ff603b70bd07f24d0b103168b",
+      "95b0fca4483547ff0c61c3f6933c3627537a458cc6710cc078098aa1b850a1f3",
+      "a0db51d5ec739f0ebc247722f9c2d10bf4e8328e8d274b9041d0a45544d98825",
+      "f0b2ac53bcc6144567387348801239749bcf16ab8a201e75f5a796d896d0a92a",
+      "c3fb0c825f1aa40448d172c0bbad2fc51d8d7aaa9c5891de1b2a69a1511adbe4",
+      "d38eb6a3d17c25e12cd87217a875f780975f0c7e94ac1f582525039e3d4bb87e"
+    ],
+    "desktop": {
+      "application": "Microsoft PowerPoint",
+      "version": "16.0",
+      "build": "20625",
+      "title": "GnOuGo en \u00e9quipe \u2014 \u00e9dition r\u00e9vis\u00e9e",
+      "slides": 8,
+      "rows": [
+        "\u00c9tape|Dossiers|V\u00e9rifi\u00e9s",
+        "Planification|12|10",
+        "Validation|18|16",
+        "Ex\u00e9cution|24|21"
+      ],
+      "categories": [
+        "Nord",
+        "Centre",
+        "Sud"
+      ],
+      "values": [
+        12.0,
+        20.0,
+        24.0
+      ],
+      "sourceSha256": "34ca5ad8537afb883c418ac5235b1c1480984c1f57078c0a760b19152db50f0d"
+    },
+    "behaviorCases": 36,
+    "expectedNativeChanges": [
+      [
+        "match",
+        10,
+        [
+          "nativeCallsSha256"
+        ]
+      ],
+      [
+        "repeat",
+        10,
+        [
+          "nativeCallsSha256"
+        ]
+      ]
+    ]
+  },
+  "livePlanningStarted": false
+}

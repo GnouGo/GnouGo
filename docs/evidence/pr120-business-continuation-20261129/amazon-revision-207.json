@@ -1,0 +1,173 @@
+{
+  "source": "e53e7b945c5be7d97097dfcad02aff3cd4637e80",
+  "run": "amazon-workbook-20261129-c",
+  "revision": 207,
+  "campaign": "pr120-agent-routing-20261126-30",
+  "by_phase": {
+    "construction_draft": {
+      "physical_attempts": 25,
+      "input_tokens": 634259,
+      "output_tokens": 33818,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "1.598849658314350797266514807"
+    },
+    "construction_implementation": {
+      "physical_attempts": 19,
+      "input_tokens": 430374,
+      "output_tokens": 10426,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "1.027849658314350797266514806"
+    },
+    "replan": {
+      "physical_attempts": 16,
+      "input_tokens": 364815,
+      "output_tokens": 27594,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.9567266514806378132118451027"
+    },
+    "construction_discovery": {
+      "physical_attempts": 8,
+      "input_tokens": 107740,
+      "output_tokens": 2660,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.2575398633257403189066059225"
+    },
+    "construction_intent": {
+      "physical_attempts": 5,
+      "input_tokens": 12821,
+      "output_tokens": 4224,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.0484487471526195899772209567"
+    },
+    "construction_local_judge": {
+      "physical_attempts": 11,
+      "input_tokens": 205215,
+      "output_tokens": 5221,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.4912460136674259681093394078"
+    },
+    "construction_select": {
+      "physical_attempts": 2,
+      "input_tokens": 7138,
+      "output_tokens": 1384,
+      "uncertain_attempts": 0,
+      "measured_usage_at_campaign_tariffs_eur": "0.0225649202733485193621867882"
+    }
+  },
+  "totals": {
+    "physical_attempts": 86,
+    "input_tokens": 1762362,
+    "output_tokens": 85327,
+    "uncertain_attempts": 0,
+    "measured_usage_at_campaign_tariffs_eur": "4.403225512528473804100227791"
+  },
+  "provider_invoiced_eur": null,
+  "logical_calls": 87,
+  "repairs": 15,
+  "financial_refusal": {
+    "phase": "construction_implementation",
+    "estimated_input_tokens": 63861,
+    "physical_attempts": 0,
+    "failure": {
+      "stage": "preflight",
+      "exception_type": "WorkflowRuntimeException",
+      "kind": null,
+      "status_code": null,
+      "safe_provider_code": null,
+      "retryable": null,
+      "attempt_count": null,
+      "retry_exhausted": null,
+      "retry_after_ms": null,
+      "reason": "planning_cost_reservation_exhausted",
+      "dispatch_status": "not_started",
+      "request_hash": "6529e5aa01b3b9a0bdff3f10fdddcabb442044fe3872254e4cc892334b371d4a"
+    },
+    "diagnostic": {
+      "code": "LLM_BUDGET_EXCEEDED",
+      "location": "/",
+      "message": "The captured planning allowance cannot admit this HTTP attempt.",
+      "required": true,
+      "validationStage": null,
+      "rule": null,
+      "budgetFailure": {
+        "scope": null,
+        "origin": null,
+        "limitKind": null,
+        "allowance": "4.95",
+        "requiredReservation": "4.9877494305239179954441913445",
+        "currency": null,
+        "dispatchStatus": "not_started"
+      }
+    }
+  },
+  "session": "1fdf7d1093c942adbc3a71eca9fdac50",
+  "retained_source": "e53e7b945c5be7d97097dfcad02aff3cd4637e80",
+  "resume_harness": "5dba33d321e0174f28b9e95e5dbad3e658ce4340",
+  "stopped_utc": "2026-11-29T17:41:06.4058758+00:00",
+  "execution_started": false,
+  "review_ready": false,
+  "delegated_approval": false,
+  "client_download": null,
+  "workbook": null,
+  "caller_message": null,
+  "product_visits": 0,
+  "requested_caps": {
+    "calls": 128,
+    "active_milliseconds": 7200000,
+    "total_tokens": 9000000,
+    "planning_eur": "4.95",
+    "campaign_reserve_while_planning_eur": "12.50"
+  },
+  "checkpoints": [
+    {
+      "sequence": 7,
+      "accepted_plan_sha256": "b3acde392330a34d584bb73302a7bcc2ad98285acdf39741620798c2777328ee",
+      "task_ids": [
+        "branch_navigation_ready",
+        "branch_selection_status",
+        "navigate_ambiguous_groups",
+        "resolve_selection"
+      ]
+    },
+    {
+      "sequence": 8,
+      "accepted_plan_sha256": "13b72cd6c8ae3d984671fb76bed6e7086d0951a618a9c3de130ec2776d596c8e",
+      "task_ids": [
+        "candidate_checks",
+        "candidate_range",
+        "prefix_available",
+        "validate_candidates"
+      ]
+    },
+    {
+      "sequence": 9,
+      "accepted_plan_sha256": "6c1f8748db47dfd1779346bacfe0849a6c8cad9d877dbc480ab40023d62f72d6",
+      "task_ids": [
+        "accept_selection",
+        "expected_checks",
+        "final_selection"
+      ]
+    }
+  ],
+  "inspection_events": {
+    "count": 364,
+    "first_sequence": 1,
+    "last_sequence": 364,
+    "source": "owned persisted session inspectionEvents"
+  },
+  "completed_owner_financial_audit": {
+    "scope": "Entire existing campaign immediately before the new DeckCraft session",
+    "http_attempts": 2248,
+    "input_tokens": 34678723,
+    "output_tokens": 1208068,
+    "measured_usage_tariff_eur": "84.49853986332574031890660755",
+    "unresolved_http_attempts": 3,
+    "unresolved_http_reservations_eur": "0.8634715261958997722095671982",
+    "retained_application_reservations_eur": "0.5564676100798254015541806311",
+    "ceiling_eur": "100",
+    "available_after_reservations_eur": "14.0815210003985345073296446207",
+    "provider_invoice": null,
+    "audit_model_dispatches": 0,
+    "opening_audit_sha256": "cd9a5b8a2a1acc4948d8304774af8c988cba08ba4093a3fbf8328e90d3abd7a7"
+  }
+}

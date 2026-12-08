@@ -1,0 +1,82 @@
+{
+  "source": "e53e7b945c5be7d97097dfcad02aff3cd4637e80",
+  "owner": "amazon-workbook-20261129-c",
+  "scope": "Offline selection tests and revision-bound operator acknowledgements. No model approval or caller delivery is established by these results.",
+  "case_95": {
+    "previous": {
+      "task_plan_sha256": "a509e1acc260e154d72c020629c69711d2ea84864cfc9dfa3c5b42be51affd12",
+      "yaml_sha256": "9fab2edb16cd10c77126b33201b139b2cac3bbb99371bdee66c89b6c06ee4624"
+    },
+    "repaired": {
+      "task_plan_sha256": "4f3f33882a3aba7c5ef108f504a7d37a0d18a2be28dec13a1a0fa8bdf1ffa4cb",
+      "yaml_sha256": "b751d83ac03c73a44d04632a1b5d997d0be6cafa4fd3438695678bb20d9887cc"
+    },
+    "cases_sha256": "7bae8a77af08b5f00b5fb7a2b39ca6ac30203b68a4046877e939825ffefd91da",
+    "inputs": 13,
+    "workflows_executed": 26,
+    "candidate_sha256": "3ce6f6b492f897ef3f914c125ab67318ce0f83da38b49160c44732c0e58cd2ea",
+    "operator_acknowledged_at_revision": 96,
+    "operator_command": "revise",
+    "validation": "The per-item product value computes only the index range. A separate foreach output consumes that range boolean. In the compiled workflow the outer switch evaluates only the range. Its true branch contains the first original href lookup. Negative indices, indices beyond the source and an empty source return incomplete with no products.",
+    "immutable_paths": [
+      "/tasks/product/kind",
+      "/tasks/product/body",
+      "/tasks/bind_products/body/tasks",
+      "/tasks/bind_products/body"
+    ]
+  },
+  "case_110": {
+    "previous": {
+      "task_plan_sha256": "4f3f33882a3aba7c5ef108f504a7d37a0d18a2be28dec13a1a0fa8bdf1ffa4cb",
+      "yaml_sha256": "b751d83ac03c73a44d04632a1b5d997d0be6cafa4fd3438695678bb20d9887cc"
+    },
+    "repaired": {
+      "task_plan_sha256": "296c79c645bb41724f2a48dca277799fc8804e799fac1341bbfe53fe1e41b71c",
+      "yaml_sha256": "110f038751f48ea6a8e84c0d2bb419b31bf8083f07a70076d3e56d0975bdefe9"
+    },
+    "cases_sha256": "7bae8a77af08b5f00b5fb7a2b39ca6ac30203b68a4046877e939825ffefd91da",
+    "inputs": 13,
+    "workflows_executed": 26,
+    "candidate_sha256": "58d9844790cb471e68ed238ae127f13a827b2c0060077997c7b748fc28782eec",
+    "operator_acknowledged_at_revision": 111,
+    "operator_command": "answer",
+    "question_id": "selection_discrepancy_scope",
+    "validation": "The frozen execution checked each reported flag independently against the original link array and proposal at the same position. The four booleans distinguish an invalid index, a missing original href, a different proposed href and a non-increasing source position. Complete status requires ten eligible records. Invalid selections export empty products and the discrepancy. The existing source evidence identifies the actual original href by sourceIndex."
+  },
+  "accepted_selection_replay": {
+    "revision": 123,
+    "fixture_inputs": 13,
+    "passed": 13,
+    "source": "accepted plan, direct prefix body",
+    "normalized_task_plan_sha256": "e16af4609208016cd2db2602a265ae743e84274d9bcb4e2436aa0379915de0a6",
+    "compiled_yaml_sha256": "2d430fcf19c4847b3e5f5c9ac55fbcda64a3575b564e014f7cb38b89b3952309",
+    "cases_sha256": "7bae8a77af08b5f00b5fb7a2b39ca6ac30203b68a4046877e939825ffefd91da",
+    "failure_report_fields": [
+      "reason",
+      "status",
+      "proposals",
+      "candidateCount",
+      "checksByPosition"
+    ],
+    "source_candidate_array_bounds": [
+      0,
+      10
+    ],
+    "per_position_checks": [
+      "inRange",
+      "originalHrefPresent",
+      "exactHref",
+      "increasing"
+    ]
+  },
+  "complete_planning_suite": {
+    "source": "2dfcb25e7d984ed0437eeb5edd6d1813e15fa8d7",
+    "test_project": "GnOuGo.Flow.Planning.Tests",
+    "build_configuration": "Release",
+    "passed": 3421,
+    "failed": 0,
+    "skipped": 0,
+    "duration": "25m34s",
+    "selection_fixture_source_is_separate": true
+  }
+}

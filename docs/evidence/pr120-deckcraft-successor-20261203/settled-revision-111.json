@@ -1,0 +1,30 @@
+{
+  "run": "deckcraft-8-fr-20261203-f",
+  "session": "0015537bda1744818123b640c9765a08",
+  "revision": 111,
+  "observerRevision": 111,
+  "status": "generating",
+  "phase": "construction_draft",
+  "offeredPlan": "9ac88eba6957b30f2b7e9e3fcddf7a0590b4da425a68061b581f6dd357694c02",
+  "checkpoints": 2,
+  "logicalCalls": 55,
+  "measuredPhysicalCalls": 55,
+  "pendingRequest": null,
+  "unsettledAttempts": 0,
+  "workflowSaved": false,
+  "executionStarted": false,
+  "lastRequestSha256": "901f467842cb385a1f2e56dacbcff88e4b74d0b31fa96241f28a6cdcc6326680",
+  "tariffCostAddedEur": "2.9957097457627118644067796610",
+  "audit": {
+    "ceilingEur": 190,
+    "physicalAttempts": 3584,
+    "usageUnknown": 9,
+    "measuredCostEur": "150.11900131751669819698082104",
+    "httpReservationsEur": "6.6062255125284738041002277909",
+    "separateAndExcessServerReservationsEur": "1.9647508919682904737575167342",
+    "balanceEur": "31.3100222779865375251614344349",
+    "protectedEur": "8.75",
+    "availablePlanningEur": "22.5600222779865375251614344349",
+    "providerInvoiceEur": null
+  }
+}

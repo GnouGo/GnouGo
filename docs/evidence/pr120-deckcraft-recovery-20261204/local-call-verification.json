@@ -1,0 +1,252 @@
+{
+  "approvedSource": {
+    "workflow": "f89bc11ac0fdb1988e28840c017ed771",
+    "yamlSha256": "ddf99436b5c41da3c7c366fc7af8cd3caa9c8a4be446eab114b1520092f0e02c",
+    "yamlBytes": 2225829,
+    "completedNativeValidationLoops": [
+      {
+        "originalFinding": [
+          1,
+          0
+        ],
+        "operationRows": 3,
+        "wallSeconds": 574.82
+      },
+      {
+        "originalFinding": [
+          3,
+          0
+        ],
+        "operationRows": 1,
+        "wallSeconds": 249.936
+      },
+      {
+        "originalFinding": [
+          4,
+          0
+        ],
+        "operationRows": 2,
+        "wallSeconds": 820.315
+      }
+    ]
+  },
+  "qualification": "Two local helper calls in an isolated encrypted journal with the complete approved workflow present. Both returned 42. The DeckCraft business workflow was not invoked by this control.",
+  "previousSource": "8140ce951587f47da66d0b03dc5677556179ebdf",
+  "correctedWorkerSource": "1bc5ca07a67c34249d7a4df347f67122113afbd5",
+  "publicIntegrationSource": "19dcc5963dfe59e0054368b362f9a2dc1ea37f13",
+  "confirmedControl": {
+    "before": {
+      "flowAssemblySha256": "a5c4b01607a2d16f74a0d8b8a41401fd0e3fea042824747629c8d33620073c55",
+      "sourceYamlSha256": "ddf99436b5c41da3c7c366fc7af8cd3caa9c8a4be446eab114b1520092f0e02c",
+      "sourceYamlBytes": 2225829,
+      "steps": 4,
+      "elapsedMs": 79898.2714,
+      "managedBytesAllocated": 880554456,
+      "providerAttempts": 0,
+      "nativeCalls": 0,
+      "controls": [
+        {
+          "key": "journal_leaf",
+          "preparedToCompletedMs": 29999.3725,
+          "controlBytes": 4385956,
+          "hasDocument": true
+        },
+        {
+          "key": "journal_leaf",
+          "preparedToCompletedMs": 11073.9622,
+          "controlBytes": 4385956,
+          "hasDocument": true
+        }
+      ]
+    },
+    "after": {
+      "flowAssemblySha256": "c1f27d5fcb71613ee9bac81d36f27098b21af06e73a96936f8e20f4d684e890b",
+      "sourceYamlSha256": "ddf99436b5c41da3c7c366fc7af8cd3caa9c8a4be446eab114b1520092f0e02c",
+      "sourceYamlBytes": 2225829,
+      "steps": 4,
+      "elapsedMs": 20206.1961,
+      "managedBytesAllocated": 287979480,
+      "providerAttempts": 0,
+      "nativeCalls": 0,
+      "controls": [
+        {
+          "key": "journal_leaf",
+          "preparedToCompletedMs": 1992.6371,
+          "controlBytes": 172,
+          "hasDocument": false
+        },
+        {
+          "key": "journal_leaf",
+          "preparedToCompletedMs": 643.0462,
+          "controlBytes": 172,
+          "hasDocument": false
+        }
+      ]
+    }
+  },
+  "initialControl": {
+    "before": {
+      "sourceYamlSha256": "ddf99436b5c41da3c7c366fc7af8cd3caa9c8a4be446eab114b1520092f0e02c",
+      "sourceYamlBytes": 2225829,
+      "steps": 4,
+      "elapsedMs": 22273.6708,
+      "managedBytesAllocated": 826445440,
+      "providerAttempts": 0,
+      "nativeCalls": 0,
+      "controls": [
+        {
+          "key": "journal_leaf",
+          "controlBytes": 4385956,
+          "hasDocument": true
+        },
+        {
+          "key": "journal_leaf",
+          "controlBytes": 4385956,
+          "hasDocument": true
+        }
+      ]
+    },
+    "after": {
+      "sourceYamlSha256": "ddf99436b5c41da3c7c366fc7af8cd3caa9c8a4be446eab114b1520092f0e02c",
+      "sourceYamlBytes": 2225829,
+      "steps": 4,
+      "elapsedMs": 18119.6975,
+      "managedBytesAllocated": 283936168,
+      "providerAttempts": 0,
+      "nativeCalls": 0,
+      "controls": [
+        {
+          "key": "journal_leaf",
+          "controlBytes": 172,
+          "hasDocument": false
+        },
+        {
+          "key": "journal_leaf",
+          "controlBytes": 172,
+          "hasDocument": false
+        }
+      ]
+    }
+  },
+  "validation": {
+    "flowTestsPassed": 1576,
+    "persistenceTestsPassed": 41,
+    "recoveryCases": [
+      "root definition reference",
+      "historical captured document",
+      "other document with the same workflow name",
+      "mismatched definition hash",
+      "missing workflow key"
+    ],
+    "integrationChecks": {
+      "head": "19dcc5963dfe59e0054368b362f9a2dc1ea37f13",
+      "results": [
+        {
+          "name": "ProxyCopilot AOT (linux-x64)",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/GnouGo/GnouGo/actions/runs/47442721289/job/145424330387",
+          "completedAt": "2026-12-04T22:59:42Z"
+        },
+        {
+          "name": "roundtrip (ubuntu-24.04)",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/GnouGo/GnouGo/actions/runs/47442721333/job/145424330476",
+          "completedAt": "2026-12-04T23:03:33Z"
+        },
+        {
+          "name": "validate",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/GnouGo/GnouGo/actions/runs/47442721496/job/145424330081",
+          "completedAt": "2026-12-04T23:55:10Z"
+        },
+        {
+          "name": "Build all nine frontends",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/GnouGo/GnouGo/actions/runs/47442721196/job/145424329709",
+          "completedAt": "2026-12-04T22:58:25Z"
+        },
+        {
+          "name": "standalone",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/GnouGo/GnouGo/actions/runs/47442721143/job/145424329809",
+          "completedAt": "2026-12-04T23:00:47Z"
+        },
+        {
+          "name": "ProxyCopilot AOT (linux-arm64)",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/GnouGo/GnouGo/actions/runs/47442721289/job/145424330845",
+          "completedAt": "2026-12-04T22:59:55Z"
+        },
+        {
+          "name": "roundtrip (macos-15)",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/GnouGo/GnouGo/actions/runs/47442721333/job/145424330154",
+          "completedAt": "2026-12-04T23:07:38Z"
+        },
+        {
+          "name": "ProxyCopilot AOT (win-x64)",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/GnouGo/GnouGo/actions/runs/47442721289/job/145424330959",
+          "completedAt": "2026-12-04T23:00:25Z"
+        },
+        {
+          "name": "roundtrip (windows-2025)",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/GnouGo/GnouGo/actions/runs/47442721333/job/145424330459",
+          "completedAt": "2026-12-04T23:06:22Z"
+        },
+        {
+          "name": "ProxyCopilot AOT (win-arm64)",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/GnouGo/GnouGo/actions/runs/47442721289/job/145424330928",
+          "completedAt": "2026-12-04T22:59:49Z"
+        },
+        {
+          "name": "ProxyCopilot AOT (osx-x64)",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/GnouGo/GnouGo/actions/runs/47442721289/job/145424330688",
+          "completedAt": "2026-12-04T23:03:11Z"
+        },
+        {
+          "name": "ProxyCopilot AOT (osx-arm64)",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/GnouGo/GnouGo/actions/runs/47442721289/job/145424330839",
+          "completedAt": "2026-12-04T23:00:31Z"
+        },
+        {
+          "name": "windows-server",
+          "conclusion": "SKIPPED",
+          "detailsUrl": "https://github.com/GnouGo/GnouGo/actions/runs/47442721496/job/145424332402",
+          "completedAt": "2026-12-04T22:57:46Z"
+        },
+        {
+          "name": "Python 3.10 tests, lint and packages",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/GnouGo/GnouGo/actions/runs/47442721196/job/145424329982",
+          "completedAt": "2026-12-04T22:58:23Z"
+        },
+        {
+          "name": "Python 3.14 tests, lint and packages",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/GnouGo/GnouGo/actions/runs/47442721196/job/145424330187",
+          "completedAt": "2026-12-04T22:58:20Z"
+        }
+      ]
+    }
+  },
+  "measurement": "Control byte counts are logical serialized sizes. The encrypted store deduplicates immutable blocks. Elapsed times include local machine load.",
+  "fixtureSetup": {
+    "firstSetup": {
+      "tenant": "isolated-probe",
+      "run": "local-calls",
+      "workflow": "journal_probe",
+      "revision": 0,
+      "createdUtc": "2026-12-04T22:42:35.4669581+00:00",
+      "retentionUntilUtc": "2026-12-06T22:42:35.8528844+00:00",
+      "executedSteps": 0,
+      "invocations": 0,
+      "providerAttempts": 0
+    },
+    "repeats": "Both measured comparisons used explicitly confined absolute database, ownership and Files paths. The early record belongs to a separate test tenant and its normal retention window."
+  }
+}

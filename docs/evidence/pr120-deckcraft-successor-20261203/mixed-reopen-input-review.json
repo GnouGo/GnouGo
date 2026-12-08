@@ -1,0 +1,95 @@
+{
+  "session": "0015537bda1744818123b640c9765a08",
+  "actualSelectionRequest": 245,
+  "block": "block_5",
+  "rootInputs": 13,
+  "citedTasks": [
+    "step_14_reopen_after",
+    "step_15_final_reviews",
+    "step_16_inspect_final_slides",
+    "step_16_assess_quality",
+    "step_16_final_findings",
+    "step_17_extract_structure",
+    "step_17_final_quality"
+  ],
+  "selectedExistingOutputs": [
+    "findings"
+  ],
+  "claims": [],
+  "unchangedBaselineInput": "step_14_reopen_after",
+  "recordedImportsInSelectedBlock": [
+    4,
+    6,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+  ],
+  "currentCitedTasksDirectlyDependingOnReopen": [
+    "step_15_final_reviews",
+    "step_16_inspect_final_slides"
+  ],
+  "previousHostOfflineReplay": {
+    "revision": 524,
+    "request": 245,
+    "block": "block_5",
+    "planHash": "a97b7182159b41c9a313df9a56686576365ac90a34156c23e673bc9972f80d9d",
+    "citedProducers": 7,
+    "inputs": 13,
+    "prepared": false,
+    "basis": [],
+    "phase": null,
+    "ordinaryDraftPhase": "construction_implementation",
+    "ordinaryDraftDiagnostics": [
+      "REPLAN_NO_PROGRESS"
+    ],
+    "modelCalls": 0
+  },
+  "repairedHostOfflineReplays": [
+    {
+      "revision": 524,
+      "request": 245,
+      "block": "block_5",
+      "planHash": "a97b7182159b41c9a313df9a56686576365ac90a34156c23e673bc9972f80d9d",
+      "citedProducers": 7,
+      "inputs": 13,
+      "prepared": true,
+      "basis": [
+        4,
+        6,
+        7,
+        8,
+        12,
+        13
+      ],
+      "phase": "construction_local_judge",
+      "ordinaryDraftPhase": "construction_local_judge",
+      "ordinaryDraftDiagnostics": [],
+      "modelCalls": 0
+    },
+    {
+      "revision": 534,
+      "request": 245,
+      "block": "block_5",
+      "planHash": "a97b7182159b41c9a313df9a56686576365ac90a34156c23e673bc9972f80d9d",
+      "citedProducers": 7,
+      "inputs": 13,
+      "prepared": true,
+      "basis": [
+        4,
+        6,
+        7,
+        8,
+        12,
+        13
+      ],
+      "phase": "construction_local_judge",
+      "ordinaryDraftPhase": "construction_local_judge",
+      "ordinaryDraftDiagnostics": [],
+      "modelCalls": 0
+    }
+  ],
+  "businessExecutionStarted": false
+}

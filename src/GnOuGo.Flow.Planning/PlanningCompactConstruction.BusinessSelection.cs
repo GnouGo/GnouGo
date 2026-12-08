@@ -1,0 +1,571 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Planning;
+
+namespace GnOuGo.Flow.Planning;
+
+internal static partial class PlanningCompactConstruction
+{
+    internal const string BusinessSelectionContract = "business_selection_contract";
+    internal const string SelectGuidance = """
+        Use overallProgress to connect final results, global constraints, accepted contributions and remaining composition. Declarations and reachability establish neither business fulfillment nor observed execution.
+        Scope each block to the workflow's contribution. When the original assigns independent acceptance to the caller, name the returned evidence or references as the workflow results and the caller's subsequent checks as external acceptance criteria.
+        Select the next coherent business responsibility from the original request, available contributions and remaining obligations. Describe its objective, information needs, expected results, business dependencies and observable success criteria. Preserve user-required ordering, privacy, reuse and deliverable constraints. Choose neither technical tasks nor implementation structure. Do not turn a helper computation or a generation fragment into a business responsibility. Do not force a fixed number of blocks or collapse unrelated responsibilities into one block. Available contributions are planned behavior, not observed execution results; their review status remains explicit. Depend only on offered results. Retained unresolved needs, current-plan findings and action findings explain why an earlier completion or selection did not advance; they add no original obligations or authority. When the accepted contributions already provide all requested behavior, use the offered completionRequirementIds action to request final global business review instead of selecting the same responsibility again. This is a completion claim, not approval or observed execution success. Missing implementation details belong to implementation; ask a clarification only for a missing business fact. Return the required action object with exactly one offered kind and its payload: block, completion, evidence, or clarification.
+        """;
+
+    internal static PlanningConstructionBlock? CurrentBlock(PlanningSession state) => State(state).Blocks?
+        .SingleOrDefault(block => block.Id == State(state).CurrentBlockId);
+
+    internal static IEnumerable<PlanningConstructionCheckpoint> BusinessBlockCheckpoints(PlanningSession state)
+    {
+        var active = State(state).CurrentBlockId;
+        foreach (var checkpoint in state.Construction!.Checkpoints)
+            if (checkpoint.Step?.BlockId is { } block && block == active && checkpoint.InvalidatedTaskIds.Count == 0)
+                yield return checkpoint;
+        if (ReviewedCurrentBlockReconstruction(state) is { } repair) yield return repair;
+    }
+
+    internal static bool CandidateCompletesBlock(PlanningSession state) => state.Construction?.Candidate is { } candidate && CandidateCompletesBlock(candidate);
+
+    internal static bool CandidateCompletesBlock(PlanningConstructionCandidate candidate) => candidate.Extension.CompleteBlock == true || candidate.Extension.Complete;
+
+    internal static void ValidateBusinessContract(PlanningSession state)
+    {
+        if (state.Request.Options[BusinessSelectionContract]?.ToString() != "2" || state.Construction?.Compact?.Blocks is null)
+            throw new PlanningConflictException("This retained session has a different construction selection contract. Preserve its issued work and use its captured source; do not relabel technical steps as business blocks.");
+        if (State(state).CurrentBlockId is not null && CurrentBlock(state) is null)
+            throw new PlanningConflictException("The active business block is missing from its retained construction metadata.");
+        if (State(state).CurrentStep is { Kind: not "revision" } step && step.BlockId != State(state).CurrentBlockId &&
+            state.Construction?.Candidate?.Reviews.Any(row => row["purpose"]?.ToString() == "construction_transition") != true)
+            throw new PlanningConflictException("The implementation cursor belongs to a different business block.");
+    }
+
+    // Delivery guidance belongs to implementation. Reviewed block identities use the original business projection.
+    private static JsonObject ImplementationBlockContext(PlanningSession state, PlanningConstructionBlock block)
+    {
+        var context = BusinessBlockContext(state, block);
+        var compact = State(state);
+        var clauseIds = block.RequirementIds.SelectMany(id => compact.RequirementSources.GetValueOrDefault(id) ?? [])
+            .ToHashSet(StringComparer.Ordinal);
+        if (compact.CurrentStep is { OutputNames.Count: > 0 } step && step.BlockId == block.Id ||
+            compact.Sources.Any(source => source.Outputs is { Count: > 0 } && clauseIds.Contains(source.Id)))
+            context["returnBoundary"] = "Bind public outputs from the selected producer on the eligible path. Independent caller checks after return consume these bindings. Keep the producer, workflow checks and failure branch.";
+        return context;
+    }
+
+    internal static JsonObject BusinessBlockContext(PlanningSession state, PlanningConstructionBlock block)
+    {
+        var context = new JsonObject
+        {
+            ["objective"] = block.Objective, ["requirementIds"] = List(block.RequirementIds),
+            ["informationNeeds"] = List(block.InformationNeeds), ["expectedResults"] = List(block.ExpectedResults),
+            ["dependencies"] = new JsonArray(block.Dependencies.Select(dependency => (JsonNode)new JsonObject
+                { ["resultId"] = dependency.ResultId, ["reason"] = dependency.Reason }).ToArray()),
+            ["successCriteria"] = List(block.SuccessCriteria)
+        };
+        if (block.AnswerRevisions is not { Count: > 0 } revisions) return context;
+        var pages = State(state).Sources.Where(source => source.Kind == "answer_page" && revisions.Any(revision =>
+            source.Id.StartsWith(FormattableString.Invariant($"answer:{revision}:"), StringComparison.Ordinal)));
+        var answers = Sources(state, pages.Select(source => source.Id));
+        var remainingBytes = ContinuedScopePreviewBytes;
+        foreach (var answer in answers.OfType<JsonObject>().Reverse())
+        {
+            var bytes = System.Text.Encoding.UTF8.GetByteCount(answer["text"]!.ToJsonString());
+            if (bytes > remainingBytes) answer.Remove("text");
+            else
+            {
+                remainingBytes -= bytes;
+                answer.Remove("evidence");
+            }
+        }
+        if (answers.Count > 0) context["clarificationAnswers"] = answers;
+        return context;
+    }
+
+    private static string[] BusinessRequirementIds(PlanningSession state, IReadOnlyList<PlanningValidationResult>? coverage = null)
+    {
+        coverage ??= PlanningCommitments.Assess(state);
+        return state.Construction!.Requirements.Where(requirement => requirement.Status != "closed" ||
+            coverage.Any(result => result.Id.StartsWith("coverage:" + Uri.EscapeDataString(requirement.Id) + ":", StringComparison.Ordinal) &&
+                result.Diagnostics.Any(diagnostic => diagnostic.Required)))
+            .Select(requirement => requirement.Id).ToArray();
+    }
+
+    internal static JsonObject SelectionContext(PlanningSession state) => SelectionContext(state, new SelectionFacts(state));
+
+    private static JsonObject SelectionContext(PlanningSession state, SelectionFacts facts)
+    {
+        var ids = facts.RequirementIds;
+        var originals = OriginalRequirementRows(state, ids.Concat(EvidenceRequirementIds(state)).Distinct(StringComparer.Ordinal)).OfType<JsonObject>();
+        var context = new JsonObject
+        {
+            ["requirements"] = new JsonArray(originals.Select(row => (JsonNode)new JsonObject
+                { ["id"] = row["id"]!.DeepClone(), ["original"] = row["original"]!.DeepClone() }).ToArray()),
+            ["globalConstraints"] = new JsonArray(OriginalGlobalRows(state).OfType<JsonObject>().Select(row => (JsonNode)new JsonObject
+                { ["id"] = row["id"]!.DeepClone(), ["text"] = row["text"]!.DeepClone() }).ToArray()),
+            ["remainingObligations"] = List(ids),
+            ["availableResults"] = facts.Results,
+            ["overallProgress"] = OverallProgress(state, facts),
+            ["evidence"] = BusinessSelectionEvidence(state)
+        };
+        var pageOrder = VisibleOriginalPageOrder(state, context);
+        if (ImportedBaseline(state) is { } imported && state.Plan is { } current)
+        {
+            var surviving = imported.TaskIds.Except(imported.InvalidatedTaskIds, StringComparer.Ordinal)
+                .Intersect(new TaskPlanSymbols(current).Tasks.Keys, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+            context["importedBaseline"] = new JsonObject
+            {
+                ["survivingTaskCount"] = surviving.Count,
+                ["associatedRequirements"] = List(imported.RequirementIds),
+                ["publicBindings"] = List(current.Root.Outputs.Select(o => o.Name)),
+                ["reviewedBlocks"] = ReviewedBaselineBlocks(state, surviving),
+                ["guidance"] = "Reuse the existing tasks. Continue from freshly reviewed blocks to the remaining obligations and missing deliverable bindings. A planned result still requires execution."
+            };
+        }
+        if (pageOrder.Count > 0) context["originalPageClauseOrder"] = pageOrder;
+        var feasibility = BusinessFeasibilityObservations(state);
+        if (feasibility.Count > 0) context["feasibilityObservations"] = feasibility;
+        var coverage = facts.Findings;
+        if (coverage.Count > 0) context["currentPlanFindings"] = coverage;
+        // Business reselection can follow a suspended finalization cursor. Keep
+        // its unmet need without importing technical cursors, bindings or types.
+        var needs = new JsonArray((State(state).SuspendedSteps ?? []).Where(Active)
+            .Select(item => (Item: item, Requirements: item.Consumer.RequirementIds.Intersect(ids, StringComparer.Ordinal).ToArray()))
+            .Where(item => item.Requirements.Length > 0)
+            .Select(item => (JsonNode)new JsonObject { ["requirementIds"] = List(item.Requirements),
+                ["need"] = item.Item.Prerequisite.Need, ["basis"] = "model_authored_prerequisite" }).ToArray());
+        if (needs.Count > 0) context["unresolvedNeeds"] = needs;
+        // A retry must see the rejected business action, while implementation
+        // diagnostics and their technical identities remain in their own context.
+        var findings = new JsonArray(state.Diagnostics.Where(diagnostic => diagnostic.Required &&
+                (diagnostic.Code is "PROPOSAL_ACTION_INVALID" or "CONSTRUCTION_BLOCK_INVALID" or "CONSTRUCTION_COMPLETION_INVALID" ||
+                 diagnostic.Code == "PLANNING_RESPONSE_INVALID" && diagnostic.ValidationStage == SelectPurpose))
+            .Select(diagnostic => (JsonNode)new JsonObject { ["code"] = diagnostic.Code, ["message"] = diagnostic.Message }).ToArray());
+        if (findings.Count > 0) context["actionFindings"] = findings;
+        if (!string.IsNullOrWhiteSpace(state.Request.Policy.Instructions)) context["instructions"] = state.Request.Policy.Instructions;
+        return context;
+    }
+
+    internal static PlanningConstructionCheckpoint? ImportedBaseline(PlanningSession state) =>
+        state.Construction!.Checkpoints.FirstOrDefault() is { Sequence: 1, Step: null } first &&
+        first.Fragment["transition"]?.ToString() == "accepted_plan_baseline" ? first : null;
+
+    private static JsonArray ReviewedBaselineBlocks(PlanningSession state, IReadOnlySet<string> surviving)
+    {
+        var result = new JsonArray();
+        foreach (var block in State(state).Blocks ?? [])
+        {
+            if (block.CompletionCheckpoint is not { } sequence) continue;
+            var checkpoint = state.Construction!.Checkpoints.SingleOrDefault(item => item.Sequence == sequence);
+            if (checkpoint is not { TaskIds.Count: 0, Step: { Kind: "close", DependencyTaskIds.Count: > 0 } step } ||
+                step.BlockId != block.Id || checkpoint.PlanHash != checkpoint.BaseHash ||
+                checkpoint.Fragment["completeBlock"]?.GetValue<bool>() != true ||
+                !step.DependencyTaskIds.All(surviving.Contains) ||
+                BusinessBlockReview(state, block)?["reviewedTaskIds"] is not JsonArray reviewed ||
+                step.DependencyTaskIds.Except(reviewed.Select(id => id!.ToString()), StringComparer.Ordinal).Any()) continue;
+            result.Add((JsonNode)new JsonObject
+            {
+                ["objective"] = block.Objective, ["plannedResults"] = List(block.ExpectedResults),
+                ["requirementIds"] = List(checkpoint.RequirementIds), ["completionClaims"] = List(checkpoint.ClosedRequirementIds ?? []),
+                ["checkpoint"] = sequence, ["reviewedProducerCount"] = step.DependencyTaskIds.Count, ["executionObserved"] = false
+            });
+        }
+        return result;
+    }
+
+    private static JsonObject VisibleOriginalPageOrder(PlanningSession state, JsonObject context)
+    {
+        var compact = State(state);
+        var shown = new Dictionary<string, (string Row, string Text)>(StringComparer.Ordinal);
+        foreach (var row in context["requirements"]!.AsArray().OfType<JsonObject>())
+        {
+            var id = row["id"]!.ToString();
+            if (compact.RequirementSources.TryGetValue(id, out var sources) && sources is [var only])
+                shown[only] = (id, row["original"]!.ToString());
+        }
+        foreach (var row in context["globalConstraints"]!.AsArray().OfType<JsonObject>())
+        {
+            var id = row["id"]!.ToString();
+            shown[id] = (id, row["text"]!.ToString());
+        }
+        var order = new JsonObject();
+        var clausesByPage = compact.Sources.ToLookup(source =>
+        {
+            var separator = source.Id.LastIndexOf(":clause:", StringComparison.Ordinal);
+            return separator >= 0 ? source.Id[..separator] : string.Empty;
+        }, StringComparer.Ordinal);
+        foreach (var page in compact.Sources.Where(source => source.Indexed && source.Kind == "page"))
+        {
+            if (state.Construction!.Evidence?.ContainsKey("source:" + page.Id) == true) continue;
+            var prefix = page.Id + ":clause:";
+            var clauses = clausesByPage[page.Id].ToArray();
+            if (clauses.Length == 0 || clauses.Where((clause, index) => !clause.Indexed || clause.Id != prefix + index ||
+                !shown.TryGetValue(clause.Id, out var visible) || visible.Text != clause.Text).Any() ||
+                string.Concat(clauses.Select(clause => clause.Text)) != page.Text) continue;
+            order[page.Id] = List(clauses.Select(clause => shown[clause.Id].Row));
+        }
+        return order;
+    }
+
+    private static JsonObject BusinessSelectionEvidence(PlanningSession state)
+    {
+        var evidence = new JsonObject();
+        foreach (var (address, value) in state.Construction!.Evidence ?? [])
+        {
+            if (address.StartsWith("source:", StringComparison.Ordinal) && value?["text"] is { } text)
+                evidence[address] = new JsonObject { ["text"] = text.DeepClone() };
+            else if (address.StartsWith("output:", StringComparison.Ordinal))
+                evidence[address] = value?.DeepClone();
+            else if (address.StartsWith("page:requirements:", StringComparison.Ordinal) || address.StartsWith("page:outputs:", StringComparison.Ordinal))
+                // Original rows and overallProgress present these requested
+                // pages. Keep their navigation without implementation details.
+                evidence[address] = new JsonObject { ["offset"] = value?["offset"]?.DeepClone(),
+                    ["total"] = value?["total"]?.DeepClone(), ["next"] = value?["next"]?.DeepClone() };
+        }
+        return evidence;
+    }
+
+    private static JsonArray BusinessCoverageFindings(PlanningSession state, IReadOnlyCollection<string> pending,
+        IReadOnlyList<PlanningValidationResult>? coverage = null)
+    {
+        // Recompute existing contractual gaps even after a close is abandoned.
+        // Technical identities and rejection witnesses stay in implementation.
+        coverage ??= PlanningCommitments.Assess(state);
+        var findings = new JsonArray();
+        foreach (var requirement in state.Requirements!.Outcomes.Where(requirement => pending.Contains(requirement.Id)))
+        {
+            var prefix = "coverage:" + Uri.EscapeDataString(requirement.Id) + ":";
+            foreach (var diagnostics in coverage.Where(result => result.Id.StartsWith(prefix, StringComparison.Ordinal))
+                .SelectMany(result => result.Diagnostics).Where(diagnostic => diagnostic.Required &&
+                    diagnostic.Code is PlanningCommitments.MissingOperation or PlanningCommitments.DisconnectedResult)
+                .GroupBy(diagnostic => diagnostic.Code, StringComparer.Ordinal))
+            {
+                var finding = new JsonObject { ["requirementId"] = requirement.Id, ["finding"] = diagnostics.Key == PlanningCommitments.MissingOperation
+                    ? "Declared required behavior has no reachable invocation in the current workflow."
+                    : "A declared public result is disconnected from its required producer." };
+                if (diagnostics.Key == PlanningCommitments.MissingOperation && state.Plan is { } plan)
+                {
+                    var operations = diagnostics.Select(diagnostic => diagnostic.Rule).OfType<string>().ToHashSet(StringComparer.Ordinal);
+                    var prepared = plan.Groups.SelectMany(group => TaskPlanRevisions.Tasks(group.Body))
+                        .Where(task => task.Kind == "operation" && task.Operation is { } operation && operations.Contains(operation))
+                        .Select(task => task.Id).ToHashSet(StringComparer.Ordinal);
+                    if (state.Construction!.Checkpoints.Any(checkpoint => checkpoint.InvalidatedTaskIds.Count == 0 &&
+                        checkpoint.RequirementIds.Contains(requirement.Id, StringComparer.Ordinal) && checkpoint.TaskIds.Any(prepared.Contains)))
+                        finding["nextNeed"] = "The required capability is prepared, but the main workflow does not yet use it to produce the requested result. Reuse the accepted contribution and complete its use.";
+                }
+                findings.Add((JsonNode)finding);
+            }
+        }
+        return findings;
+    }
+
+    private static JsonArray BusinessFeasibilityObservations(PlanningSession state)
+    {
+        // Retain only recorded lookup status, without interpreting provider prose,
+        // model navigation claims or empty search results as business infeasibility.
+        var pages = state.Discovery.Pages.AsEnumerable().Reverse()
+            .DistinctBy(page => (page.SourceId, page.Cursor, page.Query, page.ProducedArtifactKind)).ToArray();
+        var observations = new JsonArray();
+        if (pages.Any(page => page.UnavailableReason is not null))
+            observations.Add((JsonNode?)JsonValue.Create("Some capability checks were unavailable when attempted. Their results do not establish whether the required capabilities exist."));
+        if (pages.Any(page => page.NextCursor is { } cursor && !pages.Any(next =>
+                next.SourceId == page.SourceId && next.Cursor == cursor && next.Query == page.Query && next.ProducedArtifactKind == page.ProducedArtifactKind)))
+            observations.Add((JsonNode?)JsonValue.Create("Some capability checks have uninspected continuation results. Their results do not establish whether the required capabilities exist."));
+        return observations;
+    }
+
+    private static JsonArray BusinessResults(PlanningSession state, IReadOnlySet<string>? reached = null)
+    {
+        reached ??= state.Plan is { } plan ? new CommitmentBindings(plan).ReachableTaskIds : new HashSet<string>(StringComparer.Ordinal);
+        return new((State(state).Blocks ?? [])
+        .Where(block => SurvivingBlockTasks(state, block).Any())
+        .Select(block => (JsonNode)new JsonObject
+        {
+            ["id"] = "result:" + block.Id, ["objective"] = block.Objective, ["plannedResults"] = List(block.ExpectedResults),
+            ["requirementIds"] = List(block.RequirementIds), ["successCriteria"] = List(block.SuccessCriteria),
+            ["availability"] = "Accepted planned contribution only; planned results are not all established by a partial contribution.",
+            ["technicalStatus"] = "accepted_contribution",
+            ["connectionStatus"] = BusinessConnectionStatus(state, block, reached),
+            ["reviewStatus"] = BusinessBlockReview(state, block) is not null
+                ? "business_completion_reviewed" : "accepted_contribution_pending_business_completion",
+            ["executionObserved"] = false
+        }).ToArray());
+    }
+
+    private static string BusinessConnectionStatus(PlanningSession state, PlanningConstructionBlock block, IReadOnlySet<string>? reached = null)
+    {
+        if (state.Plan is null) return "undetermined";
+        var tasks = SurvivingBlockTasks(state, block).ToArray();
+        reached ??= new CommitmentBindings(state.Plan).ReachableTaskIds;
+        var connected = tasks.Count(reached.Contains);
+        return tasks.Length == 0 ? "undetermined" : connected == 0 ? "not_reachable" :
+            connected == tasks.Length ? "structurally_reachable" : "partially_reachable";
+    }
+
+    private static IEnumerable<string> SurvivingBlockTasks(PlanningSession state, PlanningConstructionBlock block) =>
+        state.Construction!.Checkpoints.Where(checkpoint => checkpoint.Step?.BlockId == block.Id)
+            .SelectMany(checkpoint => checkpoint.TaskIds.Except(checkpoint.InvalidatedTaskIds, StringComparer.Ordinal))
+            .Distinct(StringComparer.Ordinal);
+
+    internal static JsonObject? BusinessBlockReview(PlanningSession state, PlanningConstructionBlock block)
+    {
+        if (block.CompletionCheckpoint is not { } sequence) return null;
+        var history = state.Construction!.Checkpoints.Where(checkpoint => checkpoint.Step?.BlockId == block.Id).ToArray();
+        var completion = history.SingleOrDefault(checkpoint => checkpoint.Sequence == sequence);
+        if (completion is null || HybridWorkflowPlanner.ReviewedCheckpoint(state, completion) is not { } review) return null;
+        var withdrawn = history.Where(checkpoint => checkpoint.InvalidatedTaskIds.Count != 0).ToArray();
+        if (withdrawn.Length == 0) return review;
+
+        // A later review of the exact rebuilt plan can supersede withdrawn work.
+        if (completion.PlanHash != PlanningConstruction.Hash(state.Plan) || review["reviewedTaskIds"] is not JsonArray reviewed) return null;
+        var reviewedIds = reviewed.Select(id => id!.ToString()).ToHashSet(StringComparer.Ordinal);
+        // An explicitly selected whole-block closure may review a replacement
+        // implementation whose retired tasks no longer exist. Bind this route
+        // to the accepted baseline, all block claims and every current action.
+        if (completion.Step is { Kind: "close" } && completion.Fragment["completeBlock"]?.GetValue<bool>() == true &&
+            withdrawn.All(old => old.Sequence < sequence) &&
+            block.RequirementIds.ToHashSet(StringComparer.Ordinal).SetEquals(completion.RequirementIds) &&
+            completion.Reviews.Any(row => row["purpose"]?.ToString() == "construction_transition" &&
+                row["outcome"]?.ToString() == "selected_business_block_completion" && row["block"]?.ToString() == block.Id &&
+                row["baseline"]?.ToString() == completion.BaseHash && row["checkpoint"] is JsonValue referenced &&
+                referenced.TryGetValue<int>(out var prior) && prior < sequence &&
+                state.Construction!.Checkpoints.Any(checkpoint => checkpoint.Sequence == prior && checkpoint.PlanHash == completion.BaseHash)) &&
+            review["context"]?["actions"] is JsonArray actions &&
+            reviewedIds.SetEquals(actions.Select(action => action!["id"]!.ToString())) &&
+            reviewedIds.SetEquals(TaskPlanRevisions.Tasks(state.Plan!).Select(task => task.Id))) return review;
+        return withdrawn.All(old => old.InvalidatedTaskIds.All(id => reviewedIds.Contains(id) &&
+            history.Any(next => next.Sequence > old.Sequence && next.Sequence <= sequence &&
+                next.InvalidatedTaskIds.Count == 0 && next.TaskIds.Contains(id, StringComparer.Ordinal)))) ? review : null;
+    }
+
+    internal static JsonObject SelectionSchema(PlanningSession state)
+    {
+        var facts = new SelectionFacts(state);
+        return SelectionSchema(state, facts, SelectionContext(state, facts));
+    }
+
+    private static JsonObject SelectionSchema(PlanningSession state, SelectionFacts facts, JsonObject context)
+    {
+        var requirements = facts.RequirementIds;
+        var completion = facts.CompletionIds;
+        var results = facts.Results.Select(result => result!["id"]!.ToString()).ToArray();
+        var dependency = PlanningSchemas.Object(("resultId", results.Length == 0 ? BusinessText(state, 256) : PlanningSchemas.Enum(results)), ("reason", BusinessText(state, 512)));
+        var block = PlanningSchemas.Object(("objective", BusinessText(state, 1024)),
+            ("requirementIds", PlanningSchemas.Array(PlanningSchemas.Enum(requirements), 1)),
+            ("informationNeeds", PlanningSchemas.Array(BusinessText(state, 1024))), ("expectedResults", PlanningSchemas.Array(BusinessText(state, 1024), 1)),
+            ("dependencies", results.Length == 0 ? EmptyArray() : PlanningSchemas.Array(dependency)),
+            ("successCriteria", PlanningSchemas.Array(BusinessText(state, 1024), 1)));
+        var addresses = State(state).Sources.Where(source => source.Indexed).Select(source => "source:" + source.Id)
+            .Concat(ProgressEvidence(state, context).Order(StringComparer.Ordinal))
+            .Where(address => !(address.StartsWith("source:", StringComparison.Ordinal) && context["originalPageClauseOrder"]?[address[7..]] is not null))
+            .Where(address => state.Construction!.Evidence?.ContainsKey(address) != true).Distinct(StringComparer.Ordinal).ToArray();
+        var actions = new JsonArray();
+        if (requirements.Length > 0)
+            actions.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("block")), ("block", block)));
+        if (completion.Length > 0)
+            actions.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("completion")),
+                ("completionRequirementIds", PlanningSchemas.Array(PlanningSchemas.Enum(completion), completion.Length, completion.Length))));
+        if (addresses.Length > 0)
+            actions.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("evidence")),
+                ("evidenceRequests", PlanningSchemas.Array(PlanningSchemas.Enum(addresses), 1))));
+        actions.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("clarification")),
+            ("clarifications", PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request)))));
+        return PlanningSchemas.Object(("action", new JsonObject { ["anyOf"] = actions }));
+    }
+
+    private static string[] FinalReviewRequirementIds(PlanningSession state) => FinalReviewRequirementIds(state, out _);
+
+    private static string[] FinalReviewRequirementIds(PlanningSession state, out PlanningCompletionValidation.Assessment? assessment,
+        bool reconsiderUnstartedBlock = false, bool requireReviewedScopedBaseline = false)
+    {
+        assessment = null;
+        var construction = state.Construction!;
+        var compact = State(state);
+        if (state.Plan is not { } plan || state.PendingCall is not null || !construction.OpenScopes.SequenceEqual(["/root"]) ||
+            compact.CurrentStep is not null || construction.Candidate is not null || compact.ReplacementScope is not null || state.EditablePaths is not null || state.Diagnostics.Any(diagnostic => diagnostic.Required) ||
+            compact.SuspendedSteps?.Any(step => step.Status is "waiting" or "resuming") == true ||
+            compact.Sources.Any(source => source.Kind is "page" or "answer_page" or "revision_page" && !source.Indexed) ||
+            !IntentDeclarationsComplete(compact) || !RebuildTasksPresent(state, plan) ||
+            plan.Choices.Any(choice => choice.Selected is null) ||
+            (state.Requirements?.Outputs ?? []).Any(output => output.Required && plan.Root.Outputs.All(binding => binding.Name != output.Name))) return [];
+        var imported = ReviewedScopedBaseline(state);
+        if (requireReviewedScopedBaseline && imported is null) return [];
+        if (compact.CurrentBlockId is not null && !(reconsiderUnstartedBlock && UnstartedBlockRepeatsRequirements(state, imported))) return [];
+        var requirements = construction.Requirements.Where(requirement => !RequirementCompletionClaimed(state, requirement.Id))
+            .Select(requirement => requirement.Id).ToArray();
+        assessment = PlanningCompletionValidation.Assess(state, plan, publishWarnings: false);
+        if (assessment.Diagnostics.Any(diagnostic => diagnostic.Required)) return [];
+        // The authorized edit has been reviewed in this owner. The independent global
+        // judge must now assess the whole workflow, including clauses without task IDs.
+        if (imported is not null) return requirements;
+        var remaining = requirements.ToHashSet(StringComparer.Ordinal);
+        var accepted = construction.Checkpoints.Where(checkpoint => checkpoint.InvalidatedTaskIds.Count == 0).ToArray();
+        foreach (var checkpoint in accepted.Where(checkpoint => checkpoint.TaskIds.Count > 0))
+            remaining.ExceptWith(checkpoint.RequirementIds);
+        if (remaining.Count == 0) return requirements;
+
+        // A selected closure can contribute existing producers without adding a task. This
+        // is evidence for a new global review, even when a later answer changed local intent.
+        var reachable = assessment.ReachableTaskIds;
+        foreach (var block in compact.Blocks ?? [])
+        {
+            var closure = accepted.SingleOrDefault(checkpoint => checkpoint.Sequence == block.CompletionCheckpoint &&
+                checkpoint.Step?.BlockId == block.Id && checkpoint.Fragment["completeBlock"]?.GetValue<bool>() == true);
+            if (closure is null) continue;
+            if (closure.TaskIds.Count == 0 && closure.Step is { Kind: "close", DependencyTaskIds.Count: > 0 } step &&
+                (closure.PlanHash == closure.BaseHash || ReviewedPublicOutputs(state, block, closure, step)) &&
+                step.DependencyTaskIds.All(reachable.Contains) && step.DependencyTaskIds.All(id => construction.Checkpoints.Any(
+                    owner => owner.Sequence < closure.Sequence && owner.TaskIds.Contains(id) && !owner.InvalidatedTaskIds.Contains(id))))
+                remaining.ExceptWith(closure.RequirementIds);
+
+            // Answers arrive after selection. Associate only clauses from the actual
+            // answer pages of this block when its accepted review still authenticates them.
+            if (remaining.Count == 0 || block.AnswerRevisions is not { Count: > 0 } ||
+                BusinessBlockReview(state, block)?["context"]?["businessBlock"]?["clarificationAnswers"] is not JsonArray pages) continue;
+            var pageIds = pages.OfType<JsonObject>().Select(page => page["id"]!.ToString()).ToArray();
+            remaining.RemoveWhere(id => compact.RequirementSources.TryGetValue(id, out var sources) && sources.Count > 0 &&
+                sources.All(source => pageIds.Any(page => source.StartsWith(page + ":clause:", StringComparison.Ordinal))));
+        }
+        return remaining.Count == 0 ? requirements : [];
+    }
+
+    private static bool ReviewedPublicOutputs(PlanningSession state, PlanningConstructionBlock block,
+        PlanningConstructionCheckpoint checkpoint, PlanningConstructionStep step)
+    {
+        // Binding an existing producer to a public return changes the plan hash
+        // without adding a task. Authenticate that exact plan and its selected exports.
+        if (step.Scope != "/root" || step.OutputNames.Count == 0 || state.Plan is not { } plan ||
+            checkpoint.Fragment["outputs"] is not JsonArray { Count: > 0 } outputs ||
+            checkpoint.PlanHash != PlanningConstruction.Hash(plan) || BusinessBlockReview(state, block) is null)
+            return false;
+        var names = step.OutputNames.ToHashSet(StringComparer.Ordinal);
+        var cited = step.DependencyTaskIds.ToHashSet(StringComparer.Ordinal);
+        var declared = plan.Root.Outputs.Where(output => names.Contains(output.Name)).ToList();
+        return declared.Count == names.Count && declared.Count == outputs.Count &&
+            declared.All(output => output.Value is { Kind: "output", Source: { } source } &&
+                cited.Contains(source)) &&
+            JsonNode.DeepEquals(outputs, JsonSerializer.SerializeToNode(declared, PlanningJsonContext.Default.ListTaskOutput));
+    }
+
+    private static PlanningConstructionCheckpoint? ReviewedScopedBaseline(PlanningSession state)
+    {
+        var history = state.Construction!.Checkpoints;
+        if (history is not [var imported, _, ..] ||
+            imported.Fragment["transition"]?.ToString() != "accepted_plan_baseline" ||
+            state.Request.Options["accepted_plan_source"] is not JsonObject source ||
+            source["awaitScopedRevision"]?.GetValue<bool>() != true || state.Request.Baseline is not { } baseline ||
+            source["baselineHash"]?.ToString() != imported.PlanHash || PlanningConstruction.Hash(baseline) != imported.PlanHash ||
+            !IsLatestReviewedReconstruction(state, history.Count - 1)) return null;
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 1; index < history.Count; index++)
+        {
+            var revision = history[index];
+            if (revision.BaseHash != history[index - 1].PlanHash || revision.Step is not { Kind: "revision", BlockId: null } step ||
+                step.BaseHash != revision.BaseHash || revision.Fragment["reconstructedTasks"] is not JsonArray { Count: > 0 } reconstructed ||
+                HybridWorkflowPlanner.RecordedCheckpointReview(state, revision) is null) return null;
+            foreach (var address in reconstructed)
+            {
+                if (address?.ToString() is not { } path || !TaskPlanRevisions.IsReconstructedTask(path) ||
+                    !revision.TaskIds.Contains(path["/tasks/".Length..], StringComparer.Ordinal)) return null;
+                paths.Add(path);
+            }
+        }
+        return TaskPlanRevisions.PreservesOutsideReconstruction(baseline, state.Plan!, [.. paths]) ? imported : null;
+    }
+
+    private static bool UnstartedBlockRepeatsRequirements(PlanningSession state, PlanningConstructionCheckpoint? imported)
+    {
+        if (CurrentBlock(state) is not { CompletionCheckpoint: null } block ||
+            state.Construction!.Checkpoints.Any(checkpoint => checkpoint.Step?.BlockId == block.Id)) return false;
+        var ids = block.RequirementIds.ToHashSet(StringComparer.Ordinal);
+        return imported is not null && ids.Count > 0 && ids.IsSubsetOf(imported.RequirementIds) ||
+            State(state).Blocks!.Any(prior => prior.CompletionCheckpoint is not null && ids.SetEquals(prior.RequirementIds));
+    }
+
+    internal static void RequestReviewInsteadOfRepeatingBlock(PlanningSession state, IReadOnlyList<string> claims)
+    {
+        var offered = FinalReviewRequirementIds(state, out _, reconsiderUnstartedBlock: true);
+        if (CurrentBlock(state) is null || offered.Length == 0 || claims.Count != offered.Length ||
+            !offered.ToHashSet(StringComparer.Ordinal).SetEquals(claims))
+            PlanningConstruction.Fail("CONSTRUCTION_COMPLETION_INVALID", "/completionRequirementIds",
+                "Only the offered final review may replace a block with no accepted implementation.");
+        SetCompletionStep(state, claims);
+    }
+
+    internal static void SelectCompletion(PlanningSession state, IReadOnlyList<string> requirements)
+    {
+        var offered = FinalReviewRequirementIds(state);
+        if (offered.Length == 0 || requirements.Count != offered.Length || requirements.Distinct(StringComparer.Ordinal).Count() != requirements.Count ||
+            requirements.Except(offered, StringComparer.Ordinal).Any())
+            PlanningConstruction.Fail("CONSTRUCTION_COMPLETION_INVALID", "/completionRequirementIds", "Claim only the offered original obligations for final review of accepted contributions.");
+        SetCompletionStep(state, requirements);
+    }
+
+    private static bool TrySelectReviewedCompletion(PlanningSession state)
+    {
+        // A staged repair explicitly requests reassessment of the imported workflow.
+        // Each reviewed plan may be submitted once. A prior global review only covers its exact baseline.
+        if (state.Construction!.Checkpoints is [var imported, .., var latest] && imported.Fragment["transition"]?.ToString() == "accepted_plan_baseline" &&
+            state.RequestMeasurements?.Any(row => row.Phase == PlanningConstruction.GlobalPurpose && row.Admission == "admitted" &&
+                (row.BaselineHash is null || row.BaselineHash == latest.PlanHash)) != true &&
+            FinalReviewRequirementIds(state, out _, reconsiderUnstartedBlock: true, requireReviewedScopedBaseline: true) is { Length: > 0 } claims)
+        {
+            SetCompletionStep(state, claims);
+            return true;
+        }
+        var blocks = State(state).Blocks;
+        if (blocks is not { Count: > 0 } || blocks.Any(block => BusinessBlockReview(state, block) is null)) return false;
+        var offered = FinalReviewRequirementIds(state, out var assessment);
+        if (offered.Length == 0 || assessment is null ||
+            blocks.Any(block => BusinessConnectionStatus(state, block, assessment.ReachableTaskIds) != "structurally_reachable") ||
+            offered.Except(blocks.SelectMany(block => block.RequirementIds), StringComparer.Ordinal).Any()) return false;
+
+        // The final candidate still passes ordinary validation and independent global review.
+        SetCompletionStep(state, offered);
+        return true;
+    }
+
+    private static void SetCompletionStep(PlanningSession state, IReadOnlyList<string> requirements)
+    {
+        var compact = State(state);
+        if (compact.CurrentBlockId is { } block)
+        {
+            compact.RejectedSteps.Add(new JsonObject { ["block"] = block, ["outcome"] = "requested_global_review",
+                ["baseline"] = PlanningConstruction.Hash(state.Plan), ["requirements"] = List(requirements) });
+            compact.CurrentBlockId = null;
+        }
+        compact.CurrentStep = new()
+        {
+            Id = "step_" + (++compact.NextStep), Scope = "/root", Kind = "close", BaseHash = PlanningConstruction.Hash(state.Plan),
+            Objective = "Request final business review of the accepted contributions against all original obligations.",
+            RequirementIds = state.Construction!.Requirements.Select(requirement => requirement.Id).ToList(),
+            CloseRequirementIds = requirements.ToList(), CloseScopes = ["/root"], DiscoveryComplete = true
+        };
+        state.Diagnostics.Clear();
+    }
+
+    internal static void SelectBlock(PlanningSession state, JsonNode proposed)
+    {
+        var compact = State(state);
+        if (compact.CurrentBlockId is not null || compact.CurrentStep is not null || state.Construction!.Candidate is not null)
+            throw new PlanningConflictException("Finish or explicitly suspend the retained business block before selecting another responsibility.");
+        var block = proposed.Deserialize(PlanningJsonContext.Default.PlanningConstructionBlock)!;
+        var available = BusinessResults(state).Select(result => result!["id"]!.ToString()).ToHashSet(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(block.Objective) || block.ExpectedResults.Count == 0 || block.SuccessCriteria.Count == 0 ||
+            block.ExpectedResults.Concat(block.SuccessCriteria).Concat(block.InformationNeeds).Any(string.IsNullOrWhiteSpace) ||
+            block.RequirementIds.Count == 0 || block.RequirementIds.Distinct(StringComparer.Ordinal).Count() != block.RequirementIds.Count ||
+            block.RequirementIds.Except(BusinessRequirementIds(state), StringComparer.Ordinal).Any() ||
+            block.Dependencies.Any(dependency => !available.Contains(dependency.ResultId) || string.IsNullOrWhiteSpace(dependency.Reason)))
+            PlanningConstruction.Fail("CONSTRUCTION_BLOCK_INVALID", "/block", "Select an observable business responsibility tied to original obligations and existing results.");
+        block.Id = "block_" + (compact.Blocks!.Count + 1);
+        block.AnswerRevisions = null;
+        block.CompletionCheckpoint = null;
+        compact.Blocks.Add(block); compact.CurrentBlockId = block.Id;
+        state.Diagnostics.Clear();
+    }
+
+    private static JsonObject BusinessText(PlanningSession state, int maximum) =>
+        PlanningTokenThresholds.OptimizationAdvisory(state.Request) ? PlanningSchemas.Type("string") : Text(maximum);
+
+    private static JsonArray List(IEnumerable<string> values) => new(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
+}

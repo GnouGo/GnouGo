@@ -1,0 +1,116 @@
+{
+  "fixture": "Disposable one-slide presentation with a native column chart",
+  "source": "4a980c33ddf37eb64157777fcaeab6d19baa5878",
+  "patchSha256": "9e4fad20c1561e1c1da24118f56ade81133ecef22e6481be2b4b030d1474762d",
+  "cliSha256": {
+    "x86_64-pc-windows-msvc": "ca9be24adfcbb9667060b3f8aeebf8fcd51655d4389622fade27765d26dbd394",
+    "x86_64-unknown-linux-gnu": "6a2769b926607b30ad8cd95fc38168c9993c4e5b53b0e20409b6c09e902e60e9"
+  },
+  "nativeStdioOnBothPlatforms": {
+    "list_commands": {
+      "filter": "chart.data",
+      "params": "{categories?: [..], levels?: [[..]] (outer category levels, innermost first), series?: [{name, values}], id?}",
+      "enabledAfterInsert": true,
+      "enabledAfterGoToSlide": false,
+      "disabledReason": "nothing selected"
+    },
+    "openedSourceChart": {
+      "slide": 0,
+      "observedShapeId": 260,
+      "categories": [
+        "A",
+        "B"
+      ],
+      "series": [
+        {
+          "name": "Volume",
+          "values": [
+            4.0,
+            7.0
+          ]
+        }
+      ]
+    },
+    "run_command": {
+      "command": "chart.data",
+      "params": {
+        "categories": [
+          "A",
+          "B"
+        ],
+        "series": [
+          {
+            "name": "Volume",
+            "values": [
+              4.0,
+              11.0
+            ]
+          }
+        ]
+      },
+      "withoutId": {
+        "isError": true,
+        "text": "command `chart.data` is not available right now: nothing selected"
+      },
+      "withObservedId": {
+        "id": 260,
+        "result": 1
+      }
+    },
+    "inspectedChartAfterEdit": [
+      {
+        "name": "Volume",
+        "values": [
+          4.0,
+          11.0
+        ]
+      }
+    ]
+  },
+  "windowsDotnet": {
+    "DeckCraftTests.HeadlessCliCreatesEditsReopensAndRenders": {
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    "DeckCraftQualificationTests": {
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "detachedResolutionCase": {
+    "initialImagesComplete": true,
+    "finalImagesComplete": true,
+    "correctionVerified": false
+  },
+  "windowsVerifyChart": {
+    "series": "Volume",
+    "before": {
+      "pptx_sha256": "03f97321d54ff70b9455ea825488ba681734173ce59d230cc8c542817ddcb877",
+      "workbook_sha256": "ced90c66279fe85d037c271267d5d3b167f1de6795c345585ac812082d793a8e",
+      "title": "Présentation initiale",
+      "categories": [
+        "A",
+        "B"
+      ],
+      "values": [
+        "4",
+        "7"
+      ]
+    },
+    "after": {
+      "pptx_sha256": "7579a89910f15636c76e06fd7d70f3408483d7f10a52d348da4534290ca324eb",
+      "workbook_sha256": "538bef1380f5923241b1e227fc49a765c973b04a6a88dd04c3e59dae284c7120",
+      "title": "Présentation révisée",
+      "categories": [
+        "A",
+        "B"
+      ],
+      "values": [
+        "4",
+        "11"
+      ]
+    }
+  }
+}

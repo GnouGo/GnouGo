@@ -1,0 +1,22 @@
+{
+  "session": "0015537bda1744818123b640c9765a08",
+  "snapshotRevision": 616,
+  "baselineHash": "a97b7182159b41c9a313df9a56686576365ac90a34156c23e673bc9972f80d9d",
+  "candidateHash": "09bbf8ce9a60e28b5ae2f88b1b8163945523d5d2bb3a4fb6ee9c5e735fbd8329",
+  "compiledHash": "669de95238b8ccd9369fb98cd8646c7e2f505f281a3d2b1a936cfafcee77b7e5",
+  "publicationContractVersion": "json-v1:e628b8b7213b3ce00e32e9a595a61b9a8f21991f29c5b4981a9e46e3a3ae7fff",
+  "deliveryGate": "step_17_final_quality.eligible",
+  "beforeFilePath": "workflows/pr120-agent-routing-20261126-30/deckcraft-8-fr-20261203-f/before.pptx",
+  "afterFilePath": "workflows/pr120-agent-routing-20261126-30/deckcraft-8-fr-20261203-f/after.pptx",
+  "resultPort": "downloadPath",
+  "rootOutputs": [
+    "qualityReport",
+    "findings",
+    "presentationPath",
+    "beforeDownload",
+    "afterDownload"
+  ],
+  "completionDiagnostics": 0,
+  "modelCallsMadeByProbe": 0,
+  "executionStarted": false
+}

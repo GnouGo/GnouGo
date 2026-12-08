@@ -1,0 +1,15 @@
+{
+  "request_id": "0015537bda1744818123b640c9765a08:283:48b2aae12dd63e02873365a3166e5fe8920bdb544b4d530871b85a338190cf5d:1e84308bbab18fe139e0f9890d9c18e17b8ec6dda3c2425cd93b9f7a8038c188",
+  "prior_revision": 616,
+  "revision": 617,
+  "prior_session_hash": "29ec86a0e150e03443d50f6d98b21dd2fac1af38fa65f5365b3b60710e43725b",
+  "accepted_plan_hash": "a97b7182159b41c9a313df9a56686576365ac90a34156c23e673bc9972f80d9d",
+  "released_eur": "0.6261698599852616064848931466",
+  "checkpoints": 17,
+  "physical_attempts": 0,
+  "server_http_hash": "f803d7ad895319aa9219c5ac325b0ca82faac53cd98d7cfdc4915710205ff53c",
+  "expired_deadline_utc": "2026-12-03T20:50:15.3634077+00:00",
+  "campaign_http_hash": "9dcbbd7ca26e10fbd8030938da763e3bed2b0169273a6302697944f4f8e4ea4c",
+  "campaign_failure_hash": "7a86d091721e48fe6aeeaf773ab910e5dee36d8cd35b1752b4ce29e882660f70",
+  "issued_request_hash": "82c35256da5a2af5a21ec05d2e8d44be55c704e72e717fddab784989daa5f9cc"
+}

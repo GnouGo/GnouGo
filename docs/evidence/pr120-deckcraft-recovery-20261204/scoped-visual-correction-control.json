@@ -1,0 +1,277 @@
+{
+  "live": {
+    "owner": "d1ba2f077b194c02864eb377f779d9cc",
+    "run": "30f2b8bd4ccdc8f45250d0034a750cdc",
+    "journalRevision": 1561,
+    "originalSha256": "89a7c435eb285b99e8c6ed81dfb3871a7dc38a22879e45540dd7ca892fad611c",
+    "observedSelections": [
+      {
+        "slideIndex": 1,
+        "findingIndex": 0,
+        "selection": "fill"
+      },
+      {
+        "slideIndex": 1,
+        "findingIndex": 1,
+        "selection": "unsupported"
+      },
+      {
+        "slideIndex": 1,
+        "findingIndex": 2,
+        "selection": "unsupported"
+      },
+      {
+        "slideIndex": 2,
+        "findingIndex": 0,
+        "selection": "unsupported"
+      },
+      {
+        "slideIndex": 2,
+        "findingIndex": 1,
+        "selection": "unsupported"
+      }
+    ]
+  },
+  "isolatedNativeReplay": {
+    "providerAttempts": 0,
+    "tools": 67,
+    "readOnlyOriginalVerified": "89a7c435eb285b99e8c6ed81dfb3871a7dc38a22879e45540dd7ca892fad611c",
+    "changedOriginalArchiveParts": [
+      "ppt/charts/chart1.xml"
+    ],
+    "correctedNativeChartTitle": "Données de test synthétiques",
+    "beforeSha256": "7b3dda2c5053313df7487f8421e9f0fa5a6fe952083845046b9e6185f3f6d881",
+    "afterSha256": "18554085faf46b99caad573f9581d3732ead6f17d3ea603f962e58590fba4be6",
+    "nativeBounds": {
+      "table": [
+        170.0,
+        185.0,
+        620.0,
+        200.0
+      ],
+      "chart": [
+        110.0,
+        160.0,
+        740.0,
+        310.0
+      ],
+      "picture": [
+        435.0,
+        160.0,
+        470.0,
+        235.0
+      ]
+    },
+    "powerPointVersion": "16.0",
+    "powerPointBuild": "20625",
+    "slidesReopened": 8,
+    "nativeTableRows": [
+      "Étape|Dossiers|Vérifiés",
+      "Planification|12|10",
+      "Validation|18|16",
+      "Exécution|24|21"
+    ],
+    "chartCategories": [
+      "Nord",
+      "Centre",
+      "Sud"
+    ],
+    "chartValues": [
+      12.0,
+      20.0,
+      24.0
+    ],
+    "authorizedSpecializedCommands": [
+      "chart.data",
+      "shape.fill",
+      "shape.move",
+      "shape.resize"
+    ]
+  },
+  "offlineWorkflow": {
+    "changedTasks": [
+      "step_1_chart",
+      "step_4_visual_review",
+      "correct_observed_slide"
+    ],
+    "sourcePlanSha256": "d5f5ebcd9e9f2da1768f6ac42e9b6ee2286b01cf9abc251ad493dee8794d0759",
+    "candidatePlanSha256": "a2862d1329be426e90b184946dfa3020eb1170e97e2f06d89fa06d6012a79401",
+    "compiledYamlBytes": 2126365,
+    "compiledYamlSha256": "5abc2a0c5a49e25787ca7e7161902b86d775072b375390c55629434742d92eef",
+    "diagnostics": 0,
+    "runtimeCases": [
+      {
+        "case": "match",
+        "recipeIndex": 0,
+        "slideIndex": 1,
+        "applied": true,
+        "nativeCalls": 7
+      },
+      {
+        "case": "match",
+        "recipeIndex": 1,
+        "slideIndex": 1,
+        "applied": true,
+        "nativeCalls": 13
+      },
+      {
+        "case": "match",
+        "recipeIndex": 2,
+        "slideIndex": 1,
+        "applied": true,
+        "nativeCalls": 15
+      },
+      {
+        "case": "match",
+        "recipeIndex": 3,
+        "slideIndex": 2,
+        "applied": true,
+        "nativeCalls": 3
+      },
+      {
+        "case": "match",
+        "recipeIndex": 4,
+        "slideIndex": 3,
+        "applied": true,
+        "nativeCalls": 5
+      },
+      {
+        "case": "match",
+        "recipeIndex": 5,
+        "slideIndex": 4,
+        "applied": true,
+        "nativeCalls": 9
+      },
+      {
+        "case": "match",
+        "recipeIndex": 6,
+        "slideIndex": 4,
+        "applied": true,
+        "nativeCalls": 2
+      },
+      {
+        "case": "match",
+        "recipeIndex": 7,
+        "slideIndex": 6,
+        "applied": true,
+        "nativeCalls": 2
+      },
+      {
+        "case": "match",
+        "recipeIndex": 8,
+        "slideIndex": 6,
+        "applied": true,
+        "nativeCalls": 26
+      },
+      {
+        "case": "match",
+        "recipeIndex": 9,
+        "slideIndex": 6,
+        "applied": true,
+        "nativeCalls": 9
+      },
+      {
+        "case": "repeat",
+        "recipeIndex": 2,
+        "slideIndex": 1,
+        "applied": true,
+        "nativeCalls": 13
+      },
+      {
+        "case": "repeat",
+        "recipeIndex": 6,
+        "slideIndex": 4,
+        "applied": true,
+        "nativeCalls": 1
+      },
+      {
+        "case": "repeat",
+        "recipeIndex": 8,
+        "slideIndex": 6,
+        "applied": true,
+        "nativeCalls": 22
+      },
+      {
+        "case": "missing",
+        "recipeIndex": 2,
+        "slideIndex": 1,
+        "applied": false,
+        "nativeCalls": 0
+      },
+      {
+        "case": "duplicateName",
+        "recipeIndex": 2,
+        "slideIndex": 1,
+        "applied": false,
+        "nativeCalls": 0
+      },
+      {
+        "case": "duplicateId",
+        "recipeIndex": 2,
+        "slideIndex": 1,
+        "applied": false,
+        "nativeCalls": 0
+      },
+      {
+        "case": "nullId",
+        "recipeIndex": 2,
+        "slideIndex": 1,
+        "applied": false,
+        "nativeCalls": 0
+      },
+      {
+        "case": "differentKind",
+        "recipeIndex": 2,
+        "slideIndex": 1,
+        "applied": false,
+        "nativeCalls": 0
+      },
+      {
+        "case": "wrongSlide",
+        "recipeIndex": 2,
+        "slideIndex": 4,
+        "applied": false,
+        "nativeCalls": 0
+      },
+      {
+        "case": "wrongCanvas",
+        "recipeIndex": 2,
+        "slideIndex": 1,
+        "applied": false,
+        "nativeCalls": 0
+      },
+      {
+        "case": "unclassified",
+        "recipeIndex": -1,
+        "slideIndex": 1,
+        "applied": false,
+        "nativeCalls": 0
+      },
+      {
+        "case": "outOfRange",
+        "recipeIndex": 10,
+        "slideIndex": 1,
+        "applied": false,
+        "nativeCalls": 0
+      },
+      {
+        "case": "ambiguousAddition",
+        "recipeIndex": 2,
+        "slideIndex": 1,
+        "applied": false,
+        "nativeCalls": 0
+      }
+    ],
+    "physicalProviderAttempts": 0,
+    "publicDownloads": 0
+  },
+  "validationPerformance": {
+    "controlPlanSha256": "fc4b351e03e4830fadc87081e7b5072f6218eacf917c5b131ef572debe0eb4ff",
+    "baselineExecutableValidationSeconds": 162.96,
+    "updatedExecutableValidationSeconds": 17.87,
+    "fullValidationAndExportSeconds": 49.78,
+    "controlYamlBytes": 2117109,
+    "identicalControlYamlSha256": "006c5f8154c27e19adbb972bb1d6eae584a83644d7a844f2cccfea6ca95f7009",
+    "controlDiagnostics": 0
+  }
+}

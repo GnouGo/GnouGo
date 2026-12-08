@@ -74,7 +74,7 @@ public sealed partial class PlanningGraphCompiler
         {
             // Drop only sole-property wrappers: discarding siblings could skip
             // missing-value checks or an independently constrained value.
-            if ((indexed || scope.CompactProjections) && definitions.TryGetValue(value.Source!, out var definition))
+            if (definitions.TryGetValue(value.Source!, out var definition))
             {
                 var remaining = value.Path;
                 while (remaining.Count > 0 && definition.Kind == "object" && definition.Members.Count == 1 && definition.Members[0].Name == remaining[0])
@@ -89,6 +89,7 @@ public sealed partial class PlanningGraphCompiler
             "output" => ResolveOutput(value),
             "object" => "({" + string.Join(",", value.Members.Select(m => Quote(m.Name) + ":" + Resolve(m.Value))) + "})",
             "array" => "[" + string.Join(",", value.Items.Select(Resolve)) + "]",
+            "at_index" => "m.atIndex(" + Resolve(value.Items[0]) + "," + Resolve(value.Items[1]) + ")",
             "flatten" => FlattenExpression(Resolve(value.Items.Single())),
             "lookup" => LookupExpression(Resolve(value.Items[0]), Resolve(value.Items[1]), value.Text!),
             "null" or "string" or "number" or "boolean" => LowerValue(value, scope, allowReferences: false)?.ToJsonString() ?? "null",
@@ -115,7 +116,7 @@ public sealed partial class PlanningGraphCompiler
             ["required"] = new JsonArray(body.Outputs.Select(o => (JsonNode?)JsonValue.Create(o.Name)).ToArray()), ["additionalProperties"] = false };
         static JsonObject ObjectSchema(string name, JsonObject value) => new() { ["type"] = "object", ["properties"] = new JsonObject { [name] = value }, ["required"] = new JsonArray(name) };
         return new() { ["id"] = scope.NodeIds[loop.Key], ["type"] = "set",
-            ["input"] = "${checkedMapping(" + ProgramLiteral(script, scope) + "," + source + ")}",
+            ["input"] = "${checkedMapping(" + ProgramLiteral(script) + "," + source + ")}",
             ["output_schema"] = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject {
                 ["results"] = new JsonObject { ["type"] = "array", ["items"] = direct ? body.Outputs.Count == 1 ?
                     ToJsonSchema(body.Outputs[0].Schema, scope.Catalog) : outputSchema : ObjectSchema(callId, ObjectSchema("outputs", outputSchema)) },
@@ -137,21 +138,18 @@ public sealed partial class PlanningGraphCompiler
             }
             if (value.Kind == "object") return "({" + string.Join(",", value.Members.Select(m => Quote(m.Name) + ":" + Resolve(m.Value, m.Name))) + "})";
             if (value.Kind == "array") return "[" + string.Join(",", value.Items.Select(v => Resolve(v))) + "]";
+            if (value.Kind == "at_index") return "m.atIndex(" + Resolve(value.Items[0]) + "," + Resolve(value.Items[1]) + ")";
             if (value.Kind == "flatten") return FlattenExpression(Resolve(value.Items.Single()));
             if (value.Kind == "lookup") return LookupExpression(Resolve(value.Items[0]), Resolve(value.Items[1]), value.Text!);
-            var name = "v" + sources.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (scope.ReadableMappings)
-            {
-                var field = hint ?? value.Path.LastOrDefault() ?? value.Source ?? "value";
-                var stem = "input_" + new string(field.Select(c => char.IsAsciiLetterOrDigit(c) || c == '_' ? c : '_').Take(48).ToArray());
-                name = stem; var suffix = 2;
-                while (sources.Any(s => s.Name == name)) name = stem + "_" + (suffix++).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            }
+            var field = hint ?? value.Path.LastOrDefault() ?? value.Source ?? "value";
+            var stem = "input_" + new string(field.Select(c => char.IsAsciiLetterOrDigit(c) || c == '_' ? c : '_').Take(48).ToArray());
+            var name = stem; var suffix = 2;
+            while (sources.Any(s => s.Name == name)) name = stem + "_" + (suffix++).ToString(System.Globalization.CultureInfo.InvariantCulture);
             sources.Add(new(name, value)); return "source." + name;
         }
         var script = Resolve(node.Input); JintSandbox.ValidateMapping(script, learned: false);
         var sourceExpression = ToExpression(new() { Kind = "object", Members = sources }, scope)[2..^1];
-        return "${checkedMapping(" + ProgramLiteral(script, scope) + "," + sourceExpression + ")}";
+        return "${checkedMapping(" + ProgramLiteral(script) + "," + sourceExpression + ")}";
     }
 
     private static string FlattenExpression(string source)
@@ -162,7 +160,7 @@ public sealed partial class PlanningGraphCompiler
 
     private static string SelectExpression(string source, JsonNode paths, bool each, LoweringScope scope)
     {
-        if (scope.NativeMappings && paths is JsonArray { Count: 1 } selections && selections[0] is JsonArray path &&
+        if (paths is JsonArray { Count: 1 } selections && selections[0] is JsonArray path &&
             path.All(p => p!.GetValue<string>() is not ("length" or "__proto__" or "constructor" or "prototype")))
         {
             var suffix = string.Concat(path.Select(p => Segment(p!.GetValue<string>())));
@@ -173,9 +171,9 @@ public sealed partial class PlanningGraphCompiler
         return "m.select(" + source + "," + paths.ToJsonString() + "," + (each ? "true" : "false") + ")";
     }
 
-    private static string ProgramLiteral(string script, LoweringScope scope)
+    private static string ProgramLiteral(string script)
     {
-        if (!scope.NativeMappings) return Quote(script);
+
         // Lexical whitespace only: never split strings, regexes or template data.
         var tokens = new Acornima.Tokenizer(script);
         var formatted = new System.Text.StringBuilder(); var position = 0; var indent = 0;

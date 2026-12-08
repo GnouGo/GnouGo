@@ -1,0 +1,44 @@
+{
+  "session": "0015537bda1744818123b640c9765a08",
+  "revision": 650,
+  "logicalIssued": 298,
+  "checkpoint": 18,
+  "baselineHash": "a97b7182159b41c9a313df9a56686576365ac90a34156c23e673bc9972f80d9d",
+  "acceptedPlanHash": "63b7f365b2eac39af1fde2ae7f3e25a71f52b5899e55620bb9c3c6129397c2c0",
+  "block": "block_6",
+  "rootOutputs": {
+    "qualityReport": [
+      "step_17_final_quality",
+      "qualityReport"
+    ],
+    "findings": [
+      "step_16_final_findings",
+      "findings"
+    ],
+    "presentationPath": [
+      "step_17__public_delivery",
+      "presentationPath"
+    ],
+    "beforeDownload": [
+      "step_17__public_delivery",
+      "beforeDownload"
+    ],
+    "afterDownload": [
+      "step_17__public_delivery",
+      "afterDownload"
+    ]
+  },
+  "localReview": {
+    "verdict": "ok",
+    "reason": "The eligible branch uses the clarified checked publisher for each file and returns the corresponding receipts; the ineligible branch retains the assessment. Production execution and the caller’s independent download and byte checks remain due."
+  },
+  "operatorClarificationRevision": 642,
+  "originalObligationsPreserved": 20,
+  "additionalClarificationObligations": [
+    "req_20",
+    "req_21"
+  ],
+  "currentFinalReview": false,
+  "workflowExecuted": false,
+  "downloadsVerified": false
+}

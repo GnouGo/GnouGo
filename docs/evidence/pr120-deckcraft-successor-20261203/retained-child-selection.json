@@ -1,0 +1,43 @@
+{
+  "source": "6a9c670c156ba44cbf9e002d756b60b085cf8a3a",
+  "isolatedFocusedTestsPassed": 96,
+  "archivedOwnerReplays": [
+    {
+      "revision": 279,
+      "acceptedHash": "37ba8702d2ccdb30ddd0a91980de154cb862e9d6e022782a0cc78b5ee3536662",
+      "proposedHash": "9e5ac9c1daae7668049087bf6fc50fd56b3f69edf8679cd2d154b0d53b3bcbf6",
+      "retainedTask": "record_final_review_evidence_result",
+      "exactOwnerSlot": "/tasks/record_review_evidence_result",
+      "replacementScope": "/root",
+      "openScopes": [
+        "/root"
+      ],
+      "findings": 0,
+      "phase": "construction_local_judge",
+      "pendingFreshReview": true,
+      "modelDispatches": 0,
+      "executed": false
+    },
+    {
+      "revision": 295,
+      "acceptedHash": "37ba8702d2ccdb30ddd0a91980de154cb862e9d6e022782a0cc78b5ee3536662",
+      "proposedHash": "9e5ac9c1daae7668049087bf6fc50fd56b3f69edf8679cd2d154b0d53b3bcbf6",
+      "retainedTask": "record_final_review_evidence_result",
+      "exactOwnerSlot": "/tasks/record_review_evidence_result",
+      "replacementScope": "/root",
+      "openScopes": [
+        "/root"
+      ],
+      "findings": 0,
+      "phase": "construction_local_judge",
+      "pendingFreshReview": true,
+      "modelDispatches": 0,
+      "executed": false
+    }
+  ],
+  "operatorGuidanceAttempt": {
+    "expectedRevision": 283,
+    "httpStatus": 409,
+    "effect": "The active worker retained ownership. No command was applied."
+  }
+}

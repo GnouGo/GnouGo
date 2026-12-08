@@ -1,0 +1,37 @@
+{
+  "run": "deckcraft-8-fr-20261203-f",
+  "session": "0015537bda1744818123b640c9765a08",
+  "observedRevision": 46,
+  "checkpoint": 2,
+  "block": "block_1",
+  "objective": "Create and save the initial editable eight-slide French presentation for a team evaluating GnOuGo.",
+  "planHash": "9ac88eba6957b30f2b7e9e3fcddf7a0590b4da425a68061b581f6dd357694c02",
+  "baseHash": "9ac88eba6957b30f2b7e9e3fcddf7a0590b4da425a68061b581f6dd357694c02",
+  "selectedProducerCount": 38,
+  "addedTasks": 0,
+  "closedRequirementIds": [
+    "req_0",
+    "req_1",
+    "req_2",
+    "req_3",
+    "req_4",
+    "req_5",
+    "req_6",
+    "req_7"
+  ],
+  "review": {
+    "logicalRequest": "19",
+    "requestHash": "09f327626a3704c8b28c141d577732fbb68bd71c0e6d38e15cd78b6a4d5fbe96",
+    "responseHash": "ec13cb3ab1136b9cdac4f8d392729f16fe0fa6a09a5ebb60c083af448d2479e4",
+    "purpose": "construction_local_judge",
+    "verdict": "ok",
+    "presentedActions": 120
+  },
+  "actualPublicBindings": [
+    "qualityReport",
+    "findings"
+  ],
+  "approvedHash": null,
+  "savedAgent": null,
+  "executionObserved": false
+}

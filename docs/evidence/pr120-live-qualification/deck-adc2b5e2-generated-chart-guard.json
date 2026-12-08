@@ -1,0 +1,208 @@
+{
+  "requires": {
+    "all": [
+      {
+        "kind": "present",
+        "source": "step_4_validate_exact_slide_positions"
+      },
+      {
+        "kind": "predicate",
+        "predicate": "not_equal",
+        "items": [
+          {
+            "kind": "output",
+            "source": "step_4__extract_observed_chart",
+            "port": "shapeId"
+          },
+          {
+            "kind": "null"
+          }
+        ]
+      },
+      {
+        "kind": "predicate",
+        "predicate": "equal",
+        "items": [
+          {
+            "kind": "array_length",
+            "items": [
+              {
+                "kind": "output",
+                "source": "step_4__extract_observed_chart",
+                "port": "categories"
+              }
+            ]
+          },
+          {
+            "kind": "number",
+            "number": 3
+          }
+        ]
+      },
+      {
+        "kind": "predicate",
+        "predicate": "equal",
+        "items": [
+          {
+            "kind": "array_length",
+            "items": [
+              {
+                "kind": "output",
+                "source": "step_4__extract_observed_chart",
+                "port": "dossiersValues"
+              }
+            ]
+          },
+          {
+            "kind": "number",
+            "number": 3
+          }
+        ]
+      },
+      {
+        "kind": "predicate",
+        "predicate": "equal",
+        "items": [
+          {
+            "kind": "at_index",
+            "items": [
+              {
+                "kind": "output",
+                "source": "step_4__extract_observed_chart",
+                "port": "categories"
+              },
+              {
+                "kind": "number",
+                "number": 0
+              }
+            ]
+          },
+          {
+            "kind": "string",
+            "text": "Nord"
+          }
+        ]
+      },
+      {
+        "kind": "predicate",
+        "predicate": "equal",
+        "items": [
+          {
+            "kind": "at_index",
+            "items": [
+              {
+                "kind": "output",
+                "source": "step_4__extract_observed_chart",
+                "port": "categories"
+              },
+              {
+                "kind": "number",
+                "number": 1
+              }
+            ]
+          },
+          {
+            "kind": "string",
+            "text": "Centre"
+          }
+        ]
+      },
+      {
+        "kind": "predicate",
+        "predicate": "equal",
+        "items": [
+          {
+            "kind": "at_index",
+            "items": [
+              {
+                "kind": "output",
+                "source": "step_4__extract_observed_chart",
+                "port": "categories"
+              },
+              {
+                "kind": "number",
+                "number": 2
+              }
+            ]
+          },
+          {
+            "kind": "string",
+            "text": "Sud"
+          }
+        ]
+      },
+      {
+        "kind": "predicate",
+        "predicate": "equal",
+        "items": [
+          {
+            "kind": "at_index",
+            "items": [
+              {
+                "kind": "output",
+                "source": "step_4__extract_observed_chart",
+                "port": "dossiersValues"
+              },
+              {
+                "kind": "number",
+                "number": 0
+              }
+            ]
+          },
+          {
+            "kind": "number",
+            "number": 12
+          }
+        ]
+      },
+      {
+        "kind": "predicate",
+        "predicate": "equal",
+        "items": [
+          {
+            "kind": "at_index",
+            "items": [
+              {
+                "kind": "output",
+                "source": "step_4__extract_observed_chart",
+                "port": "dossiersValues"
+              },
+              {
+                "kind": "number",
+                "number": 1
+              }
+            ]
+          },
+          {
+            "kind": "number",
+            "number": 18
+          }
+        ]
+      },
+      {
+        "kind": "predicate",
+        "predicate": "equal",
+        "items": [
+          {
+            "kind": "at_index",
+            "items": [
+              {
+                "kind": "output",
+                "source": "step_4__extract_observed_chart",
+                "port": "dossiersValues"
+              },
+              {
+                "kind": "number",
+                "number": 2
+              }
+            ]
+          },
+          {
+            "kind": "number",
+            "number": 24
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,318 @@
+{
+  "live": {
+    "planningSession": "d1ba2f077b194c02864eb377f779d9cc",
+    "businessRun": "30f2b8bd4ccdc8f45250d0034a750cdc",
+    "initialPlanningSource": "303aafe5e3360d34449c10f88af0571eea8675a2",
+    "resumedHostSource": "dff420caaebdf38a6728919b79d1da46e11c0893",
+    "approvedArtifactSha256": "cf1abd1d41470c3b9da303008fae148fb9bdda6f80aee0760e4fbe38b911f67a",
+    "startedUtc": "2026-12-04T13:14:45.1688211+00:00",
+    "finishedUtc": "2026-12-04T18:24:04.5654539+00:00",
+    "revision": 1885,
+    "invocations": 494,
+    "workflowStatus": "needs_reconciliation",
+    "finalizationCompleted": false,
+    "qualificationPassed": false,
+    "nativeCalls": 65,
+    "nativeErrors": 0,
+    "beforeBytes": 60041,
+    "beforeSha256": "89a7c435eb285b99e8c6ed81dfb3871a7dc38a22879e45540dd7ca892fad611c",
+    "afterSaved": false,
+    "publicDownloads": 0,
+    "originalRenderSha256": [
+      "d064f1b2491f3454063d2118d9a3a732e512086827f2b9c405be3b2a974572b8",
+      "e7fab1e9c8b6d61f11c59de38d5b5da61873f938ba719ba985dde45ee4998c9f",
+      "b5c8b6722858fc35ef974d157431c855d0227304d8860a4c19abf9086a64a0c3",
+      "60380a418c8f5c847ba594d034fab0e38f151761f5f9afc624f54839c48da9e6",
+      "e2d50d658d59ee46c5cd84594e85e616cd2226c3bef57cc18e1234e2cdfdf1f5",
+      "40733e85d889f76c8e57c5807883e683575349b32a5506d27144e223a72b452d",
+      "a85ca02987ab8ef1dcfe6f72155f05efc9cea5e354891d9d7afcc31395a29d15",
+      "ed32e6bde90f9e8ec7f7e2875798a88c4a02da233772d5383f4a40ad6e398073"
+    ],
+    "originalImageBearingReviews": 8,
+    "originalFindingCounts": [
+      0,
+      3,
+      2,
+      2,
+      3,
+      0,
+      3,
+      0
+    ],
+    "completedFindingDecisions": [
+      {
+        "slideIndex": 1,
+        "findingIndex": 0,
+        "action": "fill"
+      },
+      {
+        "slideIndex": 1,
+        "findingIndex": 1,
+        "action": "unsupported"
+      },
+      {
+        "slideIndex": 1,
+        "findingIndex": 2,
+        "action": "unsupported"
+      },
+      {
+        "slideIndex": 2,
+        "findingIndex": 0,
+        "action": "unsupported"
+      },
+      {
+        "slideIndex": 2,
+        "findingIndex": 1,
+        "action": "unsupported"
+      },
+      {
+        "slideIndex": 3,
+        "findingIndex": 0,
+        "action": "unsupported"
+      },
+      {
+        "slideIndex": 3,
+        "findingIndex": 1,
+        "action": "unsupported"
+      }
+    ],
+    "revisedImageBearingReviews": 0,
+    "stagedIllustrationPreserved": true,
+    "unresolvedStep": {
+      "slideIndex": 4,
+      "findingIndex": 0,
+      "type": "llm.call",
+      "status": "needs_reconciliation",
+      "kind": "External",
+      "code": "LLM_TIMEOUT"
+    },
+    "nativeEditsBeforeTimeout": [
+      "editable first title",
+      "native Centre value 18 to 20",
+      "process box fill #73521F"
+    ]
+  },
+  "terminalTransport": {
+    "requestedIdentity": "d1ba2f077b194c02864eb377f779d9cc-execution:32:8d1593454abbd0dbdd50253fc1fe504ddbe4da1e8d3a86778349a893d6b28886",
+    "journalSha256": "bae013a8452853049c81ac4abfd677f0e8244d488ac1f0613129aaa79d291b29",
+    "requestBodySha256": "352a68968dc15c1b71b099e3606952e33f18a74b07271cd4007ceae13486a5c5",
+    "requestBodyBytes": 4673,
+    "physicalAttempt": {
+      "physical_id_sha256": "4f22f543f15b16c9c1c30f3e4e6b26fe4aecd4e935af9697d7ea02fd74205e17",
+      "provider_request_id_sha256": null,
+      "status": null,
+      "started_utc": "2026-12-04T18:16:02.5187233+00:00",
+      "completed_utc": "2026-12-04T18:21:36.9973714+00:00",
+      "failure_phase": "response_headers",
+      "retry_header": null,
+      "requested_delay_ms": null,
+      "retry_not_before_utc": null,
+      "observed_status": null,
+      "protocol_complete": null,
+      "usage_known": null,
+      "response_id_available": false,
+      "body_available": false,
+      "partial_body_available": false,
+      "receipt_retrievals": []
+    },
+    "campaignHoldEur": "0.2399410464259395725865880619",
+    "samePhysicalServerHoldUsd": "0.26048",
+    "capturedFx": {
+      "source_currency": "USD",
+      "target_currency": "EUR",
+      "rate": "0.9211495946941783345615327929",
+      "as_of_utc": "2026-12-02T00:00:00+00:00",
+      "source": "ecb_reference_rates"
+    },
+    "samePhysicalServerHoldEur": "0.2399410464259395725865880619",
+    "additionalServerHoldEur": 0
+  },
+  "gPhases": {
+    "planning": {
+      "construction_intent": {
+        "calls": 2,
+        "tariffEur": "0.0181650700073691967575534267"
+      },
+      "construction_local_judge": {
+        "calls": 1,
+        "tariffEur": "0.0784934598378776713338246131"
+      },
+      "construction_select": {
+        "calls": 1,
+        "tariffEur": "0.0164839719970523212969786293"
+      },
+      "construction_implementation": {
+        "calls": 8,
+        "tariffEur": "0.5822932019159911569638909359"
+      },
+      "construction_global_judge": {
+        "calls": 1,
+        "tariffEur": "0.1690862196020633750921149595"
+      }
+    },
+    "execution": {
+      "original visual review": {
+        "calls": 16,
+        "tariffEur": "0.0696112748710390567428150332",
+        "settledReceipts": 16
+      },
+      "native edits and visual corrections": {
+        "calls": 16,
+        "tariffEur": "0.0510593220338983050847457627",
+        "settledReceipts": 15
+      }
+    }
+  },
+  "campaignAtGStop": {
+    "ceilingEur": 220,
+    "supplementAuthorizations": 1,
+    "physicalAttempts": 3908,
+    "knownTariffEur": "165.67491049216666135099703516",
+    "unresolvedPhysicalAttempts": 10,
+    "reservedHttpEur": "6.8461665589544133766868158528",
+    "separateApplicationReservationsEur": "1.9647508919682904737575167342",
+    "remainingAfterHoldsEur": "45.5141720569106347985586322458",
+    "protectedExecutionAndVerificationEur": "8.75"
+  },
+  "isolatedSuccessorControls": {
+    "source": "c12ca8a5c0b4a8d6ef49adc164eeb371f3672d0b",
+    "destinationBaselineSha256": "22ea936d68cf17f4b0bc8b6a09328f8058ae830d0f6eca46859d15a53bbe80d4",
+    "destinationPlanSha256": "21cd8ae2184a138d44eca7a600e93298d01e50035c9700d16e3d92e64acb33ce",
+    "destinationCompiledWorkflowSha256": "7ae3a46c42162e0c7731273d01e57081702a605611a69c76112b41920eb3ed7c",
+    "scopedTasks": 3,
+    "totalTasks": 174,
+    "executableRuntimeDiagnostics": 0,
+    "nativeCallsWithCompiledCorrections": 173,
+    "nativeOriginalSha256": "7b3dda2c5053313df7487f8421e9f0fa5a6fe952083845046b9e6185f3f6d881",
+    "nativeRevisionSha256": "18554085faf46b99caad573f9581d3732ead6f17d3ea603f962e58590fba4be6",
+    "realPowerPoint": {
+      "version": "16.0",
+      "build": "20625",
+      "slides": 8,
+      "tableRows": [
+        "Étape|Dossiers|Vérifiés",
+        "Planification|12|10",
+        "Validation|18|16",
+        "Exécution|24|21"
+      ],
+      "chartCategories": [
+        "Nord",
+        "Centre",
+        "Sud"
+      ],
+      "chartValues": [
+        "12.0",
+        "20.0",
+        "24.0"
+      ]
+    },
+    "nativeRenderPasses": [
+      8,
+      8
+    ],
+    "slidesWithChangedRender": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      7
+    ],
+    "qualityGateCases": [
+      {
+        "case": "all upstream checks pass",
+        "eligible": true,
+        "totalChecks": 18,
+        "failed": []
+      },
+      {
+        "case": "observed correction unhandled",
+        "eligible": false,
+        "totalChecks": 18,
+        "failed": [
+          "allCorrections"
+        ]
+      },
+      {
+        "case": "remaining image finding",
+        "eligible": false,
+        "totalChecks": 18,
+        "failed": [
+          "noFinalFindings"
+        ]
+      },
+      {
+        "case": "native chart unchanged",
+        "eligible": false,
+        "totalChecks": 18,
+        "failed": [
+          "seriesValues"
+        ]
+      },
+      {
+        "case": "original table altered",
+        "eligible": false,
+        "totalChecks": 18,
+        "failed": [
+          "tableRows"
+        ]
+      },
+      {
+        "case": "reopening unavailable",
+        "eligible": false,
+        "totalChecks": 18,
+        "failed": [
+          "afterReopened"
+        ]
+      },
+      {
+        "case": "review evidence missing",
+        "eligible": false,
+        "totalChecks": 18,
+        "failed": []
+      },
+      {
+        "case": "visual review failed",
+        "eligible": false,
+        "totalChecks": 18,
+        "failed": []
+      }
+    ],
+    "scopeOfGateCheck": "isolated quality gate with controlled upstream review outcomes",
+    "providerAttempts": 0,
+    "publicDownloads": 0
+  },
+  "normalSuccessorAdmission": {
+    "reportedCode": "campaign_uncertain_request_requires_recovery",
+    "freshPlanningOwners": 0,
+    "physicalProviderAttempts": 0,
+    "recoverableCompletionId": false,
+    "independentHistoricRetentionAuthorizations": 12
+  },
+  "readOnlyPermanentRetentionPreview": {
+    "evidenceSha256": "d07ef0c51bfdb8636cbd4a797561b81fa42e1cd91da1f4449babc67d5de494ba",
+    "kind": "unreceived-server-foreground-decision",
+    "runKey": "deckcraft-8-fr-20261204-g",
+    "requestId": "d1ba2f077b194c02864eb377f779d9cc-execution:32:8d1593454abbd0dbdd50253fc1fe504ddbe4da1e8d3a86778349a893d6b28886",
+    "runRevision": 1885,
+    "previousCompletedInvocations": 482,
+    "priorVerifiedExternalInvocations": 80,
+    "reservedEur": "0.2399410464259395725865880619",
+    "proposedOutcome": "inconclusive",
+    "requestReplayForbiddenOnApply": true,
+    "runContinuationForbiddenOnApply": true,
+    "reservationRetainedOnApply": true,
+    "appliedAtThisBoundary": false
+  },
+  "publishedCodeGate": {
+    "source": "c12ca8a5c0b4a8d6ef49adc164eeb371f3672d0b",
+    "planning": 3534,
+    "workflow": 1571,
+    "persistence": 41,
+    "remainingServer": 2771,
+    "remainingServerSkipped": 1,
+    "workbook": 218,
+    "activeGitHubChecksPassed": 14,
+    "optionalWindowsServerSkipped": true
+  }
+}

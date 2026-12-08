@@ -1,0 +1,52 @@
+# Progressive TaskPlan construction
+
+Each advance starts from the session revision and its accepted plan. The coordinator resumes issued work first. It then selects a business block, discovers the contracts needed for the next contribution, and validates a candidate against the accepted baseline. A block can span several drafts. A reusable group can be defined and closed in one contribution, then invoked from another. When a tentative selection switches between a control and a group, the new draft explains the selected boundary and links to the original rejection. If a narrower selection drops an operation that earlier accompanied it on the same baseline, the next selection can offer the current catalog page for that companion. When a replacement binds operations that the planner has already inspected, it can reuse their verified contract metadata. In diagnostic mode this also works across the next partial checkpoint in the same scope and block. The coordinator compares each archived schema or directory page with the currently allowed contract before including it in the new draft. When every operation in a draft has the same instruction for reading its contract, the prompt shows that instruction once. Each operation retains its own bindings and evidence addresses. Unfinished scope results stay unavailable to consumers. The implementation schema names the accepted, closed groups when there are at most eight. This applies to direct calls and to a control that selects a group for its body. Larger sets retain name-based selection and the same interface validation.
+
+The intent response selects one action in the provider schema. It can index the original clauses, request linked originals that are available, or ask for clarification. Once the plan fixes both interfaces, a later source page can link a clause to a caller input or public return by name. The host resolves each link to the declaration captured with that request. An issued request retains its original response schema during recovery.
+
+While fitting implementation choices into a request, the planner shares a scope lookup across candidate pages. It follows actual parent scopes to decide which boundaries can close, including inside reusable groups. Action variants on the same page also share the computed import choices for their scope and producer checkpoint. This includes scopes with no eligible imports. When checking whether rebuilt tasks are present, the planner indexes the plan once for all task IDs. If a surviving open scope is the verified location of a removed task, implementation selection offers that scope alongside the current page. The cursor continues to identify the original page. An existing fixed reselection retains its scope.
+
+A reusable group declares an isolated interface and body. A call supplies its inputs. Conditional branches, loops, exports, public returns and finalizers keep their own scopes. A suspended consumer can resume when its exact prerequisite is available under the applicable review and ownership rules.
+
+When selecting the next implementation step in a plan with more than eight tasks, the planner can look up a known producer by task ID. Each index page maps up to 64 tasks to their existing interface pages. Reading the index leaves the interface cursor in place. An operation's interface also links to up to three accepted extracts in the same scope that directly read its whole result. Each link previews up to four typed ports and opens the producer's existing interface page. The usual binding and scope checks apply. Producers with unfinished bodies stay hidden. When a later page advances the scope cursor, a scope whose details were explicitly read remains selectable while it is open.
+
+Technical validation checks types, dependencies, contract versions, visibility and provenance on a candidate copy. The business reviewer assesses behavior against the original request. A scoped repair invalidates dependent work and requires renewed review. During an unfinished rollback, an explicit revision can correct fields of an already restored task. The engine checks its unchanged base and applies only authorized field changes to the current rebuild contract after acceptance. The invalidation retains the original declaration, lexical scope and task order. Repair evidence can retrieve the accepted or tentative objective by its exact version. Only global review of the completed workflow can lead to artifact-bound approval.
+
+## Recovery and accounting
+
+A block can fulfill an output obligation by returning a value computed in an earlier block. Its local review, the exact public binding and the surviving producer can establish eligibility for global review. The global reviewer still assesses the whole workflow. When an empty completion claim has insufficient evidence, advisory runs retain the rejection in the next repair request so the generator can reconsider its selection.
+
+During a scoped objective edit, the repair links the proposed wording to the draft and shows the accepted text or its first page with an exact continuation. A versioned objective remains readable from the verified baseline when the candidate omits the task.
+
+When a field patch passes local review, the next implementation request identifies the accepted checkpoint and the tasks covered by the edit. The operator's matching instruction accompanies that checkpoint. The planner can reuse the edited fields and continue the remaining obligations. A different outstanding instruction still appears as active guidance.
+
+A rejected typed patch appears in the next repair beside its original slot paths and diagnostics. When the same diagnosis recurs on the same candidate, the repair also shows the accepted values at the affected editable paths. If rebuilding introduced a precondition where the original had none, a diagnosed, explicitly editable precondition can be removed with a single slot edit. The compiler and business reviewer still check the resulting plan. Previously issued requests retain their original edit vocabulary.
+
+The journal records the accepted checkpoint, issued request, configuration, receipts and charge reservations. Restart recovers that evidence before dispatching more work. Missing responses, pending clarification and uncertain effects have distinct recovery paths. Cancellation preserves outstanding liabilities. The live qualification harness can release its campaign when a user question is pending. Reopen the same run with its original production sources and settings, `--resume-scoped-revision <revision>`, `--await-scoped-revision` and `--await-planning-clarification`. It checks the stored revision, recorded questions, measured attempts, transport and execution state before waiting for the answer.
+
+Token targets and construction limits come from the captured policy. The first page of a historical checkpoint previews its original JSON. When the planner requests its continuation, the coordinator can load up to 16 KiB of additional whole pages across the selected chains. It checks the source, each next link and the complete follow-up request before retaining the additional evidence. In an oversized authoring prompt, requirements with identical ordered commitments can point to the first full list in that request. The stored requirements retain every commitment. In a repair prompt, findings with the same long obligation or explanation link to its first occurrence. Each finding keeps its own target, evidence and edit authority. Protected diagnostic settings can make optimization targets advisory. Financial admission, physical provider constraints, execution permissions and explicit workflow budgets stay enforceable.
+
+See the [architecture](workflow-planning-v9.md) and [diagnostic planning guide](diagnostic-planning.md).
+
+### Ordered conditions and stalled structured streams
+
+Fresh construction drafts and version 15 scoped guard repairs accept `{"all":[...]}` and
+`{"any":[...]}` at a task's `requires` or `condition`. Each group contains at least two
+typed Boolean clauses. A nested group keeps its own operator. After exact response
+validation, the planner lowers each group to a balanced binary TaskPlan predicate in
+the original evaluation order. The existing compiler checks nullability and implements
+short-circuit evaluation. An issued `conjoin` edit supplies only the new checks and
+preserves the accepted guard as the left operand.
+
+Fresh default journaled planning captures `maxStructuralWhitespaceRegenerations: 1`.
+Explicit transport profiles can set this field to zero for detection alone or one
+for a single independent regeneration within the existing physical-attempt ceiling.
+Historical captures without the field keep their issued behavior. At 4,096 consecutive
+JSON whitespace characters outside a string, the native reader stops and journals
+the partial response. Interleaved native output parts keep independent JSON string
+and whitespace state. A live, synchronous tool-free call can then reserve another
+physical attempt with the identical request. A missing terminal receipt keeps the
+first attempt's usage reserved. Recovery after interruption cannot authorize a new
+send from the stopped attempt. No partial content enters a checkpoint.
+
+The [structured stream qualification](evidence/pr120-live-qualification/structured-stream-qualification.md) records the two native captures, the ordered guard comparison and the live campaign outcomes.

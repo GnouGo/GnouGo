@@ -1,7 +1,7 @@
 # Incomplete browsing and verified Copilot receipts
 
 For the subsequent paid validation, authorized budget extension and retained failures,
-see [fresh live validation, 4 October](fresh-live-validation-2026-10-04.md).
+see [fresh live validation, 4 October](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/docs/fresh-live-validation-2026-10-04.md).
 The results and budget snapshot below describe this correction's original candidate.
 
 These are separate corrections on PR #117. The business TaskPlan/compiler pipeline and

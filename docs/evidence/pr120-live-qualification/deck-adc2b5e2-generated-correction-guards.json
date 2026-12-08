@@ -1,0 +1,281 @@
+{
+  "123": {
+    "condition": {
+      "all": [
+        {
+          "kind": "output",
+          "source": "step_10_extract_candidate_summary",
+          "port": "matched"
+        },
+        {
+          "kind": "predicate",
+          "predicate": "equal",
+          "items": [
+            {
+              "kind": "output",
+              "source": "step_10_extract_candidate_summary",
+              "port": "choice"
+            },
+            {
+              "kind": "string",
+              "text": "set_text"
+            }
+          ]
+        },
+        {
+          "kind": "predicate",
+          "predicate": "greater_equal",
+          "items": [
+            {
+              "kind": "output",
+              "source": "step_11_finding_identity",
+              "port": "slide"
+            },
+            {
+              "kind": "number",
+              "number": 0
+            }
+          ]
+        },
+        {
+          "kind": "predicate",
+          "predicate": "not_equal",
+          "items": [
+            {
+              "kind": "output",
+              "source": "step_11_candidate_fields",
+              "port": "targetId"
+            },
+            {
+              "kind": "null"
+            }
+          ]
+        },
+        {
+          "kind": "predicate",
+          "predicate": "not_equal",
+          "items": [
+            {
+              "kind": "output",
+              "source": "step_12_inspected_target",
+              "port": "inspectedId"
+            },
+            {
+              "kind": "null"
+            }
+          ]
+        },
+        {
+          "kind": "predicate",
+          "predicate": "equal",
+          "items": [
+            {
+              "kind": "output",
+              "source": "step_11_candidate_fields",
+              "port": "targetId"
+            },
+            {
+              "kind": "output",
+              "source": "step_12_inspected_target",
+              "port": "inspectedId"
+            }
+          ]
+        },
+        {
+          "kind": "predicate",
+          "predicate": "greater_equal",
+          "items": [
+            {
+              "kind": "output",
+              "source": "step_12_inspected_target",
+              "port": "inspectedId"
+            },
+            {
+              "kind": "number",
+              "number": 0
+            }
+          ]
+        },
+        {
+          "kind": "predicate",
+          "predicate": "equal",
+          "items": [
+            {
+              "kind": "output",
+              "source": "step_12_inspected_target",
+              "port": "editable"
+            },
+            {
+              "kind": "boolean",
+              "boolean": true
+            }
+          ]
+        },
+        {
+          "kind": "predicate",
+          "predicate": "equal",
+          "items": [
+            {
+              "kind": "output",
+              "source": "step_13_text_evidence",
+              "port": "observedOperation"
+            },
+            {
+              "kind": "string",
+              "text": "set_text"
+            }
+          ]
+        },
+        {
+          "kind": "predicate",
+          "predicate": "not_equal",
+          "items": [
+            {
+              "kind": "output",
+              "source": "step_13_text_evidence",
+              "port": "observedReplacementText"
+            },
+            {
+              "kind": "null"
+            }
+          ]
+        },
+        {
+          "kind": "predicate",
+          "predicate": "equal",
+          "items": [
+            {
+              "kind": "output",
+              "source": "step_13_text_evidence",
+              "port": "observedReplacementText"
+            },
+            {
+              "kind": "output",
+              "source": "step_11_candidate_fields",
+              "port": "text"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "125": {
+    "condition": {
+      "all": [
+        {
+          "kind": "output",
+          "source": "step_10_extract_candidate_summary",
+          "port": "matched"
+        },
+        {
+          "any": [
+            {
+              "kind": "predicate",
+              "predicate": "equal",
+              "items": [
+                {
+                  "kind": "output",
+                  "source": "step_10_extract_candidate_summary",
+                  "port": "choice"
+                },
+                {
+                  "kind": "string",
+                  "text": "shape.fill"
+                }
+              ]
+            },
+            {
+              "kind": "predicate",
+              "predicate": "equal",
+              "items": [
+                {
+                  "kind": "output",
+                  "source": "step_10_extract_candidate_summary",
+                  "port": "choice"
+                },
+                {
+                  "kind": "string",
+                  "text": "shape.move"
+                }
+              ]
+            },
+            {
+              "kind": "predicate",
+              "predicate": "equal",
+              "items": [
+                {
+                  "kind": "output",
+                  "source": "step_10_extract_candidate_summary",
+                  "port": "choice"
+                },
+                {
+                  "kind": "string",
+                  "text": "shape.resize"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "predicate",
+          "predicate": "not_equal",
+          "items": [
+            {
+              "kind": "output",
+              "source": "step_12_inspected_target",
+              "port": "inspectedId"
+            },
+            {
+              "kind": "null"
+            }
+          ]
+        },
+        {
+          "kind": "predicate",
+          "predicate": "equal",
+          "items": [
+            {
+              "kind": "output",
+              "source": "step_12_inspected_target",
+              "port": "inspectedId"
+            },
+            {
+              "kind": "output",
+              "source": "step_11_candidate_fields",
+              "port": "targetId"
+            }
+          ]
+        },
+        {
+          "kind": "predicate",
+          "predicate": "equal",
+          "items": [
+            {
+              "kind": "output",
+              "source": "step_12_inspected_target",
+              "port": "editable"
+            },
+            {
+              "kind": "boolean",
+              "boolean": true
+            }
+          ]
+        },
+        {
+          "kind": "predicate",
+          "predicate": "not_equal",
+          "items": [
+            {
+              "kind": "output",
+              "source": "step_12_inspected_target",
+              "port": "supportedOperations"
+            },
+            {
+              "kind": "null"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

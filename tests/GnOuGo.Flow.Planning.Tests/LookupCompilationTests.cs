@@ -29,7 +29,7 @@ public sealed class LookupCompilationTests
     {
         var catalog = await new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask).DiscoverAsync(
             new() { Policy = new() { RequireExternalConfirmation = false } }, PlannerFixture.Ct);
-        var result = new TaskPlanCompiler().Compile(plan, catalog, true, true);
+        var result = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(result.Diagnostics); Assert.Empty(PlanningExecutableValidation.Validate(result.Graph!, catalog));
         var before = JsonSerializer.Serialize(result.Graph, PlanningJsonContext.Default.PlanningGraph);
         Assert.DoesNotContain("m.lookup", before);
@@ -74,7 +74,7 @@ public sealed class LookupCompilationTests
         var plan = Plan(); plan.Root.Tasks.Add(new() { Id = "act", Kind = "operation", Objective = "Consume only a fully resolved selection",
             Operation = TaskOperations.Describe(catalog.Capabilities.Single(c => c.Method == "consume")).Id,
             Inputs = [new("rows", ProductTransformationPlan.Ref("resolve", "rows"))] });
-        var compiled = new TaskPlanCompiler().Compile(plan, catalog, true, true); Assert.Empty(compiled.Diagnostics);
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog); Assert.Empty(compiled.Diagnostics);
         var result = await Execute(new PlanningGraphCompiler().Compile(compiled.Graph!, catalog), new() {
             ["records"] = JsonNode.Parse(records), ["selected"] = JsonNode.Parse(selected) }, engine);
         Assert.False(result.Success); Assert.Equal("CONTRACT_UNSATISFIED", result.Error!.Code); Assert.Null(result.Outputs); Assert.Equal(0, calls);
@@ -194,18 +194,6 @@ public sealed class LookupCompilationTests
         Assert.Throws<WorkflowRuntimeException>(() => bounded.ExecuteMapping("m.lookup(source.rows,source.ids,'key')", source, PlannerFixture.Ct));
     }
 
-    [Fact]
-    public async Task FreshProposalSupportsLookupWithoutChangingIssuedRepairSchemas()
-    {
-        var plan = Plan(); var runtime = new TestRuntime { Proposal = new() { Plan = plan, Requirements = new() {
-            Summary = "Reconnect selected identities", Inputs = plan.Inputs, Outputs = [new() { Name = "rows", Type = plan.Inputs[0].Type }], Outcomes = [new("resolve", "Return the selected original records")] } } };
-        var state = await PlannerFixture.RunAsync(runtime);
-        Assert.Equal(PlanningStatus.FinalReview, state.Status); Assert.Single(runtime.Calls); Assert.Equal(0, state.ReplanAttempts);
-        Assert.Contains("lookup", runtime.Calls[0].StructuredOutputSchema!.ToJsonString());
-        var legacy = PlanningSchemas.FullProposal(state, compact: false, flatten: false, lookup: false);
-        Assert.DoesNotContain("\"lookup\"", legacy.ToJsonString());
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -220,7 +208,7 @@ public sealed class LookupCompilationTests
             Outputs = [new("rows", Lookup(rows, new() { Kind = "array", Items = [new() { Kind = "string", Text = "entry" }] }))] });
         use.Inputs = [new("location", TaskArtifactBindingTests.Field(new() { Kind = "item" }, "resource"))];
         plan.Root.Tasks.Add(new() { Id = "consume", Kind = "foreach", Objective = "Use original resources", Items = ProductTransformationPlan.Ref("selected", "rows"), Body = new() { Tasks = [use] } });
-        var result = new TaskPlanCompiler().Compile(plan, catalog, true, true);
+        var result = new TaskPlanCompiler().Compile(plan, catalog);
         if (forged) Assert.Contains(result.Diagnostics, d => d.Code == "TASK_ARTIFACT_BINDING");
         else { Assert.Empty(result.Diagnostics); Assert.Empty(PlanningExecutableValidation.Validate(result.Graph!, catalog)); }
     }

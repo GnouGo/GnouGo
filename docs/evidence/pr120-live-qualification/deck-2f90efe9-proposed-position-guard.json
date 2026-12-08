@@ -1,0 +1,367 @@
+[
+  {
+    "id": "step_4_validate_exact_slide_positions",
+    "objective": "Require prior validation, exactly eight slides, zero-based observed indices in order, and the initial title « GnOuGo en équipe ».",
+    "kind": "value",
+    "dependsOn": [
+      "step_3_validate_observed_slide_order"
+    ],
+    "requires": {
+      "kind": "predicate",
+      "predicate": "and",
+      "items": [
+        {
+          "kind": "predicate",
+          "items": [
+            {
+              "kind": "present",
+              "source": "step_3_validate_observed_slide_order"
+            },
+            {
+              "kind": "predicate",
+              "items": [
+                {
+                  "kind": "array_length",
+                  "items": [
+                    {
+                      "kind": "output",
+                      "source": "step_1_extract_overview",
+                      "port": "slides"
+                    }
+                  ]
+                },
+                {
+                  "kind": "number",
+                  "number": 8
+                }
+              ],
+              "predicate": "equal"
+            }
+          ],
+          "predicate": "and"
+        },
+        {
+          "kind": "predicate",
+          "predicate": "and",
+          "items": [
+            {
+              "kind": "predicate",
+              "predicate": "and",
+              "items": [
+                {
+                  "kind": "predicate",
+                  "predicate": "and",
+                  "items": [
+                    {
+                      "kind": "predicate",
+                      "predicate": "equal",
+                      "items": [
+                        {
+                          "kind": "field",
+                          "port": "index",
+                          "items": [
+                            {
+                              "kind": "at_index",
+                              "items": [
+                                {
+                                  "kind": "output",
+                                  "source": "step_1_extract_overview",
+                                  "port": "slides"
+                                },
+                                {
+                                  "kind": "number",
+                                  "number": 0
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "number",
+                          "number": 0
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "predicate",
+                      "predicate": "equal",
+                      "items": [
+                        {
+                          "kind": "field",
+                          "port": "index",
+                          "items": [
+                            {
+                              "kind": "at_index",
+                              "items": [
+                                {
+                                  "kind": "output",
+                                  "source": "step_1_extract_overview",
+                                  "port": "slides"
+                                },
+                                {
+                                  "kind": "number",
+                                  "number": 1
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "number",
+                          "number": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "predicate",
+                  "predicate": "and",
+                  "items": [
+                    {
+                      "kind": "predicate",
+                      "predicate": "equal",
+                      "items": [
+                        {
+                          "kind": "field",
+                          "port": "index",
+                          "items": [
+                            {
+                              "kind": "at_index",
+                              "items": [
+                                {
+                                  "kind": "output",
+                                  "source": "step_1_extract_overview",
+                                  "port": "slides"
+                                },
+                                {
+                                  "kind": "number",
+                                  "number": 2
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "number",
+                          "number": 2
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "predicate",
+                      "predicate": "equal",
+                      "items": [
+                        {
+                          "kind": "field",
+                          "port": "index",
+                          "items": [
+                            {
+                              "kind": "at_index",
+                              "items": [
+                                {
+                                  "kind": "output",
+                                  "source": "step_1_extract_overview",
+                                  "port": "slides"
+                                },
+                                {
+                                  "kind": "number",
+                                  "number": 3
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "number",
+                          "number": 3
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "predicate",
+              "predicate": "and",
+              "items": [
+                {
+                  "kind": "predicate",
+                  "predicate": "and",
+                  "items": [
+                    {
+                      "kind": "predicate",
+                      "predicate": "equal",
+                      "items": [
+                        {
+                          "kind": "field",
+                          "port": "index",
+                          "items": [
+                            {
+                              "kind": "at_index",
+                              "items": [
+                                {
+                                  "kind": "output",
+                                  "source": "step_1_extract_overview",
+                                  "port": "slides"
+                                },
+                                {
+                                  "kind": "number",
+                                  "number": 4
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "number",
+                          "number": 4
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "predicate",
+                      "predicate": "equal",
+                      "items": [
+                        {
+                          "kind": "field",
+                          "port": "index",
+                          "items": [
+                            {
+                              "kind": "at_index",
+                              "items": [
+                                {
+                                  "kind": "output",
+                                  "source": "step_1_extract_overview",
+                                  "port": "slides"
+                                },
+                                {
+                                  "kind": "number",
+                                  "number": 5
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "number",
+                          "number": 5
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "predicate",
+                  "predicate": "and",
+                  "items": [
+                    {
+                      "kind": "predicate",
+                      "predicate": "equal",
+                      "items": [
+                        {
+                          "kind": "field",
+                          "port": "index",
+                          "items": [
+                            {
+                              "kind": "at_index",
+                              "items": [
+                                {
+                                  "kind": "output",
+                                  "source": "step_1_extract_overview",
+                                  "port": "slides"
+                                },
+                                {
+                                  "kind": "number",
+                                  "number": 6
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "number",
+                          "number": 6
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "predicate",
+                      "predicate": "and",
+                      "items": [
+                        {
+                          "kind": "predicate",
+                          "predicate": "equal",
+                          "items": [
+                            {
+                              "kind": "field",
+                              "port": "index",
+                              "items": [
+                                {
+                                  "kind": "at_index",
+                                  "items": [
+                                    {
+                                      "kind": "output",
+                                      "source": "step_1_extract_overview",
+                                      "port": "slides"
+                                    },
+                                    {
+                                      "kind": "number",
+                                      "number": 7
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "number",
+                              "number": 7
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "predicate",
+                          "predicate": "equal",
+                          "items": [
+                            {
+                              "kind": "field",
+                              "port": "title",
+                              "items": [
+                                {
+                                  "kind": "at_index",
+                                  "items": [
+                                    {
+                                      "kind": "output",
+                                      "source": "step_1_extract_overview",
+                                      "port": "slides"
+                                    },
+                                    {
+                                      "kind": "number",
+                                      "number": 0
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "string",
+                              "text": "GnOuGo en équipe"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "parallel": false,
+    "maxItems": 100,
+    "maxConcurrency": 4
+  }
+]
