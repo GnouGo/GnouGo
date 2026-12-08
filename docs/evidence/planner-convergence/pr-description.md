@@ -13,7 +13,13 @@ The planner could display an existing extractor without offering its typed ports
 
 ## Qualification
 
-The first live branch worker returned exactly 42 in five provider calls, compared with six historically. Planning cost fell from €0.036185 to €0.032325. Planning wall time increased from 770.37 s to 1,130.60 s. Both runs required explicit artifact review. The branch run needed no operator-authored planning answer or repair.
+The historical small workflow returned 42 in six provider calls. Two fresh branch workers independently generated, executed and verified the same result in five and four calls. The four-call run went straight from draft to global review. Planning cost fell from €0.036185 to €0.029293 and native request bytes from 75,348 to 61,440. Planning took 770.37 s historically, 1,130.60 s on the first branch worker and 442.62 s on the second. Both fresh runs needed one delegated artifact approval and zero operator planning answers or repairs.
+
+The final source passes all 3,570 planner tests, including two strict input-limit regressions and the checkpoint-accounting regression found during qualification. Its Native AOT executable passes the approval, recovery and execution smoke, and all eight compiled scenario fixtures pass their independent checks. The scope correction retains the prompt used for the four-call run on its actual state.
+
+On the same 4,710 campaign record revisions, increasing the page size from 100 to 200 halved metadata queries and reduced median enumeration time from 12.21 s to 6.74 s. Cold payload verification remained substantially more expensive. Both closing audit reads returned the same accounting and preserved all 16 unresolved reservations.
+
+The four-call run exposed an intermediate-save clock being counted twice in a new progress marker. The final accounting change uses the durable session clock and settled budget when accepting a milestone. The retained capture now reopens with zero elapsed time and spend since acceptance. It still records one accepted behavior, one public return and one closed obligation.
 
 The source-built worker exercised 37 retained DeckCraft guard cases, four Amazon URL cases and the historic native whitespace stall. The retained Code review artifact reopened with its original SHA-256. Fresh DeckCraft presentation delivery, Amazon product observations and XLSX delivery, and fresh Code review remain outstanding within the existing allocation.
 
