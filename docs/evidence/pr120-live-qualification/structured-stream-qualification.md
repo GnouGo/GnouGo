@@ -27,6 +27,25 @@ The zero-attempt closure was verified against preview `14705d40fee882667b8fa0647
 
 A fresh compact probe on `67a7a411` retained one physical identity. Its effective request matched the compact fixture and the original model parameters. Its captured attempt interval was 613.26 seconds including local admission. A process stack sample during that interval showed the owned HTTP ledger being decrypted and verified inside the reservation write. The 270-second attempt deadline had elapsed by the time the prepared identity was saved. No headers, output bytes, usage or provider response ID were received. The campaign reserved EUR 0.371997. The record establishes neither delivery to the provider nor a whitespace stall. The benchmark now reads the cold HTTP ledger before entering the timed transport path. The send-time financial check still verifies current revisions and reserves the actual attempt.
 
+## Paid schema comparison
+
+Both probes on `a4b2d224` sent the fixture's exact prompt as their only user message. Removing just the schema from the captured native JSON makes the two request bodies equal. Each used the registered Chat Completions deployment, medium reasoning, strict structured output, streaming and 32,768 maximum completion tokens. Each ended with HTTP 200, a complete stream, a stop marker, a durable usage receipt and zero retries.
+
+| Run | Complete / attempts | Input / output tokens | Included reasoning tokens | Attempt duration | Cold ledger preflight | Measured EUR |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `guard-a4b2d224-compact-a` | 1 / 1 | 1,293 / 174 | 81 | 36.79 s | 622.26 s | 0.00377902 |
+| `guard-a4b2d224-expanded-a` | 1 / 1 | 1,219 / 199 | 105 | 24.23 s | 662.64 s | 0.00372375 |
+
+Both responses passed the issued schema. Their returned JSON was identical. Both required completion of the preceding validation, then tested the length of a nonexistent `ordered_slides` port. The retained port is named `slides`. Both omitted the eight indexed comparisons and the title. The TaskPlan compiler rejected both with `TASK_OUTPUT_UNKNOWN`, before any runtime fixture or business action. The phrase �ordered slides port� in the common prompt left room to misread the port name. The omitted comparisons were explicit.
+
+The completed comparisons cost EUR 0.007503 combined. The earlier timed-out compact registration retains its separate EUR 0.371997 reservation under authorization receipt `6234043d57d29ae48bdc017123d64a1d35f5b60b73ca206b8ab30c048f6b8ac4`. Its outcome remains unknown. Neither completed probe reproduced the historical whitespace stall. The results yield zero deployable guards from either representation. They support keeping the current shared definitions and the identical-request bounded recovery. The shorter expanded call is a single observation.
+
+The campaign's original pin and its registered amendment identify the same OpenAi endpoint and model. The November Desktop model has separate provenance. The campaign exposes HTTP inference settings and provides no decoder-level structural-whitespace control.
+
+## Validation
+
+The full planner suite passed all 3,557 tests on `adc2b5e2`. AI.Core passed 413 tests. The host HTTP journal and independent-probe retention suites passed 47 tests, including active and cold recovery. The Release qualification host built with zero warnings and errors. An earlier Windows solution run reported a command startup timeout, a protocol negotiation mismatch and three workbook fixtures that exceeded their elapsed-time limits. It was stopped after its revision was superseded. Both affected groups passed when rerun separately, three protocol tests and three workbook variants.
+
 ## Scenario evidence at that measurement
 
 The previous Code review run, `code-e004df59-a`, generated the verified 3,390-byte report with three findings and one limitation. Its 14 planning attempts cost EUR 0.387841 and its seven execution attempts cost EUR 0.678146. This qualification kept that artifact without running the scenario again.
