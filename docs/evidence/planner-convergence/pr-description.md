@@ -21,6 +21,8 @@ On the same 4,710 campaign record revisions, increasing the page size from 100 t
 
 The four-call run exposed an intermediate-save clock being counted twice in a new progress marker. The final accounting change uses the durable session clock and settled budget when accepting a milestone. The retained capture now reopens with zero elapsed time and spend since acceptance. It still records one accepted behavior, one public return and one closed obligation.
 
+The Windows solution run had 10,563 passing tests, nine skips and four failures. All four passed on isolated reruns using the built Command MCP executable and the original Browser MCP deadlines. The rebuilt Server passed 658 campaign and persistence checks and 72 lifecycle and recovery checks. The repository's trimmed Server publish and retention smoke passed. A stricter warning-as-error Server publish still reports existing Browser, EF and ASP.NET linker diagnostics.
+
 The source-built worker exercised 37 retained DeckCraft guard cases, four Amazon URL cases and the historic native whitespace stall. The retained Code review artifact reopened with its original SHA-256. Fresh DeckCraft presentation delivery, Amazon product observations and XLSX delivery, and fresh Code review remain outstanding within the existing allocation.
 
 The ten-point qualification, run identities, measurements, validation results and commands for remaining cases are in the [qualification report](qualification.md). Individual phases and execution evidence are in the [scenario outcomes](outcomes.json).

@@ -889,6 +889,18 @@
     "planning_known_eur": 0.0323254421518054532056005894,
     "planning_reserved_eur": 0
   },
+  "captured_binaries": {
+    "fresh_request_measurements": {
+      "source": "78199c2fb7d6c9cf38b04083d8ba566ded11ff0b",
+      "entrySha256": "b858bb26d3b815117f0de45a2db0c779b4134b48d49eaed198fcadbadee46421",
+      "serverSha256": "caa649d56999b2621dccd764bf0f4dd324c4d0a58d0318e5b718ab18dc4441bb"
+    },
+    "followup_request_measurements": {
+      "source": "75e742f46c194eca854b0da300305fb2388d2b8d",
+      "entrySha256": "83e0f354d9a7acd2e90b4ec5986532f099f1c4c4517fff6c4abc6ffab1baabb5",
+      "serverSha256": "d23f85fc295e7792046d75bde150cc7c06682f72c08c263426708abca78878c4"
+    }
+  },
   "fresh_request_measurements": [
     {
       "phase": "construction_intent",
@@ -1119,13 +1131,6 @@
       ]
     }
   ],
-  "captured_binaries": {
-    "followup_request_measurements": {
-      "source": "75e742f46c194eca854b0da300305fb2388d2b8d",
-      "entrySha256": "83e0f354d9a7acd2e90b4ec5986532f099f1c4c4517fff6c4abc6ffab1baabb5",
-      "serverSha256": "d23f85fc295e7792046d75bde150cc7c06682f72c08c263426708abca78878c4"
-    }
-  },
   "followup_request_measurements": [
     {
       "phase": "construction_intent",
@@ -1846,5 +1851,232 @@
       "currency": "EUR"
     },
     "providerDispatches": 0
+  },
+  "validation_assemblies": {
+    "broad_solution_server": [
+      {
+        "assembly": "GnOuGo.Agent.Server.Tests",
+        "builtUtc": "2026-12-08T21:18:22.2095060Z",
+        "informationalVersion": "1.0.0+78199c2fb7d6c9cf38b04083d8ba566ded11ff0b",
+        "sha256": "5265F714BC26DC52DAA3816C827E2B25BE88DE54995207E07435B2C4D64D4014"
+      },
+      {
+        "assembly": "GnOuGo.Agent.Server",
+        "builtUtc": "2026-12-08T21:17:36.1688558Z",
+        "informationalVersion": "0.0.0-dev+78199c2fb7d6c9cf38b04083d8ba566ded11ff0b",
+        "sha256": "76ED636FB5164E96E5C8BFC1F6A70794084FD729ED4691AC2702E55B0FD93B89"
+      },
+      {
+        "assembly": "GnOuGo.Flow.Planning",
+        "builtUtc": "2026-12-08T21:16:05.8833242Z",
+        "informationalVersion": "1.0.0+a78e423ba7221dc8b559e4647bc855bccea48d74",
+        "sha256": "1D72CF681768A2D291C6565E5421C464B8CBF38407CDBF4797425ED927ED5BF0"
+      }
+    ],
+    "final_replay_worker": [
+      {
+        "assembly": "GnOuGo.Agent.Planning.Benchmark",
+        "informationalVersion": "1.0.0+85fff75092773a6908e1339623ccc4d4cfc7d975",
+        "sha256": "A02835DB9FFAE8EC56FFE8646E730FA4A1F7C5C55FA0DDCA78871742E06EDBCD"
+      },
+      {
+        "assembly": "GnOuGo.Agent.Server",
+        "informationalVersion": "0.0.0-dev+85fff75092773a6908e1339623ccc4d4cfc7d975",
+        "sha256": "019B3237246398F4E8F97FBF79D4FAAE33D8313F4ED3A6EDB3E91EB53AC7CF21"
+      },
+      {
+        "assembly": "GnOuGo.Flow.Planning",
+        "informationalVersion": "1.0.0+85fff75092773a6908e1339623ccc4d4cfc7d975",
+        "sha256": "23F7ADF22285BA988EFCA480C75A70FBAEF8EE885477754922B2A269F24586F3"
+      },
+      {
+        "assembly": "GnOuGo.Flow.Integrations",
+        "informationalVersion": "1.0.0+85fff75092773a6908e1339623ccc4d4cfc7d975",
+        "sha256": "FF9834E7407CCB08FEEC1601BDF0294E53744AC16A9FD76C35C4DD530F4198FD"
+      }
+    ]
+  },
+  "validation": {
+    "solution": {
+      "totals": {
+        "failed": 4,
+        "passed": 10563,
+        "skipped": 9,
+        "total": 10576
+      },
+      "suite_count": 33,
+      "failed_suites": [
+        "GnOuGo.Cmd.Mcp.Tests.dll",
+        "GnOuGo.Browser.Mcp.Tests.dll"
+      ],
+      "failed_tests": [
+        "GnOuGo.Cmd.Mcp.Tests.McpProtocolNegotiationTests.LiveStdioDiscovery_SupportsAutomaticAndLegacyNegotiation(protocolVersion: null)",
+        "GnOuGo.Browser.Mcp.Tests.BrowserCompleteObservationTests.ClosureIsNotRetriedAndRedirectedReadsStillRequireAllowedHost",
+        "GnOuGo.Browser.Mcp.Tests.BrowserEmptyObservationTests.BlankDocumentReloadsOnceAndPublishesOnlyNewGeneration(remainsEmpty: False)",
+        "GnOuGo.Browser.Mcp.Tests.BrowserEmptyObservationTests.BlankDocumentReloadsOnceAndPublishesOnlyNewGeneration(remainsEmpty: True)"
+      ],
+      "finished": true,
+      "seconds": 10290.492282800144,
+      "exit": 1
+    },
+    "tests": {
+      "settled-planner": {
+        "totals": {
+          "failed": 0,
+          "passed": 3570,
+          "skipped": 0,
+          "total": 3570
+        },
+        "suite_count": 1,
+        "failed_suites": [],
+        "failed_tests": [],
+        "finished": true,
+        "seconds": 703.8334212999325,
+        "exit": 0
+      },
+      "ai": {
+        "totals": {
+          "failed": 0,
+          "passed": 416,
+          "skipped": 0,
+          "total": 416
+        },
+        "suite_count": 1,
+        "failed_suites": [],
+        "failed_tests": [],
+        "finished": true,
+        "seconds": 118.1809083998669,
+        "exit": 0
+      },
+      "host-final": {
+        "totals": {
+          "failed": 0,
+          "passed": 658,
+          "skipped": 0,
+          "total": 658
+        },
+        "suite_count": 1,
+        "failed_suites": [],
+        "failed_tests": [],
+        "finished": true,
+        "seconds": 671.6084241999779,
+        "exit": 0
+      },
+      "host-lifecycle": {
+        "totals": {
+          "failed": 0,
+          "passed": 72,
+          "skipped": 0,
+          "total": 72
+        },
+        "suite_count": 1,
+        "failed_suites": [],
+        "failed_tests": [],
+        "finished": true,
+        "seconds": 382.9130334001966,
+        "exit": 0
+      },
+      "cmd-rerun": {
+        "totals": {
+          "failed": 0,
+          "passed": 2,
+          "skipped": 0,
+          "total": 2
+        },
+        "suite_count": 1,
+        "failed_suites": [],
+        "failed_tests": [],
+        "finished": true,
+        "seconds": 88.69908499997109,
+        "exit": 0
+      },
+      "quiet-browser1": {
+        "totals": {
+          "failed": 0,
+          "passed": 1,
+          "skipped": 0,
+          "total": 1
+        },
+        "suite_count": 1,
+        "failed_suites": [],
+        "failed_tests": [],
+        "finished": true,
+        "seconds": 13.738707300042734,
+        "exit": 0
+      },
+      "quiet-browser2": {
+        "totals": {
+          "failed": 0,
+          "passed": 2,
+          "skipped": 0,
+          "total": 2
+        },
+        "suite_count": 1,
+        "failed_suites": [],
+        "failed_tests": [],
+        "finished": true,
+        "seconds": 13.66157150012441,
+        "exit": 0
+      }
+    },
+    "publish": {
+      "settled-worker": {
+        "seconds": 188.30279270000756,
+        "exit": 0
+      },
+      "settled-native": {
+        "seconds": 280.582389799878,
+        "exit": 0
+      },
+      "settled-native-smoke": {
+        "exit": 0,
+        "seconds": 4.048223399790004
+      },
+      "trim-publish": {
+        "seconds": 847.0927599000279,
+        "exit": 1
+      },
+      "settled-trim": {
+        "seconds": 523.2268201999832,
+        "exit": 0
+      },
+      "settled-trim-smoke": {
+        "exit": 0,
+        "seconds": 26.393003199947998
+      }
+    },
+    "packages": {
+      "AI.Core": {
+        "seconds": 8.557962100021541,
+        "exit": 0
+      },
+      "Flow.Core": {
+        "seconds": 11.495585800148547,
+        "exit": 0
+      },
+      "Flow.Planning": {
+        "seconds": 15.625914599979296,
+        "exit": 0
+      },
+      "Flow.Integrations": {
+        "seconds": 10.454580599907786,
+        "exit": 0
+      },
+      "Flow.Copilot": {
+        "seconds": 9.003706599818543,
+        "exit": 0
+      },
+      "Flow.Persistence": {
+        "seconds": 9.15341389994137,
+        "exit": 0
+      }
+    },
+    "hosted_checks": {
+      "commit": "b0c3e1d988cfac1ec91838699ce408d67c9a557d",
+      "successful": 14,
+      "skipped": [
+        "windows-server"
+      ]
+    }
   }
 }
