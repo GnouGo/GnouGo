@@ -7,6 +7,9 @@ namespace GnOuGo.Flow.Planning;
 
 internal static partial class PlanningCompactConstruction
 {
+    private const int TaskInterfacePageSize = 4;
+    private const int TaskInterfaceIndexSize = 16 * TaskInterfacePageSize;
+
     // Keep room for the final business review throughout construction.
     internal static int RequiredReviewCalls(PlanningSession state)
     {
@@ -641,6 +644,10 @@ internal static partial class PlanningCompactConstruction
             ["reselection"] = ReselectionContext(state),
             ["budget"] = new JsonObject { ["remainingCalls"] = PlanningModelCalls.RemainingCalls(state) }
         };
+        if (compact.CurrentStep is null && state.Construction.Candidate is null && state.Plan is { } accepted &&
+            new TaskPlanSymbols(accepted).Tasks.Count > 2 * TaskInterfacePageSize &&
+            state.Construction.Evidence?.ContainsKey("page:producer-index:0") != true)
+            context["producerPageIndex"] = "page:producer-index:0";
         // Historical evidence remains retrievable even when a changed baseline
         // makes its old finding inapplicable to this decision.
         if (compact.ReplacementScope is { } retryScope && state.Construction.Checkpoints.LastOrDefault() is { } latest &&
@@ -753,7 +760,7 @@ internal static partial class PlanningCompactConstruction
         var sizes = new List<(int Count, int Page)> { ((plan?.Inputs ?? state.Requirements?.Inputs ?? []).Count, 8) };
         if (plan is not null)
         {
-            sizes.Add((new TaskPlanSymbols(plan).Tasks.Count, 4));
+            sizes.Add((new TaskPlanSymbols(plan).Tasks.Count, TaskInterfacePageSize));
             sizes.Add((plan.Choices.Count, 4)); sizes.Add((plan.Groups.Count, 4));
         }
         var maximum = sizes.Max(s => s.Count);
@@ -1159,6 +1166,25 @@ internal static partial class PlanningCompactConstruction
         };
     }
 
+    private static JsonObject? ProducerPageIndex(PlanningSession state, int offset)
+    {
+        if (state.Plan is null || state.Construction?.Candidate is not null || State(state).CurrentStep is not null ||
+            offset < 0 || offset % TaskInterfaceIndexSize != 0) return null;
+        var symbols = new TaskPlanSymbols(state.Plan);
+        if (offset >= symbols.Tasks.Count || symbols.Tasks.Count <= 2 * TaskInterfacePageSize) return null;
+        var openOwners = symbols.Scopes.Where(scope => state.Construction!.OpenScopes.Contains(scope.Path, StringComparer.Ordinal))
+            .Select(scope => scope.Owner?.Id).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var pages = new JsonArray();
+        foreach (var group in symbols.Tasks.Values.Skip(offset).Take(TaskInterfaceIndexSize).Chunk(TaskInterfacePageSize))
+        {
+            var tasks = group.Where(site => !openOwners.Contains(site.Task.Id)).Select(site => site.Task.Id).ToArray();
+            if (tasks.Length > 0)
+                pages.Add((JsonNode)new JsonObject { ["address"] = FormattableString.Invariant($"page:interfaces:{offset}"), ["taskIds"] = List(tasks) });
+            offset += group.Length;
+        }
+        return new JsonObject { ["items"] = pages, ["next"] = offset < symbols.Tasks.Count ? FormattableString.Invariant($"page:producer-index:{offset}") : null };
+    }
+
     internal static JsonArray InterfaceDirectory(PlanningSession state, IEnumerable<string>? selected, int offset)
     {
         var plan = state.Construction?.Candidate?.Plan ?? state.Plan;
@@ -1171,7 +1197,7 @@ internal static partial class PlanningCompactConstruction
         }
         var symbols = new TaskPlanSymbols(plan);
         var ids = selected?.ToHashSet(StringComparer.Ordinal);
-        var tasks = ids is null ? symbols.Tasks.Values.Skip(offset).Take(4) : symbols.Tasks.Values.Where(t => ids.Contains(t.Task.Id));
+        var tasks = ids is null ? symbols.Tasks.Values.Skip(offset).Take(TaskInterfacePageSize) : symbols.Tasks.Values.Where(t => ids.Contains(t.Task.Id));
         foreach (var site in tasks)
         {
             var task = site.Task;

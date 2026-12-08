@@ -27,7 +27,7 @@ internal static partial class PlanningCompactConstruction
         var addresses = PrerequisiteAddresses(state, requirements).Where(IsOriginalAddress).ToHashSet(StringComparer.Ordinal);
         addresses.UnionWith(ProgressEvidence(state, context));
         addresses.UnionWith(NavigationEvidence(state, new[] { "nextRequirements", "requirementsDirectory", "nextScopes", "scopes", "interfaces",
-            "nextInterfaces", "publicOutputs", "rebuild", "reselection", "reselectionHistory", "dependencyCheckpoints", "acceptedRevision" }.Select(name => context[name])
+            "nextInterfaces", "producerPageIndex", "publicOutputs", "rebuild", "reselection", "reselectionHistory", "dependencyCheckpoints", "acceptedRevision" }.Select(name => context[name])
             .Append(context["rebuild"]?["acceptedContribution"]?["rootTaskExamples"])
             .Concat((context["evidence"] as JsonObject ?? []).Select(item => item.Value).Where(value => value is JsonObject or JsonArray))));
         {

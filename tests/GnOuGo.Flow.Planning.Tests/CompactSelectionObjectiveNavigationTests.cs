@@ -7,6 +7,39 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class CompactSelectionObjectiveNavigationTests
 {
+    [Fact]
+    public async Task SelectionCanJumpToAnIndexedProducerWithoutReadingIntermediateInterfaces()
+    {
+        var state = await EmptyState();
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["producerPageIndex"]);
+        for (var i = 0; i < 67; i++)
+            state.Plan!.Root.Tasks.Add(new() { Id = $"producer_{i}", Kind = "value", Objective = "Retain the source.",
+                Outputs = [new("result", new() { Kind = "string", Text = "observed" })] });
+        state.Plan!.Root.Tasks.Add(new() { Id = "unfinished", Kind = "sequence", Objective = "Continue this work.", Body = new() });
+        state.Construction!.OpenScopes.Add("/tasks/unfinished/body");
+        var hash = PlanningConstruction.Hash(state.Plan);
+        const string first = "page:producer-index:0", last = "page:producer-index:64", target = "page:interfaces:64";
+
+        void Read(string address)
+        {
+            var request = PlanningCompactConstruction.ImplementationRequest(state);
+            Assert.Empty(PlanningContractValidation.ValidateInstance(EvidenceAction(state, address), request.StructuredOutputSchema!));
+            PlanningConstruction.LoadEvidence(state, [address]);
+        }
+
+        Read(first);
+        Assert.Equal(last, state.Construction.Evidence![first]!["next"]!.ToString());
+        Read(last);
+        var page = Assert.Single(state.Construction.Evidence[last]!["items"]!.AsArray())!;
+        Assert.Equal(target, page["address"]!.ToString());
+        Assert.Equal(["producer_64", "producer_65", "producer_66"], page["taskIds"]!.AsArray().Select(id => id!.ToString()));
+        Assert.Equal(0, state.Construction.Compact!.InterfaceOffset);
+        Read(target);
+        var producer = Assert.Single(state.Construction.Evidence[target]!.AsArray(), row => row?["task"]?.ToString() == "producer_66")!;
+        Assert.Contains(producer["ports"]!.AsArray(), port => port?.ToString() == "result");
+        Assert.Equal(hash, PlanningConstruction.Hash(state.Plan));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

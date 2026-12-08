@@ -425,6 +425,8 @@ internal static partial class PlanningCompactConstruction
         if (address.StartsWith("requirement:", StringComparison.Ordinal))
         { value = RequirementNodes(state, [address[12..]]); if (value.AsArray().Count == 0) value = null; return true; }
         var parts = address.Split(':');
+        if (parts is ["page", "producer-index", var indexOffset] && int.TryParse(indexOffset, out var firstTask))
+        { value = ProducerPageIndex(state, firstTask); return value is not null; }
         if (parts is ["rejected", var rejected] && int.TryParse(rejected, out var rejectedIndex) && rejectedIndex >= 0 && rejectedIndex < compact.RejectedSteps.Count)
         { value = RejectedStepEvidence(compact, rejectedIndex); return true; }
         if (parts is ["page", "sources", var sourceOffset] && int.TryParse(sourceOffset, out var sourceIndex) && sourceIndex >= 0)
