@@ -705,6 +705,12 @@ internal static partial class ServerLiveDiagnostics
             using var activity = new Activity("live.provider.structured_output_probe").Start();
             try
             {
+                // Verify cold ledger records before the HTTP layer starts its attempt
+                // clock. Physical admission still checks every revision and the full
+                // reservation under the campaign lease immediately before sending.
+                var auditClock = Stopwatch.StartNew();
+                await campaign.HttpContributionsAsync(context.RequestAborted);
+                report["http_ledger_preflight_ms"] = auditClock.ElapsedMilliseconds;
                 // An isolated probe has no planning-session retry capture. Use the
                 // existing single-attempt inference journal, never planning defaults.
                 var result = await capture.CallAsync(request, options,
