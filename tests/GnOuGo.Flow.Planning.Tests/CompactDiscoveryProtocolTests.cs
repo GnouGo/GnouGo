@@ -881,6 +881,29 @@ public sealed partial class CompactDiscoveryProtocolTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ExactAcceptedImportCanSupplyItsExplicitPublicCommitment(bool selectedExactPort)
+    {
+        var (state, _) = await Ready();
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.OperationIds = ["inspect"];
+        step.OutputNames = ["report"];
+        step.Inputs = [new() { Kind = "output", Source = "existing", Port = selectedExactPort ? "output" : "another" }];
+        state.Requirements!.Outputs = [new() { Name = "report", Type = new() { Kind = "string" } }];
+        state.Plan ??= new();
+        state.Plan.Root.Tasks.Add(new() { Id = "existing", Kind = "operation", Operation = "inspect" });
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        var extension = new PlanningConstructionExtension { Scope = "/root" };
+        PlanningConstruction.AssembleBindings(state, extension,
+            [new() { RequirementId = step.RequirementIds.Single(), Operation = "inspect", Result = new("output", "report") }]);
+        Assert.Equal(selectedExactPort, extension.Outputs.Count == 1);
+        if (selectedExactPort) Assert.True(TaskPlanRevisions.Same(step.Inputs[0], extension.Outputs[0].Value));
+        Assert.Equal(baseline, PlanningConstruction.Hash(state.Plan));
+        Assert.Empty(extension.Tasks);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task ExplicitResultBindsOnlyAnUnambiguousRootInvocation(bool secondInvocation)
     {
         var (state, _) = await Ready();
