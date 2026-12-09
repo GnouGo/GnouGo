@@ -38,7 +38,7 @@ public sealed class CompactDeferredBindingTests
             if (condition == "listed")
                 Assert.Equal("read_record", Assert.Single(hint!["names"]!.AsArray())!.ToString());
             else Assert.Null(hint);
-            Assert.Equal(condition == "resolved", PlanningCompactConstruction.SelectionOperationIds(state).Contains(capability.Id));
+            Assert.Equal(condition == "resolved", SelectionOperationIds(state).Contains(capability.Id));
             return Wire(request, SelectKnown(state, null));
         };
         state = await Advance(state, runtime);
@@ -99,6 +99,7 @@ public sealed class CompactDeferredBindingTests
     }
 
     [Theory]
+    [InlineData("catalog")]
     [InlineData("frontier")]
     [InlineData("requirements")]
     [InlineData("permission")]
@@ -114,6 +115,7 @@ public sealed class CompactDeferredBindingTests
         state = PlannerFixture.Clone(state);
         switch (change)
         {
+            case "catalog": state.Catalog!.StepContracts["changed"] = true; break;
             case "frontier": state.Construction!.OpenScopes.Clear(); break;
             case "requirements": state.Requirements!.Inputs!.Add(new() { Name = "new_input" }); break;
             case "permission": state.Catalog!.Policy.DeniedCapabilityIds.Add("denied"); break;
@@ -123,6 +125,25 @@ public sealed class CompactDeferredBindingTests
             state.Phase, request.Prompt, request.StructuredOutputSchema.AsObject(), PlannerFixture.Ct));
         Assert.Empty(runtime.Calls);
         Assert.Equal(issued.Prompt, state.PendingCall!.Request.Prompt);
+    }
+
+    [Fact]
+    public void ReadOnlyEvidenceCannotIntroduceASelectableProducer()
+    {
+        var (state, _) = ReadyKnown();
+        state.Plan!.Root.Tasks.Add(new() { Id = "producer", Kind = "value", Objective = Objective,
+            Outputs = [new("result", new() { Kind = "string", Text = "accepted" })] });
+        var page = PlanningCompactConstruction.ImplementationContext(state);
+        var directory = page["interfaces"]!.DeepClone();
+        page["interfaces"] = new JsonArray();
+        page["evidence"] = new JsonObject
+        {
+            ["source:request:0"] = new JsonObject { ["id"] = "producer", ["ports"] = new JsonArray("result") }
+        };
+        Assert.DoesNotContain(PlanningCompactConstruction.ImplementationDecision(state, page).Bindings[("/root", 0)].Direct, value => value.Source == "producer");
+        page["evidence"]!["page:interfaces:0"] = directory;
+        Assert.Contains(new PlanningCompactConstruction.BindingChoice("output", "producer", "result"),
+            PlanningCompactConstruction.ImplementationDecision(state, page).Bindings[("/root", 0)].Direct);
     }
 
     [Fact]
@@ -477,19 +498,19 @@ public sealed class CompactDeferredBindingTests
         { var contract = Contract(); contract.Id = contract.Method = "read_" + index; AddContract(state, contract); }
         var first = PlanningCompactConstruction.ImplementationContext(state)["knownOperations"]!;
         Assert.Equal(4, first["items"]!.AsArray().Count);
-        Assert.Equal(new[] { "read_0", "read_1", "read_2", "read_3" }, PlanningCompactConstruction.SelectionOperationIds(state));
+        Assert.Equal(new[] { "read_0", "read_1", "read_2", "read_3" }, SelectionOperationIds(state));
         var next = first["next"]!.ToString();
         Assert.Contains(next, Nodes(PlanningCompactConstruction.ImplementationSchema(state)).OfType<JsonValue>().Select(value => value.ToString()));
         PlanningConstruction.LoadEvidence(state, [next]);
         var retained = state.Construction!.Evidence![next]!;
         Assert.Equal(4, retained["items"]!.AsArray().Count);
-        Assert.Equal(8, PlanningCompactConstruction.SelectionOperationIds(state).Length);
-        Assert.DoesNotContain("read_8", PlanningCompactConstruction.SelectionOperationIds(state));
+        Assert.Equal(8, SelectionOperationIds(state).Length);
+        Assert.DoesNotContain("read_8", SelectionOperationIds(state));
         var stale = retained["next"]!.ToString();
         state.Discovery.Resolved[8].Description += " Changed exact original contract.";
         var error = Assert.Throws<PlanningResponseException>(() => PlanningConstruction.LoadEvidence(state, [stale]));
         Assert.Contains(error.Diagnostics, diagnostic => diagnostic.Code is "CONSTRUCTION_EVIDENCE_UNKNOWN" or "CONSTRUCTION_EVIDENCE_INVALID");
-        Assert.Equal(4, PlanningCompactConstruction.SelectionOperationIds(state).Length);
+        Assert.Equal(4, SelectionOperationIds(state).Length);
         Assert.Equal(0, state.ModelCalls);
     }
 
@@ -513,13 +534,13 @@ public sealed class CompactDeferredBindingTests
             .SelectMany(pair => pair.Value!["items"]!.AsArray()).ToArray();
         Assert.Equal("read_8", Assert.Single(descriptors)!["id"]!.ToString());
         Assert.Null(state.Construction!.Evidence);
-        Assert.DoesNotContain("read_6", PlanningCompactConstruction.SelectionOperationIds(state));
+        Assert.DoesNotContain("read_6", SelectionOperationIds(state));
         var changed = PlannerFixture.Clone(state);
         changed.Catalog!.Capabilities[^1].Description += " Changed contract.";
         Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ValidateKnownSelection(changed, ["read_8"], request));
         var denied = PlannerFixture.Clone(state);
         denied.Catalog!.Policy.DeniedCapabilityIds.Add("read_8");
-        Assert.DoesNotContain("read_8", PlanningCompactConstruction.SelectionOperationIds(denied));
+        Assert.DoesNotContain("read_8", SelectionOperationIds(denied));
         runtime.Respond = (issued, _) => Wire(issued, SelectKnown(state, "operation", "read_8"));
         state = await Advance(state, runtime);
         Assert.Empty(state.Diagnostics);
@@ -549,7 +570,7 @@ public sealed class CompactDeferredBindingTests
         var request = PlanningCompactConstruction.ImplementationRequest(state);
         var context = OriginalContext(request);
         Assert.DoesNotContain(context["knownOperations"]!["items"]!.AsArray(), row => row!["id"]!.ToString() == publisher.Id);
-        Assert.Equal(offered, PlanningCompactConstruction.SelectionOperationIds(state).Contains(publisher.Id));
+        Assert.Equal(offered, SelectionOperationIds(state).Contains(publisher.Id));
         Assert.Equal(offered, Nodes(request.StructuredOutputSchema!).OfType<JsonArray>()
             .Any(array => array.Any(node => node?.ToString() == publisher.Id)));
         if (offered) PlanningCompactConstruction.ValidateKnownSelection(state, [publisher.Id], request);
@@ -595,7 +616,7 @@ public sealed class CompactDeferredBindingTests
         state = PlannerFixture.Clone(state);
 
         Assert.Null(state.Construction!.Evidence);
-        Assert.Contains("read_4", PlanningCompactConstruction.SelectionOperationIds(state));
+        Assert.Contains("read_4", SelectionOperationIds(state));
         var presented = PlanningCompactConstruction.ImplementationContext(state);
         Assert.Equal("read_4", Assert.Single(presented["evidence"]![page]!["items"]!.AsArray())!["id"]!.ToString());
         var choices = PlanningCompactConstruction.ImplementationSchema(state, presented)["properties"]!["evidenceRequests"]!.ToJsonString();
@@ -603,10 +624,10 @@ public sealed class CompactDeferredBindingTests
         Assert.Null(state.Construction.Evidence);
         var unrelated = PlannerFixture.Clone(state);
         unrelated.Construction!.Compact!.ReplacementScope = "/different";
-        Assert.DoesNotContain("read_4", PlanningCompactConstruction.SelectionOperationIds(unrelated));
+        Assert.DoesNotContain("read_4", SelectionOperationIds(unrelated));
         var denied = PlannerFixture.Clone(state);
         denied.Catalog!.Policy.DeniedCapabilityIds.Add("read_4");
-        Assert.DoesNotContain("read_4", PlanningCompactConstruction.SelectionOperationIds(denied));
+        Assert.DoesNotContain("read_4", SelectionOperationIds(denied));
 
         runtime.Respond = (request, _) => Wire(request, SelectKnown(state, "sequence", "read_4"));
         state = await Advance(state, runtime);
@@ -639,7 +660,7 @@ public sealed class CompactDeferredBindingTests
             contract.Operation.Version = "stale_mapping";
             Assert.NotEmpty(TaskOperations.Validate(contract));
         }
-        Assert.Empty(PlanningCompactConstruction.SelectionOperationIds(state));
+        Assert.Empty(SelectionOperationIds(state));
         Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["knownOperations"]);
         Assert.DoesNotContain(Nodes(PlanningCompactConstruction.ImplementationSchema(state)).OfType<JsonObject>(), node =>
             node["properties"]?["kind"]?["enum"] is JsonArray kinds && kinds.Any(kind => kind?.ToString() == "operation"));
@@ -691,6 +712,10 @@ public sealed class CompactDeferredBindingTests
         { Assert.Contains(state.Diagnostics, diagnostic => diagnostic.Code == "DISCOVERY_SELECTION_INVALID"); Assert.Null(state.Construction!.Compact!.CurrentStep); }
         else { Assert.Empty(state.Diagnostics); Assert.True(state.Construction!.Compact!.CurrentStep!.DiscoveryComplete); }
     }
+
+    private static string[] SelectionOperationIds(PlanningSession state) =>
+        PlanningCompactConstruction.ImplementationDecision(state, PlanningCompactConstruction.ImplementationContext(state))
+            .Operations.Select(operation => operation.Id).ToArray();
 
     private static (PlanningSession, TestRuntime) ReadyKnown()
     {

@@ -264,14 +264,14 @@ public sealed partial class HybridWorkflowPlanner
         var known = step.OperationIds.Count > 0;
         {
             PlanningCompactConstruction.ValidateSelectedCloseScopes(state, step);
-            if (step.ContinuationBinding is not null || !known && step.OperationIds.Count != 0)
+            if (step.ContinuationBinding is not null)
                 PlanningConstruction.Fail("CONSTRUCTION_STEP_INVALID", "/step", "Selection binds only offered operations; reviewed continuation bindings belong to the producer draft.");
         }
         step.Id = "step_" + (compact.NextStep + 1);
         if (known)
         {
             PlanningCompactConstruction.ValidateKnownSelection(state, step.OperationIds, exactRequest!);
-            await BindConstructionStepAsync(state, runtime, step, step.Kind!, step.OperationIds.ToArray(), step.GroupId, step.CloseScopes, knownOnly: true, admit: true, ct);
+            await BindConstructionStepAsync(state, runtime, step, step.Kind!, step.OperationIds.ToArray(), step.GroupId, step.CloseScopes, admit: true, ct);
         }
         else step.DiscoveryComplete = step.Kind is not null && step.Kind != "operation";
         compact.NextStep++;
@@ -346,13 +346,13 @@ public sealed partial class HybridWorkflowPlanner
         var kind = binding?["kind"]?.ToString() ?? "operation";
         var groupId = binding?["groupId"]?.ToString();
         var closeScopes = binding?["closeScopes"]?.AsArray().Select(value => value!.ToString()).ToList();
-        await BindConstructionStepAsync(state, runtime, step, kind, operations, groupId, closeScopes, knownOnly: false, admit: binding is not null, ct);
+        await BindConstructionStepAsync(state, runtime, step, kind, operations, groupId, closeScopes, admit: binding is not null, ct);
         PlanningCompactConstruction.RetainPrerequisiteEvidence(state);
         state.Diagnostics.Clear();
     }
 
     private static async Task BindConstructionStepAsync(PlanningSession state, IPlanningRuntime runtime, PlanningConstructionStep step,
-        string kind, string[] operations, string? groupId, List<string>? closeScopes, bool knownOnly, bool admit, CancellationToken ct)
+        string kind, string[] operations, string? groupId, List<string>? closeScopes, bool admit, CancellationToken ct)
     {
         if (PlanningOptimizationThresholds.Exceeded(state, "binding", "operations", operations.Length, state.Construction!.Limits.MaxTasksPerDraft) ||
             kind == "operation" && operations.Length == 0 ||

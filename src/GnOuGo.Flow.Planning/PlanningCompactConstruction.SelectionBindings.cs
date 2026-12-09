@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
 
@@ -7,10 +8,8 @@ internal static partial class PlanningCompactConstruction
 {
     // Context and grammar share one displayed page; the compiler establishes
     // lexical availability. New fragment references retain ordinary TaskValue grammar.
-    private static void ConstrainSelectionBindings(PlanningSession state, JsonObject page, JsonObject schema, TaskPlanSymbols? symbols)
+    private static ImmutableArray<OfferedProducer> PresentedProducers(PlanningSession state, JsonObject page, TaskPlanSymbols symbols)
     {
-        var plan = state.Plan ?? PlanningConstruction.InitialPlan(state);
-        symbols ??= new TaskPlanSymbols(plan);
         var offered = new Dictionary<string, HashSet<string?>>(StringComparer.Ordinal);
         void Collect(JsonNode? node)
         {
@@ -26,11 +25,22 @@ internal static partial class PlanningCompactConstruction
                 foreach (var output in obj["outputs"] as JsonArray ?? [])
                     if (output is JsonObject declaration && declaration["name"]?.ToString() is { } name) ports.Add(name);
             }
-            foreach (var (_, child) in obj) Collect(child);
+            // Only descend into host-owned producer directories or actual task
+            // declarations. Literal values, MCP schemas and old review prose can
+            // contain arbitrary "id" or "ports" fields.
+            foreach (var key in new[] { "items", "tasks", "always", "acceptedProgress", "declaration", "body", "otherwise", "branches" })
+                Collect(obj[key]);
         }
-        Collect(page["interfaces"]); Collect(page["evidence"]); Collect(page["requirements"]);
+        Collect(page["interfaces"]);
+        Collect(page["requirements"]);
+        foreach (var (address, entry) in page["evidence"] as JsonObject ?? [])
+        {
+            if (address.Split(':') is ["task" or "scope" or "requirement", ..] or
+                ["page", "interfaces" or "tasks" or "task-ports" or "checkpoint-contribution" or "requirements", ..])
+                Collect(entry);
+        }
         // Extraction links already identify exact accepted producers. A model can
-        // bind the previewed ports directly. BuildImports still checks each scope.
+        // bind the previewed ports directly. The compiler still checks each scope.
         var interfacePages = (page["evidence"] as JsonObject ?? []).Where(pair => pair.Key.StartsWith("page:interfaces:", StringComparison.Ordinal))
             .Select(pair => pair.Value).Prepend(page["interfaces"]).OfType<JsonArray>();
         foreach (var row in interfacePages.SelectMany(entries => entries.OfType<JsonObject>()))
@@ -52,31 +62,37 @@ internal static partial class PlanningCompactConstruction
                 symbols.Tasks[pair.Key].Task.Operation == node!["id"]!.ToString()))
                 foreach (var port in node!["items"]!.AsArray()) producer.Value.Add(port!["name"]!.ToString());
         }
-        var definitions = new JsonObject(); schema["$defs"] = definitions;
-        var serial = 0;
-        var cached = new Dictionary<(string Scope, int Checkpoint), JsonObject>();
+        return [.. offered.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => new OfferedProducer(pair.Key, [.. pair.Value.Order(StringComparer.Ordinal)]))];
+    }
+
+    private static ImmutableDictionary<(string Scope, int Checkpoint), ScopeBindings> ResolveBindings(
+        PlanningSession state, JsonObject page, TaskPlanSymbols symbols, ImmutableArray<string> scopes)
+    {
+        var plan = state.Plan ?? PlanningConstruction.InitialPlan(state);
+        var offered = PresentedProducers(state, page, symbols);
+        var bindings = ImmutableDictionary.CreateBuilder<(string Scope, int Checkpoint), ScopeBindings>();
         var resumeType = State(state).SuspendedSteps?.LastOrDefault(Active)?.Prerequisite.ExpectedType;
         var resumeContract = resumeType is null ? null : TaskPlanCompiler.TypeSchema(resumeType, state.Request);
         var emptyObject = PlanningSchemas.Type("object"); emptyObject["maxProperties"] = 0;
-        JsonObject Imports(string scope, PlanningConstructionCheckpoint? owner = null)
-        {
-            var key = (scope, owner?.Sequence ?? 0);
-            if (!cached.TryGetValue(key, out var bindings))
+        foreach (var scope in scopes) bindings[(scope, 0)] = Resolve(scope, null);
+        if (page["continuation"] is JsonObject continuation && continuation["canAttemptResume"]!.GetValue<bool>())
+            foreach (var entry in continuation["acceptedCheckpoints"]!.AsArray())
             {
-                bindings = BuildImports(scope, owner);
-                cached.Add(key, bindings);
+                var number = entry!["sequence"]!.GetValue<int>();
+                var scope = continuation["scope"]!.ToString();
+                bindings[(scope, number)] = Resolve(scope, state.Construction!.Checkpoints[number - 1]);
             }
-            return bindings.DeepClone().AsObject();
-        }
-        JsonObject BuildImports(string scope, PlanningConstructionCheckpoint? owner)
+        return bindings.ToImmutable();
+
+        ScopeBindings Resolve(string scope, PlanningConstructionCheckpoint? owner)
         {
-            var name = "selected_import_" + serial++;
             var values = new List<TaskValue>();
-            foreach (var (id, ports) in offered.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            foreach (var (id, ports) in offered)
             {
                 if (owner is not null && (!CheckpointProducerCurrent(state, owner, id) || owner.InvalidatedTaskIds.Contains(id) ||
                     !owner.TaskIds.Contains(id) && !owner.ClosedScopes.Any(path => symbols.Scopes.Any(site => site.Path == path && site.Owner?.Id == id)))) continue;
-                values.AddRange(ports.Order(StringComparer.Ordinal).Select(port => new TaskValue { Kind = "output", Source = id, Port = port }));
+                values.AddRange(ports.Select(port => new TaskValue { Kind = "output", Source = id, Port = port }));
                 values.Add(new() { Kind = "present", Source = id });
             }
             if (owner is null)
@@ -88,7 +104,7 @@ internal static partial class PlanningCompactConstruction
                     if (boundary.Owner?.Kind == "foreach")
                     { values.Add(new() { Kind = "item" }); values.Add(new() { Kind = "index" }); break; }
             }
-            if (values.Count == 0) return PlanningSchemas.Array(PlanningSchemas.String(), 0, 0);
+            if (values.Count == 0) return new([], []);
             var probe = PlanningConstruction.Clone(plan);
             foreach (var choice in probe.Choices.Where(choice => choice.Selected is null)) choice.Selected = choice.Recommended;
             var verified = TaskPlanCompiler.ValidateConstruction(probe, state.Catalog ?? new(), state.Request,
@@ -96,16 +112,37 @@ internal static partial class PlanningCompactConstruction
             var available = verified.Interfaces.GetValueOrDefault(scope) ?? [];
             var roots = owner is null ? available : available.Where(item => resumeContract is not null &&
                 PlanningContractCompatibility.Fits(item.Schema, resumeContract)).ToArray();
-            var branches = ReferenceBranches(roots);
             // A direct scalar or array port remains available as a whole input.
             // Only object-producing roots can start a recursive field projection.
             var anchors = available.Where(item => TaskPlanCompiler.HasFieldInterface(item.Schema) &&
                 (owner is null || PlanningContractCompatibility.Fits(item.Schema, PlanningSchemas.Type("object")) &&
                     !PlanningContractCompatibility.Fits(item.Schema, emptyObject))).ToArray();
-            if (anchors.Length > 0)
+            return new([.. roots.Select(Choice)], [.. anchors.Select(Choice)]);
+        }
+
+        static BindingChoice Choice(TaskPlanCompiler.RepairSource source) =>
+            new(source.Value.Kind, source.Value.Source, source.Value.Port);
+    }
+
+    private static void ConstrainSelectionBindings(PlanningSession state, JsonObject page, JsonObject schema, ImplementationDecisionContract decision)
+    {
+        var definitions = new JsonObject(); schema["$defs"] = definitions;
+        var cached = new Dictionary<(string Scope, int Checkpoint), JsonObject>();
+        JsonObject Imports(string scope, int checkpoint = 0)
+        {
+            var key = (scope, checkpoint);
+            if (cached.TryGetValue(key, out var existing)) return existing.DeepClone().AsObject();
+            var bindings = Render(decision.Bindings[key], "selected_import_" + cached.Count);
+            cached.Add(key, bindings);
+            return bindings.DeepClone().AsObject();
+        }
+        JsonObject Render(ScopeBindings bindings, string name)
+        {
+            var branches = ReferenceBranches(bindings.Direct);
+            if (!bindings.Projectable.IsEmpty)
             {
                 var fieldName = name + "_fields";
-                var fields = ReferenceBranches(anchors);
+                var fields = ReferenceBranches(bindings.Projectable);
                 fields.Add((JsonNode)Field(state, fieldName));
                 definitions[fieldName] = new JsonObject { ["anyOf"] = fields };
                 branches.Add((JsonNode)Field(state, fieldName));
@@ -129,14 +166,14 @@ internal static partial class PlanningCompactConstruction
             var container = steps!.First(node => node?["anyOf"] is JsonArray)!;
             container["anyOf"] = narrowed;
         }
-        if (ContinuationContext(state) is { } continuation)
+        if (page["continuation"] is JsonObject continuation)
         {
             var choices = new JsonArray();
             if (continuation["canAttemptResume"]!.GetValue<bool>())
                 foreach (var entry in continuation["acceptedCheckpoints"]!.AsArray())
                 {
                     var number = entry!["sequence"]!.GetValue<int>();
-                    var bindings = Imports(continuation["scope"]!.ToString(), state.Construction!.Checkpoints[number - 1]);
+                    var bindings = Imports(continuation["scope"]!.ToString(), number);
                     if (bindings["items"]?["$ref"] is not { } reference) continue;
                     var checkpoint = PlanningSchemas.Type("integer"); checkpoint["enum"] = new JsonArray(number);
                     choices.Add((JsonNode)PlanningSchemas.Object(("continuationId", PlanningSchemas.Enum(continuation["id"]!.ToString())),
@@ -158,9 +195,8 @@ internal static partial class PlanningCompactConstruction
     private static JsonObject Field(PlanningSession state, string reference) => PlanningSchemas.Object(("kind", PlanningSchemas.Enum("field")), ("port", Text(state, 96)),
         ("items", PlanningSchemas.Array(PlanningSchemas.Ref(reference), 1, 1)));
 
-    private static JsonArray ReferenceBranches(IEnumerable<TaskPlanCompiler.RepairSource> available)
+    private static JsonArray ReferenceBranches(ImmutableArray<BindingChoice> values)
     {
-        var values = available.Select(item => item.Value).ToArray();
         var branches = new JsonArray();
         var outputs = values.Where(value => value.Kind == "output").GroupBy(value => value.Source).Select(group =>
         {

@@ -229,7 +229,8 @@ internal static partial class PlanningCompactConstruction
     internal static JsonObject ImplementationSchema(PlanningSession state, JsonObject? page = null, TaskPlanSymbols? symbols = null)
     {
         var displayed = page ?? ImplementationContext(state);
-        var decision = ImplementationDecision(state, displayed);
+        symbols ??= new TaskPlanSymbols(state.Plan ?? PlanningConstruction.InitialPlan(state));
+        var decision = ImplementationDecision(state, displayed, symbols);
         var replacement = decision.ReplacementScope;
         var outputs = decision.Outputs;
         var requirements = decision.Requirements;
@@ -240,17 +241,12 @@ internal static partial class PlanningCompactConstruction
         var completionOnly = decision.CompletionOnly;
         var offersScopeReuse = false;
         var kinds = completionOnly ? ["close"] : TaskKinds.Where(kind => (kind != "call" || hasClosedGroup) && (kind != "operation")).ToArray();
-        JsonObject RequirementIds(int minimum) => requirements is { Length: > 0 }
-            ? PlanningSchemas.Array(PlanningSchemas.Enum([.. requirements]), minimum, PlanningOptimizationThresholds.Maximum(state, 4)) : Strings(state, minimum, PlanningOptimizationThresholds.Maximum(state, 4));
-        var selectedRequirements = replacement is not null && requirements is { Length: > 0 }
-            ? PlanningSchemas.Array(PlanningSchemas.Enum([.. requirements]), requirements.Length, requirements.Length)
-            : RequirementIds(1);
         var step = PlanningSchemas.Object(("scope", replacement is not null ? PlanningSchemas.Enum(replacement)
                 : scopes is { Length: > 0 } ? PlanningSchemas.Enum([.. scopes]) : Text(state, 192)),
             ("kind", !completionOnly ? PlanningSchemas.Nullable(PlanningSchemas.Enum(kinds)) : PlanningSchemas.Enum(kinds)),
-            ("objective", Text(state, 512)), ("requirementIds", selectedRequirements), ("inputs", PlanningSchemas.Array(PlanningSchemas.Ref("import"), 0, PlanningOptimizationThresholds.Maximum(state, 8))),
+            ("inputs", PlanningSchemas.Array(PlanningSchemas.Ref("import"), 0, PlanningOptimizationThresholds.Maximum(state, 8))),
             ("groupId", hasClosedGroup ? PlanningSchemas.Nullable(GroupId()) : PlanningSchemas.Type("null")),
-            ("dependencyTaskIds", Strings(state, 0, PlanningOptimizationThresholds.Maximum(state, 8))), ("expectedOutputs", Strings(state, 0, PlanningOptimizationThresholds.Maximum(state, 4))),
+            ("dependencyTaskIds", Strings(state, 0, PlanningOptimizationThresholds.Maximum(state, 8))),
             ("closeRequirementIds", closingRequirements.Length == 0 ? EmptyArray() :
                 PlanningSchemas.Array(PlanningSchemas.Enum([.. closingRequirements]), 0, PlanningOptimizationThresholds.Maximum(state, 4))));
         if (outputs.Length > 0)
@@ -312,18 +308,15 @@ internal static partial class PlanningCompactConstruction
             }
             foreach (var scope in scopes)
             {
-                symbols ??= new TaskPlanSymbols(state.Plan ?? new TaskPlan());
                 var close = template.DeepClone().AsObject();
                 close["properties"]!["scope"] = PlanningSchemas.Enum(scope);
                 close["properties"]!["kind"] = PlanningSchemas.Enum("close");
                 close["properties"]!["groupId"] = PlanningSchemas.Type("null");
-                var selected = new PlanningConstructionStep { Scope = scope, Kind = "close",
-                    CloseRequirementIds = closingRequirements.ToList() };
-                var target = (scope != "/root" || selected.CloseRequirementIds.Count <= 4) && ClosurePresentation(state, selected, symbols).CloseScope
+                var target = decision.ClosableScopes.Contains(scope)
                     ? PlanningSchemas.Array(PlanningSchemas.Enum(scope), 0, 1) : EmptyArray();
                 AddSelectionFields(close, EmptyArray(), target);
                 choices.Add((JsonNode)close);
-                if (AcceptedScopeCheckpoint(state, scope, symbols) is not null)
+                if (decision.ReusableScopes.Contains(scope))
                 {
                     offersScopeReuse = true;
                     choices.Add((JsonNode)PlanningSchemas.Object(("scope", PlanningSchemas.Enum(scope)), ("kind", PlanningSchemas.Enum("close")),
@@ -350,17 +343,6 @@ internal static partial class PlanningCompactConstruction
             }
             step = new JsonObject { ["anyOf"] = choices };
 
-            // The business selection is immutable construction metadata. The
-            // implementation response cannot redefine its goal or obligations.
-            foreach (var branch in choices.OfType<JsonObject>())
-                foreach (var field in new[] { "objective", "requirementIds", "expectedOutputs" })
-                {
-                    branch["properties"]!.AsObject().Remove(field);
-                    var required = branch["required"]!.AsArray();
-                    var item = required.FirstOrDefault(value => value?.ToString() == field);
-                    if (item is not null) required.Remove(item);
-                }
-
             static void AddSelectionFields(JsonObject branch, JsonObject operations, JsonObject closes)
             {
                 branch["properties"]!["operationIds"] = operations;
@@ -385,7 +367,7 @@ internal static partial class PlanningCompactConstruction
                 ("taskId", PlanningSchemas.Enum(targets.Select(id => id!.ToString()).ToArray())), ("reason", Text(2048))));
             schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("rollback"));
         }
-        ConstrainSelectionBindings(state, displayed, schema, symbols);
+        ConstrainSelectionBindings(state, displayed, schema, decision);
         ConstrainSelectionEvidence(state, displayed, schema);
         var result = PlanningSchemas.Compact(schema);
         if (offersScopeReuse) result["description"] = "reuseScopeOutputs preserves accepted leaf exports and keeps the business block open.";
@@ -426,18 +408,6 @@ internal static partial class PlanningCompactConstruction
             pages.Insert(0, (address, page)); next = address;
         }
         return pages;
-    }
-
-    internal static string[] SelectionOperationIds(PlanningSession state) =>
-        SelectionOperationIds(state, state.Construction!.RebuildTasks.Count > 0 ? RebuildDirectory(state) : null);
-
-    private static string[] SelectionOperationIds(PlanningSession state, JsonNode? rebuild)
-    {
-        var pages = KnownOperationPages(state);
-        var suggested = SuggestedOperationPages(state, pages, rebuild).Select(page => page.Address).ToHashSet(StringComparer.Ordinal);
-        return pages.Where((page, index) => index == 0 || suggested.Contains(page.Address) ||
-                JsonNode.DeepEquals(state.Construction!.Evidence?[page.Address], page.Page))
-            .SelectMany(page => page.Page["items"]!.AsArray()).Select(item => item!["id"]!.ToString()).Distinct(StringComparer.Ordinal).ToArray();
     }
 
     internal static void ValidateKnownSelection(PlanningSession state, IEnumerable<string> operations, LLMRequest issued)

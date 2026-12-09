@@ -549,12 +549,12 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
-    private static IEnumerable<string> NavigationPorts(PlanningSession state, PlanTask task)
+    private static IEnumerable<string> NavigationPorts(PlanningSession state, PlanTask task, bool acceptedOnly = false)
     {
         if (task.Kind != "call") return PlanningRepairContext.Ports(task, state);
-        var plan = state.Construction?.Candidate?.Plan ?? state.Plan;
-        var group = plan?.Groups.SingleOrDefault(g => g.Id == task.Group);
-        return group is null || GroupBodyOpen(state.Construction!.Candidate?.OpenScopes ?? state.Construction.OpenScopes, group.Id)
+        var candidate = acceptedOnly ? null : state.Construction?.Candidate;
+        var group = (candidate?.Plan ?? state.Plan)?.Groups.SingleOrDefault(g => g.Id == task.Group);
+        return group is null || GroupBodyOpen(candidate?.OpenScopes ?? state.Construction!.OpenScopes, group.Id)
             ? [] : group.Body.Outputs.Select(output => output.Name);
     }
 

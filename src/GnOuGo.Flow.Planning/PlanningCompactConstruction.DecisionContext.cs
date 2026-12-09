@@ -271,7 +271,7 @@ internal static partial class PlanningCompactConstruction
         // Explicit evidence and authoritative originals are never candidates for
         // this presentation reduction; only bounded navigation descriptions are.
         var page = initial.DeepClone().AsObject();
-        var symbols = new TaskPlanSymbols(state.Plan ?? new TaskPlan());
+        var symbols = new TaskPlanSymbols(state.Plan ?? PlanningConstruction.InitialPlan(state));
         var request = initialRequest ?? Render(page);
         var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, ImplementationPurpose);
         var limit = phase.MaxInputTokens;
@@ -432,11 +432,7 @@ internal static partial class PlanningCompactConstruction
                         var open = accepted.Scopes.Count(boundary => boundary.Owner?.Id == id && construction.OpenScopes.Contains(boundary.Path, StringComparer.Ordinal));
                         // A call's result directory comes from the accepted group,
                         // never a currently proposed group's tentative exports.
-                        var ports = (site.Task.Kind == "call"
-                            ? state.Plan!.Groups.Where(group => group.Id == site.Task.Group &&
-                                !GroupBodyOpen(construction.OpenScopes, group.Id))
-                                .SelectMany(group => group.Body.Outputs.Select(output => output.Name))
-                            : PlanningRepairContext.Ports(site.Task, state)).ToArray();
+                        var ports = NavigationPorts(state, site.Task, acceptedOnly: true).ToArray();
                         entry["evidence"] = "task:" + id;
                         entry["openResultScopeCount"] = open;
                         entry["portCount"] = ports.Length;
