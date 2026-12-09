@@ -613,48 +613,32 @@ internal static partial class PlanningCompactConstruction
             }
             alternatives.Add((JsonNode)branch);
         }
+        var groups = ClosedGroups(state);
+        var maximum = PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft);
+        var localKinds = TaskKinds.Where(kind => kind is not ("operation" or "call" or "close")).ToArray();
+        var composedKinds = localKinds.Where(SupportsBusinessFragment).ToArray();
+        var branches = new JsonArray();
+        AddBinding(["operation"], Strings(state, 1, maximum), OptionalGroup());
+        if (!groups.IsEmpty) AddBinding(["call"], Strings(state, 0, maximum), PlanningSchemas.Enum([.. groups]));
+        AddBinding(localKinds, EmptyArray(), PlanningSchemas.Type("null"));
+        AddBinding(composedKinds, Strings(state, 1, maximum), OptionalGroup());
+        if (!groups.IsEmpty) AddBinding(composedKinds, EmptyArray(), PlanningSchemas.Enum([.. groups]));
+        if (DiscoveryCloseCanProgress(state))
+            AddBinding(["close"], EmptyArray(), PlanningSchemas.Type("null"), ClosurePresentation(state).CloseScope
+                ? PlanningSchemas.Array(PlanningSchemas.Enum(State(state).CurrentStep!.Scope), 0, 1) : EmptyArray());
+
         var schema = PlanningSchemas.Object(
-            ("operationIds", PlanningSchemas.Nullable(Strings(state, 1, PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft)))),
             ("discoveryRequests", alternatives.Count == 0 ? PlanningSchemas.Type("null") : PlanningSchemas.Nullable(
                 PlanningSchemas.Array(alternatives.Count == 1 ? alternatives[0]!.DeepClone().AsObject() : new JsonObject { ["anyOf"] = alternatives }, 1, PlanningOptimizationThresholds.Maximum(state, 2)))),
-            ("evidenceRequests", PlanningSchemas.Nullable(PlanningSchemas.Array(Text(state, 2048), 1,
-                8))),
+            ("evidenceRequests", PlanningSchemas.Nullable(PlanningSchemas.Array(Text(state, 2048), 1, 8))),
             ("reselectStep", CanReselectDiscovery(state) ? PlanningSchemas.Nullable(new JsonObject { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 512 }) : PlanningSchemas.Type("null")),
-            ("clarifications", PlanningSchemas.Nullable(PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request)))));
-        {
-            schema["properties"]!.AsObject().Remove("operationIds");
-            schema["required"]!.AsArray().RemoveAt(0);
-            var binding = new JsonObject { ["anyOf"] = new JsonArray(
-                    PlanningSchemas.Object(("kind", PlanningSchemas.Enum("operation")),
-                        ("operationIds", Strings(state, 1, PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft))), ("groupId", PlanningSchemas.Nullable(Text(state, 96)))),
-                    PlanningSchemas.Object(("kind", PlanningSchemas.Enum("call")),
-                        ("operationIds", Strings(state, 0, PlanningOptimizationThresholds.Maximum(state, state.Construction.Limits.MaxTasksPerDraft))), ("groupId", Text(state, 96))),
-                    PlanningSchemas.Object(("kind", PlanningSchemas.Enum(TaskKinds.Where(kind => kind is not ("operation" or "call") &&
-                        (kind != "close" || DiscoveryCloseCanProgress(state))).ToArray())),
-                        ("operationIds", Strings(state, 0, 0)), ("groupId", PlanningSchemas.Type("null")))) };
-            {
-                var branches = binding["anyOf"]!.AsArray();
-                branches[2]!["properties"]!["kind"] = PlanningSchemas.Enum(TaskKinds.Where(kind => kind is not ("operation" or "call" or "close")).ToArray());
-                branches.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum(TaskKinds.Where(kind => SupportsBusinessFragment(kind) && kind is not ("operation" or "call")).ToArray())),
-                    ("operationIds", Strings(state, 1, PlanningOptimizationThresholds.Maximum(state, state.Construction.Limits.MaxTasksPerDraft))), ("groupId", PlanningSchemas.Nullable(Text(state, 96)))));
-                branches.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum(TaskKinds.Where(kind => SupportsBusinessFragment(kind) && kind is not ("operation" or "call")).ToArray())),
-                    ("operationIds", EmptyArray()), ("groupId", Text(state, 96))));
-                foreach (var branch in branches.OfType<JsonObject>())
-                {
-                    branch["properties"]!["closeScopes"] = PlanningSchemas.Type("null");
-                    branch["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("closeScopes"));
-                }
-                if (DiscoveryCloseCanProgress(state))
-                {
-                    var selected = State(state).CurrentStep!;
-                    branches.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("close")), ("operationIds", EmptyArray()),
-                        ("groupId", PlanningSchemas.Type("null")), ("closeScopes", ClosurePresentation(state).CloseScope
-                            ? PlanningSchemas.Array(PlanningSchemas.Enum(selected.Scope), 0, 1) : EmptyArray())));
-                }
-            }
-            schema["properties"]!["binding"] = PlanningSchemas.Nullable(binding);
-            schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("binding"));
-        }
+            ("clarifications", PlanningSchemas.Nullable(PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request)))),
+            ("binding", PlanningSchemas.Nullable(new JsonObject { ["anyOf"] = branches })));
+
+        JsonObject OptionalGroup() => groups.IsEmpty ? PlanningSchemas.Type("null") : PlanningSchemas.Nullable(PlanningSchemas.Enum([.. groups]));
+        void AddBinding(string[] kinds, JsonObject operations, JsonObject group, JsonObject? closes = null) =>
+            branches.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum(kinds)), ("operationIds", operations),
+                ("groupId", group), ("closeScopes", closes ?? PlanningSchemas.Type("null"))));
         if (CanReportCapabilityGap(state))
         {
             schema["properties"]!["capabilityGap"] = PlanningSchemas.Nullable(PlanningSchemas.Object(

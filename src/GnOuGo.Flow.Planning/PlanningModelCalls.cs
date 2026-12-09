@@ -100,8 +100,7 @@ internal static partial class PlanningModelCalls
             request.Prompt = PlanningPromptPresentation.PresentBusinessDependencyFields(request.Prompt);
         var compactPrompt = request.Prompt;
         var groupComposition = purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose &&
-            state.Plan?.Groups.Any(group => !state.Construction!.OpenScopes.Contains("/groups/" + group.Id + "/body", StringComparer.Ordinal)) == true &&
-            !PlanningCompactConstruction.CompletionOnly(state);
+            ConstructionDecisionActions.OffersGroup(request.StructuredOutputSchema!);
         if (groupComposition)
             request.Prompt = PlanningPromptPresentation.PresentGroupCompositionGuidance(request.Prompt);
         var materialization = purpose == PlanningCompactConstruction.DiscoveryPurpose &&

@@ -32,7 +32,7 @@ internal static partial class PlanningCompactConstruction
     {
         var closure = state.Plan is null && state.Requirements?.Outcomes.Count == 1
             ? "Select closeRequirementIds for obligations this draft can fulfill in full, with outputNames for its public returns. Selecting all remaining obligations lets a finished root draft request global review. For a close step, closeScopes:[] closes requirements, [scope] the boundary. Choose one offered action."
-            : "For fulfilled obligations closeScopes:[] closes requirements, [scope] the boundary, else null. Choose one step, resumeStep, evidenceRequests or missing-fact clarifications. Others null.";
+            : "For fulfilled obligations closeScopes:[] closes requirements, [scope] the boundary, else null. Choose one offered action.";
         return $"""
         Use overallProgress to close obligations and bind missing public results. Draft the consumer with its producers. Reuse accepted groups and branch exports. Invalidate before reopening.
         Bind caller inputs. Select knownOperations IDs in operationIds for the operation or enclosing control. Retrieve exact fields in drafting. Use kind:null for discovery. Containers own control, cleanup, exports and captures. {ReusableGroupSemantics}
@@ -60,7 +60,7 @@ internal static partial class PlanningCompactConstruction
         A result commitment naming an exact operation port and public result supplies its root binding when that invocation is unique. For a new agent returning its whole output directly to a declared object result, omit output_schema to inherit that closed public type.
         {RecursiveTaskBudgetGuidance(state)}
         Populate necessary containers with their related work and cleanup. scopeInterface contains existing exports; extension.outputs adds exports, [] preserves them. Close complete children/exports only. When work continues inside a new container, set continueInScope to its symbol path (for example /tasks/<taskId>/body) in the opening fragment. A fragment retained at its parent can then enter an open body it just created with an empty extension and completeBlock:false. Use continueInScope:null when submitting a boundary export or a deferred consumer binding for review. Null finishes only this implementation cursor. completeBlock:true claims that the retained business objective, expected results and success criteria are fulfilled across all accepted contributions; it requires continueInScope:null. Keep completeBlock:false for technical prerequisites, helpers and incomplete business contributions, even when their technical cursor or scope finishes. requirementIds associates work without proving completion. Keep unfinished original obligations open. Reuse accepted producers without repeating their tasks or introducing wrappers merely to mark progress.
-        Return one permitted action; other action fields null. Commitments accompany extension only. Evidence-only responses keep requirements, commitments and rollbackReason null. Reselect an unsuitable kind or premature claim, retrieve metadata as evidence, or clarify missing business facts. Typed suspension needs executable data-producing work. No outline, JavaScript or YAML.
+        Return one permitted action; other action fields null. Commitments accompany extension only. Evidence-only responses keep requirements, commitments and rollbackReason null. Use the issued action fields. Clarify missing business facts. No outline, JavaScript or YAML.
         """ + (state.Plan?.Root.Outputs.Count > 0
             ? "\nAn accepted public output already returns its bound value when execution finishes. Reuse it across later actions. A changed binding requires scoped revision."
             : "") + (CanReviewAcceptedBlock(state)
@@ -575,6 +575,16 @@ internal static partial class PlanningCompactConstruction
     internal static LLMRequest Request(string instructions, JsonObject context, JsonObject schema, string purpose)
     {
         schema["title"] = purpose;
+        var offersRootClose = purpose == ImplementationPurpose && ConstructionDecisionActions.OffersRootClose(schema);
+        if (offersRootClose && context["dependencyCheckpoints"] is not null)
+            instructions += "\nInspect dependencyCheckpoints for accepted tasks and closed branch exports. To claim this block from those contributions, select close at the root with closeScopes:[], no requirement closures, and exact output ports for values or present inputs for supporting effects. In dependencyTaskIds name the tasks grounding those inputs. Any named public return must already bind to one of the selected output ports. An outstanding prerequisite keeps the claim open. The current block receives ordinary business review.";
+        if (purpose == ImplementationPurpose && context["completionRequirementIds"] is JsonArray { Count: > 0 })
+            instructions += "\nThis unimplemented block revisits obligations associated with an accepted workflow. When that workflow already supplies the requested behavior, return all offered completionRequirementIds as the only action. The unchanged plan then receives fresh global business review. Choose implementation only for a specific remaining workflow behavior.";
+        if (offersRootClose && context["acceptedRevision"]?["currentBlockId"] is not null)
+            instructions += "\nThe reconstructed tasks are accepted contributions to the current block. When the accepted plan satisfies this block's criteria, select kind:close, scope:/root, and empty closeScopes and closeRequirementIds. This submits an unchanged-plan claim to ordinary block review. Keep work for subsequent blocks open.";
+        if (purpose is ImplementationPurpose or DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan" &&
+            ConstructionDecisionActions.FromSchema(schema) is { Length: > 0 } actions)
+            instructions += "\nChoose one of " + string.Join(", ", actions.Select(action => action.Field)) + ".";
         if (context["bindByName"] is not null)
             instructions += "\nSelect exact names from bindByName.entries together in binding.operationIds when their behavior matches.";
         return new() { Prompt = instructions + "\n" + PlanningJsonTransport.Prompt(context),
