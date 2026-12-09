@@ -2742,5 +2742,615 @@
       "protected_eur": "8.75",
       "planning_available_eur": "24.6451499022559328290829680853"
     }
+  },
+  "continuation_first_deckcraft": {
+    "scenario": {
+      "scenario": "deckcraft",
+      "run": "deckcraft-ac2afe0f-fresh",
+      "provider": "OpenAi",
+      "model": "gpt-6.1-terra",
+      "repetition": null,
+      "mode": "live_server",
+      "planning": "cancelled",
+      "planning_phase": "replanning",
+      "planning_revision": 266,
+      "accepted_checkpoints": 14,
+      "planning_observed_seconds": "5112.219384",
+      "execution": "not_started",
+      "deliverable_verified": null,
+      "blocker": "CONSTRUCTION_STEP_INVALID",
+      "stop_category": "planning",
+      "budget_failure": null,
+      "closed_requirements": 0,
+      "total_requirements": 8,
+      "bound_public_outputs": 0,
+      "required_public_outputs": 5,
+      "answer_batches": null,
+      "operator_revisions": null,
+      "logical_planning_calls": 102,
+      "admitted_calls_by_phase": {
+        "construction_intent": 1,
+        "construction_select": 2,
+        "construction_implementation": 28,
+        "construction_discovery": 19,
+        "construction_draft": 32,
+        "construction_local_judge": 1,
+        "replan": 19
+      },
+      "planning_known_input_tokens": 1823592,
+      "planning_known_output_tokens": 113662,
+      "planning_http_attempts": 101,
+      "execution_http_attempts": 0,
+      "elapsed_seconds": "5115.1660977",
+      "planning_elapsed_seconds": "5115.1660977",
+      "execution_elapsed_seconds": null,
+      "source": "ac2afe0f551f4df9c978792a384eca564d26c8eb",
+      "execution_source": null,
+      "session_id": "8ba89f4667b04e189a7c03d9b7536332",
+      "form_attempt": null,
+      "workflow_run_id": null,
+      "plan_origin": "fresh",
+      "planning_unresolved_attempts": 0,
+      "execution_unresolved_attempts": 0,
+      "planning_known_eur": "4.7273557071731513922183293382",
+      "execution_known_eur": 0,
+      "planning_reserved_eur": 0,
+      "execution_reserved_eur": 0
+    },
+    "worker_manifest": [
+      {
+        "component": "GnOuGo.Agent.Planning.Benchmark.dll",
+        "sha256": "D760B589029998328838F7E42B1786F35D46B32E227104A5FF12414BE644773A",
+        "version": "1.0.0+ac2afe0f551f4df9c978792a384eca564d26c8eb"
+      },
+      {
+        "component": "GnOuGo.Agent.Server.dll",
+        "sha256": "EB76C8E773CF8D4C55F81A3E5AA08CF1ABCD5189988AA3ACFB676E17F31B2F78",
+        "version": "0.0.0-dev+ac2afe0f551f4df9c978792a384eca564d26c8eb"
+      },
+      {
+        "component": "GnOuGo.Flow.Planning.dll",
+        "sha256": "FE0244E58ED6FE9D0B649B3EC4C6061A251E1FE20E0DDD8B553B3E305E35B588",
+        "version": "1.0.0+ac2afe0f551f4df9c978792a384eca564d26c8eb"
+      },
+      {
+        "component": "GnOuGo.KeyVault.Core.dll",
+        "sha256": "0FE033A73DD66DDF287619D4EFE5E849C8557137D922F5927A7CC18A8C9D770A",
+        "version": "1.0.0+ac2afe0f551f4df9c978792a384eca564d26c8eb"
+      },
+      {
+        "component": "GnOuGo.Cmd.Mcp.dll",
+        "sha256": "945923FADCF9A34625DC5A1D4972B84CEF2DB212FC07C8377AE90815225D58D7",
+        "version": "1.0.0+ac2afe0f551f4df9c978792a384eca564d26c8eb"
+      },
+      {
+        "component": "GnOuGo.Cmd.Mcp.Tests.dll",
+        "sha256": "46BD48D9410CE75055A5FB5B45957A711168B02FF57AB010F0F2A6AF19C6F25D",
+        "version": "1.0.0+ac2afe0f551f4df9c978792a384eca564d26c8eb"
+      },
+      {
+        "component": "GnOuGo.Browser.Mcp.Tests.dll",
+        "sha256": "4627EF7734CEFADE24B6D4382A66483F213059EA717D20EF52B868137A1C93E6",
+        "version": "1.0.0+ac2afe0f551f4df9c978792a384eca564d26c8eb"
+      },
+      {
+        "component": "GnOuGo.Cmd.Mcp.exe",
+        "sha256": "CF70E632C4573D059090FA5E0AF2B33522BFDEEAE779A07F11A76F6F0AEBBAAD",
+        "version": null
+      }
+    ],
+    "deckcraft_cli_sha256": "ca9be24adfcbb9667060b3f8aeebf8fcd51655d4389622fade27765d26dbd394",
+    "planning_subceiling_eur": "12",
+    "protected_eur": "8.75",
+    "start_free_after_protection_eur": "24.6451499022559328290829680853",
+    "closed_requirements": "0/8",
+    "saved_native_responses": 101,
+    "clarification_answers": 0,
+    "operator_stops": 1,
+    "operator_supplied_solution_fragments": 0,
+    "execution_approvals": 0,
+    "exported_presentations": 0,
+    "reopened_presentations": 0,
+    "independent_oracle": "not reached",
+    "warning_counters_at_stop": {
+      "session_corrections": 25,
+      "draft_corrections": 14,
+      "nonproductive_calls": 16
+    },
+    "measured_stages": {
+      "modelInvocations": 102,
+      "physicalAttempts": 101,
+      "modelInvocationSeconds": "4868.486",
+      "insideSeconds": {
+        "financial_admission": "2.01",
+        "headers_to_end": "496.977",
+        "native_pre_send": "7.833",
+        "publish_http_journal": "59.984",
+        "recover_server_session": "23.279",
+        "save_response_receipt": "0.876",
+        "send_to_headers": "1867.677",
+        "server_model_invocation": "38.879",
+        "settle_provider_response": "7.835",
+        "verify_application_reservations": "685.532",
+        "verify_dispatch_evidence": "946.241",
+        "verify_http_accounting": "731.362"
+      },
+      "otherMeasuredSeconds": {
+        "pack_construction_context": "70.549",
+        "prepare_model_request": "22.578",
+        "verify_application_reservations": "7.165",
+        "verify_dispatch_evidence": "39.043",
+        "verify_http_accounting": "96.702"
+      }
+    },
+    "planner_replay": {
+      "worker": "1013194fd1adc0cc41d70dff757b6515525a9186",
+      "accepted_plan_hash": "3d57b8c351df06a0db7eb668c971d69c9308866aaac7062d2fa0d412ff17ee97",
+      "original_checkpoints": 14,
+      "local_only": true,
+      "proposals": [
+        {
+          "request_ordinal": 93,
+          "request_id_sha256": "f90652e3c25de5adf10b1ade33a4b3d284adb378db635f7acfcf7998c334bacb",
+          "item_kind": "flatten",
+          "before": [
+            "CONSTRUCTION_STEP_INVALID"
+          ],
+          "after": [
+            "CONSTRUCTION_STEP_INVALID"
+          ],
+          "compiler_diagnostics": null,
+          "dispatches": 0
+        },
+        {
+          "request_ordinal": 94,
+          "request_id_sha256": "12a1d964909a03b7dcc99fb8720515c7fa37ed8dc486306343979b19b1a82558",
+          "item_kind": "output",
+          "before": [
+            "CONSTRUCTION_STEP_INVALID"
+          ],
+          "after": [],
+          "compiler_diagnostics": [],
+          "dispatches": 0
+        },
+        {
+          "request_ordinal": 95,
+          "request_id_sha256": "507a157ee145b0483c1f89ff927edb6dbce6ac3131b712b187dc11594cce040f",
+          "item_kind": "flatten",
+          "before": [
+            "CONSTRUCTION_STEP_INVALID"
+          ],
+          "after": [
+            "CONSTRUCTION_STEP_INVALID"
+          ],
+          "compiler_diagnostics": null,
+          "dispatches": 0
+        },
+        {
+          "request_ordinal": 96,
+          "request_id_sha256": "51bb4acf0e5a5ebe6adfc80689909d0e20c59deca9819aa83885e27106626f10",
+          "item_kind": "output",
+          "before": [
+            "CONSTRUCTION_STEP_INVALID"
+          ],
+          "after": [],
+          "compiler_diagnostics": [],
+          "dispatches": 0
+        },
+        {
+          "request_ordinal": 97,
+          "request_id_sha256": "89f8ba522dd1958a2fcd39b63bef7a153165a5340c574c9bcc0a8ac14b91bd8f",
+          "item_kind": "output",
+          "before": [
+            "CONSTRUCTION_STEP_INVALID"
+          ],
+          "after": [],
+          "compiler_diagnostics": [],
+          "dispatches": 0
+        }
+      ]
+    },
+    "accounting_at_stop": {
+      "physical_attempts": 4858,
+      "unknown_attempts": 18,
+      "known_eur": "207.9800658957766029586396971",
+      "all_continuation_known_eur": "8.10920615895260925686889251",
+      "http_hold_eur": "11.384193548077000637393451572",
+      "previously_verified_application_eur": "1.9679463610636149671022130447",
+      "new_server_hold_eur": "0.4509473538631753641895629725",
+      "protected_eur": "8.75",
+      "http_cold_warm_ms": {
+        "cold": "114103.3272",
+        "warm": "9791.6451",
+        "campaignLease": "7.6244",
+        "sameAccounting": true
+      },
+      "failure": "unretained_diagnostic_application_hold",
+      "preview_evidence_hash": "7661e24bba3e78e9592b1f2ee2462bb0b1b06fb1f8be0540c85b49ba25b22a96",
+      "preview_kind": "cancelled-before-campaign-envelope",
+      "preview_dispatch_certainty": "unknown",
+      "available_for_dispatch": null,
+      "conditional_capacity_after_all_holds_eur": "19.46684684121960607267507531"
+    },
+    "local_release_checks": {
+      "source": "1013194fd1adc0cc41d70dff757b6515525a9186",
+      "solution_build": {
+        "seconds": "294.4192136999991",
+        "exit": 0
+      },
+      "assembly_manifest": [
+        {
+          "component": "GnOuGo.Agent.Planning.Benchmark.dll",
+          "sha256": "75D3564D99112927AB5FC0B5550F67211946363849DF83AFFE67B52EB74427ED",
+          "version": "1.0.0+1013194fd1adc0cc41d70dff757b6515525a9186"
+        },
+        {
+          "component": "GnOuGo.Agent.Server.dll",
+          "sha256": "281C70DC915ED8100D17E592AF8A70290131EB4F9E17583204E6080402E82110",
+          "version": "0.0.0-dev+1013194fd1adc0cc41d70dff757b6515525a9186"
+        },
+        {
+          "component": "GnOuGo.Flow.Planning.dll",
+          "sha256": "4E059FD353BA73B79A898617350F11EF7126846E9E8D173164E51330CE734815",
+          "version": "1.0.0+1013194fd1adc0cc41d70dff757b6515525a9186"
+        },
+        {
+          "component": "GnOuGo.KeyVault.Core.dll",
+          "sha256": "5D5DB2893A0BE7FBD12272EBA7FF9DB86F8D5A119E44CF91AD87CCA2189A1213",
+          "version": "1.0.0+1013194fd1adc0cc41d70dff757b6515525a9186"
+        },
+        {
+          "component": "GnOuGo.Cmd.Mcp.dll",
+          "sha256": "DAC6E16A73D4A7AE836E475D5A46302B0D30520F50D136550FB73F63A616590B",
+          "version": "1.0.0+1013194fd1adc0cc41d70dff757b6515525a9186"
+        },
+        {
+          "component": "GnOuGo.Cmd.Mcp.Tests.dll",
+          "sha256": "35A531D93A836CA1BC80B91A861582C3CC7E91A12BE4B3307C97714264E14D2E",
+          "version": "1.0.0+1013194fd1adc0cc41d70dff757b6515525a9186"
+        },
+        {
+          "component": "GnOuGo.Browser.Mcp.Tests.dll",
+          "sha256": "0A94755EC2F5FE6B8A4504B1C85B5177762CA48CDDE9BCB6FC55AA9CD9622B61",
+          "version": "1.0.0+1013194fd1adc0cc41d70dff757b6515525a9186"
+        },
+        {
+          "component": "GnOuGo.Cmd.Mcp.exe",
+          "sha256": "B832900C3CB82EC50C92F0A7B724E79258F0750C0C2EB6340F57338FE6A7E848",
+          "version": null
+        },
+        {
+          "component": "GnOuGo.KeyVault.Core.Tests.dll",
+          "version": "1.0.0+1013194fd1adc0cc41d70dff757b6515525a9186",
+          "sha256": "398990A5E024FBB6B4DF43E18016C91CDD0A21C6CF04AA3597496764285EED83"
+        },
+        {
+          "component": "GnOuGo.Flow.Planning.Tests.dll",
+          "version": "1.0.0+1013194fd1adc0cc41d70dff757b6515525a9186",
+          "sha256": "AADEF1FDBA2FCC1B5E0E1F3E6980983C07E44EB7E4059C9B45FBE7A818D165BC"
+        },
+        {
+          "component": "GnOuGo.Flow.Integrations.Tests.dll",
+          "version": "1.0.0+1013194fd1adc0cc41d70dff757b6515525a9186",
+          "sha256": "34E8D340956A6B98DD0AC3C5A7364E3554D2C0E59DCB286E4D97C1DC4FF654D2"
+        }
+      ],
+      "scoped_suites": [
+        {
+          "failed": 0,
+          "passed": 24,
+          "skipped": 0,
+          "assembly": "GnOuGo.KeyVault.Core.Tests.dll"
+        },
+        {
+          "failed": 0,
+          "passed": 3583,
+          "skipped": 0,
+          "assembly": "GnOuGo.Flow.Planning.Tests.dll"
+        },
+        {
+          "failed": 0,
+          "passed": 129,
+          "skipped": 1,
+          "assembly": "GnOuGo.Flow.Integrations.Tests.dll"
+        }
+      ],
+      "full_solution_test_rerun": false,
+      "initial_cmd": [
+        {
+          "failed": 1,
+          "passed": 2,
+          "skipped": 0,
+          "assembly": "GnOuGo.Cmd.Mcp.Tests.dll"
+        }
+      ],
+      "same_binary_quiet_cmd": [
+        {
+          "failed": 1,
+          "passed": 2,
+          "skipped": 0,
+          "assembly": "GnOuGo.Cmd.Mcp.Tests.dll"
+        }
+      ],
+      "browser": [
+        {
+          "failed": 0,
+          "passed": 3,
+          "skipped": 0,
+          "assembly": "GnOuGo.Browser.Mcp.Tests.dll"
+        }
+      ],
+      "real_cli_local_fixture": [
+        {
+          "failed": 0,
+          "passed": 1,
+          "skipped": 0,
+          "assembly": "GnOuGo.Flow.Integrations.Tests.dll"
+        }
+      ],
+      "isolated_shell_probe": {
+        "collection-browser": 0,
+        "collection-real-cli": 0,
+        "[Console]::WriteLine('ready')": {
+          "seconds": "3.985647900000913",
+          "exit": 0,
+          "outputMatched": true
+        },
+        "Write-Output 'ready'": {
+          "seconds": "5.176536899998609",
+          "exit": 0,
+          "outputMatched": true
+        }
+      },
+      "test_only_source": "dac6d606860591984a34161bbc1d3120bedcf306",
+      "test_only_release_build": {
+        "seconds": "451.2370205000043",
+        "exit": 0
+      },
+      "test_only_manifest": [
+        {
+          "component": "GnOuGo.Agent.Planning.Benchmark.dll",
+          "sha256": "15F66A736744BFE1F783DD31C794B5974DA349C72CDC8E59ED7B7CB69F57DA3C",
+          "version": "1.0.0+dac6d606860591984a34161bbc1d3120bedcf306"
+        },
+        {
+          "component": "GnOuGo.Agent.Server.dll",
+          "sha256": "3453356F262DB8EF646B3977C26BE6F0A37D01F27D94DB677D65C4912C9A47F4",
+          "version": "0.0.0-dev+dac6d606860591984a34161bbc1d3120bedcf306"
+        },
+        {
+          "component": "GnOuGo.Flow.Planning.dll",
+          "sha256": "F51E64649ED4FB9D0D8EBE5112A2209724816E51ED7F83AD672B3F07D1B98650",
+          "version": "1.0.0+dac6d606860591984a34161bbc1d3120bedcf306"
+        },
+        {
+          "component": "GnOuGo.KeyVault.Core.dll",
+          "sha256": "73831930BBA6647F1171C9627FEA6C2821960264100EBAF07A3A8B87396F93E0",
+          "version": "1.0.0+dac6d606860591984a34161bbc1d3120bedcf306"
+        },
+        {
+          "component": "GnOuGo.Cmd.Mcp.dll",
+          "sha256": "CCA3DF81560AD7D3A03F50D29FC6269F53293D08DCA1E3E166BFFC37414F204F",
+          "version": "1.0.0+dac6d606860591984a34161bbc1d3120bedcf306"
+        },
+        {
+          "component": "GnOuGo.Cmd.Mcp.Tests.dll",
+          "sha256": "EB531A4010699B98AFB570356FD1D2A7E7C7E987BB4C991CBD5F7D74C86297D3",
+          "version": "1.0.0+dac6d606860591984a34161bbc1d3120bedcf306"
+        },
+        {
+          "component": "GnOuGo.Browser.Mcp.Tests.dll",
+          "sha256": "602F6D119CC56280F7B429842105F7EBAC838A440447400F70BE8806B7AE19E5",
+          "version": "1.0.0+dac6d606860591984a34161bbc1d3120bedcf306"
+        },
+        {
+          "component": "GnOuGo.Cmd.Mcp.exe",
+          "sha256": "5C0D80BD089469E78233705F1B5782BC95EB5BD9351DB4793476594063EC8013",
+          "version": null
+        }
+      ],
+      "test_only_regressions": [
+        {
+          "failed": 0,
+          "passed": 3,
+          "skipped": 0,
+          "assembly": "GnOuGo.Cmd.Mcp.Tests.dll"
+        },
+        {
+          "failed": 0,
+          "passed": 3,
+          "skipped": 0,
+          "assembly": "GnOuGo.Browser.Mcp.Tests.dll"
+        }
+      ]
+    },
+    "post_authorization_audit": {
+      "authorization": "user-pr121-20261209-explicit-deckcraft-cancellation-7661e24b",
+      "evidence_hash": "7661e24bba3e78e9592b1f2ee2462bb0b1b06fb1f8be0540c85b49ba25b22a96",
+      "permanent_no_replay": true,
+      "run_closed": true,
+      "new_reservation_released_eur": 0,
+      "all_application_holds_eur": "2.4188937149267903312917760172",
+      "free_after_protection_eur": "19.46684684121960607267507530",
+      "timing": {
+        "cold": "139158.0264",
+        "warm": "3194.9664",
+        "campaignLease": "12.2974",
+        "sameAccounting": true
+      },
+      "provider_calls": 0
+    }
+  },
+  "continuation_second_deckcraft": {
+    "scenario": {
+      "scenario": "deckcraft",
+      "run": "deckcraft-dac6d606-fresh",
+      "provider": "OpenAi",
+      "model": "gpt-6.1-terra",
+      "repetition": null,
+      "mode": "live_server",
+      "planning": "cancelled",
+      "planning_phase": "construction_implementation",
+      "planning_revision": 107,
+      "accepted_checkpoints": 0,
+      "planning_observed_seconds": "1399.0030913",
+      "execution": "not_started",
+      "deliverable_verified": null,
+      "blocker": null,
+      "stop_category": null,
+      "budget_failure": null,
+      "closed_requirements": 0,
+      "total_requirements": 11,
+      "bound_public_outputs": null,
+      "required_public_outputs": 7,
+      "answer_batches": 1,
+      "operator_revisions": null,
+      "logical_planning_calls": 28,
+      "admitted_calls_by_phase": {
+        "construction_intent": 2,
+        "construction_select": 1,
+        "construction_implementation": 7,
+        "construction_discovery": 17,
+        "construction_draft": 1
+      },
+      "planning_known_input_tokens": 416038,
+      "planning_known_output_tokens": 15604,
+      "planning_http_attempts": 28,
+      "execution_http_attempts": 0,
+      "elapsed_seconds": "1400.6772695",
+      "planning_elapsed_seconds": "1400.6772695",
+      "execution_elapsed_seconds": null,
+      "source": "dac6d606860591984a34161bbc1d3120bedcf306",
+      "execution_source": null,
+      "session_id": "67e548eed7b941d0adc6d6f55ffb502f",
+      "form_attempt": null,
+      "workflow_run_id": null,
+      "plan_origin": "fresh",
+      "planning_unresolved_attempts": 0,
+      "execution_unresolved_attempts": 0,
+      "planning_known_eur": "1.0309007929190484971418034300",
+      "execution_known_eur": 0,
+      "planning_reserved_eur": 0,
+      "execution_reserved_eur": 0
+    },
+    "start_free_eur": "19.46684684121960607267507530",
+    "configuration": "a9dc945ab2e96ff56ba3191ddb4c8e951478756931cd7ad139de8824f313c5c6",
+    "planning_subceiling_eur": "12",
+    "original_requirements": 8,
+    "requirements_after_clarification": 11,
+    "technical_checkpoint_count": 0,
+    "requirements_closed": 0,
+    "clarification_questions": 2,
+    "operator_answer_batches": 1,
+    "operator_stops": 1,
+    "operator_plan_fragments": 0,
+    "execution_approvals": 0,
+    "answered_question": {
+      "beforeRevision": 99,
+      "afterRevision": 100,
+      "question": {
+        "id": "verification_cleanup_capabilities",
+        "question": "Which approved operations can verify each published Files reference against its workspace file by byte count and SHA-256, and clean up run-owned temporary resources? Please provide their issued IDs and contracts.",
+        "alternatives": []
+      },
+      "answer": "The qualification caller downloads both published references and checks their origin, HTTP success, byte count and SHA-256 against the corresponding run-owned files. Delivery requires both checks. Preserve both editable presentations and their evidence. Clean up temporary resources created by this run under its existing permissions."
+    },
+    "stopped_at": {
+      "requestedRevision": 106,
+      "returnedRevision": 107,
+      "returnedStatus": "cancelled",
+      "question": {
+        "id": "verification_cleanup_contracts",
+        "question": "Which issued operations can verify each published reference’s downloaded bytes against its workspace file before return, and clean up run-owned temporary resources on success or failure? The caller’s checks occur after return, and the publisher verifies only the upload receipt’s size.",
+        "alternatives": [
+          {
+            "id": "provide_contracts",
+            "description": "Provide the approved operation IDs and contracts for verification and cleanup."
+          },
+          {
+            "id": "revise_requirements",
+            "description": "Specify an approved alternative and any changes to the pre-return verification or cleanup requirements."
+          }
+        ],
+        "recommended": "provide_contracts"
+      },
+      "checkpoint": 0,
+      "reason": "the issued publisher checks the receipt size; the caller checks downloaded SHA-256 after return; the original brief also requires pre-return byte verification and cleanup of run-owned temporary resources",
+      "answerBatches": 1,
+      "planFragments": 0
+    },
+    "capability_evidence": {
+      "publisher": "src/GnOuGo.Document.Mcp/DocumentPublication.cs",
+      "original": "tests/GnOuGo.Agent.Planning.Benchmark/DeckCraft/scenario.md",
+      "caller_contract": "tests/GnOuGo.Agent.Planning.Benchmark/DeckCraft/DeckCraftQualification.cs",
+      "oracle": "tests/GnOuGo.Agent.Planning.Benchmark/ServerFileDelivery.cs",
+      "published_receipt_verifies": [
+        "201",
+        "tenant",
+        "file name",
+        "file ID",
+        "source length"
+      ],
+      "caller_verifies": [
+        "200",
+        "same origin",
+        "byte count",
+        "SHA-256"
+      ],
+      "pre_return_download_verifier_available": false,
+      "run_owned_temporary_cleanup_operation_issued": false
+    },
+    "measured_stages": {
+      "modelInvocations": 28,
+      "physicalAttempts": 28,
+      "modelInvocationSeconds": "1079.803",
+      "insideSeconds": {
+        "financial_admission": "0.753",
+        "headers_to_end": "86.477",
+        "native_pre_send": "1.462",
+        "publish_http_journal": "9.217",
+        "recover_server_session": "5.129",
+        "save_response_receipt": "0.094",
+        "send_to_headers": "274.566",
+        "server_model_invocation": "10.152",
+        "settle_provider_response": "1.302",
+        "verify_application_reservations": "217.718",
+        "verify_dispatch_evidence": "274.499",
+        "verify_http_accounting": "198.434"
+      },
+      "otherMeasuredSeconds": {
+        "pack_construction_context": "4.809",
+        "prepare_model_request": "5.959",
+        "verify_application_reservations": "8.235",
+        "verify_dispatch_evidence": "41.209",
+        "verify_http_accounting": "119.724"
+      }
+    },
+    "presentations_exported": 0,
+    "presentations_reopened": 0,
+    "caller_downloads": 0,
+    "generated_report": false,
+    "final_audit": {
+      "ceiling_before_eur": "220",
+      "ceiling_after_eur": "250",
+      "ceiling_history_entries": 8,
+      "physical_attempts": 4886,
+      "continuation_physical_attempts": 189,
+      "known_campaign_eur": "209.01096668869565145578150067",
+      "known_continuation_eur": "9.14010695187165775401069608",
+      "unknown_http_attempts": 18,
+      "http_hold_eur": "11.384193548077000637393451572",
+      "verified_application_holds_eur": "2.4188937149267903312917760172",
+      "protected_execution_verification_eur": "8.75",
+      "available_after_protection_eur": "18.43594604830055757553327173",
+      "audit_dispatches": 0,
+      "cold_warm_ms": {
+        "cold": "126351.8505",
+        "warm": "3379.3537",
+        "campaignLease": "11.8489",
+        "sameAccounting": true
+      }
+    },
+    "post_run_oracle_tests": "Passed!  - Failed:     0, Passed:    22, Skipped:     0, Total:    22, Duration: 1 s - GnOuGo.Agent.Server.Tests.dll (net11.0)"
   }
 }

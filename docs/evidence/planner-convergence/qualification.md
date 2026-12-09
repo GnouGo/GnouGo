@@ -2,6 +2,12 @@
 
 The branch `feat/planner-convergence` starts at `b0c3e1d988cfac1ec91838699ce408d67c9a557d`, the head fetched from PR 120 on December 8, 2026. All builds used the existing Windows checkout. The first qualification worker was a warning-free .NET 11 Release build of `78199c2fb7d6c9cf38b04083d8ba566ded11ff0b`. Historical run records carry their actual source identities.
 
+## December 9 outcome
+
+PR #121 remains open. On the same ledger, cold verification fell from 187.56 s to 101.64 s. The four large-request replays reduced both logical and locally serialized transport bytes. Two fresh Amazon attempts and two fresh DeckCraft attempts reached planning only. No product visits, verified workbook or pair of downloadable presentations resulted. Code review was blocked by the original full-history clone requirement. The final campaign audit verified €18.435946 available after all known costs, unresolved reservations and the €8.75 execution reserve.
+
+The [continuation measurements](#first-fresh-amazon-run), [saved DeckCraft proposals](#fresh-deckcraft-qualification-and-matched-collection-replay) and [final run and balance](#second-fresh-deckcraft-run-and-final-balance) identify the source, outcomes and remaining capability gap.
+
 ## Ten requested points
 
 | Point | Qualification state | Coverage at the PR head | Change or verification on this branch | Evidence and remaining limit |
@@ -225,3 +231,44 @@ The run saved 35 logical responses. The 37 physical attempts included an HTTP 50
 The second Amazon run added €2.422305 known cost and €2.094599 of HTTP holds. Across both fresh Amazon runs, known cost increased by €3.381850. At this point the €250 campaign had €203.252710 known cost, €11.384194 reserved across 18 unknown attempts, €1.967946 in additional application holds and €8.75 protected for execution and verification. Available planning capacity was €24.645150. The second run's disjoint local measurements include 489.679 s packing context and 72.297 s preparing model requests outside the host calls. The distinct requests and plans preclude an end-to-end speed comparison between the two runs.
 
 The original local Code review contract requires a new full-history clone of its pinned PR in the run-owned directory and cleanup of that checkout. The continuation prohibits new clones. No fresh Code planning or execution was started.
+
+### Fresh DeckCraft qualification and matched collection replay
+
+`deckcraft-ac2afe0f-fresh` used the full eight-slide French request, including the title and Centre revision, image reviews, two native exports, caller downloads, reopening and independent verification. The planner started from the original business request with a €12 planning ceiling, €24.645150 available before this run, and €8.75 protected for execution and verification. The worker ran in the existing checkout at `ac2afe0f551f4df9c978792a384eca564d26c8eb`. The JSON records the worker assemblies and the hash of the qualified Windows DeckCraft CLI.
+
+The run saved 101 native responses in 101 physical attempts, with 1,823,592 known input tokens and 113,662 output tokens. It reached 14 accepted construction checkpoints, kept one scope open, closed zero of eight original requirements and bound zero of five public returns. It recorded 25 session corrections and 14 draft corrections. After 16 nonproductive calls, the operator requested cancellation at revision 265. The Server finalized revision 266 during admission of the 102nd logical invocation. There were zero operator answers, solution fragments, execution approvals, slide reviews and exported presentations. Elapsed time in the authenticated outcome was 5,115.17 s. The CLI and independent delivery oracle were never reached.
+
+The 102 model-host invocations account for 4,868.486 s. The disjoint intervals include 946.241 s verifying dispatch evidence, 731.362 s verifying HTTP accounting, 685.532 s checking application reservations, 1,867.677 s from send to headers and 496.977 s receiving the response. Another 70.549 s of context packing and 22.578 s of request preparation were measured outside the host spans. This run used different business requests from the Amazon owners.
+
+At the last accepted plan, a closed sequence in the same scope and business block had exported a review collection. The current implementation step explicitly selected that port and an accepted transform used it as data. The validator allowed another control to read exports from the current step and overlooked this earlier collection. A further loop can now consume that exact selected port. Reopening its producer, invalidating its checkpoint, changing the selected port or using it only in a guard all prevent this exception.
+
+| Saved proposal ordinal | Collection supplied to the loop | On `ac2afe0f` | On `1013194f` |
+| --- | --- | --- | --- |
+| 94, 96, 97 | Exact selected port already read by the transform | Rejected by the same-scope control check | Passed construction validation and compilation |
+| 93, 95 | Flattened transform output | Rejected by the same-scope control check | Same rejection |
+
+The replay used the five original saved responses, their issued requests and the same accepted plan hash. It issued zero provider calls. No candidate was added to the cancelled run, and no new presentation was produced by replay.
+
+### Campaign balance after the first DeckCraft run
+
+The sole €30 increase brought the campaign ceiling from €220 to €250. DeckCraft added €4.727356 in measured tariff cost. Across both Amazon runs and DeckCraft, measured continuation cost was €8.109206, giving €207.980066 known campaign cost and 4,858 physical attempts. The HTTP ledger still holds €11.384194 for 18 unknown attempts. The previous fully verified application reservations totaled €1.967946.
+
+The post-cancellation cold and warm HTTP reads returned identical accounting. Verification of application reservations then stopped admission. A read-only preview confirmed an additional €0.450947 Server reservation before the campaign envelope, with unknown dispatch certainty. Preserving that entire hold and the €8.75 execution and verification reserve leaves €19.466847 arithmetically. The failed admission audit does not make that amount spendable. The exact preview hash is in the JSON evidence. The operator explicitly authorized permanent closure against that hash. The subsequent authenticated audit kept the full €0.450947 alongside the existing application holds, confirmed the same HTTP totals, and admitted €19.466847 after the protected reserve. This reconciliation dispatched zero provider calls.
+
+### Reproducible Windows validation
+
+The Release solution build on `1013194f` completed with zero warnings and errors. The full planner suite passed 3,583 tests, the KeyVault suite passed 24, and Flow integrations passed 129 with one skip because the optional DeckCraft path was unset. Running that integration against the hash-verified Windows CLI passed the actual save, reopen, chart readback and PNG render fixture. The three historical Browser regressions also passed. The fixture used its own presentation and supplied no business execution evidence for the fresh runs.
+
+Two serial runs using the same pinned Cmd MCP executable reproduced the five-second timeout in the Windows standard-input fixture. The other two Cmd protocol cases passed each time. With the production shell allowlist and a closed input stream, printing a constant using `Write-Output` took 5.18 s. Writing the constant directly through `Console` took 3.99 s. The test-only commit `dac6d606` removes the output cmdlet dependency and preserves the EOF assertion, the live MCP connection check and the original deadline. Its warning-free Release solution build passed all three Cmd and all three Browser cases. The five stored DeckCraft proposals produced the same three compiler successes and two scope rejections on this rebuilt worker. The JSON includes hashes and source revisions for the worker, Server, planner, KeyVault, Cmd and test binaries.
+
+The older global attempt remains at 10,563 passes, nine skips and four failures. This continuation ran the pertinent assemblies separately. A full local solution test pass would also run Git fixtures that clone repositories. All work used the single existing checkout.
+
+### Second fresh DeckCraft run and final balance
+
+The new owner `deckcraft-dac6d606-fresh` started on the rebuilt `dac6d606` worker with €19.466847 available after holds and the €8.75 reserve. The complete original brief and criteria were retained. No previous plan, candidate, file or solution fragment was imported. The run recorded 28 logical calls, 28 physical attempts and €1.030901 measured planning cost. Elapsed time in the authenticated outcome was 1,400.68 s.
+
+The first draft and a later discovery response independently identified an unavailable verification operation. At revision 99 the planner requested operation IDs and contracts. The operator restated the caller's independent download and hash checks, preservation of the two presentations and cleanup of run-owned temporary resources. The planner indexed eleven obligations after that answer, up from eight. At revision 106 it identified the remaining timing conflict and asked again for approved operations. The operator closed the run at that question boundary, resulting in revision 107. The run reached zero checkpoints and closed zero requirements. It received one business answer, zero plan fragments and zero execution approvals. No presentation, rendered slide, caller download or execution receipt was produced.
+
+The original brief requires byte verification before returning the public reference. The issued publisher checks the HTTP 201 receipt's tenant, ID, file name and length. The independent caller checks the HTTP 200 response, origin, size and SHA-256 after the workflow returns the reference. The issued DeckCraft and Document grants also lack an operation to clean up temporary resources. The caller-side check cannot serve as evidence of pre-return verification. All 22 local DeckCraft and Files oracle tests passed on this worker. Supporting a full delivery requires a scoped publication contract that verifies bytes before returning the reference and an approved scope for any temporary-resource cleanup. The caller's independent post-return check remains part of acceptance.
+
+The closing audit matched the cold and warm HTTP totals, dispatched zero provider calls and verified all application reservations. Campaign spending authority remained €250 after the single €30 increase. The four fresh complex attempts used 189 physical calls and €9.140107 in measured tariff cost. Across the campaign there were 4,886 physical attempts, €209.010967 known cost, 18 unknown attempts with €11.384194 reserved, and €2.418894 in additional application holds. With €8.75 protected for execution and verification, €18.435946 remains available for planning. No further paid attempt was made against the same missing contracts.
