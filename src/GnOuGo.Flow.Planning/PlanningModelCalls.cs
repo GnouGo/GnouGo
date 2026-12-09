@@ -183,12 +183,16 @@ internal static partial class PlanningModelCalls
         {
             if (activeMeasurement is not null) PlanningInputWarnings.Add(activeMeasurement, stage, kind, current, threshold);
         });
-        if (state.PendingCall is null)
+        var recovering = state.PendingCall is not null;
+        if (!recovering)
         {
             PlanningProgress.EnsureCallAvailable(state);
             EnsureCallAvailable(state);
             var request = PrepareRequest(state, purpose, prompt, schema, outputLimit, null, out var evidenceAddresses);
             schema = request.StructuredOutputSchema!.AsObject();
+            if (purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan" &&
+                schema["properties"] is JsonObject properties && (properties.ContainsKey("step") || properties.ContainsKey("binding") || properties.ContainsKey("extension")))
+                ConstructionDecisionActions.VerifyPage(state, purpose, schema, PlanningRepairPatch.RequestContext(request));
             var inputTokens = ModelRequestAdmission.EstimateTokens(request);
             var inputLimit = PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose);
             PlanningRequestMeasurement? measurement = null;
@@ -232,6 +236,7 @@ internal static partial class PlanningModelCalls
                 CorrectionAccounting = correction?.IssuedMode, EvidenceAddresses = evidenceAddresses };
             PlanningInspection.Record(state, purpose, "active", "Exact request prepared and admitted; waiting for the provider.");
             issued?.Invoke();
+            state.PendingCall.DecisionBasis = PlanningCompactConstruction.DecisionBasis(state);
             await runtime.CheckpointAsync(state, ct);
 
             async Task RejectMeasurement()
@@ -241,7 +246,8 @@ internal static partial class PlanningModelCalls
                 await runtime.CheckpointAsync(state, ct);
             }
         }
-        var call = state.PendingCall;
+        var call = state.PendingCall!;
+        if (recovering) VerifyDecisionBasis();
         if (call.Purpose != purpose) throw new PlanningConflictException("Complete the pending request before changing planning phases.");
         ValidateEvidenceAddresses(call);
         System.Diagnostics.Activity.Current?.SetTag("gnougo.llm.stage", purpose);
@@ -354,6 +360,7 @@ internal static partial class PlanningModelCalls
             }
         }
         received?.Invoke(call, json.DeepClone());
+        VerifyDecisionBasis();
         if (state.Revision != dispatchRevision)
             throw new PlanningConflictException("The session revision changed during model dispatch. The received decision cannot update this revision.");
         // The issued schema, not today's counters/policy, governs recovered responses.
@@ -376,6 +383,12 @@ internal static partial class PlanningModelCalls
         PlanningInspection.Record(state, purpose, "succeeded", "Response satisfies the issued schema; semantic validation and business review remain separate.", call.Id);
         var normalized = NormalizeEvidenceResponse(PlanningEvidenceSelectionWire.CanonicalResponse(json, call.Request.StructuredOutputSchema!), call.EvidenceAddresses);
         return normalized;
+
+        void VerifyDecisionBasis()
+        {
+            if (call.DecisionBasis is { } issuedBasis && issuedBasis != PlanningCompactConstruction.DecisionBasis(state))
+                throw new PlanningConflictException("The issued decision belongs to different accepted work, scope, obligations or permissions.");
+        }
     }
 
     private static long? Tokens(JsonNode? usage, params string[] names)

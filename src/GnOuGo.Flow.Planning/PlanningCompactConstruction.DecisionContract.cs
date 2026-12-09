@@ -29,7 +29,31 @@ internal static partial class PlanningCompactConstruction
             [.. OutputPage(state).Select(output => output.Name)], ResolvePresentedOperations(state, page));
     }
 
-    private static ImmutableArray<string> ClosedGroups(PlanningSession state) =>
+    // A checkpoint can advance the storage revision while retaining the same issued
+    // decision. Bind the semantic coordinates separately from attempt accounting.
+    internal static string? DecisionBasis(PlanningSession state)
+    {
+        if (state.Construction is not { Compact: { } compact } construction) return null;
+        var checkpoint = construction.Checkpoints.LastOrDefault();
+        var basis = new JsonObject
+        {
+            ["tenant"] = state.Request.TenantId, ["session"] = state.Request.SessionId,
+            ["plan"] = PlanningConstruction.Hash(state.Plan), ["candidate"] = construction.Candidate?.Hash,
+            ["block"] = CurrentBlock(state) is not { } block ? null : PlanningConstruction.Node(block, PlanningJsonContext.Default.PlanningConstructionBlock),
+            ["step"] = compact.CurrentStep is not { } step ? null : PlanningConstruction.Node(step, PlanningJsonContext.Default.PlanningConstructionStep),
+            ["replacement"] = compact.ReplacementScope, ["openScopes"] = List(construction.OpenScopes),
+            ["editable"] = state.EditablePaths is null ? null : List(state.EditablePaths),
+            ["authorized"] = construction.Candidate?.AuthorizedPaths is { } paths ? List(paths) : null,
+            ["checkpoint"] = checkpoint?.Sequence, ["invalidations"] = construction.Invalidations.Count,
+            ["requirements"] = state.Requirements is null ? null : PlanningConstruction.Node(state.Requirements, PlanningJsonContext.Default.PlanningRequirements),
+            ["policy"] = PlanningConstruction.Node(state.Request.Policy, PlanningJsonContext.Default.PlanningPolicy),
+            ["catalogPolicy"] = state.Catalog is null ? null : PlanningConstruction.Node(state.Catalog.Policy, PlanningJsonContext.Default.PlanningPolicy),
+            ["allowedStepTypes"] = state.Catalog is null ? null : List(state.Catalog.AllowedStepTypes)
+        };
+        return PlanningGraphCompiler.Fingerprint(basis.ToJsonString());
+    }
+
+    internal static ImmutableArray<string> ClosedGroups(PlanningSession state) =>
         [.. (state.Plan?.Groups ?? []).Where(group => !GroupBodyOpen(state.Construction!.OpenScopes, group.Id)).Select(group => group.Id)];
 
     private static IEnumerable<OfferedOperation> PresentedOperations(JsonNode page)

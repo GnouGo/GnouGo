@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Expressions;
 
 namespace GnOuGo.Flow.Planning;
 
@@ -26,6 +28,43 @@ internal static class ConstructionDecisionActions
 
     internal static ImmutableArray<ConstructionDecisionAction> FromSchema(JsonNode schema) =>
         [.. Actions.Where(action => Alternatives(schema, schema["properties"]?[action.Field]).Any())];
+
+    internal static void VerifyPage(PlanningSession state, string purpose, JsonNode schema, JsonObject context)
+    {
+        if (schema["properties"] is not JsonObject fields ||
+            !fields.ContainsKey("step") && !fields.ContainsKey("binding") && !fields.ContainsKey("extension")) return;
+        var actions = FromSchema(schema);
+        if (state.Construction is { } construction && purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose)
+        {
+            var closed = PlanningCompactConstruction.ClosedGroups(state).ToHashSet(StringComparer.Ordinal);
+            var menu = purpose == PlanningCompactConstruction.ImplementationPurpose ? "step" : "binding";
+            foreach (var branch in Alternatives(schema, fields[menu]))
+            {
+                if (menu == "step" && Alternatives(schema, branch["properties"]?["scope"]).Any(shape =>
+                    shape["enum"] is not JsonArray scopes || scopes.Any(path => !construction.OpenScopes.Contains(path?.ToString() ?? "", StringComparer.Ordinal))))
+                    Invalid("An implementation branch offers a scope outside the open frontier.");
+                if (Alternatives(schema, branch["properties"]?["groupId"]).Any(shape =>
+                    shape["enum"] is not JsonArray groups || groups.Any(group => !closed.Contains(group?.ToString() ?? ""))))
+                    Invalid("A group binding is unrestricted or names a group whose body is open or absent.");
+            }
+        }
+        if (context["scopeContext"] is JsonObject root && root["path"]?.ToString() == "/root" &&
+            root["inputs"] is JsonArray inputs && state.Construction?.Candidate is null &&
+            !JsonNode.DeepEquals(inputs, PlanningConstruction.Node(state.Plan?.Inputs ?? state.Requirements?.Inputs ?? [],
+                PlanningJsonContext.Default.ListTaskInput)))
+            Invalid("The root evidence and the accepted caller input declarations differ.");
+        if (actions.IsEmpty) Invalid("The packed decision offers no applicable action.");
+        if (actions.Any(action => action.Kind == ConstructionAction.Restore) &&
+            (context["reuseOriginal"] is not JsonObject || string.IsNullOrWhiteSpace(context["rollbackReason"]?.ToString())))
+            Invalid("An offered subtree restoration has no original placement or rollback reason.");
+        if (purpose == PlanningCompactConstruction.ImplementationPurpose &&
+            context["continuation"]?["canAttemptResume"] is JsonValue available &&
+            available.GetValue<bool>() != actions.Any(action => action.Kind == ConstructionAction.Resume))
+            Invalid("The displayed continuation and the issued resume action disagree.");
+
+        void Invalid(string reason) => throw new WorkflowRuntimeException("CONSTRUCTION_DECISION_INVALID", reason,
+            details: new JsonObject { ["phase"] = purpose, ["dispatch_status"] = "not_started" });
+    }
 
     internal static ConstructionAction Selected(JsonNode issuedSchema, JsonNode response)
     {
