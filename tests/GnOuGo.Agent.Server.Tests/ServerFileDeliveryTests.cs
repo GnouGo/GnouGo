@@ -5,6 +5,7 @@ using GnOuGo.Files.Server;
 using GnOuGo.KeyVault.Core.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol;
@@ -23,7 +24,9 @@ public sealed class ServerFileDeliveryTests
         try
         {
             var ct = TestContext.Current.CancellationToken;
-            var builder = WebApplication.CreateBuilder();
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = root.FullName });
+            builder.Configuration.Sources.Clear();
+            builder.Configuration.AddInMemoryCollection();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Configuration["Files:DatabasePath"] = Path.Combine(root.FullName, "files.db");
             builder.Configuration["Files:StorageRootPath"] = Path.Combine(root.FullName, "encrypted");
