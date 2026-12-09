@@ -85,6 +85,15 @@ public sealed partial class BenchmarkPermanentRetentionTests
         var cold = new BenchmarkCampaign(fixture.Records, "retention");
         Assert.Equal(diagnostic ? .05m : 0m, await cold.RetainedApplicationReservationsAsync(Ct));
         Assert.Equal(httpReservation, (await BenchmarkHttpJournal.AccountingAsync(cold, ct: Ct))["reserved_cost_eur"]!.GetValue<decimal>());
+        if (variant == "covered")
+        {
+            Assert.Equal(0m, await cold.RetainedApplicationReservationsAsync(Ct));
+            journal["extra"] = "changed publication with the same reserved amount";
+            await cold.SaveAsync(BenchmarkHttpJournal.Collection, RequestId, journal, Ct);
+            var failure = await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(
+                () => cold.RetainedApplicationReservationsAsync(Ct));
+            Assert.Equal("retained_application_hold_evidence_changed", failure.Details?["reason"]?.ToString());
+        }
         if (partial)
         {
             await fixture.Records.UpsertAsync(PlanningSessionService.Cancellations, "benchmark", Session,

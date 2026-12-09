@@ -13,6 +13,8 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 
 internal sealed partial class BenchmarkCampaign
 {
+    private readonly Dictionary<string, (KeyVaultRecordMetadata Revision, string JournalHash, string? Reservation)> _verifiedRetainedHttp = new(StringComparer.Ordinal);
+
     private sealed record ServerRetentionScope(EfPlanningSessionStore Store, IDbContextFactory<PlanningDbContext> Contexts,
         FileStream Lease, string Session, string Directory) : IAsyncDisposable
     {
@@ -730,10 +732,7 @@ internal sealed partial class BenchmarkCampaign
             }
             if (evidence["application_reservation_in_campaign_http"]?.GetValue<bool>() == true)
             {
-                var journal = await LoadAsync(BenchmarkHttpJournal.Collection, request, ct);
-                if (journal is null || Hash(journal) != evidence["http_journal_hash"]?.ToString() ||
-                    !JsonNode.DeepEquals(LiveCampaignEvidence.Summarize([journal])["reserved_cost_eur"], evidence["exact_http_reservation_eur"]))
-                    throw AdmissionFailure("retained_application_hold_evidence_changed");
+                await VerifyRetainedHttpAsync(request, evidence, ct);
                 retained = LLMUsageBudgetScope.SumCostConservatively(retained,
                     evidence["uncovered_application_reservation_eur"]?.GetValue<decimal>() ?? 0m);
                 continue;
@@ -741,6 +740,37 @@ internal sealed partial class BenchmarkCampaign
             retained = LLMUsageBudgetScope.SumCostConservatively(retained, evidence["retained_application_reservation_eur"]!.GetValue<decimal>());
         }
         return await AccountOpenServerReservationsAsync(retainedSiblingAttempts, retained, ct, activeState, activeRequest);
+    }
+
+    private async Task VerifyRetainedHttpAsync(string request, JsonObject evidence, CancellationToken ct)
+    {
+        const string collection = BenchmarkHttpJournal.Collection;
+        var key = Id + ":" + request;
+        var expectedHash = evidence["http_journal_hash"]?.ToString();
+        var expectedReservation = evidence["exact_http_reservation_eur"];
+        var reservationText = expectedReservation?.ToJsonString();
+        KeyVaultRecordMetadata? revision = null;
+        JsonObject? journal;
+        if (Records is IKeyVaultRecordReader reader)
+        {
+            revision = await reader.GetMetadataAsync(collection, "benchmark", key, Author, ct);
+            if (revision?.Key != key) throw AdmissionFailure("retained_application_hold_evidence_changed");
+            lock (_verifiedRetainedHttp)
+                if (_verifiedRetainedHttp.TryGetValue(key, out var cached) && cached.Revision == revision &&
+                    cached.JournalHash == expectedHash && cached.Reservation == reservationText) return;
+            var row = await ReadVerifiedOwnedRecordAsync(collection, revision, ct);
+            journal = JsonNode.Parse(row.Value)!.AsObject();
+        }
+        else journal = await LoadAsync(collection, request, ct);
+
+        if (journal is null || expectedHash is null || Hash(journal) != expectedHash ||
+            !JsonNode.DeepEquals(LiveCampaignEvidence.Summarize([journal])["reserved_cost_eur"], expectedReservation))
+            throw AdmissionFailure("retained_application_hold_evidence_changed");
+        // Only the proof of this exact comparison survives the call. Re-read all other hold evidence.
+        if (revision is not null && CanReuseVerifiedRead(revision))
+            lock (_verifiedRetainedHttp)
+                if (_verifiedRetainedHttp.Count < 64 || _verifiedRetainedHttp.ContainsKey(key))
+                    _verifiedRetainedHttp[key] = (revision, expectedHash, reservationText);
     }
 
     internal static decimal UncoveredApplicationReservation(decimal application, decimal http) =>
