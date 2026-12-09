@@ -15,9 +15,11 @@ internal static class SchemaPortabilityCampaign
     {
         var authorization = await campaign.LoadAsync("planning-evaluation-configuration", "spending-authorization", ct);
         var closure = await campaign.LoadAsync("planning-evaluation-configuration", "spending-closure", ct);
+        using var measurements = leaseMs.HasValue ? new KeyVaultReadMeasurements() : null;
         var clock = Stopwatch.StartNew();
         var accounting = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: ct, includeSessions: true);
         var firstReadMs = clock.Elapsed.TotalMilliseconds;
+        var coldStages = measurements?.Take();
         var audit = new JsonObject { ["campaign"] = campaign.Id, ["ceilingEur"] = await campaign.CostCeilingAsync(ct),
             ["spendingClosed"] = closure is not null,
             ["ceilingSource"] = authorization is null ? "code_default_50_eur" : "persisted_spending_authorizations",
@@ -30,10 +32,12 @@ internal static class SchemaPortabilityCampaign
             ["modelDispatches"] = 0, ["historicalChanges"] = false };
         if (leaseMs is not null)
         {
+            measurements!.Take(); // Exclude the separate ceiling lookup.
             clock.Restart();
             var warm = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: ct, includeSessions: true);
             audit["httpLedgerReadMs"] = new JsonObject { ["cold"] = firstReadMs, ["warm"] = clock.Elapsed.TotalMilliseconds,
                 ["campaignLease"] = leaseMs, ["sameAccounting"] = JsonNode.DeepEquals(accounting, warm) };
+            audit["keyVaultGetStages"] = new JsonObject { ["cold"] = coldStages, ["warm"] = measurements.Take() };
         }
         try
         {

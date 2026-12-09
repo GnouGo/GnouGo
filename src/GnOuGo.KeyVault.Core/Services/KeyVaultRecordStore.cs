@@ -87,11 +87,15 @@ public sealed partial class KeyVaultRecordStore : IKeyVaultRecordStore, IKeyVaul
         string author,
         CancellationToken ct)
     {
+        var clock = new ReadClock();
         await _databaseGate.WaitAsync(ct);
         try
         {
+            clock.Complete("gate");
             await using var connection = await OpenAsync(ct);
+            clock.Complete("connection");
             var (_, privateKeyPem) = await EnsureDefaultKeyPairAsync(connection, ct);
+            clock.Complete("key_read");
             await using var snapshot = connection.BeginTransaction(deferred: true);
             await using var command = connection.CreateCommand();
             command.Transaction = snapshot;
@@ -117,8 +121,11 @@ public sealed partial class KeyVaultRecordStore : IKeyVaultRecordStore, IKeyVaul
 
             var payload = await ReadEncryptedPayloadAsync(connection, collection, tenantId, key, encryptedValue, ct, snapshot);
             await snapshot.CommitAsync(ct);
+            clock.Complete("snapshot");
             await WriteAuditAsync(connection, collection, tenantId, key, "GetRecord", author, null, ct);
+            clock.Complete("audit");
             var value = DecryptPayload(payload, privateKeyPem);
+            clock.Complete("decrypt_verify");
             return ToValue(collection, tenantId, key, value, createdAtTicks, updatedAtTicks, storageId);
         }
         finally
