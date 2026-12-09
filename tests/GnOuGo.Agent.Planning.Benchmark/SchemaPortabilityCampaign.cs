@@ -88,8 +88,14 @@ internal static class SchemaPortabilityCampaign
         var campaign = new BenchmarkCampaign(records, campaignId);
         if (phase == "decision-replay")
         {
-            var revision = long.Parse(RequiredOption(args, "--revision"), System.Globalization.CultureInfo.InvariantCulture);
-            Console.WriteLine((await HistoricalDecisionReplay.ReadAsync(campaign, RequiredOption(args, "--run"), revision, CancellationToken.None)).ToJsonString());
+            var run = RequiredOption(args, "--run");
+            var revision = Option(args, "--revision");
+            var originals = args.Contains("--original-receipts", StringComparer.Ordinal);
+            if (originals == (revision is not null))
+                throw new ArgumentException("Choose --original-receipts or an exact --revision for the replay.");
+            var replay = originals ? await HistoricalDecisionReplay.ReadOriginalReceiptsAsync(campaign, run, CancellationToken.None) :
+                await HistoricalDecisionReplay.ReadAsync(campaign, run, long.Parse(revision!, System.Globalization.CultureInfo.InvariantCulture), CancellationToken.None);
+            Console.WriteLine(replay.ToJsonString());
             return;
         }
         if (phase == "scenario-outcome")
