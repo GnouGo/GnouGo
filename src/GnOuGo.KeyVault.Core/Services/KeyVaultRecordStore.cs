@@ -124,7 +124,9 @@ public sealed partial class KeyVaultRecordStore : IKeyVaultRecordStore, IKeyVaul
             clock.Complete("snapshot");
             await WriteAuditAsync(connection, collection, tenantId, key, "GetRecord", author, null, ct);
             clock.Complete("audit");
-            var value = DecryptPayload(payload, privateKeyPem);
+            using var privateKey = RSA.Create();
+            privateKey.ImportFromPem(privateKeyPem);
+            var value = DecryptPayload(payload, privateKey);
             clock.Complete("decrypt_verify");
             return ToValue(collection, tenantId, key, value, createdAtTicks, updatedAtTicks, storageId);
         }
@@ -260,8 +262,11 @@ public sealed partial class KeyVaultRecordStore : IKeyVaultRecordStore, IKeyVaul
                 author,
                 $"Returned {encryptedRecords.Count} record(s)",
                 ct);
+            if (encryptedRecords.Count == 0) return [];
+            using var privateKey = RSA.Create();
+            privateKey.ImportFromPem(privateKeyPem);
             var records = encryptedRecords.Select((record, index) => ToValue(collection, tenantId, record.Key,
-                DecryptPayload(payloads[index], privateKeyPem), record.CreatedAtTicks, record.UpdatedAtTicks, record.StorageId)).ToList();
+                DecryptPayload(payloads[index], privateKey), record.CreatedAtTicks, record.UpdatedAtTicks, record.StorageId)).ToList();
             return records;
         }
         finally

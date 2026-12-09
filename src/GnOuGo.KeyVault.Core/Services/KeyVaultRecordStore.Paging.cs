@@ -109,8 +109,10 @@ public sealed partial class KeyVaultRecordStore
             var chunks = await ReadEncryptedChunksAsync(connection, value, start, readEnd, ct, transaction);
             await transaction.CommitAsync(ct);
             await WriteAuditAsync(connection, collection, tenantId, key, "ReadRecordRange", author, null, ct);
-            VerifyHeader(value, priv);
-            var textPage = DecryptChunks(value, chunks, priv, start, readEnd);
+            using var privateKey = RSA.Create();
+            privateKey.ImportFromPem(priv);
+            VerifyHeader(value, privateKey);
+            var textPage = DecryptChunks(value, chunks, privateKey, start, readEnd);
             var startInPage = offset == 0 ? 0 : 1;
             if (offset < value.Characters && char.IsLowSurrogate(textPage[startInPage]))
                 throw new ArgumentException("The offset splits a Unicode scalar.", nameof(offset));
@@ -187,7 +189,7 @@ public sealed partial class KeyVaultRecordStore
         await using var reader = await command.ExecuteReaderAsync(ct);
         return await reader.ReadAsync(ct) ? new(reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2), reader.IsDBNull(3) ? 0 : reader.GetInt32(3), Scope(collection, tenant, key)) : null;
     }
-    private static void VerifyHeader(PayloadRow row, string privateKey)
+    private static void VerifyHeader(PayloadRow row, RSA privateKey)
     {
         if (CryptoService.Decrypt(row.Encrypted, privateKey) != $"KeyVault-pages-v1\n{row.Scope}\n{row.Version}\n{row.Characters.ToString(CultureInfo.InvariantCulture)}")
             throw new CryptographicException("Invalid record page manifest.");
@@ -211,7 +213,7 @@ public sealed partial class KeyVaultRecordStore
         return new(encrypted, row, chunks);
     }
 
-    private static string DecryptPayload(EncryptedPayload payload, string privateKey)
+    private static string DecryptPayload(EncryptedPayload payload, RSA privateKey)
     {
         if (payload.Row is not { } row) return CryptoService.Decrypt(payload.Encrypted, privateKey);
         VerifyHeader(row, privateKey);
@@ -249,7 +251,7 @@ public sealed partial class KeyVaultRecordStore
         return chunks;
     }
 
-    private static string DecryptChunks(PayloadRow row, IReadOnlyList<EncryptedChunk> chunks, string privateKey, int start, int end)
+    private static string DecryptChunks(PayloadRow row, IReadOnlyList<EncryptedChunk> chunks, RSA privateKey, int start, int end)
     {
         var result = new StringBuilder(end - start);
         var next = start;

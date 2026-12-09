@@ -75,7 +75,13 @@ public static class CryptoService
     {
         using var rsa = RSA.Create();
         rsa.ImportFromPem(privateKeyPem);
+        return Decrypt(base64Encrypted, rsa);
+    }
 
+    // The caller owns this key for a single read. Each encrypted value still
+    // unwraps its own AES key and authenticates its own nonce and tag.
+    internal static string Decrypt(string base64Encrypted, RSA rsa)
+    {
         var data = Convert.FromBase64String(base64Encrypted);
         var offset = 0;
 
