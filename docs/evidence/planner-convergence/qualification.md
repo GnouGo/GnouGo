@@ -300,9 +300,10 @@ called, no checkpoint was accepted and no product visit was simulated.
 An alternating same-process replay of Amazon revision 27 generated the same
 96,894-byte request from the old two-pass context assembly and the shared
 context path (SHA-256 `19226b3b9fa497df777eb4bb3e31b70ad8b27f4197d15cbe6e5fd9894f00f4b7`).
-After one warm-up per path, the three median preparation times were 783.6 ms
-and 730.4 ms respectively. The measurement isolates the assembly change at
-matching guidance. It measures local production request preparation.
+After one warm-up per path, the medians of three timed samples were 783.60 ms
+and 730.45 ms respectively. Repeating the comparison on the pinned `646b5efb`
+worker gave 408.13 ms and 292.83 ms with the same request bytes. These timings
+measure local production request preparation at matching guidance.
 
 In the qualification ledger, an alternative SQLite metadata query visited
 the same 4,897 revisions in 25 pages of 200. Its two warmed reads averaged
@@ -310,6 +311,15 @@ the same 4,897 revisions in 25 pages of 200. Its two warmed reads averaged
 The experimental query was removed. The opening authenticated audit again
 found €18.435946 available for planning and €8.75 protected. The cold and
 warm HTTP ledger reads took 216.75 s and 6.03 s and agreed on accounting.
+
+The fresh DeckCraft worker created a group with two valid exports. At revision
+172 its tentative consumer depended on an open scope. The worker discarded the
+proposal and reported `CONSTRUCTION_GROUP_INTERFACE_INVALID` at `/step/groupId`.
+Replaying the retained response reproduced candidate
+`205e80f68a43e88eea385dfe741a64b2a3d5d8ac39ed6e5004ef16612b743e8b`.
+The corrected validator returned `TASK_SCOPE_OPEN` and the verified repair
+request offered one `replace` slot at `/tasks/step_8_initial_reviews/dependsOn`.
+The accepted group kept both exports. This replay issued zero provider calls.
 
 ### Local code-review eligibility
 

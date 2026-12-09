@@ -83,3 +83,8 @@ join the existing repair paths. An accepted producer must have an exact,
 uninvalidated snapshot in a pending checkpoint of the current block. Explicit
 caller edit scopes and completed business reviews retain their boundaries.
 Ordinary patch validation, dependency invalidation and review apply to edits.
+
+When continuation validation encounters a compiler error in a tentative group
+consumer, the planner retains the candidate if it owns every finding. Its repair
+request names the failing field and uses the existing bounded patch schema.
+Errors outside the candidate still reject the proposed continuation.

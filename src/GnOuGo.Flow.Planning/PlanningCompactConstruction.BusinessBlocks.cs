@@ -156,7 +156,13 @@ internal static partial class PlanningCompactConstruction
         // exact interfaces; the ordinary compiler still checks every actual use.
         if (path != step.Scope) { continuation.Inputs.Clear(); continuation.DependencyTaskIds.Clear(); }
         if (State(probe).ReplacementScope is not null) State(probe).ReplacementScope = path;
-        ValidateSelectionStructure(probe, continuation);
+        try { ValidateSelectionStructure(probe, continuation); }
+        catch (PlanningResponseException error) when (error.Diagnostics.Count > 0 &&
+            error.Diagnostics.All(finding => PlanningConstruction.Owns(candidate, finding.Location)))
+        {
+            // Retain a repairable tentative consumer with its compiler finding.
+            return error.Diagnostics;
+        }
         if (continuation.Inputs.Count == 0) return [];
         var validation = InspectImportedInterfaces(probe, continuation);
         // A bad consumer anywhere in the tentative fragment clears all captured

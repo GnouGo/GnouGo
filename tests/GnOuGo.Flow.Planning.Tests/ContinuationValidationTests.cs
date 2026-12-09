@@ -7,14 +7,22 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class ContinuationValidationTests
 {
     [Theory]
-    [InlineData("0")]
-    [InlineData("1")]
-    [InlineData("length")]
-    public async Task InvalidArrayProjectionKeepsCompilerDiagnosticInsteadOfBlamingCallerInput(string field)
+    [InlineData("0", false)]
+    [InlineData("1", false)]
+    [InlineData("length", false)]
+    [InlineData("0", true)]
+    public async Task InvalidArrayProjectionKeepsItsCompilerDiagnostic(string field, bool selectGroup)
     {
         var (state, _) = await BusinessReviewProtocolTests.Ready();
         state.Construction!.Candidate = null;
         state.Construction.Compact!.CurrentStep!.Inputs = [new() { Kind = "input", Source = "x" }];
+        if (selectGroup)
+        {
+            state.Plan!.Groups.Add(new() { Id = "producer", Body = new() {
+                Outputs = [new("result", new() { Kind = "number", Number = 1 })] } });
+            state.Construction.Compact.CurrentStep.GroupId = "producer";
+            state.Construction.Compact.CurrentStep.BaseHash = PlanningConstruction.Hash(state.Plan);
+        }
         var extension = new PlanningConstructionExtension { CompleteBlock = false, Scope = "/root", RequirementIds = ["work"], ContinueInScope = "/root", Tasks =
         [new() { Id = "records", Kind = "value", Objective = "Retain numeric records.",
             Outputs = [new("items", new() { Kind = "array", Items = [new() { Kind = "number", Number = 1 }] })] },
@@ -26,6 +34,7 @@ public sealed class ContinuationValidationTests
         Assert.Equal("TASK_FIELD_TYPE", Assert.Single(expected).Code);
         var original = Snapshot(state);
         var raw = JsonSerializer.Serialize(extension, PlanningJsonContext.Default.PlanningConstructionExtension);
+        Assert.Equal(expected, PlanningCompactConstruction.ExtensionFindings(state, candidate));
         var failure = Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ValidateExtension(state, candidate));
         Assert.Equal(expected, failure.Diagnostics);
         Assert.Equal("/tasks/invalid/outputs/result", Assert.Single(failure.Diagnostics).Location);

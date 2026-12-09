@@ -1345,7 +1345,11 @@ internal static partial class PlanningCompactConstruction
                 openScopes.ToHashSet(StringComparer.Ordinal), new Dictionary<string, IReadOnlyList<TaskValue>> { [exportFrontier] = requested });
         }
         if (!validation.Interfaces.TryGetValue(exportFrontier, out var ports) || ports.Count != requested.Length)
+        {
+            // Preflight clears every captured interface when a consumer fails.
+            if (validation.Diagnostics.Count > 0) throw new PlanningResponseException(validation.Diagnostics.ToList());
             PlanningConstruction.Fail("CONSTRUCTION_GROUP_INTERFACE_INVALID", "/step/groupId", "The closed group's exact output interfaces must validate before selecting a call.");
+        }
         result["outputs"] = new JsonArray(group.Body.Outputs.Zip(ports!).Select(pair => (JsonNode)new JsonObject
             { ["name"] = pair.First.Name, ["schema"] = pair.Second.Schema.DeepClone() }).ToArray());
         return result;
