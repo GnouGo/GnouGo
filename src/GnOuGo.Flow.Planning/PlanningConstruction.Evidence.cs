@@ -40,6 +40,8 @@ internal static partial class PlanningConstruction
         var projected = PlanningContractValidation.ProjectStructuredOutputSchema(schema);
         var context = PlanningCompactConstruction.Context(state, useCandidate: true);
         context["repair"] = PlanningRepairContext.Build(authority);
+        if (context["repair"]!["fallbackOutputSlotsByCondition"] is not null)
+            guidance += " For a required failure explanation, trace each failed test in the listed entry condition to the observed values available at its fallback output. A presence flag and a nullable value can fail independently. Preserve short-circuit guards and identify evidence that was unavailable.";
         if (state.Construction.Candidate is { LastRejectedRepair: { } rejected } current &&
             rejected["candidate"]?.ToString() == current.Hash && rejected["base"]?.ToString() == current.BaseHash)
         {

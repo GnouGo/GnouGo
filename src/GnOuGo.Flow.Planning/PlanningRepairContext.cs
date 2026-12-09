@@ -217,6 +217,24 @@ internal static class PlanningRepairContext
         if (selection.IterationProducers.Count > 0)
             result["producers"] = new JsonArray(selection.IterationProducers.Order(StringComparer.Ordinal).Select(id =>
                 (JsonNode)new JsonObject { ["task"] = id, ["evidence"] = "task:" + id }).ToArray());
+        if (state.Diagnostics.Any(d => d.Required && d.Code == "CONSTRUCTION_BUSINESS_REVIEW"))
+        {
+            var fallbackSlots = new JsonObject();
+            foreach (var slot in slots)
+            {
+                if (!symbols.Values.TryGetValue(slot.Location, out var site) ||
+                    !site.Path.StartsWith(site.Scope.Path + "/outputs/", StringComparison.Ordinal)) continue;
+                for (var scope = site.Scope; scope is not null; scope = scope.Parent)
+                {
+                    if (scope.Owner is not { Kind: "conditional", Condition: { Kind: "predicate", Predicate: "and" } } owner ||
+                        !ReferenceEquals(scope.Source, owner.Otherwise)) continue;
+                    var condition = "/tasks/" + owner.Id + "/condition";
+                    fallbackSlots[condition] ??= new JsonArray();
+                    fallbackSlots[condition]!.AsArray().Add((JsonNode?)JsonValue.Create(slot.Id));
+                }
+            }
+            if (fallbackSlots.Count != 0) result["fallbackOutputSlotsByCondition"] = fallbackSlots;
+        }
         return result;
     }
 
