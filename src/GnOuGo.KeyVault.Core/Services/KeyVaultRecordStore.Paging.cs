@@ -47,7 +47,8 @@ public sealed partial class KeyVaultRecordStore
         try
         {
             await using var connection = await OpenAsync(ct);
-            await using var command = MetadataCommand(connection, collection, tenantId);
+            var byUpdate = after is not null && await HasNearbyMetadataPageAsync(connection, collection, tenantId, prefix, after, count + 1, ct);
+            await using var command = MetadataCommand(connection, collection, tenantId, byUpdate);
             var upper = PrefixSuccessor(prefix);
             command.CommandText += " AND r.RecordKey >= $prefix COLLATE BINARY";
             if (upper is not null)
@@ -57,7 +58,7 @@ public sealed partial class KeyVaultRecordStore
             }
             command.CommandText += """
                  AND substr(r.RecordKey,1,length($prefix))=$prefix COLLATE BINARY
-                 AND (r.UpdatedAtTicks>$ticks OR (r.UpdatedAtTicks=$ticks AND r.RecordKey>$key COLLATE BINARY))
+                 AND (r.UpdatedAtTicks,r.RecordKey COLLATE BINARY)>($ticks,$key)
                  ORDER BY r.UpdatedAtTicks,r.RecordKey COLLATE BINARY LIMIT $count;
                 """;
             command.Parameters.AddWithValue("$prefix", prefix);
@@ -143,12 +144,39 @@ public sealed partial class KeyVaultRecordStore
         await transaction.CommitAsync(ct);
     }
 
-    private static SqliteCommand MetadataCommand(SqliteConnection connection, string collection, string tenant)
+    private const string UpdateIndex = "IX_KeyVaultRecords_Collection_TenantId_UpdatedAtTicks_Key";
+    private const string KeyIndex = "IX_KeyVaultRecords_Collection_TenantId_RecordKey";
+
+    // Choose the cheaper index for a continuation without assuming that a
+    // campaign occupies the entire collection. The probe reads only index keys.
+    // The following metadata query still applies every filter and cursor itself.
+    private static async Task<bool> HasNearbyMetadataPageAsync(SqliteConnection connection, string collection, string tenant,
+        string prefix, KeyVaultRecordCursor after, int pageSize, CancellationToken ct)
+    {
+        await using var probe = connection.CreateCommand();
+        probe.CommandText = $"""
+            SELECT COUNT(*) >= $pageSize FROM (
+                SELECT RecordKey FROM KeyVaultRecords INDEXED BY {UpdateIndex}
+                WHERE Collection=$collection AND TenantId=$tenant AND (UpdatedAtTicks,RecordKey COLLATE BINARY)>($ticks,$key)
+                ORDER BY UpdatedAtTicks,RecordKey COLLATE BINARY LIMIT $window
+            ) WHERE substr(RecordKey,1,length($prefix))=$prefix COLLATE BINARY;
+            """;
+        probe.Parameters.AddWithValue("$collection", collection);
+        probe.Parameters.AddWithValue("$tenant", tenant);
+        probe.Parameters.AddWithValue("$ticks", after.UpdatedAtTicks);
+        probe.Parameters.AddWithValue("$key", after.Key ?? "");
+        probe.Parameters.AddWithValue("$prefix", prefix);
+        probe.Parameters.AddWithValue("$pageSize", pageSize);
+        probe.Parameters.AddWithValue("$window", 2 * pageSize);
+        return (long)(await probe.ExecuteScalarAsync(ct))! != 0;
+    }
+
+    private static SqliteCommand MetadataCommand(SqliteConnection connection, string collection, string tenant, bool byUpdate = false)
     {
         var command = connection.CreateCommand();
-        command.CommandText = """
+        command.CommandText = $"""
             SELECT r.RecordKey,r.CreatedAtTicks,r.UpdatedAtTicks,p.Version,p.Characters,r.Id
-            FROM KeyVaultRecords r INDEXED BY IX_KeyVaultRecords_Collection_TenantId_RecordKey
+            FROM KeyVaultRecords r INDEXED BY {(byUpdate ? UpdateIndex : KeyIndex)}
             LEFT JOIN KeyVaultRecordPayloads p ON p.RecordId=r.Id
             WHERE r.Collection=$collection AND r.TenantId=$tenant
             """;

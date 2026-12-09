@@ -312,6 +312,25 @@ The experimental query was removed. The opening authenticated audit again
 found €18.435946 available for planning and €8.75 protected. The cold and
 warm HTTP ledger reads took 216.75 s and 6.03 s and agreed on accounting.
 
+A separate experiment used the existing update-time index for dense metadata
+continuations. The probe reads at most two pages of index keys. The full page
+query still checks its tenant, collection, prefix and cursor and writes its
+audit entry. Across three paired read-only SQLite snapshots per collection,
+all ordered metadata matched. Median times for the HTTP journal went from
+7.25 s to 0.63 s (4,996 revisions), requests from 11.43 s to 1.46 s (4,986),
+and receipts from 12.49 s to 2.10 s (4,969–4,970). The real worker continued
+to write between snapshots. Each pair read a single snapshot.
+
+The compiled store replay read the same first 2,400 receipts in 12 audited
+pages on the original and revised Release assemblies. All eight traversals
+matched the ordered metadata and cursor digest
+`6a0ffe577e5e98c84693bd8c17c51d397286c4e4b8216705ca86413c7201e043`.
+After discarding the first traversal for each assembly, medians of three
+samples were 12.79 s and 2.40 s. This measures the production store against
+qualification data. Whole-call latency also includes financial admission,
+receipt verification, persistence and the provider response. All 25 KeyVault
+tests passed, including tied cursor times and distant sparse-prefix matches.
+
 The fresh DeckCraft worker created a group with two valid exports. At revision
 172 its tentative consumer depended on an open scope. The worker discarded the
 proposal and reported `CONSTRUCTION_GROUP_INTERFACE_INVALID` at `/step/groupId`.

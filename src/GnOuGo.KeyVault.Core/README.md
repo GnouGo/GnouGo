@@ -60,6 +60,12 @@ payload. The handle is disposed when the read ends. Opt-in record-read metrics
 separate the database gate, connection, key lookup, snapshot, audit and payload
 decryption and verification.
 
+Metadata pages retain update-time and binary key order. For continuations the
+store samples at most twice the requested page (including its lookahead row)
+from the update index. A dense prefix can use that index directly. A sparse
+prefix uses the key index. The page query always checks the tenant, collection,
+prefix and cursor and records the usual audit entry.
+
 ```sh
 dotnet build src/GnOuGo.KeyVault.Core
 dotnet test tests/GnOuGo.KeyVault.Core.Tests
