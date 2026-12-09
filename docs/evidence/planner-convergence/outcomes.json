@@ -2571,5 +2571,176 @@
       "closed_journal_comparisons_per_pass": 9,
       "closed_journal_chars_per_pass": 64307864
     }
+  },
+  "continuation_second_amazon": {
+    "run": "amazon-3fbebc0c-fresh",
+    "source": "3fbebc0cb3ad6215e2bf4d92a22f869da6f60490",
+    "checkpoints": 5,
+    "open_scopes": 1,
+    "planner_requested_suspension_at_revision": 98,
+    "durable_operator_cancellation_revision": 99,
+    "clarification_questions": 1,
+    "clarification_answers": 0,
+    "external_plan_fragments": 0,
+    "operator_stops": 1,
+    "approval_count": 0,
+    "executed": false,
+    "xlsx_reopened": false,
+    "visits": 0,
+    "durable_logical_responses": 35,
+    "recorded_preparations": 38,
+    "physical_attempts": 37,
+    "new_unknown_attempts": 2,
+    "new_known_eur": "2.42230545823345011985985634",
+    "additional_http_holds_eur": "2.094599391480730223123732253",
+    "after_known_eur": "203.25271018860345156642136729",
+    "after_http_holds_eur": "11.384193548077000637393451572",
+    "after_unknown_attempts": 18,
+    "after_physical_attempts": 4757,
+    "phases": {
+      "construction_intent": {
+        "recorded_preparations": 1,
+        "physical_attempts": 1,
+        "native_bytes_with_available_size": 16966
+      },
+      "construction_select": {
+        "recorded_preparations": 1,
+        "physical_attempts": 1,
+        "native_bytes_with_available_size": 18625
+      },
+      "construction_implementation": {
+        "recorded_preparations": 5,
+        "physical_attempts": 5,
+        "native_bytes_with_available_size": 260951
+      },
+      "construction_discovery": {
+        "recorded_preparations": 8,
+        "physical_attempts": 7,
+        "native_bytes_with_available_size": 605870
+      },
+      "construction_draft": {
+        "recorded_preparations": 11,
+        "physical_attempts": 10,
+        "native_bytes_with_available_size": 1386307
+      },
+      "construction_local_judge": {
+        "recorded_preparations": 2,
+        "physical_attempts": 2,
+        "native_bytes_with_available_size": 312198
+      },
+      "replan": {
+        "recorded_preparations": 10,
+        "physical_attempts": 11,
+        "native_bytes_with_available_size": 3279199
+      }
+    },
+    "exclusive_seconds": {
+      "modelInvocations": 35,
+      "physicalAttempts": 37,
+      "modelInvocationSeconds": 1549.944,
+      "insideSeconds": {
+        "financial_admission": 0.722,
+        "headers_to_end": 212.237,
+        "native_pre_send": 3.129,
+        "publish_http_journal": 31.343,
+        "recover_server_session": 7.365,
+        "save_response_receipt": 0.718,
+        "send_to_headers": 508.419,
+        "server_model_invocation": 16.8,
+        "settle_provider_response": 3.575,
+        "verify_application_reservations": 209.584,
+        "verify_dispatch_evidence": 318.045,
+        "verify_http_accounting": 238.007
+      },
+      "otherMeasuredSeconds": {
+        "pack_construction_context": 489.679,
+        "prepare_model_request": 72.297,
+        "verify_application_reservations": 5.969,
+        "verify_dispatch_evidence": 38.119,
+        "verify_http_accounting": 105.301
+      }
+    },
+    "blocking_audit": "unretained_diagnostic_application_hold",
+    "failed_audit_returned_external_amount": null,
+    "stalled_response": {
+      "logical_call": 35,
+      "observed_http_status": 200,
+      "phase": "response_body",
+      "failure": "structural_whitespace",
+      "partial_text_characters": 157957,
+      "partial_base64_characters": 210612,
+      "verified_usage": false,
+      "returned_final_body": false,
+      "settled_next_attempt": true,
+      "exact_server_campaign_transport_equal": true
+    },
+    "binary_manifest": [
+      {
+        "component": "GnOuGo.Agent.Planning.Benchmark.dll",
+        "sha256": "2B8167DAB0D58CFB11713075A7D6DA107997AA98A5491BB540C966A3C9299F18",
+        "version": "1.0.0+3fbebc0cb3ad6215e2bf4d92a22f869da6f60490"
+      },
+      {
+        "component": "GnOuGo.Agent.Server.dll",
+        "sha256": "8DB46A7178E07EDCB748644E485E1AFFE7459B8A7AA8179308DEC7ED2BC0565C",
+        "version": "0.0.0-dev+3fbebc0cb3ad6215e2bf4d92a22f869da6f60490"
+      },
+      {
+        "component": "GnOuGo.Flow.Planning.dll",
+        "sha256": "156D544900A9141E660777839D402270A775CE52B58A50B0DF20AC6E1FBF5B34",
+        "version": "1.0.0+3fbebc0cb3ad6215e2bf4d92a22f869da6f60490"
+      },
+      {
+        "component": "GnOuGo.KeyVault.Core.dll",
+        "sha256": "C516F1DEF1FECEBD98BEBD848929716EAE2D093259C3CAB183D0B06266451A61",
+        "version": "1.0.0+3fbebc0cb3ad6215e2bf4d92a22f869da6f60490"
+      },
+      {
+        "component": "GnOuGo.Cmd.Mcp.dll",
+        "sha256": "E256F52EE19FBAA436AF0A0562AFBA49BA653DF4FC4AED571C94BB9613489077",
+        "version": "1.0.0+3fbebc0cb3ad6215e2bf4d92a22f869da6f60490"
+      },
+      {
+        "component": "GnOuGo.Cmd.Mcp.Tests.dll",
+        "sha256": "56084801A1EC3E1D6E4FBBF0CE236BD17A80A8DD76980349450D3AD7F5E460C5",
+        "version": "1.0.0+3fbebc0cb3ad6215e2bf4d92a22f869da6f60490"
+      },
+      {
+        "component": "GnOuGo.Browser.Mcp.Tests.dll",
+        "sha256": "8293ABA0AB6C6568EBF463AA51FDBA816DB3B2C063501FB0E215410EA3DF6E1E",
+        "version": "1.0.0+3fbebc0cb3ad6215e2bf4d92a22f869da6f60490"
+      },
+      {
+        "component": "GnOuGo.Cmd.Mcp.exe",
+        "sha256": "1053159DBC3AAD8899EE1BA65925F4BC4E55ADB2F7628F8AC2B335CA04000916",
+        "version": null
+      }
+    ],
+    "matched_retained_hold_replay": {
+      "before_commit": "db3164b6a96c1df7c18c198fc7101b55764f9dfd",
+      "after_commit": "3fbebc0cb3ad6215e2bf4d92a22f869da6f60490",
+      "same_external_eur": "1.9679463610636149671022130447",
+      "before_cold_ms": 7392.3,
+      "after_cold_ms": 10309.1,
+      "before_warm_ms": 7559.6,
+      "after_warm_ms": 2043.4,
+      "before_warm_http_characters": 64835432,
+      "after_warm_http_characters": 527568,
+      "campaign_and_retention_tests_passed": 603
+    },
+    "reconciled_audit": {
+      "worker": "66bb9117",
+      "focused_tests_passed": 352,
+      "provider_dispatches": 0,
+      "same_cold_warm_accounting": true,
+      "cold_ms": "122829.7088",
+      "warm_ms": "3029.5823",
+      "known_eur": "203.25271018860345156642136729",
+      "unknown_attempts": 18,
+      "http_hold_eur": "11.384193548077000637393451572",
+      "application_hold_eur": "1.9679463610636149671022130447",
+      "protected_eur": "8.75",
+      "planning_available_eur": "24.6451499022559328290829680853"
+    }
   }
 }
