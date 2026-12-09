@@ -573,8 +573,10 @@ internal sealed partial class BenchmarkCampaign
             !JsonNode.DeepEquals(capture["planning_transport_policy"], server["policy"]) ||
             attempts[1]?["ProtocolComplete"]?.GetValue<bool>() != true || attempts[1]?["UsageKnown"]?.GetValue<bool>() != true) return false;
         var partial = attempts[0]?.Deserialize(LLMHttpRetryJsonContext.Default.LLMHttpAttempt);
-        return StructuredOutputStalledException.IsRecordedRegeneration(partial) &&
-            partial is { FailurePhase: "response_body", ResponseBodyComplete: false, PartialBodyBase64.Length: > 0, PartialBody.Length: > 0 };
+        if (!StructuredOutputStalledException.IsRecordedRegeneration(partial) ||
+            partial is not { FailurePhase: "response_body", ResponseBodyComplete: false, PartialBodyBase64.Length: > 0, PartialBody.Length: > 0 }) return false;
+        try { return System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(partial.PartialBodyBase64)) == partial.PartialBody; }
+        catch (FormatException) { return false; }
     }
 
     private static bool ValidServerOnlyReservationEvidence(JsonObject evidence)

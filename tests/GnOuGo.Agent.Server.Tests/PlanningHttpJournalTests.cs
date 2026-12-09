@@ -418,14 +418,14 @@ public sealed class PlanningHttpJournalTests
         {
             // Even two matching journals cannot establish a regeneration without the interrupted response evidence.
             damaged["transport"]!["Attempts"]![1]!["ProtocolComplete"] = true;
-            damaged["transport"]!["Attempts"]![0]!.AsObject().Remove("PartialBodyBase64");
+            damaged["transport"]!["Attempts"]![0]!["PartialBodyBase64"] = Convert.ToBase64String("different interrupted bytes"u8);
             var original = (await host.Fixture.Records.GetAsync("agent-planning-model-http-v11", "benchmark", first.ClientRequestId!, "test", Ct))!;
             var server = JsonNode.Parse(original.Value)!.AsObject();
             server["transport"] = damaged["transport"]!.DeepClone();
             await host.Fixture.Records.UpsertAsync(original.Collection, original.TenantId, original.Key, server.ToJsonString(), "test", Ct);
             await campaign.SaveAsync(BenchmarkHttpJournal.Collection, first.ClientRequestId!, damaged, Ct);
-            var missing = await Assert.ThrowsAsync<WorkflowRuntimeException>(() => campaign.RetainedApplicationReservationsAsync(Ct));
-            Assert.Equal(ErrorCodes.LlmBudgetUnverifiable, missing.Code);
+            var mismatch = await Assert.ThrowsAsync<WorkflowRuntimeException>(() => campaign.RetainedApplicationReservationsAsync(Ct));
+            Assert.Equal(ErrorCodes.LlmBudgetUnverifiable, mismatch.Code);
             Assert.Equal(3, host.Handler.Bodies.Count);
         }
     }
