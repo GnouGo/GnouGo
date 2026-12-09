@@ -240,6 +240,12 @@ public sealed class OverallProgressTests
             var context = JsonNode.Parse(request.Prompt[(request.Prompt.LastIndexOf('\n') + 1)..])!;
             var progress = context["overallProgress"]!;
             Assert.Equal(10, progress["declaredResultCount"]!.GetValue<int>());
+            if (purpose == PlanningCompactConstruction.ImplementationPurpose)
+            {
+                var decision = PlanningCompactConstruction.ImplementationDecision(state, context.AsObject());
+                Assert.Contains("deliverable_8", decision.Outputs);
+                Assert.Contains("deliverable_9", decision.Outputs);
+            }
             Assert.Equal("page:outputs:8", progress["nextDeclaredResults"]!.ToString());
             foreach (var link in new[] { "page:outputs:8", "output:deliverable_8", "output:deliverable_9" })
                 Assert.Contains('"' + link + '"', request.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);

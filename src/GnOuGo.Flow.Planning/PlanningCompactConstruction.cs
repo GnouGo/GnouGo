@@ -571,6 +571,8 @@ internal static partial class PlanningCompactConstruction
     internal static LLMRequest Request(string instructions, JsonObject context, JsonObject schema, string purpose)
     {
         schema["title"] = purpose;
+        if (purpose == ImplementationPurpose && context["nextDecision"]?["repeatedStrategy"] is not null)
+            instructions += "\nThe previous strategy repeated. Use the remaining obligations and missing public bindings in overallProgress to choose a different contribution or submit an offered completion claim.";
         var offersRootClose = purpose == ImplementationPurpose && ConstructionDecisionActions.OffersRootClose(schema);
         if (offersRootClose && context["dependencyCheckpoints"] is not null)
             instructions += "\nInspect dependencyCheckpoints for accepted tasks and closed branch exports. To claim this block from those contributions, select close at the root with closeScopes:[], no requirement closures, and exact output ports for values or present inputs for supporting effects. In dependencyTaskIds name the tasks grounding those inputs. Any named public return must already bind to one of the selected output ports. An outstanding prerequisite keeps the claim open. The current block receives ordinary business review.";

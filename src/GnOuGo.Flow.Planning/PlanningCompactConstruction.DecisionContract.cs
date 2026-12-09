@@ -25,9 +25,15 @@ internal static partial class PlanningCompactConstruction
         var visible = (page["scopes"] as JsonArray ?? []).Select(row => row!["path"]!.GetValue<string>())
             .Concat(construction.OpenScopes.Where(path => page["evidence"]?["scope:" + path]?["path"]?.ToString() == path));
         var scopes = (replacement is null ? visible : [replacement]).Intersect(construction.OpenScopes, StringComparer.Ordinal);
+        // The progress view may identify a missing public result on a later
+        // directory page. That exact original name is already in this decision.
+        var missing = (page["overallProgress"]?["missingDeliverableBindings"] as JsonArray ?? [])
+            .OfType<JsonObject>().Select(row => row["name"]?.ToString()).OfType<string>();
+        var outputs = OutputPage(state).Select(output => output.Name).Concat(missing)
+            .Intersect((state.Requirements?.Outputs ?? []).Select(output => output.Name), StringComparer.Ordinal);
         return new(state.Revision, PlanningConstruction.Hash(state.Plan), block?.Id, replacement, CompletionOnly(state),
             [.. scopes], PresentedGroups(state, page), requirements, [.. requirements.Where(id => CanClaimRequirementCompletion(state, id))],
-            [.. OutputPage(state).Select(output => output.Name)], ResolvePresentedOperations(state, page));
+            [.. outputs], ResolvePresentedOperations(state, page));
     }
 
     // A checkpoint can advance the storage revision while retaining the same issued

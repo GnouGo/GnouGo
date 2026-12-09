@@ -441,6 +441,9 @@ internal static partial class PlanningCompactConstruction
                 result["prerequisite"] = continuation["prerequisite"]!.DeepClone();
             }
         }
+        if (state.StrategyAttempts?.LastOrDefault() is { } last &&
+            last["repeated"]?.GetValue<bool>() == true && last["blockId"]?.ToString() == compact.CurrentBlockId)
+            result["repeatedStrategy"] = last["phase"]?.DeepClone();
         result["reviewedTransitions"] = new JsonArray(AcceptedTransitions(state).Take(4).Select(item => (JsonNode)new JsonObject
             { ["kind"] = item.Kind, ["reason"] = item.Reason, ["checkpoint"] = item.Checkpoint }).ToArray());
         return result;
