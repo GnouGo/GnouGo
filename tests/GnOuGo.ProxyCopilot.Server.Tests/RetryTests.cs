@@ -260,9 +260,16 @@ public sealed class RetryTests
             await context.Response.WriteAsync("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"},\"finish_reason\":null}]}\n\n");
         });
         await using var proxy = await TestHost.Proxy(upstream.Url, extra: Options());
-        using var response = await Send(proxy, ct: TestContext.Current.CancellationToken);
-        try { Assert.DoesNotContain("[DONE]", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)); }
-        catch (HttpRequestException) { }
+        try
+        {
+            using var response = await Send(proxy, ct: TestContext.Current.CancellationToken);
+            Assert.DoesNotContain("[DONE]", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        }
+        catch (HttpRequestException)
+        {
+            // The proxy aborts the interrupted stream. TCP can deliver the reset
+            // before the response headers or while the client reads the body.
+        }
         await Until(() => Store(proxy).Snapshot().Calls[0].Status == "failed");
         Assert.Equal(2, attempts);
     }
