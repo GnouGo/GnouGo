@@ -687,7 +687,7 @@ public sealed class CompactDeferredBindingTests
         var context = PlanningCompactConstruction.ImplementationContext(state);
         var schema = PlanningCompactConstruction.ImplementationSchema(state, context);
         var choices = Nodes(schema).OfType<JsonValue>().Select(value => value.ToString()).ToHashSet();
-        Assert.DoesNotContain("scope:/root", choices);
+        Assert.Equal(largeDefault, choices.Contains("scope:/root"));
         var row = Assert.Single(context["interfaces"]!.AsArray().OfType<JsonObject>(), item => item["input"]?.ToString() == input.Name);
         var original = PlanningConstruction.Node(input, PlanningJsonContext.Default.TaskInput);
         if (largeDefault) Assert.Equal("input:subject", row["evidence"]!.ToString());
@@ -695,7 +695,10 @@ public sealed class CompactDeferredBindingTests
         Assert.Equal(largeDefault, choices.Contains("input:subject"));
         var prior = PlannerFixture.Clone(state);
         PlanningConstruction.LoadEvidence(prior, ["scope:/root", "input:subject"]);
-        Assert.True(JsonNode.DeepEquals(context["scopeContext"], prior.Construction!.Evidence!["scope:/root"]));
+        var root = prior.Construction!.Evidence!["scope:/root"]!;
+        Assert.True(JsonNode.DeepEquals(original, Assert.Single(root["inputs"]!.AsArray(), entry => entry!["name"]!.ToString() == input.Name)));
+        if (largeDefault) Assert.Null(context["scopeContext"]);
+        else Assert.True(JsonNode.DeepEquals(context["scopeContext"], root));
         Assert.True(JsonNode.DeepEquals(original, prior.Construction.Evidence["input:subject"]));
     }
 

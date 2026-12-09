@@ -9,7 +9,7 @@ internal static partial class PlanningCompactConstruction
     // lexical availability. New fragment references retain ordinary TaskValue grammar.
     private static void ConstrainSelectionBindings(PlanningSession state, JsonObject page, JsonObject schema, TaskPlanSymbols? symbols)
     {
-        var plan = state.Plan ?? new TaskPlan { Inputs = state.Requirements!.Inputs!.ToList() };
+        var plan = state.Plan ?? PlanningConstruction.InitialPlan(state);
         symbols ??= new TaskPlanSymbols(plan);
         var offered = new Dictionary<string, HashSet<string?>>(StringComparer.Ordinal);
         void Collect(JsonNode? node)

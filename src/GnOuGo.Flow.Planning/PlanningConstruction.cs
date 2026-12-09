@@ -10,6 +10,7 @@ internal static partial class PlanningConstruction
     internal const string DraftPurpose = "construction_draft", LocalPurpose = "construction_local_judge", GlobalPurpose = "construction_global_judge";
     internal static string Hash(TaskPlan? plan) => PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan));
     internal static TaskPlan Clone(TaskPlan plan) => JsonSerializer.Deserialize(JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan), PlanningJsonContext.Default.TaskPlan)!;
+    internal static TaskPlan InitialPlan(PlanningSession state) => new() { Inputs = state.Requirements?.Inputs?.ToList() ?? [] };
     internal static JsonNode? Node<T>(T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type) => JsonSerializer.SerializeToNode(value, type);
 
     private static string[] IssuedScopes(PlanningSession state)
@@ -82,7 +83,7 @@ internal static partial class PlanningConstruction
                     : "An extension must add work, declare an output or close an existing obligation.");
         }
         if (extension.Choices.Any(c => c.Selected is not null)) Fail("CHOICE_SELECTION_FORBIDDEN", "/choices", "Choice selections remain host-owned.");
-        var plan = state.Plan is null ? new TaskPlan { Inputs = state.Requirements?.Inputs ?? [] } : Clone(state.Plan);
+        var plan = state.Plan is null ? InitialPlan(state) : Clone(state.Plan);
         var previous = new TaskPlanSymbols(plan);
         var target = previous.Scopes.Single(s => s.Path == extension.Scope).Source;
         target.Tasks.AddRange(extension.Tasks); target.Always.AddRange(extension.Always);

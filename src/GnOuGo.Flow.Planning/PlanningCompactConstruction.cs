@@ -1376,7 +1376,7 @@ internal static partial class PlanningCompactConstruction
 
     private static TaskConstructionValidation InspectImportedInterfaces(PlanningSession state, PlanningConstructionStep step)
     {
-        var plan = PlanningConstruction.Clone(state.Plan ?? new TaskPlan { Inputs = state.Requirements!.Inputs! });
+        var plan = PlanningConstruction.Clone(state.Plan ?? PlanningConstruction.InitialPlan(state));
         foreach (var choice in plan.Choices.Where(c => c.Selected is null)) choice.Selected = choice.Recommended;
         return TaskPlanCompiler.ValidateConstruction(plan, state.Catalog!, state.Request,
             state.Construction!.OpenScopes.ToHashSet(StringComparer.Ordinal),
@@ -1385,7 +1385,7 @@ internal static partial class PlanningCompactConstruction
 
     private static JsonArray ImportedInterfaces(PlanningSession state, PlanningConstructionStep step, TaskConstructionValidation result)
     {
-        var plan = state.Plan ?? new TaskPlan { Inputs = state.Requirements!.Inputs! };
+        var plan = state.Plan ?? PlanningConstruction.InitialPlan(state);
         if (!result.Interfaces.TryGetValue(step.Scope, out var interfaces) || interfaces.Count != step.Inputs.Count)
         {
             // Compiler failures clear captured interfaces. Preserve their actual

@@ -3352,5 +3352,548 @@
       }
     },
     "post_run_oracle_tests": "Passed!  - Failed:     0, Passed:    22, Skipped:     0, Total:    22, Duration: 1 s - GnOuGo.Agent.Server.Tests.dll (net11.0)"
+  },
+  "continuation_verified_publication": {
+    "campaign": "pr120-agent-routing-20261126-30",
+    "opening_audit": {
+      "campaign": "pr120-agent-routing-20261126-30",
+      "ceiling_eur": 250,
+      "http_attempts": 4886,
+      "measured_tariff_eur": "209.01096668869565145578150067",
+      "unresolved_attempts": 18,
+      "unresolved_http_reservations_eur": "11.384193548077000637393451572",
+      "application_holds_eur": "2.4188937149267903312917760172",
+      "protected_execution_eur": "8.75",
+      "available_planning_eur": "18.43594604830055757553327173",
+      "ledger_read_ms": {
+        "cold": "216753.3541",
+        "warm": "6031.2426",
+        "campaignLease": "16.3493",
+        "sameAccounting": true
+      },
+      "reservation_verification_ms": "13022.2385"
+    },
+    "local_tests": {
+      "publication-qualified-build": {
+        "elapsed_seconds": "289.46026300000085",
+        "warnings": 0,
+        "errors": 0
+      },
+      "publication-qualified-repairs": {
+        "elapsed_seconds": "27.225590999994893",
+        "failed": 0,
+        "passed": 12,
+        "skipped": 0,
+        "total": 12
+      },
+      "publication-qualified-files": {
+        "elapsed_seconds": "58.13330189999397",
+        "failed": 0,
+        "passed": 159,
+        "skipped": 0,
+        "total": 159
+      },
+      "publication-document-final": {
+        "elapsed_seconds": "36.04259750000347",
+        "failed": 0,
+        "passed": 78,
+        "skipped": 0,
+        "total": 78
+      },
+      "publication-files-final": {
+        "elapsed_seconds": "48.86033999999927",
+        "failed": 0,
+        "passed": 12,
+        "skipped": 0,
+        "total": 12
+      },
+      "publication-keyvault-tests": {
+        "elapsed_seconds": "29.171157700002368",
+        "failed": 0,
+        "passed": 24,
+        "skipped": 0,
+        "total": 24
+      },
+      "publication-ci-verified": {
+        "elapsed_seconds": "139.39081189999706",
+        "failed": 0,
+        "passed": 3,
+        "skipped": 0,
+        "total": 3
+      },
+      "publication-group-tests": {
+        "elapsed_seconds": "466.0345665999994",
+        "failed": 0,
+        "passed": 7,
+        "skipped": 0,
+        "total": 7
+      },
+      "publication-group-planner-full": {
+        "elapsed_seconds": "869.356706599996",
+        "failed": 0,
+        "passed": 3586,
+        "skipped": 0,
+        "total": 3586
+      },
+      "publication-density-keyvault-final": {
+        "elapsed_seconds": "62.283565999998245",
+        "failed": 0,
+        "passed": 25,
+        "skipped": 0,
+        "total": 25
+      },
+      "publication-density-isolated-build": {
+        "elapsed_seconds": "9.134903400001349",
+        "warnings": 0,
+        "errors": 0
+      },
+      "publication-rollback-planner": {
+        "elapsed_seconds": "386.7639965999988",
+        "failed": 0,
+        "passed": 42,
+        "skipped": 0,
+        "total": 42
+      },
+      "publication-reviewed-planner-full": {
+        "elapsed_seconds": "907.349209699998",
+        "failed": 0,
+        "passed": 3586,
+        "skipped": 0,
+        "total": 3586
+      },
+      "publication-scope-tests": {
+        "elapsed_seconds": "834.9452988999983",
+        "failed": 0,
+        "passed": 42,
+        "skipped": 0,
+        "total": 42
+      },
+      "scope-recovery-validation": {
+        "elapsed_seconds": "39.04144119999546",
+        "failed": 0,
+        "passed": 10,
+        "skipped": 0,
+        "total": 10
+      },
+      "declared-input-focused": {
+        "elapsed_seconds": "478.6211387000003",
+        "failed": 0,
+        "passed": 4,
+        "skipped": 0,
+        "total": 4
+      },
+      "declared-input-final": {
+        "elapsed_seconds": "196.83916730000055",
+        "failed": 0,
+        "passed": 158,
+        "skipped": 0,
+        "total": 158
+      }
+    },
+    "provider_free_replays": {
+      "amazon_rejected_branch": {
+        "revision": 99,
+        "candidate_sha256": "0872ef4392cf084333cac52dc2ed2fdbf061e97f5039ef62b6ba4715da12a88d",
+        "previous_slots": 9,
+        "preserved_slots": 9,
+        "additional_slots": [
+          "/tasks/step_3_navigation_agent/inputs",
+          "/tasks/step_5_interpret_visit/inputs"
+        ],
+        "new_slots_after_recorded_invalidation": 0,
+        "dispatches": 0
+      },
+      "deckcraft_group_consumer": {
+        "revision": 172,
+        "candidate_sha256": "205e80f68a43e88eea385dfe741a64b2a3d5d8ac39ed6e5004ef16612b743e8b",
+        "previous_diagnostic": "CONSTRUCTION_GROUP_INTERFACE_INVALID",
+        "previous_location": "/step/groupId",
+        "corrected_diagnostic": "TASK_SCOPE_OPEN",
+        "verified_replace_slots": [
+          "/tasks/step_8_initial_reviews/dependsOn"
+        ],
+        "accepted_group_exports": 2,
+        "dispatches": 0
+      },
+      "deckcraft_exact_rollback_restoration": {
+        "revision": 272,
+        "tasks": 12,
+        "restored_hash": "b1596642075905e80415a7b009f2abb1645d439a1e57f51d67fba30490f24e61",
+        "base_hash": "3305462db5b1213f3ef9c0dd81121cfc6593ac2b91398dad60fab038363df632",
+        "same_candidate_on_both_builds": true,
+        "previous_local_review_required": false,
+        "revised_local_review_required": true,
+        "new_draft_and_local_review_include_original_rollback_reason": true,
+        "dispatches": 0
+      },
+      "production_discovery_request": {
+        "revision": 27,
+        "case": "amazon",
+        "bytes": 96894,
+        "sha256": "19226b3b9fa497df777eb4bb3e31b70ad8b27f4197d15cbe6e5fd9894f00f4b7",
+        "warm_samples_per_path": 3,
+        "matched_medians_ms_before_after": [
+          [
+            783.6,
+            730.45
+          ],
+          [
+            408.13,
+            292.83
+          ]
+        ],
+        "dispatches": 0
+      },
+      "qualification_ledger_query": {
+        "revisions": 4897,
+        "pages": 25,
+        "samples_per_path": 2,
+        "mean_seconds_existing_experiment": [
+          3.95,
+          7.49
+        ],
+        "experiment_retained": false
+      },
+      "deckcraft_dependency_scope": {
+        "selection_revision": 374,
+        "new_scope_navigation": "page:scopes:0",
+        "repair_revision": 380,
+        "recorded_disposition": "abandon",
+        "tested_new_disposition": "relocate",
+        "old_issued_schema_rejects_new_disposition": true,
+        "exact_open_sequence": "/tasks/step_0_deck/body",
+        "source_checkpoints": [
+          10,
+          27
+        ],
+        "accepted_checkpoints_preserved": 27,
+        "original_requirement_ids_preserved": 3,
+        "accepted_plan_sha256": "bde23976ba316f5139a3bcc12264640e39ea563836a48f8ec847898137092e21",
+        "dispatches": 0
+      },
+      "amazon_initial_root_inputs": {
+        "run": "amazon-98080f4a-fresh",
+        "recorded_revisions": [
+          31,
+          35
+        ],
+        "phases": [
+          "construction_draft",
+          "construction_discovery"
+        ],
+        "original_root_inputs": [],
+        "corrected_root_input": {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "default": null
+        },
+        "recorded_dispositions": [
+          "abandon",
+          "abandon"
+        ],
+        "checkpoint_count": 0,
+        "saved_prompts_unchanged": true,
+        "selection_revision_5_inline_root_omitted_both": true,
+        "dispatches": 0
+      },
+      "keyvault_paging_sql_snapshots": [
+        {
+          "collection": "planning-evaluation-http-attempts",
+          "revisions": 4996,
+          "sameOrderedMetadata": true,
+          "seconds": {
+            "base": 7.253,
+            "nearby": 0.629
+          },
+          "fastPages": 23,
+          "fallbackPages": 1
+        },
+        {
+          "collection": "planning-evaluation-http-attempts",
+          "revisions": 4996,
+          "sameOrderedMetadata": true,
+          "seconds": {
+            "nearby": 0.627,
+            "base": 6.522
+          },
+          "fastPages": 23,
+          "fallbackPages": 1
+        },
+        {
+          "collection": "planning-evaluation-http-attempts",
+          "revisions": 4996,
+          "sameOrderedMetadata": true,
+          "seconds": {
+            "base": 7.41,
+            "nearby": 1.177
+          },
+          "fastPages": 23,
+          "fallbackPages": 1
+        },
+        {
+          "collection": "planning-evaluation-requests",
+          "revisions": 4986,
+          "sameOrderedMetadata": true,
+          "seconds": {
+            "base": 11.43,
+            "nearby": 1.463
+          },
+          "fastPages": 23,
+          "fallbackPages": 1
+        },
+        {
+          "collection": "planning-evaluation-requests",
+          "revisions": 4986,
+          "sameOrderedMetadata": true,
+          "seconds": {
+            "nearby": 1.763,
+            "base": 11.629
+          },
+          "fastPages": 23,
+          "fallbackPages": 1
+        },
+        {
+          "collection": "planning-evaluation-requests",
+          "revisions": 4986,
+          "sameOrderedMetadata": true,
+          "seconds": {
+            "base": 9.854,
+            "nearby": 1.147
+          },
+          "fastPages": 23,
+          "fallbackPages": 1
+        },
+        {
+          "collection": "planning-evaluation-receipts",
+          "revisions": 4969,
+          "sameOrderedMetadata": true,
+          "seconds": {
+            "base": 9.092,
+            "nearby": 0.855
+          },
+          "fastPages": 23,
+          "fallbackPages": 1
+        },
+        {
+          "collection": "planning-evaluation-receipts",
+          "revisions": 4969,
+          "sameOrderedMetadata": true,
+          "seconds": {
+            "nearby": 2.098,
+            "base": 12.489
+          },
+          "fastPages": 23,
+          "fallbackPages": 1
+        },
+        {
+          "collection": "planning-evaluation-receipts",
+          "revisions": 4970,
+          "sameOrderedMetadata": true,
+          "seconds": {
+            "base": 16.826,
+            "nearby": 3.584
+          },
+          "fastPages": 23,
+          "fallbackPages": 1
+        }
+      ],
+      "keyvault_paging_release": [
+        {
+          "method": "base",
+          "pages": 12,
+          "revisions": 2400,
+          "ms": 9583.4487,
+          "orderedRevisionAndCursorHash": "6a0ffe577e5e98c84693bd8c17c51d397286c4e4b8216705ca86413c7201e043"
+        },
+        {
+          "method": "ordered",
+          "pages": 12,
+          "revisions": 2400,
+          "ms": 1847.2832,
+          "orderedRevisionAndCursorHash": "6a0ffe577e5e98c84693bd8c17c51d397286c4e4b8216705ca86413c7201e043"
+        },
+        {
+          "method": "ordered",
+          "pages": 12,
+          "revisions": 2400,
+          "ms": 1871.2255,
+          "orderedRevisionAndCursorHash": "6a0ffe577e5e98c84693bd8c17c51d397286c4e4b8216705ca86413c7201e043"
+        },
+        {
+          "method": "base",
+          "pages": 12,
+          "revisions": 2400,
+          "ms": 12792.3713,
+          "orderedRevisionAndCursorHash": "6a0ffe577e5e98c84693bd8c17c51d397286c4e4b8216705ca86413c7201e043"
+        },
+        {
+          "method": "base",
+          "pages": 12,
+          "revisions": 2400,
+          "ms": 10536.769,
+          "orderedRevisionAndCursorHash": "6a0ffe577e5e98c84693bd8c17c51d397286c4e4b8216705ca86413c7201e043"
+        },
+        {
+          "method": "ordered",
+          "pages": 12,
+          "revisions": 2400,
+          "ms": 4023.2356,
+          "orderedRevisionAndCursorHash": "6a0ffe577e5e98c84693bd8c17c51d397286c4e4b8216705ca86413c7201e043"
+        },
+        {
+          "method": "ordered",
+          "pages": 12,
+          "revisions": 2400,
+          "ms": 2400.9288,
+          "orderedRevisionAndCursorHash": "6a0ffe577e5e98c84693bd8c17c51d397286c4e4b8216705ca86413c7201e043"
+        },
+        {
+          "method": "base",
+          "pages": 12,
+          "revisions": 2400,
+          "ms": 16058.7194,
+          "orderedRevisionAndCursorHash": "6a0ffe577e5e98c84693bd8c17c51d397286c4e4b8216705ca86413c7201e043"
+        }
+      ]
+    },
+    "code_qualification": {
+      "status": "blocked",
+      "existing_repository_has_pinned_base": false,
+      "existing_repository_has_pinned_head": false,
+      "original_prompt_requires_disposable_full_ancestry_clone": true,
+      "executions": 0,
+      "dispatches": 0,
+      "verified_reviews": 0
+    },
+    "fresh_runs": [
+      {
+        "scenario": "deckcraft",
+        "run": "deckcraft-646b5efb-fresh",
+        "model": "gpt-6.1-terra",
+        "mode": "live_server",
+        "planning": "cancelled",
+        "planning_phase": "construction_implementation",
+        "planning_revision": 392,
+        "accepted_checkpoints": 27,
+        "planning_observed_seconds": "11247.0054249",
+        "execution": "not_started",
+        "deliverable_verified": null,
+        "blocker": null,
+        "stop_category": null,
+        "budget_failure": null,
+        "closed_requirements": 0,
+        "total_requirements": 3,
+        "bound_public_outputs": 0,
+        "required_public_outputs": 6,
+        "answer_batches": null,
+        "operator_revisions": null,
+        "logical_planning_calls": 150,
+        "admitted_calls_by_phase": {
+          "construction_intent": 1,
+          "construction_select": 2,
+          "construction_implementation": 58,
+          "construction_discovery": 24,
+          "construction_draft": 55,
+          "construction_local_judge": 2,
+          "replan": 8
+        },
+        "planning_known_input_tokens": 2870606,
+        "planning_known_output_tokens": 116217,
+        "planning_http_attempts": 150,
+        "execution_http_attempts": 0,
+        "elapsed_seconds": "11251.0251091",
+        "planning_elapsed_seconds": "11251.0251091",
+        "execution_elapsed_seconds": null,
+        "source": "646b5efb94607b892a57c069289534bc58ce2b81",
+        "execution_source": null,
+        "plan_origin": "fresh",
+        "planning_unresolved_attempts": 0,
+        "execution_unresolved_attempts": 0,
+        "planning_known_eur": "7.1524986170016595980084823906",
+        "execution_known_eur": 0,
+        "planning_reserved_eur": 0,
+        "execution_reserved_eur": 0
+      }
+    ],
+    "inclusive_stage_timings_ms": {
+      "deckcraft-646b5efb-fresh": {
+        "financial_admission": {
+          "observations": 150,
+          "median": 9166.28,
+          "total_inclusive": 1556987.85
+        },
+        "pack_construction_context": {
+          "observations": 258,
+          "median": 519.07,
+          "total_inclusive": 1361417.78
+        },
+        "prepare_model_request": {
+          "observations": 5183,
+          "median": 18.01,
+          "total_inclusive": 126512.76
+        },
+        "publish_http_journal": {
+          "observations": 1249,
+          "median": 54.18,
+          "total_inclusive": 1717031.06
+        },
+        "recover_server_session": {
+          "observations": 150,
+          "median": 356.05,
+          "total_inclusive": 110918.43
+        },
+        "save_response_receipt": {
+          "observations": 150,
+          "median": 5.16,
+          "total_inclusive": 2296.13
+        },
+        "server_model_invocation": {
+          "observations": 150,
+          "median": 52903.28,
+          "total_inclusive": 8950483.26
+        },
+        "settle_provider_response": {
+          "observations": 150,
+          "median": 83.77,
+          "total_inclusive": 21244.36
+        },
+        "verify_application_reservations": {
+          "observations": 451,
+          "median": 3936.04,
+          "total_inclusive": 1994426.86
+        },
+        "verify_dispatch_evidence": {
+          "observations": 151,
+          "median": 15043.44,
+          "total_inclusive": 2497155.66
+        },
+        "verify_http_accounting": {
+          "observations": 301,
+          "median": 5496.01,
+          "total_inclusive": 1970603.11
+        }
+      }
+    },
+    "post_run_audits": {
+      "deckcraft-646b5efb-fresh": {
+        "campaign": "pr120-agent-routing-20261126-30",
+        "ceiling_eur": 250,
+        "http_attempts": 5036,
+        "measured_tariff_eur": "216.16346530569731105378998385",
+        "unresolved_attempts": 18,
+        "unresolved_http_reservations_eur": "11.384193548077000637393451572",
+        "application_holds_eur": "2.4188937149267903312917760172",
+        "protected_execution_eur": "8.75",
+        "available_planning_eur": "11.28344743129889797752478855",
+        "ledger_read_ms": {
+          "cold": "404542.5801",
+          "warm": "3703.2207",
+          "campaignLease": "13.5041",
+          "sameAccounting": true
+        },
+        "reservation_verification_ms": "7550.2077"
+      }
+    }
   }
 }

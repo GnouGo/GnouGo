@@ -2,11 +2,13 @@
 
 The branch `feat/planner-convergence` starts at `b0c3e1d988cfac1ec91838699ce408d67c9a557d`, the head fetched from PR 120 on December 8, 2026. All builds used the existing Windows checkout. The first qualification worker was a warning-free .NET 11 Release build of `78199c2fb7d6c9cf38b04083d8ba566ded11ff0b`. Historical run records carry their actual source identities.
 
-## December 9 outcome
+## December 9 campaign before verified Files publication
 
-PR #121 remains open. On the same ledger, cold verification fell from 187.56 s to 101.64 s. The four large-request replays reduced both logical and locally serialized transport bytes. Two fresh Amazon attempts and two fresh DeckCraft attempts reached planning only. No product visits, verified workbook or pair of downloadable presentations resulted. Code review was blocked by the original full-history clone requirement. The final campaign audit verified €18.435946 available after all known costs, unresolved reservations and the €8.75 execution reserve.
+PR #121 remains open. On the same ledger, cold verification fell from 187.56 s to 101.64 s. The four large-request replays reduced both logical and locally serialized transport bytes. Two fresh Amazon attempts and two fresh DeckCraft attempts reached planning only. No product visits, verified workbook or pair of downloadable presentations resulted. Code review was blocked by the original full-history clone requirement. The audit before the publication changes verified €18.435946 available after all known costs, unresolved reservations and the €8.75 execution reserve.
 
 The [continuation measurements](#first-fresh-amazon-run), [saved DeckCraft proposals](#fresh-deckcraft-qualification-and-matched-collection-replay) and [final run and balance](#second-fresh-deckcraft-run-and-final-balance) identify the source, outcomes and remaining capability gap.
+
+See [the verified publication and release tests](#verified-files-publication-and-scoped-release) and [the subsequent live qualification](#qualification-after-verified-files-publication) for the continuation.
 
 ## Ten requested points
 
@@ -376,6 +378,36 @@ requirements and accepted plan hash
 `bde23976ba316f5139a3bcc12264640e39ea563836a48f8ec847898137092e21`.
 The original issued request rejected the new action. The recorded model chose
 abandon, and the replay supplied the newly offered choice solely to test it.
+
+### Qualification after verified Files publication
+
+The closing campaign audit after DeckCraft verified €216.163465 in measured cost over 5,036 physical attempts. The original 18 unresolved attempts retained €11.384194 and additional application holds remained €2.418894. The €8.75 execution reserve left €11.283447 available for planning.
+
+Stage durations below include nested operations. Warm SQL and Release-store replay timings above measure the paging change independently. The following measurements describe the source that actually ran DeckCraft.
+
+| Measured stage | Observations | Median seconds |
+| --- | ---: | ---: |
+| Qualification dispatch evidence | 151 | 15.043 |
+| Qualification HTTP accounting | 301 | 5.496 |
+| Qualification application holds | 451 | 3.936 |
+| Qualification HTTP journal publication | 1,249 | 0.054 |
+| Production construction context | 258 | 0.519 |
+| Production model request preparation | 5,183 | 0.018 |
+
+The fresh Amazon worker at `98080f4a` declared a required string input named
+`query` during intent. Before the first checkpoint, the issued draft at
+revision 31 and discovery request at revision 35 each showed an empty root
+input list. In both responses the model abandoned its selection because it
+believed the input declaration was missing. A later selection suspended work
+on the same premise. The worker subsequently reached its first checkpoint.
+
+A provider-free replay recovered the exact issued requests. Regenerating the
+draft and discovery requests with the corrected initial scope yielded the same
+required string and null default as the original intent. The saved prompts
+remained identical and the replay created no checkpoint. The packed selection at revision 5
+omitted the inline root view on both builds. All 158 deferred-binding and
+draft-navigation tests passed, including retrieval of large input defaults.
+The replay issued zero calls and produced no workbook.
 
 ### Local code-review eligibility
 

@@ -228,7 +228,7 @@ internal static partial class PlanningConstruction
     internal static JsonObject? ScopeEvidence(PlanningSession state, string path)
     {
         var construction = state.Construction!;
-        var plan = construction.Candidate?.Plan ?? state.Plan ?? new TaskPlan();
+        var plan = construction.Candidate?.Plan ?? state.Plan ?? InitialPlan(state);
         var scope = new TaskPlanSymbols(plan).Scopes.SingleOrDefault(scope => scope.Path == path);
         if (scope is null) return null;
         var value = new JsonObject
