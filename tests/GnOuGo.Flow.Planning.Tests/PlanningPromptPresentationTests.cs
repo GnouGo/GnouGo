@@ -33,14 +33,19 @@ public sealed class PlanningPromptPresentationTests
         var view = new string('x', 160);
         JsonObject Page(string pointer, string instruction) => new() { ["id"] = "read", ["version"] = "1", ["hash"] = new string('a', 64),
             ["pointer"] = pointer, ["view"] = instruction, ["schema"] = new JsonObject { ["type"] = "string" } };
-        var evidence = new JsonObject { ["one"] = Page("/one", view), ["two"] = Page("/two", identical ? view : "different") };
+        var directory = new JsonObject { ["id"] = "read", ["version"] = "1", ["hash"] = new string('a', 64),
+            ["pointer"] = "/pages", ["items"] = new JsonArray("one", "two") };
+        var evidence = new JsonObject { ["one"] = Page("/one", view), ["two"] = Page("/two", identical ? view : "different"),
+            ["directory"] = directory };
         var original = "Review the evidence.\n" + new JsonObject { ["evidence"] = evidence }.ToJsonString();
         var compact = PlanningPromptPresentation.ShareDuplicateContractSchemas(original);
         if (!identical) { Assert.Equal(original, compact); return; }
         var result = JsonNode.Parse(compact[(compact.IndexOf('\n') + 1)..])!;
-        Assert.Equal(view, result["viewForAllEvidenceWithSchemaPointer"]!.ToString());
-        foreach (var (key, page) in result["evidence"]!.AsObject())
+        Assert.Equal(view, result["viewForAllSchemaEvidence"]!.ToString());
+        Assert.True(JsonNode.DeepEquals(directory, result["evidence"]!["directory"]));
+        foreach (var key in new[] { "one", "two" })
         {
+            var page = result["evidence"]![key];
             Assert.Null(page!["view"]);
             page["view"] = view;
             Assert.True(JsonNode.DeepEquals(evidence[key], page));

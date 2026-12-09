@@ -269,9 +269,10 @@ public static class PlanningPromptPresentation
             ShareViewInstruction(context, "viewForAllOperations", operations.Cast<JsonObject>().ToArray());
         var evidence = context["evidence"] as JsonObject ?? [];
         var schemaPages = evidence.Select(pair => pair.Value).OfType<JsonObject>()
-            .Where(page => page["pointer"] is JsonValue && Identity(page, out _, out _, out _)).ToArray();
+            .Where(page => page["pointer"] is JsonValue && (page["schema"] is JsonObject || page["schemaPresentedAt"] is JsonValue) &&
+                Identity(page, out _, out _, out _)).ToArray();
         var sharedSchemaView = schemaPages.Length > 1 && Text(schemaPages[0]["view"]) is { Length: > 64 } &&
-            ShareViewInstruction(context, "viewForAllEvidenceWithSchemaPointer", schemaPages);
+            ShareViewInstruction(context, "viewForAllSchemaEvidence", schemaPages);
         var ancestorLocations = new Dictionary<(string Id, string Version, string Hash, string Ancestors), string>();
         var schemas = new Dictionary<(string Id, string Version, string Hash, string Pointer, string Schema), string>();
         for (var i = 0; i < operations.Count; i++)
