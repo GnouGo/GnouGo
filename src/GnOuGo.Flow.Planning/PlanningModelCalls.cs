@@ -247,6 +247,7 @@ internal static partial class PlanningModelCalls
         System.Diagnostics.Activity.Current?.SetTag("gnougo.llm.stage", purpose);
         System.Diagnostics.Activity.Current?.SetTag("gnougo.planning.block_id", state.Construction?.Compact?.CurrentBlockId);
         System.Diagnostics.Activity.Current?.SetTag("gnougo.planning.step_id", state.Construction?.Compact?.CurrentStep?.Id);
+        var dispatchRevision = state.Revision;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         LLMResponse response;
         try { response = await runtime.CallAsync(call.Request, purpose, ct); }
@@ -353,6 +354,8 @@ internal static partial class PlanningModelCalls
             }
         }
         received?.Invoke(call, json.DeepClone());
+        if (state.Revision != dispatchRevision)
+            throw new PlanningConflictException("The session revision changed during model dispatch. The received decision cannot update this revision.");
         // The issued schema, not today's counters/policy, governs recovered responses.
         var findings = ValidateResponseFindings(json, call.Request.StructuredOutputSchema!);
         if (findings.Count != 0)

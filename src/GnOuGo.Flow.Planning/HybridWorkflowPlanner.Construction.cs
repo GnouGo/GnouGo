@@ -154,10 +154,7 @@ public sealed partial class HybridWorkflowPlanner
         var proposal = normalized.Deserialize(ConstructionJsonContext.Default.PlanningConstructionResponse)!;
         if (construction.IssuedBaseHash != PlanningConstruction.Hash(state.Plan) || proposal.BaseHash != construction.IssuedBaseHash)
             throw new PlanningConflictException("The completed extension no longer matches its retained accepted checkpoint.");
-        var actions = (proposal.Extension is null ? 0 : 1) + (proposal.DiscoveryRequests is null ? 0 : 1) +
-            (proposal.Clarifications is null ? 0 : 1) + (proposal.EvidenceRequests is null ? 0 : 1) + (proposal.RollbackTask is null ? 0 : 1) +
-            (proposal.ReselectStep is null ? 0 : 1);
-        if (actions != 1) PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/", "Return exactly one construction action.");
+        _ = ConstructionDecisionActions.Selected(request.StructuredOutputSchema!, response);
         if (proposal.ReselectStep is { } reason)
         {
             if (!repair)

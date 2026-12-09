@@ -443,13 +443,9 @@ internal static partial class PlanningCompactConstruction
     internal static void ValidateKnownSelection(PlanningSession state, IEnumerable<string> operations, LLMRequest issued)
     {
         var context = JsonNode.Parse(issued.Prompt[(issued.Prompt.LastIndexOf('\n') + 1)..])!;
-        var presented = new[] { context["knownOperations"] }.Concat((context["evidence"] as JsonObject ?? [])
-            .Where(item => item.Key.StartsWith("page:operations:", StringComparison.Ordinal)).Select(item => item.Value))
-            .SelectMany(page => page?["items"] as JsonArray ?? []).OfType<JsonObject>().ToArray();
-        var current = KnownOperationPages(state).SelectMany(page => page.Page["items"]!.AsArray()).OfType<JsonObject>().ToArray();
+        var available = ResolvePresentedOperations(state, context).Select(operation => operation.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var operation in operations)
-            if (!presented.Any(row => row["id"]?.ToString() == operation && current.Any(actual =>
-                new[] { "id", "version", "hash" }.All(field => JsonNode.DeepEquals(row[field], actual[field])))))
+            if (!available.Contains(operation))
                 PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/operationIds", "The selected cached contract no longer matches the exact identity presented in this selection request.");
     }
 

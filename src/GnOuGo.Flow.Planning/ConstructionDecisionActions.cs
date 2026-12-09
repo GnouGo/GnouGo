@@ -27,6 +27,21 @@ internal static class ConstructionDecisionActions
     internal static ImmutableArray<ConstructionDecisionAction> FromSchema(JsonNode schema) =>
         [.. Actions.Where(action => Alternatives(schema, schema["properties"]?[action.Field]).Any())];
 
+    internal static ConstructionAction Selected(JsonNode issuedSchema, JsonNode response)
+    {
+        ConstructionDecisionAction? selected = null;
+        foreach (var action in FromSchema(issuedSchema))
+        {
+            if (response[action.Field] is null) continue;
+            if (selected is not null)
+                PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/", "Return a single action. Both " + selected.Field + " and " + action.Field + " have values.");
+            selected = action;
+        }
+        if (selected is null)
+            PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/", "Select one action offered by the issued decision contract.");
+        return selected!.Kind;
+    }
+
     internal static bool OffersGroup(JsonNode schema) =>
         new[] { "binding", "step" }.SelectMany(field => Alternatives(schema, schema["properties"]?[field]))
             .Any(branch => Alternatives(schema, branch["properties"]?["groupId"]).Any());

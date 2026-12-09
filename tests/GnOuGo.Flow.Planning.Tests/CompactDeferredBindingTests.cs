@@ -727,6 +727,8 @@ public sealed class CompactDeferredBindingTests
     [InlineData("operation", 9, null, false)]
     [InlineData("operation", 1, "worker", true)]
     [InlineData("call", 0, "worker", true)]
+    [InlineData("call", 0, "absent", false)]
+    [InlineData("call", 0, "unfinished", false)]
     [InlineData("call", 0, null, false)]
     [InlineData("call", 1, "worker", true)]
     [InlineData("sequence", 2, null, true)]
@@ -737,7 +739,10 @@ public sealed class CompactDeferredBindingTests
     public void FreshDiscoveryBindingSchemaCouplesKindToOperationAndGroupFields(string kind, int operations, string? group, bool valid)
     {
         var (state, _) = Ready();
-        state.Construction!.Compact!.CurrentStep!.CloseRequirementIds = ["req_0"];
+        state.Plan ??= new();
+        state.Plan.Groups.AddRange([new() { Id = "worker" }, new() { Id = "unfinished" }]);
+        state.Construction!.OpenScopes.Add("/groups/unfinished/body");
+        state.Construction.Compact!.CurrentStep!.CloseRequirementIds = ["req_0"];
         var original = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
         var schema = PlanningCompactConstruction.DiscoverySchema(state);
         var request = PlanningCompactConstruction.Request(PlanningCompactConstruction.DiscoveryGuidance(state),
