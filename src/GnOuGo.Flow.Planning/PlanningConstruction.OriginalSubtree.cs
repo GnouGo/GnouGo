@@ -12,6 +12,7 @@ internal static partial class PlanningConstruction
             .SingleOrDefault(item => item["checkedPlacement"] is not null);
         if (checkedTask?["id"]?.ToString() is not { } id || SelectedOriginalSubtree(state, id) is not { } selected) return false;
         context["reuseOriginal"] = selected.Binding;
+        context["rollbackReason"] = selected.Reason;
         schema["properties"]!["reuseOriginal"] = PlanningSchemas.Nullable(PlanningSchemas.Enum(id));
         schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("reuseOriginal"));
         return true;
@@ -31,7 +32,7 @@ internal static partial class PlanningConstruction
         response["extension"] = Node(extension, PlanningJsonContext.Default.PlanningConstructionExtension);
     }
 
-    private static (PlanTask Original, JsonObject Binding)? SelectedOriginalSubtree(PlanningSession state, string id)
+    private static (PlanTask Original, JsonObject Binding, string Reason)? SelectedOriginalSubtree(PlanningSession state, string id)
     {
         if (state.Plan is not { } plan || state.Construction is not { Candidate: null, Compact.CurrentStep: { } step } construction ||
             construction.RebuildTasks.SingleOrDefault(task => task.Id == id) is not { } retained ||
@@ -50,6 +51,6 @@ internal static partial class PlanningConstruction
         var bytes = JsonSerializer.Serialize(original, PlanningJsonContext.Default.PlanTask);
         if (!ReferenceEquals(original, retained) && bytes != JsonSerializer.Serialize(retained, PlanningJsonContext.Default.PlanTask)) return null;
         return (original, new JsonObject { ["taskId"] = id, ["taskSha256"] = PlanningGraphCompiler.Fingerprint(bytes),
-            ["invalidation"] = history.Sequence, ["scope"] = step.Scope, ["phase"] = cleanup ? "always" : "tasks" });
+            ["invalidation"] = history.Sequence, ["scope"] = step.Scope, ["phase"] = cleanup ? "always" : "tasks" }, history.Reason);
     }
 }

@@ -88,3 +88,9 @@ When continuation validation encounters a compiler error in a tentative group
 consumer, the planner retains the candidate if it owns every finding. Its repair
 request names the failing field and uses the existing bounded patch schema.
 Errors outside the candidate still reject the proposed continuation.
+
+An offer to restore a retained subtree includes the recorded rollback reason.
+If the resulting candidate exactly restores the complete pre-rollback plan on
+the post-rollback baseline, the local business reviewer must assess that reason
+before acceptance. The review uses the existing obligations, evidence and
+repair permissions. A protected guard change still requires scoped authority.

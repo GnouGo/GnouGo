@@ -340,6 +340,21 @@ The corrected validator returned `TASK_SCOPE_OPEN` and the verified repair
 request offered one `replace` slot at `/tasks/step_8_initial_reviews/dependsOn`.
 The accepted group kept both exports. This replay issued zero provider calls.
 
+At revision 268 the same worker identified three branch guards that could
+abort on incomplete observations. It rolled back their containing task. At
+revision 272, exact subtree reuse restored all 12 tasks and the entire
+pre-rollback plan hash `b1596642075905e80415a7b009f2abb1645d439a1e57f51d67fba30490f24e61`.
+The original reuse request omitted the reason, and the worker accepted the
+restoration without review. A later checkpoint added a second conditional in
+the same loop with the same guard, dependencies and six operation calls.
+Neither branch had executed at that point.
+
+Replaying the original issued response against the revised engine preserved
+the candidate hash. A freshly built draft disclosed the rollback reason and
+the restored candidate required independent local business review with that
+reason in its frozen context. Forty-two focused planner tests passed. The
+replay made zero provider calls and obtained no reviewer verdict or delivery.
+
 ### Local code-review eligibility
 
 The existing full-history SlimFaas checkout has the upstream origin. Neither

@@ -17,7 +17,7 @@ internal static partial class PlanningConstruction
         var schema = PlanningCompactConstruction.DraftSchema(state, out var controlGuidance);
         PlanningCompactConstruction.ConstrainDraftEvidence(state, context, schema);
         if (!repair && OfferOriginalSubtree(state, context, schema))
-            controlGuidance += "\nUse reuseOriginal to contribute the checked, selected original subtree exactly as retained. Set other actions to null. Its ordinary validation and review still apply.";
+            controlGuidance += "\nCompare rollbackReason with the selected original subtree. reuseOriginal restores its behavior exactly. Use it alone when that behavior is appropriate. If a protected field must change, use clarifications to request scoped revision of the exact fields. Preserve a single implementation of each required effect.";
         var prefix = "step_" + state.Construction!.Checkpoints.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + "_";
         if (state.Plan is { } accepted)
         {

@@ -11,7 +11,7 @@ public sealed partial class HybridWorkflowPlanner
     // remaining work is only finalization. No scenario or checkpoint-count rule.
     internal static bool NeedsBusinessReview(PlanningSession state, PlanningConstructionCandidate candidate)
     {
-        if (candidate.Extension.Complete || candidate.AuthorizedPaths is { Count: > 0 }) return true;
+        if (candidate.Extension.Complete || candidate.AuthorizedPaths is { Count: > 0 } || RestoredRollback(state, candidate) is not null) return true;
         if (PlanningCompactConstruction.ReviewsDependencyCompletion(state, candidate)) return true;
         if (PlanningCompactConstruction.ReviewedBoundaryAuthority(state, candidate)) return false;
         if (!PlanningCompactConstruction.CandidateCompletesBlock(candidate)) return false;
@@ -23,6 +23,13 @@ public sealed partial class HybridWorkflowPlanner
             step.CloseRequirementIds.Contains(requirement.Id, StringComparer.Ordinal))) return false;
         return true;
     }
+
+    // Reinstating the entire pre-rollback plan also reinstates the behavior
+    // that prompted its removal. An independent review can resolve that concern.
+    private static PlanningConstructionInvalidation? RestoredRollback(PlanningSession state, PlanningConstructionCandidate candidate) =>
+        state.Construction?.Invalidations.LastOrDefault() is { } rollback &&
+        rollback.AfterHash == candidate.BaseHash && rollback.BeforeHash == candidate.Hash && candidate.Hash != candidate.BaseHash
+            ? rollback : null;
 
     internal static bool CanWithdrawRejectedClaim(PlanningSession state)
     {

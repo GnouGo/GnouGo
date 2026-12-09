@@ -55,6 +55,11 @@ public sealed partial class HybridWorkflowPlanner
             }).ToArray());
         var purpose = global ? PlanningConstruction.GlobalPurpose : PlanningConstruction.LocalPurpose;
         var instructions = global ? PlanningPromptPresentation.PresentDeliveryChannelGuidance(BusinessReviewInstructions) : BusinessReviewInstructions;
+        if (RestoredRollback(state, candidate) is { } rollback)
+        {
+            context["rollbackReason"] = rollback.Reason;
+            instructions += "\nThe candidate exactly restores the plan from before rollback. Check the reported concern against the restored behavior and original obligations. Cite any defect that still applies.";
+        }
         if (state.Construction.RevisionGuidance is { Length: > 0 } guidance)
         {
             context["revisionGuidance"] = guidance;
