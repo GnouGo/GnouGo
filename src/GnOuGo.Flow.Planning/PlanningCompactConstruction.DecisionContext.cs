@@ -10,6 +10,7 @@ internal static partial class PlanningCompactConstruction
 {
     internal static LLMRequest Request(PlanningSession state, string instructions, JsonObject context, JsonObject? schema, string purpose)
     {
+        using var presentation = PlanningModelCalls.Timing.StartActivity("pack_construction_context");
         // Selection derives its schema from the final displayed page. Every
         // other phase supplies an independently issued response contract.
         if (purpose != ImplementationPurpose) ArgumentNullException.ThrowIfNull(schema);

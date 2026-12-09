@@ -2053,8 +2053,11 @@ internal static partial class ServerLiveDiagnostics
 
         public async Task<LLMResponse> CallAsync(LLMRequest request, CancellationToken ct)
         {
+            using var invocation = LiveStageTiming.Source.StartActivity("server_model_invocation");
             var id = request.ClientRequestId?.Split(':')[0] ?? throw new PlanningConflictException("A captured Server request identity is required.");
-            var state = await sessions.LoadAsync("benchmark", id, ct) ?? throw new PlanningConflictException("No owned live Server session.");
+            PlanningSession state;
+            using (LiveStageTiming.Source.StartActivity("recover_server_session"))
+                state = await sessions.LoadAsync("benchmark", id, ct) ?? throw new PlanningConflictException("No owned live Server session.");
             return await capture.CallAsync(request, options.Current, (r, token) => model.CallServerPlanningAsync(r, state, token), ct);
         }
     }

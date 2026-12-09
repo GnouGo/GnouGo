@@ -669,6 +669,7 @@ internal sealed partial class BenchmarkCampaign
     private async Task<(decimal External, decimal Active)> ApplicationReservationsAsync(CancellationToken ct,
         PlanningSession? activeState, LLMRequest? activeRequest)
     {
+        using var inspection = LiveStageTiming.Source.StartActivity("verify_application_reservations");
         decimal retained = 0;
         var retainedSiblingAttempts = new HashSet<string>(StringComparer.Ordinal);
         foreach (var row in await OwnedRecordsAsync("planning-evaluation-closures", ct))

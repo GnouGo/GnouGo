@@ -400,6 +400,7 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
         int reviewCount = 0, long reviewInput = 0, int reviewOutput = 0, JsonObject? effectiveTransportPolicy = null,
         PlanningSession? activePlanning = null)
     {
+        using var admission = LiveStageTiming.Source.StartActivity("financial_admission");
         if (RetainedExternalReservationsEur < 0) throw new ArgumentOutOfRangeException(nameof(RetainedExternalReservationsEur));
         if (RetainedExternalReservationsEur > 0)
         {
@@ -797,6 +798,7 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
 
     private async Task CompleteResponseAsync(LLMRequest request, LLMResponse response, BenchmarkHttpJournal journal)
     {
+        using var settlement = LiveStageTiming.Source.StartActivity("settle_provider_response");
         long ReadTokens(params string[] keys)
         {
             foreach (var key in keys)

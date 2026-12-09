@@ -76,6 +76,7 @@ internal static class SchemaPortabilityCampaign
     internal const string Collection = "planning-schema-portability";
     public static async Task RunAsync(string[] args)
     {
+        using var stageTiming = args.Contains("--measure-stages", StringComparer.Ordinal) ? LiveStageTiming.Listen(Console.Error) : null;
         var phase = args.ElementAtOrDefault(1) ?? "inspect";
         // Prove the response channel before creating a live run or admitting paid work.
         // Echoing this challenge grants no approval for later external operations.

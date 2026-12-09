@@ -159,6 +159,7 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
 
     private async Task SaveAsync(LLMHttpRetryState state, CancellationToken ct, JsonObject? exchangeQuote)
     {
+        using var publication = LiveStageTiming.Source.StartActivity("publish_http_journal");
         ct.ThrowIfCancellationRequested();
         var existing = await campaign.LoadAsync(Collection, requestId, ct);
         if (existing is not null && !JsonNode.DeepEquals(existing["effective_transport_policy"], _effectiveTransportPolicy))
@@ -356,6 +357,7 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
 
     internal static async Task<JsonObject> AccountingAsync(BenchmarkCampaign campaign, string? requestId = null, JsonObject? replacement = null, CancellationToken ct = default, bool includeSessions = false)
     {
+        using var verification = LiveStageTiming.Source.StartActivity("verify_http_accounting");
         var prefix = campaign.Id + ":";
         var rows = await campaign.HttpContributionsAsync(ct);
         if (requestId is not null && replacement is not null) rows[requestId] = BenchmarkCampaign.HttpContribution.From(replacement);

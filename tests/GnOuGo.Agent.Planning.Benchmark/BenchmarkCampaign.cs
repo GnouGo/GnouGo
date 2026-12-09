@@ -341,6 +341,7 @@ internal sealed partial class BenchmarkCampaign(IKeyVaultRecordStore records, st
 
     private async Task<bool> HasUncertainRequestAsync(string? recoverableKey, CancellationToken ct)
     {
+        using var inspection = LiveStageTiming.Source.StartActivity("verify_dispatch_evidence");
         const string receipts = "planning-evaluation-receipts";
         const string closures = "planning-evaluation-closures";
         var requests = await OwnedKeysAsync("planning-evaluation-requests", ct);
@@ -765,6 +766,7 @@ internal sealed partial class BenchmarkCampaign(IKeyVaultRecordStore records, st
             var response = await dispatch(ct);
             stage = "receipt_write";
             // Preserve evidence even when cancellation arrives after completion.
+            using var receiptPublication = LiveStageTiming.Source.StartActivity("save_response_receipt");
             await SaveAsync("planning-evaluation-receipts", key, JsonSerializer.SerializeToNode(response, PlanningJsonContext.Default.LLMResponse)!.AsObject(), CancellationToken.None);
             StopReason = null;
             return response;

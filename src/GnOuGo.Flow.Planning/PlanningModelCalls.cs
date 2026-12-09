@@ -8,6 +8,7 @@ namespace GnOuGo.Flow.Planning;
 
 internal static partial class PlanningModelCalls
 {
+    internal static readonly System.Diagnostics.ActivitySource Timing = new("GnOuGo.Flow.Planning");
     // Examine only rejected completions. Whitespace inside a JSON string is data.
     private static int TrailingStructuralWhitespace(string? text)
     {
@@ -67,6 +68,7 @@ internal static partial class PlanningModelCalls
     internal static LLMRequest PrepareRequest(PlanningSession state, string purpose, string prompt, JsonObject schema, int? outputLimit,
         int? requiredReviewCalls, out PlanningEvidenceAddresses? evidenceAddresses)
     {
+        using var preparation = Timing.StartActivity("prepare_model_request");
         {
             schema = schema.DeepClone().AsObject();
             schema["title"] = purpose;
