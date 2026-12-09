@@ -355,6 +355,28 @@ the restored candidate required independent local business review with that
 reason in its frozen context. Forty-two focused planner tests passed. The
 replay made zero provider calls and obtained no reviewer verdict or delivery.
 
+The same fresh worker reached 27 checkpoints, including tasks for the final
+save, reopen and inspection. At revision 374 it could select only the root
+from the current scope page. At revision 380 it asked to abandon its tentative
+root-level review because both direct dependencies belonged to the open child
+sequence. Abandon pinned the replacement to the root. The issued schema at
+revision 390 still admitted only `/root`. The worker then asked for scope
+access. The operator cancelled at revision 391 with no pending dispatch. The
+Server recorded revision 392, 150 logical calls, zero closed obligations out
+of three and zero bound public outputs out of six. The authenticated outcome
+counted 150 physical planning calls, 2,870,606 input tokens, 116,217 output
+tokens, €7.152499 in measured charges and 11,251.03 seconds elapsed. Execution
+never started. The caller received neither presentation and verified zero downloads.
+
+A provider-free replay of revision 374 verified a return to the first scope
+page in the revised wire schema. On revision 380 the new request offered the
+exact open sequence owning the two dependencies at checkpoints 10 and 27.
+Applying that new action in memory preserved all 27 checkpoints, the three
+requirements and accepted plan hash
+`bde23976ba316f5139a3bcc12264640e39ea563836a48f8ec847898137092e21`.
+The original issued request rejected the new action. The recorded model chose
+abandon, and the replay supplied the newly offered choice solely to test it.
+
 ### Local code-review eligibility
 
 The existing full-history SlimFaas checkout has the upstream origin. Neither

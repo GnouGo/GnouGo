@@ -29,7 +29,7 @@ internal static partial class PlanningCompactConstruction
         var interfacePages = (context["evidence"] as JsonObject ?? []).Where(item => item.Key.StartsWith("page:interfaces:", StringComparison.Ordinal))
             .Select(item => item.Value).Prepend(context["interfaces"]).OfType<JsonArray>();
         addresses.UnionWith(NavigationEvidence(state, interfacePages.SelectMany(page => page.OfType<JsonObject>()).Select(row => row["extractedBy"])));
-        addresses.UnionWith(NavigationEvidence(state, new[] { "nextRequirements", "requirementsDirectory", "nextScopes", "scopes", "interfaces",
+        addresses.UnionWith(NavigationEvidence(state, new[] { "nextRequirements", "requirementsDirectory", "scopesDirectory", "nextScopes", "scopes", "interfaces",
             "nextInterfaces", "producerPageIndex", "publicOutputs", "rebuild", "reselection", "reselectionHistory", "dependencyCheckpoints", "acceptedRevision" }.Select(name => context[name])
             .Append(context["rebuild"]?["acceptedContribution"]?["rootTaskExamples"])
             .Concat((context["evidence"] as JsonObject ?? []).Select(item => item.Value).Where(value => value is JsonObject or JsonArray))));

@@ -715,6 +715,7 @@ internal static partial class PlanningCompactConstruction
                 }
         }
         {
+            if (scopeOffset > 0 && compact.ReplacementScope is null) context["scopesDirectory"] = "page:scopes:0";
             context["interfacesDirectory"] = compact.InterfaceOffset > 0 && state.Construction.Evidence?.ContainsKey("page:interfaces:0") != true
                 ? "page:interfaces:0" : null;
             AddAcceptedTaskPreviews(state, context, (context["interfaces"] as JsonArray ??

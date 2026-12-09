@@ -14,7 +14,7 @@ internal static partial class PlanningModelCalls
     {
         "address", "evidence", "next", "nextPorts", "nextRequirements", "nextScopes", "nextInterfaces", "objectiveEvidence", "remainingEvidence",
         "scopeEvidence", "taskEvidence", "descriptionEvidence", "schemaEvidence", "directory", "inputDirectory", "outputDirectory",
-        "outputSchemaDirectory", "interfacesDirectory", "requirementsDirectory", "schema", "contract", "bindingEvidence",
+        "outputSchemaDirectory", "interfacesDirectory", "requirementsDirectory", "scopesDirectory", "schema", "contract", "bindingEvidence",
         "evidenceRequests", "contextRequests", "evidenceAddresses", "findingEvidence", "scopes", "omittedOptionalInputs", "omittedOptionalSiblings"
     };
     private static readonly HashSet<string> ContextMetadata = new(StringComparer.Ordinal)
