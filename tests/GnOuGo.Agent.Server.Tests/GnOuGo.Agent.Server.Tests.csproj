@@ -95,6 +95,8 @@
     <Compile Include="../GnOuGo.Agent.Planning.Benchmark/SlimFaasReviewProfile.cs" Link="SlimFaasReviewProfile.cs" />
     <Compile Include="../GnOuGo.Agent.Planning.Benchmark/LiveCodeEvidence.cs" Link="LiveCodeEvidence.cs" />
     <Compile Include="../GnOuGo.Agent.Planning.Benchmark/SchemaPortabilityCampaign.cs" Link="SchemaPortabilityCampaign.cs" />
+    <Compile Include="../GnOuGo.Agent.Planning.Benchmark/KeyVaultReadMeasurements.cs" Link="KeyVaultReadMeasurements.cs" />
+    <Compile Include="../GnOuGo.Agent.Planning.Benchmark/LiveStageTiming.cs" Link="LiveStageTiming.cs" />
     <Compile Include="../GnOuGo.Agent.Planning.Benchmark/QualificationReports.cs" Link="QualificationReports.cs" />
     <Compile Include="../GnOuGo.Agent.Planning.Benchmark/ServerBusinessExecution.cs" Link="ServerBusinessExecution.cs" />
     <Compile Include="../GnOuGo.Agent.Planning.Benchmark/ServerFileDelivery.cs" Link="ServerFileDelivery.cs" />

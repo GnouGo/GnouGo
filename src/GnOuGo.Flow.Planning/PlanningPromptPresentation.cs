@@ -791,7 +791,7 @@ public static class PlanningPromptPresentation
         var changed = false;
         for (var index = 0; index < requirements.Count; index++)
         {
-            if (requirements[index]?["acceptedProgress"] is not JsonObject progress ||
+            if (requirements[index] is not JsonObject requirement || requirement["acceptedProgress"] is not JsonObject progress ||
                 progress["items"] is not JsonArray { Count: > 1 } items || progress.ContainsKey("itemsPresentedAt")) continue;
             var exact = items.ToJsonString();
             if (locations.TryAdd(exact, $"/requirements/{index}/acceptedProgress/items")) continue;

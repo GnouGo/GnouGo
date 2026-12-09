@@ -13,7 +13,7 @@ public sealed class PlanningPromptPresentationTests
         var reversed = new JsonArray(Items().Reverse().Select(item => item!.DeepClone()).ToArray());
         var requirements = new JsonArray(new JsonObject { ["acceptedProgress"] = new JsonObject { ["items"] = Items() } },
             new JsonObject { ["acceptedProgress"] = new JsonObject { ["completionClaimPendingReview"] = true, ["items"] = Items() } },
-            new JsonObject { ["acceptedProgress"] = new JsonObject { ["items"] = reversed } });
+            new JsonObject { ["acceptedProgress"] = new JsonObject { ["items"] = reversed } }, "requirement-id");
         var prompt = "Choose a contribution.\n" + new JsonObject { ["requirements"] = requirements }.ToJsonString();
         var compact = PlanningPromptPresentation.ShareDuplicateContractSchemas(prompt);
         var result = JsonNode.Parse(compact[(compact.IndexOf('\n') + 1)..])!["requirements"]!;
@@ -21,6 +21,7 @@ public sealed class PlanningPromptPresentationTests
         Assert.Equal("/requirements/0/acceptedProgress/items", result[1]!["acceptedProgress"]!["itemsPresentedAt"]!.ToString());
         Assert.True(result[1]!["acceptedProgress"]!["completionClaimPendingReview"]!.GetValue<bool>());
         Assert.True(JsonNode.DeepEquals(reversed, result[2]!["acceptedProgress"]!["items"]));
+        Assert.Equal("requirement-id", result[3]!.ToString());
         Assert.Equal(compact, PlanningPromptPresentation.ShareDuplicateContractSchemas(compact));
     }
 
