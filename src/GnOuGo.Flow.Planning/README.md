@@ -18,6 +18,11 @@ request. During scoped business repair, outputs in a fallback branch identify
 their enclosing compound condition and existing editable slots. The normal
 repair authority still validates every submitted edit.
 
+A separate loop can iterate an explicitly selected collection exported by a
+closed control in the same scope and business block when an accepted transform
+in the current implementation step already reads that exact port. The compiler
+checks the collection type and the visibility of each binding in the loop.
+
 ```sh
 dotnet test tests/GnOuGo.Flow.Planning.Tests -warnaserror
 dotnet pack src/GnOuGo.Flow.Planning -c Release -warnaserror
