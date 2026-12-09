@@ -178,10 +178,7 @@ public sealed class PlanningHttpModelJournal(
     private bool AllowsWhitespaceRegeneration(LLMHttpRetryState previous) =>
         Policy.MaxStructuralWhitespaceRegenerations == 1 && request.StructuredOutputSchema is not null &&
         previous.Attempts.Count(a => a.Failure == StructuredOutputStalledException.Failure) == 1 &&
-        previous.Attempts[^1] is { Failure: StructuredOutputStalledException.Failure, StreamFailure: StructuredOutputStalledException.Failure,
-            TerminationStatus: StructuredOutputStalledException.Failure, RetryDecision: StructuredOutputStalledException.Regenerate,
-            CompletedAtUtc: not null, ObservedStatus: >= 200 and < 300, Status: null, Body: null, AssembledBody: null,
-            ProtocolComplete: not true, UsageKnown: not true };
+        StructuredOutputStalledException.IsRecordedRegeneration(previous.Attempts[^1]);
 
     private async Task<JsonObject?> ReadAsync(CancellationToken ct)
     {

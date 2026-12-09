@@ -519,18 +519,20 @@ internal sealed partial class BenchmarkCampaign
             ["application_reservation_eur"] = amount, ["campaign_attempt_ceiling_eur"] = ceiling };
         if (ceiling < amount || requireCompletedRetry)
         {
-            // Only an independently recorded, confirmed retry with a settled
-            // completion can explain a shortfall on an earlier physical hold.
+            // Both journals must identify the same attempts and the final settled completion.
             var serverRecord = await Records.GetAsync("agent-planning-model-http-v11", "benchmark", id, Author, ct);
             var serverWire = serverRecord is null ? null : JsonNode.Parse(serverRecord.Value)!.AsObject();
             var rejected = physical[number - 1];
+            var confirmedRejection = rejected?["Status"]?.GetValue<int>() is (429 or 500 or 502 or 503 or 504) &&
+                rejected["ResponseBodyComplete"]?.GetValue<bool>() == true && rejected["FailurePhase"]?.ToString() == "provider_rejection";
+            var regenerated = !confirmedRejection && requireCompletedRetry && number == 1 && physical.Count == 2 &&
+                MatchesSettledWhitespaceRegeneration(session, request, journal, serverWire, physical);
             if (serverWire is null || !JsonNode.DeepEquals(serverWire["transport"], journal["transport"]) ||
-                number >= physical.Count || rejected?["Status"]?.GetValue<int>() is not (429 or 500 or 502 or 503 or 504) ||
-                rejected["ResponseBodyComplete"]?.GetValue<bool>() != true || rejected["FailurePhase"]?.ToString() != "provider_rejection" ||
+                number >= physical.Count || !(confirmedRejection || regenerated) ||
                 physical[^1]?["Status"]?.GetValue<int>() is not (>= 200 and < 300) ||
                 attempts[id + ":attempt:" + physical.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)]?["verifiedUsage"] is null ||
                 await LoadAsync("planning-evaluation-closures", id, ct) is not null)
-                throw new InvalidOperationException("The uncovered sibling hold requires matching Server and campaign evidence for a confirmed retry and settled completion.");
+                throw new InvalidOperationException("The uncovered sibling hold requires matching Server and campaign evidence for the earlier physical attempt and its settled completion.");
             if (requireCompletedRetry)
             {
                 var completed = physical[^1]!;
@@ -543,7 +545,7 @@ internal sealed partial class BenchmarkCampaign
                     (serverResponse["usage"] as JsonObject)?.Remove(field);
                     (campaignResponse["usage"] as JsonObject)?.Remove(field);
                 }
-                if (rejected["Body"] is null || completed["Body"] is null || completed["Failure"] is not null ||
+                if ((!regenerated && rejected?["Body"] is null) || completed["Body"] is null || completed["Failure"] is not null ||
                     completed["ResponseBodyComplete"]?.GetValue<bool>() != true ||
                     completed["ProtocolComplete"]?.GetValue<bool>() == false || completed["UsageKnown"]?.GetValue<bool>() == false ||
                     !JsonNode.DeepEquals(serverResponse, campaignResponse) ||
@@ -559,6 +561,20 @@ internal sealed partial class BenchmarkCampaign
             evidence["uncovered_application_reservation_eur"] = UncoveredApplicationReservation(amount, ceiling);
         }
         return evidence;
+    }
+
+    private static bool MatchesSettledWhitespaceRegeneration(string session, JsonObject request, JsonObject journal, JsonObject? server, JsonArray attempts)
+    {
+        if (request["structuredOutputSchema"] is not JsonObject || request["useBackgroundMode"]?.GetValue<bool>() == true ||
+            server?["tenant"]?.ToString() != "benchmark" || server["session"]?.ToString() != session ||
+            server["request_hash"]?.ToString() != Hash(request) || server["reserved_attempts"]?.GetValue<int>() != 2 ||
+            journal["effective_transport_policy"] is not JsonObject capture || journal["effective_transport_policy_hash"]?.ToString() != Hash(capture) ||
+            capture["planning_transport_policy"]?["maxStructuralWhitespaceRegenerations"]?.GetValue<int>() != 1 ||
+            !JsonNode.DeepEquals(capture["planning_transport_policy"], server["policy"]) ||
+            attempts[1]?["ProtocolComplete"]?.GetValue<bool>() != true || attempts[1]?["UsageKnown"]?.GetValue<bool>() != true) return false;
+        var partial = attempts[0]?.Deserialize(LLMHttpRetryJsonContext.Default.LLMHttpAttempt);
+        return StructuredOutputStalledException.IsRecordedRegeneration(partial) &&
+            partial is { FailurePhase: "response_body", ResponseBodyComplete: false, PartialBodyBase64.Length: > 0, PartialBody.Length: > 0 };
     }
 
     private static bool ValidServerOnlyReservationEvidence(JsonObject evidence)
