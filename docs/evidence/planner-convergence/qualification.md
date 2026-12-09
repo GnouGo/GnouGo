@@ -1,5 +1,7 @@
 # Planner convergence qualification
 
+The [decision contract qualification](decision-contract.md) records the subsequent architectural changes, archived decision comparisons and validation results.
+
 The branch `feat/planner-convergence` starts at `b0c3e1d988cfac1ec91838699ce408d67c9a557d`, the head fetched from PR 120 on December 8, 2026. All builds used the existing Windows checkout. The first qualification worker was a warning-free .NET 11 Release build of `78199c2fb7d6c9cf38b04083d8ba566ded11ff0b`. Historical run records carry their actual source identities.
 
 ## December 9 campaign before verified Files publication
