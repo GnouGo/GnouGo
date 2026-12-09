@@ -613,7 +613,7 @@ internal static partial class PlanningCompactConstruction
             }
             alternatives.Add((JsonNode)branch);
         }
-        var groups = ClosedGroups(state);
+        var groups = PresentedGroups(state, context);
         var maximum = PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft);
         var localKinds = TaskKinds.Where(kind => kind is not ("operation" or "call" or "close")).ToArray();
         var composedKinds = localKinds.Where(SupportsBusinessFragment).ToArray();

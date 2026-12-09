@@ -47,6 +47,84 @@ public sealed class CompactDeferredBindingTests
         Assert.Empty(state.Construction.Compact.CurrentStep.OperationIds);
     }
 
+    [Theory]
+    [InlineData(121)]
+    [InlineData(374)]
+    [InlineData(380)]
+    [InlineData(391)]
+    public async Task GeneratedGroupChoicesAgreeAcrossPagingRecoverySchemaAndApplication(int seed)
+    {
+        var random = new Random(seed);
+        for (var sample = 0; sample < 8; sample++)
+        {
+            var (state, runtime) = ReadyKnown();
+            var count = random.Next(2, 17);
+            var expected = new HashSet<string>(StringComparer.Ordinal);
+            for (var index = 0; index < count; index++)
+            {
+                var id = "group_" + index;
+                state.Plan!.Groups.Add(new() { Id = id, Body = new() });
+                if (index % 4 == 0 || index > 1 && random.Next(2) == 0) expected.Add(id);
+                else state.Construction!.OpenScopes.Add("/groups/" + id + "/body");
+            }
+            state.Construction!.ScopeCursor = random.Next(state.Construction.OpenScopes.Count);
+            state.Construction.Compact!.InterfaceOffset = random.Next((count + 3) / 4) * 4;
+            if (sample % 2 == 0) state = PlannerFixture.Clone(state);
+            var request = PlanningCompactConstruction.ImplementationRequest(state);
+            var page = OriginalContext(request);
+            var decision = PlanningCompactConstruction.ImplementationDecision(state, page);
+            var visible = state.Plan!.Groups.Skip(state.Construction!.Compact!.InterfaceOffset).Take(4).Select(group => group.Id);
+            expected.IntersectWith(visible);
+            Assert.True(expected.SetEquals(decision.Groups), $"seed={seed}, sample={sample}");
+            Assert.Equal(state.Revision, decision.Revision);
+            var scope = decision.Scopes[random.Next(decision.Scopes.Length)];
+            var choice = expected.Order(StringComparer.Ordinal).ElementAt(random.Next(expected.Count));
+            var selected = SelectKnown(state, "call");
+            selected["step"]!["scope"] = scope;
+            foreach (var group in state.Plan!.Groups.Select(group => group.Id).Append("missing"))
+            {
+                selected["step"]!["groupId"] = group;
+                var valid = PlanningContractValidation.ValidateInstanceFindings(selected, request.StructuredOutputSchema!).Count == 0;
+                Assert.True(valid == expected.Contains(group), $"seed={seed}, sample={sample}, group={group}, scope={scope}");
+            }
+            selected["step"]!["groupId"] = choice;
+            runtime.Respond = (issued, _) => Wire(issued, selected);
+            var result = await Advance(state, runtime);
+            Assert.Empty(result.Diagnostics);
+            Assert.Single(runtime.Calls);
+            Assert.Equal(choice, result.Construction!.Compact!.CurrentStep!.GroupId);
+            Assert.Equal(scope, result.Construction.Compact.CurrentStep.Scope);
+            Assert.Equal(decision.PlanHash, PlanningConstruction.Hash(result.Plan));
+        }
+    }
+
+    [Theory]
+    [InlineData("frontier")]
+    [InlineData("requirements")]
+    [InlineData("permission")]
+    [InlineData("edit")]
+    public async Task RecoveredDecisionRefusesChangedAuthorityBeforeDispatch(string change)
+    {
+        var (state, runtime) = ReadyKnown();
+        state.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        var issued = PlanningModelCalls.PrepareRequest(state, state.Phase, request.Prompt, request.StructuredOutputSchema!.AsObject());
+        state.PendingCall = new() { Id = issued.ClientRequestId!, Purpose = state.Phase, Request = issued,
+            DecisionBasis = PlanningCompactConstruction.DecisionBasis(state) };
+        state = PlannerFixture.Clone(state);
+        switch (change)
+        {
+            case "frontier": state.Construction!.OpenScopes.Clear(); break;
+            case "requirements": state.Requirements!.Inputs!.Add(new() { Name = "new_input" }); break;
+            case "permission": state.Catalog!.Policy.DeniedCapabilityIds.Add("denied"); break;
+            case "edit": state.EditablePaths = ["/root/outputs"]; break;
+        }
+        await Assert.ThrowsAsync<PlanningConflictException>(() => PlanningModelCalls.CallAsync(state, runtime,
+            state.Phase, request.Prompt, request.StructuredOutputSchema.AsObject(), PlannerFixture.Ct));
+        Assert.Empty(runtime.Calls);
+        Assert.Equal(issued.Prompt, state.PendingCall!.Request.Prompt);
+    }
+
     [Fact]
     public async Task KnownClosedGroupAndRelatedCachedOperationBindInOneSelection()
     {
@@ -743,6 +821,7 @@ public sealed class CompactDeferredBindingTests
         state.Plan.Groups.AddRange([new() { Id = "worker" }, new() { Id = "unfinished" }]);
         state.Construction!.OpenScopes.Add("/groups/unfinished/body");
         state.Construction.Compact!.CurrentStep!.CloseRequirementIds = ["req_0"];
+        state.Construction.Evidence = new() { ["group:worker"] = PlanningCompactConstruction.GroupInterface(state, "worker") };
         var original = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
         var schema = PlanningCompactConstruction.DiscoverySchema(state);
         var request = PlanningCompactConstruction.Request(PlanningCompactConstruction.DiscoveryGuidance(state),

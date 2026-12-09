@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
 
@@ -25,7 +26,7 @@ internal static partial class PlanningCompactConstruction
             .Concat(construction.OpenScopes.Where(path => page["evidence"]?["scope:" + path]?["path"]?.ToString() == path));
         var scopes = (replacement is null ? visible : [replacement]).Intersect(construction.OpenScopes, StringComparer.Ordinal);
         return new(state.Revision, PlanningConstruction.Hash(state.Plan), block?.Id, replacement, CompletionOnly(state),
-            [.. scopes], ClosedGroups(state), requirements, [.. requirements.Where(id => CanClaimRequirementCompletion(state, id))],
+            [.. scopes], PresentedGroups(state, page), requirements, [.. requirements.Where(id => CanClaimRequirementCompletion(state, id))],
             [.. OutputPage(state).Select(output => output.Name)], ResolvePresentedOperations(state, page));
     }
 
@@ -54,7 +55,20 @@ internal static partial class PlanningCompactConstruction
     }
 
     internal static ImmutableArray<string> ClosedGroups(PlanningSession state) =>
-        [.. (state.Plan?.Groups ?? []).Where(group => !GroupBodyOpen(state.Construction!.OpenScopes, group.Id)).Select(group => group.Id)];
+        [.. (state.Plan?.Groups ?? []).Where(group => !GroupBodyOpen(state.Construction!.OpenScopes, group.Id) &&
+            (PlanningTokenThresholds.OptimizationAdvisory(state.Request) || group.Id.EnumerateRunes().Count() <= 96)).Select(group => group.Id)];
+
+    private static ImmutableArray<string> PresentedGroups(PlanningSession state, JsonObject page)
+    {
+        var evidence = page["evidence"] as JsonObject ?? [];
+        var directories = evidence.Where(item => item.Key.StartsWith("page:interfaces:", StringComparison.Ordinal))
+            .Select(item => item.Value).Prepend(page["interfaces"]).OfType<JsonArray>();
+        var ids = directories.SelectMany(rows => rows.OfType<JsonObject>()).Select(row => row["group"]?.ToString())
+            .Concat(evidence.Where(item => item.Key.StartsWith("group:", StringComparison.Ordinal) &&
+                item.Value?["id"]?.ToString() == item.Key[6..]).Select(item => item.Key[6..]))
+            .Append(State(state).CurrentStep?.GroupId).OfType<string>();
+        return [.. ids.Intersect(ClosedGroups(state), StringComparer.Ordinal)];
+    }
 
     private static IEnumerable<OfferedOperation> PresentedOperations(JsonNode page)
     {

@@ -68,4 +68,10 @@ checked independently each time.
 
 Before fresh local code review planning, the runner checks the campaign's completed native SDK Chat Completions attempts on the pinned endpoint and model. A confirmed rejection of an explicit tool reasoning setting fails preflight. If the default was rejected, the runner can capture `none` when a metered success used the same tool definitions and wire settings. The check issues no provider request. Retained sessions keep their original profile. Final verification still requires the SDK to inspect the pinned checkout and deliver the review.
 
+For a retained Server selection, discovery or extension request, run the following command against its existing campaign workspace. It checks the original receipt against the exact issued schema, then measures a freshly prepared request at the same accepted plan. The output reports both request sizes, both schema checks, elapsed preparation time and the accepted plan hash. The command performs no inference or workflow execution.
+
+```sh
+dotnet run --project tests/GnOuGo.Agent.Planning.Benchmark -c Release -- --schema-portability decision-replay --workspace "<campaign workspace>" --campaign "<campaign>" --run "<run>" --revision <issued-revision>
+```
+
 The [planner architecture](../../docs/workflow-planning-v9.md) describes construction, approval and replay. The [frozen campaign procedures and authorization history](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/tests/GnOuGo.Agent.Planning.Benchmark/README.md) document the commands and gates used for earlier runs. Their scoped grants apply only to their recorded owners.

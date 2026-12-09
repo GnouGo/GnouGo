@@ -86,6 +86,12 @@ internal static class SchemaPortabilityCampaign
         var records = KeyVaultBenchmarkModel.WorkspaceRecords(root);
         var campaignId = Option(args, "--campaign") ?? throw new ArgumentException("Supply a new --campaign.");
         var campaign = new BenchmarkCampaign(records, campaignId);
+        if (phase == "decision-replay")
+        {
+            var revision = long.Parse(RequiredOption(args, "--revision"), System.Globalization.CultureInfo.InvariantCulture);
+            Console.WriteLine((await HistoricalDecisionReplay.ReadAsync(campaign, RequiredOption(args, "--run"), revision, CancellationToken.None)).ToJsonString());
+            return;
+        }
         if (phase == "scenario-outcome")
         {
             Console.WriteLine((await LiveCampaignEvidence.ScenarioOutcomeAsync(campaign, RequiredOption(args, "--run"), CancellationToken.None)).ToJsonString());

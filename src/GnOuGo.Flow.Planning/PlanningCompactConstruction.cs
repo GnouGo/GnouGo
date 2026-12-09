@@ -997,6 +997,14 @@ internal static partial class PlanningCompactConstruction
             ["evidence"] = evidence?.DeepClone(),
             ["diagnostics"] = PlanningJsonTransport.Diagnostics(state.Diagnostics)
         };
+        if (state.Plan is not null)
+        {
+            // Discovery can retrieve the existing interface directory without
+            // inlining unrelated tasks or groups into every selected action.
+            var cursor = State(state).InterfaceOffset;
+            context["directoryEvidence"]!["interfaces"] = evidence?.ContainsKey("page:interfaces:" + cursor) == true
+                ? NextInterfacePage(state, cursor, skipRetained: true) : "page:interfaces:" + cursor;
+        }
         if (upcoming.Length > 1)
         {
             var pages = new JsonArray(upcoming.Select(entry => (JsonNode)new JsonObject
