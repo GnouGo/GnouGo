@@ -205,7 +205,11 @@ public sealed class TentativeScopeBusinessRepairTests
         candidate = state.Construction!.Candidate!;
         Assert.Contains(state.Diagnostics, diagnostic => diagnostic.Code == "CONSTRUCTION_BUSINESS_REVIEW");
         Assert.Equal(priorPaths, candidate.AuthorizedPaths!.Order());
-        Assert.Equal(priorPaths, candidate.Reviews.Last()["pendingRepairPaths"]!.AsArray().Select(path => path!.ToString()).Order());
+        // The guard edit invalidated the accepted branch. Its child keeps the
+        // original patch slot but cannot acquire fresh checkpoint authority.
+        if (transform) Assert.Contains("project", state.Construction.Checkpoints.Single().InvalidatedTaskIds);
+        Assert.Equal(priorPaths.Where(path => path != "/tasks/project/inputs"),
+            candidate.Reviews.Last()["pendingRepairPaths"]!.AsArray().Select(path => path!.ToString()).Order());
         Assert.Equal(fallback, Assert.Single(candidate.Reviews.Last()["readOnlyTargets"]!.AsArray())!.ToString());
         Assert.Equal(accepted, PlanningConstruction.Hash(state.Plan));
     }

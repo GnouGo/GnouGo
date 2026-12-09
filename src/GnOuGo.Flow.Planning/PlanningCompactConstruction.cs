@@ -45,10 +45,10 @@ internal static partial class PlanningCompactConstruction
     internal static string DiscoveryGuidance(PlanningSession state) => (PlanningDiscoveryFocus.Enabled(state)
         ? "Choose an issued focus for the goal/prerequisite. Justify sources by description. Bind inspected IDs directly. Try alternatives after exploratory failure. " : "") + $"""
         Resolve the current implementation cursor within its selected scope and obligations. Inspect direct and composed effects before claiming absence.
-        Choose one action, others null. Bind the anchor, optional closed groupId and required inspected operations. Reuse accepted producers, acknowledgements and checks. Include cleanup. closeScopes:[] keeps scopes open, [scope] closes the offered boundary, else null.
+        Choose one action, others null. Bind the anchor, optional closed groupId and only operations this workflow must invoke (inspected IDs on any page). Reuse accepted work, returned acknowledgements and host or operation checks. Include required producers and cleanup. Draft helpers later. closeScopes:[] keeps scopes open, [scope] closes its offered boundary, otherwise null.
         {ContainerBoundaryGuidance} value json_encode serializes supplied runtime values as JSON text without an encoder MCP. extract preserves observations. Eligible interpret derives typed data from inputs with the runtime LLM. External facts and actions require authorized operations. {SelectedExpectationsSemantics}
-        Verify setup, handles and permissions. Bind caller inputs at runtime. Obtain missing data via prerequisites or clarify missing business facts.
-        discoveryRequests pages by source/cursor with null query and operationIds. With null cursor, inspect offered operationIds. The host follows continuations. Read earlier descriptions via evidenceRequests. {EvidenceBatchGuidance(state)} Metadata grants no execution authority.
+        The host verifies contracts before drafting. Ground setup, handles and permissions. Bind caller inputs at runtime. Obtain missing data via executable prerequisites. Clarify missing business facts.
+        discoveryRequests pages by source/cursor with query:null, operationIds:null. With cursor:null, offered operationIds inspect contracts without binding. The host follows continuations. Read offered earlier descriptions via evidenceRequests. {EvidenceBatchGuidance(state)} Metadata grants no execution authority.
         """ + (CanReportCapabilityGap(state)
             ? "\nIf a required effect is still unavailable, report capabilityGap with its original requirement and the composition you examined."
             : "") + (CanClaimCurrentBlockCompletion(state)
