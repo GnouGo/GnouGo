@@ -554,7 +554,7 @@ internal static partial class PlanningCompactConstruction
         if (task.Kind != "call") return PlanningRepairContext.Ports(task, state);
         var plan = state.Construction?.Candidate?.Plan ?? state.Plan;
         var group = plan?.Groups.SingleOrDefault(g => g.Id == task.Group);
-        return group is null || (state.Construction!.Candidate?.OpenScopes ?? state.Construction.OpenScopes).Contains("/groups/" + group.Id + "/body", StringComparer.Ordinal)
+        return group is null || GroupBodyOpen(state.Construction!.Candidate?.OpenScopes ?? state.Construction.OpenScopes, group.Id)
             ? [] : group.Body.Outputs.Select(output => output.Name);
     }
 

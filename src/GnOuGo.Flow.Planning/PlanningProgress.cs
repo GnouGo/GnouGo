@@ -454,7 +454,7 @@ internal static class PlanningProgress
                     ["requires"] = Value(owner.Requires), ["after"] = Strings(owner.DependsOn.Select(TaskIdentity).Order(StringComparer.Ordinal)),
                     ["parallel"] = owner.Parallel, ["maxItems"] = owner.MaxItems, ["maxConcurrency"] = owner.MaxConcurrency,
                     ["parent"] = scope.Parent is null ? null : ScopeIdentity(scope.Parent.Path, includeSequence) });
-            var group = plan.Groups.SingleOrDefault(item => ReferenceEquals(item.Body, scope.Source));
+            var group = scope.Group;
             return group is null ? "scope" : "group:" + Hash(JsonSerializer.SerializeToNode(group.Inputs, PlanningJsonContext.Default.ListTaskInput));
         }
 

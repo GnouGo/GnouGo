@@ -440,7 +440,7 @@ internal static partial class PlanningCompactConstruction
                         // never a currently proposed group's tentative exports.
                         var ports = (site.Task.Kind == "call"
                             ? state.Plan!.Groups.Where(group => group.Id == site.Task.Group &&
-                                !construction.OpenScopes.Contains("/groups/" + group.Id + "/body", StringComparer.Ordinal))
+                                !GroupBodyOpen(construction.OpenScopes, group.Id))
                                 .SelectMany(group => group.Body.Outputs.Select(output => output.Name))
                             : PlanningRepairContext.Ports(site.Task, state)).ToArray();
                         entry["evidence"] = "task:" + id;

@@ -1077,11 +1077,11 @@ internal static partial class PlanningCompactConstruction
         return new JsonArray(paths.Select(path => symbols.Scopes.Single(s => s.Path == path))
             .Select(s =>
             {
-                var group = state.Plan?.Groups.SingleOrDefault(g => s.Path == "/groups/" + g.Id + "/body");
+                var group = s.Parent is null ? s.Group : null;
                 var opening = group is null ? null : GroupOpening(state, group.Id);
                 var objective = s.Owner?.Objective ?? opening?.Objective;
                 var description = objective is null ? null : NavigationDescription(objective);
-                var inputGroup = group ?? ScopeGroup(state, s.Path, symbols);
+                var inputGroup = s.Group;
                 var entry = TrimNavigation(new JsonObject { ["path"] = s.Path, ["owner"] = s.Owner?.Id, ["kind"] = group is null ? s.Owner?.Kind : "group",
                 ["objective"] = description, [ObjectiveTextCompleteField(state)] = objective is null ? null : JsonValue.Create(description == objective),
                 ["requirementIds"] = opening is null ? null : new JsonArray(opening.RequirementIds.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()),
@@ -1359,9 +1359,7 @@ internal static partial class PlanningCompactConstruction
     internal static TaskGroup? ScopeGroup(PlanningSession state, string scope, TaskPlanSymbols? symbols = null)
     {
         if (state.Plan is not { Groups.Count: > 0 } plan) return null;
-        var owner = (symbols ?? new TaskPlanSymbols(plan)).FindScope(scope);
-        while (owner?.Parent is not null) owner = owner.Parent;
-        return owner is null ? null : plan.Groups.SingleOrDefault(group => ReferenceEquals(group.Body, owner.Source));
+        return (symbols ?? new TaskPlanSymbols(plan)).FindScope(scope)?.Group;
     }
 
     private static PlanningConstructionStep? GroupOpening(PlanningSession state, string id) => state.Construction!.Checkpoints

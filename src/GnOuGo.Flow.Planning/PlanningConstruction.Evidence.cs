@@ -229,7 +229,7 @@ internal static partial class PlanningConstruction
     {
         var construction = state.Construction!;
         var plan = construction.Candidate?.Plan ?? state.Plan ?? InitialPlan(state);
-        var scope = new TaskPlanSymbols(plan).Scopes.SingleOrDefault(scope => scope.Path == path);
+        var scope = new TaskPlanSymbols(plan).FindScope(path);
         if (scope is null) return null;
         var value = new JsonObject
         {
@@ -242,8 +242,8 @@ internal static partial class PlanningConstruction
             ["continuation"] = "Use page:tasks:<offset> for the complete task directory; scope children retain their original identities."
         };
         if (path == "/root") value["inputs"] = Node(plan.Inputs, PlanningJsonContext.Default.ListTaskInput);
-        if (PlanningCompactConstruction.ScopeGroup(state, path) is { } group)
-            value["group"] = PlanningCompactConstruction.GroupInterface(state, group.Id);
+        if (scope.Group is { } group)
+            value["group"] = PlanningCompactConstruction.GroupInterface(state, group.Id, candidate: construction.Candidate is not null);
         return value;
     }
 
