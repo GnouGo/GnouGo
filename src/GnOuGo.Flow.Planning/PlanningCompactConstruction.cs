@@ -229,44 +229,33 @@ internal static partial class PlanningCompactConstruction
     internal static JsonObject ImplementationSchema(PlanningSession state, JsonObject? page = null, TaskPlanSymbols? symbols = null)
     {
         var displayed = page ?? ImplementationContext(state);
-        var compact = State(state);
-        var replacement = compact.ReplacementScope;
-        var outputs = OutputPage(state).Select(o => o.Name).ToArray();
-        var requirements = CurrentBlock(state)?.RequirementIds.ToArray() ?? SelectionRequirementIds(state);
-        var closingRequirements = requirements.Where(id => CanClaimRequirementCompletion(state, id)).ToArray();
-        var scopes = replacement is null
-            ? (displayed["scopes"] as JsonArray ?? ScopeDirectory(state)).Select(scope => scope!["path"]!.ToString())
-                .Concat(state.Construction!.OpenScopes.Where(path => displayed["evidence"]?["scope:" + path] is JsonObject detail && detail["path"]?.ToString() == path))
-                .Distinct(StringComparer.Ordinal).ToArray() : null;
-        const int groupMenuSize = 8;
-        var closedGroups = state.Plan?.Groups.Where(group => !GroupBodyOpen(state.Construction!.OpenScopes, group.Id))
-            .Select(group => group.Id).Take(groupMenuSize + 1).ToArray() ?? [];
-        var hasClosedGroup = closedGroups.Length > 0;
-        JsonObject GroupId()
-        {
-            var schema = Text(state, 96);
-            if (closedGroups.Length <= groupMenuSize) schema["enum"] = List(closedGroups);
-            return schema;
-        }
-        var completionOnly = CompletionOnly(state);
+        var decision = ImplementationDecision(state, displayed);
+        var replacement = decision.ReplacementScope;
+        var outputs = decision.Outputs;
+        var requirements = decision.Requirements;
+        var closingRequirements = decision.ClosingRequirements;
+        var scopes = decision.Scopes;
+        var hasClosedGroup = !decision.Groups.IsEmpty;
+        JsonObject GroupId() => PlanningSchemas.Enum([.. decision.Groups]);
+        var completionOnly = decision.CompletionOnly;
         var offersScopeReuse = false;
         var kinds = completionOnly ? ["close"] : TaskKinds.Where(kind => (kind != "call" || hasClosedGroup) && (kind != "operation")).ToArray();
         JsonObject RequirementIds(int minimum) => requirements is { Length: > 0 }
-            ? PlanningSchemas.Array(PlanningSchemas.Enum(requirements), minimum, PlanningOptimizationThresholds.Maximum(state, 4)) : Strings(state, minimum, PlanningOptimizationThresholds.Maximum(state, 4));
+            ? PlanningSchemas.Array(PlanningSchemas.Enum([.. requirements]), minimum, PlanningOptimizationThresholds.Maximum(state, 4)) : Strings(state, minimum, PlanningOptimizationThresholds.Maximum(state, 4));
         var selectedRequirements = replacement is not null && requirements is { Length: > 0 }
-            ? PlanningSchemas.Array(PlanningSchemas.Enum(requirements), requirements.Length, requirements.Length)
+            ? PlanningSchemas.Array(PlanningSchemas.Enum([.. requirements]), requirements.Length, requirements.Length)
             : RequirementIds(1);
         var step = PlanningSchemas.Object(("scope", replacement is not null ? PlanningSchemas.Enum(replacement)
-                : scopes is { Length: > 0 } ? PlanningSchemas.Enum(scopes) : Text(state, 192)),
+                : scopes is { Length: > 0 } ? PlanningSchemas.Enum([.. scopes]) : Text(state, 192)),
             ("kind", !completionOnly ? PlanningSchemas.Nullable(PlanningSchemas.Enum(kinds)) : PlanningSchemas.Enum(kinds)),
             ("objective", Text(state, 512)), ("requirementIds", selectedRequirements), ("inputs", PlanningSchemas.Array(PlanningSchemas.Ref("import"), 0, PlanningOptimizationThresholds.Maximum(state, 8))),
             ("groupId", hasClosedGroup ? PlanningSchemas.Nullable(GroupId()) : PlanningSchemas.Type("null")),
             ("dependencyTaskIds", Strings(state, 0, PlanningOptimizationThresholds.Maximum(state, 8))), ("expectedOutputs", Strings(state, 0, PlanningOptimizationThresholds.Maximum(state, 4))),
             ("closeRequirementIds", closingRequirements.Length == 0 ? EmptyArray() :
-                PlanningSchemas.Array(PlanningSchemas.Enum(closingRequirements), 0, PlanningOptimizationThresholds.Maximum(state, 4))));
+                PlanningSchemas.Array(PlanningSchemas.Enum([.. closingRequirements]), 0, PlanningOptimizationThresholds.Maximum(state, 4))));
         if (outputs.Length > 0)
         {
-            step["properties"]!["outputNames"] = PlanningSchemas.Array(PlanningSchemas.Enum(outputs), 0, PlanningOptimizationThresholds.Maximum(state, 8));
+            step["properties"]!["outputNames"] = PlanningSchemas.Array(PlanningSchemas.Enum([.. outputs]), 0, PlanningOptimizationThresholds.Maximum(state, 8));
             step["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("outputNames"));
         }
         {
@@ -295,10 +284,7 @@ internal static partial class PlanningCompactConstruction
             var branches = step["anyOf"] is JsonArray alternatives ? alternatives.OfType<JsonObject>().ToArray() : [step];
             var template = branches[0];
             var choices = new JsonArray();
-            var known = new[] { displayed["knownOperations"] }.Concat((displayed["evidence"] as JsonObject ?? [])
-                    .Where(item => item.Key.StartsWith("page:operations:", StringComparison.Ordinal)).Select(item => item.Value))
-                    .SelectMany(value => value?["items"] as JsonArray ?? []).Select(item => item!["id"]!.ToString())
-                    .Intersect(SelectionOperationIds(state, displayed["rebuild"]), StringComparer.Ordinal).ToArray();
+            var known = decision.Operations.Select(operation => operation.Id).ToArray();
             foreach (var branch in branches)
             {
                 if (completionOnly) continue;
@@ -324,7 +310,7 @@ internal static partial class PlanningCompactConstruction
                     ? PlanningSchemas.Array(PlanningSchemas.Enum(known), 0, PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft)) : EmptyArray(), PlanningSchemas.Type("null"));
                 choices.Add((JsonNode)local);
             }
-            foreach (var scope in replacement is not null ? [replacement] : scopes ?? state.Construction!.OpenScopes.ToArray())
+            foreach (var scope in scopes)
             {
                 symbols ??= new TaskPlanSymbols(state.Plan ?? new TaskPlan());
                 var close = template.DeepClone().AsObject();
@@ -383,7 +369,7 @@ internal static partial class PlanningCompactConstruction
                 branch["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("closeScopes"));
             }
         }
-        var schema = PlanningSchemas.Object(("baseHash", PlanningSchemas.Enum(PlanningConstruction.Hash(state.Plan))),
+        var schema = PlanningSchemas.Object(("baseHash", PlanningSchemas.Enum(decision.PlanHash)),
             ("step", requirements is { Length: 0 } || scopes is { Length: 0 } ? PlanningSchemas.Type("null") : PlanningSchemas.Nullable(step)),
             ("evidenceRequests", PlanningSchemas.Nullable(PlanningSchemas.Array(Text(state, 2048), 1, PlanningOptimizationThresholds.Maximum(state, 4)))),
             ("clarifications", PlanningSchemas.Nullable(PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request)))));
