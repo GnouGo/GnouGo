@@ -409,6 +409,18 @@ omitted the inline root view on both builds. All 158 deferred-binding and
 draft-navigation tests passed, including retrieval of large input defaults.
 The replay issued zero calls and produced no workbook.
 
+At revisions 111 and 138 the Amazon compiler rejected `prefixAvailable` as
+opaque. The search-review branches both exported a boolean. One came from a
+described tool output and the other had only a type. The merge retained the
+two alternatives but lost their shared boolean type at the root. Replaying
+the exact candidates after preserving that type cleared both guard findings.
+Revision 111 still lacked the selected business operation. Revision 138
+cleared both compiler and construction checks. The replay preserved the
+accepted plan hash and issued zero model calls. All 51 conditional-interface,
+loop guard and precondition tests passed, including execution on either branch
+and rejection of heterogeneous whole-object exports, null, strings and opaque
+alternatives.
+
 ### Local code-review eligibility
 
 The existing full-history SlimFaas checkout has the upstream origin. Neither

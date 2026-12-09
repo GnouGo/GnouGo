@@ -981,7 +981,12 @@ public sealed partial class TaskPlanCompiler
         // On merge the broader original contract applies again, including all its root constraints.
         if (wholeResults && PlanningContractShapes.IsNonNullVariantOf(first, second)) return (second, true);
         if (wholeResults && PlanningContractShapes.IsNonNullVariantOf(second, first)) return (first, true);
-        return (new() { ["anyOf"] = new JsonArray(first.DeepClone(), second.DeepClone()) }, false);
+        var merged = new JsonObject { ["anyOf"] = new JsonArray(first.DeepClone(), second.DeepClone()) };
+        // Both explicit exports guarantee a boolean, even when their annotations
+        // or value constraints differ. Keep both original contracts on the join.
+        if (first["type"]?.ToString() == "boolean" && second["type"]?.ToString() == "boolean")
+            merged["type"] = "boolean";
+        return (merged, false);
     }
 
     private static Dictionary<string, Bound> WorkflowResult(string key, PlanningWorkflow workflow, IReadOnlyDictionary<string, Bound>? exports = null) =>
@@ -1015,7 +1020,9 @@ public sealed partial class TaskPlanCompiler
     {
         if (value.Schema["type"]?.ToString() == "boolean") return;
         var name = operand.Kind is "input" or "output" ? PlanningReviewFormatter.Describe(operand) : operand.Kind;
-        var message = $"Conditions require a boolean business value. The operand '{name}' has contract {Describe(value.Schema)}.";
+        var shape = value.Schema["type"] is null && (value.Schema["anyOf"] ?? value.Schema["oneOf"]) is JsonArray
+            ? ItemShape(value.Schema, 0) : Describe(value.Schema);
+        var message = $"Conditions require a boolean business value. The operand '{name}' has contract {shape}.";
         if (value.Schema["type"] is JsonArray types && types.Count == 2 &&
             types.Any(type => type?.ToString() == "boolean") && types.Any(type => type?.ToString() == "null"))
             message += " When the requirement needs an affirmative flag, compare this operand to literal true using equal. A null flag fails that comparison.";

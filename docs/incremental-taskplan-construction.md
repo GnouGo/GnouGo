@@ -98,3 +98,9 @@ If the resulting candidate exactly restores the complete pre-rollback plan on
 the post-rollback baseline, the local business reviewer must assess that reason
 before acceptance. The review uses the existing obligations, evidence and
 repair permissions. A protected guard change still requires scoped authority.
+
+When both branches explicitly export a boolean, a downstream guard can use
+that export even if one branch includes different schema annotations or value
+constraints. The merged contract retains both original alternatives. A
+nullable, mixed or opaque alternative still requires the caller to establish
+a boolean value before using it as a guard.

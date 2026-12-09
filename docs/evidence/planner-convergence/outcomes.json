@@ -3488,6 +3488,20 @@
         "passed": 158,
         "skipped": 0,
         "total": 158
+      },
+      "scope-final-planner-full": {
+        "elapsed_seconds": "1698.0059923000008",
+        "failed": 0,
+        "passed": 3595,
+        "skipped": 0,
+        "total": 3595
+      },
+      "union-guard-authority": {
+        "elapsed_seconds": "144.26499200000399",
+        "failed": 0,
+        "passed": 51,
+        "skipped": 0,
+        "total": 51
       }
     },
     "provider_free_replays": {
@@ -3595,6 +3609,34 @@
         "checkpoint_count": 0,
         "saved_prompts_unchanged": true,
         "selection_revision_5_inline_root_omitted_both": true,
+        "dispatches": 0
+      },
+      "amazon_conditional_boolean_export": {
+        "run": "amazon-98080f4a-fresh",
+        "accepted_plan_sha256": "5dcb5a5fe4d29ceb8de9d445d722e4e1c03f2bd6ae13ea2094d0d61d22a07b37",
+        "candidates": [
+          {
+            "revision": 111,
+            "candidate_sha256": "b6d2292ff4aecd1f4ff51bb5ee49e3b93ea5c82957d5474dbb7a0fd8f83c5702",
+            "checkpoints": 3,
+            "original_findings": [
+              "TASK_CONDITION_TYPE@/tasks/step_3_search_decision/condition/items/1",
+              "REQUIREMENT_OPERATION_MISSING@/construction/candidate"
+            ],
+            "remaining_findings": [
+              "REQUIREMENT_OPERATION_MISSING@/construction/candidate"
+            ]
+          },
+          {
+            "revision": 138,
+            "candidate_sha256": "a00b4cb13022cb228212f41bbe0703d8492d06034be0d6e58e6344722ef4ca9c",
+            "checkpoints": 4,
+            "original_findings": [
+              "TASK_CONDITION_TYPE@/tasks/step_4_prefix_decision/condition/items/1"
+            ],
+            "remaining_findings": []
+          }
+        ],
         "dispatches": 0
       },
       "keyvault_paging_sql_snapshots": [
