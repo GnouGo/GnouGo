@@ -2078,5 +2078,498 @@
         "windows-server"
       ]
     }
+  },
+  "continuation_2026_12_09": {
+    "reference": "0530e35f4b57f329fdbf18eac966206be20290a8",
+    "worker": "08565ef23b1d25259cdc06b3c994e0e326b90a84",
+    "repair_source": "db3164b6a96c1df7c18c198fc7101b55764f9dfd",
+    "campaign": "pr120-agent-routing-20261126-30",
+    "configuration": "a9dc945ab2e96ff56ba3191ddb4c8e951478756931cd7ad139de8824f313c5c6",
+    "spending_authorization": {
+      "previousCeilingEur": 220,
+      "ceilingEur": 250,
+      "authorizedAtUtc": "2026-12-09T07:13:16.6480485+00:00",
+      "authorizationHash": "3cfd314ec661a1d7ef13baf313a3f0e6e21946b80e7432163ef87753fe6f1191"
+    },
+    "ledger_matched_replays": {
+      "0530e35f4b57f329fdbf18eac966206be20290a8": {
+        "httpLedgerReadMs": {
+          "cold": 245280.0131,
+          "warm": 5518.9781,
+          "campaignLease": 7.1018,
+          "sameAccounting": true
+        },
+        "applicationReservationVerificationMs": 13720.6072
+      },
+      "e0a4f8f98bc25ce051df874500bdd915d2bdd075": {
+        "httpLedgerReadMs": {
+          "cold": 187562.6628,
+          "warm": 2736.9353,
+          "campaignLease": 8.6363,
+          "sameAccounting": true
+        },
+        "keyVaultGetStages": {
+          "cold": {
+            "gate": {
+              "count": 4711,
+              "ms": 1.3096999999999117
+            },
+            "connection": {
+              "count": 4711,
+              "ms": 1571.1067000000035
+            },
+            "key_read": {
+              "count": 4711,
+              "ms": 777.2441000000016
+            },
+            "snapshot": {
+              "count": 4710,
+              "ms": 11415.26810000005
+            },
+            "audit": {
+              "count": 4710,
+              "ms": 5899.7114
+            },
+            "decrypt_verify": {
+              "count": 4710,
+              "ms": 155267.95430000013
+            }
+          },
+          "warm": {
+            "gate": {
+              "count": 1,
+              "ms": 0.0005
+            },
+            "connection": {
+              "count": 1,
+              "ms": 0.3397
+            },
+            "key_read": {
+              "count": 1,
+              "ms": 0.2234
+            }
+          }
+        },
+        "applicationReservationVerificationMs": 10480.1582
+      },
+      "96bf5148cebee9fa8849f848ead32ed8a03cb61f": {
+        "httpLedgerReadMs": {
+          "cold": 106909.4418,
+          "warm": 4012.4712,
+          "campaignLease": 8.3785,
+          "sameAccounting": true
+        },
+        "keyVaultGetStages": {
+          "cold": {
+            "gate": {
+              "count": 4711,
+              "ms": 1.2387999999999229
+            },
+            "connection": {
+              "count": 4711,
+              "ms": 1531.385799999998
+            },
+            "key_read": {
+              "count": 4711,
+              "ms": 763.3028999999999
+            },
+            "snapshot": {
+              "count": 4710,
+              "ms": 11505.967700000037
+            },
+            "audit": {
+              "count": 4710,
+              "ms": 5635.187600000009
+            },
+            "decrypt_verify": {
+              "count": 4710,
+              "ms": 76033.2336
+            }
+          },
+          "warm": {
+            "gate": {
+              "count": 1,
+              "ms": 0.0004
+            },
+            "connection": {
+              "count": 1,
+              "ms": 0.3114
+            },
+            "key_read": {
+              "count": 1,
+              "ms": 0.1769
+            }
+          }
+        },
+        "applicationReservationVerificationMs": 5662.9199
+      },
+      "08565ef23b1d25259cdc06b3c994e0e326b90a84": {
+        "httpLedgerReadMs": {
+          "cold": 101639.4856,
+          "warm": 2839.8717,
+          "campaignLease": 7.162,
+          "sameAccounting": true
+        },
+        "keyVaultGetStages": {
+          "cold": {
+            "gate": {
+              "count": 4711,
+              "ms": 1.187899999999928
+            },
+            "connection": {
+              "count": 4711,
+              "ms": 1499.8860000000006
+            },
+            "key_read": {
+              "count": 4711,
+              "ms": 762.447200000001
+            },
+            "snapshot": {
+              "count": 4710,
+              "ms": 10479.019400000023
+            },
+            "audit": {
+              "count": 4710,
+              "ms": 5681.74710000002
+            },
+            "decrypt_verify": {
+              "count": 4710,
+              "ms": 72368.70499999996
+            }
+          },
+          "warm": {
+            "gate": {
+              "count": 1,
+              "ms": 0.0006
+            },
+            "connection": {
+              "count": 1,
+              "ms": 0.3414
+            },
+            "key_read": {
+              "count": 1,
+              "ms": 0.2085
+            }
+          }
+        },
+        "applicationReservationVerificationMs": 6823.1568
+      }
+    },
+    "logical_request_replays": [
+      {
+        "sample": "amazon-a7791bc7-fresh-readback",
+        "phase": "construction_discovery",
+        "revision": 27,
+        "ms": 834.722,
+        "logicalBytes": 96910,
+        "promptBytes": 64544,
+        "schemaBytes": 9617,
+        "historicalIssuedBytes": 95349,
+        "beforeLogicalBytes": 99937
+      },
+      {
+        "sample": "amazon-first-products-20261130-a-readback",
+        "phase": "construction_draft",
+        "revision": 232,
+        "ms": 662.5592,
+        "logicalBytes": 98672,
+        "promptBytes": 62611,
+        "schemaBytes": 8290,
+        "historicalIssuedBytes": 444793,
+        "beforeLogicalBytes": 99138
+      },
+      {
+        "sample": "deck-adc2b5e2-positions-a-readback",
+        "phase": "construction_implementation",
+        "revision": 303,
+        "ms": 11456.3876,
+        "logicalBytes": 97272,
+        "promptBytes": 61923,
+        "schemaBytes": 10823,
+        "historicalIssuedBytes": 99352,
+        "beforeLogicalBytes": 100012
+      },
+      {
+        "sample": "deck-36-stopped",
+        "phase": "construction_draft",
+        "revision": 80,
+        "ms": 327.8653,
+        "logicalBytes": 63340,
+        "promptBytes": 33140,
+        "schemaBytes": 20880,
+        "historicalIssuedBytes": 63566,
+        "beforeLogicalBytes": 64249
+      }
+    ],
+    "historical_native_and_local_serializations": [
+      {
+        "sample": "amazon-a7791bc7-fresh-readback",
+        "phase": "construction_discovery",
+        "latest": true,
+        "requestHash": "ad1839b73baf48c0c8caebd3f5169649991b941cfebe5ab3b00500b7bd92bf3d",
+        "logicalBytes": 95349,
+        "wireBytes": null,
+        "attempts": null,
+        "inputTokens": null,
+        "outputTokens": null
+      },
+      {
+        "sample": "amazon-a7791bc7-fresh-readback",
+        "phase": "construction_discovery",
+        "latest": false,
+        "requestHash": "cda192e8a4acdcc9501f9e7477821a4ce7166254a4baad92dd31082d8558c80f",
+        "logicalBytes": 50820,
+        "wireBytes": 50614,
+        "attempts": 1,
+        "inputTokens": 9995,
+        "outputTokens": 353,
+        "matchesHistoricalBody": true,
+        "protocol": "chat",
+        "beforeLocalEnvelopeBytes": 99730,
+        "releaseLocalEnvelopeBytes": 96703
+      },
+      {
+        "sample": "amazon-first-products-20261130-a-readback",
+        "phase": "construction_draft",
+        "latest": true,
+        "requestHash": "c691ba9dfa466668dbe509b42557bdb956e1e32eea7883413f413b7c44d6d9ec",
+        "logicalBytes": 444793,
+        "wireBytes": 444586,
+        "attempts": 1,
+        "inputTokens": null,
+        "outputTokens": null,
+        "matchesHistoricalBody": true,
+        "protocol": "chat",
+        "beforeLocalEnvelopeBytes": 98931,
+        "releaseLocalEnvelopeBytes": 98465
+      },
+      {
+        "sample": "amazon-first-products-20261130-a-readback",
+        "phase": "construction_draft",
+        "latest": false,
+        "requestHash": "bfe3de75cd1e4d759aa561f50fde8ce6923bde22d784f1e75dbee08ea632f144",
+        "logicalBytes": 444793,
+        "wireBytes": 444586,
+        "attempts": 1,
+        "inputTokens": 69681,
+        "outputTokens": 799,
+        "matchesHistoricalBody": true,
+        "protocol": "chat",
+        "beforeLocalEnvelopeBytes": 98931,
+        "releaseLocalEnvelopeBytes": 98465
+      },
+      {
+        "sample": "deck-adc2b5e2-positions-a-readback",
+        "phase": "construction_implementation",
+        "latest": true,
+        "requestHash": "295d683acc565666e2d113ac43ef02249e2df27f95883d23f7084710aca6fa68",
+        "logicalBytes": 99352,
+        "wireBytes": null,
+        "attempts": 0,
+        "inputTokens": null,
+        "outputTokens": null
+      },
+      {
+        "sample": "deck-adc2b5e2-positions-a-readback",
+        "phase": "construction_implementation",
+        "latest": false,
+        "requestHash": "f06efcd98904399304ce033eb5c4979d5eb78dd48e90377275199a9eb2026666",
+        "logicalBytes": 96757,
+        "wireBytes": 96549,
+        "attempts": 1,
+        "inputTokens": 19897,
+        "outputTokens": 504,
+        "matchesHistoricalBody": true,
+        "protocol": "chat",
+        "beforeLocalEnvelopeBytes": 99804,
+        "releaseLocalEnvelopeBytes": 97064
+      },
+      {
+        "sample": "deckcraft-8-fr-20261204-h-readback",
+        "phase": "construction_global_judge",
+        "latest": true,
+        "requestHash": "93305eec4fbb860d15fd52044c20ce981ac4e791a2bc99a1c910f91e34e280ec",
+        "logicalBytes": 460866,
+        "wireBytes": 460659,
+        "attempts": 1,
+        "inputTokens": 88670,
+        "outputTokens": 1680,
+        "matchesHistoricalBody": true,
+        "protocol": "chat"
+      },
+      {
+        "sample": "deck-36-stopped",
+        "phase": "construction_draft",
+        "latest": true,
+        "requestHash": "da0d25ee8c1d7de5000ef60ff8012085e7b700d56498e4a57d2e814d81291346",
+        "logicalBytes": 63566,
+        "wireBytes": 63359,
+        "attempts": 1,
+        "inputTokens": null,
+        "outputTokens": null,
+        "matchesHistoricalBody": true,
+        "protocol": "chat",
+        "beforeLocalEnvelopeBytes": 64042,
+        "releaseLocalEnvelopeBytes": 63133
+      },
+      {
+        "sample": "deck-36-stopped",
+        "phase": "construction_implementation",
+        "latest": false,
+        "requestHash": "7afcefa3cb1bb67fac666dd95dd115ada965464e54783ad9a1d203fe360010cd",
+        "logicalBytes": 82380,
+        "wireBytes": 82173,
+        "attempts": 1,
+        "inputTokens": 17166,
+        "outputTokens": 579,
+        "matchesHistoricalBody": true,
+        "protocol": "chat",
+        "beforeLocalEnvelopeBytes": 64042,
+        "releaseLocalEnvelopeBytes": 63133
+      }
+    ],
+    "release_binary_manifest": [
+      {
+        "component": "GnOuGo.Agent.Planning.Benchmark.dll",
+        "version": "1.0.0+08565ef23b1d25259cdc06b3c994e0e326b90a84",
+        "sha256": "C04A30F67AD30038275751D91A0B527923A03E1C80DF2FC253695470B73697C1"
+      },
+      {
+        "component": "GnOuGo.Agent.Server.dll",
+        "version": "0.0.0-dev+08565ef23b1d25259cdc06b3c994e0e326b90a84",
+        "sha256": "EC5BD1FBF66823BDA7703E26B062A58FF3549523FF2798D165643B77E510EEBB"
+      },
+      {
+        "component": "GnOuGo.Flow.Planning.dll",
+        "version": "1.0.0+08565ef23b1d25259cdc06b3c994e0e326b90a84",
+        "sha256": "77A5EE281F1D2F91E8A66C6C00519887E8F5CB3288C700EECF9304CC6A7BA58A"
+      },
+      {
+        "component": "GnOuGo.KeyVault.Core.dll",
+        "version": "1.0.0+08565ef23b1d25259cdc06b3c994e0e326b90a84",
+        "sha256": "8A70FE3C95F11BB1B94A357ECC465261BE3190CF17996627F899BBA57464078A"
+      },
+      {
+        "component": "GnOuGo.Cmd.Mcp.dll",
+        "version": "1.0.0+08565ef23b1d25259cdc06b3c994e0e326b90a84",
+        "sha256": "72017EAB3147E96B9B24C29749B10919679FED404AD7FC547ABE27AC5E33F100"
+      },
+      {
+        "component": "GnOuGo.Cmd.Mcp.Tests.dll",
+        "version": "1.0.0+08565ef23b1d25259cdc06b3c994e0e326b90a84",
+        "sha256": "DC0197F3AB776A39F765A3431F9F4B6138D8F8011F537AA882F63C2777EA93ED"
+      },
+      {
+        "component": "GnOuGo.Browser.Mcp.Tests.dll",
+        "version": "1.0.0+08565ef23b1d25259cdc06b3c994e0e326b90a84",
+        "sha256": "3B6775C5141E3B610BF17C7EE47A94AD3A2D4CD97987FEDC6A0CD1AC94165D52"
+      },
+      {
+        "component": "GnOuGo.Cmd.Mcp.exe",
+        "version": null,
+        "sha256": "820A7917379642ECBF719BED576AC22860FE5D86971A40A81F7F9E05C17F1983"
+      }
+    ],
+    "local_release_tests": {
+      "keyVault": 24,
+      "planning": 252,
+      "campaign": 288,
+      "terminalPersistence": 2,
+      "interruptedStream": 1,
+      "pinnedCmd": 3,
+      "quietBrowser": 3
+    },
+    "first_amazon": {
+      "run": "amazon-08565ef2-fresh",
+      "source": "08565ef23b1d25259cdc06b3c994e0e326b90a84",
+      "durable_revision": 58,
+      "state": "cancelled_at_saved_response",
+      "accepted_checkpoints": 1,
+      "new_provider_attempts": 23,
+      "clarification_answers": 1,
+      "operator_cancellations": 1,
+      "supplied_plan_fragments": 0,
+      "execution_approvals": 0,
+      "real_product_visits": 0,
+      "xlsx_produced": false,
+      "xlsx_reopened": false,
+      "exclusive_timings": {
+        "modelInvocations": 23,
+        "physicalAttempts": 23,
+        "modelInvocationSeconds": 1323.367,
+        "insideSeconds": {
+          "financial_admission": 0.608,
+          "headers_to_end": 89.388,
+          "native_pre_send": 1.319,
+          "publish_http_journal": 12.068,
+          "recover_server_session": 6.251,
+          "save_response_receipt": 0.259,
+          "send_to_headers": 323.372,
+          "server_model_invocation": 9.323,
+          "settle_provider_response": 1.615,
+          "verify_application_reservations": 481.71,
+          "verify_dispatch_evidence": 228.539,
+          "verify_http_accounting": 168.914
+        },
+        "otherMeasuredSeconds": {
+          "pack_construction_context": 11.168,
+          "prepare_model_request": 4.843,
+          "verify_application_reservations": 6.557,
+          "verify_dispatch_evidence": 37.09,
+          "verify_http_accounting": 97.898
+        }
+      }
+    },
+    "after_first_amazon": {
+      "cost_upper_bound_eur": "210.11999888696627186083123027",
+      "application_holds_eur": "1.9679463610636149671022130447",
+      "execution_verification_eur": "8.75",
+      "planning_available_eur": "29.16205475197011317206655669",
+      "attempts": 4720,
+      "known_eur": "200.83040473037000144656151095",
+      "new_known_eur": "0.95954499354600774479070636",
+      "unknown_attempts": 16,
+      "http_holds_eur": "9.289594156596270414269719319"
+    },
+    "branch_repair_local_replay": {
+      "captured_source": "08565ef23b1d25259cdc06b3c994e0e326b90a84",
+      "tested_source": "db3164b6a96c1df7c18c198fc7101b55764f9dfd",
+      "focused_tests_passed": 79,
+      "before": {
+        "acceptedHash": "12daa765d2faf88a6c50b24419014dd1b824c3d64118f29195e21a54253be35d",
+        "candidateHash": "259755e7dd8228a3d6aa850cc9a282e853cf3b9e39f2e0827d38b14d7363aa43",
+        "authority": "72c53b60077bed92b7999ab9aef5bd977fcf67d32b643e5006ca8dc460cd7d30",
+        "completeRequestBytes": 161333,
+        "fallbackOutputSlotsByCondition": null,
+        "hasFailureGuidance": false,
+        "originalPreserved": true,
+        "dispatches": 0
+      },
+      "after": {
+        "acceptedHash": "12daa765d2faf88a6c50b24419014dd1b824c3d64118f29195e21a54253be35d",
+        "candidateHash": "259755e7dd8228a3d6aa850cc9a282e853cf3b9e39f2e0827d38b14d7363aa43",
+        "authority": "72c53b60077bed92b7999ab9aef5bd977fcf67d32b643e5006ca8dc460cd7d30",
+        "completeRequestBytes": 161741,
+        "fallbackOutputSlotsByCondition": {
+          "/tasks/step_1_eligibility/condition": [
+            "s1",
+            "s2"
+          ]
+        },
+        "hasFailureGuidance": true,
+        "originalPreserved": true,
+        "dispatches": 0
+      }
+    },
+    "retained_hold_profile": {
+      "source": "db3164b6a96c1df7c18c198fc7101b55764f9dfd",
+      "external_eur": "1.9679463610636149671022130447",
+      "first_ms": 7392.3,
+      "second_ms": 7559.6,
+      "http_journal_gets_per_pass": 17,
+      "http_chars_per_pass": 64835432,
+      "closed_journal_comparisons_per_pass": 9,
+      "closed_journal_chars_per_pass": 64307864
+    }
   }
 }

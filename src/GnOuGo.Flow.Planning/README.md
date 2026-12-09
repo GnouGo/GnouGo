@@ -11,6 +11,13 @@ See [architecture](../../docs/workflow-planning-v9.md), [construction](../../doc
 
 ## Validation
 
+Large construction requests can refer to an earlier identical ordered list of
+accepted checkpoint items. Schema evidence can refer to the first identical
+site instruction in a row group. Each address and its owning scope remain in the
+request. During scoped business repair, outputs in a fallback branch identify
+their enclosing compound condition and existing editable slots. The normal
+repair authority still validates every submitted edit.
+
 ```sh
 dotnet test tests/GnOuGo.Flow.Planning.Tests -warnaserror
 dotnet pack src/GnOuGo.Flow.Planning -c Release -warnaserror

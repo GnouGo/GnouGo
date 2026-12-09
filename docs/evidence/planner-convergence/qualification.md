@@ -182,3 +182,34 @@ The retained Code result used the local SDK review profile, medium planning and 
 dotnet $worker --schema-portability server-live-plan @owner @common --case code --run "code-convergence-$stamp" --server-phase-policy "$profiles/server-diagnostic-complex32k.json" --server-transport-policy "$profiles/server-proxy-600s-confirmed.json" --local-review --adaptive-mcp-tools --sdk-chat-tools-reasoning none
 dotnet $worker --schema-portability scenario-outcome @owner --run "code-convergence-$stamp"
 ```
+
+## 9 December continuation
+
+The existing campaign gained one €30 authorization at 07:13:16 UTC, raising the ceiling from €220 to €250. It retained every previous physical attempt, hold and authorization. The configuration remained pinned to `a9dc945a`. The post-grant opening balance covered €30.121600 of planning after the €8.75 execution and verification reserve. The arithmetic scenario consumed zero new provider calls.
+
+### Local measurements
+
+These serial Windows Release measurements used the existing checkout and the same journal before the first fresh scenario. Cold denotes the first HTTP ledger read of a new process. Warm denotes the immediately following read under the same lease. Every pair agreed on accounting. The acquisition times vary with machine load.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Cold ledger, uninstrumented reference `0530e35f` | 245.28 s | |
+| Cold ledger, instrumented `e0a4f8f9` → `08565ef2` | 187.56 s | 101.64 s |
+| Decryption and content verification inside those reads | 155.27 s | 72.37 s |
+| Warm ledger, same two builds | 2.74 s | 2.84 s |
+| Amazon discovery, revision 27, logical / local native bytes | 99,937 / 99,730 | 96,910 / 96,703 |
+| Amazon draft, revision 232 | 99,138 / 98,931 | 98,672 / 98,465 |
+| DeckCraft implementation, revision 303 | 100,012 / 99,804 | 97,272 / 97,064 |
+| DeckCraft draft, revision 80 | 64,249 / 64,042 | 63,340 / 63,133 |
+
+A scoped RSA handle removes repeated private-key imports. Each encrypted segment still unwraps and authenticates independently. A second optimized build recorded 106.91 s cold. Warm timings and preparation latency show no consistent gain. DeckCraft revision 303 still took 11.46 s to prepare. The local native sizes use the production serializer. Archived physical bodies, hashes, phases and available tokens are recorded alongside these replays in the machine-readable evidence. The two unfunded historical revisions have no physical bytes or token measurements. The original source-built Cmd MCP regression run, planning and journal tests and each assembly digest are also recorded there. The earlier global run still has its four historical failures.
+
+### First fresh Amazon run
+
+The new owner `amazon-08565ef2-fresh` used the original request, first-ten scope and 8,192-token medium profile. It reached one accepted checkpoint. Four evidence-only repair actions and a limited reconsideration preceded one clarification. The operator restated the original success and incomplete-search criteria. Two subsequent repairs changed fallback values. The reviewer accepted the empty-prefix check and isolated a separate case where the review was marked present but its value was null. The operator stopped at a saved-response boundary at revision 58. There were zero operator-supplied plan fragments, execution approvals, product visits and new workbooks.
+
+The 23 physical calls cost €0.959545. The following authenticated audit counted 4,720 attempts and €200.830405 known cost. The 16 unknown physical attempts retained €9.289594, application holds remained €1.967946, and €29.162055 remained available for planning after the €8.75 reserve.
+
+Within 1,323.367 seconds of model-host invocations, external application hold verification took 481.710 s, dispatch evidence 228.539 s, HTTP ledger accounting 168.914 s, send to headers 323.372 s and headers to completion 89.388 s. The JSON gives the remaining intervals and separately timed setup work. A follow-up local read on `db3164b6` traced 64,307,864 characters to nine already closed HTTP journals per admission. Campaign code now rechecks their publication and reservation proof. The production planner continues to own context preparation and repair.
+
+A local revision-58 replay on `db3164b6` linked the existing fallback output slots to their compound guard. The complete model request grew from 161,333 to 161,741 bytes for this repair. The original request, plan hash, candidate hash, authority and three editable locations matched. The comparison issued zero provider calls, and all 79 focused tests passed.

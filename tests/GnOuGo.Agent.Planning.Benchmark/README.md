@@ -52,6 +52,20 @@ Use `--schema-portability report` to compare matching source, model, limits and 
 
 The [PR #120 scenario outcomes](../../docs/evidence/pr120-live-qualification/outcomes.json) record the source revisions, observed deliverables, attempts, durations, measured costs and outstanding reservations.
 
+After a Release build, run `pwsh -File tests/GnOuGo.Agent.Planning.Benchmark/Test-QualificationBuild.ps1`
+from the checkout. It compares assembly source revisions, records SHA-256 hashes,
+pins the source-built Cmd MCP executable and runs the historical Cmd and Browser
+regressions sequentially. Use `-ManifestOnly` to capture the binary identity.
+
+Add `--measure-stages` to a live Server run to capture timestamped host, planner,
+admission, journal and settlement spans. Nested spans overlap. Intersect their
+boundaries with physical send, header and completion timestamps before summing.
+The benchmark rechecks the publication identity of each retained HTTP journal
+on each admission. A campaign instance can remember up to 64 verified hash and
+reservation comparisons. Changed publications, changed expectations and cold
+processes require an authenticated body read. Other hold dependencies are
+checked independently each time.
+
 Before fresh local code review planning, the runner checks the campaign's completed native SDK Chat Completions attempts on the pinned endpoint and model. A confirmed rejection of an explicit tool reasoning setting fails preflight. If the default was rejected, the runner can capture `none` when a metered success used the same tool definitions and wire settings. The check issues no provider request. Retained sessions keep their original profile. Final verification still requires the SDK to inspect the pinned checkout and deliver the review.
 
 The [planner architecture](../../docs/workflow-planning-v9.md) describes construction, approval and replay. The [frozen campaign procedures and authorization history](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/tests/GnOuGo.Agent.Planning.Benchmark/README.md) document the commands and gates used for earlier runs. Their scoped grants apply only to their recorded owners.

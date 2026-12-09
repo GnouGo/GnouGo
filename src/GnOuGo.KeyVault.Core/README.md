@@ -54,6 +54,12 @@ delays. Other errors are not retried. Exhausted contention raises
 until storage recovers. Successful audited operations never return without their
 audit write. No retry redispatches a model request or settles financial usage.
 
+A single authenticated value, range or list read imports its RSA private key once
+per key scope. Each envelope still unwraps its own AES key and authenticates its
+payload. The handle is disposed when the read ends. Opt-in record-read metrics
+separate the database gate, connection, key lookup, snapshot, audit and payload
+decryption and verification.
+
 ```sh
 dotnet build src/GnOuGo.KeyVault.Core
 dotnet test tests/GnOuGo.KeyVault.Core.Tests
