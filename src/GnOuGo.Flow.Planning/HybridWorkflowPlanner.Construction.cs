@@ -336,7 +336,7 @@ public sealed partial class HybridWorkflowPlanner
                     throw new WorkflowRuntimeException("REPLAN_NO_PROGRESS", "The same affected implementation was repeated without relevant evidence or a different applicable repair strategy.");
                 state.Construction.FailedCandidates.Add(identity);
                 draft.Diagnostics.Add(new("CONSTRUCTION_DEFECT_UNCHANGED", "/construction/candidate",
-                    "The prior finding's cited implementation is unchanged. Its truth remains advisory: make a targeted repair, retrieve evidence contesting it, suspend for an evidenced prerequisite, or withdraw a premature completion claim within existing authority. Prior witness: " + progress["id"]));
+                    "The prior finding's cited implementation is unchanged. Its truth remains advisory. Use the actions available in the issued repair request. Prior witness: " + progress["id"]));
             }
         }
         // Reindexing intent cannot discharge an unchanged, explicitly requested repair.

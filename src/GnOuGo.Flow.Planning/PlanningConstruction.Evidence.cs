@@ -63,7 +63,9 @@ internal static partial class PlanningConstruction
         return PlanningCompactConstruction.Request(state, (guidance is null ? "" : guidance + "\n") + PlanningPrompt.RepairInstructions +
             "\n" + PlanningCompactConstruction.RecursiveTaskBudgetGuidance(state) +
             "\nRequest up to eight related exact evidence addresses as the only action. Read evidence that has yet to be supplied, or request only addresses in findingEvidence to reconsider the finding without editing the plan. The complete follow-up must fit its captured phase ceiling; evidence grants no edit authority." +
-            " If the diagnosed tentative task kind or operation cannot implement the original requirement, reselectStep may give a concrete reason as the only action. It preserves accepted work and the selected scope/requirements; explicit revision paths cannot be expanded." +
+            (schema["properties"]!["reselectStep"]!["type"]?.ToString() == "null"
+                ? " If the required change is outside the issued slots, identify the affected task or binding and the blocked requirement in one clarification. Preserve accepted work."
+                : " If the diagnosed tentative task kind or operation cannot implement the original requirement, reselectStep may give a concrete reason as the only action. It preserves accepted work and the selected scope/requirements; explicit revision paths cannot be expanded.") +
             (withdrawClaim ? " To check outputs produced by an accepted task, abandon this rejected completion claim and add its consuming check in the open block. The accepted tasks stay fixed and the finding returns to the judge." : ""),
             context, projected, "replan");
     }
