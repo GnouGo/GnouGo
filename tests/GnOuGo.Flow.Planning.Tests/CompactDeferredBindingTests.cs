@@ -6,7 +6,7 @@ using GnOuGo.Planning.Examples;
 
 namespace GnOuGo.Flow.Planning.Tests;
 
-public sealed class CompactDeferredBindingTests
+public sealed partial class CompactDeferredBindingTests
 {
     private const string Objective = "Produce the requested exact record without external changes.";
 
