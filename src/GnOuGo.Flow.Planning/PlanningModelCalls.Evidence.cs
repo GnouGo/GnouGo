@@ -86,6 +86,7 @@ internal static partial class PlanningModelCalls
         }
         foreach (var concern in (context["priorConcerns"] as JsonArray ?? []).OfType<JsonObject>())
         { Targets(concern["targets"]); Snapshot(concern["before"]); Snapshot(concern["current"]); }
+        Targets(context["reconsiderationTargets"]);
         Targets(context["interpretationReconsideration"]?["priorReport"]?["decision"]?["targets"]);
         if (schema?["properties"]?["decision"]?["anyOf"] is JsonArray decisions)
             foreach (var decision in decisions) Targets(decision?["properties"]?["targets"]?["items"]?["enum"]);

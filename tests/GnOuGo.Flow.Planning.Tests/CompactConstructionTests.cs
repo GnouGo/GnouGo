@@ -1337,9 +1337,11 @@ public sealed class CompactConstructionTests
         pagedResponse["step"]!["outputNames"] = new JsonArray("result_8");
         Assert.Empty(PlanningContractValidation.ValidateInstance(pagedResponse, pagedSchema));
         pagedResponse["step"]!["outputNames"] = new JsonArray("result_0");
+        Assert.Empty(PlanningContractValidation.ValidateInstance(pagedResponse, pagedSchema));
+        pagedResponse["step"]!["outputNames"] = new JsonArray("result_499");
         Assert.NotEmpty(PlanningContractValidation.ValidateInstance(pagedResponse, pagedSchema));
-        // A progress link can retrieve an original off-page declaration without
-        // offering that declaration as a public binding on the current page.
+        // The progress view identifies result_0 as a missing binding. Other
+        // off-page names still require their own page.
         Assert.Contains("\"output:result_0\"", pagedSchema.ToJsonString(), StringComparison.Ordinal);
         Assert.True(PlanningCompactConstruction.LoadEvidence(state, "output:result_8", out var exact));
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(state.Requirements.Outputs[8], PlanningJsonContext.Default.TaskInput), exact));

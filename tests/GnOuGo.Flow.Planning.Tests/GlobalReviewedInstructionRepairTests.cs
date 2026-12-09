@@ -98,6 +98,28 @@ public sealed class GlobalReviewedInstructionRepairTests
         }
         Assert.Contains(state.Diagnostics, diagnostic => diagnostic.Code == "CONSTRUCTION_BUSINESS_REVIEW");
         Assert.Contains("/tasks/compute/objective", state.Construction!.Candidate!.AuthorizedPaths!);
+        if (!reviewLaterCheckpoint)
+        {
+            var inspected = PlannerFixture.Clone(state);
+            var held = inspected.Construction!.Candidate!;
+            var grants = held.AuthorizedPaths!.ToArray();
+            Assert.DoesNotContain("task:independent", HybridWorkflowPlanner.BusinessReviewReconsiderationEvidence(inspected, true));
+            PlanningConstruction.LoadEvidence(inspected, ["task:independent"]);
+            Assert.Contains("task:independent", HybridWorkflowPlanner.BusinessReviewReconsiderationEvidence(inspected, true));
+            var authority = PlannerFixture.Clone(inspected);
+            authority.Plan = held.Plan; authority.EditablePaths = [.. grants]; authority.RevisionScope = [.. grants];
+            var issued = PlanningConstruction.RepairRequest(inspected, authority);
+            Assert.True(HybridWorkflowPlanner.TryPrepareBusinessReviewReconsideration(inspected, ["task:independent"], issued));
+            var review = HybridWorkflowPlanner.CreateConstructionReviewRequest(inspected, true);
+            Assert.Equal("independent", Assert.Single(review.Context["reconsiderationTargets"]!.AsArray())!.ToString());
+            var prepared = PlanningModelCalls.PrepareRequest(inspected, PlanningConstruction.GlobalPurpose, review.Request.Prompt,
+                review.Request.StructuredOutputSchema!.AsObject());
+            var displayed = PlanningRepairPatch.RequestContext(prepared);
+            var target = Assert.Single(displayed["reconsiderationTargets"]!.AsArray());
+            Assert.Contains(displayed["actions"]!.AsArray(), task => JsonNode.DeepEquals(task?["id"], target));
+            Assert.Equal(grants, held.AuthorizedPaths);
+            Assert.Equal(baseline, PlanningConstruction.Hash(inspected.Plan));
+        }
         state = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
         Assert.Empty(state.Diagnostics);
         Assert.Equal(1, state.ReplanAttempts);

@@ -7,7 +7,7 @@ namespace GnOuGo.Flow.Planning;
 
 internal enum ConstructionAction
 {
-    SelectStep, Bind, Draft, Restore, RequestCompletion, Rollback, RollbackTask, Resume, Reselect,
+    SelectStep, Bind, Draft, Patch, Restore, RequestCompletion, Rollback, RollbackTask, Resume, Reselect,
     ReadEvidence, Discover, Clarify, CapabilityGap
 }
 
@@ -18,7 +18,7 @@ internal static class ConstructionDecisionActions
     private static readonly ImmutableArray<ConstructionDecisionAction> Actions =
     [
         new(ConstructionAction.SelectStep, "step"), new(ConstructionAction.Bind, "binding"),
-        new(ConstructionAction.Draft, "extension"), new(ConstructionAction.Restore, "reuseOriginal"),
+        new(ConstructionAction.Patch, "patch"), new(ConstructionAction.Draft, "extension"), new(ConstructionAction.Restore, "reuseOriginal"),
         new(ConstructionAction.RequestCompletion, "completionRequirementIds"), new(ConstructionAction.Rollback, "rollback"),
         new(ConstructionAction.RollbackTask, "rollbackTask"), new(ConstructionAction.Resume, "resumeStep"),
         new(ConstructionAction.Reselect, "reselectStep"), new(ConstructionAction.ReadEvidence, "evidenceRequests"),
@@ -32,7 +32,7 @@ internal static class ConstructionDecisionActions
     internal static void VerifyPage(PlanningSession state, string purpose, JsonNode schema, JsonObject context)
     {
         if (schema["properties"] is not JsonObject fields ||
-            !fields.ContainsKey("step") && !fields.ContainsKey("binding") && !fields.ContainsKey("extension")) return;
+            !fields.ContainsKey("step") && !fields.ContainsKey("binding") && !fields.ContainsKey("extension") && !fields.ContainsKey("patch")) return;
         var actions = FromSchema(schema);
         if (state.Construction is { } construction && purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose)
         {

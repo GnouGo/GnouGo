@@ -414,24 +414,22 @@ public sealed partial class HybridWorkflowPlanner
         var response = await PlanningModelCalls.CallAsync(state, runtime, "replan", request.Prompt, request.StructuredOutputSchema!.AsObject(), ct, construction.Limits.DraftOutputTokens, accounting,
             received: (call, _) => completedCall = call);
         request = PlanningModelCalls.CanonicalEvidenceRequest(completedCall!);
-        var selectedReselection = response["reselectStep"] is { } selected
-            ? PlanningCompactConstruction.ReadReselection(state, selected, request.StructuredOutputSchema!) : null;
+        var action = ConstructionDecisionActions.Selected(request.StructuredOutputSchema!, response);
+        var selectedReselection = action == ConstructionAction.Reselect
+            ? PlanningCompactConstruction.ReadReselection(state, response["reselectStep"]!, request.StructuredOutputSchema!) : null;
         var normalized = response.DeepClone();
         if (selectedReselection is not null) normalized["reselectStep"] = selectedReselection.Reason;
         var correction = normalized.Deserialize(RepairJsonContext.Default.PlanningRepairResponse)!;
-        if (correction.ReselectStep is { } reselection)
+        if (action == ConstructionAction.Reselect)
         {
-            if (correction.Patch is not null || correction.DiscoveryRequests is not null || correction.Clarifications is not null || correction.EvidenceRequests is not null)
-                PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/reselectStep", "Reselection must be the only correction action.");
             PlanningCompactConstruction.Reselect(state, selectedReselection!);
             if (accounting.Enabled) state.Diagnostics.Clear();
             return;
         }
-        if (correction.EvidenceRequests is { } evidence)
+        if (action == ConstructionAction.ReadEvidence)
         {
-            if (correction.Patch is not null || correction.DiscoveryRequests is not null || correction.Clarifications is not null)
-                PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/evidenceRequests", "Return original evidence requests as the only repair action.");
-            if (TryPrepareBusinessReviewReconsideration(state, evidence))
+            var evidence = correction.EvidenceRequests!;
+            if (TryPrepareBusinessReviewReconsideration(state, evidence, request))
             {
                 accounting.EvidenceAccepted();
                 draft.Diagnostics.Clear(); state.Diagnostics.Clear();
@@ -445,11 +443,11 @@ public sealed partial class HybridWorkflowPlanner
             accounting.EvidenceAccepted();
             return;
         }
-        if (correction.DiscoveryRequests is { } discovery)
-        { await ConstructionDiscoveryAsync(state, runtime, discovery, ct); return; }
-        if (correction.Clarifications is { } questions)
-        { PlanningClarifications.Suspend(state, questions); state.PendingQuestions = questions; state.Status = PlanningStatus.Clarification; return; }
-        if (correction.Patch is null) PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/patch", "Return the issued semantic repair.");
+        if (action == ConstructionAction.Discover)
+        { await ConstructionDiscoveryAsync(state, runtime, correction.DiscoveryRequests!, ct); return; }
+        if (action == ConstructionAction.Clarify)
+        { PlanningClarifications.Suspend(state, correction.Clarifications!); state.PendingQuestions = correction.Clarifications; state.Status = PlanningStatus.Clarification; return; }
+        if (action != ConstructionAction.Patch) PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/patch", "Return the issued semantic repair.");
         TaskPlan revised;
         try { revised = PlanningRepairPatch.Apply(repairState, correction.Patch!, request, draft.OpenScopes.ToHashSet(StringComparer.Ordinal)); }
         catch (PlanningResponseException ex)

@@ -114,7 +114,7 @@ internal static partial class PlanningCompactConstruction
             addresses.UnionWith(NavigationEvidence(state, nested));
         addresses.UnionWith(NavigationEvidence(state, [context["repair"]?["contracts"], context["repair"]?["producers"]]));
         addresses.UnionWith(NavigationEvidence(state, (context["requirements"] as JsonArray ?? []).Select(row => row?["acceptedProgress"])));
-        var findingEvidence = HybridWorkflowPlanner.BusinessReviewReconsiderationEvidence(state);
+        var findingEvidence = HybridWorkflowPlanner.BusinessReviewReconsiderationEvidence(state, includeInspectedTargets: context["repair"] is JsonObject);
         if (findingEvidence.Length > 0)
             context["findingEvidence"] = new JsonArray(findingEvidence.Select(address => (JsonNode?)JsonValue.Create(address)).ToArray());
         foreach (var global in (context["globalConstraints"] as JsonArray ?? []).OfType<JsonObject>())
