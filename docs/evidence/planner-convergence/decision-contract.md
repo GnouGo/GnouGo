@@ -12,7 +12,7 @@ The implementation baseline is `966a3a67` on PR #121. The live baselines below a
 | 4. Validation and application | Construction dispatch uses a single action selected from the exact issued grammar. Existing business verdicts and scoped patch slots retain their own authority. | Recovery, action conflicts, scoped patch and restart tests. |
 | 5. Mechanical resolution | A selected import can bind the unique matching named public commitment in its authorized scope. | Direct binding, ambiguous alternatives, incompatible types and independent business review. |
 | 6. Pre-call checks | The host checks packed actions, scopes, groups, root evidence, continuation and rollback provenance before dispatch. Current journals bind receipt application to the semantic basis. | Interruption, authority-change and exact request-recovery tests. |
-| 7. Generated cases and history | Four deterministic seeds each produce eight paginated group and scope cases. They exercise restart, allowed and forbidden choices and application through the coordinator. | Seeds 121, 374, 380 and 391. Five paired archived requests appear below. |
+| 7. Generated cases and history | Four seeds generate 32 paginated group cases and 16 typed rollback and recovery cases across sequences, conditions, loops and parallel branches. | Seeds 121, 374, 380 and 391. Five regenerated requests and 238 original response pairs appear below. |
 | 8. Delivery progress | An exact missing output displayed in overall progress is selectable. A repeated strategy carries the remaining obligations into selection. | Missing public outputs, off-page declarations, completion eligibility and cycle tests. |
 | 9. Obsolete projections | Removed construction and removal of host-owned schema fields, the separate operation-ID projection, duplicate port lookup and a redundant dispatch predicate. The contract resolves typed imports and eligible closures before rendering. | A source document containing a real task ID and a forged port list grants no binding authority. |
 | 10. Qualification | The tables below distinguish historical execution, offline replay, local test outcomes and fresh execution. | The business oracles require the original approved execution and verified artifacts. |
@@ -77,3 +77,76 @@ The authenticated terminal revisions contained 318 inspection events for Amazon 
 The Release solution build completed with zero warnings and zero errors. KeyVault passed 25 tests, Files Server passed 12, and Flow integrations passed 129 with one skip. The 62 focused qualification regressions passed, with an additional eight cases checking the canonical and model-facing review targets. The generated group cases, typed binding cases and archived replays use scripted or saved inputs.
 
 The matched predispatch audit counted 5,110 attempts. Known tariff cost was €219.162264, the 18 unresolved attempts retained €11.384194, application reservations retained €2.418894 and the execution and verification reserve was €8.75. Available planning funds were €8.284648 under the existing €250 ceiling. Cold and warm accounting agreed. The matched cold and warm reads took 806.17 s and 3.94 s while other qualification work was running. These timings do not establish an isolated KeyVault performance change.
+
+## Generated rollback and recovery coverage
+
+Four recorded seeds exercise 16 additional combinations of nested sequences, conditionals, iteration and parallel branches. Each plan contains a typed caller input, a producer and dependent consumer inside the selected branch, and an independent root checkpoint. The generator varies the input type, branch placement, capability permission and retained value. The tests roll back the producer, serialize and reload the session, select the recovered scope through the issued implementation grammar, and apply a two-task repair there.
+
+All 16 combinations invalidated the dependent checkpoint, preserved the independent checkpoint, withheld the removed producers, and offered the operation according to its captured permission. The completed repair reproduced the original plan hash. A modification to the independent fragment was rejected. Together with the 32 paginated group cases these are 48 seeded cases. The authority-mutation tests exercise five more fixed recovery counterexamples.
+
+The full planner suite including these four parameterized tests passed 3,617 of 3,617.
+
+## Complete issued-response replay
+
+The archive-only `decision-replay --original-receipts` command validated all 238 paired responses against the schemas issued for them. It read tenant-owned campaign records and performed zero dispatches or plan mutations.
+
+| Historical run | Recorded request measurements | Matched logical requests and receipts | Measurements without a retained logical request | Schema findings |
+| --- | ---: | ---: | ---: | ---: |
+| Amazon | 82 | 74 | 8 | 0 |
+| DeckCraft | 172 | 150 | 22 | 0 |
+| Code review | 14 | 14 | 0 | 0 |
+
+All 30 unmatched measurements had an unset measurement result. Each row remains separately visible in the command output. The archived Code review session reported its managed retention period had expired. Its 14 original responses and independently verified report remain available in the campaign archive. A new request from that expired managed revision was ineligible. Original-response validation establishes schema conformance. The business oracle determines delivery.
+
+## Full-suite and small-workflow comparison
+
+All 3,613 planner tests passed. The Windows self-contained Native AOT smoke passed the eight-case compiler/runtime corpus, encrypted journal recovery, revision guards, explicit approval, decimal MCP transport and the literal result 42.
+
+The same Windows host alternated the previously retained native smoke binary and the new binary across six batches. Each binary ran three batches. The first two cases in each batch warmed both paths. The table gives medians of the six remaining samples per variant. All 24 timed samples verified 42 with zero provider calls.
+
+| Metric | Previous native | New native |
+| --- | ---: | ---: |
+| Combined intent calls | 4 | 4 |
+| Combined intent total logical request bytes | 54,049 | 53,857 |
+| Combined intent planning time | 554.9 ms | 485.8 ms |
+| Combined intent recovered review time | 32.0 ms | 24.3 ms |
+| Combined intent execution time | 0.282 ms | 0.302 ms |
+| Separate selection calls | 5 | 5 |
+| Separate selection total logical request bytes | 60,108 | 59,916 |
+| Separate selection planning time | 520.1 ms | 485.4 ms |
+
+In both modes, implementation selection fell from 9,345 to 9,186 bytes and the draft fell from 28,543 to 28,510. Concurrent background work affects the time measurements. The byte counts and verified results were deterministic.
+
+The retained strategy records included 26 evidence-read decisions and seven reselections for Amazon. DeckCraft recorded 82 evidence reads, three reselections, one rollback and one original-subtree restoration. Its five explicit discovery actions are distinct from the 24 total calls in its discovery phase. The records cover 68 of Amazon’s 74 calls and 145 of DeckCraft’s 150 calls.
+
+### Amazon qualification boundary
+
+The build from `7e0b96dd` passed. A first run of the Amazon preflight placed the test binaries in a directory with a different layout from the standard .NET output. Two tests could not find the compiled Browser MCP. Running the same binaries from a configuration-named directory at the standard depth passed all 92 Amazon and file-delivery checks. No provider had been contacted.
+
+A separate real loopback Browser test established that a later href can be present in the complete receipt and absent from the returned link prefix while `ReachedEnd` is false. The frozen v12 scenario requires both selection branches to preserve an index into that original prefix and equality with the literal href there. It also requires continuing into later original groups when the prefix has fewer than ten actual products and no source shortfall has been observed. Earlier populated groups can contain nonproducts. An item exclusively in the later records has no valid prefix index. Reconsidering the global finding fixes the planner's narrow edit targets. It cannot supply an original index for an unindexed link.
+
+The remaining Amazon qualification needs an approved, versioned way to address later links in the same captured source. It must preserve the exact href and original ordering, the active search receipt, navigation permission, actual visits, XLSX reopening and independent content verification. The existing oracle and campaign history remain intact. The original loopback counterexample is `BrowserAncestorAttributeTests.CompletePrefixRetainsEarlierLinksNestedGroupsAndExactPagePositions`. The two frozen instructions are in `AmazonFirstProductsPolicy.PlanningFacts`.
+
+## Fresh small workflow
+
+The server generated the arithmetic workflow on source `7e0b96dd` and independently verified the numeric output `result = 42` after executing the approved artifact. The retained revision 10 hash was `8fc781eb1aa0508670d3e75f2433c18b2ddf78a273e7c81d747fa37e217a209f`. Both owners used one fresh call each for intent, implementation selection, draft and global review. Neither needed a discovery call, rollback, scoped repair or business clarification.
+
+| Measurement | Previous fresh owner `75e742f4` | Fresh owner `7e0b96dd` |
+| --- | ---: | ---: |
+| Physical planning calls | 4 | 4 |
+| Accepted checkpoints | 1 | 1 |
+| Verified obligations / public outputs | 1 / 1 | 1 / 1 |
+| Planning input / output tokens | 11,230 / 745 | 11,304 / 839 |
+| Logical request bytes | 62,199 | 62,399 |
+| HTTP request-body bytes | 61,440 | 61,640 |
+| Local reservation and transport preparation | 83.62 s | 20.33 s |
+| Send to response headers | 14.08 s | 18.61 s |
+| Response headers to completion | 3.79 s | 4.93 s |
+| Planning / execution | 442.62 s / 0.99 s | 127.45 s / 1.32 s |
+| End to end, including review waits | 653.87 s | 794.16 s |
+| Known planning cost | €0.029293 | €0.029923 |
+| Execution provider calls | 0 | 0 |
+
+One delegated reviewer inspected the exact multiplication and its root binding. The first review document included a workspace subdirectory that the synthetic host contract requires to be absent. The host refused it before approval or execution. After the campaign audit released its lease, the standard retained execution command accepted the corrected authorization for the same session, revision and hash. The rejected document and original run were preserved. No new generation, human approval or replay of effects was involved. End-to-end time includes these operator and lease waits. Transport timings include network and local work, so isolated provider compute time is unavailable.
+
+The four fresh charges totalled €0.0299234741. The audit counted 5,114 physical attempts, €219.192188 in known cost and 18 unresolved attempts with €11.384194 reserved. The €2.418894 of application holds and €8.75 execution reserve left €8.254725 for the next planning run. The two accounting reads matched. Cold and warm reads took 276.71 s and 1.86 s.
