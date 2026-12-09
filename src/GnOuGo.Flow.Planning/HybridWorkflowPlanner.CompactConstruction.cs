@@ -296,8 +296,23 @@ public sealed partial class HybridWorkflowPlanner
         var primary = "binding";
         using var correction = new PlanningCorrectionAttempt(state, correcting);
         var response = await CompactCallAsync(state, runtime, PlanningCompactConstruction.DiscoveryPurpose, () =>
-            exactRequest = PlanningCompactConstruction.Request(state, PlanningCompactConstruction.DiscoveryGuidance(state), PlanningCompactConstruction.DiscoveryContext(state),
-                PlanningCompactConstruction.DiscoverySchema(state), PlanningCompactConstruction.DiscoveryPurpose), ct, correction, request => exactRequest = request);
+            exactRequest = PlanningCompactConstruction.DiscoveryRequest(state), ct, correction, request => exactRequest = request);
+        if (response["capabilityGap"] is JsonObject gap)
+        {
+            if (exactRequest!.StructuredOutputSchema?["properties"]?["capabilityGap"] is null ||
+                !PlanningCompactConstruction.CanReportCapabilityGap(state) ||
+                response.AsObject().Any(field => field.Key != "capabilityGap" && field.Value is not null) ||
+                !step.RequirementIds.Contains(gap["requirementId"]?.ToString() ?? "") ||
+                string.IsNullOrWhiteSpace(gap["missingEffect"]?.ToString()) || string.IsNullOrWhiteSpace(gap["compositionConsidered"]?.ToString()))
+                PlanningConstruction.Fail("DISCOVERY_GAP_INVALID", "/capabilityGap", "A technical gap needs the complete current directories, a selected obligation and the evaluated composition.");
+            var gapDescription = $"Required effect for {gap["requirementId"]}: {gap["missingEffect"]}. Composition examined: {gap["compositionConsidered"]}.";
+            List<PlanningQuestion> questions = [new("capability_gap", gapDescription + " Which approved capability or alternative composition is available?", [], null)];
+            PlanningClarifications.Suspend(state, questions);
+            state.PendingQuestions = questions;
+            state.Diagnostics.Add(new("DISCOVERY_CAPABILITY_GAP", "/capabilityGap", gapDescription, Required: false));
+            state.Status = PlanningStatus.Clarification;
+            return;
+        }
         if (response["reselectStep"] is { } reason)
         {
             var decision = PlanningCompactConstruction.ReadReselection(state, reason, exactRequest!.StructuredOutputSchema!);
@@ -414,8 +429,7 @@ public sealed partial class HybridWorkflowPlanner
                 {
                     var request = primary == "step"
                         ? PlanningCompactConstruction.ImplementationRequest(next)
-                        : PlanningCompactConstruction.Request(next, PlanningCompactConstruction.DiscoveryGuidance(next), PlanningCompactConstruction.DiscoveryContext(next),
-                            PlanningCompactConstruction.DiscoverySchema(next), purpose);
+                        : PlanningCompactConstruction.DiscoveryRequest(next);
                     return PlanningModelCalls.PrepareRequest(next, purpose, request.Prompt, request.StructuredOutputSchema!.AsObject(), next.Construction!.Limits.DraftOutputTokens);
                 }, purpose: purpose, issuedDiscoverySchema: issuedDiscoverySchema);
             state.Diagnostics.RemoveAll(d => d.Location == "/evidenceRequests" &&

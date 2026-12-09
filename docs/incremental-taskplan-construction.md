@@ -58,3 +58,28 @@ first attempt's usage reserved. Recovery after interruption cannot authorize a n
 send from the stopped attempt. No partial content enters a checkpoint.
 
 The [structured stream qualification](evidence/pr120-live-qualification/structured-stream-qualification.md) records the two native captures, the ordered guard comparison and the live campaign outcomes.
+
+### Capability checks and business repair
+
+At the start of a block with multiple expected results, implementation selection
+sees the configured discovery sources and can investigate the least certain
+indispensable effect first. Focused discovery can report a technical gap once
+every configured source has a complete current directory. The report identifies
+the selected obligation, the missing effect and the composition already examined.
+It suspends the same session for an answer identifying another authorized
+capability or composition. Incomplete pages and failed sources keep discovery
+open. A missing business fact uses the ordinary clarification action.
+
+After technical checkpoints, selection sees the number of logical calls since
+the last obligation closed, outstanding obligations and missing public bindings.
+Discovery uses the same transient context for the prompt and response schema.
+The issued request, catalog checks, model-call journal and resume path keep
+their existing authority.
+
+A current local review that cites a conditional may also need to fix the inputs
+of a producer whose result the branch exports. When one operation, transform or
+group call supplies those exports directly in that branch, its input list can
+join the existing repair paths. An accepted producer must have an exact,
+uninvalidated snapshot in a pending checkpoint of the current block. Explicit
+caller edit scopes and completed business reviews retain their boundaries.
+Ordinary patch validation, dependency invalidation and review apply to edits.

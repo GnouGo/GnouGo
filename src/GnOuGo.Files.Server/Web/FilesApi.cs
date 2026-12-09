@@ -42,6 +42,11 @@ public static class FilesApi
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 await WriteJsonAsync(context, new ApiErrorResponse("invalid_request", ex.Message), FilesJsonContext.Default.ApiErrorResponse);
             }
+            catch (Exception ex) when (ex is InvalidDataException or System.Security.Cryptography.CryptographicException)
+            {
+                context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+                await WriteJsonAsync(context, new ApiErrorResponse("publication_unverified", "Files could not verify the stored object."), FilesJsonContext.Default.ApiErrorResponse);
+            }
         });
 
         endpoints.MapGet("/api/files", async context =>

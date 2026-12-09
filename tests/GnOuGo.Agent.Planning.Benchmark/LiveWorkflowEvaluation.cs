@@ -362,6 +362,14 @@ internal static class LiveWorkflowEvaluation
             clone.EnvironmentVariables ??= new();
             if (name == "Document" && deliverFiles)
                 clone.EnvironmentVariables["Document__EnablePublication"] = "true";
+            if (name == "Document" && deliverFiles && scenario == "deckcraft")
+            {
+                if (clone.EnvironmentVariables.Keys.Concat(Environment.GetEnvironmentVariables().Keys.Cast<string>()).Any(key =>
+                    key.StartsWith("Document__Temporary", StringComparison.OrdinalIgnoreCase) ||
+                    key.Equals("Document__EnableTemporaryRelease", StringComparison.OrdinalIgnoreCase)))
+                    throw new PlanningConflictException("An existing temporary grant conflicts with the isolated execution.");
+                clone.EnvironmentVariables["Document__EnableTemporaryRelease"] = "true";
+            }
             if (name == "Cmd" && scenario is PublishedReviewQualification.Scenario or LocalReviewQualification.Scenario)
             {
                 const string scope = "GNOUGO_CMD_ONLY_COMMAND";

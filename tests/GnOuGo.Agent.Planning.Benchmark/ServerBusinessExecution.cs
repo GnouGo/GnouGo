@@ -259,6 +259,12 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
             environment["Document__FilesTenantId"] = state.Request.TenantId;
             var paths = ServerFileDelivery.Names(scenario);
             for (var i = 0; i < paths.Length; i++) environment["Document__PublicationFiles__" + i] = relative + "/" + paths[i];
+            if (scenario == "deckcraft")
+            {
+                environment["Document__TemporaryRunDirectory"] = relative;
+                environment["Document__TemporaryFiles__0__Name"] = "illustration.png";
+                environment["Document__TemporaryFiles__0__Sha256"] = DeckCraftQualification.IllustrationDigest();
+            }
         }
         RequireInputs(state.Plan, inputs);
         _authority = authority;

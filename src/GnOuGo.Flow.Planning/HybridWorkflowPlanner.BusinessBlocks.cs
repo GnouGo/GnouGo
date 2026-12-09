@@ -128,6 +128,33 @@ public sealed partial class HybridWorkflowPlanner
                 else
                     paths.AddRange(TaskRepairPaths(current, task.Task, offerMissingGuard: local && !accepted.Tasks.ContainsKey(target)));
             }
+        // A finding on a conditional can require both a changed guard and changed
+        // inputs to the producer which implements its selected branch's returns.
+        // Only a direct, unambiguous producer in that branch qualifies.
+        if (local && (paths.Count > 0 || candidate.AuthorizedPaths is { Count: > 0 }))
+            foreach (var branch in current.Scopes.Where(branch => branch.Owner is { Kind: "conditional" } owner &&
+                targets.Contains(owner.Id, StringComparer.Ordinal) &&
+                (tasks.Contains(owner.Id) || candidate.TaskIds.Contains(owner.Id)) && !readOnlyTargets.Contains(owner.Id)))
+            {
+                var producers = branch.Source.Outputs.SelectMany(output => TaskPlanCompiler.Values(output.Value))
+                    .Where(value => value.Kind == "output").Select(value => value.Source).Distinct().ToArray();
+                if (producers is not [string id] || !current.Tasks.TryGetValue(id, out var producer) ||
+                    producer.Scope.Path != branch.Path || producer.Task.Kind is not ("operation" or "transform" or "call")) continue;
+                if (accepted.Tasks.TryGetValue(id, out var prior))
+                {
+                    var owner = construction.Checkpoints.LastOrDefault(checkpoint => checkpoint.TaskIds.Contains(id));
+                    if (owner?.Step is not { } step || step.BlockId != construction.Compact!.CurrentBlockId ||
+                        owner.InvalidatedTaskIds.Contains(id) || owner.Fragment["businessReviewPending"]?.GetValue<bool>() != true ||
+                        owner.Fragment["tasks"] is not JsonArray snapshots || prior.Scope.Path != branch.Path ||
+                        !snapshots.Any(snapshot => snapshot?["id"]?.ToString() == id &&
+                            JsonNode.DeepEquals(snapshot, PlanningConstruction.Node(producer.Task, PlanningJsonContext.Default.PlanTask))) ||
+                        !JsonNode.DeepEquals(PlanningConstruction.Node(prior.Task, PlanningJsonContext.Default.PlanTask),
+                            PlanningConstruction.Node(producer.Task, PlanningJsonContext.Default.PlanTask))) continue;
+                }
+                else if (!candidate.TaskIds.Contains(id)) continue;
+                paths.Add("/tasks/" + id + "/inputs");
+                tasks.Add(id);
+            }
         if (paths.Count == 0) return;
         var authorized = (candidate.AuthorizedPaths ?? []).Concat(paths).Distinct(StringComparer.Ordinal).ToList();
         try { TaskPlanRevisions.ValidateEditablePaths(new() { Plan = candidate.Plan, Catalog = state.Catalog }, authorized); }

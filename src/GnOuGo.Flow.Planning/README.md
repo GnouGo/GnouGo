@@ -23,6 +23,13 @@ closed control in the same scope and business block when an accepted transform
 in the current implementation step already reads that exact port. The compiler
 checks the collection type and the visibility of each binding in the loop.
 
+Initial implementation selection can prioritize an indispensable effect whose
+capability is still unknown. A focused discovery response can identify a
+technical gap after examining complete provider directories and a possible
+composition. It records the affected requirement and suspends the current
+session for clarification. Business reviews and execution approvals still
+apply to any proposed resolution.
+
 ```sh
 dotnet test tests/GnOuGo.Flow.Planning.Tests -warnaserror
 dotnet pack src/GnOuGo.Flow.Planning -c Release -warnaserror

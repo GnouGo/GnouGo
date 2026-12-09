@@ -243,7 +243,12 @@ internal static partial class ServerLiveDiagnostics
         }
         var deliverFiles = (retainedReport ?? previous) is { } capturedDelivery ? ServerFileDelivery.Required(capturedDelivery)
             : discoveryScenario == "deckcraft" || discoveryScenario == "amazon" && browserObservationPolicy == AmazonFirstProductsPolicy.Id;
-        var deckcraftRoot = discoveryScenario != "deckcraft" ? null : draftRun is null
+        if (discoveryScenario == "deckcraft" && previous is null && retainedReport is null && draftRun is null &&
+            Path.Exists(Path.Combine(workspace, "workflows", campaign.Id, run)))
+            throw new PlanningConflictException("Fresh qualification needs a new run-owned directory.");
+        var stagedInputReleased = retainedReport?["verified_publication"]?.GetValue<bool>() == true &&
+            retainedReport["events"] is JsonArray priorEvents && DeckCraftQualification.ReleasedStagedInput(priorEvents);
+        var deckcraftRoot = discoveryScenario != "deckcraft" ? null : draftRun is null && !stagedInputReleased
             ? DeckCraftQualification.PrepareDirectory(workspace, campaign.Id, run, requireExisting: previous is not null || retainedReport is not null)
             : DeckCraftQualification.ExistingDirectory(workspace, campaign.Id, run);
         var capturedAdaptive = retainedReport?["adaptive_runner_profile"]?.ToString();
@@ -1045,6 +1050,8 @@ internal static partial class ServerLiveDiagnostics
                     "code" => LiveWorkflowEvaluation.CodeEvaluationPrompt(relative), _ => throw new ArgumentException("Unknown live scenario.") };
                 report["scenario"] = scenario;
                 if (deliverFiles) report["files_delivery"] = true;
+                if (deliverFiles && (previous is null || previous["verified_publication"]?.GetValue<bool>() == true))
+                    report["verified_publication"] = true;
                 if (adaptive is not null) report["adaptive_runner_profile"] = adaptive.ProfileVersion;
                 report["workspace_relative"] = relative;
                 if (localKindCleanup) report["kind_cleanup_profile"] = SlimFaasReviewProfile.CleanupProfile;
@@ -1113,7 +1120,7 @@ internal static partial class ServerLiveDiagnostics
                 {
                     foreach (var key in new[] { "campaign", "campaign_configuration", "provider", "model", "financial_forecast_mode",
                         "scenario", "planning_envelope", "workflow_model_output_limit", "workspace_relative", "inputs", "mcp_builds",
-                        "deckcraft_root", "files_delivery",
+                        "deckcraft_root", "files_delivery", "verified_publication",
                         "adaptive_runner_profile", "qualification_profile", "oracle_version", "phase_policy_sha256", "browser_scope_approval",
                         "browser_observation_policy", "target_head", "target_base", "sdk_wire_api", "sdk_chat_tools_reasoning_effort" })
                         if (!JsonNode.DeepEquals(previous[key], report[key])) throw new PlanningConflictException("Scoped resumption changed " + key + ".");
@@ -1811,7 +1818,7 @@ internal static partial class ServerLiveDiagnostics
         foreach (var field in new[] { "run", "session_id", "scenario", "source", "campaign", "campaign_configuration", "provider", "model",
             "working_directory", "workspace_relative", "inputs", "max_products", "qualification_profile", "oracle_version", "workflow_readback_required",
             "adaptive_runner_profile", "browser_observation_policy", "browser_scope_approval", "workflow_model_output_limit",
-            "execution_model_output_limit", "files_delivery", "deckcraft_root", "planning_envelope_mode", "session" })
+            "execution_model_output_limit", "files_delivery", "verified_publication", "deckcraft_root", "planning_envelope_mode", "session" })
             report[field] = previous[field]?.DeepClone();
         report["form_attempt"] = key;
         report["previous_form"] = previousForm;

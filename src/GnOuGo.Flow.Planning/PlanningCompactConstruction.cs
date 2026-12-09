@@ -34,8 +34,8 @@ internal static partial class PlanningCompactConstruction
             ? "Select closeRequirementIds for obligations this draft can fulfill in full, with outputNames for its public returns. Selecting all remaining obligations lets a finished root draft request global review. For a close step, closeScopes:[] closes requirements, [scope] the boundary. Choose one offered action."
             : "For fulfilled obligations closeScopes:[] closes requirements, [scope] the boundary, else null. Choose one step, resumeStep, evidenceRequests or missing-fact clarifications. Others null.";
         return $"""
-        Check overallProgress against each block clause. Use task and scope links for bindings, child scopes for exact branch outputs, and fragments for history. Resume consumers or supply prerequisites. Invalidate before reopening. Origins do not prove completion.
-        Bind caller inputs. When knownOperations identifies the required contract, select its issued ID in operationIds with the operation or enclosing control. The draft can retrieve exact input and output fields for that selection. Use kind:null when choosing the operation still needs discovery. Containers own control, reuse, cleanup, exports and capture ancestors. {ReusableGroupSemantics}
+        Use overallProgress to close obligations and bind missing public results. Draft the consumer with its producers. Reuse accepted groups and branch exports. Invalidate before reopening.
+        Bind caller inputs. Select knownOperations IDs in operationIds for the operation or enclosing control. Retrieve exact fields in drafting. Use kind:null for discovery. Containers own control, cleanup, exports and captures. {ReusableGroupSemantics}
         {ValueSemantics} Prefer known operations, then conditions, ordered loops and verified mappings. Use bounded interpretation for supplied data. Use agent.run only when observations determine the next action. Bind its decision, capabilities, limits and evidence. Resume explicit artifact, verification and publication steps.
         Resolve dependency hints. Bind prerequisite results to original evidence. Discover metadata. expectedOutputs are provisional. Reselect unsupported mechanisms. outputNames declares public root results. Preserve objectives, literals, results and cleanup.
         {closure} Evidence grants no authority.
@@ -44,12 +44,14 @@ internal static partial class PlanningCompactConstruction
 
     internal static string DiscoveryGuidance(PlanningSession state) => (PlanningDiscoveryFocus.Enabled(state)
         ? "Choose an issued focus for the goal/prerequisite. Justify sources by description. Bind inspected IDs directly. Try alternatives after exploratory failure. " : "") + $"""
-        Resolve the current implementation cursor within its selected scope and obligations. Inspect descriptions, constraints and continuations before claiming absence.
-        Choose one action, others null. Bind the anchor, optional closed groupId and only operations this workflow must invoke (inspected IDs on any page). Reuse accepted work, returned acknowledgements and host or operation checks. Include required producers and cleanup. Draft helpers later. closeScopes:[] keeps scopes open, [scope] closes its offered boundary, otherwise null.
+        Resolve the current implementation cursor within its selected scope and obligations. Inspect direct and composed effects before claiming absence.
+        Choose one action, others null. Bind the anchor, optional closed groupId and required inspected operations. Reuse accepted producers, acknowledgements and checks. Include cleanup. closeScopes:[] keeps scopes open, [scope] closes the offered boundary, else null.
         {ContainerBoundaryGuidance} value json_encode serializes supplied runtime values as JSON text without an encoder MCP. extract preserves observations. Eligible interpret derives typed data from inputs with the runtime LLM. External facts and actions require authorized operations. {SelectedExpectationsSemantics}
-        The host verifies contracts before drafting. Ground setup, handles and permissions. Bind caller inputs at runtime. Obtain missing data via executable prerequisites. Clarify missing business facts.
-        discoveryRequests pages by source/cursor with query:null, operationIds:null. With cursor:null, offered operationIds inspect contracts without binding. The host follows continuations. Read offered earlier descriptions via evidenceRequests. {EvidenceBatchGuidance(state)} Metadata grants no execution authority.
-        """ + (CanClaimCurrentBlockCompletion(state)
+        Verify setup, handles and permissions. Bind caller inputs at runtime. Obtain missing data via prerequisites or clarify missing business facts.
+        discoveryRequests pages by source/cursor with null query and operationIds. With null cursor, inspect offered operationIds. The host follows continuations. Read earlier descriptions via evidenceRequests. {EvidenceBatchGuidance(state)} Metadata grants no execution authority.
+        """ + (CanReportCapabilityGap(state)
+            ? "\nIf a required effect is still unavailable, report capabilityGap with its original requirement and the composition you examined."
+            : "") + (CanClaimCurrentBlockCompletion(state)
             ? "\nA close binding with closeScopes:[] claims completion of this business block's accepted contributions for ordinary review. It adds no work and closes no workflow scope or original requirement. When accepted contributions fulfill the fixed goal and criteria, select this review claim; do not add a report or helper solely to obtain review. Ordinary review can reject a premature claim."
             : "");
 
@@ -570,7 +572,13 @@ internal static partial class PlanningCompactConstruction
     private static JsonNode? LoadKnownOperationPage(PlanningSession state, string address) =>
         KnownOperationPages(state).FirstOrDefault(page => page.Address == address).Page;
 
-    internal static JsonObject DiscoverySchema(PlanningSession state) => CompactDiscoverySchema(state);
+    internal static JsonObject DiscoverySchema(PlanningSession state) => CompactDiscoverySchema(state, DiscoveryContext(state));
+
+    internal static LLMRequest DiscoveryRequest(PlanningSession state)
+    {
+        var context = DiscoveryContext(state);
+        return Request(state, DiscoveryGuidance(state), context, CompactDiscoverySchema(state, context), DiscoveryPurpose);
+    }
 
     private static JsonObject Text(int maximum) => new() { ["type"] = "string", ["maxLength"] = maximum };
     private static JsonObject Text(PlanningSession state, int maximum) =>
@@ -715,6 +723,13 @@ internal static partial class PlanningCompactConstruction
             context["continuation"] = ContinuationContext(state);
         }
         var operationPages = KnownOperationPages(state);
+        if (state.Construction.Checkpoints.Count == 0 && state.Discovery.Sources.Count > 0 && outcomes.Count > 1)
+            context["initialCapabilityCheck"] = new JsonObject
+            {
+                ["sources"] = List(state.Discovery.Sources.Take(8).Select(source => source.Id)),
+                ["sourceCount"] = state.Discovery.Sources.Count,
+                ["selection"] = "Select the indispensable effect with the least established support first. Use discovery to check its direct or composed implementation before building dependent work."
+            };
         context["knownOperations"] = operationPages.FirstOrDefault().Page;
         ShowListedOperationsForDiscovery(state, context);
         foreach (var suggested in SuggestedOperationPages(state, operationPages, context["rebuild"]))
@@ -725,8 +740,11 @@ internal static partial class PlanningCompactConstruction
         AddNavigationCompositions(state, context, known: true);
         {
             context["nextDecision"] = SelectionDecision(state, context["continuation"] as JsonObject);
-            if (PlanningProgress.DeliveryIntervals(state)?["sinceAcceptedBehavior"]?["logicalCalls"]?.GetValue<int>() is > 0 and var calls)
+            var intervals = PlanningProgress.DeliveryIntervals(state);
+            if (intervals?["sinceAcceptedBehavior"]?["logicalCalls"]?.GetValue<int>() is > 0 and var calls)
                 context["nextDecision"]!["callsSinceAcceptedBehavior"] = calls;
+            if (state.Construction.Checkpoints.Count > 0 && intervals?["sinceClosedObligation"]?["logicalCalls"]?.GetValue<int>() is > 0 and var sinceClosure)
+                context["nextDecision"]!["callsSinceClosedObligation"] = sinceClosure;
             // Keep the exact need once, as the immediate semantic target. The
             // waiting consumer's original objective and authority remain visible.
             if (context["nextDecision"]!["prerequisite"] is not null)

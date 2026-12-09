@@ -34,5 +34,10 @@ public sealed class DocumentServerSettings
     public string? FilesOrigin { get; set; }
     public string? FilesTenantId { get; set; }
     public List<string> PublicationFiles { get; set; } = [];
+    public bool EnableTemporaryRelease { get; set; }
+    public string? TemporaryRunDirectory { get; set; }
+    public List<StagedFileGrant> TemporaryFiles { get; set; } = [];
 }
+
+public sealed record StagedFileGrant(string Name, string Sha256);
 

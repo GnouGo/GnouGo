@@ -112,11 +112,12 @@ public sealed class TentativeScopeBusinessRepairTests
     }
 
     [Theory]
-    [InlineData("choose")]
-    [InlineData("project")]
-    [InlineData("unexported")]
-    [InlineData(null)]
-    public async Task CitedBranchIsReadOnlyEvidenceForItsPendingOwnerOrExportedProducer(string? cited)
+    [InlineData("choose", false)]
+    [InlineData("choose", true)]
+    [InlineData("project", false)]
+    [InlineData("unexported", false)]
+    [InlineData(null, false)]
+    public async Task CitedBranchIsReadOnlyEvidenceForItsPendingOwnerOrExportedProducer(string? cited, bool transform)
     {
         var (state, runtime) = await BusinessReviewProtocolTests.Ready();
         var construction = state.Construction!;
@@ -131,7 +132,11 @@ public sealed class TentativeScopeBusinessRepairTests
                 Condition = new() { Kind = "predicate", Predicate = "equal", Items =
                     [new() { Kind = "number", Number = 1 }, new() { Kind = "number", Number = 1 }] }, Body = new()
                 {
-                    Tasks = [new() { Id = "project", Kind = "value", Objective = "Compute the candidate value.", Outputs = Branch(2).Outputs },
+                    Tasks = [transform
+                        ? new() { Id = "project", Kind = "transform", Mode = "extract", Objective = "Extract the candidate number.",
+                            Inputs = [new("result", new() { Kind = "number", Number = 2 })],
+                            ResultType = new() { Kind = "object", Fields = [new() { Name = "result", Type = new() { Kind = "number" } }] } }
+                        : new() { Id = "project", Kind = "value", Objective = "Compute the candidate value.", Outputs = Branch(2).Outputs },
                         new() { Id = "unexported", Kind = "value", Objective = "Compute a separate value.", Outputs = Branch(3).Outputs }],
                     Outputs = [new("result", new() { Kind = "output", Source = "project", Port = "result" })]
                 }, Otherwise = Branch(0) }]
@@ -162,7 +167,9 @@ public sealed class TentativeScopeBusinessRepairTests
             return;
         }
         var repair = cited == "choose" ? "/tasks/choose/condition" : "/tasks/project/outputs/result";
-        Assert.Equal(new[] { repair, "/tasks/deliver/outputs/result" }.Order(), candidate.AuthorizedPaths!.Order());
+        var expected = new List<string> { repair, "/tasks/deliver/outputs/result" };
+        if (transform) expected.Add("/tasks/project/inputs");
+        Assert.Equal(expected.Order(), candidate.AuthorizedPaths!.Order());
         Assert.Equal(branch, Assert.Single(candidate.Reviews.Last()["readOnlyTargets"]!.AsArray())!.ToString());
         if (cited != "choose") return;
 

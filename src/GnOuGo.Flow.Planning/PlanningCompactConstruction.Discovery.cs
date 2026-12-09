@@ -568,7 +568,7 @@ internal static partial class PlanningCompactConstruction
             }).ToArray());
     }
 
-    private static JsonObject CompactDiscoverySchema(PlanningSession state)
+    private static JsonObject CompactDiscoverySchema(PlanningSession state, JsonObject context)
     {
         var requests = PresentedProviderRequests(state)?["items"]?.AsArray() ?? [];
         IEnumerable<JsonNode?> visible = requests;
@@ -578,7 +578,6 @@ internal static partial class PlanningCompactConstruction
                 .DistinctBy(item => (item!["sourceId"]!.ToString(), item["cursor"]?.ToString(), item["focusId"]?.ToString())).ToArray();
             if (supplied.Length > 0) visible = supplied;
         }
-        var context = DiscoveryContext(state);
         var available = visible.Where(request => (request!["canRequestPage"] ?? request["available"])!.GetValue<bool>())
             .Concat(AvailableSourceDirectoryRequests(state, context)).DistinctBy(row =>
                 (row!["sourceId"]!.ToString(), row["cursor"]?.ToString(), row["focusId"]?.ToString()));
@@ -656,11 +655,23 @@ internal static partial class PlanningCompactConstruction
             schema["properties"]!["binding"] = PlanningSchemas.Nullable(binding);
             schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("binding"));
         }
+        if (CanReportCapabilityGap(state))
+        {
+            schema["properties"]!["capabilityGap"] = PlanningSchemas.Nullable(PlanningSchemas.Object(
+                ("requirementId", PlanningSchemas.Enum(State(state).CurrentStep!.RequirementIds.ToArray())),
+                ("missingEffect", Text(state, 512)), ("compositionConsidered", Text(state, 768))));
+            schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("capabilityGap"));
+        }
         schema["description"] = DescriptionKnowledgePrefix + DescriptionKnowledgeHash(DescriptionKnowledge(state, state.Discovery.Pages.Count));
         ConstrainDiscoveryEvidence(state, context, schema);
         ConstrainReselectionSchema(state, schema);
         return schema;
     }
+
+    internal static bool CanReportCapabilityGap(PlanningSession state) =>
+        PlanningDiscoveryFocus.Enabled(state) && State(state).CurrentStep!.RequirementIds.Count > 0 &&
+        state.Discovery.Sources.Count > 0 && state.Discovery.Sources.All(source =>
+            PlanningDiscoveryFocus.CompleteDirectoryCount(state, source.Id) is not null);
 
     private static IEnumerable<JsonObject> AvailableSourceDirectoryRequests(PlanningSession state, JsonObject context)
     {

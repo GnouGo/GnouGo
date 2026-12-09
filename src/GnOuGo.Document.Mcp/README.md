@@ -43,7 +43,12 @@ positions. The markdown and plain formats continue to return section text.
 | `document_list` | Lists allowed files in a directory |
 | `document_read` | Reads document sections as markdown or plain text, or returns ordered XLSX cells |
 | `document_write` | Writes or appends content to a file, creating missing parent directories inside allowed roots (generates DOCX/XLSX for Office formats) |
-| `document_publish` | Publishes an explicitly granted file to the local Files service and returns its download reference and expiry. Available when the host enables publication. |
+| `document_publish` | Streams an explicitly granted file to Files. Returns its tenant, file ID, name, size, SHA-256, expiry and download path after stored-byte verification. |
+| `document_release_temporary` | Releases host-staged temporary copies in an execution's private directory. Takes no target arguments. Available only for a host-configured release grant. |
+
+Files verifies the encrypted object through its tenant-bound read path before issuing the upload receipt. The publisher hashes the source during upload and checks the receipt against that stream. Use the returned path for the caller's independent download. A lost response leaves the upload outcome uncertain. Recover the invocation receipt when available. An unresolved POST needs reconciliation before another upload. Unclaimed uploads expire through Files retention.
+
+An isolated execution host can enable `Document:EnableTemporaryRelease` for its dedicated MCP process and supply `TemporaryRunDirectory` and `TemporaryFiles` in the same section. Each grant names a direct child and the SHA-256 of the copy the host staged. The host owns the directory, controls its writers and binds the process to the tenant and execution. Only grant temporary copies created for that owner. A workflow can call release from its cleanup scope. On a partial release, retrying checks the remaining copies and accepts already absent files. Published objects, owner grants and retained evidence use their existing retention policies.
 
 Set `Document:EnablePublication` to `true` when the host authorizes delivery. Configure `Document:PublicationFiles` with exact file paths, `Document:FilesOrigin` with the receiving loopback HTTP(S) origin, and `Document:FilesTenantId` with the intended Files tenant. Existing workspace, extension and size restrictions apply. A linked file or parent is ineligible. The workflow returns the successful receipt's same-origin `downloadPath` to its caller. The Files service encrypts the upload and sets its expiry.
 

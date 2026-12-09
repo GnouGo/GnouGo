@@ -272,3 +272,52 @@ The first draft and a later discovery response independently identified an unava
 The original brief requires byte verification before returning the public reference. The issued publisher checks the HTTP 201 receipt's tenant, ID, file name and length. The independent caller checks the HTTP 200 response, origin, size and SHA-256 after the workflow returns the reference. The issued DeckCraft and Document grants also lack an operation to clean up temporary resources. The caller-side check cannot serve as evidence of pre-return verification. All 22 local DeckCraft and Files oracle tests passed on this worker. Supporting a full delivery requires a scoped publication contract that verifies bytes before returning the reference and an approved scope for any temporary-resource cleanup. The caller's independent post-return check remains part of acceptance.
 
 The closing audit matched the cold and warm HTTP totals, dispatched zero provider calls and verified all application reservations. Campaign spending authority remained €250 after the single €30 increase. The four fresh complex attempts used 189 physical calls and €9.140107 in measured tariff cost. Across the campaign there were 4,886 physical attempts, €209.010967 known cost, 18 unknown attempts with €11.384194 reserved, and €2.418894 in additional application holds. With €8.75 protected for execution and verification, €18.435946 remains available for planning. No further paid attempt was made against the same missing contracts.
+
+### Verified Files publication and scoped release
+
+The local loopback test streams an empty file and a 320,043-byte file through
+Document MCP and the real Files HTTP service. Files reopens the encrypted object
+under its tenant, checks its frames, size and digest, and only then makes its
+public receipt available. The publisher independently hashes the uploaded stream.
+The test downloads the bytes and checks the receipt and tenant isolation. A
+separate test changes a ciphertext byte after the manifest is written. The
+publisher fails and the file stays out of the public index. The DeckCraft oracle
+also requires a witnessed release of its staged illustration and absence on disk.
+The final presentations and slide evidence remain subject to the original checks.
+
+### Free structural and performance replays
+
+On the encrypted Amazon revision 99, the original extension reconstructed the
+judged candidate `0872ef4392cf084333cac52dc2ed2fdbf061e97f5039ef62b6ba4715da12a88d`.
+The probe reproduced the archived invalidated-task sets from the later repair
+and evaluated the earlier finding on an isolated in-memory copy. Before the
+change there were nine distinct editable locations. The revised contract kept
+them all and added `/tasks/step_3_navigation_agent/inputs` and
+`/tasks/step_5_interpret_visit/inputs`. Applying the finding to the later,
+already invalidated checkpoint state still grants no new paths. No model was
+called, no checkpoint was accepted and no product visit was simulated.
+
+An alternating same-process replay of Amazon revision 27 generated the same
+96,894-byte request from the old two-pass context assembly and the shared
+context path (SHA-256 `19226b3b9fa497df777eb4bb3e31b70ad8b27f4197d15cbe6e5fd9894f00f4b7`).
+After one warm-up per path, the three median preparation times were 783.6 ms
+and 730.4 ms respectively. The measurement isolates the assembly change at
+matching guidance. It measures local production request preparation.
+
+In the qualification ledger, an alternative SQLite metadata query visited
+the same 4,897 revisions in 25 pages of 200. Its two warmed reads averaged
+7.49 s versus 3.95 s for the existing query under varying machine load.
+The experimental query was removed. The opening authenticated audit again
+found €18.435946 available for planning and €8.75 protected. The cold and
+warm HTTP ledger reads took 216.75 s and 6.03 s and agreed on accounting.
+
+### Local code-review eligibility
+
+The existing full-history SlimFaas checkout has the upstream origin. Neither
+the PR base `9acf00097accc10c00fb9e14e18b096f2aaf23b5` nor head
+`37bc8aa5c7654ea747b712dc9fbc7795187c22aa` was present locally. Fetching
+those objects alone would still leave the original qualification requiring a
+witnessed full-history clone into a private destination, source-preserving SDK
+reads and a unit check there, followed by verified deletion of that destination.
+Reusing the user's shared checkout would give cleanup authority over their
+repository. No clone, review execution or repository cleanup was attempted.

@@ -727,8 +727,7 @@ public sealed partial class HybridWorkflowPlanner
         if (action.Pending.Count > 0) return;
         PlanningCompactConstruction.RemoveStaleDiscoveryDirectories(state);
         var purpose = PlanningCompactConstruction.DiscoveryPurpose;
-        var followup = PlanningCompactConstruction.Request(state, PlanningCompactConstruction.DiscoveryGuidance(state), PlanningCompactConstruction.DiscoveryContext(state),
-            PlanningCompactConstruction.DiscoverySchema(state), purpose);
+        var followup = PlanningCompactConstruction.DiscoveryRequest(state);
         try
         {
             PlanningConstruction.AdmitEvidenceFollowup(state, PlanningModelCalls.PrepareRequest(state, purpose, followup.Prompt,
