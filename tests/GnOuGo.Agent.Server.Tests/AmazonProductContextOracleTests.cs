@@ -167,7 +167,8 @@ public sealed class AmazonProductContextOracleTests
         {
             var prompt = LiveWorkflowEvaluation.AmazonEvaluationPrompt("workflows/campaign/run", 10, policy);
             Assert.Contains("observationSnapshot.pages[].records[].ancestorAttributes", prompt);
-            Assert.Contains("prefixAttribute=data-asin and prefixGroups=10", prompt);
+            Assert.Contains("prefixAttribute=data-asin and prefixGroups=0", prompt);
+            Assert.Contains("linkPrefix.snapshotId equal to the active observationSnapshot.id", prompt);
             Assert.Contains("Bind observationSnapshot.linkPrefix alone", prompt);
             Assert.Contains("observedSourceAccepted=true", prompt);
             Assert.Contains("Use the same selection schema after resolution", prompt);

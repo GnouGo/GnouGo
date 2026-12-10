@@ -50,7 +50,7 @@ public sealed class BrowserTools
         [Range(1, 200), Description("Maximum observation records per page, capped by host policy; default 200.")] int? maxRecords = null,
         CancellationToken cancellationToken = default,
         [Description("For observation_complete, optionally index the link prefix for one already host-configured ancestor attribute. Supply prefixGroups as well. The complete original pages remain available.")] string? prefixAttribute = null,
-        [Range(1, 100), Description("Stop the optional index after this many distinct populated ancestor/semantic occurrence groups, including earlier empty or missing groups and all overlapping group members. Counts structural groups, independent of business meaning.")] int? prefixGroups = null)
+        [Range(0, 100), Description("Use 0 for the complete ordered link index (v2) across all pages of this snapshot. Values 1–100 stop after that many populated ancestor/occurrence groups, including earlier and overlapping members. Snapshot size and navigation permissions apply to both.")] int? prefixGroups = null)
     {
         try
         {
