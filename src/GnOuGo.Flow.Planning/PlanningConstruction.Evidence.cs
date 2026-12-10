@@ -226,8 +226,12 @@ internal static partial class PlanningConstruction
     }
 
     internal static string EvidenceBatchFingerprint(PlanningSession state, IEnumerable<string> requests) =>
-        PlanningGraphCompiler.Fingerprint(Hash(state.Plan) + ":" + state.Construction!.Candidate?.Hash + ":" +
-            string.Join('\n', requests.Order(StringComparer.Ordinal)));
+        EvidenceBatchFingerprint(EvidenceBasis(state), requests);
+
+    internal static string EvidenceBasis(PlanningSession state) => Hash(state.Plan) + ":" + state.Construction!.Candidate?.Hash + ":";
+
+    internal static string EvidenceBatchFingerprint(string basis, IEnumerable<string> requests) =>
+        PlanningGraphCompiler.Fingerprint(basis + string.Join('\n', requests.Order(StringComparer.Ordinal)));
 
     internal static JsonNode LocatedTaskNode(TaskPlanSymbols symbols, string id)
     {
@@ -265,7 +269,8 @@ internal static partial class PlanningConstruction
         var construction = state.Construction!;
         if (requests.Count < 1 || PlanningOptimizationThresholds.Exceeded(state, "evidence", "evidence_requests", requests.Count, 8) || requests.Distinct(StringComparer.Ordinal).Count() != requests.Count)
             Fail("CONSTRUCTION_EVIDENCE_INVALID", "/evidenceRequests", "Request distinct original evidence identities; the captured ordinary limit is eight.");
-        var key = EvidenceBatchFingerprint(state, requests);
+        var basis = EvidenceBasis(state);
+        var key = EvidenceBatchFingerprint(basis, requests);
         if (descriptionReadKey is not null && (requests.Count != 1 || !requests[0].StartsWith("description:", StringComparison.Ordinal) ||
             !descriptionReadKey.StartsWith("description-read:" + key + ":", StringComparison.Ordinal)))
             Fail("CONSTRUCTION_EVIDENCE_INVALID", "/evidenceRequests", "Description-read authority must match the exact single evidence address.");
@@ -273,7 +278,7 @@ internal static partial class PlanningConstruction
             Fail("REPLAN_NO_PROGRESS", "/evidenceRequests", descriptionReadKey is null
                 ? "This evidence batch was already supplied for the same candidate."
                 : "This evidence batch was already supplied for the same candidate and retained knowledge.");
-        var members = requests.Select(r => EvidenceBatchFingerprint(state, [r])).ToArray();
+        var members = requests.Select(r => EvidenceBatchFingerprint(basis, [r])).ToArray();
         if (descriptionReadKey is null &&
             (members.All(m => construction.EvidenceRequests.Contains(m, StringComparer.Ordinal)) ||
              requests.Where((r, i) => r.StartsWith("description:", StringComparison.Ordinal) &&

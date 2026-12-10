@@ -40,10 +40,16 @@ internal static partial class PlanningCompactConstruction
     private static JsonObject PageCheckpointHistory(PlanningSession state, JsonObject context)
     {
         var checkpoints = state.Construction!.Checkpoints;
-        var large = checkpoints.Select((checkpoint, index) => (checkpoint, index)).Where(item =>
-            Encoding.UTF8.GetByteCount(PlanningJsonTransport.Prompt(item.checkpoint.Fragment)) > CheckpointFragmentPageCharacters * 2)
-            .Select(item => item.index).ToHashSet();
-        if (large.Count == 0) return context;
+        if (checkpoints.Count == 0) return context;
+        // Only displayed checkpoint addresses need the size of their original fragment.
+        var sizes = new Dictionary<int, bool>();
+        bool Large(int index)
+        {
+            if (index < 0 || index >= checkpoints.Count) return false;
+            if (!sizes.TryGetValue(index, out var large))
+                sizes[index] = large = Encoding.UTF8.GetByteCount(PlanningJsonTransport.Prompt(checkpoints[index].Fragment)) > CheckpointFragmentPageCharacters * 2;
+            return large;
+        }
         var page = context.DeepClone().AsObject();
         if (page["evidence"] is JsonObject evidence)
         {
@@ -54,7 +60,7 @@ internal static partial class PlanningCompactConstruction
                     value?["items"] is JsonArray items && items.Count <= state.Construction.Checkpoints.Count - index)
                     for (var item = 0; item < items.Count; item++)
                     {
-                        if (!large.Contains(index + item)) continue;
+                        if (!Large(index + item)) continue;
                         var checkpoint = state.Construction.Checkpoints[index + item];
                         items[item] = new JsonObject
                         {
@@ -82,7 +88,7 @@ internal static partial class PlanningCompactConstruction
             // data, task arguments, contracts, ordinary strings or requirement text.
             foreach (var (key, value) in fields.ToArray())
                 if (key == "evidence" && value is JsonValue scalar && scalar.TryGetValue<string>(out var address) &&
-                    address.Split(':') is ["page", "checkpoint", var index] && int.TryParse(index, out var offset) && large.Contains(offset))
+                    address.Split(':') is ["page", "checkpoint", var index] && int.TryParse(index, out var offset) && Large(offset))
                     fields[key] = $"page:checkpoint-fragment:{index}:0";
                 else if (key is "requirements" or "acceptedProgress" or "items" or "acceptedCheckpoints" or
                     "continuation" or "dependencyCheckpoints")

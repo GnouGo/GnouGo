@@ -69,8 +69,9 @@ internal static partial class PlanningCompactConstruction
         var request = Render(displayed);
         var initialRequest = request;
         var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
-        var estimate = ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state, purpose, request.Prompt,
-            request.StructuredOutputSchema!.AsObject(), state.Construction!.Limits.DraftOutputTokens));
+        var prepared = PlanningModelCalls.PrepareRequest(state, purpose, request.Prompt,
+            request.StructuredOutputSchema!.AsObject(), state.Construction!.Limits.DraftOutputTokens);
+        var estimate = ModelRequestAdmission.EstimateTokens(prepared);
         if (estimate > phase.TargetInputTokens && (!PlanningTokenThresholds.OptimizationAdvisory(state.Request) ||
             estimate > phase.MaxInputTokens || PlanningApplicationBudget.EnforceSessionLimits(state.Request) ||
             PlanningApplicationBudget.DiagnosticFunding(state.Request) is not null))
@@ -80,7 +81,9 @@ internal static partial class PlanningCompactConstruction
             initialRequest = null;
         }
         if (purpose == ImplementationPurpose) return FitSelectionNavigation(state, instructions, displayed, initialRequest);
-        return FitDraftNavigation(state, instructions, CompactSelectedProducerContractMetadata(displayed), schema!, purpose);
+        var compacted = CompactSelectedProducerContractMetadata(displayed);
+        var reuse = initialRequest is not null && ReferenceEquals(compacted, displayed) && schema!["properties"]?["evidenceRequests"] is not null;
+        return FitDraftNavigation(state, instructions, compacted, schema!, purpose, reuse ? initialRequest : null, reuse ? prepared : null);
 
         LLMRequest Render(JsonObject page)
         {
@@ -156,14 +159,15 @@ internal static partial class PlanningCompactConstruction
         return displayed ?? context;
     }
 
-    private static LLMRequest FitDraftNavigation(PlanningSession state, string instructions, JsonObject initial, JsonObject schema, string purpose)
+    private static LLMRequest FitDraftNavigation(PlanningSession state, string instructions, JsonObject initial, JsonObject schema, string purpose,
+        LLMRequest? rendered, LLMRequest? prepared)
     {
-        var page = initial.DeepClone().AsObject();
-        var request = Render(page);
+        var page = initial;
+        var request = rendered ?? Render(page);
         var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
         var limit = phase.MaxInputTokens;
         var reviewHeadroom = RequiredReviewCalls(state);
-        var measurement = Measure(request);
+        var measurement = prepared is null ? Measure(request) : PlanningRequestMeasurements.Measure(prepared, purpose, limit);
         while (measurement.EstimatedInputTokens > phase.TargetInputTokens)
         {
             (string Identity, JsonObject Page, LLMRequest Request, PlanningRequestMeasurement Measurement)? best = null;

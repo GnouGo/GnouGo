@@ -1514,9 +1514,11 @@ internal static partial class PlanningCompactConstruction
         construction.InspectedEvidenceWindow = null;
         construction.RetainedEvidencePage = null;
         if (!preserveConsumedHistory) construction.EvidenceRequests.Clear();
+        if (retained.Count == 0) return;
+        var basis = PlanningConstruction.EvidenceBasis(state);
         foreach (var address in retained.Select(item => item.Key))
         {
-            var fingerprint = PlanningConstruction.EvidenceBatchFingerprint(state, [address]);
+            var fingerprint = PlanningConstruction.EvidenceBatchFingerprint(basis, [address]);
             if (!construction.EvidenceRequests.Contains(fingerprint, StringComparer.Ordinal)) construction.EvidenceRequests.Add(fingerprint);
         }
     }

@@ -41,6 +41,7 @@ internal static partial class PlanningCompactConstruction
         // operation adjacent. The version is part of the grouping key.
         var ordered = historical.OrderBy(Family, StringComparer.Ordinal).ThenBy(key => key, StringComparer.Ordinal).ToArray();
         var pages = ordered.Chunk(EvidencePageSize).ToArray();
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
         var selected = construction.RetainedEvidencePage;
         var index = 0;
         if (selected?.Split(':') is ["page", var kind, var position, _] && kind is "retained-values" or "retained-index" or "retained-item" &&
@@ -58,7 +59,11 @@ internal static partial class PlanningCompactConstruction
             };
             var identity = new JsonArray(state.Request.TenantId, state.Request.SessionId, step.Id, step.BaseHash);
             foreach (var key in keys)
-                identity.Add((JsonNode)new JsonArray(key, PlanningGraphCompiler.Fingerprint(originals[key]?.ToJsonString() ?? "null")));
+            {
+                if (!hashes.TryGetValue(key, out var hash))
+                    hashes[key] = hash = PlanningGraphCompiler.Fingerprint(originals[key]?.ToJsonString() ?? "null");
+                identity.Add((JsonNode)new JsonArray(key, hash));
+            }
             return HistoryPrefix + kind + ":" + offset.ToString(CultureInfo.InvariantCulture) + ":" +
                 PlanningGraphCompiler.Fingerprint(identity.ToJsonString());
         }

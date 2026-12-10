@@ -303,8 +303,12 @@ internal static partial class PlanningCompactConstruction
                 item.Key.StartsWith("description:", StringComparison.Ordinal) &&
                 item.Value?["textOmitted"]?.GetValue<bool>() == true && item.Value?["evidence"]?.ToString() == item.Key)
             .Select(item => item.Key).Concat(HistoryChoices(context["retainedEvidence"])).Order(StringComparer.Ordinal).ToArray();
-        addresses.RemoveWhere(address => state.Construction!.EvidenceRequests.Contains(
-            PlanningConstruction.EvidenceBatchFingerprint(state, [address]), StringComparer.Ordinal));
+        if (state.Construction!.EvidenceRequests.Count != 0 && addresses.Count != 0)
+        {
+            var basis = PlanningConstruction.EvidenceBasis(state);
+            var consumed = state.Construction.EvidenceRequests.ToHashSet(StringComparer.Ordinal);
+            addresses.RemoveWhere(address => consumed.Contains(PlanningConstruction.EvidenceBatchFingerprint(basis, [address])));
+        }
         var maximum = state.Diagnostics.Any(diagnostic =>
             diagnostic.Required && diagnostic.Code == "CONSTRUCTION_EVIDENCE_LIMIT" && diagnostic.Location == "/evidenceRequests") ? 1 : 8;
         var alternatives = new JsonArray();
