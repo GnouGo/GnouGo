@@ -468,6 +468,7 @@ public sealed class PlanningHttpJournalTests
             Assert.Empty(accepted);
             Assert.True(await campaign.HasUncertainRequestAsync(Ct));
             Assert.False(await campaign.HasOtherInterruptedRequestAsync(state, Ct));
+            await ServerLiveDiagnostics.VerifyPreviousExchangesAsync(campaign, state, predecessor, Ct);
             var uncovered = originalHold.ReservedEstimatedCost - httpHold;
             Assert.Equal(uncovered, await campaign.RequireRetainedApplicationHoldsAsync(0, Ct, true, state, state.PendingCall.Request));
             await PlanningModelRecovery.PrepareAsync(state, host.Records, budget.Limits, estimator, new TestExchangeRateProvider(), Ct,

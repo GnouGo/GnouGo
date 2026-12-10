@@ -1612,7 +1612,7 @@ internal static partial class ServerLiveDiagnostics
     internal static Task VerifySettledExchangesAsync(BenchmarkCampaign campaign, PlanningSession state, CancellationToken ct) =>
         VerifyPreviousExchangesAsync(campaign, state, null, ct);
 
-    private static async Task VerifyPreviousExchangesAsync(BenchmarkCampaign campaign, PlanningSession state, string? pending, CancellationToken ct)
+    internal static async Task VerifyPreviousExchangesAsync(BenchmarkCampaign campaign, PlanningSession state, string? pending, CancellationToken ct)
     {
         var calls = state.RequestMeasurements!;
         foreach (var row in calls.Where(row => row.Admission == "prepared" &&
@@ -1630,8 +1630,14 @@ internal static partial class ServerLiveDiagnostics
                 if (await campaign.LoadAsync(collection, row.RequestId, ct) is not null)
                     throw new PlanningConflictException("A prepared request has campaign dispatch history.");
         }
-        var last = calls.Last(row => row.RequestId != pending &&
+        var last = calls.LastOrDefault(row => row.RequestId != pending &&
             state.Usage!.JournaledAttempts!.Keys.Any(key => key.StartsWith(row.RequestId + ":attempt:", StringComparison.Ordinal)));
+        if (last is null)
+        {
+            if (pending is not null && state.ModelCalls == 1 && state.PendingCall?.Id == pending &&
+                calls.SingleOrDefault(row => row.Admission == "admitted")?.RequestId == pending) return;
+            throw new PlanningConflictException("The imported owner has no recorded predecessor exchange.");
+        }
         var receipt = await campaign.LoadAsync("planning-evaluation-receipts", last.RequestId, ct);
         if (receipt?["usage"]?["benchmark_usage_bounded"]?.GetValue<bool>() != true ||
             receipt["json"] is null && receipt["text"] is null)

@@ -9,14 +9,19 @@ internal static partial class ServerLiveDiagnostics
 {
     private static void VerifyInterruptedSource(string original)
     {
+        string[] recoverySources =
+        [
+            "src/GnOuGo.AI.Core/HttpRequestHelper.cs", "src/GnOuGo.AI.Core/LLMHttpRetryContext.cs",
+            "src/GnOuGo.AI.Core/LLMProviderFailures.cs", "src/GnOuGo.AI.Core/InterruptedPlanningGeneration.cs",
+            "src/GnOuGo.Agent.Server/Planning/PlanningEndpoints.cs", "src/GnOuGo.Agent.Server/Planning/PlanningSessionService.cs",
+            "src/GnOuGo.Agent.Server/Planning/PlanningModelRecovery.cs", "src/GnOuGo.Flow.Core/Planning/PlanningRequestMeasurement.cs",
+            "src/GnOuGo.Flow.Planning/PlanningModelCalls.cs", "src/GnOuGo.Flow.Integrations/Planning/PlanningHttpModelJournal.cs"
+        ];
         if (original.Length != 40 || !original.All(char.IsAsciiHexDigit) ||
-            SchemaPortabilityCampaign.Git("diff", "--name-only", original, "HEAD", "--", "src",
-                ":(exclude)src/GnOuGo.AI.Core/HttpRequestHelper.cs", ":(exclude)src/GnOuGo.AI.Core/LLMHttpRetryContext.cs",
-                ":(exclude)src/GnOuGo.AI.Core/LLMProviderFailures.cs", ":(exclude)src/GnOuGo.AI.Core/InterruptedPlanningGeneration.cs", ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningEndpoints.cs",
-                ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningSessionService.cs", ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningModelRecovery.cs",
-                ":(exclude)src/GnOuGo.Flow.Core/Planning/PlanningRequestMeasurement.cs", ":(exclude)src/GnOuGo.Flow.Planning/PlanningModelCalls.cs",
-                ":(exclude)src/GnOuGo.Flow.Integrations/Planning/PlanningHttpModelJournal.cs").Length != 0)
+            SchemaPortabilityCampaign.Git(["diff", "--name-only", original, "HEAD", "--", "src",
+                .. recoverySources.Select(path => ":(exclude)" + path)]).Length != 0)
             throw new PlanningConflictException("Interrupted generation recovery requires the original planner, tools and execution contracts.");
+        RequireReviewedSources(original, "6d12f413bfa1d14ce41cc468fb5490d466a652d0", "interrupted generation recovery", recoverySources);
     }
 
     private static void RequireInterruptedOwner(JsonObject report, PlanningSession state, string revision, string requestId)

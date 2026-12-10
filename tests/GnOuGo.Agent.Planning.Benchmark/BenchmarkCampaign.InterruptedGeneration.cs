@@ -62,8 +62,11 @@ internal sealed partial class BenchmarkCampaign
 
     internal async Task RecordGenerationReissueAsync(PlanningSession state, LLMRequest successor, string predecessor, CancellationToken ct)
     {
+        var admitted = state.RequestMeasurements?.Where(row => row.Admission == "admitted").TakeLast(2).ToArray();
         if (state.PendingCall?.Id != successor.ClientRequestId || !successor.DisableTransportRetries ||
-            state.RequestMeasurements?.SingleOrDefault(r => r.RequestId == predecessor)?.Result != PlanningRequestMeasurement.InterruptedReissue)
+            admitted is not [var prior, var next] || prior.RequestId != predecessor || prior.Result != PlanningRequestMeasurement.InterruptedReissue ||
+            next.RequestId != successor.ClientRequestId || next.ReissuedFrom != predecessor ||
+            next.RequestHash != PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(successor, PlanningJsonContext.Default.LLMRequest)))
             throw AdmissionFailure("interrupted_generation_successor_changed");
         var proof = await InterruptedGenerationEvidenceAsync(state.Request.SessionId, predecessor, ct);
         var closure = new JsonObject { ["reason"] = PlanningRequestMeasurement.InterruptedReissue,
