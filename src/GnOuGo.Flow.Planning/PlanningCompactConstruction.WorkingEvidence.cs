@@ -25,6 +25,13 @@ internal static partial class PlanningCompactConstruction
             required.UnionWith(step.InputTaskIds.Concat(step.DependencyTaskIds).Select(id => "task:" + id));
             foreach (var binding in step.Inputs.SelectMany(value => TaskPlanCompiler.Values(value)))
                 if (binding.Kind is "output" or "present" && binding.Source is { } source) required.Add("task:" + source);
+            foreach (var operation in step.OperationIds)
+            {
+                if (FindContract(state, operation) is not { } contract) continue;
+                var identity = ContractIdentity(operation, contract.Version);
+                required.Add("contract:" + identity);
+                required.UnionWith(step.SchemaPointers.Select(pointer => "schema:" + identity + ":" + pointer));
+            }
             required.UnionWith(step.OutputNames.Select(name => "output:" + name));
             required.Add("scope:" + step.Scope);
             if (step.GroupId is { } group) required.Add("group:" + group);
@@ -36,8 +43,7 @@ internal static partial class PlanningCompactConstruction
         var historical = new List<string>();
         foreach (var (address, value) in originals)
         {
-            if (required.Contains(address) || value is JsonObject fields && fields["id"] is JsonValue id &&
-                step?.OperationIds.Contains(id.ToString(), StringComparer.Ordinal) == true)
+            if (required.Contains(address))
                 active[address] = value?.DeepClone();
             else historical.Add(address);
         }

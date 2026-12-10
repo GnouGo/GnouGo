@@ -63,6 +63,41 @@ public sealed class CompactDiscoveryStepPresentationTests
         }
     }
 
+    [Fact]
+    public void OnlyTheSelectedFieldsOfAnInspectedOperationStayActive()
+    {
+        var state = State();
+        var construction = state.Construction!;
+        var step = construction.Compact!.CurrentStep!;
+        const string operation = "read";
+        const string selected = "schema:read@v1:/output/properties/item1";
+        var fields = new JsonObject();
+        for (var index = 0; index < 40; index++) fields["item" + index] = new JsonObject { ["type"] = "integer" };
+        var contract = new PlanningCapability { Id = operation, Version = "v1", Kind = "tool", StepType = "mcp.call",
+            Server = "source", Method = "read", EffectKind = "read",
+            InputSchema = new() { ["type"] = "object", ["properties"] = new JsonObject(), ["additionalProperties"] = false },
+            OutputSchema = new() { ["type"] = "object", ["properties"] = fields, ["additionalProperties"] = false } };
+        state.Catalog!.AllowedStepTypes.Add("mcp.call");
+        state.Discovery.Resolved.Add(contract);
+        step.OperationIds = [operation];
+        step.SchemaPointers = ["/output/properties/item1"];
+        var originals = construction.Evidence = new JsonObject
+        {
+            ["contract:read@v1"] = PlanningCompactConstruction.LoadContractEvidence(state, "contract:read@v1")
+        };
+        foreach (var (name, _) in fields)
+        {
+            var address = "schema:read@v1:/output/properties/" + name;
+            originals[address] = PlanningCompactConstruction.LoadContractEvidence(state, address, recordSchemaSelection: false);
+        }
+        construction.InspectedEvidenceWindow = ["schema:read@v1:/output/properties/item0"];
+        var context = PlanningCompactConstruction.DiscoveryContext(state);
+        Assert.Equal(3, context["evidence"]!.AsObject().Count);
+        Assert.NotNull(context["evidence"]!["contract:read@v1"]);
+        Assert.True(JsonNode.DeepEquals(originals[selected], context["evidence"]![selected]));
+        Assert.Equal(38, context["retainedEvidence"]!["total"]!.GetValue<int>());
+    }
+
     [Theory]
     [InlineData(12)]
     [InlineData(72)]

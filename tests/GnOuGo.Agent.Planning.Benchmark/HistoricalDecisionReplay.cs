@@ -29,7 +29,7 @@ internal static class HistoricalDecisionReplay
             if (state.Retention?.IsDue(DateTimeOffset.UtcNow) != false) { expired++; continue; }
             if (state.PendingCall is null) { idle++; continue; }
             try { decisions.Add((JsonNode)await RegenerateAsync(campaign, state, sessionId, ct)); }
-            catch (Exception ex) when (ex is InvalidDataException or PlanningResponseException or WorkflowRuntimeException or PlanningConflictException)
+            catch (Exception ex) when (ex is InvalidDataException or JsonException or PlanningResponseException or WorkflowRuntimeException or PlanningConflictException)
             {
                 decisions.Add((JsonNode)new JsonObject { ["revision"] = state.Revision, ["phase"] = state.PendingCall.Purpose,
                     ["finding"] = ex.Message, ["providerCalls"] = 0 });
@@ -68,29 +68,16 @@ internal static class HistoricalDecisionReplay
         var original = await campaign.LoadAsync("planning-evaluation-requests", call.Id, ct);
         var issued = JsonSerializer.SerializeToNode(call.Request, PlanningJsonContext.Default.LLMRequest);
         if (!JsonNode.DeepEquals(original, issued)) throw new InvalidDataException("The logical request journal and session disagree.");
+        if (call.Request.StructuredOutputSchema is not JsonObject originalSchema)
+            throw new InvalidDataException("This issued request has no structured decision schema.");
         var findings = await OriginalFindingsAsync(campaign, call.Id, call.Request, ct);
         var originalValidation = Stopwatch.StartNew();
-        var originalSchemaFindings = PlanningContractValidation.ValidateSchema(call.Request.StructuredOutputSchema!.AsObject(), strict: true).Count;
+        var originalSchemaFindings = PlanningContractValidation.ValidateSchema(originalSchema, strict: true).Count;
         originalValidation.Stop();
         var before = PlanningConstruction.Hash(state.Plan);
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var timer = Stopwatch.StartNew();
-        var proposal = call.Purpose switch
-        {
-            PlanningCompactConstruction.IntentPurpose when state.Construction?.Compact?.Sources.FirstOrDefault(source =>
-                source.Kind is "page" or "answer_page" or "revision_page" && !source.Indexed) is { } source =>
-                PlanningCompactConstruction.IntentRequest(state, source),
-            PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose =>
-                HybridWorkflowPlanner.CreateConstructionReviewRequest(state, call.Purpose == PlanningConstruction.GlobalPurpose).Request,
-            PlanningCompactConstruction.SelectPurpose => PlanningCompactConstruction.SelectionRequest(state),
-            PlanningCompactConstruction.ImplementationPurpose => PlanningCompactConstruction.ImplementationRequest(state),
-            PlanningCompactConstruction.DiscoveryPurpose => PlanningCompactConstruction.DiscoveryRequest(state),
-            "replan" when state.Construction?.Candidate is { } candidate && PlanningRepairPatch.Issued(call.Request.StructuredOutputSchema?.AsObject()) =>
-                Repair(candidate),
-            PlanningConstruction.DraftPurpose or "replan" =>
-                PlanningConstruction.DraftRequest(state, call.Purpose == "replan"),
-            _ => throw new InvalidDataException("This request is outside the supported retained phase factories.")
-        };
+        var proposal = Proposal(state);
         var generated = PlanningModelCalls.PrepareRequest(state, call.Purpose, proposal.Prompt, proposal.StructuredOutputSchema!.AsObject(), call.Request.MaxTokens, null, out var aliases);
         var elapsed = timer.Elapsed.TotalMilliseconds;
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
@@ -98,8 +85,7 @@ internal static class HistoricalDecisionReplay
         var schemaFindings = PlanningContractValidation.ValidateSchema(generated.StructuredOutputSchema!.AsObject(), strict: true).Count;
         var validationMs = timer.Elapsed.TotalMilliseconds;
         var simulatedReads = 0;
-        if (call.Purpose == PlanningCompactConstruction.DiscoveryPurpose &&
-            PlanningCompactConstruction.DiscoveryContext(state)["retainedEvidence"]?["items"] is JsonArray { Count: > 0 } rows &&
+        if (PromptContext(proposal)?["retainedEvidence"]?["items"] is JsonArray { Count: > 0 } rows &&
             rows[0]?["items"]?[0] is JsonObject entry)
         {
             var address = entry["evidence"]!.GetValue<string>();
@@ -111,18 +97,18 @@ internal static class HistoricalDecisionReplay
                 response[field!.GetValue<string>()] = field.GetValue<string>() == "baseHash" ? before : null;
             response["evidenceRequests"] = PlanningEvidenceSelectionWire.Issued(wireSchema)
                 ? new JsonObject { ["single"] = alias } : new JsonArray(alias);
-            if (PlanningModelCalls.ValidateResponseFindings(response, wireSchema).Count == 0)
+            if (PlanningModelCalls.ValidateResponseFindings(response, wireSchema).Count != 0)
+                throw new InvalidDataException("A presented historical evidence address was rejected by the regenerated wire schema.");
+            JsonObject? viewed = null;
+            PlanningConstruction.LoadEvidence(state, [address], followup: next =>
             {
-                PlanningConstruction.LoadEvidence(state, [address], followup: next =>
-                {
-                    var followup = PlanningCompactConstruction.DiscoveryRequest(next);
-                    return PlanningModelCalls.PrepareRequest(next, call.Purpose, followup.Prompt, followup.StructuredOutputSchema!.AsObject(), call.Request.MaxTokens);
-                }, purpose: call.Purpose);
-                var viewed = PlanningCompactConstruction.DiscoveryContext(state)["retainedEvidence"]?["values"] as JsonObject;
-                if (viewed is null || !viewed.ContainsKey(originalKey) || !JsonNode.DeepEquals(viewed[originalKey], state.Construction!.Evidence![originalKey]))
-                    throw new InvalidDataException("A simulated read did not return the exact retained original.");
-                simulatedReads++;
-            }
+                var followup = Proposal(next);
+                viewed = PromptContext(followup)?["retainedEvidence"]?["values"] as JsonObject;
+                return PlanningModelCalls.PrepareRequest(next, call.Purpose, followup.Prompt, followup.StructuredOutputSchema!.AsObject(), call.Request.MaxTokens);
+            }, purpose: call.Purpose);
+            if (viewed is null || !viewed.ContainsKey(originalKey) || !JsonNode.DeepEquals(viewed[originalKey], state.Construction!.Evidence![originalKey]))
+                throw new InvalidDataException("A simulated read did not return the exact retained original.");
+            simulatedReads++;
         }
         if (PlanningConstruction.Hash(state.Plan) != before || !JsonNode.DeepEquals(issued,
             JsonSerializer.SerializeToNode(call.Request, PlanningJsonContext.Default.LLMRequest)))
@@ -146,11 +132,34 @@ internal static class HistoricalDecisionReplay
             ["providerCalls"] = 0, ["simulatedEvidenceReads"] = simulatedReads, ["appliedActions"] = simulatedReads
         };
 
-        LLMRequest Repair(PlanningConstructionCandidate candidate)
+        LLMRequest Proposal(PlanningSession snapshot) => call.Purpose switch
         {
-            var (authority, guards, unsupported) = HybridWorkflowPlanner.ScopedRepairAuthority(state, candidate);
+            PlanningCompactConstruction.IntentPurpose when snapshot.Construction?.Compact?.Sources.FirstOrDefault(source =>
+                source.Kind is "page" or "answer_page" or "revision_page" && !source.Indexed) is { } source =>
+                PlanningCompactConstruction.IntentRequest(snapshot, source),
+            PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose =>
+                HybridWorkflowPlanner.CreateConstructionReviewRequest(snapshot, call.Purpose == PlanningConstruction.GlobalPurpose).Request,
+            PlanningCompactConstruction.SelectPurpose => PlanningCompactConstruction.SelectionRequest(snapshot),
+            PlanningCompactConstruction.ImplementationPurpose => PlanningCompactConstruction.ImplementationRequest(snapshot),
+            PlanningCompactConstruction.DiscoveryPurpose => PlanningCompactConstruction.DiscoveryRequest(snapshot),
+            "replan" when snapshot.Construction?.Candidate is { } candidate && PlanningRepairPatch.Issued(call.Request.StructuredOutputSchema?.AsObject()) =>
+                Repair(snapshot, candidate),
+            PlanningConstruction.DraftPurpose or "replan" =>
+                PlanningConstruction.DraftRequest(snapshot, call.Purpose == "replan"),
+            _ => throw new InvalidDataException("This request is outside the supported retained phase factories.")
+        };
+
+        LLMRequest Repair(PlanningSession snapshot, PlanningConstructionCandidate candidate)
+        {
+            var (authority, guards, unsupported) = HybridWorkflowPlanner.ScopedRepairAuthority(snapshot, candidate);
             if (unsupported.Count != 0 || authority.RevisionScope.Count == 0) throw new InvalidDataException("The retained repair has no safe editable scope.");
-            return PlanningConstruction.RepairRequest(state, authority, guards.Length > 0 ? PlanningPrompt.GuardCorrectionInstructions : null);
+            return PlanningConstruction.RepairRequest(snapshot, authority, guards.Length > 0 ? PlanningPrompt.GuardCorrectionInstructions : null);
+        }
+
+        static JsonObject? PromptContext(LLMRequest request)
+        {
+            var start = request.Prompt.LastIndexOf("\n{", StringComparison.Ordinal);
+            return start < 0 ? null : JsonNode.Parse(request.Prompt[(start + 1)..])?.AsObject();
         }
 
         JsonObject Metrics(LLMRequest request)
