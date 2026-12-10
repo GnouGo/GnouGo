@@ -150,3 +150,57 @@ The server generated the arithmetic workflow on source `7e0b96dd` and independen
 One delegated reviewer inspected the exact multiplication and its root binding. The first review document included a workspace subdirectory that the synthetic host contract requires to be absent. The host refused it before approval or execution. After the campaign audit released its lease, the standard retained execution command accepted the corrected authorization for the same session, revision and hash. The rejected document and original run were preserved. No new generation, human approval or replay of effects was involved. End-to-end time includes these operator and lease waits. Transport timings include network and local work, so isolated provider compute time is unavailable.
 
 The four fresh charges totalled €0.0299234741. The audit counted 5,114 physical attempts, €219.192188 in known cost and 18 unresolved attempts with €11.384194 reserved. The €2.418894 of application holds and €8.75 execution reserve left €8.254725 for the next planning run. The two accounting reads matched. Cold and warm reads took 276.71 s and 1.86 s.
+
+## Full host and integration validation
+
+The complete Server suite passed 3,006 tests with three opt-in cases skipped. Both deferred and immediate Copilot retry cases then passed against the local fixture. The remaining browser case ran directly through xUnit with the pinned Playwright module. Its persisted clarification, submission, recovery and cancellation assertions passed. The browser host emitted Blazor section render-mode warnings. The Release build had zero compiler warnings.
+
+Flow integrations passed 129 tests with one environment-dependent skip. The skipped DeckCraft integration then passed with the qualified CLI. It created two real editable fixture files, changed chart data and a title, reopened the result, inspected the chart and rendered the slide. The before file was 24,503 bytes with SHA-256 `03f97321d54ff70b9455ea825488ba681734173ce59d230cc8c542817ddcb877`. The after file was 24,519 bytes with SHA-256 `7579a89910f15636c76e06fd7d70f3408483d7f10a52d348da4534290ca324eb`. The eight-slide business qualification and its two verified downloads have their own acceptance criteria.
+
+The fresh DeckCraft preflight passed the full Release build, 39 planning repairs, all 159 DeckCraft, delegated-review and file-delivery checks, 25 KeyVault checks and the fixture corpus. The qualified CLI hash was `ca9be24adfcbb9667060b3f8aeebf8fcd51655d4389622fade27765d26dbd394`.
+
+The second self-contained Windows Native AOT publish and both executable smoke modes also completed successfully after the full Server suite.
+
+## Fresh DeckCraft qualification
+
+The fresh Server owner used the original eight-slide brief, DeckCraft CLI, two-publication oracle and €8.25 planning envelope. The provider rejected the last discovery request with HTTP 429 and the non-retryable code `credit_balance_exhausted`. The host stopped at revision 309. The operator supplied zero clarification answers or plan fragments. The run recorded no operator revision, delegated approval or workflow execution. The benchmark worker returned exit code 1. The oracle had no business artifact to open, publish or download.
+
+| Measurement | Previous owner `646b5efb` | Fresh owner `7e0b96dd` |
+| --- | ---: | ---: |
+| Planning calls / HTTP attempts | 150 / 150 | 114 / 114 |
+| Intent / block selection / implementation | 1 / 2 / 58 | 1 / 1 / 40 |
+| Discovery / draft / replan | 24 / 55 / 8 | 24 / 41 / 7 |
+| Local / global judge | 2 / 0 | 0 / 0 |
+| Accepted checkpoints | 27 | 17 |
+| Closed original obligations | 0 / 3 | 0 / 8 |
+| Public outputs bound | 0 / 6 | 0 / 6 |
+| Retained evidence reads / reselections | 82 / 3 | 55 / 7 |
+| Rollbacks / correction attempts / draft corrections | 1 / 6 / 1 | 0 / 11 / 3 |
+| Skipped discovery with exact contracts | 13 | 15 |
+| Known input / output tokens | 2,870,606 / 116,217 | 2,275,742 / 75,500 |
+| Logical request bytes on physical attempts | 14,377,438 | 11,410,836 |
+| HTTP request-body bytes | 14,346,411 | 11,387,297 |
+| Packing / request preparation median | 519.1 / 18.0 ms | 1,162.0 / 18.1 ms |
+| Dispatch evidence / HTTP accounting median | 15,043.4 / 5,496.0 ms | 2,979.5 / 1,281.0 ms |
+| HTTP journal / response receipt write median | 54.2 / 5.2 ms | 50.9 / 4.9 ms |
+| Time sending to response headers | 1,708.50 s | 987.93 s |
+| Response headers to completion | 610.04 s | 365.64 s |
+| End to end | 11,251.03 s | 4,759.44 s |
+| Known planning cost | €7.152499 | €5.593634 |
+| Verified business artifacts | 0 | 0 |
+
+The two owners decomposed the frozen brief into different numbers of planning requirements. Across the first 113 successful responses, the earlier owner accepted 22 checkpoints and sent 10,553,601 HTTP request-body bytes. The fresh owner accepted 17 and sent 11,156,315 bytes. Both had zero newly bound public outputs and zero newly closed business obligations at that boundary. The fresh run demonstrated no improvement in complex-workflow delivery. An earlier stop explains part of the difference in total cost and time.
+
+All 113 retained answers passed their issued schemas. Twenty other measurement rows had no retained logical request. The final physical request had no completion receipt. Regenerating the last settled selection at revision 296 and discovery at revision 306 reproduced their respective logical sizes of 71,930 and 227,742 bytes, preserved the accepted plan hash, and produced zero schema findings. No decision or effect was replayed on the live owner.
+
+The last discovery request was 231,190 logical bytes. Its measured evidence component occupied 147,577 serialized bytes and requirements occupied 31,695. Its displayed evidence directory contained 55 separately addressed values with distinct content hashes. The request estimated 77,320 input tokens against an advisory target of 6,000. Context packing grew on this case. Each timing table uses the boundaries captured by its host. The send-to-headers interval includes transport and provider work. Neither owner supplied an isolated model-compute or deterministic semantic-validation duration. The hosts count exact-contract discovery skips. They do not record a complete counterfactual count of model calls avoided by every mechanical decision.
+
+An offline packing trial kept the last eight entries in displayed order for physical requests 113 and 114. The evidence JSON shrank from 105,944 to 22,961 bytes and from 108,784 to 11,343 bytes. The issued validator accepted a positive-control read in each request. It accepted zero reads of the 43 and 47 omitted entries. Truncating the display alone would make those facts unreachable. A bounded presentation must issue navigation for displaced material and account for the additional reads. Completing a live DeckCraft run requires a funded provider endpoint and sufficient headroom under the original ceiling. The two editable versions, both review passes, corrections and both same-origin download checks remain required.
+
+## Closing campaign audit
+
+The campaign ceiling remained €250. Both HTTP accounting reads agreed on 5,228 physical attempts, €224.785821 known at tariff and 19 unresolved attempts carrying €12.068736 of HTTP reservations. The cold and warm reads took 175.10 s and 0.89 s.
+
+The two fresh runs added €5.623557 in known charges. The final DeckCraft rejection accounted for one new unresolved HTTP attempt with a €0.684543 reservation. Its protected Server journal also retained a €0.681815 application reservation on the exact same attempt and no verified usage. A read-only original-record inspection matched the owner, logical request, HTTP journal and failure record. The completion receipt was absent.
+
+The final application audit exited on `unretained_diagnostic_application_hold` and returned no available funding. Retaining the previously audited €2.418894 of application holds, the full €0.681815 Server hold, all HTTP holds and the €8.75 execution reserve leaves **€1.294733 arithmetically**. Counting only the previously audited application holds would give €1.976549. Neither calculation authorizes another dispatch. A verified billing or usage disposition and reconciliation of the rejected attempt through the campaign's existing controls are prerequisites for further spending. All existing reservations and replay protections remain in force.

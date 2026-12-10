@@ -3937,5 +3937,115 @@
         "reservation_verification_ms": "7550.2077"
       }
     }
+  },
+  "decision_contract_qualification": {
+    "production_source": "7e0b96dd4f9673ee23900b15b8f3a8f214c34a56",
+    "fresh_small": {
+      "run": "local-7e0b96dd-convergence",
+      "source": "7e0b96dd4f9673ee23900b15b8f3a8f214c34a56",
+      "planning": "approved",
+      "planning_revision": 11,
+      "execution": "completed",
+      "deliverable_verified": true,
+      "blocker": null,
+      "accepted_checkpoints": 1,
+      "closed_requirements": 1,
+      "total_requirements": 1,
+      "bound_public_outputs": 1,
+      "required_public_outputs": 1,
+      "admitted_calls_by_phase": {
+        "construction_intent": 1,
+        "construction_implementation": 1,
+        "construction_draft": 1,
+        "construction_global_judge": 1
+      },
+      "planning_http_attempts": 4,
+      "execution_http_attempts": 0,
+      "planning_known_input_tokens": 11304,
+      "planning_known_output_tokens": 839,
+      "planning_known_eur": "0.0299234740918310898026922368",
+      "planning_reserved_eur": 0,
+      "planning_unresolved_attempts": 0,
+      "planning_elapsed_seconds": "127.4505645",
+      "execution_elapsed_seconds": "1.3213137",
+      "elapsed_seconds": "794.1577816"
+    },
+    "fresh_deckcraft": {
+      "run": "deckcraft-7e0b96dd-fresh",
+      "source": "7e0b96dd4f9673ee23900b15b8f3a8f214c34a56",
+      "planning": "stopped",
+      "planning_revision": 309,
+      "execution": "not_started",
+      "deliverable_verified": null,
+      "blocker": "MODEL_REQUEST_REJECTED",
+      "accepted_checkpoints": 17,
+      "closed_requirements": 0,
+      "total_requirements": 8,
+      "bound_public_outputs": 0,
+      "required_public_outputs": 6,
+      "admitted_calls_by_phase": {
+        "construction_intent": 1,
+        "construction_select": 1,
+        "construction_implementation": 40,
+        "construction_discovery": 24,
+        "construction_draft": 41,
+        "replan": 7
+      },
+      "planning_http_attempts": 114,
+      "execution_http_attempts": 0,
+      "planning_known_input_tokens": 2275742,
+      "planning_known_output_tokens": 75500,
+      "planning_known_eur": "5.5936335976396828323806011438",
+      "planning_reserved_eur": "0.6845426885487737414715102342",
+      "planning_unresolved_attempts": 1,
+      "planning_elapsed_seconds": "4759.4362061",
+      "execution_elapsed_seconds": null,
+      "elapsed_seconds": "4759.4362061"
+    },
+    "provider_code": "credit_balance_exhausted",
+    "fresh_deckcraft_oracle_executed": false,
+    "original_schema_replay": {
+      "amazon_paired": 74,
+      "deckcraft_paired": 150,
+      "code_paired": 14,
+      "schema_findings": 0
+    },
+    "generated_cases": {
+      "seeds": [
+        121,
+        374,
+        380,
+        391
+      ],
+      "group_and_paging": 32,
+      "scoped_rollback_and_recovery": 16
+    },
+    "matched_113_successful_responses": {
+      "historical": {
+        "checkpoints": 22,
+        "http_request_bytes": 10553601
+      },
+      "fresh": {
+        "checkpoints": 17,
+        "http_request_bytes": 11156315
+      },
+      "new_business_obligations_closed": 0,
+      "new_public_outputs_bound": 0
+    },
+    "final_audit": {
+      "ceiling_eur": "250",
+      "known_eur": "224.78582147386990924667215337",
+      "physical_attempts": 5228,
+      "unknown_attempts": 19,
+      "http_reserved_eur": "12.068736236625774378864961806",
+      "application_audit": "unretained_diagnostic_application_hold",
+      "previously_audited_application_reserved_eur": "2.4188937149267903312917760172",
+      "new_unreconciled_application_hold_eur": "0.6818152573529411764705882353",
+      "execution_reserve_eur": "8.75",
+      "admitted_planning_eur": null,
+      "conservative_arithmetic_headroom_eur": "1.2947333172245848667005205675",
+      "headroom_before_new_server_hold_eur": "1.9765485745775260431711088028",
+      "new_known_eur": "5.62355707173151392218329403"
+    }
   }
 }
