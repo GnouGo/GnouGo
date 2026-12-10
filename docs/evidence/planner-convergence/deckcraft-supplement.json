@@ -533,5 +533,28 @@
     ],
     "offline_review_candidate_sha256": "bc4f69bd0ab7c2b1c0e1b9e1daabb85813fee2a08d96146d6160496a30611a50",
     "offline_provider_calls": 0
+  },
+  "linked_revision_52_import": {
+    "session_id": "d0a74e204c1f462e976168d305ec9794",
+    "run": "deckcraft-5d19def0-r52",
+    "imported_producers": 124,
+    "accepted_checkpoint": 3,
+    "business_review_revision": 33,
+    "accepted_revision": 34,
+    "accepted_plan_sha256": "baa874a697d66d1f207956d9951b70012e9d65c359aaab38a1f9ddcda168e00a",
+    "settled_selection_revision": 43,
+    "selected_inputs": 5,
+    "selected_producers": 4,
+    "original_completion_basis": [],
+    "corrected_completion_basis": [1, 3],
+    "offline_provider_calls": 0,
+    "handoff_revision": 69,
+    "last_request": 31,
+    "server_receipt": true,
+    "campaign_receipt": true,
+    "authenticated_sources": 31,
+    "required_obligations": 18,
+    "closed_obligations": 0,
+    "public_outputs_bound": 0
   }
 }

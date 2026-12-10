@@ -377,7 +377,7 @@ internal static partial class PlanningCompactConstruction
         if (imported is not null)
         {
             if (cited.IsSubsetOf(imported.TaskIds.Except(imported.InvalidatedTaskIds, StringComparer.Ordinal))) return [imported];
-            if (ReviewedScopedBaseline(state) != imported) return [];
+            if (ReviewedReconstructionBaseline(state, allowBlockCompletions: true) != imported) return [];
             // A reviewed replacement also revalidates its downstream producers. Attribute
             // each citation to its latest owning checkpoint on the verified revision chain.
             var owners = new HashSet<PlanningConstructionCheckpoint>();

@@ -450,22 +450,30 @@ internal static partial class PlanningCompactConstruction
             JsonNode.DeepEquals(outputs, JsonSerializer.SerializeToNode(declared, PlanningJsonContext.Default.ListTaskOutput));
     }
 
-    private static PlanningConstructionCheckpoint? ReviewedScopedBaseline(PlanningSession state)
+    private static PlanningConstructionCheckpoint? ReviewedScopedBaseline(PlanningSession state) =>
+        state.Request.Options["accepted_plan_source"] is JsonObject source && source["awaitScopedRevision"]?.GetValue<bool>() == true &&
+        IsLatestReviewedReconstruction(state, state.Construction!.Checkpoints.Count - 1)
+            ? ReviewedReconstructionBaseline(state, allowBlockCompletions: false) : null;
+
+    private static PlanningConstructionCheckpoint? ReviewedReconstructionBaseline(PlanningSession state, bool allowBlockCompletions)
     {
         var history = state.Construction!.Checkpoints;
-        if (history is not [var imported, _, ..] ||
-            imported.Fragment["transition"]?.ToString() != "accepted_plan_baseline" ||
+        if (history.Count < 2 || ImportedBaseline(state) is not { } imported ||
             state.Request.Options["accepted_plan_source"] is not JsonObject source ||
-            source["awaitScopedRevision"]?.GetValue<bool>() != true || state.Request.Baseline is not { } baseline ||
+            state.Request.Baseline is not { } baseline || state.Plan is not { } plan ||
             source["baselineHash"]?.ToString() != imported.PlanHash || PlanningConstruction.Hash(baseline) != imported.PlanHash ||
-            !IsLatestReviewedReconstruction(state, history.Count - 1)) return null;
+            PlanningConstruction.Hash(plan) != history[^1].PlanHash) return null;
         var paths = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 1; index < history.Count; index++)
         {
             var revision = history[index];
-            if (revision.BaseHash != history[index - 1].PlanHash || revision.Step is not { Kind: "revision", BlockId: null } step ||
-                step.BaseHash != revision.BaseHash || revision.Fragment["reconstructedTasks"] is not JsonArray { Count: > 0 } reconstructed ||
+            if (revision.BaseHash != history[index - 1].PlanHash || revision.Step is not { } step || step.BaseHash != revision.BaseHash ||
                 HybridWorkflowPlanner.RecordedCheckpointReview(state, revision) is null) return null;
+            if (allowBlockCompletions && step is { Kind: "close", BlockId: not null } &&
+                revision.PlanHash == revision.BaseHash && revision.TaskIds.Count == 0 &&
+                revision.Fragment["completeBlock"]?.GetValue<bool>() == true) continue;
+            if (step is not { Kind: "revision", BlockId: null } ||
+                revision.Fragment["reconstructedTasks"] is not JsonArray { Count: > 0 } reconstructed) return null;
             foreach (var address in reconstructed)
             {
                 if (address?.ToString() is not { } path || !TaskPlanRevisions.IsReconstructedTask(path) ||
@@ -473,7 +481,7 @@ internal static partial class PlanningCompactConstruction
                 paths.Add(path);
             }
         }
-        return TaskPlanRevisions.PreservesOutsideReconstruction(baseline, state.Plan!, [.. paths]) ? imported : null;
+        return paths.Count > 0 && TaskPlanRevisions.PreservesOutsideReconstruction(baseline, plan, [.. paths]) ? imported : null;
     }
 
     private static bool UnstartedBlockRepeatsRequirements(PlanningSession state, PlanningConstructionCheckpoint? imported)
