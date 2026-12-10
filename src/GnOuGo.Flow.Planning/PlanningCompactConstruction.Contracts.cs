@@ -31,9 +31,7 @@ internal static partial class PlanningCompactConstruction
         var entries = new JsonArray();
         if (known)
         {
-            foreach (var capability in (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
-                         .Where(c => c.Composition is not null && state.Catalog!.AllowedStepTypes.Contains(c.StepType) &&
-                             !state.Catalog.Policy.DeniedCapabilityIds.Contains(c.Id)).DistinctBy(c => (c.Id, c.Version)))
+            foreach (var capability in KnownOperationContracts(state).Where(c => c.Composition is not null))
             {
                 var operation = TaskOperations.Describe(capability);
                 if (visible[(operation.Id, operation.Version)].Contains(ContractHash(capability)))
@@ -338,11 +336,8 @@ internal static partial class PlanningCompactConstruction
         foreach (var tasks in selected.Tasks.Select(id => selected.Symbols.Tasks[id].Task)
                      .Where(task => task.Operation is not null).GroupBy(task => task.Operation!, StringComparer.Ordinal))
         {
-            var matches = (authority.Catalog?.Capabilities ?? []).Concat(authority.Discovery.Resolved)
-                .Where(capability => TaskOperations.Describe(capability).Id == tasks.Key).DistinctBy(capability => (capability.Id, capability.Version)).ToArray();
-            if (matches.Length != 1 || !authority.Catalog!.AllowedStepTypes.Contains(matches[0].StepType) ||
-                authority.Catalog.Policy.DeniedCapabilityIds.Contains(matches[0].Id) || TaskOperations.Validate(matches[0]).Count != 0) continue;
-            var operation = PlanningCapabilityArguments.Editable(matches[0]);
+            if (FindContract(authority, tasks.Key) is not { } capability) continue;
+            var operation = PlanningCapabilityArguments.Editable(capability);
             var identity = ContractIdentity(operation.Id, operation.Version);
             var bound = tasks.SelectMany(task => task.Inputs).Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
             result.Add((JsonNode)new JsonObject
@@ -351,7 +346,7 @@ internal static partial class PlanningCompactConstruction
                 ["descriptionEvidence"] = "description:" + identity + ":0",
                 ["inputs"] = CompletePortDirectory(operation.Inputs.Where(port => bound.Contains(port.Name)), identity, "/input"),
                 ["selectedInputs"] = new JsonArray(operation.Inputs.Where(port => bound.Contains(port.Name)).Select(port =>
-                    (JsonNode)ExactSchemaView(matches[0], PortPointer("/input", port.Path))).ToArray()),
+                    (JsonNode)ExactSchemaView(capability, PortPointer("/input", port.Path))).ToArray()),
                 ["outputDirectory"] = "port-page:" + identity + ":/output:0"
             });
         }
@@ -364,30 +359,43 @@ internal static partial class PlanningCompactConstruction
             yield return ExactContract(state, id);
     }
 
-    private static PlanningCapability ExactContract(PlanningSession state, string operation, string? version = null)
+    internal static IEnumerable<PlanningCapability> RetainedContracts(PlanningSession state) =>
+        (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved);
+
+    internal static PlanningCapability? UniqueAllowedContract(PlanningSession state, IEnumerable<PlanningCapability> candidates)
     {
-        var matches = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
-            .Where(c => TaskOperations.Describe(c).Id == operation && (version is null || c.Version == version))
-            .DistinctBy(c => (c.Id, c.Version)).ToArray();
-        if (matches.Length != 1 || !state.Catalog!.AllowedStepTypes.Contains(matches[0].StepType) ||
-            state.Catalog.Policy.DeniedCapabilityIds.Contains(matches[0].Id) || TaskOperations.Validate(matches[0]).Count != 0)
-            PlanningConstruction.Fail("CONSTRUCTION_CONTRACT_UNAVAILABLE", "/construction/compact/currentStep/operationIds",
-                "Select an unambiguous, resolved and policy-allowed operation contract at its exact retained version.");
-        return matches[0];
+        using var rows = candidates.GetEnumerator();
+        if (!rows.MoveNext()) return null;
+        var original = rows.Current;
+        if (state.Catalog is null || !state.Catalog.AllowedStepTypes.Contains(original.StepType) ||
+            state.Catalog.Policy.DeniedCapabilityIds.Contains(original.Id) || TaskOperations.Validate(original).Count != 0) return null;
+        string? hash = null;
+        while (rows.MoveNext())
+        {
+            var next = rows.Current;
+            if (ReferenceEquals(original, next)) continue;
+            if (original.Id != next.Id || original.Version != next.Version || (hash ??= ContractHash(original)) != ContractHash(next)) return null;
+        }
+        return original;
     }
 
-    private static bool ContractEvidenceCurrent(PlanningSession state, string address, JsonNode? retained)
+    private static PlanningCapability? FindContract(PlanningSession state, string operation, string? version = null) =>
+        UniqueAllowedContract(state, RetainedContracts(state).Where(c => TaskOperations.Describe(c).Id == operation &&
+            (version is null || c.Version == version)));
+
+    private static PlanningCapability ExactContract(PlanningSession state, string operation, string? version = null)
     {
-        if (retained?["id"] is not { } id || retained["version"] is not { } version ||
-            address != "contract:" + ContractIdentity(id.ToString(), version.ToString())) return false;
-        // Metadata identity is independent of a current cursor's projected inputs.
-        // Conflicting originals at the same identity cannot validate retained evidence.
-        var hashes = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
-            .Where(capability => TaskOperations.Describe(capability).Id == id.ToString() && capability.Version == version.ToString())
-            .Select(ContractHash).Distinct(StringComparer.Ordinal).ToArray();
-        return hashes.Length == 1 && retained["hash"]?.ToString() == hashes[0] &&
-            hashes[0] == ContractHash(ExactContract(state, id.ToString(), version.ToString()));
+        var match = FindContract(state, operation, version);
+        if (match is null)
+            PlanningConstruction.Fail("CONSTRUCTION_CONTRACT_UNAVAILABLE", "/construction/compact/currentStep/operationIds",
+                "Select an unambiguous, resolved and policy-allowed operation contract at its exact retained version.");
+        return match!;
     }
+
+    private static bool ContractEvidenceCurrent(PlanningSession state, string address, JsonNode? retained) =>
+        retained?["id"] is { } id && retained["version"] is { } version &&
+        address == "contract:" + ContractIdentity(id.ToString(), version.ToString()) &&
+        FindContract(state, id.ToString(), version.ToString()) is { } original && retained["hash"]?.ToString() == ContractHash(original);
 
     private static HashSet<string> ImportedProducerIds(JsonArray interfaces) => interfaces.OfType<JsonObject>()
         .Select(item => (item["binding"] ?? item["value"])?.Deserialize(PlanningJsonContext.Default.TaskValue))

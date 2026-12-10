@@ -7,7 +7,7 @@ namespace GnOuGo.Flow.Planning;
 
 internal enum ConstructionAction
 {
-    SelectStep, Bind, Draft, Patch, Restore, RequestCompletion, Rollback, RollbackTask, Resume, Reselect,
+    IndexIntent, SelectBlock, SelectStep, Bind, Draft, Patch, Restore, RequestCompletion, Rollback, RollbackTask, Resume, Reselect,
     ReadEvidence, Discover, Clarify, CapabilityGap
 }
 
@@ -17,6 +17,8 @@ internal static class ConstructionDecisionActions
 {
     private static readonly ImmutableArray<ConstructionDecisionAction> Actions =
     [
+        new(ConstructionAction.IndexIntent, "clauses"), new(ConstructionAction.IndexIntent, "singleBlock"),
+        new(ConstructionAction.SelectBlock, "block"), new(ConstructionAction.Bind, "operationIds"),
         new(ConstructionAction.SelectStep, "step"), new(ConstructionAction.Bind, "binding"),
         new(ConstructionAction.Patch, "patch"), new(ConstructionAction.Draft, "extension"), new(ConstructionAction.Restore, "reuseOriginal"),
         new(ConstructionAction.RequestCompletion, "completionRequirementIds"), new(ConstructionAction.Rollback, "rollback"),
@@ -27,7 +29,14 @@ internal static class ConstructionDecisionActions
     ];
 
     internal static ImmutableArray<ConstructionDecisionAction> FromSchema(JsonNode schema) =>
-        [.. Actions.Where(action => Alternatives(schema, schema["properties"]?[action.Field]).Any())];
+        [.. Actions.Where(action => ActionShapes(schema).Any(shape => Alternatives(schema, shape["properties"]?[action.Field]).Any()))];
+
+    private static string? Envelope(JsonNode schema) => schema["properties"]?["intent"] is not null ? "intent" :
+        schema["properties"]?["action"] is not null ? "action" : null;
+
+    private static IEnumerable<JsonNode> ActionShapes(JsonNode schema) =>
+        Envelope(schema) is { } name ? Alternatives(schema, schema["properties"]![name]) : [schema];
+
 
     internal static void VerifyPage(PlanningSession state, string purpose, JsonNode schema, JsonObject context)
     {
@@ -68,6 +77,8 @@ internal static class ConstructionDecisionActions
 
     internal static ConstructionAction Selected(JsonNode issuedSchema, JsonNode response)
     {
+        if (Envelope(issuedSchema) is { } name)
+            response = response[name] ?? throw new PlanningResponseException([new("PROPOSAL_ACTION_INVALID", "/", "Missing the issued action envelope.")]);
         ConstructionDecisionAction? selected = null;
         foreach (var action in FromSchema(issuedSchema))
         {

@@ -19,11 +19,9 @@ public sealed partial class HybridWorkflowPlanner
         LLMRequest? issued = null;
         var response = await CompactCallAsync(state, runtime, PlanningCompactConstruction.IntentPurpose,
             () => PlanningCompactConstruction.IntentRequest(state, source), ct, correction, request => issued = request);
-        // The issued schema has already been checked. Older requests used three nullable root fields.
+        var selected = ConstructionDecisionActions.Selected(issued!.StructuredOutputSchema!, response);
         response = response["intent"] ?? response;
-        if (new[] { "clauses", "evidenceRequests", "clarifications", "singleBlock" }.Count(name => response[name] is not null) != 1)
-            PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/", "Return one complete intent index, missing original evidence request or clarification.");
-        if (response["evidenceRequests"] is JsonArray evidence)
+        if (selected == ConstructionAction.ReadEvidence && response["evidenceRequests"] is JsonArray evidence)
         {
             PlanningConstruction.LoadEvidence(state, evidence.Select(item => item!.ToString()).ToList(), followup: next =>
             {

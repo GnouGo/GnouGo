@@ -290,7 +290,6 @@ public sealed partial class HybridWorkflowPlanner
         var issued = state.PendingCall?.Request;
         var exactRequest = issued;
         var correcting = state.Diagnostics.Any(d => d.Required);
-        var primary = "binding";
         using var correction = new PlanningCorrectionAttempt(state, correcting);
         var response = await CompactCallAsync(state, runtime, PlanningCompactConstruction.DiscoveryPurpose, () =>
             exactRequest = PlanningCompactConstruction.DiscoveryRequest(state), ct, correction, request => exactRequest = request);
@@ -340,7 +339,7 @@ public sealed partial class HybridWorkflowPlanner
         }
         var descriptionReadKey = PlanningCompactConstruction.DescriptionReadKey(state, exactRequest!.StructuredOutputSchema!, response);
         if (await CompactOtherActionAsync(state, runtime, response, action, PlanningCompactConstruction.DiscoveryPurpose, ct, descriptionReadKey, correction, exactRequest.StructuredOutputSchema)) return;
-        var binding = primary == "binding" ? response[primary]!.AsObject() : null;
+        var binding = response["binding"] as JsonObject;
         var operations = (binding?["operationIds"] ?? response["operationIds"])!.AsArray().Select(o => o!.ToString()).ToArray();
         operations = PlanningCompactConstruction.ResolveDiscoveryNames(state, exactRequest.Prompt, operations);
         var kind = binding?["kind"]?.ToString() ?? "operation";
@@ -362,12 +361,11 @@ public sealed partial class HybridWorkflowPlanner
             PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/binding", "Bind only exact operations within this business fragment's captured allowance and selected group authority.");
         foreach (var operation in operations)
         {
-            var retained = state.Catalog!.Capabilities.Concat(state.Discovery.Resolved)
-                .Where(c => TaskOperations.Describe(c).Id == operation).DistinctBy(c => (c.Id, c.Version)).ToArray();
-            if (retained.Length == 1)
+            var retained = PlanningCompactConstruction.RetainedContracts(state).Where(c => TaskOperations.Describe(c).Id == operation).ToArray();
+            if (retained.Length != 0)
             {
-                if (!state.Catalog.AllowedStepTypes.Contains(retained[0].StepType) || state.Catalog.Policy.DeniedCapabilityIds.Contains(retained[0].Id))
-                    PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/operationIds", "The selected operation is not policy-allowed.");
+                if (PlanningCompactConstruction.UniqueAllowedContract(state, retained) is null)
+                    PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/operationIds", "The retained operation must have one exact, policy-allowed original.");
                 continue;
             }
             var discovered = PlanningDiscoveryFocus.VisiblePages(state).SelectMany(p => p.Capabilities).Where(c => c.Operation?.Id == operation)

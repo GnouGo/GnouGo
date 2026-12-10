@@ -376,12 +376,9 @@ internal static partial class PlanningCompactConstruction
 
     // Selection reuses exact cached contracts, not descriptor-only discoveries.
     // Pages are derived from current identities; no new cursor or cache is retained.
-    private static IEnumerable<PlanningCapability> KnownOperationContracts(PlanningSession state) => (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
+    private static IEnumerable<PlanningCapability> KnownOperationContracts(PlanningSession state) => RetainedContracts(state)
             .GroupBy(capability => TaskOperations.Describe(capability).Id, StringComparer.Ordinal)
-            .Where(group => group.Select(capability => (capability.Id, capability.Version, Hash: ContractHash(capability))).Distinct().Count() == 1)
-            .Select(group => group.First())
-            .Where(capability => state.Catalog!.AllowedStepTypes.Contains(capability.StepType) &&
-                !state.Catalog.Policy.DeniedCapabilityIds.Contains(capability.Id) && TaskOperations.Validate(capability).Count == 0)
+            .Select(group => UniqueAllowedContract(state, group)).OfType<PlanningCapability>()
             .OrderBy(capability => TaskOperations.Describe(capability).Id, StringComparer.Ordinal);
 
     private static List<(string Address, JsonObject Page)> KnownOperationPages(PlanningSession state)

@@ -8,6 +8,20 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed partial class CompactDiscoveryProtocolTests
 {
     [Fact]
+    public async Task SameVersionConflictingOriginalsHaveNoRetainedAuthority()
+    {
+        var (state, _) = await Ready();
+        AddOperations(state, 1);
+        var original = state.Catalog!.Capabilities.First();
+        var copy = JsonSerializer.Deserialize(JsonSerializer.Serialize(original, PlanningJsonContext.Default.PlanningCapability),
+            PlanningJsonContext.Default.PlanningCapability)!;
+        Assert.Same(original, PlanningCompactConstruction.UniqueAllowedContract(state, [original, copy]));
+        copy.Description += " Changed original.";
+        Assert.Null(PlanningCompactConstruction.UniqueAllowedContract(state, [original, copy]));
+        Assert.Null(PlanningCompactConstruction.UniqueAllowedContract(state, [copy, original]));
+    }
+
+    [Fact]
     public async Task AcceptedStructuralStepRetainsCachedOperationMeaningForTheNextImplementation()
     {
         var (state, runtime) = await Ready();
