@@ -126,6 +126,22 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
+    private static void PresentCurrentInterfacePages(PlanningSession state, JsonObject inspected, JsonObject shown)
+    {
+        // An archived page can describe a former producer. Only the current
+        // accepted directory can reissue bindings, through the ordinary compiler.
+        if (state.Plan is null || state.Construction!.Candidate is not null || State(state).CurrentStep is not null) return;
+        foreach (var (address, value) in inspected.ToArray())
+        {
+            if (address.Split(':') is not ["page", "interfaces", var position] || value is not JsonArray { Count: > 0 } ||
+                !int.TryParse(position, NumberStyles.None, CultureInfo.InvariantCulture, out var offset)) continue;
+            var current = InterfaceDirectory(state, null, offset);
+            if (!JsonNode.DeepEquals(value, current)) continue;
+            inspected.Remove(address);
+            shown[address] = current;
+        }
+    }
+
     private static IEnumerable<string> HistoryChoices(JsonNode? directory)
     {
         if (directory is null) yield break;

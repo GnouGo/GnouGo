@@ -18,6 +18,11 @@ request. During scoped business repair, outputs in a fallback branch identify
 their enclosing compound condition and existing editable slots. The normal
 repair authority still validates every submitted edit.
 
+When implementation selection reopens a previously inspected producer page,
+the planner compares its full contents with the current accepted interface.
+A matching page offers its producers and ports under the usual scope and type
+checks. A superseded page remains available as historical evidence.
+
 A separate loop can iterate an explicitly selected collection exported by a
 closed control in the same scope and business block when an accepted transform
 in the current implementation step already reads that exact port. The compiler

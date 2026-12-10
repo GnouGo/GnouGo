@@ -57,6 +57,8 @@ internal static partial class PlanningCompactConstruction
         {
             foreach (var address in shown.Select(pair => pair.Key).Where(key => originals.ContainsKey(key) && !working.ContainsKey(key)).ToArray())
                 shown.Remove(address);
+            if (purpose == ImplementationPurpose && history["values"] is JsonObject inspected)
+                PresentCurrentInterfacePages(state, inspected, shown);
             context["retainedEvidence"] = history;
         }
         AddOriginalDecisionContext(state, context);

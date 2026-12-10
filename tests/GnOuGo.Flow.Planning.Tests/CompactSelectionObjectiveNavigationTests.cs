@@ -113,6 +113,43 @@ public sealed class CompactSelectionObjectiveNavigationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ReopeningAnInterfacePageOffersOnlyItsCurrentAcceptedProducers(bool superseded)
+    {
+        var state = await EmptyState();
+        for (var index = 0; index < 12; index++)
+            state.Plan!.Root.Tasks.Add(new() { Id = $"producer_{index}", Kind = "value", Objective = "Retain the observation.",
+                Outputs = [new("observed", new() { Kind = "number", Number = index })] });
+        const string address = "page:interfaces:4";
+        var evidence = state.Construction!.Evidence = [];
+        for (var i = 0; i < 9; i++) evidence[$"original:1:former_{i}"] = new JsonObject { ["contextRole"] = "invalidated_original" };
+        PlanningConstruction.LoadEvidence(state, [address], purpose: PlanningCompactConstruction.ImplementationPurpose);
+        PlanningConstruction.LoadEvidence(state, ["page:interfaces:0"], purpose: PlanningCompactConstruction.ImplementationPurpose);
+        if (superseded) state.Plan!.Root.Tasks[6].Objective = "Use the replacement observation.";
+        var hash = PlanningConstruction.Hash(state.Plan);
+        var first = PlanningCompactConstruction.ImplementationRequest(state);
+        var page = PlanningRepairPatch.RequestContext(first);
+        var item = Assert.Single(page["retainedEvidence"]!["items"]!.AsArray()
+            .SelectMany(group => group!["items"]!.AsArray()), entry => entry!["original"]!.ToString() == address)!;
+        var action = LocalInputAction(state, "caller_value");
+        action["step"]!["inputs"] = new JsonArray(new JsonObject { ["kind"] = "output", ["source"] = "producer_6", ["port"] = "observed" });
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(action, first.StructuredOutputSchema!));
+
+        var token = item["evidence"]!.ToString();
+        Assert.Empty(PlanningContractValidation.ValidateInstance(EvidenceAction(state, token), first.StructuredOutputSchema!));
+        var recovered = PlannerFixture.Clone(state);
+        PlanningConstruction.LoadEvidence(recovered, [token], purpose: PlanningCompactConstruction.ImplementationPurpose);
+        var next = PlanningCompactConstruction.ImplementationRequest(recovered);
+        Assert.Equal(!superseded, PlanningContractValidation.ValidateInstance(action, next.StructuredOutputSchema!).Count == 0);
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(action, first.StructuredOutputSchema!));
+        action["step"]!["inputs"]![0]!["source"] = "producer_11";
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(action, next.StructuredOutputSchema!));
+        Assert.Equal(hash, PlanningConstruction.Hash(recovered.Plan));
+        Assert.Empty(recovered.Construction!.Checkpoints);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task ReturningToFirstInterfacePagePreservesUnreadMixedPages(bool secondPageAlreadyRead)
     {
         var state = await PagingState();
