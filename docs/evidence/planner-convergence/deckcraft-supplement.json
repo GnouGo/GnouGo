@@ -1,0 +1,162 @@
+{
+  "campaign": "pr120-agent-routing-20261126-30",
+  "scenario": "DeckCraft",
+  "provider": "OpenAi",
+  "model": "gpt-6.1-terra",
+  "recorded_utc_date": "2026-12-10",
+  "grant": {
+    "amount_eur": 40,
+    "record_count_for_reference": 1,
+    "previous_campaign_ceiling_eur": 250,
+    "campaign_ceiling_eur": 290,
+    "authorizations_after_registration": 9,
+    "previous_owner_retention_evidence_sha256": "e32b8068a197cad84ca5bc033d21406c6ce8f6132152a4fd2fff61bc0f70b416"
+  },
+  "owners": [
+    {
+      "run": "deckcraft-16aefbb1-import",
+      "source": "16aefbb19edb615ecd48b1d5d116fbd53b500f05",
+      "planning": "cancelled",
+      "planning_phase": "construction_implementation",
+      "planning_revision": 34,
+      "accepted_checkpoints": 1,
+      "closed_requirements": 0,
+      "total_requirements": 6,
+      "bound_public_outputs": 0,
+      "required_public_outputs": 6,
+      "admitted_calls_by_phase": {
+        "construction_intent": 2,
+        "construction_select": 1,
+        "construction_implementation": 14
+      },
+      "logical_planning_calls": 17,
+      "planning_http_attempts": 17,
+      "planning_known_input_tokens": 158204,
+      "planning_known_output_tokens": 4493,
+      "planning_known_eur": "0.3853724875530149363820763414",
+      "planning_unresolved_attempts": 0,
+      "planning_reserved_eur": 0,
+      "execution": "not_started",
+      "execution_http_attempts": 0
+    },
+    {
+      "run": "deckcraft-c05f26a2-import",
+      "source": "c05f26a24a97216aac16ddf1a3e10154c5fbfb71",
+      "planning": "cancelled",
+      "planning_phase": "construction_implementation",
+      "planning_revision": 32,
+      "accepted_checkpoints": 1,
+      "closed_requirements": 0,
+      "total_requirements": 5,
+      "bound_public_outputs": 0,
+      "required_public_outputs": 6,
+      "admitted_calls_by_phase": {
+        "construction_intent": 2,
+        "construction_select": 1,
+        "construction_implementation": 13
+      },
+      "logical_planning_calls": 16,
+      "planning_http_attempts": 16,
+      "planning_known_input_tokens": 141580,
+      "planning_known_output_tokens": 4590,
+      "planning_known_eur": "0.3475013829983404019915176101",
+      "planning_unresolved_attempts": 0,
+      "planning_reserved_eur": 0,
+      "execution": "not_started",
+      "execution_http_attempts": 0
+    },
+    {
+      "run": "deckcraft-195412c1-import",
+      "source": "195412c1aede856551e3483dbdf03c1475f45818",
+      "planning": "stopped",
+      "planning_phase": "construction_implementation",
+      "planning_revision": 10,
+      "accepted_checkpoints": 1,
+      "closed_requirements": 0,
+      "total_requirements": 5,
+      "bound_public_outputs": 0,
+      "required_public_outputs": 6,
+      "admitted_calls_by_phase": {
+        "construction_intent": 2,
+        "construction_select": 1,
+        "construction_implementation": 2
+      },
+      "logical_planning_calls": 5,
+      "planning_http_attempts": 5,
+      "planning_known_input_tokens": 20857,
+      "planning_known_output_tokens": 1729,
+      "planning_known_eur": "0.0560460077447907062511524986",
+      "planning_unresolved_attempts": 1,
+      "planning_reserved_eur": "0.3111239166513000184399778720",
+      "execution": "not_started",
+      "execution_http_attempts": 0
+    }
+  ],
+  "external_blocker": {
+    "request_sha256": "91acc8c85cc215b00571702b47e37ce64c47f1825cec6319993e29d35311e427",
+    "logical_request": 5,
+    "physical_attempt": 1,
+    "application_diagnostic": "MODEL_DISPATCH_UNVERIFIABLE",
+    "matching_server_and_campaign_journals": true,
+    "http_status_observed": 200,
+    "provider_error": "server_is_overloaded",
+    "stream_termination": "provider_error",
+    "native_retry_decision": "blocked; incomplete native stream; exact receipt recovery required",
+    "received_stream_sha256": "5cab91ccb5a27ad5344e35623bce315248dd4133841ce64f278bc49a2b069706",
+    "received_sse_data_frames": 540,
+    "done_marker": true,
+    "completed_choice": false,
+    "usage_frame": false,
+    "campaign_receipt": false,
+    "server_receipt": false,
+    "provider_response_id_sha256": "175288714cbfcc82e415122be175f0cc903a3fbf6c62df9c9669283c6e650eb9",
+    "retrieval": {
+      "method": "GET",
+      "status": 404,
+      "response_sha256": "bef49c7accc50b4c47edea055a8b297c2e33b42670aca8ad9a24485b391469e0",
+      "exact_completion": false,
+      "usage_available": false,
+      "generation_dispatches": 0
+    },
+    "http_hold_eur": "0.3111239166513000184399778720",
+    "matching_application_hold_eur": "0.3102763703362505757715338554",
+    "fresh_dispatch_admission": {
+      "dispatch_status": "not_started",
+      "reason": "unretained_diagnostic_application_hold",
+      "unresolvedHold": {
+        "requestFingerprint": "91acc8c85cc215b00571702b47e37ce64c47f1825cec6319993e29d35311e427",
+        "attemptNumber": 1,
+        "verifiedUsage": false
+      }
+    },
+    "permanent_retention_applied_to_this_owner": false
+  },
+  "continuation_totals": {
+    "physical_requests": 38,
+    "with_receipts": 37,
+    "known_input_tokens": 320641,
+    "known_output_tokens": 10812,
+    "known_eur": "0.7889198782961460446247464501",
+    "new_http_hold_eur": "0.3111239166513000184399778720",
+    "supplement_after_known_and_new_hold_eur": "38.89995620505255393693527568",
+    "separate_historical_application_holds_eur": "2.4188937149267903312917760172",
+    "protected_execution_verification_eur": "8.75",
+    "supplement_planning_headroom_before_admission_eur": "27.73106249012576360564349966",
+    "paid_execution_attempts": 0,
+    "delivered_files": [],
+    "independent_downloads_verified": 0
+  },
+  "campaign_rollforward_from_grant_snapshot": {
+    "physical_requests": 5266,
+    "known_eur": "225.5747413521660552912968998",
+    "unresolved_http_attempts": 20,
+    "http_holds_eur": "12.37986015327707439730493968"
+  },
+  "validated_with": [
+    "Campaign and Server financial controls: 321 focused tests",
+    "Producer navigation and historical evidence: 197 focused tests",
+    "Block completion and contract evidence: 158 focused tests",
+    "Final nested scope and index assertions: 7 regression cases",
+    "Captured revision 29 replay: current producer offered, scoped business-review proposal prepared, no provider calls"
+  ]
+}

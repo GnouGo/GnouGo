@@ -27,3 +27,27 @@ The next fresh owner received a new provider response for each of its 16 physica
 Both imports selected the business responsibility of creating and saving the original deck. The save producer resides in an open sequence that must also accommodate the final review and publication. On the captured plan, an explicit proposal citing that local producer could not reach business review because only a root-level claim was eligible. This was an offline proposal using the recorded plan. The live model did not submit that proposal.
 
 After the correction the same offline proposal reached the business review with the same plan hash and both scopes still open. It made zero provider calls. The focused run passed 158 tests. Coverage includes an unconditional sequence, a guarded sequence, a conditional, cleanup, a sibling frontier, an invalidated owner and a public return.
+
+## Live import at 195412c1 and external stop
+
+The corrected worker built with zero warnings and imported revision 392. The model selected the original editable deck and used the producer index to request eight relevant interface pages in a single decision. The next provider request stopped at revision 10. Agent.Server and the campaign retained identical transport evidence. The gateway opened an HTTP 200 response stream, then returned `server_is_overloaded`. The stream included a terminal marker, but contained neither a finished choice nor a usage record. An authenticated GET for the exact provider completion ID on the original deployment returned HTTP 404. The GET made zero generation calls.
+
+The current owner retains its plan and its pending request. A read-only admission check also identified that request as the unresolved application hold blocking a fresh worker. The €0.311124 HTTP reservation covers the matching €0.310276 application reservation for physical attempt one. The permanent retention previously authorized for revision 309 applies to that earlier owner only.
+
+| Three fresh owners combined | Result |
+| --- | ---: |
+| Physical planning calls | 38 |
+| Calls with metered receipts | 37 |
+| Known input / output tokens | 320,641 / 10,812 |
+| Additional settled cost | €0.788920 |
+| Additional unresolved HTTP reservation | €0.311124 |
+| Supplement after that cost and reservation | €38.899956 |
+| Historical application holds charged separately in planning | €2.418894 |
+| Execution and verification reserve | €8.750000 |
+| Arithmetic planning headroom on the supplement | €27.731062 |
+
+Across the campaign, the grant snapshot plus these three owners accounts for 5,266 physical requests, €225.574741 of settled cost and €12.379860 reserved across 20 unresolved HTTP attempts. The application and HTTP amounts for the same unfinished request overlap. The journal and the separate application holds continue to reserve their full amounts.
+
+The third owner closed zero of five obligations and bound zero of six public outputs. No owner reached fresh business or global approval, execution, publication or download. Each owned directory contained just the staged illustration. The two intentional cancellations followed settled responses. There were no clarification answers, model replans or operator edits to the generated TaskPlan in these three owners.
+
+Recovery requires the provider's canonical completion with usage, or authoritative billing evidence for this exact request to reconcile its reservation. Resolving cost alone cannot supply a missing planning decision. The current headroom remains unavailable for a fresh dispatch while the unmatched application hold blocks admission. The [machine-readable evidence](deckcraft-supplement.json) records the request and response fingerprints, per-owner token counts, costs and admission result.
