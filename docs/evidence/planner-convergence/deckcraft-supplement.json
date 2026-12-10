@@ -158,5 +158,93 @@
     "Block completion and contract evidence: 158 focused tests",
     "Final nested scope and index assertions: 7 regression cases",
     "Captured revision 29 replay: current producer offered, scoped business-review proposal prepared, no provider calls"
-  ]
+  ],
+  "interrupted_generation_recovery": {
+    "implementation": "6d12f413bfa1d14ce41cc468fb5490d466a652d0",
+    "owner": "deckcraft-195412c1-import",
+    "original_revision": 10,
+    "accepted_plan_sha256": "99504283287bc9f11d6d26b178c042283861da3082e5dee160b00c88be376ad8",
+    "pre_dispatch_audit": {
+      "calls": 5266,
+      "session_calls": 0,
+      "known_input_tokens": 92344089,
+      "known_output_tokens": 3149756,
+      "known_cost_eur": "225.57474135216605529129690001",
+      "reserved_input_tokens": 3131514,
+      "reserved_output_tokens": 493568,
+      "reserved_cost_eur": "12.379860153277074397304939678",
+      "cost_upper_bound_eur": "237.95460150544312968860183969",
+      "unknown_attempts": 20,
+      "supplement_http_exposure_eur": "1.1000437949474460630647243221"
+    },
+    "planning_headroom_before_reissue_eur": "27.73106249012576360564349966",
+    "distinct_physical_generations": [
+      {
+        "request_sha256": "91acc8c85cc215b00571702b47e37ce64c47f1825cec6319993e29d35311e427",
+        "reissued_from_sha256": null,
+        "phase": "construction_implementation",
+        "result": "interrupted_generation_reissued",
+        "physical_attempts": 1,
+        "first_physical_id_sha256": "df152b149bc0a07c11feded6435b7e7efefde4b91b984650a03fc7d73c90acb3",
+        "wire_matches": true,
+        "campaign_receipt": false,
+        "server_receipt": false,
+        "known_eur": null,
+        "reserved_eur": "0.3111239166513000184399778720"
+      },
+      {
+        "request_sha256": "729afcb6ff4fe32f4fd414176f6b8015f42b93e01b4ccd49322f846edec5276c",
+        "reissued_from_sha256": "91acc8c85cc215b00571702b47e37ce64c47f1825cec6319993e29d35311e427",
+        "phase": "construction_implementation",
+        "result": "complete",
+        "physical_attempts": 1,
+        "first_physical_id_sha256": "2e51d9ab948ce0d7e245139ac9e489129882c018044f46c165d226ce6778a761",
+        "wire_matches": true,
+        "campaign_receipt": true,
+        "server_receipt": true,
+        "known_eur": "0.0411211506546192144569426517",
+        "reserved_eur": 0
+      }
+    ],
+    "original_application_hold_uncovered_eur": "0",
+    "original_charge_resolution": "awaiting authoritative usage or billing for the original generation",
+    "worker_source": "6d12f413bfa1d14ce41cc468fb5490d466a652d0",
+    "execution_reserve_eur": "8.75",
+    "focused_validation": {
+      "source_bound_server_tests_passed": 52,
+      "failed": 0,
+      "benchmark_release_build_warnings": 0,
+      "retention_and_recovery_rerun_passed": 64
+    },
+    "milestones": [
+      {
+        "revision": 15,
+        "event": "independent metered successor reached local business review"
+      },
+      {
+        "revision": 22,
+        "event": "scoped revision requested for the three explanatory text shapes on slide 2"
+      },
+      {
+        "revision": 32,
+        "event": "clarification answered within the retained original brief"
+      },
+      {
+        "revision": 42,
+        "event": "condition of an unused duplicate correction branch added to the revision scope"
+      },
+      {
+        "revision": 53,
+        "event": "scoped revision requested for the prerequisites of final save, reopen and inspection after title and chart edits"
+      },
+      {
+        "revision": 60,
+        "event": "clarification resolved by adding existing correction inputs, conditions and reporting paths to the revision scope"
+      },
+      {
+        "revision": 65,
+        "event": "generated replacement proposal reached local review with both explicit edit-success prerequisites for saving, reopening and inspection"
+      }
+    ]
+  }
 }

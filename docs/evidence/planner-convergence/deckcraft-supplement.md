@@ -32,7 +32,7 @@ After the correction the same offline proposal reached the business review with 
 
 The corrected worker built with zero warnings and imported revision 392. The model selected the original editable deck and used the producer index to request eight relevant interface pages in a single decision. The next provider request stopped at revision 10. Agent.Server and the campaign retained identical transport evidence. The gateway opened an HTTP 200 response stream, then returned `server_is_overloaded`. The stream included a terminal marker, but contained neither a finished choice nor a usage record. An authenticated GET for the exact provider completion ID on the original deployment returned HTTP 404. The GET made zero generation calls.
 
-The current owner retains its plan and its pending request. A read-only admission check also identified that request as the unresolved application hold blocking a fresh worker. The €0.311124 HTTP reservation covers the matching €0.310276 application reservation for physical attempt one. The permanent retention previously authorized for revision 309 applies to that earlier owner only.
+At the revision 10 stop the owner retained its plan and its pending request. A read-only admission check also identified that request as the unresolved application hold blocking a fresh worker. The €0.311124 HTTP reservation covers the matching €0.310276 application reservation for physical attempt one. The permanent retention previously authorized for revision 309 applies to that earlier owner only.
 
 | Three fresh owners combined | Result |
 | --- | ---: |
@@ -50,4 +50,12 @@ Across the campaign, the grant snapshot plus these three owners accounts for 5,2
 
 The third owner closed zero of five obligations and bound zero of six public outputs. No owner reached fresh business or global approval, execution, publication or download. Each owned directory contained just the staged illustration. The two intentional cancellations followed settled responses. There were no clarification answers, model replans or operator edits to the generated TaskPlan in these three owners.
 
-Recovery requires the provider's canonical completion with usage, or authoritative billing evidence for this exact request to reconcile its reservation. Resolving cost alone cannot supply a missing planning decision. The current headroom remains unavailable for a fresh dispatch while the unmatched application hold blocks admission. The [machine-readable evidence](deckcraft-supplement.json) records the request and response fingerprints, per-owner token counts, costs and admission result.
+At revision 10, the original admission policy blocked a fresh dispatch. The original generation still requires authoritative usage or billing evidence for cost reconciliation. The [machine-readable evidence](deckcraft-supplement.json) records the request and response fingerprints, per-owner token counts, costs and admission result.
+
+## Live recovery of the original owner
+
+The source-bound worker at `6d12f413` reopened the stopped revision 10 in the same checkout. Its cold ledger audit found 5,266 physical requests, €225.574741 settled, 20 HTTP reservations totaling €12.379860, and €27.731062 of admissible planning funds in the supplement after the historical application holds and the €8.75 execution reserve. The audit matched the original €0.310276 application hold to its €0.311124 physical reservation. Both journals retain their full entries.
+
+The original request had passed its send deadline. Agent.Server checked the accepted plan, contracts and frozen configuration, then reissued the decision through the ordinary planner. The successor made one physical request and cost €0.041121. Both the Server and the campaign recorded its receipt. The original request still has no receipt. The machine-readable evidence records both request fingerprints, their physical identities and their financial outcomes.
+
+The new decision reached local business review at revision 15. Subsequent operator commands supplied scoped corrections for three explanatory shapes on slide 2, the duplicate correction branch, and the final save, reopen and inspection gates. The generated plan and reviews remain owned by GnOuGo. The warning-free benchmark build and 52 focused simulated tests covered interrupted streams, durable evidence, restart, duplicate application, insufficient funds and definitive credit refusal.
