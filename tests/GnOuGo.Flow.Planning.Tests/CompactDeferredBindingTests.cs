@@ -11,6 +11,20 @@ public sealed partial class CompactDeferredBindingTests
     private const string Objective = "Produce the requested exact record without external changes.";
 
     [Fact]
+    public void RepeatedDecisionGuidanceExpiresWhenUsefulStateChanges()
+    {
+        var (state, _) = ReadyKnown();
+        state.StrategyAttempts = [new JsonObject { ["phase"] = PlanningCompactConstruction.ImplementationPurpose,
+            ["previousRequestId"] = "previous", ["blockId"] = state.Construction!.Compact!.CurrentBlockId,
+            ["usefulState"] = PlanningProgress.Fingerprint(state), ["repeated"] = true }];
+        var first = OriginalContext(PlanningCompactConstruction.ImplementationRequest(state));
+        Assert.Equal("previous", first["repeatedDecision"]!["previousRequest"]!.ToString());
+        state.StrategyAttempts[0]["usefulState"] = "obsolete";
+        var second = OriginalContext(PlanningCompactConstruction.ImplementationRequest(state));
+        Assert.Null(second["repeatedDecision"]);
+    }
+
+    [Fact]
     public void RecoveredImplementationCanReadArchivedBytesWithoutMakingThemBindings()
     {
         var (state, _) = ReadyKnown();

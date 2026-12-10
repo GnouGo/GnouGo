@@ -240,7 +240,8 @@ internal static partial class PlanningCompactConstruction
             item.Prerequisite.ExpectedType.Kind != "object" ||
             !item.Prerequisite.EvidenceAddresses.Any(address => address.StartsWith(
                 "contract:" + ContractIdentity(operation, ""), StringComparison.Ordinal))) return;
-        var fields = ContinuationViewFields(state, item, ExactContract(state, operation));
+        if (FindContract(state, operation) is not { } contract) return;
+        var fields = ContinuationViewFields(state, item, contract);
         if (fields is null) return;
         // Both the explicit instance and the cited contract are necessary. Keep
         // the producer unchanged and let normal validation own the new value.

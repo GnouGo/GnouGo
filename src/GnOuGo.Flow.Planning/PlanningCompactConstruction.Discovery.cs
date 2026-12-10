@@ -335,16 +335,17 @@ internal static partial class PlanningCompactConstruction
     private static JsonObject? DiscoveryEvidence(PlanningSession state, out JsonObject? directory)
     {
         var evidence = WorkingEvidence(state, out directory);
-        if (evidence is null || !evidence.Any(pair => pair.Key.StartsWith("description:", StringComparison.Ordinal))) return evidence;
+        if (evidence is null) return evidence;
         var prerequisiteAddresses = CurrentPrerequisiteAddresses(state);
-        var schema = new JsonObject { ["description"] = DescriptionKnowledgePrefix +
-            DescriptionKnowledgeHash(DescriptionKnowledge(state, state.Discovery.Pages.Count)) };
+        JsonObject? schema = null;
         foreach (var (address, original) in evidence.ToArray())
         {
             if (!address.StartsWith("description:", StringComparison.Ordinal) || original is not JsonObject page ||
                 prerequisiteAddresses.Contains(address) || !state.Construction!.EvidenceRequests.Contains(
                     PlanningConstruction.EvidenceBatchFingerprint(state, [address]), StringComparer.Ordinal)) continue;
             var response = new JsonObject { ["evidenceRequests"] = new JsonArray(address) };
+            schema ??= new JsonObject { ["description"] = DescriptionKnowledgePrefix +
+                DescriptionKnowledgeHash(DescriptionKnowledge(state, state.Discovery.Pages.Count)) };
             if (DescriptionReadKey(state, schema, response) is not { } readKey ||
                 state.Construction.EvidenceRequests.Contains(readKey, StringComparer.Ordinal) ||
                 State(state).FailedActions.Any(action => action.EndsWith(":" + readKey, StringComparison.Ordinal)) ||

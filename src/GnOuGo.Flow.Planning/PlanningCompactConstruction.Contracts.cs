@@ -75,7 +75,8 @@ internal static partial class PlanningCompactConstruction
     }
 
     internal static IEnumerable<CapabilitySummary> DescriptorCandidates(PlanningSession state, IEnumerable<CapabilityPage> pages) =>
-        pages.SelectMany(p => p.Capabilities)
+        pages.Where(page => state.Discovery.Sources.Count == 0 || state.Discovery.Sources.Any(source => source.Id == page.SourceId))
+            .SelectMany(page => page.Capabilities.Where(summary => summary.SourceId == page.SourceId))
             .Concat((state.Catalog?.Capabilities ?? []).Where(c => c.Kind == "registered").Select(c =>
                 new CapabilitySummary(c.Id, "runtime", c.Method ?? c.StepType, c.Description, c.StepType,
                     c.EffectKind, c.Version, c.Composition, PlanningCapabilityArguments.Editable(c), c.ArtifactContract)))
