@@ -8,11 +8,29 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed partial class CompactDiscoveryProtocolTests
 {
     [Fact]
-    public async Task SameVersionConflictingOriginalsHaveNoRetainedAuthority()
+    public async Task DiscoveryMenuRejectsSameVersionConflictingDescriptors()
     {
         var (state, _) = await Ready();
         AddOperations(state, 1);
-        var original = state.Catalog!.Capabilities.First();
+        var page = Assert.Single(state.Discovery.Pages);
+        var original = Assert.Single(page.Capabilities);
+        Assert.Single(PlanningCompactConstruction.DescriptorCandidates(state, [page, page]));
+        var conflicting = page with { Capabilities = [original with { Description = "A different contract under the same ID." }] };
+        Assert.Empty(PlanningCompactConstruction.DescriptorCandidates(state, [page, conflicting]));
+    }
+
+    [Fact]
+    public async Task SameVersionConflictingOriginalsHaveNoRetainedAuthority()
+    {
+        var (state, _) = await Ready();
+        var original = new PlanningCapability
+        {
+            Id = "read", Version = "1", StepType = "mcp.call", Server = "alpha", Method = "read",
+            Description = "Read the authorized record.", Kind = "tool",
+            InputSchema = new() { ["type"] = "object", ["properties"] = new JsonObject(), ["additionalProperties"] = false },
+            OutputSchema = new() { ["type"] = "object", ["properties"] = new JsonObject(), ["additionalProperties"] = false }
+        };
+        state.Catalog!.Capabilities.Add(original);
         var copy = JsonSerializer.Deserialize(JsonSerializer.Serialize(original, PlanningJsonContext.Default.PlanningCapability),
             PlanningJsonContext.Default.PlanningCapability)!;
         Assert.Same(original, PlanningCompactConstruction.UniqueAllowedContract(state, [original, copy]));

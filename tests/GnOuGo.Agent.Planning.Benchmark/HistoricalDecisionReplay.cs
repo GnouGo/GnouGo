@@ -69,6 +69,9 @@ internal static class HistoricalDecisionReplay
         var issued = JsonSerializer.SerializeToNode(call.Request, PlanningJsonContext.Default.LLMRequest);
         if (!JsonNode.DeepEquals(original, issued)) throw new InvalidDataException("The logical request journal and session disagree.");
         var findings = await OriginalFindingsAsync(campaign, call.Id, call.Request, ct);
+        var originalValidation = Stopwatch.StartNew();
+        var originalSchemaFindings = PlanningContractValidation.ValidateSchema(call.Request.StructuredOutputSchema!.AsObject(), strict: true).Count;
+        originalValidation.Stop();
         var before = PlanningConstruction.Hash(state.Plan);
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var timer = Stopwatch.StartNew();
@@ -88,7 +91,7 @@ internal static class HistoricalDecisionReplay
                 PlanningConstruction.DraftRequest(state, call.Purpose == "replan"),
             _ => throw new InvalidDataException("This request is outside the supported retained phase factories.")
         };
-        var generated = PlanningModelCalls.PrepareRequest(state, call.Purpose, proposal.Prompt, proposal.StructuredOutputSchema!.AsObject(), call.Request.MaxTokens);
+        var generated = PlanningModelCalls.PrepareRequest(state, call.Purpose, proposal.Prompt, proposal.StructuredOutputSchema!.AsObject(), call.Request.MaxTokens, null, out var aliases);
         var elapsed = timer.Elapsed.TotalMilliseconds;
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
         timer.Restart();
@@ -101,8 +104,14 @@ internal static class HistoricalDecisionReplay
         {
             var address = entry["evidence"]!.GetValue<string>();
             var originalKey = entry["original"]!.GetValue<string>();
-            var schema = proposal.StructuredOutputSchema!["properties"]?["evidenceRequests"];
-            if (schema?.ToJsonString().Contains(JsonSerializer.Serialize(address, PlanningJsonContext.Default.String), StringComparison.Ordinal) == true)
+            var wireSchema = generated.StructuredOutputSchema!;
+            var alias = aliases?.Addresses.FirstOrDefault(pair => pair.Value == address).Key ?? address;
+            var response = new JsonObject();
+            foreach (var field in wireSchema["required"]!.AsArray())
+                response[field!.GetValue<string>()] = field.GetValue<string>() == "baseHash" ? before : null;
+            response["evidenceRequests"] = PlanningEvidenceSelectionWire.Issued(wireSchema)
+                ? new JsonObject { ["single"] = alias } : new JsonArray(alias);
+            if (PlanningModelCalls.ValidateResponseFindings(response, wireSchema).Count == 0)
             {
                 PlanningConstruction.LoadEvidence(state, [address], followup: next =>
                 {
@@ -125,9 +134,13 @@ internal static class HistoricalDecisionReplay
             ["originalReceipt"] = findings is null ? "missing" : "paired", ["originalResponseSchemaFindings"] = findings,
             ["originalRequestBytes"] = JsonSerializer.SerializeToUtf8Bytes(call.Request, PlanningJsonContext.Default.LLMRequest).Length,
             ["regeneratedRequestBytes"] = JsonSerializer.SerializeToUtf8Bytes(generated, PlanningJsonContext.Default.LLMRequest).Length,
+            ["regeneratedRequestHash"] = PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(generated, PlanningJsonContext.Default.LLMRequest)),
             ["original"] = Metrics(call.Request), ["regenerated"] = Metrics(generated),
             ["regenerationMs"] = elapsed, ["regenerationThreadAllocatedBytes"] = allocated,
+            ["originalSchemaValidationMs"] = originalValidation.Elapsed.TotalMilliseconds, ["originalSchemaFindings"] = originalSchemaFindings,
             ["schemaValidationMs"] = validationMs, ["regeneratedSchemaFindings"] = schemaFindings,
+            ["acceptedCheckpoints"] = state.Construction?.Checkpoints.Count, ["publicBindings"] = state.Plan?.Root.Outputs.Count,
+            ["closedObligations"] = state.Construction?.Requirements.Count(item => item.Status == "closed"),
             ["recordedRepeatedStrategies"] = state.StrategyAttempts?.Count(attempt => attempt["repeated"]?.GetValue<bool>() == true),
             ["recordedSkippedDecisions"] = state.InspectionEvents?.Count(item => item.State == "skipped"),
             ["providerCalls"] = 0, ["simulatedEvidenceReads"] = simulatedReads, ["appliedActions"] = simulatedReads
@@ -154,6 +167,45 @@ internal static class HistoricalDecisionReplay
                 ["estimatedInputTokens"] = measurement.EstimatedInputTokens
             };
         }
+    }
+
+    internal static async Task<JsonObject> ReadCampaignReceiptsAsync(BenchmarkCampaign campaign, CancellationToken ct)
+    {
+        var requests = await campaign.OwnedKeysAsync("planning-evaluation-requests", ct);
+        var receipts = (await campaign.OwnedKeysAsync("planning-evaluation-receipts", ct)).ToHashSet(StringComparer.Ordinal);
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var failures = new JsonArray();
+        foreach (var key in requests)
+        {
+            ct.ThrowIfCancellationRequested();
+            var id = key[(campaign.Id.Length + 1)..];
+            if (!receipts.Remove(key)) { Count("missing_receipt"); continue; }
+            try
+            {
+                var original = (await campaign.LoadAsync("planning-evaluation-requests", id, ct))?.Deserialize(PlanningJsonContext.Default.LLMRequest);
+                if (original is null || original.ClientRequestId != id) { Finding("request_identity"); continue; }
+                if (original.StructuredOutputSchema is null) { Count("unstructured_request"); continue; }
+                var findings = await OriginalFindingsAsync(campaign, id, original, ct);
+                if (findings == 0) Count("valid_paired_response");
+                else Finding(findings is null ? "missing_receipt_payload" : "original_response_schema");
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or InvalidDataException)
+            {
+                Finding("unreadable_original");
+            }
+
+            void Finding(string kind)
+            {
+                Count(kind);
+                failures.Add((JsonNode)new JsonObject { ["requestFingerprint"] = PlanningGraphCompiler.Fingerprint(id), ["finding"] = kind });
+            }
+        }
+        var totals = new JsonObject();
+        foreach (var (kind, count) in counts) totals[kind] = count;
+        return new() { ["campaign"] = campaign.Id, ["logicalRequests"] = requests.Count, ["receiptsWithoutRequest"] = receipts.Count,
+            ["counts"] = totals, ["findings"] = failures, ["providerCalls"] = 0, ["appliedActions"] = 0 };
+
+        void Count(string kind) => counts[kind] = counts.GetValueOrDefault(kind) + 1;
     }
 
     internal static async Task<JsonObject> ReadOriginalReceiptsAsync(BenchmarkCampaign campaign, string runId, CancellationToken ct)
@@ -200,7 +252,8 @@ internal static class HistoricalDecisionReplay
     {
         var receipt = await campaign.LoadAsync("planning-evaluation-receipts", id, ct);
         if (receipt is null) return null;
-        var body = receipt["json"] ?? JsonNode.Parse(receipt["text"]!.GetValue<string>());
+        var body = receipt["json"] ?? (receipt["text"] is JsonValue text && text.TryGetValue<string>(out var stored)
+            ? JsonNode.Parse(stored) : throw new InvalidDataException("A retained receipt has no original response body."));
         return PlanningModelCalls.ValidateResponseFindings(body, request.StructuredOutputSchema!).Count;
     }
 }

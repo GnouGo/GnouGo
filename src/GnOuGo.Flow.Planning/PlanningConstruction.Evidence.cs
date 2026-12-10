@@ -87,11 +87,12 @@ internal static partial class PlanningConstruction
                         new JsonObject { ["evidenceRequests"] = new JsonArray(address) })).OfType<string>().ToArray()
                 : [];
             var discovery = purpose == PlanningCompactConstruction.DiscoveryPurpose;
-            var history = discovery && PlanningCompactConstruction.SelectHistoryPage(probe, requests);
+            var workingPhase = discovery || purpose is PlanningCompactConstruction.ImplementationPurpose or DraftPurpose or "replan";
+            var history = workingPhase && PlanningCompactConstruction.SelectHistoryPage(probe, requests);
             if (!history)
             {
                 LoadEvidenceCore(probe, requests, descriptionReadKey, issuedDiscoverySchema, producerBasis: state);
-                if (discovery)
+                if (workingPhase)
                 {
                     probe.Construction!.InspectedEvidenceWindow = [.. requests];
                     probe.Construction.RetainedEvidencePage = null;
@@ -128,7 +129,7 @@ internal static partial class PlanningConstruction
         // exact pages into the same follow-up. Share the byte allowance across all requested chains.
         var checkpointBytesRemaining = 16 * 1024;
         var pending = new Queue<string>(requests.Where(address => PlanningCompactConstruction.IsOriginalDescriptionAddress(address) ||
-            PlanningCompactConstruction.ContinuesInspectedCheckpoint(state, address)));
+            PlanningCompactConstruction.RequestedCheckpointChain(state, address)));
         while (pending.TryDequeue(out var address))
         {
             // Only host-issued next links from explicitly requested chains are

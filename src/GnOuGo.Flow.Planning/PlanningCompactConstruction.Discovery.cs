@@ -335,7 +335,7 @@ internal static partial class PlanningCompactConstruction
     private static JsonObject? DiscoveryEvidence(PlanningSession state, out JsonObject? directory)
     {
         var evidence = WorkingEvidence(state, out directory);
-        if (evidence is null) return evidence;
+        if (evidence is null || !evidence.Any(pair => pair.Key.StartsWith("description:", StringComparison.Ordinal))) return evidence;
         var prerequisiteAddresses = CurrentPrerequisiteAddresses(state);
         var schema = new JsonObject { ["description"] = DescriptionKnowledgePrefix +
             DescriptionKnowledgeHash(DescriptionKnowledge(state, state.Discovery.Pages.Count)) };

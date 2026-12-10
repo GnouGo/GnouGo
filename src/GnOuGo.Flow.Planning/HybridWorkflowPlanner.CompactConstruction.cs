@@ -372,10 +372,10 @@ public sealed partial class HybridWorkflowPlanner
                     PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/operationIds", "The retained operation must have one exact, policy-allowed original.");
                 continue;
             }
-            var discovered = PlanningDiscoveryFocus.VisiblePages(state).SelectMany(p => p.Capabilities).Where(c => c.Operation?.Id == operation)
-                .DistinctBy(c => (c.Id, c.Version)).ToArray();
-            if (discovered.Length != 1) PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/operationIds", "Select an unambiguous discovered operation.");
-            await PlanningDiscoveryContext.ResolveAsync(state, runtime, discovered[0], ct);
+            var discovered = PlanningCompactConstruction.DescriptorCandidates(state, PlanningDiscoveryFocus.VisiblePages(state))
+                .SingleOrDefault(summary => summary.Operation!.Id == operation);
+            if (discovered is null) PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/operationIds", "Select an unambiguous discovered operation.");
+            await PlanningDiscoveryContext.ResolveAsync(state, runtime, discovered!, ct);
         }
         if (admit)
         {

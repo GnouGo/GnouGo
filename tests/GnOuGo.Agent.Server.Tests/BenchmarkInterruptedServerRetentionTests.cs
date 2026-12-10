@@ -15,6 +15,31 @@ public sealed partial class BenchmarkPermanentRetentionTests
 {
     private const string InterruptedServerRun = "interrupted-server-run";
 
+    [Fact]
+    public async Task CampaignOriginalCensusCountsOrphansMissingReceiptsAndExactSchemaFailures()
+    {
+        var records = new Records();
+        var campaign = new BenchmarkCampaign(records, "original-census");
+        foreach (var id in new[] { "valid", "missing", "invalid" })
+        {
+            var request = new LLMRequest { ClientRequestId = id, StructuredOutputSchema = new JsonObject { ["type"] = "object",
+                ["properties"] = new JsonObject { ["answer"] = new JsonObject { ["type"] = "string" } },
+                ["required"] = new JsonArray("answer"), ["additionalProperties"] = false } };
+            await campaign.SaveAsync("planning-evaluation-requests", id,
+                JsonSerializer.SerializeToNode(request, PlanningJsonContext.Default.LLMRequest)!.AsObject(), Ct);
+        }
+        foreach (var id in new[] { "valid", "invalid", "orphan" })
+            await campaign.SaveAsync("planning-evaluation-receipts", id, new JsonObject
+                { ["json"] = id == "invalid" ? new JsonObject() : new JsonObject { ["answer"] = "recorded" } }, Ct);
+        var before = records.Snapshot();
+        var report = await HistoricalDecisionReplay.ReadCampaignReceiptsAsync(campaign, Ct);
+        Assert.Equal(3, report["logicalRequests"]!.GetValue<int>());
+        Assert.Equal(1, report["receiptsWithoutRequest"]!.GetValue<int>());
+        foreach (var code in new[] { "valid_paired_response", "missing_receipt", "original_response_schema" })
+            Assert.Equal(1, report["counts"]![code]!.GetValue<int>());
+        Assert.Equal(before, records.Snapshot());
+    }
+
     [Theory]
     [InlineData("covered")]
     [InlineData("underfunded")]

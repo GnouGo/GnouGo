@@ -433,3 +433,14 @@ witnessed full-history clone into a private destination, source-preserving SDK
 reads and a unit check there, followed by verified deletion of that destination.
 Reusing the user's shared checkout would give cleanup authority over their
 repository. No clone, review execution or repository cleanup was attempted.
+
+## Qualification queue after the provider refusal
+
+All four business qualifications require a separate authorization before any paid dispatch. The €250 ceiling is still in force. Reconcile the unresolved provider attempt and establish usable provider credit first. The historical owner, read-only replays, scripted model decisions and a newly authorized autonomous run must have separate evidence records.
+
+| Order | Qualification | Required evidence |
+| --- | --- | --- |
+| 1 | Amazon | Capture the full original Browser observation with the v2 link index, its snapshot ID and end marker. Verify each selected page and record offset, exact observed destination and ordered first ten eligible products. Record each permitted product visit, write the XLSX, reopen it and independently check its contents. |
+| 2 | DeckCraft | Use the qualified CLI, produce two editable presentations from the frozen brief, apply the requested corrections, reopen them, publish both and independently download and verify both artifacts. |
+| 3 | Code review | The original oracle requires a witnessed disposable full-history clone and verified cleanup. That prerequisite conflicts with the current checkout restriction. Keep this qualification pending until the original guarantees and an authorized workspace are available. |
+| 4 | Small workflows | Recheck the requested public return, approval, execution and readback after the complex cases. The earlier numeric result of 42 is a historical observation. |

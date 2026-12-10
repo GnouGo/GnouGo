@@ -58,6 +58,13 @@ internal static partial class PlanningCompactConstruction
             instructions += "\nFor a resource that requires cleanup, declare its destination once in the owning scope, use that binding for creation and failure cleanup, and bind successful consumers to the returned artifact. Include setup only when required by the contract.";
         // Original applicability is derived before packing, independently of
         // whether the unrelated originals would happen to fit this request.
+        if (purpose != DiscoveryPurpose && state.Construction!.Evidence is { Count: > 8 } originals &&
+            context["evidence"] is JsonObject shown && WorkingEvidence(state, out var history) is { } working && history is not null)
+        {
+            foreach (var address in shown.Select(pair => pair.Key).Where(key => originals.ContainsKey(key) && !working.ContainsKey(key)).ToArray())
+                shown.Remove(address);
+            context["retainedEvidence"] = history;
+        }
         AddOriginalDecisionContext(state, context);
         if (context["retainedEvidence"] is not null)
             instructions += "\nretainedEvidence lists previously inspected originals. Read one offered page to see its exact values together. Inspection preserves the existing binding, edit and review rules.";

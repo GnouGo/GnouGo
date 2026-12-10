@@ -112,3 +112,11 @@ a boolean value before using it as a guard.
 ### Retained discovery evidence
 
 Discovery keeps the current step's prerequisites, named outputs, direct dependencies, scope and most recent explicit read in its working context. Larger evidence sets have a paginated directory. Each page is bound to the tenant, session, step and original content. Reading a page presents the saved values from the construction journal. The accepted TaskPlan and contract inspection receipts remain independently authoritative. Pending calls recover their original issued request.
+
+### Evidence, progress and recovery
+
+When an implementation, discovery, fragment or scoped repair has more than eight inspected originals, the packed decision pins its selected requirements, direct producers, expected public outputs, current scope and outstanding prerequisite addresses. Other originals have a grouped directory. The ownership fingerprint covers the same session, accepted plan, candidate, catalog, permissions and selection as the issued decision. Reading one entry or group returns the retained values in a read-only field. It does not populate the editable-path or typed-binding menus. Current judges still receive their independent review criteria.
+
+Step execution looks up retained operation contracts through one policy and identity check. Two different bodies under one operation and version remove the ambiguous choice from the menu and prevent binding, including after recovery. Intent and business-selection dispatch use the action fields from the issued schema.
+
+The inspection journal records a skipped selection when the coordinator actually applies a reviewed transition, and a skipped draft when it prepares an explicitly selected closure. The model receipt journal continues to count calls that ran. Progress annotations distinguish a consultation, a newly selected contract, proposed public bindings, accepted checkpoints, effective corrections, satisfied dependencies and closed obligations. Execution and independent deliverable verification come from the execution receipt and oracle. A repeated decision on unchanged useful state carries its previous request and the unfinished requirement and output names into the next applicable decision.

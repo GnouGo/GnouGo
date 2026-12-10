@@ -17,22 +17,27 @@ internal static partial class PlanningCompactConstruction
         directory = null;
         var construction = state.Construction!;
         if (construction.Evidence is not { Count: > 8 } originals) return construction.Evidence?.DeepClone().AsObject();
-        var step = State(state).CurrentStep!;
+        var compact = State(state);
+        var step = compact.CurrentStep;
         var required = CurrentPrerequisiteAddresses(state);
-        required.UnionWith(step.InputTaskIds.Concat(step.DependencyTaskIds).Select(id => "task:" + id));
-        foreach (var binding in step.Inputs.SelectMany(value => TaskPlanCompiler.Values(value)))
-            if (binding.Kind is "output" or "present" && binding.Source is { } source) required.Add("task:" + source);
-        required.UnionWith(step.RequirementIds.Select(id => "requirement:" + id));
-        required.UnionWith(step.OutputNames.Select(name => "output:" + name));
-        required.Add("scope:" + step.Scope);
-        if (step.GroupId is { } group) required.Add("group:" + group);
+        if (step is not null)
+        {
+            required.UnionWith(step.InputTaskIds.Concat(step.DependencyTaskIds).Select(id => "task:" + id));
+            foreach (var binding in step.Inputs.SelectMany(value => TaskPlanCompiler.Values(value)))
+                if (binding.Kind is "output" or "present" && binding.Source is { } source) required.Add("task:" + source);
+            required.UnionWith(step.OutputNames.Select(name => "output:" + name));
+            required.Add("scope:" + step.Scope);
+            if (step.GroupId is { } group) required.Add("group:" + group);
+        }
+        else required.Add("page:interfaces:" + compact.InterfaceOffset.ToString(CultureInfo.InvariantCulture));
+        required.UnionWith((step?.RequirementIds ?? CurrentBlock(state)?.RequirementIds ?? []).Select(id => "requirement:" + id));
         required.UnionWith(construction.InspectedEvidenceWindow ?? originals.TakeLast(1).Select(pair => pair.Key));
         var active = new JsonObject();
         var historical = new List<string>();
         foreach (var (address, value) in originals)
         {
             if (required.Contains(address) || value is JsonObject fields && fields["id"] is JsonValue id &&
-                step.OperationIds.Contains(id.ToString(), StringComparer.Ordinal))
+                step?.OperationIds.Contains(id.ToString(), StringComparer.Ordinal) == true)
                 active[address] = value?.DeepClone();
             else historical.Add(address);
         }
@@ -41,6 +46,7 @@ internal static partial class PlanningCompactConstruction
         // operation adjacent. The version is part of the grouping key.
         var ordered = historical.OrderBy(Family, StringComparer.Ordinal).ThenBy(key => key, StringComparer.Ordinal).ToArray();
         var pages = ordered.Chunk(EvidencePageSize).ToArray();
+        var basis = DecisionBasis(state);
         var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
         var selected = construction.RetainedEvidencePage;
         var index = 0;
@@ -57,7 +63,7 @@ internal static partial class PlanningCompactConstruction
                 "item" => [ordered[offset]],
                 _ => pages.Skip(offset).Take(EvidenceDirectorySize).SelectMany(page => page)
             };
-            var identity = new JsonArray(state.Request.TenantId, state.Request.SessionId, step.Id, step.BaseHash);
+            var identity = new JsonArray(basis);
             foreach (var key in keys)
             {
                 if (!hashes.TryGetValue(key, out var hash))

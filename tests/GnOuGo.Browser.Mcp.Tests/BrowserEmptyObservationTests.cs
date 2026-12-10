@@ -26,6 +26,9 @@ public sealed class BrowserEmptyObservationTests
         var ct = TestContext.Current.CancellationToken;
         await using var site = await Site.CreateAsync((_, count) => new(200, count == 1 || remainsEmpty ? Blank : Populated));
         await using var host = Host();
+        // Exercise the configured acquisition deadline with an already running browser.
+        await host.GetContentAsync(site.Url + "warmup", "load", null, null, "html", null, false, ct);
+        site.Calls.Clear();
         using var activity = new Activity("empty-acquisition").Start();
         var result = await Tools(host).GetContentAsync(url: site.Url, format: "observation_complete", timeoutMs: 5000, cancellationToken: ct);
         Assert.Equal(!remainsEmpty, result.Success);

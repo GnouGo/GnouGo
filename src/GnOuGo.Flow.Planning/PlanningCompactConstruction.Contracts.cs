@@ -74,7 +74,7 @@ internal static partial class PlanningCompactConstruction
         };
     }
 
-    private static IEnumerable<CapabilitySummary> DescriptorCandidates(PlanningSession state, IEnumerable<CapabilityPage> pages) =>
+    internal static IEnumerable<CapabilitySummary> DescriptorCandidates(PlanningSession state, IEnumerable<CapabilityPage> pages) =>
         pages.SelectMany(p => p.Capabilities)
             .Concat((state.Catalog?.Capabilities ?? []).Where(c => c.Kind == "registered").Select(c =>
                 new CapabilitySummary(c.Id, "runtime", c.Method ?? c.StepType, c.Description, c.StepType,
@@ -82,7 +82,9 @@ internal static partial class PlanningCompactConstruction
             .Where(c => c.Operation is not null && state.Catalog!.AllowedStepTypes.Contains(c.StepType) &&
                 !state.Catalog.Policy.DeniedCapabilityIds.Contains(c.Id))
             .GroupBy(c => c.Operation!.Id, StringComparer.Ordinal)
-            .Where(g => g.Select(c => (c.Id, c.Version)).Distinct().Count() == 1).Select(g => g.First());
+            .Where(group => group.Count() == 1 || group.Select(summary => JsonSerializer.Serialize(summary, PlanningJsonContext.Default.CapabilitySummary))
+                .Distinct(StringComparer.Ordinal).Take(2).Count() == 1)
+            .Select(group => group.First());
 
     internal static JsonArray ContractDescriptors(PlanningSession state, int offset = 0, int count = ContractDescriptorPageSize, bool concise = false, bool retained = false)
     {

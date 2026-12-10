@@ -96,10 +96,11 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
-    internal static bool ContinuesInspectedCheckpoint(PlanningSession state, string address) =>
+    internal static bool RequestedCheckpointChain(PlanningSession state, string address) =>
         address.StartsWith("page:checkpoint-fragment:", StringComparison.Ordinal) &&
-        (state.Construction!.Evidence ?? []).Any(pair => pair.Value is JsonObject page && page["next"]?.ToString() == address &&
-            pair.Key.StartsWith("page:checkpoint-fragment:", StringComparison.Ordinal) && OriginalPageContinuation(state, pair.Key) == address);
+        (CurrentPrerequisiteAddresses(state).Contains(address) ||
+         (state.Construction!.Evidence ?? []).Any(pair => pair.Value is JsonObject page && page["next"]?.ToString() == address &&
+            pair.Key.StartsWith("page:checkpoint-fragment:", StringComparison.Ordinal) && OriginalPageContinuation(state, pair.Key) == address));
 
     internal static string? OriginalPageContinuation(PlanningSession state, string address)
     {

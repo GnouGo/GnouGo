@@ -9,6 +9,18 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class CompactDiscoveryStepPresentationTests
 {
+    [Fact]
+    public void OnlyTheNamedCheckpointPrerequisiteReceivesAutomaticContinuation()
+    {
+        const string first = "page:checkpoint-fragment:0:0";
+        var state = State();
+        Assert.False(PlanningCompactConstruction.RequestedCheckpointChain(state, first));
+        state.Construction!.Compact!.CurrentStep!.Prerequisites = [new() { Need = "Inspect the original accepted contribution.", EvidenceAddresses = [first] }];
+        Assert.True(PlanningCompactConstruction.RequestedCheckpointChain(state, first));
+        Assert.False(PlanningCompactConstruction.RequestedCheckpointChain(state, "page:checkpoint-fragment:1:0"));
+        Assert.False(PlanningCompactConstruction.RequestedCheckpointChain(state, "task:unrelated"));
+    }
+
     [Theory]
     [InlineData(121)]
     [InlineData(306)]
@@ -35,15 +47,17 @@ public sealed class CompactDiscoveryStepPresentationTests
             Assert.Equal("invalidated_original", entry["status"]!.ToString());
             var restored = PlannerFixture.Clone(state);
             Assert.True(PlanningCompactConstruction.SelectHistoryPage(restored, [address]));
-            Assert.True(JsonNode.DeepEquals(originals[key], PlanningCompactConstruction.DiscoveryContext(restored)["retainedEvidence"]!["values"]![key]));
+            Assert.True(JsonNode.DeepEquals(originals[key], PlanningCompactConstruction.DiscoveryContext(restored)["retainedEvidence"]!["values"]![key]),
+                $"seed={seed}, sample={sample}, original={key}");
             Assert.Equal(PlanningConstruction.Hash(state.Plan), PlanningConstruction.Hash(restored.Plan));
             Assert.Empty(restored.Construction!.EvidenceRequests);
-            switch (sample % 4)
+            switch (sample % 5)
             {
                 case 0: state.Request.TenantId += "-other"; break;
                 case 1: step.Id += "-other"; break;
                 case 2: originals[key]!["value"] = -1; break;
-                default: step.BaseHash += "-other"; break;
+                case 3: step.BaseHash += "-other"; break;
+                default: state.Catalog!.Policy.DeniedCapabilityIds.Add("changed"); break;
             }
             Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.SelectHistoryPage(state, [address]));
         }

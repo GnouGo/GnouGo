@@ -64,7 +64,7 @@ internal static class PlanningProgress
                 ["requirements"] = new JsonArray(requirements.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()) });
     }
 
-    internal static void Record(PlanningSession state) => Record(state, null, annotate: true);
+    internal static void Record(PlanningSession state, PlanningSession? before = null) => Record(state, null, annotate: true, before);
 
     internal static void RecordCheckpoint(PlanningSession before, PlanningSession state)
     {
@@ -135,7 +135,7 @@ internal static class PlanningProgress
         Record(state, [OriginalIdentity(text)], annotate: false);
     }
 
-    private static void Record(PlanningSession state, IEnumerable<string>? supplied, bool annotate)
+    private static void Record(PlanningSession state, IEnumerable<string>? supplied, bool annotate, PlanningSession? before = null)
     {
         if (state.Construction?.Compact is not { Progress: not null } compact) return;
         var progress = compact.Progress!;
@@ -161,12 +161,22 @@ internal static class PlanningProgress
             List<string> signals = [];
             if (state.StrategyAttempts?.LastOrDefault() is { } attempt && attempt["requestId"]?.ToString() == measurement.RequestId)
             {
-                if (attempt["strategy"]?["action"]?["evidenceRequests"] is JsonArray) signals.Add("evidence_consultation");
+                if (attempt["strategy"]?["action"] is JsonObject action && action["evidenceRequests"] is JsonArray) signals.Add("evidence_consultation");
                 if (attempt["repeated"]?.GetValue<bool>() == true) signals.Add("repeated_strategy");
             }
             if (evidence.Any(id => id.StartsWith("contract:", StringComparison.Ordinal))) signals.Add("new_selected_contract");
             if (behaviors.Any(id => id.StartsWith("public:", StringComparison.Ordinal))) signals.Add("public_binding_proposed");
             if (completed.Length != 0) signals.Add("obligation_closed");
+            if (before?.Construction is { } prior)
+            {
+                if (state.Construction.Checkpoints.Count > prior.Checkpoints.Count) signals.Add("checkpoint_accepted");
+                if (prior.Candidate is { Diagnostics.Count: > 0 } rejected &&
+                    state.Construction.Candidate is { Diagnostics.Count: 0 } corrected && rejected.Hash != corrected.Hash)
+                    signals.Add("effective_correction");
+                if (compact.SuspendedSteps?.Any(item => item.Status is "implemented" or "completed" &&
+                    prior.Compact?.SuspendedSteps?.Any(previous => previous.Id == item.Id && previous.Status == "resuming") == true) == true)
+                    signals.Add("dependency_satisfied");
+            }
             (measurement.Transitions ??= []).Add(new(state.Revision + 1, kind, evidence.Length, behaviors.Length, completed.Length,
                 progress.NonProductiveModelCalls) { Signals = signals.Count == 0 ? null : signals });
         }

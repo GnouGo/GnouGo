@@ -10,6 +10,29 @@ public sealed partial class CompactDeferredBindingTests
 {
     private const string Objective = "Produce the requested exact record without external changes.";
 
+    [Fact]
+    public void RecoveredImplementationCanReadArchivedBytesWithoutMakingThemBindings()
+    {
+        var (state, _) = ReadyKnown();
+        var originalHash = PlanningConstruction.Hash(state.Plan);
+        var evidence = state.Construction!.Evidence = new JsonObject();
+        for (var i = 0; i < 32; i++)
+            evidence["original:1:former_" + i] = new JsonObject { ["contextRole"] = "invalidated_original",
+                ["id"] = "former_" + i, ["ports"] = new JsonArray("invented") };
+        var first = OriginalContext(PlanningCompactConstruction.ImplementationRequest(state));
+        var entry = first["retainedEvidence"]!["items"]![0]!["items"]![0]!;
+        Assert.Single(first["evidence"]!.AsObject());
+        var recovered = PlannerFixture.Clone(state);
+        PlanningConstruction.LoadEvidence(recovered, [entry["evidence"]!.ToString()], purpose: PlanningCompactConstruction.ImplementationPurpose);
+        var second = OriginalContext(PlanningCompactConstruction.ImplementationRequest(recovered));
+        var key = entry["original"]!.ToString();
+        Assert.True(JsonNode.DeepEquals(evidence[key], second["retainedEvidence"]!["values"]![key]));
+        var decision = PlanningCompactConstruction.ImplementationDecision(recovered, second);
+        Assert.DoesNotContain(decision.Bindings.Values.SelectMany(row => row.Direct), binding => binding.Port == "invented");
+        Assert.Empty(recovered.Construction!.EvidenceRequests);
+        Assert.Equal(originalHash, decision.PlanHash);
+    }
+
     [Theory]
     [InlineData("listed")]
     [InlineData("resolved")]

@@ -236,7 +236,7 @@ public sealed partial class HybridWorkflowPlanner(TimeProvider? timeProvider = n
         { state.Diagnostics = [new("PLANNING_RESPONSE_INVALID", "/", "The response does not satisfy the issued planning contract.")]; Stop(state); }
         catch (Exception)
         { state.Diagnostics.Add(new(state.PendingCall is null ? "PLANNING_HOST_FAILURE" : "MODEL_DISPATCH_UNVERIFIABLE", "/", "Planning could not safely complete this operation.")); Stop(state); }
-        if (command.Kind == "advance") PlanningProgress.Record(state);
+        if (command.Kind == "advance") PlanningProgress.Record(state, session);
         state.ActiveMilliseconds = session.ActiveMilliseconds + elapsed.Elapsed.TotalMilliseconds;
         if (command.Kind == "advance") PlanningProgress.RecordCheckpoint(session, state);
         if (PlanningBudgetOptions.Parse(state.Request.Options)?.MaxElapsed is { } elapsedTarget)

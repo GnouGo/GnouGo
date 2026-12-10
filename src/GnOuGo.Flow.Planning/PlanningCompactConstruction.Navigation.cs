@@ -45,6 +45,7 @@ internal static partial class PlanningCompactConstruction
         if (context["knownOperations"] is JsonObject directory && directory["next"]?.ToString() is { } next && context["evidence"]?[next] is JsonObject shown &&
             JsonNode.DeepEquals(shown, LoadKnownOperationPage(state, next)))
             addresses.Remove(next);
+        addresses.UnionWith(InspectedHistoryLinks(state, context));
         if (State(state).CurrentStep is null) addresses.RemoveWhere(address => !CanOfferContractEvidence(state, address));
         ConstrainEvidenceChoices(state, context, schema, addresses, maximum: 4);
     }
@@ -123,6 +124,7 @@ internal static partial class PlanningCompactConstruction
         PresentScopedRepairObjectives(state, context, addresses);
         // A retained directory may also describe an operation outside this substep.
         // Apply the same branch access check as the reader before issuing its link.
+        addresses.UnionWith(InspectedHistoryLinks(state, context));
         addresses.RemoveWhere(address => address.StartsWith("schema:", StringComparison.Ordinal) && !CanOfferContractEvidence(state, address));
         var visibleTaskLinks = NavigationEvidence(state, [context["taskEvidence"]]);
         if (context["scopeContext"] is JsonObject scope && scope["path"]?.ToString() is { } path &&
@@ -275,9 +277,7 @@ internal static partial class PlanningCompactConstruction
         addresses.UnionWith(NavigationEvidence(state, [context["describedOperations"], context["knownOperations"], context["reselection"]]));
         // A retrieved original exposes the same child evidence links it had in
         // the active view. No binding/repair schema reads this historical view.
-        if (context["retainedEvidence"]?["values"] is JsonObject history)
-            addresses.UnionWith(NavigationEvidence(state, history.Where(pair => state.Construction!.Evidence?.ContainsKey(pair.Key) == true &&
-                JsonNode.DeepEquals(pair.Value, state.Construction.Evidence[pair.Key])).Select(pair => pair.Value)));
+        addresses.UnionWith(InspectedHistoryLinks(state, context));
         var cited = CurrentPrerequisiteAddresses(state);
         if (state.Discovery.Pages.Count > 0 && CanReselectDiscovery(state) && CompleteProviderMenu(state, context) is { } menu)
         {
@@ -334,6 +334,12 @@ internal static partial class PlanningCompactConstruction
     private static bool IsOriginalAddress(string address) => address.StartsWith("requirement:", StringComparison.Ordinal) ||
         address.StartsWith("source:", StringComparison.Ordinal);
 
+    private static IEnumerable<string> InspectedHistoryLinks(PlanningSession state, JsonObject context) =>
+        context["retainedEvidence"]?["values"] is JsonObject history
+            ? NavigationEvidence(state, history.Where(pair => state.Construction!.Evidence?.ContainsKey(pair.Key) == true &&
+                JsonNode.DeepEquals(pair.Value, state.Construction.Evidence[pair.Key])).Select(pair => pair.Value))
+            : [];
+
     private static void ConstrainEvidenceChoices(PlanningSession state, JsonObject context, JsonObject schema, HashSet<string> addresses, int maximum,
         IEnumerable<string>? supportedRereads = null, bool distinguishReconsideration = false)
     {
@@ -353,6 +359,7 @@ internal static partial class PlanningCompactConstruction
         }
         // Retained evidence is already supplied, never a new request or progress.
         addresses.ExceptWith((state.Construction!.Evidence ?? []).Select(item => item.Key));
+        var history = HistoryChoices(context["retainedEvidence"]).ToArray();
         var rereads = supportedRereads?.ToArray() ?? [];
         if (distinguishReconsideration && addresses.Count > 0 && rereads.Any(address => !addresses.Contains(address)))
         {
@@ -360,11 +367,20 @@ internal static partial class PlanningCompactConstruction
             {
                 ["anyOf"] = new JsonArray(EvidenceBatch(addresses), EvidenceBatch(rereads), PlanningSchemas.Type("null"))
             };
-            return;
         }
-        addresses.UnionWith(rereads);
-        schema["properties"]!["evidenceRequests"] = addresses.Count == 0 ? PlanningSchemas.Type("null") :
-            PlanningSchemas.Nullable(EvidenceBatch(addresses));
+        else
+        {
+            addresses.UnionWith(rereads);
+            schema["properties"]!["evidenceRequests"] = addresses.Count == 0 ? PlanningSchemas.Type("null") :
+                PlanningSchemas.Nullable(EvidenceBatch(addresses));
+        }
+        if (history.Length != 0)
+        {
+            var choices = schema["properties"]!["evidenceRequests"]!;
+            var alternatives = choices["anyOf"] as JsonArray ?? new JsonArray(choices.DeepClone());
+            alternatives.Insert(0, PlanningSchemas.Array(PlanningSchemas.Enum(history), 1, 1));
+            if (choices["anyOf"] is null) schema["properties"]!["evidenceRequests"] = new JsonObject { ["anyOf"] = alternatives };
+        }
 
         JsonObject EvidenceBatch(IEnumerable<string> choices) =>
             PlanningSchemas.Array(PlanningSchemas.Enum(choices.Order(StringComparer.Ordinal).ToArray()), 1, PlanningOptimizationThresholds.Maximum(state, maximum));

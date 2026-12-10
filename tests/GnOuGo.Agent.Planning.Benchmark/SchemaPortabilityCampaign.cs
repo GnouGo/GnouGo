@@ -89,6 +89,11 @@ internal static class SchemaPortabilityCampaign
         var campaign = new BenchmarkCampaign(records, campaignId);
         if (phase == "decision-replay")
         {
+            if (args.Contains("--all-original-receipts", StringComparer.Ordinal))
+            {
+                Console.WriteLine((await HistoricalDecisionReplay.ReadCampaignReceiptsAsync(campaign, CancellationToken.None)).ToJsonString());
+                return;
+            }
             if (args.Contains("--list-runs", StringComparer.Ordinal))
             {
                 var keys = await campaign.OwnedKeysAsync("planning-evaluation-runs", CancellationToken.None);
