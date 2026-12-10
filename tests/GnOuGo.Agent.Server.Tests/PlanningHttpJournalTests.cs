@@ -483,6 +483,13 @@ public sealed class PlanningHttpJournalTests
             Assert.Equal(originalHold, budget.Snapshot.JournaledAttempts![predecessor + ":attempt:1"]);
             var closure = await campaign.LoadAsync("planning-evaluation-closures", predecessor, Ct);
             Assert.Equal(successor.ClientRequestId, closure!["successor"]!.ToString());
+            var later = state.Request.SessionId + ":later";
+            var laterBudget = JsonSerializer.SerializeToNode(budget.Snapshot, PlanningJsonContext.Default.LLMUsageBudgetSnapshot)!.AsObject();
+            laterBudget["journaledAttempts"]![later + ":attempt:1"] = laterBudget["journaledAttempts"]![predecessor + ":attempt:1"]!.DeepClone();
+            laterBudget["uncertainCalls"] = 2;
+            var sibling = Assert.Single(await campaign.InspectAccountedSiblingReservationsAsync(state.Request.SessionId, later, laterBudget, Ct));
+            Assert.True(JsonNode.DeepEquals(closure["evidence"], sibling!["reissued_generation_evidence"]));
+            Assert.Null(sibling["uncovered_application_reservation_eur"]);
             return;
         }
 

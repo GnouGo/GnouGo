@@ -28,6 +28,11 @@ and any uncovered part of the application hold remain in the campaign. Run a fre
 `financial-audit` before admitting an independent session and preserve its
 execution and verification reserve.
 
+An owner can have both a reissued generation and a later terminal reservation.
+When inspecting that later reservation, the campaign verifies the earlier
+generation's matching journals and existing reissue closure. The earlier request
+continues to account for its own physical hold and any uncovered application cost.
+
 ## Report exported runs
 
 ```sh

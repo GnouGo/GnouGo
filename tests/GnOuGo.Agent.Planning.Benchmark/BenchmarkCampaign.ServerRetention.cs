@@ -497,7 +497,7 @@ internal sealed partial class BenchmarkCampaign
         return hash;
     }
 
-    private async Task<JsonArray> InspectAccountedSiblingReservationsAsync(string session, string pendingId, JsonObject budget,
+    internal async Task<JsonArray> InspectAccountedSiblingReservationsAsync(string session, string pendingId, JsonObject budget,
         CancellationToken ct, bool retainUncovered = false)
     {
         if (budget["journaledAttempts"] is not JsonObject attempts)
@@ -517,6 +517,16 @@ internal sealed partial class BenchmarkCampaign
             var id = key[..marker];
             if (id == pendingId || !id.StartsWith(session + ":", StringComparison.Ordinal))
                 throw new InvalidOperationException("An additional reservation belongs to another or still-pending request.");
+            var closure = await LoadAsync("planning-evaluation-closures", id, ct);
+            if (closure?["reason"]?.ToString() == PlanningRequestMeasurement.InterruptedReissue)
+            {
+                var proof = await InterruptedGenerationEvidenceAsync(session, id, ct);
+                if (!JsonNode.DeepEquals(closure["evidence"], proof) || proof["uncovered"]?[key] is null)
+                    throw AdmissionFailure("interrupted_generation_reservation_changed");
+                // This hold is already audited under its own reissue closure, including any uncovered amount.
+                result.Add(new JsonObject { ["application_attempt_id"] = key, ["reissued_generation_evidence"] = proof });
+                continue;
+            }
             result.Add(await InspectSiblingReservationAsync(session, id, key, number, hold, attempts, ct, retainUncovered));
         }
         return result;
