@@ -214,7 +214,12 @@
       "source_bound_server_tests_passed": 52,
       "failed": 0,
       "benchmark_release_build_warnings": 0,
-      "retention_and_recovery_rerun_passed": 64
+      "retention_and_recovery_rerun_passed": 64,
+      "first_interrupted_generation_regression_rerun_passed": 4,
+      "final_planner_revision_tests_passed": 109,
+      "final_server_and_retention_tests_passed": 327,
+      "final_benchmark_build_warnings": 0,
+      "final_benchmark_build_errors": 0
     },
     "milestones": [
       {
@@ -244,7 +249,181 @@
       {
         "revision": 65,
         "event": "generated replacement proposal reached local review with both explicit edit-success prerequisites for saving, reopening and inspection"
+      },
+      {
+        "revision": 70,
+        "event": "business review required a success conditional, failure reporting and evidence-bound corrections"
+      },
+      {
+        "revision": 71,
+        "event": "normal construction resumed on the accepted plan to allow structural changes"
+      },
+      {
+        "revision": 75,
+        "event": "35 existing producers explicitly selected for block completion; 30 carried tentative invalidation flags on the accepted checkpoint"
+      },
+      {
+        "revision": 103,
+        "event": "cancelled repeated evidence reads; one accepted technical checkpoint, no approved artifact or execution"
       }
-    ]
+    ],
+    "qualification_hardening": "98c753d4612b27094d30afa156be4c6b03342326",
+    "counterfactual_replay": {
+      "issued_revision": 75,
+      "accepted_revision": 10,
+      "plan_sha256": "99504283287bc9f11d6d26b178c042283861da3082e5dee160b00c88be376ad8",
+      "selected_producers": 35,
+      "invalidated_in_rejected_candidate": 95,
+      "selected_invalidated": 30,
+      "accepted_invalidated": 0,
+      "review_available_before": false,
+      "review_available_with_original_checkpoint": true,
+      "candidate_plan_matches": true,
+      "provider_dispatches": 0
+    },
+    "resumed_owner_final": {
+      "owner": "deckcraft-195412c1-import",
+      "revision": 103,
+      "status": "cancelled",
+      "phase": "construction_draft",
+      "logical_calls": 47,
+      "physical_attempts": 47,
+      "unresolved_attempts": 2,
+      "known_eur": "2.6822953162456205052553936937",
+      "reserved_eur": "0.8577885856536972155633413240",
+      "input_tokens": 1118893,
+      "output_tokens": 22397,
+      "accepted_checkpoints": 1,
+      "replans": 8,
+      "generations": [
+        {
+          "request_sha256": "91acc8c85cc215b00571702b47e37ce64c47f1825cec6319993e29d35311e427",
+          "reissued_from_sha256": null,
+          "phase": "construction_implementation",
+          "result": "interrupted_generation_reissued",
+          "physical_attempts": 1,
+          "first_physical_id_sha256": "df152b149bc0a07c11feded6435b7e7efefde4b91b984650a03fc7d73c90acb3",
+          "wire_matches": true,
+          "campaign_receipt": false,
+          "server_receipt": false,
+          "known_eur": null,
+          "reserved_eur": "0.3111239166513000184399778720"
+        },
+        {
+          "request_sha256": "729afcb6ff4fe32f4fd414176f6b8015f42b93e01b4ccd49322f846edec5276c",
+          "reissued_from_sha256": "91acc8c85cc215b00571702b47e37ce64c47f1825cec6319993e29d35311e427",
+          "phase": "construction_implementation",
+          "result": "complete",
+          "physical_attempts": 1,
+          "first_physical_id_sha256": "2e51d9ab948ce0d7e245139ac9e489129882c018044f46c165d226ce6778a761",
+          "wire_matches": true,
+          "campaign_receipt": true,
+          "server_receipt": true,
+          "known_eur": "0.0411211506546192144569426517",
+          "reserved_eur": 0
+        }
+      ],
+      "execution": "not_started",
+      "passed": false,
+      "original_obligations_closed": 0,
+      "original_obligations_total": 8,
+      "public_bindings": 0,
+      "required_bindings": [
+        "qualityReport",
+        "presentationPath",
+        "beforeDownload",
+        "afterDownload",
+        "reviewIterations",
+        "resolutions"
+      ],
+      "owned_files": [
+        "illustration.png"
+      ],
+      "files_published": [],
+      "independent_downloads_verified": 0
+    },
+    "settled_transport_retry": {
+      "sequence": "35",
+      "request_sha256": "f162ab5066b5dc7497d9be366a2f304ea997bd4bb2a140cb17e71d0b761693f9",
+      "result": "complete",
+      "receipt": true,
+      "serverReceipt": true,
+      "matchingTransport": true,
+      "httpHold": "0.5466646690023971971233634520",
+      "applicationHold": "0.5456218332565637954859511746",
+      "providerResponseIdPresent": false,
+      "bodyPresent": true,
+      "markerMatches": false,
+      "partialTextBytes": null,
+      "attempt": {
+        "StartedAtUtc": "2026-12-10T19:20:50.3391125+00:00",
+        "CompletedAtUtc": "2026-12-10T19:21:24.7305569+00:00",
+        "Status": 500,
+        "ObservedStatus": 500,
+        "Failure": null,
+        "FailurePhase": "provider_rejection",
+        "CancellationSource": null,
+        "PartialBodyLength": null,
+        "ResponseBodyComplete": true,
+        "ProviderErrorCode": null,
+        "RetryDecision": "retry; captured transient-response policy",
+        "ProtocolComplete": null,
+        "UsageKnown": null,
+        "ContentType": "application/json",
+        "TerminationStatus": null
+      }
+    },
+    "post_run_audit": {
+      "calls": 5308,
+      "session_calls": 0,
+      "known_input_tokens": 93442125,
+      "known_output_tokens": 3170424,
+      "known_cost_eur": "228.20099066066688509030114146",
+      "reserved_input_tokens": 3303143,
+      "reserved_output_tokens": 526336,
+      "reserved_cost_eur": "12.92652482227947159442830313",
+      "cost_upper_bound_eur": "241.12751548294635668472944459",
+      "unknown_attempts": 21,
+      "supplement_http_exposure_eur": "4.2729577724506730591923289692",
+      "additional_physical_requests": 42,
+      "additional_known_eur": "2.62624930850082979900424145",
+      "historical_separate_application_holds_eur": "2.4188937149267903312917760172",
+      "cancelled_application_hold_eur": "0.5700437586365730078304928604",
+      "protected_execution_eur": "8.75",
+      "planning_headroom_after_all_liabilities_eur": "23.98810475398596360168540215"
+    },
+    "cancelled_request": {
+      "sequence": 47,
+      "request_sha256": "f8f65fe6b14137f969fd1fa36156e56a08da5bb6a9f2d135ff2259a30bbaa338",
+      "server_status": "cancelled",
+      "cancellation_marker_matches": true,
+      "provider_response_id": null,
+      "campaign_http_journal_present": false,
+      "server_transport_present": false,
+      "campaign_receipt": false,
+      "server_receipt": false,
+      "application_hold_eur": "0.5700437586365730078304928604",
+      "permanent_retention_preview": {
+        "evidence_hash": "78ad1ce5552b72c1cb50921184d92b48de1550eb4900034ab8ecb72e52311b71",
+        "outcome": "inconclusive",
+        "dispatch_certainty": "unknown",
+        "campaign_envelope_absent": true,
+        "reservation_retained": true,
+        "request_replay_forbidden_on_apply": true,
+        "run_continuation_forbidden_on_apply": true,
+        "applied": false
+      },
+      "fresh_dispatch_admission": {
+        "dispatch_status": "not_started",
+        "reason": "unretained_diagnostic_application_hold",
+        "unresolvedHold": {
+          "requestFingerprint": "f8f65fe6b14137f969fd1fa36156e56a08da5bb6a9f2d135ff2259a30bbaa338",
+          "attemptNumber": 1,
+          "verifiedUsage": false
+        }
+      }
+    },
+    "tentative_revision_fix": "4a3f7b1c43dc96e347945782cde5cda0d0fcf518",
+    "sibling_reservation_fix": "863c621235d6f82fe9f240611c412ab8eb15b744"
   }
 }

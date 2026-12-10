@@ -59,3 +59,23 @@ The source-bound worker at `6d12f413` reopened the stopped revision 10 in the sa
 The original request had passed its send deadline. Agent.Server checked the accepted plan, contracts and frozen configuration, then reissued the decision through the ordinary planner. The successor made one physical request and cost €0.041121. Both the Server and the campaign recorded its receipt. The original request still has no receipt. The machine-readable evidence records both request fingerprints, their physical identities and their financial outcomes.
 
 The new decision reached local business review at revision 15. Subsequent operator commands supplied scoped corrections for three explanatory shapes on slide 2, the duplicate correction branch, and the final save, reopen and inspection gates. The generated plan and reviews remain owned by GnOuGo. The warning-free benchmark build and 52 focused simulated tests covered interrupted streams, durable evidence, restart, duplicate application, insufficient funds and definitive credit refusal.
+
+## Repeated reads and checkpoint repair
+
+The local business review confirmed the three French explanations and the disabled duplicate edit. It found that a failed title or chart edit would stop the workflow before its reason reached the quality report. At revision 71 the operator requested a structural revision through the planning API. The planner selected 35 existing producers for the creation block, then returned to reading evidence. The accepted plan still matched revision 10. Its sole checkpoint now marked 95 tasks invalid, including 30 of those 35 producers. These marks came from a rejected candidate.
+
+An offline replay of revision 75 reproduced the failed completion check. Substituting the same owner's authenticated revision 10 checkpoint in memory made that exact selection eligible for local business review with the same plan hash. The replay made zero provider calls. Commit `4a3f7b1c` preserves prior checkpoint validity across discarded candidates and restarts. The final focused planner run passed 109 tests.
+
+The operator stopped the repeated reads. The cancellation reached revision 103 after the next logical request, number 47, had acquired its €0.570044 application reservation. The Server recorded the cancellation against that request. The campaign has no HTTP journal or completion receipt for it. Earlier request 35 had a confirmed HTTP 500 followed by a metered retry. Its first physical reservation of €0.546665 remains outstanding. Commit `863c6212` verifies an earlier reissue closure when a later reservation from the same owner is audited. The Server and retention suite passed 327 tests and the benchmark built with zero warnings.
+
+| Cold audit after revision 103 | Result |
+| --- | ---: |
+| Additional physical calls since the revision 10 stop | 42 |
+| Additional settled cost | €2.626249 |
+| Campaign physical calls and known cost | 5,308 / €228.200991 |
+| Unresolved HTTP attempts and reserves | 21 / €12.926525 |
+| Separate historical and new application reserves | €2.418894 + €0.570044 |
+| Protected execution and verification reserve | €8.750000 |
+| Supplement planning balance after all liabilities | €23.988105 |
+
+The cancelled owner had one accepted technical checkpoint, zero of eight original or clarification obligations closed, and zero of six public outputs bound. Its workspace contained only the staged illustration. Execution, publication and independent downloads had not started. The campaign requires an exact disposition for request 47 before it can admit the next owner.
