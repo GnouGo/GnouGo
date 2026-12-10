@@ -141,6 +141,69 @@ public sealed class ScopedReconstructionTests
     [InlineData(true)]
     public async Task RepeatedImportedWorkCanRequestFreshGlobalReviewAfterItsScopedRepair(bool repairAgain)
     {
+        var state = await ReviewedImportedStateAsync(repairAgain);
+        var history = state.Construction!.Checkpoints;
+        var hash = history[0].PlanHash;
+        var offered = PlanningCompactConstruction.ImplementationContext(state)["completionRequirementIds"];
+        Assert.NotNull(offered);
+        Assert.Equal(state.Construction.Requirements.Select(r => r.Id), offered.AsArray().Select(id => id!.ToString()));
+        var transition = PlanningCompactConstruction.PrepareAcceptedTransition(state);
+        Assert.NotNull(transition);
+        Assert.Null(transition.Construction!.Compact!.CurrentBlockId);
+        var candidate = PlanningCompactConstruction.PrepareSelectedClosure(transition)!.Construction!.Candidate!;
+        Assert.True(candidate.Extension.Complete);
+        Assert.False(candidate.BusinessReviewed);
+        Assert.Equal(history[^1].PlanHash, candidate.Hash);
+        Assert.Equal(state.ModelCalls, transition.ModelCalls);
+        var intact = PlannerFixture.Clone(state);
+        var alreadyIssued = PlannerFixture.Clone(state);
+        alreadyIssued.RequestMeasurements!.Add(new() { Phase = PlanningConstruction.GlobalPurpose, Admission = "admitted", BaselineHash = history[^1].PlanHash });
+        Assert.Null(PlanningCompactConstruction.PrepareAcceptedTransition(alreadyIssued));
+        var review = Assert.Single(history[1].Reviews);
+        review["candidateHash"] = hash;
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["completionRequirementIds"]);
+        intact.Request.Options["accepted_plan_source"]!["awaitScopedRevision"] = false;
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(intact)["completionRequirementIds"]);
+        Assert.Null(state.ApprovedHash);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ImportedClaimCitesCurrentOwnersAfterReviewedReconstruction(bool repairAgain)
+    {
+        var state = await ReviewedImportedStateAsync(repairAgain);
+        var block = PlanningCompactConstruction.CurrentBlock(state)!;
+        var history = state.Construction!.Checkpoints;
+        var last = history[^1];
+        state.Construction.Compact!.CurrentStep = new()
+        {
+            Id = "review_repaired_and_unchanged", BlockId = block.Id, Kind = "close",
+            Scope = "/root", BaseHash = last.PlanHash, DiscoveryComplete = true,
+            Objective = "Review the repaired result alongside the retained independent producer.",
+            RequirementIds = [.. block.RequirementIds], CloseScopes = [], CloseRequirementIds = [],
+            DependencyTaskIds = ["result", "independent"], InputTaskIds = ["result", "independent"],
+            Inputs = [new() { Kind = "present", Source = "result" }, new() { Kind = "present", Source = "independent" }]
+        };
+
+        Assert.Equal([1, last.Sequence], PlanningCompactConstruction.DependencyCompletionBasis(state).Select(c => c.Sequence));
+        var prepared = PlanningCompactConstruction.PrepareSelectedClosure(state);
+        Assert.NotNull(prepared);
+        var candidate = prepared.Construction!.Candidate!;
+        Assert.Equal(last.PlanHash, candidate.Hash);
+        Assert.True(HybridWorkflowPlanner.NeedsBusinessReview(prepared, candidate));
+        Assert.Null(prepared.ApprovedHash);
+        Assert.Contains("result", history[0].InvalidatedTaskIds);
+
+        var stale = PlannerFixture.Clone(state);
+        stale.Construction!.Checkpoints[^1].InvalidatedTaskIds.Add("result");
+        Assert.Empty(PlanningCompactConstruction.DependencyCompletionBasis(stale));
+        history[1].Reviews[0]["candidateHash"] = history[0].PlanHash;
+        Assert.Empty(PlanningCompactConstruction.DependencyCompletionBasis(state));
+    }
+
+    private static async Task<PlanningSession> ReviewedImportedStateAsync(bool repairAgain)
+    {
         var state = await StoppedAsync();
         var construction = state.Construction!;
         var block = Assert.Single(construction.Compact!.Blocks!);
@@ -182,27 +245,7 @@ public sealed class ScopedReconstructionTests
         block.CompletionCheckpoint = null;
         state.Construction.Compact!.Blocks!.Add(block);
         state.Construction.Compact.CurrentBlockId = block.Id;
-        var offered = PlanningCompactConstruction.ImplementationContext(state)["completionRequirementIds"];
-        Assert.NotNull(offered);
-        Assert.Equal(state.Construction.Requirements.Select(r => r.Id), offered.AsArray().Select(id => id!.ToString()));
-        var transition = PlanningCompactConstruction.PrepareAcceptedTransition(state);
-        Assert.NotNull(transition);
-        Assert.Null(transition.Construction!.Compact!.CurrentBlockId);
-        var candidate = PlanningCompactConstruction.PrepareSelectedClosure(transition)!.Construction!.Candidate!;
-        Assert.True(candidate.Extension.Complete);
-        Assert.False(candidate.BusinessReviewed);
-        Assert.Equal(history[^1].PlanHash, candidate.Hash);
-        Assert.Equal(state.ModelCalls, transition.ModelCalls);
-        var intact = PlannerFixture.Clone(state);
-        var alreadyIssued = PlannerFixture.Clone(state);
-        alreadyIssued.RequestMeasurements!.Add(new() { Phase = PlanningConstruction.GlobalPurpose, Admission = "admitted", BaselineHash = history[^1].PlanHash });
-        Assert.Null(PlanningCompactConstruction.PrepareAcceptedTransition(alreadyIssued));
-        var review = Assert.Single(history[1].Reviews);
-        review["candidateHash"] = hash;
-        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["completionRequirementIds"]);
-        intact.Request.Options["accepted_plan_source"]!["awaitScopedRevision"] = false;
-        Assert.Null(PlanningCompactConstruction.ImplementationContext(intact)["completionRequirementIds"]);
-        Assert.Null(state.ApprovedHash);
+        return state;
     }
 
     [Fact]

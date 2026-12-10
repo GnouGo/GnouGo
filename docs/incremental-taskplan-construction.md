@@ -158,4 +158,6 @@ The inspection journal records a skipped selection when the coordinator actually
 
 A block may cite a whole operation result when the compiler resolves that exact input at the selected scope and its accepted checkpoint is current. Reaffirming a public return requires the same binding, including its kind and port.
 
+An imported block may also cite a retained producer alongside a producer revalidated by a reviewed reconstruction. The planner verifies the chain from the imported plan, records the current owning checkpoint for each citation and submits the combined claim to ordinary business review. An invalidated owner or a missing review cannot supply that evidence.
+
 The host measures packing alternatives with the complete serialized request. The issued request retains its component breakdown. Above the phase target, even a small evidence collection can move bulky, unrelated original records behind content-bound reads. The latest explicit read, active scope, selected interfaces and required evidence stay available. Mandatory material still goes through ordinary input admission. Fresh issued decisions also bind the original prompt, requirement statuses, suspended consumers and candidate content; recovery verifies each older decision with its captured fingerprint version.

@@ -481,6 +481,57 @@
       "corrected_eligible_checkpoints": 1,
       "corrected_review_candidate_sha256": "48aa15beaaee0043508b7b12bfbb9efd057686ee14c7a599e973ff7aa818dac5",
       "provider_calls_in_reproduction": 0
-    }
+    },
+    "settled_handoff": {
+      "revision": 107,
+      "request": 50,
+      "server_receipt": true,
+      "campaign_receipt": true,
+      "new_http_attempts": 50,
+      "new_settled_eur": "3.11600820579015305181633804",
+      "campaign_settled_eur": "231.3169988664570381421174795",
+      "http_reservations_eur": "12.92652482227947159442830313",
+      "application_reservations_eur": "2.9889374735633633391222688776",
+      "admissible_planning_eur": "20.87209654819581054986906433"
+    },
+    "full_planner_suite_passed": 3662
+  },
+  "reviewed_reconstruction_handoff": {
+    "owner": "deckcraft-db90c3c5-r107",
+    "session_id": "8c94ac5cb5df40bc8f7dd25bf02388bd",
+    "prior_session_id": "e773a9e3d1064c65b5d44c22490397b1",
+    "prior_revision": 107,
+    "revalidated_sources": 24,
+    "imported_obligations": 13,
+    "plan_hash_on_import": "186a79131b2a5e61e136594327730a09cff226e401892c364eddf444385468ab",
+    "accepted_plan_sha256": "bc4f69bd0ab7c2b1c0e1b9e1daabb85813fee2a08d96146d6160496a30611a50",
+    "business_review_issued_revision": 26,
+    "accepted_revision": 27,
+    "checkpoint": 2,
+    "implementation": "Operator-submitted structural corrections to the generated plan, validated and business-reviewed through the planning API.",
+    "reviewed_changes": [
+      "Three editable French explanations on slide 2 and one correction route per finding",
+      "Success-gated final save, reopen and inspection with observed failure reasons",
+      "Receipt-bound slide and digest validation, unresolved review failures, and cross-slide review",
+      "Matched native target, exact registry signature, typed edit arguments and observed unsupported outcomes"
+    ],
+    "decision_revision": 34,
+    "selected_producers": 34,
+    "producers_revalidated_by_checkpoint_2": 29,
+    "original_completion_basis": [],
+    "handoff_revision": 52,
+    "last_request": 20,
+    "server_receipt": true,
+    "campaign_receipt": true,
+    "closed_obligations": 0,
+    "public_outputs_bound": 0,
+    "execution": "not_started",
+    "next_draft_issued_revision": 35,
+    "corrected_completion_basis": [
+      1,
+      2
+    ],
+    "offline_review_candidate_sha256": "bc4f69bd0ab7c2b1c0e1b9e1daabb85813fee2a08d96146d6160496a30611a50",
+    "offline_provider_calls": 0
   }
 }

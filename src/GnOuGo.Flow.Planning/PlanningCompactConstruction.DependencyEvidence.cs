@@ -353,7 +353,6 @@ internal static partial class PlanningCompactConstruction
             // A successor's initial checkpoint has no predecessor business result. The judge
             // can still inspect the exact imported actions that the current block selected.
             if (imported is null || cited.Count == 0 || !sources.IsSubsetOf(cited) ||
-                !cited.IsSubsetOf(imported.TaskIds.Except(imported.InvalidatedTaskIds, StringComparer.Ordinal)) ||
                 cited.Any(id => !symbols.Tasks.TryGetValue(id, out var site) || site.Scope.Path != step.Scope)) return [];
             if (step.Prerequisites?.Any(note => note.EvidenceAddresses.Count == 0 || note.EvidenceAddresses.Any(address =>
                     !compact.Sources.Any(source => source.Indexed && source.Kind is "requirement" or "global" &&
@@ -375,7 +374,21 @@ internal static partial class PlanningCompactConstruction
             if (bindings is not [{ Value: { Kind: "output", Source: not null, SelectedFields: null } bound }] ||
                 !step.Inputs.Any(input => TaskPlanRevisions.Same(bound, input))) return [];
         }
-        if (imported is not null) return [imported];
+        if (imported is not null)
+        {
+            if (cited.IsSubsetOf(imported.TaskIds.Except(imported.InvalidatedTaskIds, StringComparer.Ordinal))) return [imported];
+            if (ReviewedScopedBaseline(state) != imported) return [];
+            // A reviewed replacement also revalidates its downstream producers. Attribute
+            // each citation to its latest owning checkpoint on the verified revision chain.
+            var owners = new HashSet<PlanningConstructionCheckpoint>();
+            foreach (var id in cited)
+            {
+                var owner = construction.Checkpoints.LastOrDefault(checkpoint => checkpoint.TaskIds.Contains(id));
+                if (owner is null || owner.InvalidatedTaskIds.Contains(id)) return [];
+                owners.Add(owner);
+            }
+            return construction.Checkpoints.Where(owners.Contains).ToArray();
+        }
         var contributions = construction.Checkpoints.Where((checkpoint, index) => SelectedCheckpointResult(state, index) is not null &&
             checkpoint.TaskIds.Any(sources.Contains)).ToArray();
         return CoversDependencyInputs(state, sources, contributions) ? contributions : [];
