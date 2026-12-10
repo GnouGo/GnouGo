@@ -34,6 +34,7 @@ internal static partial class PlanningCompactConstruction
             ["reviews"] = new JsonArray((construction.Candidate?.Reviews ?? PlanningConstruction.ReplacementDefectReviews(state))
                 .Select(r => r.DeepClone()).ToArray()) });
         construction.DraftCorrections = Math.Max(construction.DraftCorrections, construction.Candidate?.Corrections ?? 0);
+        PlanningConstruction.DiscardCandidateInvalidations(state);
         construction.Candidate = null;
         compact.CurrentStep = null; compact.PendingCommitments.Clear();
         construction.PendingReviewContext = null; construction.PendingReviewHash = null; construction.Evidence = null; construction.EvidenceRequests.Clear();

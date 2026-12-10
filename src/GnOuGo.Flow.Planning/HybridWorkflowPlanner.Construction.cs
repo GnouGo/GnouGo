@@ -30,6 +30,7 @@ public sealed partial class HybridWorkflowPlanner
     private static void ReviseConstruction(PlanningSession state, PlanningCommand command)
     {
         var construction = state.Construction!;
+        PlanningConstruction.DiscardCandidateInvalidations(state);
         if (command.PreserveRequirements != true)
         {
             var previous = construction.Compact!;

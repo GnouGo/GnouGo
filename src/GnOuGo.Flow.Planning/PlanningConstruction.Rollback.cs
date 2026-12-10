@@ -334,10 +334,28 @@ internal static partial class PlanningConstruction
         return (affected, unavailable);
     }
 
+    internal static void DiscardCandidateInvalidations(PlanningSession state)
+    {
+        var construction = state.Construction!;
+        if (construction.Candidate is not { BeforeInvalidation: { } before } candidate ||
+            candidate.BaseHash != Hash(state.Plan)) return;
+        foreach (var checkpoint in construction.Checkpoints)
+        {
+            if (!before.Checkpoints.TryGetValue(checkpoint.Sequence, out var saved)) continue;
+            checkpoint.InvalidatedTaskIds = saved.InvalidatedTaskIds;
+            if (saved.BusinessReviewPending is { } pending) checkpoint.Fragment["businessReviewPending"] = pending;
+            else checkpoint.Fragment.Remove("businessReviewPending");
+        }
+        foreach (var requirement in construction.Requirements)
+            if (before.RequirementStatuses.TryGetValue(requirement.Id, out var status)) requirement.Status = status;
+        candidate.BeforeInvalidation = null;
+    }
+
     internal static void InvalidateRevisedCheckpoints(PlanningSession state)
     {
         var candidate = state.Construction!.Candidate!;
         if (candidate.AuthorizedPaths is null || state.Plan is null) return;
+        DiscardCandidateInvalidations(state);
         var previous = new TaskPlanSymbols(state.Plan); var revised = new TaskPlanSymbols(candidate.Plan);
         var reconstruction = candidate.AuthorizedPaths.Where(TaskPlanRevisions.IsReconstructedTask)
             .Select(path => path["/tasks/".Length..]).ToHashSet(StringComparer.Ordinal);
@@ -350,10 +368,15 @@ internal static partial class PlanningConstruction
         {
             var dependent = checkpoint.TaskIds.Concat(checkpoint.ImportedTaskIds).Where(affected.Contains).ToArray();
             if (dependent.Length == 0) continue;
+            var before = candidate.BeforeInvalidation ??= new();
+            before.Checkpoints.TryAdd(checkpoint.Sequence, new(checkpoint.InvalidatedTaskIds, checkpoint.Fragment["businessReviewPending"]?.GetValue<bool>()));
             checkpoint.InvalidatedTaskIds = checkpoint.InvalidatedTaskIds.Concat(dependent).Distinct(StringComparer.Ordinal).ToList();
             checkpoint.Fragment["businessReviewPending"] = true;
             foreach (var requirement in state.Construction.Requirements.Where(requirement => checkpoint.RequirementIds.Contains(requirement.Id)))
+            {
+                before.RequirementStatuses.TryAdd(requirement.Id, requirement.Status);
                 requirement.Status = "in_progress";
+            }
         }
         candidate.TaskIds = candidate.TaskIds.Concat(affected.Where(revised.Tasks.ContainsKey)).Distinct(StringComparer.Ordinal).ToList();
         candidate.Extension.ContinuationBinding = null; candidate.Extension.BoundaryTransitions = null;

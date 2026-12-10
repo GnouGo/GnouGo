@@ -6,6 +6,31 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class BusinessBlockCompletionAffordanceTests
 {
+    [Fact]
+    public async Task WithdrawingRevisionPreservesPreexistingCheckpointInvalidationsAfterRestart()
+    {
+        var (state, _) = await Partial();
+        var construction = state.Construction!;
+        var checkpoint = Assert.Single(construction.Checkpoints);
+        checkpoint.InvalidatedTaskIds.Add("retired");
+        checkpoint.Fragment["businessReviewPending"] = true;
+        var requirement = construction.Requirements.Single(item => item.Id == "work");
+        requirement.Status = "remaining";
+        var revised = PlanningConstruction.Clone(state.Plan!);
+        revised.Root.Tasks.Single(task => task.Id == "compute").Objective += " Change the calculation.";
+        construction.Candidate = new() { BaseHash = PlanningConstruction.Hash(state.Plan),
+            Hash = PlanningConstruction.Hash(revised), Plan = revised, AuthorizedPaths = ["/tasks/compute/objective"] };
+        PlanningConstruction.InvalidateRevisedCheckpoints(state);
+        Assert.Contains("compute", checkpoint.InvalidatedTaskIds);
+        Assert.Equal("in_progress", requirement.Status);
+        state = PlannerFixture.Clone(state);
+        PlanningConstruction.DiscardCandidateInvalidations(state);
+        var restored = Assert.Single(state.Construction!.Checkpoints);
+        Assert.Equal(["retired"], restored.InvalidatedTaskIds);
+        Assert.True(restored.Fragment["businessReviewPending"]!.GetValue<bool>());
+        Assert.Equal("remaining", state.Construction.Requirements.Single(item => item.Id == "work").Status);
+    }
+
     [Theory]
     [InlineData("restored")]
     [InlineData("changed")]

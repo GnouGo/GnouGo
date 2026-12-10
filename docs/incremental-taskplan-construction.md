@@ -83,6 +83,12 @@ The [structured stream qualification](evidence/pr120-live-qualification/structur
 
 ### Capability checks and business repair
 
+A scoped revision temporarily invalidates affected checkpoint tasks while its proposed
+changes are under review. The candidate records the previous task validity, review
+flags and requirement statuses. Replacing or withdrawing that candidate restores
+these fields for the same accepted plan, including after a restart. Accepting the
+revision commits the invalidations and requires review of the changed work.
+
 At the start of a block with multiple expected results, implementation selection
 sees the configured discovery sources and can investigate the least certain
 indispensable effect first. Focused discovery can report a technical gap once

@@ -129,6 +129,19 @@ public sealed class GlobalReviewedInstructionRepairTests
         Assert.Contains("compute", state.Construction.Checkpoints[0].InvalidatedTaskIds);
         Assert.Null(HybridWorkflowPlanner.ReviewedCheckpoint(state, state.Construction.Checkpoints[0]));
         Assert.Equal(CorrectedGoal, new TaskPlanSymbols(state.Construction.Candidate.Plan).Tasks["compute"].Task.Objective);
+        var abandoned = PlannerFixture.Clone(state);
+        abandoned.Status = PlanningStatus.Stopped;
+        abandoned = await new HybridWorkflowPlanner().AdvanceAsync(abandoned, new()
+        {
+            Kind = "revise", PreserveRequirements = true, ExpectedRevision = abandoned.Revision,
+            ArtifactHash = abandoned.ComputeArtifactHash(), Text = "Continue from the accepted result and reconsider the correction."
+        }, runtime, PlannerFixture.Ct);
+        Assert.Equal(baseline, PlanningConstruction.Hash(abandoned.Plan));
+        Assert.Null(abandoned.Construction!.Candidate);
+        Assert.DoesNotContain("compute", abandoned.Construction.Checkpoints[0].InvalidatedTaskIds);
+        Assert.DoesNotContain("consume", abandoned.Construction.Checkpoints[0].InvalidatedTaskIds);
+        Assert.False(abandoned.Construction.Checkpoints[0].Fragment["businessReviewPending"]!.GetValue<bool>());
+        Assert.Null(abandoned.ApprovedHash);
         Assert.Equal(consumer, JsonSerializer.Serialize(new TaskPlanSymbols(state.Construction.Candidate.Plan).Tasks["consume"].Task, PlanningJsonContext.Default.PlanTask));
         Assert.Equal(independent, JsonSerializer.Serialize(state.Construction.Candidate.Plan.Root.Tasks.Single(task => task.Id == "independent"), PlanningJsonContext.Default.PlanTask));
         state = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);

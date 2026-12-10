@@ -84,7 +84,18 @@ public sealed class PlanningConstructionCandidate
     public List<string>? AuthorizedPaths { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public JsonObject? LastRejectedRepair { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PlanningRevisionCheckpointState? BeforeInvalidation { get; set; }
 }
+
+/// <summary>Accepted checkpoint metadata temporarily superseded while a revision is under review.</summary>
+public sealed class PlanningRevisionCheckpointState
+{
+    public Dictionary<int, PlanningRevisionCheckpoint> Checkpoints { get; set; } = [];
+    public Dictionary<string, string> RequirementStatuses { get; set; } = [];
+}
+
+public sealed record PlanningRevisionCheckpoint(List<string> InvalidatedTaskIds, bool? BusinessReviewPending);
 
 /// <summary>A bounded edit envelope containing only existing semantic TaskPlan types.</summary>
 public sealed class PlanningConstructionExtension
