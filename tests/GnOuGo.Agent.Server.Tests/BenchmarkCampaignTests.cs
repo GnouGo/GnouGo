@@ -855,6 +855,35 @@ public sealed class BenchmarkCampaignTests
     }
 
     [Fact]
+    public async Task SupplementLimitsNewPlanningAndExecutionAttemptsAcrossWorkerRestarts()
+    {
+        var records = new Records();
+        var campaign = new BenchmarkCampaign(records, "bounded-supplement");
+        var old = new BenchmarkHttpJournal(campaign, "old:call", 10, 10, 2m);
+        await old.PrepareAsync(Ct);
+        await old.SaveAsync(new() { Attempts = [new() { Id = "old:1" }] }, Ct);
+        var extension = await campaign.ExtendBudgetAsync(50m, 90m, "continuation", Ct);
+        await campaign.LimitToSupplementAsync("continuation", Ct);
+        var planning = new BenchmarkHttpJournal(campaign, "new:plan", 10, 10, 32m,
+            effectiveTransportPolicy: new JsonObject { ["execution_verification_reserve_eur"] = 8.75m });
+        await planning.PrepareAsync(Ct);
+        var refused = await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() => planning.VerifyFirstPlanningCostAsync(Ct));
+        Assert.Equal("supplement_spending_limit", refused.Details!["reason"]!.ToString());
+        var execution = new BenchmarkHttpJournal(campaign, "new-execution:call", 10, 10, 39m);
+        await execution.PrepareAsync(Ct);
+        await execution.SaveAsync(new() { Attempts = [new() { Id = "execution:1" }] }, Ct);
+        var restarted = new BenchmarkCampaign(records, campaign.Id);
+        await restarted.LimitToSupplementAsync("continuation", Ct);
+        var next = new BenchmarkHttpJournal(restarted, "repair:call", 10, 10, 2m);
+        await next.PrepareAsync(Ct);
+        await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() => next.SaveAsync(new() { Attempts = [new() { Id = "repair:1" }] }, Ct));
+        var totals = await BenchmarkHttpJournal.AccountingAsync(restarted, ct: Ct);
+        Assert.Equal(39m, totals["supplement_http_exposure_eur"]!.GetValue<decimal>());
+        Assert.Equal(41m, totals["reserved_cost_eur"]!.GetValue<decimal>());
+        Assert.Equal(extension.ToJsonString(), (await restarted.ExtendBudgetAsync(50m, 90m, "continuation", Ct)).ToJsonString());
+    }
+
+    [Fact]
     public async Task ExistingAllocationAcceptsOneAuthorizedSupplementWithoutResettingGrantOrLiabilities()
     {
         var records = new Records(); var previous = new BenchmarkCampaign(records, "previous");

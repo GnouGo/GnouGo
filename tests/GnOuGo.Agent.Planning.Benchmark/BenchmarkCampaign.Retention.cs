@@ -17,6 +17,7 @@ internal sealed partial class BenchmarkCampaign
     internal const string InterruptedProcessRetention = "interrupted-process";
     internal const string ExhaustedPlanningRetriesRetention = "exhausted-planning-retries";
     internal const string ExpiredPlanningAttemptRetention = "expired-unconfirmed-planning-attempt";
+    internal const string ProviderBillingRetention = "provider-billing-rejection";
     internal const string UnstartedServerCostRetention = "unstarted-server-planning-cost";
     internal const string UnstartedPlanningRetention = "unstarted-planning-request";
     internal const string CancelledPlanningRetention = "cancelled-planning-request";
@@ -143,7 +144,7 @@ internal sealed partial class BenchmarkCampaign
             return await InspectProviderProbeRetentionAsync(collection, runKey, requestId, ct);
         if (retentionKind == RuntimeDiagnosticRetention)
             return await InspectRuntimeDiagnosticRetentionAsync(collection, runKey, requestId, ct);
-        if (retentionKind is not (InterruptedProcessRetention or ExhaustedPlanningRetriesRetention or ExpiredPlanningAttemptRetention or UnstartedPlanningRetention or UnstartedServerCostRetention or CancelledPlanningRetention) &&
+        if (retentionKind is not (InterruptedProcessRetention or ExhaustedPlanningRetriesRetention or ExpiredPlanningAttemptRetention or ProviderBillingRetention or UnstartedPlanningRetention or UnstartedServerCostRetention or CancelledPlanningRetention) &&
             !UsesServerOnlyReservation(retentionKind))
             throw new InvalidOperationException("New closures require the active captured-transport retention mode; historical closures remain immutable.");
         var run = await LoadAsync(collection, runKey, ct) ?? throw new InvalidOperationException("No retained planning run.");
@@ -154,7 +155,7 @@ internal sealed partial class BenchmarkCampaign
             await using var scope = await OpenInterruptedServerAsync(run, collection, runKey, workspace, ct);
             return await InspectInterruptedServerAsync(run, collection, runKey, requestId, scope, ct, retentionKind!);
         }
-        if (retentionKind is UnstartedServerCostRetention or ExpiredPlanningAttemptRetention) throw new InvalidOperationException("A stopped Server planning owner is required.");
+        if (retentionKind is UnstartedServerCostRetention or ExpiredPlanningAttemptRetention or ProviderBillingRetention) throw new InvalidOperationException("A stopped Server planning owner is required.");
         if (serverOnly) throw new InvalidOperationException("Server-only reservation retention requires the original Server run.");
         var state = ReadCurrentSession(run["session"]);
         var pending = state.PendingCall;
@@ -401,7 +402,7 @@ internal sealed partial class BenchmarkCampaign
     }
 
     private async Task<bool> InspectTerminalServerHoldAsync(JsonObject run, string requestId, string? retentionKind, CancellationToken ct) =>
-        retentionKind is (CancelledPlanningRetention or ExhaustedPlanningRetriesRetention or ExpiredPlanningAttemptRetention) &&
+        retentionKind is (CancelledPlanningRetention or ExhaustedPlanningRetriesRetention or ExpiredPlanningAttemptRetention or ProviderBillingRetention) &&
         (run["session"]?["request"]?["options"]?[PlanningApplicationBudget.OptionName]?["diagnosticFunding"] is JsonObject ||
          retentionKind == CancelledPlanningRetention &&
          (await LoadAsync(BenchmarkHttpJournal.Collection, requestId, ct))?["transport"]?["Attempts"] is JsonArray { Count: 0 });
@@ -415,6 +416,11 @@ internal sealed partial class BenchmarkCampaign
             evidence["retention_kind"]?.ToString() == UnreceivedExecutionRetention && !ValidUnreceivedExecutionEvidence(evidence) ||
             evidence["retention_kind"]?.ToString() == ProviderProbeRetention && !ValidProviderProbeEvidence(evidence) ||
             evidence["retention_kind"]?.ToString() == RuntimeDiagnosticRetention && !ValidRuntimeDiagnosticEvidence(evidence) ||
+            evidence["retention_kind"]?.ToString() == ProviderBillingRetention &&
+                (!ValidInterruptedServerEvidence(evidence) || evidence["outcome_evidence"]?.ToString() != "provider_billing_rejection_without_usage" ||
+                 evidence["source_evidence"]?.ToString() != "server_session_and_frozen_configuration" ||
+                 evidence["application_reservation_in_campaign_http"]?.GetValue<bool>() != true ||
+                 !JsonNode.DeepEquals(evidence["failure_hash"], evidence["cancellation_failure_hash"])) ||
             UsesServerOnlyReservation(evidence["retention_kind"]?.ToString()) && !ValidServerOnlyReservationEvidence(evidence) ||
             evidence["retention_kind"]?.ToString() == CancelledPlanningRetention &&
                 (evidence["outcome_evidence"]?.ToString() != "cancelled_reserved_attempt_without_persisted_outcome" ||
@@ -487,7 +493,7 @@ internal sealed partial class BenchmarkCampaign
 
     private static bool IsRetentionKind(string? kind) =>
         kind is null or SingleHttp500Retention or SingleHttp502Retention or SingleHttp504Retention or InterruptedProcessRetention or
-            ExhaustedPlanningRetriesRetention or ExpiredPlanningAttemptRetention or UnstartedPlanningRetention or UnstartedServerCostRetention or CancelledPlanningRetention or
+            ExhaustedPlanningRetriesRetention or ExpiredPlanningAttemptRetention or ProviderBillingRetention or UnstartedPlanningRetention or UnstartedServerCostRetention or CancelledPlanningRetention or
             ProviderProbeRetention or RuntimeDiagnosticRetention or FinalizedSdkRetention or UnreceivedExecutionRetention || UsesServerOnlyReservation(kind);
 
     private static JsonObject? UnfundedRetryEvidence(JsonObject? journal, JsonObject? failure, JsonObject accounting, decimal ceiling)
@@ -545,7 +551,7 @@ internal sealed partial class BenchmarkCampaign
             MatchesInterruptedPlanning(state, policy, journal, attempts, allowCancelledAttempt: true);
 
     private static bool MatchesCapturedPlanningFailure(PlanningSession state, JsonObject policy, JsonObject journal, JsonArray attempts, JsonObject? failure, JsonObject accounting,
-        bool unstarted = false, bool unfundedRetry = false, decimal? campaignCeiling = null)
+        bool unstarted = false, bool unfundedRetry = false, decimal? campaignCeiling = null, bool billingRejection = false)
     {
         var captured = PlanningTransportPolicies.Read(state.Request);
         var effective = journal["effective_transport_policy"] as JsonObject;
@@ -554,7 +560,8 @@ internal sealed partial class BenchmarkCampaign
         var rejected = state.Diagnostics.Any(d => d.Code == "MODEL_REQUEST_REJECTED");
         var terminal = attempts.LastOrDefault();
         var rejectionStatus = failure?["status_code"]?.GetValue<int>();
-        var matchedRejection = terminal?["Status"]?.GetValue<int>() == rejectionStatus && (rejectionStatus, failure?["kind"]?.ToString()) switch
+        var matchedRejection = billingRejection ? rejected && attempts.Count == 1 && MatchesBillingRejection(terminal, failure) :
+            terminal?["Status"]?.GetValue<int>() == rejectionStatus && (rejectionStatus, failure?["kind"]?.ToString()) switch
         {
             (400, "InvalidRequest") => true,
             (401, "Authentication") => rejected && attempts.Count == 1 && terminal?["ObservedStatus"]?.GetValue<int>() == 401 &&
@@ -562,7 +569,7 @@ internal sealed partial class BenchmarkCampaign
                 terminal["ProtocolComplete"]?.GetValue<bool>() != true && terminal["UsageKnown"]?.GetValue<bool>() != true,
             _ => false
         };
-        if (rejected && !matchedRejection) return false;
+        if ((billingRejection || rejected) && !matchedRejection) return false;
         if (captured is null || effective?["version"]?.GetValue<int>() != 2 ||
             !JsonNode.DeepEquals(policy[PlanningTransportPolicies.OptionName], state.Request.Options[PlanningTransportPolicies.OptionName]) ||
             !JsonNode.DeepEquals(effective["planning_transport_policy"], policy[PlanningTransportPolicies.OptionName]) ||
@@ -624,7 +631,7 @@ internal sealed partial class BenchmarkCampaign
             }
             // A fully received nonretryable request rejection also exhausts the
             // captured policy. Retention preserves its unknown exposure; it never retries it.
-            if (attempt["Status"]!.GetValue<int>() is 400 or 401)
+            if (billingRejection || attempt["Status"]!.GetValue<int>() is 400 or 401)
                 return i == attempts.Count - 1 && matchedRejection && attempt["Failure"] is null && IsRetainedErrorOnlyBody(attempt["Body"]?.ToString()) &&
                     failure["retryable"]?.GetValue<bool>() == false && failure["retry_exhausted"]?.GetValue<bool>() == false;
             if (attempt["Status"]!.GetValue<int>() is not (429 or 500 or 502 or 503 or 504) ||

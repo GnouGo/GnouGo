@@ -370,6 +370,8 @@ internal static class SchemaPortabilityCampaign
         var leasePath = Path.Combine(root, ".GnOuGo", "data", "planning-evaluation", campaignId + ".lock");
         Directory.CreateDirectory(Path.GetDirectoryName(leasePath)!);
         await using var lease = new FileStream(leasePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        if (Option(args, "--limit-to-supplement") is { } supplement)
+            await campaign.LimitToSupplementAsync(supplement, CancellationToken.None);
         if (phase == "close-spending")
         {
             Console.WriteLine((await campaign.CloseSpendingAsync(RequiredOption(args, "--authorization"), CancellationToken.None)).ToJsonString());
