@@ -33,6 +33,11 @@ public sealed class CompactDiscoveryStepPresentationTests
             {
                 var token = row!["evidence"]!.GetValue<string>();
                 Assert.Empty(PlanningContractValidation.ValidateInstance(new JsonArray(token), schema["properties"]!["evidenceRequests"]!));
+                var single = row["items"]![0]!;
+                Select(single["evidence"]!.GetValue<string>());
+                var original = Assert.Single(PlanningCompactConstruction.DiscoveryContext(state)["retainedEvidence"]!["values"]!.AsObject());
+                Assert.Equal(single["original"]!.GetValue<string>(), original.Key);
+                Assert.True(JsonNode.DeepEquals(originals[original.Key], original.Value));
                 Select(token);
                 var values = PlanningCompactConstruction.DiscoveryContext(state)["retainedEvidence"]!["values"]!.AsObject();
                 foreach (var (address, value) in values)
@@ -49,6 +54,10 @@ public sealed class CompactDiscoveryStepPresentationTests
         Assert.Empty(construction.EvidenceRequests);
         Assert.Empty(construction.Checkpoints);
         Assert.Throws<PlanningResponseException>(() => Select("page:retained-values:0:invented"));
+        var foreign = PlannerFixture.Clone(state);
+        foreign.Request.TenantId += "-other";
+        var current = PlanningCompactConstruction.DiscoveryContext(state)["retainedEvidence"]!["items"]![0]!["evidence"]!.ToString();
+        Assert.Throws<PlanningResponseException>(() => PlanningConstruction.LoadEvidence(foreign, [current], purpose: PlanningCompactConstruction.DiscoveryPurpose));
 
         void Select(string address) => PlanningConstruction.LoadEvidence(state, [address], purpose: PlanningCompactConstruction.DiscoveryPurpose);
     }

@@ -20,6 +20,8 @@ internal static partial class PlanningCompactConstruction
         var step = State(state).CurrentStep!;
         var required = CurrentPrerequisiteAddresses(state);
         required.UnionWith(step.InputTaskIds.Concat(step.DependencyTaskIds).Select(id => "task:" + id));
+        foreach (var binding in step.Inputs.SelectMany(value => TaskPlanCompiler.Values(value)))
+            if (binding.Kind is "output" or "present" && binding.Source is { } source) required.Add("task:" + source);
         required.UnionWith(step.RequirementIds.Select(id => "requirement:" + id));
         required.UnionWith(step.OutputNames.Select(name => "output:" + name));
         required.Add("scope:" + step.Scope);
@@ -35,17 +37,25 @@ internal static partial class PlanningCompactConstruction
             else historical.Add(address);
         }
         if (historical.Count == 0) return active;
-        historical.Sort(StringComparer.Ordinal);
-        var pages = historical.Chunk(EvidencePageSize).ToArray();
+        // Keep the description, ports and selected schema fields of an exact
+        // operation adjacent. The version is part of the grouping key.
+        var ordered = historical.OrderBy(Family, StringComparer.Ordinal).ThenBy(key => key, StringComparer.Ordinal).ToArray();
+        var pages = ordered.Chunk(EvidencePageSize).ToArray();
         var selected = construction.RetainedEvidencePage;
         var index = 0;
-        if (selected?.Split(':') is ["page", var kind, var position, _] && kind is "retained-values" or "retained-index" &&
-            int.TryParse(position, NumberStyles.None, CultureInfo.InvariantCulture, out var offset) && offset < pages.Length &&
+        if (selected?.Split(':') is ["page", var kind, var position, _] && kind is "retained-values" or "retained-index" or "retained-item" &&
+            int.TryParse(position, NumberStyles.None, CultureInfo.InvariantCulture, out var offset) &&
+            offset < (kind == "retained-item" ? ordered.Length : pages.Length) &&
             selected == Token(kind["retained-".Length..], offset))
-            index = offset / EvidenceDirectorySize * EvidenceDirectorySize;
+            index = (kind == "retained-item" ? offset / EvidencePageSize : offset) / EvidenceDirectorySize * EvidenceDirectorySize;
         string Token(string kind, int offset)
         {
-            var keys = kind == "values" ? pages[offset] : pages.Skip(offset).Take(EvidenceDirectorySize).SelectMany(page => page);
+            IEnumerable<string> keys = kind switch
+            {
+                "values" => pages[offset],
+                "item" => [ordered[offset]],
+                _ => pages.Skip(offset).Take(EvidenceDirectorySize).SelectMany(page => page)
+            };
             var identity = new JsonArray(state.Request.TenantId, state.Request.SessionId, step.Id, step.BaseHash);
             foreach (var key in keys)
                 identity.Add((JsonNode)new JsonArray(key, PlanningGraphCompiler.Fingerprint(originals[key]?.ToJsonString() ?? "null")));
@@ -57,22 +67,41 @@ internal static partial class PlanningCompactConstruction
         for (var i = index; i < Math.Min(pages.Length, index + EvidenceDirectorySize); i++)
         {
             var token = Token("values", i);
-            rows.Add((JsonNode)new JsonObject { ["originals"] = List(pages[i]), ["evidence"] = token });
-            if (selected != token) continue;
+            var entries = new JsonArray();
             var values = new JsonObject();
-            foreach (var address in pages[i]) values[address] = originals[address]?.DeepClone();
-            directory["values"] = values;
+            foreach (var (member, address) in pages[i].Index())
+            {
+                var item = Token("item", i * EvidencePageSize + member);
+                var entry = new JsonObject { ["original"] = address, ["evidence"] = item };
+                if (address.StartsWith("original:", StringComparison.Ordinal) || address.StartsWith("originalScope:", StringComparison.Ordinal) ||
+                    originals[address] is JsonObject original && original["contextRole"]?.ToString() == "invalidated_original")
+                    entry["status"] = "invalidated_original";
+                entries.Add((JsonNode)entry);
+                if (selected == token || selected == item) values[address] = originals[address]?.DeepClone();
+            }
+            rows.Add((JsonNode)new JsonObject { ["items"] = entries, ["evidence"] = token });
+            if (values.Count > 0) directory["values"] = values;
         }
         if (index > 0) directory["previous"] = Token("index", index - EvidenceDirectorySize);
         if (index + EvidenceDirectorySize < pages.Length) directory["next"] = Token("index", index + EvidenceDirectorySize);
         return active;
+
+        static string Family(string address)
+        {
+            var parts = address.Split(':', 3);
+            return parts is ["contract" or "description" or "schema" or "port-page" or "schema-page", var identity, ..]
+                ? "operation:" + identity : parts[0];
+        }
     }
 
     private static IEnumerable<string> HistoryChoices(JsonNode? directory)
     {
         if (directory is null) yield break;
-        foreach (var row in directory["items"]!.AsArray())
-            if (row?["evidence"] is JsonValue token) yield return token.GetValue<string>();
+        foreach (var row in directory["items"]!.AsArray().OfType<JsonObject>())
+        {
+            yield return row["evidence"]!.GetValue<string>();
+            foreach (var entry in row["items"]!.AsArray()) yield return entry!["evidence"]!.GetValue<string>();
+        }
         foreach (var key in new[] { "previous", "next" })
             if (directory[key] is JsonValue token) yield return token.GetValue<string>();
     }

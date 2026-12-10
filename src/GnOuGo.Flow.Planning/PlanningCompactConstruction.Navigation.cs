@@ -273,6 +273,11 @@ internal static partial class PlanningCompactConstruction
             .Concat((context["directoryEvidence"] as JsonObject ?? []).Select(item => item.Value))
             .Concat((context["evidence"] as JsonObject ?? []).Select(item => item.Value))));
         addresses.UnionWith(NavigationEvidence(state, [context["describedOperations"], context["knownOperations"], context["reselection"]]));
+        // A retrieved original exposes the same child evidence links it had in
+        // the active view. No binding/repair schema reads this historical view.
+        if (context["retainedEvidence"]?["values"] is JsonObject history)
+            addresses.UnionWith(NavigationEvidence(state, history.Where(pair => state.Construction!.Evidence?.ContainsKey(pair.Key) == true &&
+                JsonNode.DeepEquals(pair.Value, state.Construction.Evidence[pair.Key])).Select(pair => pair.Value)));
         var cited = CurrentPrerequisiteAddresses(state);
         if (state.Discovery.Pages.Count > 0 && CanReselectDiscovery(state) && CompleteProviderMenu(state, context) is { } menu)
         {
