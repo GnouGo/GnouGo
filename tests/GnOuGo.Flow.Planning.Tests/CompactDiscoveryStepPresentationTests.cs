@@ -10,6 +10,46 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class CompactDiscoveryStepPresentationTests
 {
     [Theory]
+    [InlineData(121)]
+    [InlineData(306)]
+    [InlineData(391)]
+    [InlineData(7919)]
+    public void RecoveredHistoryGrantsOnlyTheIssuedBytesInTheirOwningStep(int seed)
+    {
+        var random = new Random(seed);
+        for (var sample = 0; sample < 16; sample++)
+        {
+            var state = State();
+            var step = state.Construction!.Compact!.CurrentStep!;
+            var originals = state.Construction.Evidence = new JsonObject();
+            var count = random.Next(24, 55);
+            for (var i = 0; i < count; i++)
+                originals["original:1:task_" + i] = new JsonObject { ["contextRole"] = "invalidated_original",
+                    ["id"] = "task_" + i, ["value"] = random.Next() };
+            var page = PlanningCompactConstruction.DiscoveryContext(state);
+            var groups = page["retainedEvidence"]!["items"]!.AsArray();
+            var entries = groups[random.Next(groups.Count)]!["items"]!.AsArray();
+            var entry = entries[random.Next(entries.Count)]!;
+            var address = entry["evidence"]!.ToString();
+            var key = entry["original"]!.ToString();
+            Assert.Equal("invalidated_original", entry["status"]!.ToString());
+            var restored = PlannerFixture.Clone(state);
+            Assert.True(PlanningCompactConstruction.SelectHistoryPage(restored, [address]));
+            Assert.True(JsonNode.DeepEquals(originals[key], PlanningCompactConstruction.DiscoveryContext(restored)["retainedEvidence"]!["values"]![key]));
+            Assert.Equal(PlanningConstruction.Hash(state.Plan), PlanningConstruction.Hash(restored.Plan));
+            Assert.Empty(restored.Construction!.EvidenceRequests);
+            switch (sample % 4)
+            {
+                case 0: state.Request.TenantId += "-other"; break;
+                case 1: step.Id += "-other"; break;
+                case 2: originals[key]!["value"] = -1; break;
+                default: step.BaseHash += "-other"; break;
+            }
+            Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.SelectHistoryPage(state, [address]));
+        }
+    }
+
+    [Theory]
     [InlineData(12)]
     [InlineData(72)]
     public void DiscoveryRetainsDirectDependenciesAndCanReadEveryDisplacedOriginal(int count)

@@ -74,6 +74,8 @@ For a retained Server selection, discovery or extension request, run the followi
 dotnet run --project tests/GnOuGo.Agent.Planning.Benchmark -c Release -- --schema-portability decision-replay --workspace "<campaign workspace>" --campaign "<campaign>" --run "<run>" --revision <issued-revision>
 ```
 
+Use `--all-revisions` to enumerate the owner's retained managed revisions. The report counts idle and expired revisions, records per-decision regeneration findings, and verifies representative history reads in memory against their original bytes. No request is dispatched. Simulated evidence reads and historical provider responses have distinct counters.
+
 To validate each retained response against its original logical request, supply `--original-receipts` in place of `--revision`. This reads the campaign archive and reports paired responses, missing logical requests and missing receipts separately. It also works when managed planning revisions have expired. Regenerating a request still requires its exact retained revision.
 
 The [planner architecture](../../docs/workflow-planning-v9.md) describes construction, approval and replay. The [frozen campaign procedures and authorization history](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/tests/GnOuGo.Agent.Planning.Benchmark/README.md) document the commands and gates used for earlier runs. Their scoped grants apply only to their recorded owners.

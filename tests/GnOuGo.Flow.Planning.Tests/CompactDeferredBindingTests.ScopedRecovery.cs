@@ -9,6 +9,10 @@ public sealed partial class CompactDeferredBindingTests
     [InlineData(374)]
     [InlineData(380)]
     [InlineData(391)]
+    [InlineData(1279)]
+    [InlineData(4637)]
+    [InlineData(7919)]
+    [InlineData(104729)]
     public async Task RollbackAndRecoveryPreserveIndependentTypedScopesAndIssuedAuthority(int seed)
     {
         var random = new Random(seed);

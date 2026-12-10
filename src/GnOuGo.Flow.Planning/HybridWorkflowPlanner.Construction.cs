@@ -351,6 +351,29 @@ public sealed partial class HybridWorkflowPlanner
         return Task.CompletedTask;
     }
 
+    internal static (PlanningSession State, string[] GuardPaths, List<PlanningDiagnostic> Unsupported) ScopedRepairAuthority(
+        PlanningSession state, PlanningConstructionCandidate draft)
+    {
+        var repairState = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
+        repairState.Plan = draft.Plan;
+        repairState.EditablePaths = draft.AuthorizedPaths;
+        repairState.RevisionScope = draft.AuthorizedPaths ?? TaskPlanRevisions.Scope(draft.Plan, draft.Diagnostics).Where(p => PlanningConstruction.Owns(draft, p)).ToList();
+        repairState.Diagnostics = draft.Diagnostics;
+        var guardPaths = draft.AuthorizedPaths is null ? draft.Diagnostics.Where(d => d.Code == "TASK_CONDITION_TYPE" && d.Location.EndsWith("/requires", StringComparison.Ordinal) &&
+            PlanningConstruction.Owns(draft, d.Location)).Select(d => d.Location).Distinct(StringComparer.Ordinal).ToArray() : [];
+        if (guardPaths.Length > 0)
+        {
+            var sources = GuardSources(draft.Plan, state.Catalog!, request: state.Request);
+            var original = new TaskPlanSymbols(draft.Plan);
+            var unsupported = guardPaths.Where(p => !original.Values.TryGetValue(p, out var value) || !CorrectableGuard(value.Value, sources.GetValueOrDefault(p) ?? [])).ToArray();
+            if (unsupported.Length > 0) return (repairState, guardPaths, unsupported.Select(UnsafeGuard).ToList());
+            repairState.RevisionScope = repairState.RevisionScope.Concat(guardPaths).Distinct(StringComparer.Ordinal).ToList();
+            repairState.EditablePaths = repairState.RevisionScope.ToList();
+            repairState.Request.RevisionContext += " " + PlanningPrompt.GuardCorrectionInstructions;
+        }
+        return (repairState, guardPaths, []);
+    }
+
     private static async Task CorrectConstructionAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)
     {
         var construction = state.Construction!; var draft = construction.Candidate!;
@@ -381,23 +404,8 @@ public sealed partial class HybridWorkflowPlanner
             return;
         }
         // Reuse typed repair whenever diagnosed slots stay inside the tentative fragment.
-        var repairState = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
-        repairState.Plan = draft.Plan;
-        repairState.EditablePaths = draft.AuthorizedPaths;
-        repairState.RevisionScope = draft.AuthorizedPaths ?? TaskPlanRevisions.Scope(draft.Plan, draft.Diagnostics).Where(p => PlanningConstruction.Owns(draft, p)).ToList();
-        repairState.Diagnostics = draft.Diagnostics;
-        var guardPaths = draft.AuthorizedPaths is null ? draft.Diagnostics.Where(d => d.Code == "TASK_CONDITION_TYPE" && d.Location.EndsWith("/requires", StringComparison.Ordinal) &&
-            PlanningConstruction.Owns(draft, d.Location)).Select(d => d.Location).Distinct(StringComparer.Ordinal).ToArray() : [];
-        if (guardPaths.Length > 0)
-        {
-            var sources = GuardSources(draft.Plan, state.Catalog!, request: state.Request);
-            var original = new TaskPlanSymbols(draft.Plan);
-            var unsupported = guardPaths.Where(p => !original.Values.TryGetValue(p, out var value) || !CorrectableGuard(value.Value, sources.GetValueOrDefault(p) ?? [])).ToArray();
-            if (unsupported.Length > 0) { state.Diagnostics = unsupported.Select(UnsafeGuard).ToList(); Stop(state); return; }
-            repairState.RevisionScope = repairState.RevisionScope.Concat(guardPaths).Distinct(StringComparer.Ordinal).ToList();
-            repairState.EditablePaths = repairState.RevisionScope.ToList();
-            repairState.Request.RevisionContext += " " + PlanningPrompt.GuardCorrectionInstructions;
-        }
+        var (repairState, guardPaths, unsupported) = ScopedRepairAuthority(state, draft);
+        if (unsupported.Count != 0) { state.Diagnostics = unsupported; Stop(state); return; }
         if (repairState.RevisionScope.Count == 0 || state.PendingCall is { } pending && !PlanningRepairPatch.Issued(pending.Request.StructuredOutputSchema?.AsObject()))
         {
             await GenerateConstructionAsync(state, runtime, repair: true, ct);

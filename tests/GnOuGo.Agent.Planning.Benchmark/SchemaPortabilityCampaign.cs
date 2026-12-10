@@ -91,9 +91,10 @@ internal static class SchemaPortabilityCampaign
             var run = RequiredOption(args, "--run");
             var revision = Option(args, "--revision");
             var originals = args.Contains("--original-receipts", StringComparer.Ordinal);
-            if (originals == (revision is not null))
-                throw new ArgumentException("Choose --original-receipts or an exact --revision for the replay.");
-            var replay = originals ? await HistoricalDecisionReplay.ReadOriginalReceiptsAsync(campaign, run, CancellationToken.None) :
+            var all = args.Contains("--all-revisions", StringComparer.Ordinal);
+            if ((originals ? 1 : 0) + (all ? 1 : 0) + (revision is null ? 0 : 1) != 1)
+                throw new ArgumentException("Choose --original-receipts, --all-revisions or an exact --revision for the replay.");
+            var replay = all ? await HistoricalDecisionReplay.ReadAllAsync(campaign, run, CancellationToken.None) : originals ? await HistoricalDecisionReplay.ReadOriginalReceiptsAsync(campaign, run, CancellationToken.None) :
                 await HistoricalDecisionReplay.ReadAsync(campaign, run, long.Parse(revision!, System.Globalization.CultureInfo.InvariantCulture), CancellationToken.None);
             Console.WriteLine(replay.ToJsonString());
             return;
