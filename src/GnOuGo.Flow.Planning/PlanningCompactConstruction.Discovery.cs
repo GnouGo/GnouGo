@@ -334,7 +334,7 @@ internal static partial class PlanningCompactConstruction
 
     private static JsonObject? DiscoveryEvidence(PlanningSession state, out JsonObject? directory)
     {
-        var evidence = WorkingEvidence(state, out directory);
+        var evidence = WorkingEvidence(state, DiscoveryPurpose, out directory);
         if (evidence is null) return evidence;
         var prerequisiteAddresses = CurrentPrerequisiteAddresses(state);
         JsonObject? schema = null;

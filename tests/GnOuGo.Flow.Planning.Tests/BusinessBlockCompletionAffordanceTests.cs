@@ -177,6 +177,62 @@ public sealed class BusinessBlockCompletionAffordanceTests
     }
 
     [Theory]
+    [InlineData("selected")]
+    [InlineData("literal")]
+    [InlineData("missing")]
+    [InlineData("other_port")]
+    [InlineData("duplicate")]
+    public async Task OriginalClosureWithAPublicReturnRequiresItsExactAcceptedInput(string binding)
+    {
+        var (state, runtime) = await Partial(selectedBoundOutput: true);
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.Kind = "close";
+        step.DiscoveryComplete = true;
+        step.CloseScopes = [];
+        step.CloseRequirementIds = ["work"];
+        step.DependencyTaskIds = ["compute"];
+        step.InputTaskIds = ["compute"];
+        step.Inputs = [new() { Kind = "output", Source = "compute", Port = "result" }];
+        var returns = state.Plan!.Root.Outputs;
+        switch (binding)
+        {
+            case "literal": returns[0] = new("result", new() { Kind = "number", Number = 42 }); break;
+            case "missing": returns.Clear(); break;
+            case "other_port": returns[0] = new("result", new() { Kind = "output", Source = "compute", Port = "other" }); break;
+            case "duplicate": returns.Add(returns[0]); break;
+        }
+        step.BaseHash = PlanningConstruction.Hash(state.Plan);
+        if (binding != "selected")
+        {
+            Assert.Null(PlanningCompactConstruction.PrepareSelectedClosure(state));
+            return;
+        }
+        var calls = runtime.Calls.Count;
+        runtime.Respond = (_, _) => throw new InvalidOperationException("The selected return is already bound.");
+        state = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Empty(state.Diagnostics);
+        Assert.Equal(calls, runtime.Calls.Count);
+        Assert.Equal(step.BaseHash, state.Construction!.Candidate!.Hash);
+        Assert.True(HybridWorkflowPlanner.NeedsBusinessReview(state, state.Construction.Candidate));
+        Assert.NotEqual("closed", state.Construction.Requirements.Single(item => item.Id == "work").Status);
+        runtime.Respond = (_, purpose) =>
+        {
+            Assert.Equal(PlanningConstruction.LocalPurpose, purpose);
+            return new() { Json = BusinessReviewProtocolTests.Report("ok") };
+        };
+        state = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Equal(calls + 1, runtime.Calls.Count);
+        Assert.Equal("closed", state.Construction!.Requirements.Single(item => item.Id == "work").Status);
+        var checkpoint = state.Construction.Checkpoints.Single(item => item.TaskIds.Contains("compute"));
+        int[] Contributions() => PlanningCompactConstruction.InspectOverallProgress(state)!["originalObligations"]!.AsArray()
+            .Single(row => row!["id"]!.ToString() == "work")!["acceptedCheckpoints"]!.AsArray().Select(value => value!.GetValue<int>()).ToArray();
+        Assert.Contains(checkpoint.Sequence, Contributions());
+        checkpoint.InvalidatedTaskIds.Add("compute");
+        Assert.DoesNotContain(checkpoint.Sequence, Contributions());
+        Assert.Null(state.ApprovedHash);
+    }
+
+    [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]
     [InlineData(false, true)]

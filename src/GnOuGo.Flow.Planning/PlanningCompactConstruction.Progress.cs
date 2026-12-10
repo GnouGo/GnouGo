@@ -11,6 +11,25 @@ internal static partial class PlanningCompactConstruction
         if (state.Requirements is null || state.Construction?.Compact is null) return null;
         var facts = new SelectionFacts(state);
         var view = OverallProgress(state, facts);
+        var compact = State(state);
+        var tracked = state.Construction.Requirements.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        var remaining = facts.RequirementIds.ToHashSet(StringComparer.Ordinal);
+        var accepted = state.Construction.Checkpoints.Where(checkpoint => checkpoint.InvalidatedTaskIds.Count == 0)
+            .SelectMany(checkpoint => checkpoint.RequirementIds.Select(id => (id, checkpoint.Sequence))).ToHashSet();
+        view["originalRequestHash"] = PlanningGraphCompiler.Fingerprint(state.Request.Prompt);
+        view["originalObligations"] = new JsonArray(state.Requirements.Outcomes.Select(requirement =>
+        {
+            var tracking = tracked.GetValueOrDefault(requirement.Id);
+            return (JsonNode)new JsonObject
+            {
+                ["id"] = requirement.Id,
+                ["sources"] = List((compact.RequirementSources.GetValueOrDefault(requirement.Id) ?? []).Select(id => "source:" + id)),
+                ["checkpointStatus"] = tracking?.Status,
+                ["remaining"] = remaining.Contains(requirement.Id),
+                ["acceptedCheckpoints"] = new JsonArray((tracking?.Checkpoints ?? []).Where(sequence => accepted.Contains((requirement.Id, sequence)))
+                    .Select(sequence => (JsonNode?)JsonValue.Create(sequence)).ToArray())
+            };
+        }).ToArray());
         if (PlanningProgress.DeliveryIntervals(state) is { } intervals) view["deliveryIntervals"] = intervals;
         view["acceptedContributions"] = facts.Results.DeepClone();
         view["compositionFindings"] = facts.Findings.DeepClone();
@@ -56,8 +75,9 @@ internal static partial class PlanningCompactConstruction
 
     internal static LLMRequest ImplementationRequest(PlanningSession state)
     {
-        var context = ImplementationContext(state);
-        return Request(state, ImplementationGuidance(state), context, null, ImplementationPurpose);
+        var directory = new ImplementationDirectory(state);
+        var context = ImplementationContext(state, directory);
+        return Request(state, ImplementationGuidance(state), context, null, ImplementationPurpose, directory);
     }
 
     private static HashSet<string> ProgressEvidence(PlanningSession state, JsonObject context)
@@ -79,7 +99,16 @@ internal static partial class PlanningCompactConstruction
         var outputs = state.Requirements?.Outputs ?? [];
         var outputPage = OutputPage(state);
         var shownOutputs = outputPage.Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
-        var missing = outputs.Where(output => output.Required && state.Plan?.Root.Outputs.Any(binding => binding.Name == output.Name) != true).ToArray();
+        var missing = outputs.Where(output => output.Required && state.Plan?.Root.Outputs.Any(binding => binding.Name == output.Name) != true);
+        if (CurrentBlock(state) is { } block)
+        {
+            var sourceIds = block.RequirementIds.SelectMany(id => compact.RequirementSources.GetValueOrDefault(id) ?? [])
+                .ToHashSet(StringComparer.Ordinal);
+            var focused = compact.Sources.Where(source => sourceIds.Contains(source.Id))
+                .SelectMany(source => source.Outputs ?? []).Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
+            missing = missing.OrderByDescending(output => focused.Contains(output.Name));
+        }
+        var missingOutputs = missing.ToArray();
         var declared = new JsonArray(outputPage.Select(output =>
         {
             var binding = state.Plan?.Root.Outputs.FirstOrDefault(item => item.Name == output.Name);
@@ -128,8 +157,8 @@ internal static partial class PlanningCompactConstruction
             ["declaredResults"] = declared,
             ["declaredResultCount"] = outputs.Count,
             ["nextDeclaredResults"] = compact.OutputOffset + 8 < outputs.Count ? "page:outputs:" + (compact.OutputOffset + 8) : null,
-            ["missingDeliverableBindingCount"] = missing.Length,
-            ["missingDeliverableBindings"] = new JsonArray(missing.Take(8).Select(output => (JsonNode)new JsonObject
+            ["missingDeliverableBindingCount"] = missingOutputs.Length,
+            ["missingDeliverableBindings"] = new JsonArray(missingOutputs.Take(8).Select(output => (JsonNode)new JsonObject
                 { ["name"] = output.Name, ["evidence"] = "output:" + output.Name,
                     ["directory"] = shownOutputs.Contains(output.Name) ? null : "page:outputs:" + (outputs.IndexOf(output) / 8 * 8) }).ToArray()),
             ["completionAvailable"] = facts.CompletionIds.Length > 0,
@@ -149,7 +178,7 @@ internal static partial class PlanningCompactConstruction
         if (originals.Count == shown.Length) view.Remove("expectedResultCount");
         if (facts.RequirementIds.Length == facts.RequirementIds.Count(shownIds.Contains)) view.Remove("remainingObligationCount");
         if (outputs.Count == declared.Count) view.Remove("declaredResultCount");
-        if (missing.Length <= 8) view.Remove("missingDeliverableBindingCount");
+        if (missingOutputs.Length <= 8) view.Remove("missingDeliverableBindingCount");
         return view;
     }
 }

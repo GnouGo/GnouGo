@@ -15,6 +15,8 @@ public sealed class SameBlockTechnicalResumeTests
         var checkpoint = Assert.Single(state.Construction!.Checkpoints);
         Assert.True(checkpoint.Fragment["businessReviewPending"]!.GetValue<bool>());
         Assert.Null(HybridWorkflowPlanner.ReviewedCheckpoint(state, checkpoint));
+        PlanningProgress.Initialize(state);
+        state.Construction.Compact!.Progress!.NonProductiveModelCalls = 5;
         state = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
         Assert.Empty(state.Diagnostics);
         Assert.Empty(runtime.Calls);
@@ -24,6 +26,13 @@ public sealed class SameBlockTechnicalResumeTests
         Assert.Equal("seed", Assert.Single(state.Construction.Compact.CurrentStep!.Inputs, input => input.Kind == "output").Source);
         Assert.Equal(state.Construction.Compact.CurrentBlockId, state.Construction.Compact.CurrentStep.BlockId);
         Assert.All(state.Construction.Requirements, requirement => Assert.NotEqual("closed", requirement.Status));
+        var progress = state.Construction.Compact.Progress!;
+        Assert.Equal(0, progress.NonProductiveModelCalls);
+        Assert.Single(progress.Evidence, fact => fact.StartsWith("prerequisite:", StringComparison.Ordinal));
+        var recovered = PlannerFixture.Clone(state);
+        recovered.ModelCalls++;
+        PlanningProgress.Record(recovered);
+        Assert.Equal(1, recovered.Construction!.Compact!.Progress!.NonProductiveModelCalls);
         Assert.True(state.Construction.Checkpoints[0].Fragment["businessReviewPending"]!.GetValue<bool>());
         Assert.Null(HybridWorkflowPlanner.ReviewedCheckpoint(state, state.Construction.Checkpoints[0]));
         Assert.Null(PlanningCompactConstruction.ReviewedContinuationProvenance(state));

@@ -230,12 +230,21 @@ internal static partial class PlanningCompactConstruction
         var compact = State(state);
         if (state.Plan is not { } plan || step.Scope != "/root" || !state.Construction!.OpenScopes.SequenceEqual(["/root"]) ||
             step.CloseScopes?.Count != 0 || step.ReuseScopeOutputs || step.Prerequisites?.Count > 0 ||
-            step.OperationIds.Count > 0 || step.OutputNames.Count > 0 || step.Inputs.Count == 0 ||
+            step.OperationIds.Count > 0 || step.Inputs.Count == 0 ||
             compact.ReplacementScope is not null || compact.SuspendedSteps?.Any(Active) == true) return false;
 
         var sources = step.Inputs.Select(input => input.Source).OfType<string>().ToHashSet(StringComparer.Ordinal);
         if (!sources.SetEquals(step.DependencyTaskIds)) return false;
+        // The selection can reaffirm an existing public binding to one of these
+        // exact inputs. A missing return or a different producer needs a draft.
         var contributions = BusinessBlockCheckpoints(state).Where(checkpoint => checkpoint.TaskIds.Any(sources.Contains)).ToArray();
+        foreach (var name in step.OutputNames)
+        {
+            if (state.Requirements?.Outputs?.Count(output => output.Name == name) != 1 ||
+                plan.Root.Outputs.Where(output => output.Name == name).ToArray() is not [var bound] ||
+                bound.Value.Source is not { } producer || !step.Inputs.Any(input => TaskPlanRevisions.Same(bound.Value, input)) ||
+                !contributions.Any(checkpoint => CheckpointProducerCurrent(state, checkpoint, producer))) return false;
+        }
         var symbols = new TaskPlanSymbols(plan);
         return step.CloseRequirementIds.All(id => step.RequirementIds.Contains(id) && CanClaimRequirementCompletion(state, id) &&
                 contributions.Any(checkpoint => checkpoint.RequirementIds.Contains(id))) &&
@@ -330,23 +339,24 @@ internal static partial class PlanningCompactConstruction
                 yield return new("reconstruction", "missing_original_inside_replacement_scope", null, prerequisite);
             yield break;
         }
-        var resumed = CloneTransitionState(state);
-        ReconcileContinuations(resumed);
-        if (!JsonNode.DeepEquals(PlanningConstruction.Node(State(state), PlanningJsonContext.Default.PlanningCompactConstructionState),
-            PlanningConstruction.Node(State(resumed), PlanningJsonContext.Default.PlanningCompactConstructionState)))
+        if (State(state).SuspendedSteps?.Any(item => Active(item) || item.Status == "implemented") == true)
         {
-            yield return new("navigation", "invalidate_stale_prerequisite_navigation", null, resumed);
-            yield break;
-        }
-        if (TryResumeAcceptedBlockConsumer(resumed))
-        {
-            yield return new("consumer", "exact_accepted_binding_pending_block_review", resumed.Construction!.Checkpoints.LastOrDefault()?.Sequence, resumed);
-            yield break;
-        }
-        if (TryResumeReviewedConsumer(resumed))
-        {
-            yield return new("consumer", "exact_reviewed_binding", resumed.Construction!.Checkpoints.LastOrDefault()?.Sequence, resumed);
-            yield break;
+            var resumed = CloneTransitionState(state);
+            if (ReconcileContinuations(resumed))
+            {
+                yield return new("navigation", "invalidate_stale_prerequisite_navigation", null, resumed);
+                yield break;
+            }
+            if (TryResumeAcceptedBlockConsumer(resumed))
+            {
+                yield return new("consumer", "exact_accepted_binding_pending_block_review", resumed.Construction!.Checkpoints.LastOrDefault()?.Sequence, resumed);
+                yield break;
+            }
+            if (TryResumeReviewedConsumer(resumed))
+            {
+                yield return new("consumer", "exact_reviewed_binding", resumed.Construction!.Checkpoints.LastOrDefault()?.Sequence, resumed);
+                yield break;
+            }
         }
         // A retained consumer has precedence; do not close its boundary while its
         // exact missing value or its review is unresolved.
@@ -360,8 +370,12 @@ internal static partial class PlanningCompactConstruction
         }
         if (PrepareReviewedClosure(state) is { } closure)
             yield return new("closure", "all_original_obligations_claimed", null, closure);
-        else if (TrySelectReviewedCompletion(resumed))
-            yield return new("closure", "reviewed_contributions_ready_for_global_review", null, resumed);
+        else if (ReviewedCompletionClaims(state) is { Length: > 0 } claims)
+        {
+            var selected = CloneTransitionState(state);
+            SetCompletionStep(selected, claims);
+            yield return new("closure", "reviewed_contributions_ready_for_global_review", null, selected);
+        }
     }
 
     // Older checkpoints could close a rebuilt scope before all its original
@@ -445,9 +459,6 @@ internal static partial class PlanningCompactConstruction
                 result["prerequisite"] = continuation["prerequisite"]!.DeepClone();
             }
         }
-        if (state.StrategyAttempts?.LastOrDefault() is { } last &&
-            last["repeated"]?.GetValue<bool>() == true && last["blockId"]?.ToString() == compact.CurrentBlockId)
-            result["repeatedStrategy"] = last["phase"]?.DeepClone();
         result["reviewedTransitions"] = new JsonArray(AcceptedTransitions(state).Take(4).Select(item => (JsonNode)new JsonObject
             { ["kind"] = item.Kind, ["reason"] = item.Reason, ["checkpoint"] = item.Checkpoint }).ToArray());
         return result;

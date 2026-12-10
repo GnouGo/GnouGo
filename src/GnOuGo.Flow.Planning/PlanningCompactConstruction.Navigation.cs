@@ -20,10 +20,10 @@ internal static partial class PlanningCompactConstruction
             .Where(address => address.Length <= 2048 || PlanningTokenThresholds.OptimizationAdvisory(state.Request)).Distinct(StringComparer.Ordinal);
     }
 
-    internal static void ConstrainSelectionEvidence(PlanningSession state, JsonObject context, JsonObject schema)
+    internal static void ConstrainSelectionEvidence(PlanningSession state, JsonObject context, JsonObject schema, ImplementationDirectory? authority = null)
     {
         var requirements = (context["requirements"] as JsonArray ?? []).Select(item => item!["id"]!.ToString())
-            .Concat(EvidenceRequirementIds(state));
+            .Concat(EvidenceRequirementIds(state, context["evidence"] as JsonObject));
         var addresses = PrerequisiteAddresses(state, requirements).Where(IsOriginalAddress).ToHashSet(StringComparer.Ordinal);
         addresses.UnionWith(ProgressEvidence(state, context));
         var interfacePages = (context["evidence"] as JsonObject ?? []).Where(item => item.Key.StartsWith("page:interfaces:", StringComparison.Ordinal))
@@ -43,10 +43,10 @@ internal static partial class PlanningCompactConstruction
             addresses.UnionWith(NavigationEvidence(state, (context["requirements"] as JsonArray ?? []).Select(row => row?["acceptedProgress"])));
         }
         if (context["knownOperations"] is JsonObject directory && directory["next"]?.ToString() is { } next && context["evidence"]?[next] is JsonObject shown &&
-            JsonNode.DeepEquals(shown, LoadKnownOperationPage(state, next)))
+            JsonNode.DeepEquals(shown, (authority?.Operations ?? KnownOperationPages(state)).FirstOrDefault(page => page.Address == next).Page))
             addresses.Remove(next);
         addresses.UnionWith(InspectedHistoryLinks(state, context));
-        if (State(state).CurrentStep is null) addresses.RemoveWhere(address => !CanOfferContractEvidence(state, address));
+        if (State(state).CurrentStep is null) addresses.RemoveWhere(address => !(authority?.CanOfferEvidence(address) ?? CanOfferContractEvidence(state, address)));
         ConstrainEvidenceChoices(state, context, schema, addresses, maximum: 4);
     }
 
@@ -518,10 +518,12 @@ internal static partial class PlanningCompactConstruction
         foreach (var (address, original) in added) evidence[address] = original!.DeepClone();
     }
 
-    private static HashSet<string> EvidenceRequirementIds(PlanningSession state)
+    private static HashSet<string> EvidenceRequirementIds(PlanningSession state) => EvidenceRequirementIds(state, state.Construction!.Evidence);
+
+    private static HashSet<string> EvidenceRequirementIds(PlanningSession state, JsonObject? evidence)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (address, value) in state.Construction!.Evidence ?? new JsonObject())
+        foreach (var (address, value) in evidence ?? new JsonObject())
         {
             var records = address.StartsWith("page:requirements:", StringComparison.Ordinal) ? value?["items"] as JsonArray
                 : address.StartsWith("requirement:", StringComparison.Ordinal) ? value as JsonArray : null;

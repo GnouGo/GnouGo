@@ -88,7 +88,7 @@ internal static partial class PlanningConstruction
                 : [];
             var discovery = purpose == PlanningCompactConstruction.DiscoveryPurpose;
             var workingPhase = discovery || purpose is PlanningCompactConstruction.ImplementationPurpose or DraftPurpose or "replan";
-            var history = workingPhase && PlanningCompactConstruction.SelectHistoryPage(probe, requests);
+            var history = workingPhase && PlanningCompactConstruction.SelectHistoryPage(probe, requests, purpose!);
             if (!history)
             {
                 LoadEvidenceCore(probe, requests, descriptionReadKey, issuedDiscoverySchema, producerBasis: state);

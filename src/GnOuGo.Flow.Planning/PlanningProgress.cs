@@ -145,7 +145,9 @@ internal static class PlanningProgress
         var behaviors = facts.Behaviors.Except(progress.Behaviors, StringComparer.Ordinal).ToArray();
         var completed = facts.Completed.Except(progress.CompletedRequirements, StringComparer.Ordinal).ToArray();
         var calls = Math.Max(0, state.ModelCalls - progress.CountedModelCalls);
+        var boundPrerequisite = evidence.Any(id => id.StartsWith("prerequisite:", StringComparison.Ordinal));
         var kind = completed.Length > 0 ? "business_completion" : behaviors.Length > 0 ? "executable_behavior" :
+            boundPrerequisite ? "prerequisite_binding" :
             evidence.Length > 0 ? "new_evidence" : "administrative";
         progress.NonProductiveModelCalls = kind == "administrative" ? progress.NonProductiveModelCalls + calls : 0;
         progress.CountedModelCalls = state.ModelCalls;
@@ -165,6 +167,7 @@ internal static class PlanningProgress
                 if (attempt["repeated"]?.GetValue<bool>() == true) signals.Add("repeated_strategy");
             }
             if (evidence.Any(id => id.StartsWith("contract:", StringComparison.Ordinal))) signals.Add("new_selected_contract");
+            if (boundPrerequisite) signals.Add("prerequisite_bound");
             if (behaviors.Any(id => id.StartsWith("public:", StringComparison.Ordinal))) signals.Add("public_binding_proposed");
             if (completed.Length != 0) signals.Add("obligation_closed");
             if (before?.Construction is { } prior)
@@ -250,7 +253,8 @@ internal static class PlanningProgress
                 (schemaHash is null ? "." : " under the same issued response schema.") + " Current request: " + requestId +
                 "; prior request: " + previous?["requestId"]?.ToString() +
                 ". Exact arguments, bindings, obligations and available evidence remain in the strategy-attempt journal.",
-                details: new JsonObject { ["previousAttempt"] = previous?.DeepClone(), ["currentAttempt"] = current.DeepClone() });
+                details: new JsonObject { ["previousAttempt"] = previous?.DeepClone(), ["currentAttempt"] = current.DeepClone(),
+                    ["remainingWork"] = state.Construction?.Compact is null ? null : PlanningCompactConstruction.RepeatContext(state, current) });
         }
     }
 
@@ -394,9 +398,12 @@ internal static class PlanningProgress
         var selectedOperations = (state.Construction?.Compact?.CurrentStep?.OperationIds ?? [])
             .Concat(state.Plan is null ? [] : TaskPlanRevisions.Tasks(state.Plan).Select(task => task.Operation).OfType<string>())
             .ToHashSet(StringComparer.Ordinal);
-        foreach (var capability in state.Discovery.Resolved.Concat(state.Catalog?.Capabilities ?? []))
-            if (selectedOperations.Contains(TaskOperations.Describe(capability).Id))
-                evidence.Add("contract:" + Hash(JsonSerializer.SerializeToNode(capability, PlanningJsonContext.Default.PlanningCapability)!));
+        if (selectedOperations.Count > 0)
+        {
+            foreach (var group in PlanningCompactConstruction.RetainedContracts(state).ToLookup(capability => TaskOperations.Describe(capability).Id))
+                if (selectedOperations.Contains(group.Key) && PlanningCompactConstruction.UniqueAllowedContract(state, group) is { } capability)
+                    evidence.Add("contract:" + Hash(JsonSerializer.SerializeToNode(capability, PlanningJsonContext.Default.PlanningCapability)!));
+        }
         // New catalog rows alone are exploration. Only exact selected contracts
         // or deliberately retrieved missing originals can reset productive work.
         foreach (var entry in state.Construction?.Evidence ?? [])
@@ -408,7 +415,23 @@ internal static class PlanningProgress
             ? candidate.Plan : state.Plan;
         var openScopes = plan is not null && ReferenceEquals(plan, state.Construction?.Candidate?.Plan)
             ? state.Construction!.Candidate!.OpenScopes : state.Construction?.OpenScopes ?? [];
-        var behaviors = plan is null ? [] : new Behavior(plan, openScopes).Facts();
+        var behavior = plan is null ? null : new Behavior(plan, openScopes);
+        var behaviors = behavior?.Facts() ?? [];
+        // ResumeStep has checked the owner, checkpoint, lexical visibility and
+        // expected type. Count the resulting input once across cursor renames.
+        if (state.Construction?.Compact is { ResumingStepId: { } id, CurrentStep: { } step } compact &&
+            compact.SuspendedSteps?.SingleOrDefault(item => item.Id == id && item.Status == "resuming") is { } resumed &&
+            behavior is not null && step.BlockId == resumed.Consumer.BlockId)
+        {
+            foreach (var input in step.Inputs.Where(input => !resumed.Consumer.Inputs.Any(prior => TaskPlanRevisions.Same(prior, input))))
+                evidence.Add("prerequisite:" + Hash(new JsonObject
+                {
+                    ["requirements"] = Strings(resumed.Consumer.RequirementIds.Order(StringComparer.Ordinal)),
+                    ["scope"] = behavior.ScopeIdentity(step.Scope), ["binding"] = behavior.Value(input),
+                    ["type"] = PlanningConstruction.Node(resumed.Prerequisite.ExpectedType, PlanningJsonContext.Default.TaskType),
+                    ["originals"] = Strings(resumed.Prerequisite.EvidenceAddresses.Order(StringComparer.Ordinal))
+                }));
+        }
         var completed = (state.Construction?.Requirements ?? []).Where(requirement => requirement.Status == "closed")
             .Select(requirement => requirement.Id).ToHashSet(StringComparer.Ordinal);
         return (evidence, behaviors, completed);
@@ -517,7 +540,7 @@ internal static class PlanningProgress
         private JsonArray Outputs(IEnumerable<TaskOutput> outputs) => new(outputs.Select(output => (JsonNode)new JsonObject
             { ["name"] = output.Name, ["value"] = Value(output.Value) }).ToArray());
 
-        private JsonNode? Value(TaskValue? value)
+        internal JsonNode? Value(TaskValue? value)
         {
             if (value is null) return null;
             var node = JsonSerializer.SerializeToNode(value, PlanningJsonContext.Default.TaskValue)!.AsObject();

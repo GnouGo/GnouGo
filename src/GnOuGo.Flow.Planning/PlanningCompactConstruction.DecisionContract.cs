@@ -12,6 +12,22 @@ internal static partial class PlanningCompactConstruction
     internal sealed record ScopeBindings(ImmutableArray<BindingChoice> Direct, ImmutableArray<BindingChoice> Projectable);
     internal sealed record OfferedOperation(string Id, string Version, string Hash);
 
+    // All packing trials for one implementation request share this accepted
+    // baseline. Application and recovery construct their own current authority.
+    internal sealed class ImplementationDirectory(PlanningSession state)
+    {
+        internal TaskPlanSymbols Symbols { get; } = new(state.Plan ?? PlanningConstruction.InitialPlan(state));
+        internal List<(string Address, JsonObject Page)> Operations { get; } = KnownOperationPages(state);
+        private readonly Dictionary<string, bool> _evidence = new(StringComparer.Ordinal);
+
+        internal bool CanOfferEvidence(string address)
+        {
+            if (!_evidence.TryGetValue(address, out var allowed))
+                _evidence[address] = allowed = CanOfferContractEvidence(state, address);
+            return allowed;
+        }
+    }
+
     // All coordinates belong to this displayed page of the accepted plan.
     // The durable request stores the rendered choices and exact evidence.
     internal sealed record ImplementationDecisionContract(
@@ -21,7 +37,7 @@ internal static partial class PlanningCompactConstruction
         ImmutableDictionary<(string Scope, int Checkpoint), ScopeBindings> Bindings,
         ImmutableHashSet<string> ClosableScopes, ImmutableHashSet<string> ReusableScopes);
 
-    internal static ImplementationDecisionContract ImplementationDecision(PlanningSession state, JsonObject page, TaskPlanSymbols? symbols = null)
+    internal static ImplementationDecisionContract ImplementationDecision(PlanningSession state, JsonObject page, ImplementationDirectory? directory = null)
     {
         var construction = state.Construction!;
         var block = CurrentBlock(state);
@@ -36,14 +52,15 @@ internal static partial class PlanningCompactConstruction
             .OfType<JsonObject>().Select(row => row["name"]?.ToString()).OfType<string>();
         var outputs = OutputPage(state).Select(output => output.Name).Concat(missing)
             .Intersect((state.Requirements?.Outputs ?? []).Select(output => output.Name), StringComparer.Ordinal);
-        symbols ??= new TaskPlanSymbols(state.Plan ?? PlanningConstruction.InitialPlan(state));
+        directory ??= new(state);
+        var symbols = directory.Symbols;
         var selectedScopes = scopes.ToImmutableArray();
         var closing = requirements.Where(id => CanClaimRequirementCompletion(state, id)).ToImmutableArray();
         var closable = selectedScopes.Where(scope => (scope != "/root" || closing.Length <= 4) &&
             ClosurePresentation(state, new() { Scope = scope, Kind = "close", CloseRequirementIds = [.. closing] }, symbols).CloseScope);
         return new(state.Revision, PlanningConstruction.Hash(state.Plan), block?.Id, replacement, CompletionOnly(state),
             selectedScopes, PresentedGroups(state, page), requirements, closing,
-            [.. outputs], ResolvePresentedOperations(state, page),
+            [.. outputs], ResolvePresentedOperations(state, page, directory.Operations),
             ResolveBindings(state, page, symbols, requirements.IsEmpty ? [] : selectedScopes),
             closable.ToImmutableHashSet(StringComparer.Ordinal),
             selectedScopes.Where(scope => AcceptedScopeCheckpoint(state, scope, symbols) is not null).ToImmutableHashSet(StringComparer.Ordinal));
@@ -51,7 +68,7 @@ internal static partial class PlanningCompactConstruction
 
     // A checkpoint can advance the storage revision while retaining the same issued
     // decision. Bind the semantic coordinates separately from attempt accounting.
-    internal static string? DecisionBasis(PlanningSession state, bool legacy = false)
+    internal static string? DecisionBasis(PlanningSession state, int version = 3)
     {
         if (state.Construction is not { Compact: { } compact } construction) return null;
         var checkpoint = construction.Checkpoints.LastOrDefault();
@@ -70,13 +87,21 @@ internal static partial class PlanningCompactConstruction
             ["catalogPolicy"] = state.Catalog is null ? null : PlanningConstruction.Node(state.Catalog.Policy, PlanningJsonContext.Default.PlanningPolicy),
             ["allowedStepTypes"] = state.Catalog is null ? null : List(state.Catalog.AllowedStepTypes)
         };
-        if (legacy) return PlanningGraphCompiler.Fingerprint(basis.ToJsonString());
+        if (version == 1) return PlanningGraphCompiler.Fingerprint(basis.ToJsonString());
         // A catalog can change under the same capability ID and version. Keep
         // both the resolved contracts and the effective compiler catalog pinned.
         basis["catalog"] = state.Catalog is null ? null : PlanningGraphCompiler.Fingerprint(
             System.Text.Json.JsonSerializer.Serialize(state.Catalog, PlanningJsonContext.Default.PlanningCatalog));
         basis["resolved"] = List(state.Discovery.Resolved.Select(ContractHash));
-        return "v2:" + PlanningGraphCompiler.Fingerprint(basis.ToJsonString());
+        if (version == 2) return "v2:" + PlanningGraphCompiler.Fingerprint(basis.ToJsonString());
+        basis["original"] = PlanningGraphCompiler.Fingerprint(state.Request.Prompt);
+        basis["candidateContent"] = construction.Candidate is { } candidate ? PlanningConstruction.Hash(candidate.Plan) : null;
+        basis["obligations"] = new JsonArray(construction.Requirements.Select(requirement =>
+            PlanningConstruction.Node(requirement, PlanningJsonContext.Default.PlanningConstructionRequirement)).ToArray());
+        basis["consumers"] = new JsonArray((compact.SuspendedSteps ?? []).Select(consumer =>
+            PlanningConstruction.Node(consumer, PlanningJsonContext.Default.PlanningConstructionSuspendedStep)).ToArray());
+        basis["resuming"] = compact.ResumingStepId;
+        return "v3:" + PlanningGraphCompiler.Fingerprint(basis.ToJsonString());
     }
 
     internal static ImmutableArray<string> ClosedGroups(PlanningSession state) =>
@@ -95,12 +120,13 @@ internal static partial class PlanningCompactConstruction
         return [.. ids.Intersect(ClosedGroups(state), StringComparer.Ordinal)];
     }
 
-    private static ImmutableArray<OfferedOperation> ResolvePresentedOperations(PlanningSession state, JsonNode page)
+    private static ImmutableArray<OfferedOperation> ResolvePresentedOperations(PlanningSession state, JsonNode page,
+        List<(string Address, JsonObject Page)>? pages = null)
     {
         if (page["knownOperations"] is null && !(page["evidence"] as JsonObject ?? [])
             .Any(item => item.Key.StartsWith("page:operations:", StringComparison.Ordinal))) return [];
         var offered = ImmutableArray.CreateBuilder<OfferedOperation>();
-        var pages = KnownOperationPages(state);
+        pages ??= KnownOperationPages(state);
         foreach (var (index, (address, directory)) in pages.Index())
         {
             var current = Operations(directory).ToHashSet();

@@ -238,3 +238,33 @@ The earlier owner's delivery state at that boundary was 17 checkpoints, zero of 
 In the deterministic closure fixture, trials with one, five and eight obligations each recorded exactly one skipped technical selection and exactly one simulated global review. The accepted plan hash stayed unchanged in all three trials. These are three observed fixture transitions.
 
 Across the entire campaign, the read-only census found 5,229 logical requests and no orphan receipts. Of these requests, 5,160 had a response valid against its original schema, 18 were missing a receipt, 44 were unstructured and seven originals could not be decoded or checked. The census and the 5,228-attempt HTTP ledger count different records.
+
+## Paired measurements against PR 121
+
+The pairs below use the same read-only replay executable, campaign, DeckCraft owner `deckcraft-7e0b96dd-fresh`, saved revision and original request on both sides. “Before” uses the retained production planner and Flow.Core matching the PR 121 head at `95635ae9`. “After” uses the local continuation. Each sample starts a fresh Windows process and prepares one decision. Preparation includes request construction and complete serialization. Allocations cover the preparing thread. Schema validation, archive lookup, model latency and execution are outside the preparation interval. The final paired run followed the solution and Browser test gates. Each wall-clock entry is a single observation.
+
+| Revision and phase | Complete request bytes, before → after | Estimated input tokens | Preparation ms | Allocated bytes | Simulated exact reads | Accepted checkpoints / closed originals / bound outputs |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 98, implementation | 90,656 → 90,154 | 30,475 → 30,308 | 9,607 → 8,206 | 763,362,000 → 464,747,800 | 0 → 1 | 4 / 0 / 0 on both |
+| 296, implementation | 71,930 → 71,930 | 24,233 → 24,233 | 10,659 → 7,939 | 932,500,000 → 717,158,912 | 0 → 0 | 17 / 0 / 0 on both |
+| 308, discovery | 92,734 → 92,734 | 31,168 → 31,168 | 2,405 → 2,088 | 150,235,552 → 142,457,368 | 1 → 1 | 17 / 0 / 0 on both |
+
+| Revision | Instructions, before → after | Response schema | Requirements | Evidence | Other serialized components |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 98 | 5,266 → 5,444 | 7,029 → 7,137 | 21,033 → 21,033 | 40,613 → 39,824 | 16,715 → 16,716 |
+| 296 | 5,378 → 5,378 | 9,306 → 9,306 | 31,651 → 31,651 | 7,686 → 7,686 | 17,909 → 17,909 |
+| 308 | 8,450 → 8,450 | 9,240 → 9,240 | 31,695 → 31,695 | 6,046 → 6,046 | 37,303 → 37,303 |
+
+All component counts are bytes and partition the complete serialized request. At revision 98 the extra read retrieved the identical archived original on a copy of the state. At revision 308 both implementations retrieved the selected original. Neither read mutated the accepted plan or the original receipt. No model was dispatched during these six preparations. Both retained responses at 98 and 296 passed their original schemas. Revision 308 has no retained response. All six regenerated schemas passed validation.
+
+These samples measured 502 fewer bytes across three prepared requests and one additional targeted read. Preparation allocations fell on all three. The three observations together took 22.67 seconds before and 18.23 seconds after. Earlier measurements taken under competing desktop workloads had slower candidate times on two revisions. End-to-end decision count and latency remain unmeasured for an autonomous rerun. All three requests exceed the 6,000-token advisory target. The original owner had reached 17 checkpoints, with zero of eight originals closed and zero of six public outputs bound. Its 15 journaled technical skips are cumulative and belong to that historical trajectory.
+
+At revision 98, three of the four checkpoints each contained multiple task IDs. At revisions 296 and 308, ten of the 17 did. The largest checkpoint contained 11 task IDs. The retained admitted repair measurement count went from zero to seven. Neither late state had an active repair path set or any checkpoint with invalidated task IDs. These are counts from the original history, identical on both sides of each pair. The matched replays performed no new repair and provide no estimate of the size of a future patch.
+
+### A measured drafting decision at a fixed boundary
+
+The public-return closure regression starts with one accepted checkpoint, an explicitly selected original, and the declared numerical return bound to the exact selected producer and port. The same test assembly ran against the retained PR 121 libraries and the candidate. A mock dispatch listener deliberately refuses any model call while moving from selected step to review candidate. The original planner invoked that listener once and stopped. The candidate reached the same plan hash with zero model calls. The four negative controls (literal, missing binding, other port and duplicate public name) refused mechanical preparation on both versions.
+
+The candidate then made one separate simulated local-review call and closed the original. It held no approval and executed no workflow in this fixture. The baseline probe ended at its intercepted call, so only the selected-step boundary has a matched decision count. The live owner has no observed counterfactual for drafting, downstream repairs or final delivery.
+
+The retained small owner `local-78199c2f-convergence` provides a whole-trajectory request comparison. All five original decisions had receipts. Both planners regenerated five requests totaling 68,924 serialized bytes and 24,258 estimated input tokens. Neither side needed a simulated navigation read. The five phases were intent, implementation, draft, local review and global review. The archived trajectory contained zero repair decisions. Its last pending state showed one checkpoint, one bound public return and zero closed originals before the global response. The historical approval, execution and independent readback of 42 establish the original run's outcome. Regeneration supplied no new delivery receipt.

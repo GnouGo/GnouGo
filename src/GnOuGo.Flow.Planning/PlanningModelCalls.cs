@@ -386,7 +386,9 @@ internal static partial class PlanningModelCalls
 
         void VerifyDecisionBasis()
         {
-            if (call.DecisionBasis is { } issuedBasis && issuedBasis != PlanningCompactConstruction.DecisionBasis(state, legacy: !issuedBasis.StartsWith("v2:", StringComparison.Ordinal)))
+            if (call.DecisionBasis is not { } issuedBasis) return;
+            var version = issuedBasis.StartsWith("v3:", StringComparison.Ordinal) ? 3 : issuedBasis.StartsWith("v2:", StringComparison.Ordinal) ? 2 : 1;
+            if (issuedBasis != PlanningCompactConstruction.DecisionBasis(state, version))
                 throw new PlanningConflictException("The issued decision belongs to different accepted work, scope, obligations or permissions.");
         }
     }

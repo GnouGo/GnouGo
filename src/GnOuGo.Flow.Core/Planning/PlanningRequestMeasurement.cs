@@ -203,7 +203,7 @@ public static class PlanningRequestMeasurements
             RequestId = request.ClientRequestId ?? "", RequestHash = Convert.ToHexStringLower(SHA256.HashData(serialized)),
             SchemaHash = schemaHash, BaselineHash = baselineHash, Contracts = contracts,
             Phase = phase, StepId = stepId, InputLimit = inputLimit, CompleteRequestBytes = serialized.LongLength,
-            EstimatedInputTokens = (serialized.LongLength + 2) / 3 + 256,
+            EstimatedInputTokens = ModelRequestAdmission.EstimateTokens(serialized.LongLength),
             Components = parts.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new PlanningRequestComponentMeasurement
                 { Component = p.Key, SerializedBytes = p.Value, EstimatedTokens = (p.Value + 2) / 3 + (p.Key == "envelope" ? 256 : 0) }).ToList()
         };

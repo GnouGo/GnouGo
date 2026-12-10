@@ -46,7 +46,7 @@ public sealed class CompactDiscoveryStepPresentationTests
             var key = entry["original"]!.ToString();
             Assert.Equal("invalidated_original", entry["status"]!.ToString());
             var restored = PlannerFixture.Clone(state);
-            Assert.True(PlanningCompactConstruction.SelectHistoryPage(restored, [address]));
+            Assert.True(PlanningCompactConstruction.SelectHistoryPage(restored, [address], PlanningCompactConstruction.DiscoveryPurpose));
             Assert.True(JsonNode.DeepEquals(originals[key], PlanningCompactConstruction.DiscoveryContext(restored)["retainedEvidence"]!["values"]![key]),
                 $"seed={seed}, sample={sample}, original={key}");
             Assert.Equal(PlanningConstruction.Hash(state.Plan), PlanningConstruction.Hash(restored.Plan));
@@ -59,7 +59,7 @@ public sealed class CompactDiscoveryStepPresentationTests
                 case 3: step.BaseHash += "-other"; break;
                 default: state.Catalog!.Policy.DeniedCapabilityIds.Add("changed"); break;
             }
-            Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.SelectHistoryPage(state, [address]));
+            Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.SelectHistoryPage(state, [address], PlanningCompactConstruction.DiscoveryPurpose));
         }
     }
 

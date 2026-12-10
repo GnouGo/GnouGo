@@ -135,6 +135,7 @@ internal static partial class PlanningCompactConstruction
             .Select(item => (JsonNode)new JsonObject { ["requirementIds"] = List(item.Requirements),
                 ["need"] = item.Item.Prerequisite.Need, ["basis"] = "model_authored_prerequisite" }).ToArray());
         if (needs.Count > 0) context["unresolvedNeeds"] = needs;
+        if (CurrentRepeat(state) is { } repeat) context["repeatedDecision"] = RepeatContext(state, repeat);
         // A retry must see the rejected business action, while implementation
         // diagnostics and their technical identities remain in their own context.
         var findings = new JsonArray(state.Diagnostics.Where(diagnostic => diagnostic.Required &&
@@ -503,7 +504,7 @@ internal static partial class PlanningCompactConstruction
         SetCompletionStep(state, requirements);
     }
 
-    private static bool TrySelectReviewedCompletion(PlanningSession state)
+    private static string[] ReviewedCompletionClaims(PlanningSession state)
     {
         // A staged repair explicitly requests reassessment of the imported workflow.
         // Each reviewed plan may be submitted once. A prior global review only covers its exact baseline.
@@ -511,20 +512,14 @@ internal static partial class PlanningCompactConstruction
             state.RequestMeasurements?.Any(row => row.Phase == PlanningConstruction.GlobalPurpose && row.Admission == "admitted" &&
                 (row.BaselineHash is null || row.BaselineHash == latest.PlanHash)) != true &&
             FinalReviewRequirementIds(state, out _, reconsiderUnstartedBlock: true, requireReviewedScopedBaseline: true) is { Length: > 0 } claims)
-        {
-            SetCompletionStep(state, claims);
-            return true;
-        }
+            return claims;
         var blocks = State(state).Blocks;
-        if (blocks is not { Count: > 0 } || blocks.Any(block => BusinessBlockReview(state, block) is null)) return false;
+        if (blocks is not { Count: > 0 } || blocks.Any(block => BusinessBlockReview(state, block) is null)) return [];
         var offered = FinalReviewRequirementIds(state, out var assessment);
         if (offered.Length == 0 || assessment is null ||
             blocks.Any(block => BusinessConnectionStatus(state, block, assessment.ReachableTaskIds) != "structurally_reachable") ||
-            offered.Except(blocks.SelectMany(block => block.RequirementIds), StringComparer.Ordinal).Any()) return false;
-
-        // The final candidate still passes ordinary validation and independent global review.
-        SetCompletionStep(state, offered);
-        return true;
+            offered.Except(blocks.SelectMany(block => block.RequirementIds), StringComparer.Ordinal).Any()) return [];
+        return offered;
     }
 
     private static void SetCompletionStep(PlanningSession state, IReadOnlyList<string> requirements)

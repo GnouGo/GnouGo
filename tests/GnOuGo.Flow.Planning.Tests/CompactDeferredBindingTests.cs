@@ -22,6 +22,33 @@ public sealed partial class CompactDeferredBindingTests
         state.StrategyAttempts[0]["usefulState"] = "obsolete";
         var second = OriginalContext(PlanningCompactConstruction.ImplementationRequest(state));
         Assert.Null(second["repeatedDecision"]);
+        Assert.Null(second["nextDecision"]!["repeatedStrategy"]);
+    }
+
+    [Theory]
+    [InlineData("denied")]
+    [InlineData("conflicting")]
+    [InlineData("identical")]
+    public void OnlyAnEligibleUnambiguousSelectedContractResetsExploration(string variant)
+    {
+        var (state, _) = ReadyKnown();
+        var contract = Contract();
+        state.Construction!.Compact!.CurrentStep = new() { OperationIds = [contract.Id] };
+        state.Catalog!.Capabilities.Clear();
+        state.Discovery.Resolved.Clear();
+        PlanningProgress.Initialize(state);
+        state.Construction.Compact.Progress!.NonProductiveModelCalls = 3;
+        AddContract(state, contract);
+        if (variant == "denied") state.Catalog.Policy.DeniedCapabilityIds.Add(contract.Id);
+        else
+        {
+            var other = Contract();
+            if (variant == "conflicting") other.Description += " Different contract.";
+            state.Discovery.Resolved.Add(other);
+        }
+        state.ModelCalls++;
+        PlanningProgress.Record(state);
+        Assert.Equal(variant == "identical" ? 0 : 4, state.Construction.Compact.Progress.NonProductiveModelCalls);
     }
 
     [Fact]
@@ -45,6 +72,28 @@ public sealed partial class CompactDeferredBindingTests
         Assert.DoesNotContain(decision.Bindings.Values.SelectMany(row => row.Direct), binding => binding.Port == "invented");
         Assert.Empty(recovered.Construction!.EvidenceRequests);
         Assert.Equal(originalHash, decision.PlanHash);
+    }
+
+    [Fact]
+    public void AShortEvidenceListCanStillExceedTheWorkingBudget()
+    {
+        var (state, _) = ReadyKnown();
+        const string address = "original:1:former";
+        var evidence = state.Construction!.Evidence = new JsonObject
+        {
+            [address] = new JsonObject { ["contextRole"] = "invalidated_original", ["text"] = new string('界', 32_000) },
+            ["original:2:latest"] = new JsonObject { ["contextRole"] = "invalidated_original", ["id"] = "latest" }
+        };
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        var page = OriginalContext(request);
+        var entry = page["retainedEvidence"]!["items"]![0]!["items"]![0]!;
+        Assert.Equal(address, entry["original"]!.ToString());
+        Assert.Null(page["evidence"]![address]);
+        var recovered = PlannerFixture.Clone(state);
+        PlanningConstruction.LoadEvidence(recovered, [entry["evidence"]!.ToString()], purpose: PlanningCompactConstruction.ImplementationPurpose);
+        var read = OriginalContext(PlanningCompactConstruction.ImplementationRequest(recovered));
+        Assert.True(JsonNode.DeepEquals(evidence[address], read["retainedEvidence"]!["values"]![address]));
+        Assert.Equal(PlanningConstruction.Hash(state.Plan), PlanningConstruction.Hash(recovered.Plan));
     }
 
     [Theory]
@@ -141,6 +190,9 @@ public sealed partial class CompactDeferredBindingTests
     [InlineData("requirements")]
     [InlineData("permission")]
     [InlineData("edit")]
+    [InlineData("original")]
+    [InlineData("remaining")]
+    [InlineData("consumer")]
     public async Task RecoveredDecisionRefusesChangedAuthorityBeforeDispatch(string change)
     {
         var (state, runtime) = ReadyKnown();
@@ -157,6 +209,9 @@ public sealed partial class CompactDeferredBindingTests
             case "requirements": state.Requirements!.Inputs!.Add(new() { Name = "new_input" }); break;
             case "permission": state.Catalog!.Policy.DeniedCapabilityIds.Add("denied"); break;
             case "edit": state.EditablePaths = ["/root/outputs"]; break;
+            case "original": state.Request.Prompt += " A different caller constraint."; break;
+            case "remaining": state.Construction!.Requirements[0].Status = "closed"; break;
+            case "consumer": state.Construction!.Compact!.SuspendedSteps = [new() { Id = "missing_input" }]; break;
         }
         await Assert.ThrowsAsync<PlanningConflictException>(() => PlanningModelCalls.CallAsync(state, runtime,
             state.Phase, request.Prompt, request.StructuredOutputSchema.AsObject(), PlannerFixture.Ct));

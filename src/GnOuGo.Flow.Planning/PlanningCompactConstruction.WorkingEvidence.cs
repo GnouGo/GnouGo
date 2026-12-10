@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
 
 namespace GnOuGo.Flow.Planning;
 
@@ -12,11 +14,14 @@ internal static partial class PlanningCompactConstruction
 
     // The durable originals belong to the session. A cursor can only select a
     // presentation of those bytes. It cannot run the original evidence action.
-    private static JsonObject? WorkingEvidence(PlanningSession state, out JsonObject? directory)
+    private static JsonObject? WorkingEvidence(PlanningSession state, string purpose, out JsonObject? directory)
     {
         directory = null;
         var construction = state.Construction!;
-        if (construction.Evidence is not { Count: > 8 } originals) return construction.Evidence?.DeepClone().AsObject();
+        if (construction.Evidence is not { Count: > 1 } originals) return construction.Evidence?.DeepClone().AsObject();
+        if (originals.Count <= 8 && ModelRequestAdmission.EstimateTokens(Encoding.UTF8.GetByteCount(originals.ToJsonString())) <=
+            PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).TargetInputTokens)
+            return originals.DeepClone().AsObject();
         var compact = State(state);
         var step = compact.CurrentStep;
         var required = CurrentPrerequisiteAddresses(state);
@@ -38,7 +43,15 @@ internal static partial class PlanningCompactConstruction
         }
         else required.Add("page:interfaces:" + compact.InterfaceOffset.ToString(CultureInfo.InvariantCulture));
         required.UnionWith((step?.RequirementIds ?? CurrentBlock(state)?.RequirementIds ?? []).Select(id => "requirement:" + id));
-        required.UnionWith(construction.InspectedEvidenceWindow ?? originals.TakeLast(1).Select(pair => pair.Key));
+        var lastRead = construction.InspectedEvidenceWindow ?? originals.TakeLast(1).Select(pair => pair.Key).ToList();
+        required.UnionWith(lastRead);
+        // A short list can contain a large archived original beside a live
+        // interface or a chain of normative description pages. Preserve the
+        // active directories and their selectable bindings in this decision.
+        if (originals.Count <= 8)
+            required.UnionWith(originals.Select(item => item.Key).Where(address =>
+                !address.StartsWith("original:", StringComparison.Ordinal) && !address.StartsWith("originalScope:", StringComparison.Ordinal) &&
+                !address.StartsWith("source:", StringComparison.Ordinal) && !address.StartsWith("requirement:", StringComparison.Ordinal)));
         var active = new JsonObject();
         var historical = new List<string>();
         foreach (var (address, value) in originals)
@@ -52,7 +65,9 @@ internal static partial class PlanningCompactConstruction
         // operation adjacent. The version is part of the grouping key.
         var ordered = historical.OrderBy(Family, StringComparer.Ordinal).ThenBy(key => key, StringComparer.Ordinal).ToArray();
         var pages = ordered.Chunk(EvidencePageSize).ToArray();
-        var basis = DecisionBasis(state);
+        // Existing content cursors retain their original identity across an
+        // upgrade. The enclosing issued model request also pins its decision.
+        var basis = DecisionBasis(state, version: 2);
         var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
         var selected = construction.RetainedEvidencePage;
         var index = 0;
@@ -123,10 +138,10 @@ internal static partial class PlanningCompactConstruction
             if (directory[key] is JsonValue token) yield return token.GetValue<string>();
     }
 
-    internal static bool SelectHistoryPage(PlanningSession state, IReadOnlyList<string> requests)
+    internal static bool SelectHistoryPage(PlanningSession state, IReadOnlyList<string> requests, string purpose)
     {
         if (!requests.Any(address => address.StartsWith(HistoryPrefix, StringComparison.Ordinal))) return false;
-        _ = WorkingEvidence(state, out var directory);
+        _ = WorkingEvidence(state, purpose, out var directory);
         if (requests.Count != 1 || !HistoryChoices(directory).Contains(requests[0], StringComparer.Ordinal))
             PlanningConstruction.Fail("CONSTRUCTION_EVIDENCE_INVALID", "/evidenceRequests", "Select one exact retained evidence page from the current directory.");
         state.Construction!.RetainedEvidencePage = requests[0];

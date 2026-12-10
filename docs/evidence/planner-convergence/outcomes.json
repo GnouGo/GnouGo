@@ -4749,5 +4749,585 @@
       "expired_managed_revisions": 61,
       "new_execution": false
     }
+  },
+  "pr121_obligations_and_prerequisites": {
+    "baseline_head": "95635ae95f4d87991841bfc3cfbe7ba6e2cc0bd3",
+    "environment": "Windows x64, Release, .NET SDK 11.0.100",
+    "owner": "deckcraft-7e0b96dd-fresh",
+    "paid_dispatches": 0,
+    "new_clones": 0,
+    "historical_reservation_changes": 0,
+    "pairs": [
+      {
+        "revision": 98,
+        "phase": "construction_implementation",
+        "acceptedPlanHash": "d4e947312955a1757fc7f12b2d94b34262dddae316a268c9913c1b98eb1cde7a",
+        "originalRequestHash": "62f88dc2b36c091d6221c2d8415a78fa8779d35056e8b038b64e4cbca0db07d0",
+        "originalReceipt": "paired",
+        "originalSchemaFindings": 0,
+        "originalResponseSchemaFindings": 0,
+        "acceptedCheckpoints": 4,
+        "publicBindings": 0,
+        "closedObligations": 0,
+        "recordedRepeatedStrategies": 0,
+        "recordedSkippedDecisions": 0,
+        "recordedMultiTaskCheckpoints": 3,
+        "mostTaskIdsInCheckpoint": 11,
+        "invalidatedCheckpoints": 0,
+        "admittedRepairMeasurements": 0,
+        "currentRepairPathCount": null,
+        "before": {
+          "regeneratedRequestHash": "cce02568d35c08beaf4737a244bab408fa34b687a7f34238397d707a771e33a5",
+          "regeneratedRequestBytes": 90656,
+          "regenerated": {
+            "contextUtf8Bytes": 60216,
+            "evidenceSerializedBytes": 40613,
+            "componentBytes": {
+              "construction_context": 11957,
+              "envelope": 502,
+              "evidence": 40613,
+              "instructions": 5266,
+              "interfaces": 4256,
+              "requirements": 21033,
+              "response_schema": 7029
+            },
+            "activeEvidenceCount": 7,
+            "historicalEvidenceCount": 0,
+            "estimatedInputTokens": 30475
+          },
+          "regenerationMs": 9606.9789,
+          "regenerationThreadAllocatedBytes": 763362000,
+          "schemaValidationMs": 3.3283,
+          "regeneratedSchemaFindings": 0,
+          "simulatedEvidenceReads": 0,
+          "appliedActions": 0,
+          "providerCalls": 0
+        },
+        "after": {
+          "regeneratedRequestHash": "ae6eff3b12a8f4254ddc909c85d83d5dfaf0ca5f752101903cb4b63fc6640f70",
+          "regeneratedRequestBytes": 90154,
+          "regenerated": {
+            "contextUtf8Bytes": 59427,
+            "evidenceSerializedBytes": 39824,
+            "componentBytes": {
+              "construction_context": 11957,
+              "envelope": 503,
+              "evidence": 39824,
+              "instructions": 5444,
+              "interfaces": 4256,
+              "requirements": 21033,
+              "response_schema": 7137
+            },
+            "activeEvidenceCount": 6,
+            "historicalEvidenceCount": 1,
+            "estimatedInputTokens": 30308
+          },
+          "regenerationMs": 8205.5681,
+          "regenerationThreadAllocatedBytes": 464747800,
+          "schemaValidationMs": 5.2297,
+          "regeneratedSchemaFindings": 0,
+          "simulatedEvidenceReads": 1,
+          "appliedActions": 1,
+          "providerCalls": 0
+        }
+      },
+      {
+        "revision": 296,
+        "phase": "construction_implementation",
+        "acceptedPlanHash": "03488ddbca53669558bd029829d8d30df905b4adefb041d69ec4efb8e237dd9a",
+        "originalRequestHash": "4b72993f78c9bce3cc14ff41bb386348743426a3ef5c6dc213049734067bce55",
+        "originalReceipt": "paired",
+        "originalSchemaFindings": 0,
+        "originalResponseSchemaFindings": 0,
+        "acceptedCheckpoints": 17,
+        "publicBindings": 0,
+        "closedObligations": 0,
+        "recordedRepeatedStrategies": 0,
+        "recordedSkippedDecisions": 15,
+        "recordedMultiTaskCheckpoints": 10,
+        "mostTaskIdsInCheckpoint": 11,
+        "invalidatedCheckpoints": 0,
+        "admittedRepairMeasurements": 7,
+        "currentRepairPathCount": null,
+        "before": {
+          "regeneratedRequestHash": "e11aa64f9cb78d1cc4ff6e66de39963638c4c34b8602b354a16fb63002c46846",
+          "regeneratedRequestBytes": 71930,
+          "regenerated": {
+            "contextUtf8Bytes": 41949,
+            "evidenceSerializedBytes": 7686,
+            "componentBytes": {
+              "construction_context": 15174,
+              "envelope": 507,
+              "evidence": 7686,
+              "instructions": 5378,
+              "interfaces": 2228,
+              "requirements": 31651,
+              "response_schema": 9306
+            },
+            "activeEvidenceCount": 3,
+            "historicalEvidenceCount": 0,
+            "estimatedInputTokens": 24233
+          },
+          "regenerationMs": 10659.4645,
+          "regenerationThreadAllocatedBytes": 932500000,
+          "schemaValidationMs": 2.3881,
+          "regeneratedSchemaFindings": 0,
+          "simulatedEvidenceReads": 0,
+          "appliedActions": 0,
+          "providerCalls": 0
+        },
+        "after": {
+          "regeneratedRequestHash": "e11aa64f9cb78d1cc4ff6e66de39963638c4c34b8602b354a16fb63002c46846",
+          "regeneratedRequestBytes": 71930,
+          "regenerated": {
+            "contextUtf8Bytes": 41949,
+            "evidenceSerializedBytes": 7686,
+            "componentBytes": {
+              "construction_context": 15174,
+              "envelope": 507,
+              "evidence": 7686,
+              "instructions": 5378,
+              "interfaces": 2228,
+              "requirements": 31651,
+              "response_schema": 9306
+            },
+            "activeEvidenceCount": 3,
+            "historicalEvidenceCount": 0,
+            "estimatedInputTokens": 24233
+          },
+          "regenerationMs": 7938.7974,
+          "regenerationThreadAllocatedBytes": 717158912,
+          "schemaValidationMs": 2.715,
+          "regeneratedSchemaFindings": 0,
+          "simulatedEvidenceReads": 0,
+          "appliedActions": 0,
+          "providerCalls": 0
+        }
+      },
+      {
+        "revision": 308,
+        "phase": "construction_discovery",
+        "acceptedPlanHash": "03488ddbca53669558bd029829d8d30df905b4adefb041d69ec4efb8e237dd9a",
+        "originalRequestHash": "aab7e23ad786e08ab670d6fd216bf23806c67602a8562428d6c5ac16dbcd99e3",
+        "originalReceipt": "missing",
+        "originalSchemaFindings": 0,
+        "originalResponseSchemaFindings": null,
+        "acceptedCheckpoints": 17,
+        "publicBindings": 0,
+        "closedObligations": 0,
+        "recordedRepeatedStrategies": 0,
+        "recordedSkippedDecisions": 15,
+        "recordedMultiTaskCheckpoints": 10,
+        "mostTaskIdsInCheckpoint": 11,
+        "invalidatedCheckpoints": 0,
+        "admittedRepairMeasurements": 7,
+        "currentRepairPathCount": null,
+        "before": {
+          "regeneratedRequestHash": "002f6e48ace7c9c11891f05481fb571b1aa89c7eac8b7a78556498c363d7fc7c",
+          "regeneratedRequestBytes": 92734,
+          "regenerated": {
+            "contextUtf8Bytes": 54075,
+            "evidenceSerializedBytes": 6046,
+            "componentBytes": {
+              "construction_context": 19713,
+              "envelope": 502,
+              "evidence": 6046,
+              "instructions": 8450,
+              "interfaces": 13974,
+              "mcp_descriptors": 2963,
+              "objective": 151,
+              "requirements": 31695,
+              "response_schema": 9240
+            },
+            "activeEvidenceCount": 1,
+            "historicalEvidenceCount": 54,
+            "estimatedInputTokens": 31168
+          },
+          "regenerationMs": 2404.9885,
+          "regenerationThreadAllocatedBytes": 150235552,
+          "schemaValidationMs": 3.838,
+          "regeneratedSchemaFindings": 0,
+          "simulatedEvidenceReads": 1,
+          "appliedActions": 1,
+          "providerCalls": 0
+        },
+        "after": {
+          "regeneratedRequestHash": "002f6e48ace7c9c11891f05481fb571b1aa89c7eac8b7a78556498c363d7fc7c",
+          "regeneratedRequestBytes": 92734,
+          "regenerated": {
+            "contextUtf8Bytes": 54075,
+            "evidenceSerializedBytes": 6046,
+            "componentBytes": {
+              "construction_context": 19713,
+              "envelope": 502,
+              "evidence": 6046,
+              "instructions": 8450,
+              "interfaces": 13974,
+              "mcp_descriptors": 2963,
+              "objective": 151,
+              "requirements": 31695,
+              "response_schema": 9240
+            },
+            "activeEvidenceCount": 1,
+            "historicalEvidenceCount": 54,
+            "estimatedInputTokens": 31168
+          },
+          "regenerationMs": 2088.4301,
+          "regenerationThreadAllocatedBytes": 142457368,
+          "schemaValidationMs": 7.2636,
+          "regeneratedSchemaFindings": 0,
+          "simulatedEvidenceReads": 1,
+          "appliedActions": 1,
+          "providerCalls": 0
+        }
+      }
+    ],
+    "scripted_closure": {
+      "boundary": "selected closure to candidate",
+      "model_draft_dispatches_before": 1,
+      "model_draft_dispatches_after": 0,
+      "negative_binding_controls_per_implementation": 4,
+      "candidate_review_dispatches": 1,
+      "candidate_originals_closed_after_review": 1,
+      "baseline_stopped_at_mock_dispatch": true,
+      "executed": false
+    },
+    "other_replays": {
+      "amazon": {
+        "revision": 107,
+        "phase": "construction_draft",
+        "originalRequestHash": "daab5ba3a35c3d5443e31b6efb9b9733da2cc25c835521ca434ace3b4062a5c9",
+        "originalResponseSchemaFindings": 0,
+        "regeneratedSchemaFindings": 0,
+        "simulatedEvidenceReads": 1,
+        "acceptedCheckpoints": 3,
+        "publicBindings": 0,
+        "closedObligations": 0,
+        "recordedMultiTaskCheckpoints": 3,
+        "mostTaskIdsInCheckpoint": 6,
+        "invalidatedCheckpoints": 0,
+        "admittedRepairMeasurements": 0,
+        "currentRepairPathCount": null
+      },
+      "amazon_owner": "amazon-98080f4a-fresh",
+      "small_owner": "local-78199c2f-convergence",
+      "small_managed_records": 19,
+      "small_prepared": 5,
+      "small_absent_pending": 14,
+      "small_original_paired": 5,
+      "small_paired_request_bytes_per_side": 68924,
+      "small_paired_estimated_tokens_per_side": 24258,
+      "small_simulated_reads": 0,
+      "code_owner": "code-e004df59-a",
+      "code_original_validated": 14,
+      "code_expired_managed_revisions_in_archive": 61
+    },
+    "financial_audit": {
+      "campaign": "pr120-agent-routing-20261126-30",
+      "ceilingEur": 250,
+      "httpLedgerReadMs": {
+        "cold": 1289852.3657,
+        "warm": 11986.7989,
+        "campaignLease": 19.8805,
+        "sameAccounting": true
+      },
+      "modelDispatches": 0,
+      "historicalChanges": false,
+      "applicationReservationFailure": "unretained_diagnostic_application_hold",
+      "globallyAvailableFunding": null,
+      "held_request": {
+        "requestFingerprint": "062da9f4736a86ea0ea352b21e31b90acf01dc468d035ee5d7a1d6645aad2cfe",
+        "attemptNumber": 1,
+        "verifiedUsage": false
+      },
+      "http_accounting": {
+        "calls": 5228,
+        "known_cost_eur": 224.7858214738699,
+        "reserved_cost_eur": 12.068736236625774,
+        "unknown_attempts": 19,
+        "providerInvoicedCost": null
+      }
+    },
+    "tests": {
+      "verified-tests": [
+        {
+          "assembly": "GnOuGo.DocIngestor.Tests",
+          "failed": 0,
+          "passed": 97,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.Diff.Tests",
+          "failed": 0,
+          "passed": 52,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.AI.Core.Tests",
+          "failed": 0,
+          "passed": 416,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.AI.Local.Tests",
+          "failed": 0,
+          "passed": 23,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.Agent.Mcp.Tests",
+          "failed": 0,
+          "passed": 107,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.Cmd.Mcp.Tests",
+          "failed": 0,
+          "passed": 103,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.KeyVault.Mcp.Tests",
+          "failed": 0,
+          "passed": 9,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.DocIngestor.Mcp.Tests",
+          "failed": 0,
+          "passed": 7,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.OtlpCollector.Server.Tests",
+          "failed": 0,
+          "passed": 7,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.GithubCopilot.Mcp.Tests",
+          "failed": 0,
+          "passed": 274,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.GithubCopilot.Core.Tests",
+          "failed": 0,
+          "passed": 187,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.Observability.Core.Tests",
+          "failed": 0,
+          "passed": 3,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.Workspace.Tests",
+          "failed": 0,
+          "passed": 30,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.Mcp.Core.Tests",
+          "failed": 0,
+          "passed": 49,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.Flow.Mermaid.Tests",
+          "failed": 0,
+          "passed": 12,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.Assets.Bears.Tests",
+          "failed": 0,
+          "passed": 91,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.Assets.Animation.Tests",
+          "failed": 0,
+          "passed": 42,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.Assets.Animation.Server.Tests",
+          "failed": 0,
+          "passed": 13,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.Assets.Bears.Server.Tests",
+          "failed": 0,
+          "passed": 28,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.Flow.Planning.Tests",
+          "failed": 0,
+          "passed": 3648,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.ProxyCopilot.Server.Tests",
+          "failed": 0,
+          "passed": 218,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.Auth.Core.Tests",
+          "failed": 0,
+          "passed": 9,
+          "skipped": 0
+        },
+        {
+          "assembly": "GnOuGo.Flow.Copilot.Tests",
+          "failed": 0,
+          "passed": 13,
+          "skipped": 0
+        }
+      ],
+      "verified-focus": [
+        {
+          "assembly": "GnOuGo.Flow.Planning.Tests",
+          "failed": 0,
+          "passed": 13,
+          "skipped": 0
+        }
+      ],
+      "focused": [
+        {
+          "assembly": "GnOuGo.Flow.Planning.Tests",
+          "failed": 0,
+          "passed": 68,
+          "skipped": 0
+        }
+      ],
+      "browser": [
+        {
+          "assembly": "GnOuGo.Browser.Mcp.Tests",
+          "failed": 9,
+          "passed": 59,
+          "skipped": 0
+        }
+      ],
+      "browser-retry": [
+        {
+          "assembly": "GnOuGo.Browser.Mcp.Tests",
+          "failed": 0,
+          "passed": 6,
+          "skipped": 0
+        }
+      ],
+      "browser-occurrence": [
+        {
+          "assembly": "GnOuGo.Browser.Mcp.Tests",
+          "failed": 0,
+          "passed": 3,
+          "skipped": 0
+        }
+      ],
+      "qualified-cli": [
+        {
+          "assembly": "GnOuGo.Flow.Integrations.Tests",
+          "failed": 0,
+          "passed": 1,
+          "skipped": 0
+        }
+      ],
+      "GnOuGo.Agent.Server.Tests": [
+        {
+          "assembly": "GnOuGo.Agent.Server.Tests",
+          "failed": 0,
+          "passed": 962,
+          "skipped": 0
+        }
+      ],
+      "GnOuGo.Flow.Tests": [
+        {
+          "assembly": "GnOuGo.Flow.Tests",
+          "failed": 0,
+          "passed": 1577,
+          "skipped": 0
+        }
+      ],
+      "GnOuGo.Flow.Integrations.Tests": [
+        {
+          "assembly": "GnOuGo.Flow.Integrations.Tests",
+          "failed": 0,
+          "passed": 129,
+          "skipped": 1
+        }
+      ],
+      "GnOuGo.KeyVault.Core.Tests": [
+        {
+          "assembly": "GnOuGo.KeyVault.Core.Tests",
+          "failed": 0,
+          "passed": 25,
+          "skipped": 0
+        }
+      ],
+      "GnOuGo.Flow.Persistence.Tests": [
+        {
+          "assembly": "GnOuGo.Flow.Persistence.Tests",
+          "failed": 0,
+          "passed": 44,
+          "skipped": 0
+        }
+      ],
+      "GnOuGo.Document.Mcp.Tests": [
+        {
+          "assembly": "GnOuGo.Document.Mcp.Tests",
+          "failed": 0,
+          "passed": 78,
+          "skipped": 0
+        }
+      ],
+      "GnOuGo.Files.Server.Tests": [
+        {
+          "assembly": "GnOuGo.Files.Server.Tests",
+          "failed": 0,
+          "passed": 12,
+          "skipped": 0
+        }
+      ]
+    },
+    "validation_levels": {
+      "original_schema_validation": true,
+      "regenerated_requests": true,
+      "actions_on_state_copies": true,
+      "controlled_workflow_execution": true,
+      "new_autonomous_provider_delivery": false
+    },
+    "native_aot": {
+      "runtime": "win-x64",
+      "standalone_smoke_exit": 0,
+      "paired_runs": 6,
+      "verified_result": 42,
+      "scripted_requests": [
+        5,
+        4,
+        4,
+        5,
+        5,
+        4
+      ],
+      "provider_dispatches": 0
+    },
+    "fixtures": {
+      "scenarios": 8,
+      "execution_variants": 31,
+      "first_pass_failures": [
+        [
+          "local",
+          "nominal: CONTRACT_UNSATISFIED"
+        ]
+      ],
+      "rerun_verified": [
+        "local"
+      ]
+    }
   }
 }

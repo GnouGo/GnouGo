@@ -73,6 +73,10 @@ public sealed partial class HybridWorkflowPlanner
                     state.Diagnostics = transition.Diagnostics;
                     if (resolution is not null) PlanningInspection.Record(state, phase, "skipped", resolution);
                     await runtime.CheckpointAsync(state, ct);
+                    // This forward-only chain has two distinct states: selected
+                    // closure, then candidate. Recovery can resume at either save.
+                    if (state.Construction.Compact!.CurrentStep?.Kind == "close")
+                        await TryPrepareSelectedClosureAsync(state, runtime, ct);
                     return;
                 }
                 var closure = transition;
@@ -103,19 +107,23 @@ public sealed partial class HybridWorkflowPlanner
         if (!compact.CurrentStep.DiscoveryComplete) { await DiscoverConstructionStepAsync(state, runtime, ct); return; }
         var repair = state.PendingCall is { } pending ? pending.Purpose == "replan" :
             state.Diagnostics.Any(d => d.Required) && !PlanningCompactConstruction.EvidenceAdmissionOnly(state);
-        if (!repair && PlanningCompactConstruction.PrepareSelectedClosure(state) is { } selectedClosure)
-        {
-            await ValidateConstructionCandidateAsync(selectedClosure, runtime, ct);
-            state.Construction = selectedClosure.Construction;
-            state.Phase = selectedClosure.Phase;
-            state.Diagnostics = selectedClosure.Diagnostics;
-            PlanningInspection.Record(state, PlanningConstruction.DraftPurpose, "skipped", "The selected closure has an exact host-prepared candidate.");
-            await runtime.CheckpointAsync(state, ct);
-            return;
-        }
+        if (!repair && await TryPrepareSelectedClosureAsync(state, runtime, ct)) return;
         if (repair && state.PendingCall is null && (!PlanningModelCalls.HasDraftRepairCapacity(state, construction.DraftCorrections) || !PlanningModelCalls.HasRepairCapacity(state)))
         { Stop(state); return; }
         await GenerateConstructionAsync(state, runtime, repair, ct);
+    }
+
+    private static async Task<bool> TryPrepareSelectedClosureAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)
+    {
+        if (PlanningCompactConstruction.PrepareSelectedClosure(state) is not { } closure) return false;
+        ct.ThrowIfCancellationRequested();
+        await ValidateConstructionCandidateAsync(closure, runtime, ct);
+        state.Construction = closure.Construction;
+        state.Phase = closure.Phase;
+        state.Diagnostics = closure.Diagnostics;
+        PlanningInspection.Record(state, PlanningConstruction.DraftPurpose, "skipped", "The selected closure has an exact host-prepared candidate.");
+        await runtime.CheckpointAsync(state, ct);
+        return true;
     }
 
     private static async Task ReserveCompactContinuationAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)

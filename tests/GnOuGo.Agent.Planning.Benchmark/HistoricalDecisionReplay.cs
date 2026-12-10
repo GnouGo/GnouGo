@@ -128,6 +128,11 @@ internal static class HistoricalDecisionReplay
             ["schemaValidationMs"] = validationMs, ["regeneratedSchemaFindings"] = schemaFindings,
             ["acceptedCheckpoints"] = state.Construction?.Checkpoints.Count, ["publicBindings"] = state.Plan?.Root.Outputs.Count,
             ["closedObligations"] = state.Construction?.Requirements.Count(item => item.Status == "closed"),
+            ["recordedMultiTaskCheckpoints"] = state.Construction?.Checkpoints.Count(checkpoint => checkpoint.TaskIds.Count > 1),
+            ["mostTaskIdsInCheckpoint"] = state.Construction?.Checkpoints.Select(checkpoint => checkpoint.TaskIds.Count).DefaultIfEmpty().Max(),
+            ["invalidatedCheckpoints"] = state.Construction?.Checkpoints.Count(checkpoint => checkpoint.InvalidatedTaskIds.Count > 0),
+            ["admittedRepairMeasurements"] = state.RequestMeasurements?.Count(row => row.Phase == "replan" && row.Admission == "admitted"),
+            ["currentRepairPathCount"] = state.Construction?.Candidate?.AuthorizedPaths?.Count ?? state.EditablePaths?.Count,
             ["recordedRepeatedStrategies"] = state.StrategyAttempts?.Count(attempt => attempt["repeated"]?.GetValue<bool>() == true),
             ["recordedSkippedDecisions"] = state.InspectionEvents?.Count(item => item.State == "skipped"),
             ["providerCalls"] = 0, ["simulatedEvidenceReads"] = simulatedReads, ["appliedActions"] = simulatedReads
@@ -172,6 +177,8 @@ internal static class HistoricalDecisionReplay
             {
                 ["contextUtf8Bytes"] = start < 0 ? null : System.Text.Encoding.UTF8.GetByteCount(request.Prompt.AsSpan(start + 1)),
                 ["evidenceSerializedBytes"] = measurement.Components.Where(part => part.Component == "evidence").Sum(part => part.SerializedBytes),
+                ["componentBytes"] = new JsonObject(measurement.Components.Select(part =>
+                    new KeyValuePair<string, JsonNode?>(part.Component, JsonValue.Create(part.SerializedBytes)))),
                 ["activeEvidenceCount"] = (context?["evidence"] as JsonObject)?.Count ?? 0,
                 ["historicalEvidenceCount"] = context?["retainedEvidence"]?["total"]?.GetValue<int>() ?? 0,
                 ["estimatedInputTokens"] = measurement.EstimatedInputTokens

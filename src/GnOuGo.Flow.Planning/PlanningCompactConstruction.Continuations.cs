@@ -405,16 +405,18 @@ internal static partial class PlanningCompactConstruction
         return context;
     }
 
-    internal static void ReconcileContinuations(PlanningSession state)
+    internal static bool ReconcileContinuations(PlanningSession state)
     {
-        if (state.PendingCall is not null) return;
+        if (state.PendingCall is not null) return false;
         var compact = State(state);
+        var changed = false;
         foreach (var item in compact.SuspendedSteps ?? [])
         {
             if ((Active(item) || item.Status == "implemented") && (!ContinuationCurrent(state, item, requireOpenScope: item.Status != "implemented") || item.ParentId is { } parent &&
                     compact.SuspendedSteps!.Any(ancestor => ancestor.Id == parent && ancestor.Status is "invalidated" or "abandoned")))
             {
                 item.Status = "invalidated";
+                changed = true;
                 if (compact.ResumingStepId == item.Id) compact.ResumingStepId = null;
             }
             else if (item.Status == "resuming" && compact.ResumingStepId == item.Id && compact.CurrentStep is null)
@@ -422,9 +424,11 @@ internal static partial class PlanningCompactConstruction
                 // Rollback clears the tentative selection, but an independent
                 // accepted producer remains eligible for explicit selection.
                 item.Status = "waiting";
+                changed = true;
                 compact.ResumingStepId = null;
             }
         }
+        return changed;
     }
 
     private static void AcceptImplementedConsumer(PlanningSession state)
@@ -499,14 +503,12 @@ internal static partial class PlanningCompactConstruction
         {
             foreach (var (identity, hash) in item.ContractHashes)
             {
-                var matches = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
-                    .Where(capability => { var operation = TaskOperations.Describe(capability); return ContractIdentity(operation.Id, operation.Version) == identity; })
-                    .ToArray();
-                if (matches.Select(ContractHash).Distinct(StringComparer.Ordinal).Count() != 1) return false;
-                matches = matches.DistinctBy(capability => (capability.Id, capability.Version)).ToArray();
-                if (matches.Length != 1 || ContractHash(matches[0]) != hash) return false;
-                var operation = TaskOperations.Describe(matches[0]);
-                _ = ExactContract(state, operation.Id);
+                var separator = identity.IndexOf('@');
+                if (separator <= 0) return false;
+                var original = FindContract(state, Uri.UnescapeDataString(identity[..separator]));
+                if (original is null) return false;
+                var operation = TaskOperations.Describe(original);
+                if (ContractIdentity(operation.Id, operation.Version) != identity || ContractHash(original) != hash) return false;
             }
             foreach (var (address, hash) in item.EvidenceHashes)
             {

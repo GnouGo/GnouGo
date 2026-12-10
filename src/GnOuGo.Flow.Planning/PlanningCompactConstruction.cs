@@ -226,11 +226,11 @@ internal static partial class PlanningCompactConstruction
         return new JsonObject { ["type"] = type, ["literal"] = literal, ["output"] = input, ["input"] = withDefault };
     }
 
-    internal static JsonObject ImplementationSchema(PlanningSession state, JsonObject? page = null, TaskPlanSymbols? symbols = null)
+    internal static JsonObject ImplementationSchema(PlanningSession state, JsonObject? page = null, ImplementationDirectory? directory = null)
     {
-        var displayed = page ?? ImplementationContext(state);
-        symbols ??= new TaskPlanSymbols(state.Plan ?? PlanningConstruction.InitialPlan(state));
-        var decision = ImplementationDecision(state, displayed, symbols);
+        directory ??= new(state);
+        var displayed = page ?? ImplementationContext(state, directory);
+        var decision = ImplementationDecision(state, displayed, directory);
         var replacement = decision.ReplacementScope;
         var outputs = decision.Outputs;
         var requirements = decision.Requirements;
@@ -256,7 +256,7 @@ internal static partial class PlanningCompactConstruction
         }
         {
             var prerequisiteRequirements = requirements.Concat((displayed["requirements"] as JsonArray ?? []).Select(row => row!["id"]!.ToString()))
-                .Concat(EvidenceRequirementIds(state)).Distinct(StringComparer.Ordinal);
+                .Concat(EvidenceRequirementIds(state, displayed["evidence"] as JsonObject)).Distinct(StringComparer.Ordinal);
             var prerequisites = PrerequisiteAddresses(state, prerequisiteRequirements).ToArray();
             step["properties"]!["prerequisites"] = prerequisites.Length == 0 ? PlanningSchemas.Type("null") :
                 PlanningSchemas.Nullable(PlanningSchemas.Array(PlanningSchemas.Object(
@@ -368,7 +368,7 @@ internal static partial class PlanningCompactConstruction
             schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("rollback"));
         }
         ConstrainSelectionBindings(state, displayed, schema, decision);
-        ConstrainSelectionEvidence(state, displayed, schema);
+        ConstrainSelectionEvidence(state, displayed, schema, directory);
         var result = PlanningSchemas.Compact(schema);
         if (offersScopeReuse) result["description"] = "reuseScopeOutputs preserves accepted leaf exports and keeps the business block open.";
         return result;
@@ -538,8 +538,6 @@ internal static partial class PlanningCompactConstruction
     internal static LLMRequest Request(string instructions, JsonObject context, JsonObject schema, string purpose)
     {
         schema["title"] = purpose;
-        if (purpose == ImplementationPurpose && context["nextDecision"]?["repeatedStrategy"] is not null)
-            instructions += "\nThe previous strategy repeated. Use the remaining obligations and missing public bindings in overallProgress to choose a different contribution or submit an offered completion claim.";
         var offersRootClose = purpose == ImplementationPurpose && ConstructionDecisionActions.OffersRootClose(schema);
         if (offersRootClose && context["dependencyCheckpoints"] is not null)
             instructions += "\nInspect dependencyCheckpoints for accepted tasks and closed branch exports. To claim this block from those contributions, select close at the root with closeScopes:[], no requirement closures, and exact output ports for values or present inputs for supporting effects. In dependencyTaskIds name the tasks grounding those inputs. Any named public return must already bind to one of the selected output ports. An outstanding prerequisite keeps the claim open. The current block receives ordinary business review.";
@@ -558,12 +556,16 @@ internal static partial class PlanningCompactConstruction
 
     private static PlanningRequirement[] SelectionAnchor(PlanningSession state)
     {
+        var originals = state.Requirements!.Outcomes;
         var remaining = state.Construction!.Requirements.Where(r => r.Status != "closed").Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
-        var selected = state.Requirements!.Outcomes.Where(r => remaining.Contains(r.Id)).Take(1).ToArray();
-        if (selected.Length > 0)
-            return RequirementPage(state, state.Requirements.Outcomes.FindIndex(r => r.Id == selected[0].Id))
-                .Where(requirement => remaining.Contains(requirement.Id)).ToArray();
-        return selected.Length == 0 ? state.Requirements.Outcomes.Take(1).ToArray() : selected;
+        if (CurrentBlock(state) is { } block)
+        {
+            remaining.IntersectWith(block.RequirementIds);
+            if (remaining.Count == 0) remaining.UnionWith(block.RequirementIds);
+        }
+        var first = originals.FindIndex(requirement => remaining.Contains(requirement.Id));
+        return first < 0 ? originals.Take(1).ToArray() :
+            RequirementPage(state, first).Where(requirement => remaining.Contains(requirement.Id)).ToArray();
     }
 
     private static string[] SelectionRequirementIds(PlanningSession state)
@@ -576,7 +578,7 @@ internal static partial class PlanningCompactConstruction
         return state.Requirements!.Outcomes.Where(r => selected.Contains(r.Id) && valid.Contains(r.Id)).Select(r => r.Id).ToArray();
     }
 
-    internal static JsonObject ImplementationContext(PlanningSession state)
+    internal static JsonObject ImplementationContext(PlanningSession state, ImplementationDirectory? directory = null)
     {
         var compact = State(state);
         var progress = new SelectionFacts(state, reconsiderUnstartedBlock: true);
@@ -591,7 +593,6 @@ internal static partial class PlanningCompactConstruction
         var scopeOffset = ScopeOffset(state);
         var rebuild = state.Construction!.RebuildTasks.Count > 0 ? RebuildDirectory(state, selection: true) : null;
         var outcomes = state.Requirements!.Outcomes;
-        var remaining = state.Construction!.Requirements.Where(r => r.Status != "closed").Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
         // Fresh selection reuses a bounded original page so adjacent constraints
         // inform the immediate step. Drafts and Judges retain selected clauses only.
         var selected = SelectionAnchor(state);
@@ -610,10 +611,8 @@ internal static partial class PlanningCompactConstruction
             ["acceptedRevision"] = LatestReviewedRevision(state),
             ["overallProgress"] = OverallProgress(state, progress),
             ["availableResults"] = progress.Results,
-            ["baseHash"] = PlanningConstruction.Hash(state.Plan),
             ["requirements"] = RequirementNodes(state, selected.Select(r => r.Id).Where(id => !suppliedRequirements.Contains(id))),
-            ["requirementCount"] = remaining.Count, ["requirementPage"] = selected.Length == 0 ? 0 : outcomes.FindIndex(r => r.Id == selected[0].Id),
-            ["originalRequirementCount"] = outcomes.Count,
+            ["requirementCount"] = progress.RequirementIds.Length,
             ["nextRequirements"] = nextRequirement < outcomes.Count ? "page:requirements:" + nextRequirement : null,
             ["requirementsDirectory"] = "page:requirements:0",
             ["globalConstraints"] = Sources(state, compact.GlobalSourceIds), ["instructions"] = state.Request.Policy.Instructions,
@@ -626,11 +625,11 @@ internal static partial class PlanningCompactConstruction
             ["evidence"] = state.Construction.Evidence?.DeepClone(),
             ["diagnostics"] = PlanningJsonTransport.Diagnostics(state.Diagnostics),
             ["rebuild"] = rebuild,
-            ["reselection"] = ReselectionContext(state),
-            ["budget"] = new JsonObject { ["remainingCalls"] = PlanningModelCalls.RemainingCalls(state) }
+            ["reselection"] = ReselectionContext(state)
         };
-        if (compact.CurrentStep is null && state.Construction.Candidate is null && state.Plan is { } accepted &&
-            new TaskPlanSymbols(accepted).Tasks.Count > 2 * TaskInterfacePageSize &&
+        directory ??= new(state);
+        if (compact.CurrentStep is null && state.Construction.Candidate is null && state.Plan is not null &&
+            directory.Symbols.Tasks.Count > 2 * TaskInterfacePageSize &&
             state.Construction.Evidence?.ContainsKey("page:producer-index:0") != true)
             context["producerPageIndex"] = "page:producer-index:0";
         // Historical evidence remains retrievable even when a changed baseline
@@ -652,25 +651,15 @@ internal static partial class PlanningCompactConstruction
             context["completionBlockers"] = new JsonArray(progress.TechnicalFindings.DistinctBy(finding => (finding.Code, finding.Location))
                 .Take(4).Select(finding => (JsonNode)new JsonObject { ["code"] = finding.Code, ["location"] = finding.Location }).ToArray());
         }
-        {
-            // The anchor and issued continuation already identify the displayed
-            // page. These storage counters add no requirement text or authority.
-            context.Remove("requirementPage");
-            context.Remove("originalRequirementCount");
-            // The issued response schema already pins the exact baseline hash.
-            // Host admission enforces the captured cumulative call allowance.
-            context.Remove("baseHash");
-            context.Remove("budget");
-        }
         if (state.Construction.Evidence is { Count: > 0 })
         {
             // Preserve requested originals and useful bounded navigation together.
             // Historical presentation keeps its earlier suppression of excerpts.
-            foreach (var directory in new[] { "scopes", "interfaces" })
-                foreach (var item in (context[directory] as JsonArray ?? []).OfType<JsonObject>())
+            foreach (var name in new[] { "scopes", "interfaces" })
+                foreach (var item in (context[name] as JsonArray ?? []).OfType<JsonObject>())
                 {
-                    if (directory == "scopes" && item["owner"]?.ToString() is { } owner &&
-                        new TaskPlanSymbols(state.Plan!).Tasks.TryGetValue(owner, out var site))
+                    if (name == "scopes" && item["owner"]?.ToString() is { } owner &&
+                        directory.Symbols.Tasks.TryGetValue(owner, out var site))
                         item["objectiveEvidence"] = TaskObjectiveAddress(site.Task, 0);
                     item.Remove("question"); item.Remove("questionComplete");
                 }
@@ -684,20 +673,22 @@ internal static partial class PlanningCompactConstruction
             context["completionOnly"] = CompletionOnly(state);
             context["continuation"] = ContinuationContext(state);
         }
-        var operationPages = KnownOperationPages(state);
-        if (state.Construction.Checkpoints.Count == 0 && state.Discovery.Sources.Count > 0 && outcomes.Count > 1)
+        var operationPages = directory.Operations;
+        if (state.Construction.Checkpoints.Count == 0 && state.Discovery.Sources.Count > 0 &&
+            (outcomes.Count > 1 || CurrentBlock(state) is { InformationNeeds.Count: > 0 } ||
+                outcomes.Any(requirement => requirement.Commitments is { Count: > 0 })))
             context["initialCapabilityCheck"] = new JsonObject
             {
                 ["sources"] = List(state.Discovery.Sources.Take(8).Select(source => source.Id)),
                 ["sourceCount"] = state.Discovery.Sources.Count,
-                ["selection"] = "Select the indispensable effect with the least established support first. Use discovery to check its direct or composed implementation before building dependent work."
+                ["selection"] = "Start with the least certain required effect, including verification or cleanup. Select discovery to inspect the available sources and their compositions. Clarify a missing caller fact."
             };
-        context["knownOperations"] = operationPages.FirstOrDefault().Page;
+        context["knownOperations"] = operationPages.FirstOrDefault().Page?.DeepClone();
         ShowListedOperationsForDiscovery(state, context);
         foreach (var suggested in SuggestedOperationPages(state, operationPages, context["rebuild"]))
         {
             context["evidence"] ??= new JsonObject();
-            context["evidence"]![suggested.Address] = suggested.Page;
+            context["evidence"]![suggested.Address] = suggested.Page.DeepClone();
         }
         AddNavigationCompositions(state, context, known: true);
         {

@@ -152,12 +152,12 @@ internal static partial class PlanningCompactConstruction
         if (state.PendingCall is not null || state.Construction!.Candidate is not null ||
             State(state).CurrentStep is not null || State(state).ReplacementScope is not null || state.EditablePaths is not null ||
             state.Diagnostics.Any(diagnostic => diagnostic.Required) ||
+            checkpoint.Step?.BoundaryTransitions is not { Count: > 0 } claims || checkpoint.InvalidatedTaskIds.Count != 0 ||
             state.Plan is null || state.Plan.Choices.Any(choice => choice.Selected is null) ||
             !RebuildTasksPresent(state, state.Plan)) return null;
         var baseline = PlanningConstruction.Hash(state.Plan);
         var review = HybridWorkflowPlanner.ReviewedCheckpoint(state, checkpoint);
-        if (checkpoint.Step?.BoundaryTransitions is not { Count: > 0 } claims ||
-            checkpoint.InvalidatedTaskIds.Count != 0 || review is null && !AcceptedBlockCheckpointAuthority(state, checkpoint) ||
+        if (review is null && !AcceptedBlockCheckpointAuthority(state, checkpoint) ||
             !BoundaryBaselineCurrent(state, checkpoint, review)) return null;
         foreach (var claim in OrderedBoundaryClaims(state.Plan, claims))
         {
