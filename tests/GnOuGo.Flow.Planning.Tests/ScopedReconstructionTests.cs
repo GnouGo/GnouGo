@@ -30,6 +30,41 @@ public sealed class ScopedReconstructionTests
     }
 
     [Fact]
+    public async Task OperatorCanReplaceAnUnrepresentableFieldRepairAtItsClarification()
+    {
+        var state = await StoppedAsync();
+        var runtime = new TestRuntime();
+        var planner = new HybridWorkflowPlanner();
+        var scoped = await planner.AdvanceAsync(state, new()
+        {
+            Kind = "revise", ExpectedRevision = state.Revision, ArtifactHash = state.ComputeArtifactHash(),
+            PreserveRequirements = true, Text = "Guard the result and retain its failure reason.",
+            EditablePaths = ["/tasks/result/requires"]
+        }, runtime, PlannerFixture.Ct);
+        scoped.Status = PlanningStatus.Clarification;
+        scoped.PendingQuestions = [new("branch", "May this assertion become a conditional?", [], null)];
+        scoped = PlannerFixture.Clone(scoped);
+        var command = Reconstruct(scoped, Conditional());
+        var next = await planner.AdvanceAsync(scoped, command, runtime, PlannerFixture.Ct);
+        Assert.Equal(PlanningConstruction.Hash(scoped.Plan), PlanningConstruction.Hash(next.Plan));
+        Assert.NotEqual(PlanningConstruction.Hash(next.Plan), next.Construction!.Candidate!.Hash);
+        Assert.False(next.Construction.Candidate.BusinessReviewed);
+        Assert.Null(next.ApprovedHash);
+        Assert.Empty(runtime.Calls);
+        Assert.Single(scoped.PendingQuestions!);
+
+        var stale = PlannerFixture.Clone(scoped);
+        stale.Construction!.Candidate!.BaseHash = "another plan";
+        await Assert.ThrowsAsync<PlanningConflictException>(() => planner.AdvanceAsync(stale, command, runtime, PlannerFixture.Ct));
+        var issued = PlannerFixture.Clone(scoped);
+        issued.PendingCall = new();
+        await Assert.ThrowsAsync<PlanningConflictException>(() => planner.AdvanceAsync(issued, command, runtime, PlannerFixture.Ct));
+        var ordinary = PlannerFixture.Clone(scoped);
+        ordinary.Construction!.Candidate = null;
+        await Assert.ThrowsAsync<PlanningConflictException>(() => planner.AdvanceAsync(ordinary, command, runtime, PlannerFixture.Ct));
+    }
+
+    [Fact]
     public async Task ReconstructsInPlaceOnlyAfterOrdinaryReview()
     {
         var state = await StoppedAsync();

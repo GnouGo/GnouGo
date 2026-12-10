@@ -35,8 +35,9 @@ public sealed partial class HybridWorkflowPlanner(TimeProvider? timeProvider = n
             throw new ArgumentException("EditablePaths requires an explicit implementation revision with preserveRequirements: true.");
         if (command.ReconstructedTasks is not null && (command.Kind != "revise" || command.PreserveRequirements != true ||
             command.EditablePaths is not null || session.Construction is not { Complete: false } ||
-            session.Status != PlanningStatus.Stopped || session.Plan is null || session.ApprovedHash is not null))
-            throw new PlanningConflictException("Reconstruction requires an unapproved stopped construction and explicit replacement tasks.");
+            session.Plan is null || session.ApprovedHash is not null ||
+            session.Status != PlanningStatus.Stopped && !AwaitingScopedRepairAnswer(session)))
+            throw new PlanningConflictException("Reconstruction requires explicit replacement tasks on a stopped construction or a pending scoped repair clarification.");
         if (command.Kind == "advance" && (PlanningStatus.IsWaiting(session.Status) || PlanningStatus.IsTerminal(session.Status))) return session;
         if (session.Status is PlanningStatus.Saved or PlanningStatus.Saving or PlanningStatus.Cancelled)
             throw new PlanningConflictException("This planning session is closed.");

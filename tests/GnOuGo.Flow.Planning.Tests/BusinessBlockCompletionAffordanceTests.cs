@@ -761,6 +761,9 @@ public sealed class BusinessBlockCompletionAffordanceTests
     [InlineData("sibling")]
     [InlineData("invalidated")]
     [InlineData("public_return")]
+    [InlineData("whole_result")]
+    [InlineData("missing_port")]
+    [InlineData("invalidated_whole_result")]
     public async Task ImportedSequenceCanRequestReviewWithoutClosingItsFrontier(string variant)
     {
         var (state, runtime) = await Partial();
@@ -779,13 +782,14 @@ public sealed class BusinessBlockCompletionAffordanceTests
                 body.Tasks.Add(producer);
                 imported.TaskIds.Add(producer.Id);
             }
-        var wrapper = new PlanTask { Id = "workflow", Kind = "sequence", Body = body };
+        var wrapper = new PlanTask { Id = "workflow", Kind = "sequence", Objective = "Compute the requested result.", Body = body };
         plan.Root = new() { Tasks = [wrapper] };
         if (variant == "guarded") wrapper.Requires = new() { Kind = "boolean", Boolean = true };
         if (variant == "branch") { wrapper.Kind = "conditional"; wrapper.Condition = new() { Kind = "boolean", Boolean = true }; }
         if (variant == "cleanup") { body.Always = body.Tasks; body.Tasks = []; }
         imported.TaskIds.Add(wrapper.Id);
         if (variant == "invalidated") imported.InvalidatedTaskIds.Add(wrapper.Id);
+        if (variant == "invalidated_whole_result") imported.InvalidatedTaskIds.Add("compute");
         const string scope = "/tasks/workflow/body";
         construction.OpenScopes = [scope, "/root"];
         if (variant == "sibling")
@@ -806,7 +810,7 @@ public sealed class BusinessBlockCompletionAffordanceTests
                 ["evidenceRequests"] = new JsonArray("page:interfaces:4") };
             Assert.Empty(PlanningContractValidation.ValidateInstance(read, request.StructuredOutputSchema!));
         }
-        if (variant is "sequence" or "cleanup" or "public_return") Assert.Equal(scope, menu["importedReviewScope"]?.ToString());
+        if (variant is "sequence" or "cleanup" or "public_return" or "whole_result" or "missing_port" or "invalidated_whole_result") Assert.Equal(scope, menu["importedReviewScope"]?.ToString());
         else Assert.Null(menu["importedReviewScope"]);
         compact.CurrentStep = step;
         step.Scope = scope;
@@ -817,10 +821,12 @@ public sealed class BusinessBlockCompletionAffordanceTests
         step.DependencyTaskIds = ["compute"];
         step.InputTaskIds = ["compute"];
         step.Inputs = [new() { Kind = "present", Source = "compute" }];
+        if (variant is "whole_result" or "missing_port" or "invalidated_whole_result")
+            step.Inputs = [new() { Kind = "output", Source = "compute", Port = variant == "missing_port" ? "missing" : null }];
         if (variant == "public_return") step.OutputNames = ["report"];
 
         var prepared = PlanningCompactConstruction.PrepareSelectedClosure(state);
-        if (variant != "sequence") { Assert.Null(prepared); return; }
+        if (variant is not ("sequence" or "whole_result")) { Assert.Null(prepared); return; }
         Assert.NotNull(prepared);
         var candidate = prepared.Construction!.Candidate!;
         Assert.True(candidate.Extension.CompleteBlock);

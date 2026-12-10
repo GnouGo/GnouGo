@@ -89,6 +89,13 @@ flags and requirement statuses. Replacing or withdrawing that candidate restores
 these fields for the same accepted plan, including after a restart. Accepting the
 revision commits the invalidations and requires review of the changed work.
 
+When a scoped field repair asks for clarification on its current accepted plan,
+the operator can supply explicit replacement tasks with a revision command. For
+example, a conditional can skip an operation and report the reason when an
+assertion would terminate execution. The session must have settled its issued
+call. The coordinator validates the replacement and submits it for business
+review before accepting it.
+
 At the start of a block with multiple expected results, implementation selection
 sees the configured discovery sources and can investigate the least certain
 indispensable effect first. Focused discovery can report a technical gap once
@@ -148,5 +155,7 @@ The inspection journal records a skipped selection when the coordinator actually
 3. One decision can select a reusable group or the operations for a multi-task fragment. The compiler checks the bindings, controls, exports and cleanup. An exact accepted prerequisite binding advances the exploration counter once, even when the obligation remains open. Conflicting or denied contracts supply no new selected-contract credit.
 4. A validated fragment becomes a checkpoint. A selected closure may reuse a public return when the accepted producer, input and bound value agree. The coordinator can checkpoint a mechanically selected close step and prepare its candidate in the same advance. Each preparation goes forward from selection to candidate, and interruption resumes from the last durable checkpoint.
 5. Local business review assesses the completed block. Global business review assesses the complete plan against all originals. Approval identifies the compiled artifact. Execution then supplies the actual returns and effects, and the scenario oracle records the independent readback.
+
+A block may cite a whole operation result when the compiler resolves that exact input at the selected scope and its accepted checkpoint is current. Reaffirming a public return requires the same binding, including its kind and port.
 
 The host measures packing alternatives with the complete serialized request. The issued request retains its component breakdown. Above the phase target, even a small evidence collection can move bulky, unrelated original records behind content-bound reads. The latest explicit read, active scope, selected interfaces and required evidence stay available. Mandatory material still goes through ordinary input admission. Fresh issued decisions also bind the original prompt, requirement statuses, suspended consumers and candidate content; recovery verifies each older decision with its captured fingerprint version.

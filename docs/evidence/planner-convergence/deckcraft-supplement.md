@@ -79,3 +79,11 @@ The operator stopped the repeated reads. The cancellation reached revision 103 a
 | Supplement planning balance after all liabilities | €23.988105 |
 
 The cancelled owner had one accepted technical checkpoint, zero of eight original or clarification obligations closed, and zero of six public outputs bound. Its workspace contained only the staged illustration. Execution, publication and independent downloads had not started. The campaign requires an exact disposition for request 47 before it can admit the next owner.
+
+## Verified retention and linked continuation
+
+The operator authorized the exact revision 103 preview on December 10. A cold read verified stored closure `f89a30130b7296856283069dba6c23522d8546d391b266822b5f9c4828b30dd5`. The journal retains the entire €0.5700437586365730078304928604 application reservation. Dispatch remains unknown. The closure prevents both replay and continuation of the old session.
+
+Session `e773a9e3d1064c65b5d44c22490397b1` imported the plan into the new workspace. All 105 accepted producers were current. The operator verified 15 authenticated source records and the eight original or clarification obligations after rebinding. At revision 12 the model selected four legal producer inputs. The ordinary business review at revision 15 requested French explanations on slide 2. A later review also required the final save, reopen and inspection to depend on successful title and chart corrections and to preserve failure reasons.
+
+At revision 49 the issued decision selected 37 current producers, including three whole operation results. The completion check required a named port even for those whole results. Rechecking the same selection with the compiler at its original scope gives one eligible checkpoint and sends the unchanged plan to business review. The reproduction used zero provider calls. The focused planner suite passed 101 tests, including scoped reconstruction at a pending repair clarification.

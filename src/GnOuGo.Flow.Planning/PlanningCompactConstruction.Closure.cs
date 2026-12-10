@@ -248,10 +248,18 @@ internal static partial class PlanningCompactConstruction
         var symbols = new TaskPlanSymbols(plan);
         return step.CloseRequirementIds.All(id => step.RequirementIds.Contains(id) && CanClaimRequirementCompletion(state, id) &&
                 contributions.Any(checkpoint => checkpoint.RequirementIds.Contains(id))) &&
-            step.Inputs.All(input => input is { Kind: "output", Source: { } source, Port: { } port } &&
+            step.Inputs.All(input => input is { Kind: "output", Source: { } source } &&
                 contributions.Any(checkpoint => checkpoint.TaskIds.Contains(source)) &&
                 symbols.Tasks.TryGetValue(source, out var site) && site.Scope.Path == step.Scope &&
-                NavigationPorts(state, site.Task).Contains(port, StringComparer.Ordinal));
+                (input.Port is { } port ? NavigationPorts(state, site.Task).Contains(port, StringComparer.Ordinal) : input.SelectedFields is null)) &&
+            WholeResultsResolve(state, step);
+    }
+
+    private static bool WholeResultsResolve(PlanningSession state, PlanningConstructionStep step)
+    {
+        if (!step.Inputs.Any(input => input is { Kind: "output", Port: null })) return true;
+        var validation = InspectImportedInterfaces(state, step);
+        return validation.Interfaces.TryGetValue(step.Scope, out var interfaces) && interfaces.Count == step.Inputs.Count;
     }
 
     internal static void ValidateSelectedCloseScopes(PlanningSession state, PlanningConstructionStep step)

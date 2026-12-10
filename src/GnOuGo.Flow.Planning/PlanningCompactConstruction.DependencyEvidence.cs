@@ -365,14 +365,15 @@ internal static partial class PlanningCompactConstruction
             if (input is not { Source: { } id, SelectedFields: null } || !symbols.Tasks.TryGetValue(id, out var site) || site.Scope.Path != step.Scope)
                 return [];
             if (input is { Kind: "present", Port: null }) continue;
-            if (input is not { Kind: "output", Port: { } port } || !NavigationPorts(state, site.Task).Contains(port, StringComparer.Ordinal))
+            if (input.Kind != "output" || input.Port is { } port && !NavigationPorts(state, site.Task).Contains(port, StringComparer.Ordinal))
                 return [];
         }
+        if (!WholeResultsResolve(state, step)) return [];
         foreach (var name in step.OutputNames)
         {
             var bindings = plan.Root.Outputs.Where(output => output.Name == name).ToArray();
-            if (bindings is not [{ Value: { Kind: "output", Source: { } source, Port: { } port, SelectedFields: null } }] ||
-                !step.Inputs.Any(input => input.Source == source && input.Port == port)) return [];
+            if (bindings is not [{ Value: { Kind: "output", Source: not null, SelectedFields: null } bound }] ||
+                !step.Inputs.Any(input => TaskPlanRevisions.Same(bound, input))) return [];
         }
         if (imported is not null) return [imported];
         var contributions = construction.Checkpoints.Where((checkpoint, index) => SelectedCheckpointResult(state, index) is not null &&

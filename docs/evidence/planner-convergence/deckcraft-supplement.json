@@ -425,5 +425,62 @@
     },
     "tentative_revision_fix": "4a3f7b1c43dc96e347945782cde5cda0d0fcf518",
     "sibling_reservation_fix": "863c621235d6f82fe9f240611c412ab8eb15b744"
+  },
+  "revision_103_continuation": {
+    "retention": {
+      "owner": "deckcraft-195412c1-import",
+      "session_id": "057c04671d514074bc21ae161a1ce2f2",
+      "revision": 103,
+      "logical_request": 47,
+      "physical_attempt": 1,
+      "request_id_sha256": "f8f65fe6b14137f969fd1fa36156e56a08da5bb6a9f2d135ff2259a30bbaa338",
+      "preview_evidence_sha256": "78ad1ce5552b72c1cb50921184d92b48de1550eb4900034ab8ecb72e52311b71",
+      "stored_closure_sha256": "f89a30130b7296856283069dba6c23522d8546d391b266822b5f9c4828b30dd5",
+      "authorization_sha256": "2c727fca9a5b65b3a97328d795468925ebedb67334a7e70965213d05edc7b495",
+      "retained_at": "2026-12-10T20:36:46.3896722+00:00",
+      "verified_by_cold_read": true,
+      "outcome": "inconclusive",
+      "dispatch_certainty": "unknown",
+      "application_reservation_eur": "0.5700437586365730078304928604",
+      "replay_forbidden": true,
+      "continuation_forbidden": true
+    },
+    "opening_audit": {
+      "ceiling_eur": 290,
+      "http_physical_attempts": 5308,
+      "known_eur": "228.20099066066688509030114146",
+      "unknown_http_attempts": 21,
+      "reserved_http_eur": "12.92652482227947159442830313",
+      "http_exposure_within_existing_supplement_eur": "4.2729577724506730591923289692",
+      "separate_application_reservations_eur": "2.9889374735633633391222688776",
+      "execution_verification_eur": "8.75",
+      "admissible_planning_eur": "23.98810475398596360168540215",
+      "cold_and_warm_agree": true,
+      "new_grants": 0
+    },
+    "owner": "deckcraft-9a25d099-r103",
+    "session_id": "e773a9e3d1064c65b5d44c22490397b1",
+    "prior_session_id": "057c04671d514074bc21ae161a1ce2f2",
+    "prior_plan_sha256": "99504283287bc9f11d6d26b178c042283861da3082e5dee160b00c88be376ad8",
+    "rebound_plan_sha256": "48aa15beaaee0043508b7b12bfbb9efd057686ee14c7a599e973ff7aa818dac5",
+    "imported_tasks": 105,
+    "invalidated_on_import": 0,
+    "authenticated_source_count": 15,
+    "original_and_clarification_obligations": 8,
+    "local_business_review_revision": 15,
+    "whole_result_reproduction": {
+      "revision": 49,
+      "selected_inputs": 37,
+      "invalidated_selected_producers": 0,
+      "direct_whole_results": [
+        "step_4_save_before",
+        "step_4_inspect_deck",
+        "step_6_reopen_before"
+      ],
+      "original_eligible_checkpoints": 0,
+      "corrected_eligible_checkpoints": 1,
+      "corrected_review_candidate_sha256": "48aa15beaaee0043508b7b12bfbb9efd057686ee14c7a599e973ff7aa818dac5",
+      "provider_calls_in_reproduction": 0
+    }
   }
 }
