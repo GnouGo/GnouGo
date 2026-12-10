@@ -355,9 +355,8 @@ internal static partial class PlanningConstruction
                     value = ScopeEvidence(state, id);
                     break;
                 case "contract":
-                    var contracts = state.Catalog!.Capabilities.Concat(state.Discovery.Resolved)
-                        .Where(c => TaskOperations.Describe(c).Id == id).DistinctBy(c => (c.Id, c.Version)).ToArray();
-                    if (contracts.Length == 1) value = ContractNode(contracts[0]);
+                    var matches = PlanningCompactConstruction.RetainedContracts(state).Where(c => TaskOperations.Describe(c).Id == id);
+                    if (PlanningCompactConstruction.UniqueAllowedContract(state, matches) is { } exact) value = ContractNode(exact);
                     break;
                 case "page":
                     var page = id.Split(':');

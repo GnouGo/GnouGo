@@ -65,11 +65,13 @@ public sealed partial class HybridWorkflowPlanner
         {
             if (state.PendingCall is null)
             {
-                var transition = PlanningCompactConstruction.PrepareAcceptedTransition(state);
+                var phase = compact.CurrentBlockId is null ? PlanningCompactConstruction.SelectPurpose : PlanningCompactConstruction.ImplementationPurpose;
+                var transition = PlanningCompactConstruction.PrepareAcceptedTransition(state, out var resolution);
                 if (transition is not null && transition.Construction!.Candidate is null)
                 {
                     state.Construction = transition.Construction;
                     state.Diagnostics = transition.Diagnostics;
+                    if (resolution is not null) PlanningInspection.Record(state, phase, "skipped", resolution);
                     await runtime.CheckpointAsync(state, ct);
                     return;
                 }
@@ -84,6 +86,7 @@ public sealed partial class HybridWorkflowPlanner
                         state.Construction = closure.Construction;
                         state.Phase = closure.Phase;
                         state.Diagnostics = closure.Diagnostics;
+                        if (resolution is not null) PlanningInspection.Record(state, phase, "skipped", resolution);
                         await runtime.CheckpointAsync(state, ct);
                         return;
                     }
@@ -106,6 +109,7 @@ public sealed partial class HybridWorkflowPlanner
             state.Construction = selectedClosure.Construction;
             state.Phase = selectedClosure.Phase;
             state.Diagnostics = selectedClosure.Diagnostics;
+            PlanningInspection.Record(state, PlanningConstruction.DraftPurpose, "skipped", "The selected closure has an exact host-prepared candidate.");
             await runtime.CheckpointAsync(state, ct);
             return;
         }

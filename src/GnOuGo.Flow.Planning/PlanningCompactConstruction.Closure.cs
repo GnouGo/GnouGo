@@ -307,9 +307,13 @@ internal static partial class PlanningCompactConstruction
         return probe;
     }
 
-    internal static PlanningSession? PrepareAcceptedTransition(PlanningSession state)
+    internal static PlanningSession? PrepareAcceptedTransition(PlanningSession state) => PrepareAcceptedTransition(state, out _);
+
+    internal static PlanningSession? PrepareAcceptedTransition(PlanningSession state, out string? resolution)
     {
-        return AcceptedTransitions(state).FirstOrDefault()?.State;
+        var next = AcceptedTransitions(state).FirstOrDefault();
+        resolution = next is { Kind: not "navigation" } ? next.Reason : null;
+        return next?.State;
     }
 
     private sealed record AcceptedTransition(string Kind, string Reason, int? Checkpoint, PlanningSession State);
