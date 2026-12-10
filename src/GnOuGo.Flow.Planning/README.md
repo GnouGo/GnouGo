@@ -23,6 +23,11 @@ the planner compares its full contents with the current accepted interface.
 A matching page offers its producers and ports under the usual scope and type
 checks. A superseded page remains available as historical evidence.
 
+An imported sequence can remain open while the planner submits its accepted
+actions for business review. The planner cites the effects and values in their
+own scope. This review covers the cited behavior. Later tasks can extend the
+sequence, and public outputs still require their own bindings.
+
 A separate loop can iterate an explicitly selected collection exported by a
 closed control in the same scope and business block when an accepted transform
 in the current implementation step already reads that exact port. The compiler

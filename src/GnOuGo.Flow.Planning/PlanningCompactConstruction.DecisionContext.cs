@@ -355,6 +355,7 @@ internal static partial class PlanningCompactConstruction
             {
                 var required = (State(state).SuspendedSteps ?? []).Where(Active).Select(item => item.Consumer.Scope)
                     .Append(State(state).ReplacementScope).Append(State(state).CurrentStep?.Scope).Append(CheckedRebuildScope(page["rebuild"]))
+                    .Append(page["importedReviewScope"]?.ToString())
                     .OfType<string>().ToHashSet(StringComparer.Ordinal);
                 // Keep the page anchor and every retained consumer/repair boundary.
                 // Optional rows remain reachable from the exact first omission.

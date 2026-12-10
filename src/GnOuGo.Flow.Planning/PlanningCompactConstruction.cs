@@ -539,6 +539,8 @@ internal static partial class PlanningCompactConstruction
     {
         schema["title"] = purpose;
         var offersRootClose = purpose == ImplementationPurpose && ConstructionDecisionActions.OffersRootClose(schema);
+        if (purpose == ImplementationPurpose && context["importedReviewScope"] is not null)
+            instructions += "\nUse the producer index to find the accepted actions for the active block. If they satisfy it, select kind:close in importedReviewScope. In inputs cite present for effects or an exact output port for values. Name those tasks in dependencyTaskIds and leave closeScopes, closeRequirementIds and outputNames empty. This requests a fresh business review and keeps the sequence open for the remaining work.";
         if (offersRootClose && context["dependencyCheckpoints"] is not null)
             instructions += "\nInspect dependencyCheckpoints for accepted tasks and closed branch exports. To claim this block from those contributions, select close at the root with closeScopes:[], no requirement closures, and exact output ports for values or present inputs for supporting effects. In dependencyTaskIds name the tasks grounding those inputs. Any named public return must already bind to one of the selected output ports. An outstanding prerequisite keeps the claim open. The current block receives ordinary business review.";
         if (purpose == ImplementationPurpose && context["completionRequirementIds"] is JsonArray { Count: > 0 })
@@ -628,10 +630,16 @@ internal static partial class PlanningCompactConstruction
             ["reselection"] = ReselectionContext(state)
         };
         directory ??= new(state);
+        if (compact.CurrentStep is null && state.Construction.Candidate is null && compact.ReplacementScope is null &&
+            state.EditablePaths is null && CurrentBlock(state) is { Dependencies.Count: 0 } &&
+            ImportedBaseline(state) is { } imported && !BusinessBlockCheckpoints(state).Any(checkpoint => checkpoint.TaskIds.Count > 0) &&
+            ImportedSequenceFrontier(state, directory.Symbols, imported) is { } frontier &&
+            (context["scopes"] as JsonArray ?? []).Any(row => row?["path"]?.ToString() == frontier))
+            context["importedReviewScope"] = frontier;
         if (compact.CurrentStep is null && state.Construction.Candidate is null && state.Plan is not null &&
             directory.Symbols.Tasks.Count > 2 * TaskInterfacePageSize &&
             state.Construction.Evidence?.ContainsKey("page:producer-index:0") != true)
-            context["producerPageIndex"] = "page:producer-index:0";
+            context["producerPageIndex"] = context["importedReviewScope"] is null ? "page:producer-index:0" : ProducerPageIndex(state, 0);
         // Historical evidence remains retrievable even when a changed baseline
         // makes its old finding inapplicable to this decision.
         if (compact.ReplacementScope is { } retryScope && state.Construction.Checkpoints.LastOrDefault() is { } latest &&

@@ -728,6 +728,89 @@ public sealed class BusinessBlockCompletionAffordanceTests
         Assert.Empty(Blocks(state));
     }
 
+    [Theory]
+    [InlineData("sequence")]
+    [InlineData("guarded")]
+    [InlineData("branch")]
+    [InlineData("cleanup")]
+    [InlineData("sibling")]
+    [InlineData("invalidated")]
+    [InlineData("public_return")]
+    public async Task ImportedSequenceCanRequestReviewWithoutClosingItsFrontier(string variant)
+    {
+        var (state, runtime) = await Partial();
+        var construction = state.Construction!;
+        var imported = Assert.Single(construction.Checkpoints);
+        imported.Step = null;
+        imported.Reviews.Clear();
+        imported.Fragment = new() { ["transition"] = "accepted_plan_baseline" };
+        var plan = state.Plan!;
+        var body = plan.Root;
+        if (variant == "sequence")
+            for (var index = 0; index < 12; index++)
+            {
+                var producer = new PlanTask { Id = "observation_" + index, Kind = "value", Objective = "Retain the observation.",
+                    Outputs = [new("value", new() { Kind = "number", Number = index })] };
+                body.Tasks.Add(producer);
+                imported.TaskIds.Add(producer.Id);
+            }
+        var wrapper = new PlanTask { Id = "workflow", Kind = "sequence", Body = body };
+        plan.Root = new() { Tasks = [wrapper] };
+        if (variant == "guarded") wrapper.Requires = new() { Kind = "boolean", Boolean = true };
+        if (variant == "branch") { wrapper.Kind = "conditional"; wrapper.Condition = new() { Kind = "boolean", Boolean = true }; }
+        if (variant == "cleanup") { body.Always = body.Tasks; body.Tasks = []; }
+        imported.TaskIds.Add(wrapper.Id);
+        if (variant == "invalidated") imported.InvalidatedTaskIds.Add(wrapper.Id);
+        const string scope = "/tasks/workflow/body";
+        construction.OpenScopes = [scope, "/root"];
+        if (variant == "sibling")
+        {
+            plan.Root.Tasks.Add(new() { Id = "sibling", Kind = "sequence", Body = new() });
+            construction.OpenScopes.Add("/tasks/sibling/body");
+        }
+        var hash = imported.PlanHash = PlanningConstruction.Hash(plan);
+        var compact = construction.Compact!;
+        var step = compact.CurrentStep!;
+        compact.CurrentStep = null;
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        var menu = PlanningRepairPatch.RequestContext(request);
+        if (variant == "sequence")
+        {
+            Assert.Contains(menu["producerPageIndex"]!["items"]!.AsArray(), row => row?["address"]?.ToString() == "page:interfaces:4");
+            var read = new JsonObject { ["baseHash"] = hash, ["step"] = null, ["clarifications"] = null,
+                ["evidenceRequests"] = new JsonArray("page:interfaces:4") };
+            Assert.Empty(PlanningContractValidation.ValidateInstance(read, request.StructuredOutputSchema!));
+        }
+        if (variant is "sequence" or "cleanup" or "public_return") Assert.Equal(scope, menu["importedReviewScope"]?.ToString());
+        else Assert.Null(menu["importedReviewScope"]);
+        compact.CurrentStep = step;
+        step.Scope = scope;
+        step.Kind = "close";
+        step.DiscoveryComplete = true;
+        step.CloseScopes = [];
+        step.BaseHash = hash;
+        step.DependencyTaskIds = ["compute"];
+        step.InputTaskIds = ["compute"];
+        step.Inputs = [new() { Kind = "present", Source = "compute" }];
+        if (variant == "public_return") step.OutputNames = ["report"];
+
+        var prepared = PlanningCompactConstruction.PrepareSelectedClosure(state);
+        if (variant != "sequence") { Assert.Null(prepared); return; }
+        Assert.NotNull(prepared);
+        var candidate = prepared.Construction!.Candidate!;
+        Assert.True(candidate.Extension.CompleteBlock);
+        Assert.Equal(hash, candidate.Hash);
+        Assert.Empty(candidate.Extension.CloseScopes);
+        Assert.True(HybridWorkflowPlanner.NeedsBusinessReview(prepared, candidate));
+        prepared.Phase = PlanningConstruction.LocalPurpose;
+        runtime.Respond = (_, _) => new() { Json = BusinessReviewProtocolTests.Report("ok") };
+        var reviewed = await BusinessReviewProtocolTests.Advance(prepared, runtime);
+        Assert.Equal(construction.OpenScopes, reviewed.Construction!.OpenScopes);
+        Assert.Equal(hash, PlanningConstruction.Hash(reviewed.Plan));
+        Assert.Single(PlanningCompactConstruction.SelectionContext(reviewed)["importedBaseline"]!["reviewedBlocks"]!.AsArray());
+        Assert.Null(reviewed.ApprovedHash);
+    }
+
     private static async Task<(PlanningSession State, TestRuntime Runtime)> Partial(bool selectedBoundOutput = false)
     {
         var (state, runtime) = await BusinessReviewProtocolTests.Ready();

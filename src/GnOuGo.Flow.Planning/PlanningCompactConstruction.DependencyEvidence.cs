@@ -328,12 +328,12 @@ internal static partial class PlanningCompactConstruction
         var construction = state.Construction!;
         var compact = State(state);
         if (state.Plan is not { } plan || CurrentBlock(state) is not { CompletionCheckpoint: null } block ||
-            compact.CurrentStep is not { Kind: "close", DiscoveryComplete: true, Scope: "/root", CloseScopes.Count: 0, CloseRequirementIds.Count: 0,
+            compact.CurrentStep is not { Kind: "close", DiscoveryComplete: true, CloseScopes.Count: 0, CloseRequirementIds.Count: 0,
                 Inputs.Count: > 0, OperationIds.Count: 0, GroupId: null, ReuseScopeOutputs: false, ContinuationBinding: null } step ||
             step.BlockId != block.Id || step.BaseHash != PlanningConstruction.Hash(plan) ||
             state.EditablePaths is not null || compact.ReplacementScope is not null || compact.ResumingStepId is not null ||
             compact.SuspendedSteps?.Any(Active) == true || HasUnfinishedRebuild(state) ||
-            compact.PendingCommitments.Any(item => item.Value.Count > 0) || !construction.OpenScopes.SequenceEqual(["/root"]) ||
+            compact.PendingCommitments.Any(item => item.Value.Count > 0) ||
             !step.RequirementIds.ToHashSet(StringComparer.Ordinal).SetEquals(block.RequirementIds) ||
             BusinessBlockCheckpoints(state).Any(checkpoint => checkpoint.TaskIds.Count > 0)) return [];
 
@@ -342,6 +342,12 @@ internal static partial class PlanningCompactConstruction
         if (!cited.SetEquals(step.InputTaskIds)) return [];
         var symbols = new TaskPlanSymbols(plan);
         var imported = block.Dependencies.Count == 0 ? ImportedBaseline(state) : null;
+        if (step.Scope != "/root" || !construction.OpenScopes.SequenceEqual(["/root"]))
+        {
+            if (imported is null || step.OutputNames.Count != 0 ||
+                ImportedSequenceFrontier(state, symbols, imported) != step.Scope ||
+                cited.Any(id => !symbols.Tasks.TryGetValue(id, out var site) || !site.Scope.Source.Tasks.Contains(site.Task))) return [];
+        }
         if (block.Dependencies.Count == 0)
         {
             // A successor's initial checkpoint has no predecessor business result. The judge
@@ -372,6 +378,25 @@ internal static partial class PlanningCompactConstruction
         var contributions = construction.Checkpoints.Where((checkpoint, index) => SelectedCheckpointResult(state, index) is not null &&
             checkpoint.TaskIds.Any(sources.Contains)).ToArray();
         return CoversDependencyInputs(state, sources, contributions) ? contributions : [];
+    }
+
+    private static string? ImportedSequenceFrontier(PlanningSession state, TaskPlanSymbols symbols, PlanningConstructionCheckpoint imported)
+    {
+        // A claim in an open, unconditional sequence describes its own actions.
+        // Groups, branches, loop items and cleanup have different execution conditions.
+        var open = state.Construction!.OpenScopes;
+        if (open.Count < 2) return null;
+        var leaf = open.Select(symbols.FindScope).OfType<TaskPlanSymbols.Scope>().MaxBy(scope => scope.Depth);
+        var path = new HashSet<string>(StringComparer.Ordinal);
+        for (var scope = leaf; scope is not null; scope = scope.Parent)
+        {
+            path.Add(scope.Path);
+            if (scope.Path == "/root") return path.SetEquals(open) ? leaf!.Path : null;
+            if (scope.Owner is not { Kind: "sequence", Requires: null, Condition: null } owner ||
+                scope.Source != owner.Body || scope.Parent?.Source.Tasks.Contains(owner) != true ||
+                !imported.TaskIds.Contains(owner.Id) || imported.InvalidatedTaskIds.Contains(owner.Id)) return null;
+        }
+        return null;
     }
 
     private static bool CoversDependencyInputs(PlanningSession state, HashSet<string> inputs, PlanningConstructionCheckpoint[] contributions)
