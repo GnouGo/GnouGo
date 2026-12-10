@@ -4047,5 +4047,707 @@
       "headroom_before_new_server_hold_eur": "1.9765485745775260431711088028",
       "new_known_eur": "5.62355707173151392218329403"
     }
+  },
+  "working_memory_qualification_2026_12_10": {
+    "source": "b361b306",
+    "baseline_branch_source": "f4cfa30c55e721ae114fa3a0afdad859be4c711e",
+    "archived_production_source": "7e0b96dd4f9673ee23900b15b8f3a8f214c34a56",
+    "new_paid_model_calls": 0,
+    "measurement_binaries_sha256": {
+      "baseline": {
+        "GnOuGo.Flow.Planning.dll": "49bc42171e810086f7037d0ae1e2bbd8d8e556fe30a5a6582811ef0f489149b5",
+        "GnOuGo.Flow.Core.dll": "3fe40356856e55907b2c4ecfee5383bf979ab21a4ec479ddedb32ed809b01be2",
+        "GnOuGo.Agent.Planning.Benchmark.dll": "ef628a58bdc2ed672244efddcf121ffdabefcfe966dffece859989981487a18d"
+      },
+      "candidate": {
+        "GnOuGo.Flow.Planning.dll": "6de70c138982ed0393a95e8b3c43e9c1c7c4ce3e863c31c6c01e89e2198ea742",
+        "GnOuGo.Flow.Core.dll": "a67136dcf67799135dbc96f0a4a84425d98ef28479affb3a99c667e0077cf8c2",
+        "GnOuGo.Agent.Planning.Benchmark.dll": "ef628a58bdc2ed672244efddcf121ffdabefcfe966dffece859989981487a18d"
+      }
+    },
+    "matched_decisions": [
+      {
+        "revision": 306,
+        "original_request_sha256": "d5e6cbf93a2db9ed6eb809a4358a1aab421f491e4efa5c5478278aba2f38b23c",
+        "original_response": "paired",
+        "baseline": {
+          "request_bytes": 227742,
+          "contextUtf8Bytes": 137921,
+          "evidenceSerializedBytes": 143637,
+          "activeEvidenceCount": 51,
+          "historicalEvidenceCount": 0,
+          "estimatedInputTokens": 76170,
+          "prepare_ms": 9628.4864,
+          "schema_validation_ms": 18.8076,
+          "allocated_bytes": 685534168,
+          "schema_findings": 0
+        },
+        "candidate": {
+          "request_bytes": 93540,
+          "contextUtf8Bytes": 54552,
+          "evidenceSerializedBytes": 6582,
+          "activeEvidenceCount": 1,
+          "historicalEvidenceCount": 50,
+          "estimatedInputTokens": 31436,
+          "prepare_ms": 2327.4894,
+          "schema_validation_ms": 5.6215,
+          "allocated_bytes": 146506400,
+          "schema_findings": 0
+        }
+      },
+      {
+        "revision": 308,
+        "original_request_sha256": "aab7e23ad786e08ab670d6fd216bf23806c67602a8562428d6c5ac16dbcd99e3",
+        "original_response": "missing",
+        "baseline": {
+          "request_bytes": 231190,
+          "contextUtf8Bytes": 140307,
+          "evidenceSerializedBytes": 147577,
+          "activeEvidenceCount": 55,
+          "historicalEvidenceCount": 0,
+          "estimatedInputTokens": 77320,
+          "prepare_ms": 9008.5469,
+          "schema_validation_ms": 8.5199,
+          "allocated_bytes": 708576760,
+          "schema_findings": 0
+        },
+        "candidate": {
+          "request_bytes": 92734,
+          "contextUtf8Bytes": 54075,
+          "evidenceSerializedBytes": 6046,
+          "activeEvidenceCount": 1,
+          "historicalEvidenceCount": 54,
+          "estimatedInputTokens": 31168,
+          "prepare_ms": 3472.017,
+          "schema_validation_ms": 7.5667,
+          "allocated_bytes": 150276960,
+          "schema_findings": 0
+        }
+      }
+    ],
+    "financial_audit": {
+      "ceiling_eur": 250,
+      "physical_attempts": 5228,
+      "unresolved_http_attempts": 19,
+      "known_cost_eur": "224.78582147386990924667215337",
+      "reserved_http_eur": "12.068736236625774378864961806",
+      "retained_prior_application_eur": "2.418894",
+      "rejected_application_eur": "0.681815",
+      "rejected_http_eur_included_above": "0.684543",
+      "protected_execution_eur": "8.75",
+      "arithmetic_headroom_eur": "1.294733",
+      "admitted_funding": null,
+      "refusal": "unretained_diagnostic_application_hold",
+      "model_dispatches": 0,
+      "qualification_http_ledger_read_ms": {
+        "cold": 573736.626,
+        "warm": 1744.4733,
+        "campaignLease": 27.4412,
+        "sameAccounting": true
+      },
+      "unresolved_hold": {
+        "requestFingerprint": "062da9f4736a86ea0ea352b21e31b90acf01dc468d035ee5d7a1d6645aad2cfe",
+        "attemptNumber": 1,
+        "verifiedUsage": false
+      },
+      "historical_changes": false
+    },
+    "autonomous_business_runs": 0,
+    "original_response_census": {
+      "logical_requests": 5229,
+      "receipts_without_request": 0,
+      "valid_paired_response": 5160,
+      "missing_receipt": 18,
+      "unstructured_request": 44,
+      "unreadable_original": 7,
+      "applied_actions": 0,
+      "provider_calls": 0,
+      "decoding_findings": [
+        {
+          "requestFingerprint": "18eebdec86d74d1a54fad0e2696f13fe7967575e38e763ad531f9b38cda93999",
+          "finding": "unreadable_original"
+        },
+        {
+          "requestFingerprint": "9dbc819cb4b06759c32f44bfbcf7c8ea811508e3dc6fc0a1d226a208209f9281",
+          "finding": "unreadable_original"
+        },
+        {
+          "requestFingerprint": "06c5c983570e7018c41860a416d4ca0ee39ceffd4e97c5a2b8f314ae9dd05e56",
+          "finding": "unreadable_original"
+        },
+        {
+          "requestFingerprint": "d3ad4e0bd0c5b24e4fb689dd9445e51f6cfc571ef4a709684ea7ea31d81d369e",
+          "finding": "unreadable_original"
+        },
+        {
+          "requestFingerprint": "779a23a47c7ffd77047f6f64fd1d410542c798249c810dfe3494aa47bfddda38",
+          "finding": "unreadable_original"
+        },
+        {
+          "requestFingerprint": "ad0166c73e28cec94b4b67cb18d52eb09900f3c0568464ca081d2e8f81756bd5",
+          "finding": "unreadable_original"
+        },
+        {
+          "requestFingerprint": "4c9b6cb2034aa95ef96ab9c3801aa90f299cdb1c31ec60d907237e58becfed13",
+          "finding": "unreadable_original"
+        }
+      ]
+    },
+    "generated_configurations": {
+      "original": 48,
+      "current": 128,
+      "group_choices": 32,
+      "scoped_rollback_recovery": 32,
+      "history_authority": 64
+    },
+    "captured_journal": {
+      "revision_306": {
+        "recorded_skips": 15,
+        "recorded_repeated_strategies": 0
+      },
+      "revision_308": {
+        "recorded_skips": 15,
+        "recorded_repeated_strategies": 0
+      },
+      "additional_paid_calls_avoided": null,
+      "fixture_skipped_technical_selection": 3,
+      "fixture_global_reviews": 3
+    },
+    "scripted_fixture": {
+      "scenarios": [
+        {
+          "scenario": "local",
+          "variants_verified": 2
+        },
+        {
+          "scenario": "read_transform",
+          "variants_verified": 2
+        },
+        {
+          "scenario": "nullable_defaults",
+          "variants_verified": 2
+        },
+        {
+          "scenario": "conditional",
+          "variants_verified": 2
+        },
+        {
+          "scenario": "collections",
+          "variants_verified": 2
+        },
+        {
+          "scenario": "protected_cleanup",
+          "variants_verified": 5
+        },
+        {
+          "scenario": "review_french",
+          "variants_verified": 8
+        },
+        {
+          "scenario": "review_distractors",
+          "variants_verified": 8
+        }
+      ],
+      "variants_verified": 31,
+      "gates_passed": true,
+      "provider_calls": 0
+    },
+    "shipping_representative_revisions": [
+      122,
+      156,
+      180,
+      306,
+      308
+    ],
+    "rejected_deckcraft_owner": {
+      "managed_states": 310,
+      "idle": 195,
+      "pending": 115,
+      "distinct_logical_requests": 114,
+      "regenerated_without_schema_findings": 115,
+      "phases_with_exact_read": {
+        "implementation": 10,
+        "discovery": 21,
+        "draft": 18,
+        "repair": 5
+      },
+      "simulated_exact_reads": 54,
+      "provider_calls": 0,
+      "delivery": {
+        "accepted_checkpoints": 17,
+        "obligations_closed": 0,
+        "obligations_total": 8,
+        "public_bindings": 0,
+        "requested_public_bindings": 6
+      }
+    },
+    "implementation_ci": {
+      "commit": "b361b306",
+      "success": 11,
+      "skipped": [
+        "windows-server"
+      ],
+      "planner_tests": 3633,
+      "browser_mcp_tests": 244,
+      "deterministic_planner": "https://github.com/GnouGo/GnouGo/actions/runs/48506591773/job/149013946338"
+    },
+    "local_validation": {
+      "release_errors": 0,
+      "release_warnings": 0,
+      "files_passed": 12,
+      "document_mcp_passed": 78,
+      "flow_persistence_passed": 44,
+      "flow_integrations_passed": 130,
+      "keyvault_core_passed": 25,
+      "server_selected_passed": 962,
+      "planner_passed": 3633,
+      "browser_mcp_concurrent": {
+        "passed": 233,
+        "failed": 11
+      },
+      "browser_mcp_retry": {
+        "passed": 33,
+        "failed": 0,
+        "covered_all_preceding_failures": true
+      },
+      "native_aot": {
+        "runtime": "win-x64",
+        "publish_exit": 0,
+        "standalone_exit": 0,
+        "paired_exit": 0
+      }
+    },
+    "managed_revision_census": {
+      "listed_runs": 94,
+      "authenticated_server_owners": 82,
+      "authenticated_owners_with_managed_revisions": 38,
+      "owners_without_managed_revisions": 44,
+      "unverifiable_server_owner_records": [
+        "deck-e004df59-baseline",
+        "deckcraft-8-fr-20261129-d",
+        "deckcraft-8-fr-20261203-f-form-59422162d747b76fd45c5b9db6fee481",
+        "deckcraft-8-fr-20261203-f-unsubmitted-0ef346652066f061598e4c9aff417de5",
+        "guard-67a7a411-compact-a",
+        "guard-a278b9fe-compact-a",
+        "guard-a4b2d224-compact-a",
+        "guard-a4b2d224-expanded-a",
+        "improve40-amazon-20261127-234035-form-27a5afcffafe1f3846d02e4999667931",
+        "improve40-amazon-20261127-234035-form-72addb0028c95c337b92e5f7320d2487",
+        "improve40-amazon-20261127-234035-form-a74e6e93ed84b5a1cfb640f572be4ef4",
+        "improve40-code-20261127-074346"
+      ],
+      "managed_revisions": 8464,
+      "expired": 6656,
+      "without_pending_decision": 1122,
+      "pending_revisions": 686,
+      "regenerated_revisions": 680,
+      "distinct_regenerated_original_request_hashes": 679,
+      "original_response_schema_findings": 0,
+      "regenerated_schema_findings": 0,
+      "owner_counts_fields": [
+        "owner",
+        "managed_revisions",
+        "expired",
+        "without_pending_decision",
+        "pending_revisions"
+      ],
+      "owner_counts": [
+        [
+          "amazon-08565ef2-fresh",
+          59,
+          0,
+          36,
+          23
+        ],
+        [
+          "amazon-3fbebc0c-fresh",
+          100,
+          0,
+          65,
+          35
+        ],
+        [
+          "amazon-98080f4a-fresh",
+          195,
+          0,
+          121,
+          74
+        ],
+        [
+          "amazon-a7791bc7-fresh",
+          28,
+          0,
+          18,
+          10
+        ],
+        [
+          "amazon-first-products-20261130-a",
+          233,
+          233,
+          0,
+          0
+        ],
+        [
+          "amazon-workbook-20261129-b",
+          200,
+          200,
+          0,
+          0
+        ],
+        [
+          "amazon-workbook-20261129-c",
+          208,
+          208,
+          0,
+          0
+        ],
+        [
+          "amazon-workbook-20261129-d",
+          216,
+          216,
+          0,
+          0
+        ],
+        [
+          "amazon-workbook-20261129-e",
+          99,
+          99,
+          0,
+          0
+        ],
+        [
+          "code-52a66f6b-b",
+          69,
+          69,
+          0,
+          0
+        ],
+        [
+          "code-e004df59-a",
+          61,
+          61,
+          0,
+          0
+        ],
+        [
+          "code-e61c955c-a",
+          182,
+          182,
+          0,
+          0
+        ],
+        [
+          "deck-2f90efe9-baseline-b",
+          81,
+          81,
+          0,
+          0
+        ],
+        [
+          "deck-a3d09d3a-a",
+          686,
+          686,
+          0,
+          0
+        ],
+        [
+          "deck-adc2b5e2-positions-a",
+          305,
+          0,
+          170,
+          135
+        ],
+        [
+          "deck-e004df59-baseline-b",
+          65,
+          65,
+          0,
+          0
+        ],
+        [
+          "deckcraft-646b5efb-fresh",
+          393,
+          0,
+          243,
+          150
+        ],
+        [
+          "deckcraft-7e0b96dd-fresh",
+          310,
+          0,
+          195,
+          115
+        ],
+        [
+          "deckcraft-8-fr-20261129-b",
+          377,
+          377,
+          0,
+          0
+        ],
+        [
+          "deckcraft-8-fr-20261129-c",
+          354,
+          354,
+          0,
+          0
+        ],
+        [
+          "deckcraft-8-fr-20261129-e",
+          365,
+          365,
+          0,
+          0
+        ],
+        [
+          "deckcraft-8-fr-20261130-a",
+          308,
+          308,
+          0,
+          0
+        ],
+        [
+          "deckcraft-8-fr-20261201-b",
+          286,
+          286,
+          0,
+          0
+        ],
+        [
+          "deckcraft-8-fr-20261201-c",
+          344,
+          344,
+          0,
+          0
+        ],
+        [
+          "deckcraft-8-fr-20261201-d",
+          236,
+          236,
+          0,
+          0
+        ],
+        [
+          "deckcraft-8-fr-20261201-e",
+          602,
+          602,
+          0,
+          0
+        ],
+        [
+          "deckcraft-8-fr-20261201-f",
+          332,
+          332,
+          0,
+          0
+        ],
+        [
+          "deckcraft-8-fr-20261201-g",
+          325,
+          325,
+          0,
+          0
+        ],
+        [
+          "deckcraft-8-fr-20261203-f",
+          676,
+          676,
+          0,
+          0
+        ],
+        [
+          "deckcraft-8-fr-20261204-g",
+          38,
+          38,
+          0,
+          0
+        ],
+        [
+          "deckcraft-8-fr-20261204-h",
+          64,
+          64,
+          0,
+          0
+        ],
+        [
+          "deckcraft-ac2afe0f-fresh",
+          267,
+          0,
+          164,
+          103
+        ],
+        [
+          "deckcraft-dac6d606-fresh",
+          108,
+          0,
+          80,
+          28
+        ],
+        [
+          "deckcraft-fresh-pr120-816d78d7-b",
+          228,
+          228,
+          0,
+          0
+        ],
+        [
+          "local-75e742f4-convergence",
+          12,
+          0,
+          8,
+          4
+        ],
+        [
+          "local-78199c2f-convergence",
+          19,
+          0,
+          14,
+          5
+        ],
+        [
+          "local-7e0b96dd-convergence",
+          12,
+          0,
+          8,
+          4
+        ],
+        [
+          "small-pr120-2d7b4dd2-a",
+          21,
+          21,
+          0,
+          0
+        ]
+      ],
+      "unpaired_managed_revisions": [
+        {
+          "run": "deckcraft-ac2afe0f-fresh",
+          "revision": 265,
+          "finding": "The managed revision has no retained logical request in the campaign journal."
+        },
+        {
+          "run": "deckcraft-ac2afe0f-fresh",
+          "revision": 266,
+          "finding": "The managed revision has no retained logical request in the campaign journal."
+        },
+        {
+          "run": "amazon-a7791bc7-fresh",
+          "revision": 26,
+          "finding": "The managed revision has no retained logical request in the campaign journal."
+        },
+        {
+          "run": "amazon-a7791bc7-fresh",
+          "revision": 27,
+          "finding": "The managed revision has no retained logical request in the campaign journal."
+        },
+        {
+          "run": "deck-adc2b5e2-positions-a",
+          "revision": 302,
+          "finding": "The managed revision has no retained logical request in the campaign journal."
+        },
+        {
+          "run": "deck-adc2b5e2-positions-a",
+          "revision": 303,
+          "finding": "The managed revision has no retained logical request in the campaign journal."
+        }
+      ],
+      "simulated_exact_reads": 283,
+      "simulated_reads_by_phase": {
+        "construction_discovery": 74,
+        "construction_draft": 99,
+        "replan": 16,
+        "construction_implementation": 94
+      },
+      "receipt_status_by_regenerated_revision": {
+        "paired": 678,
+        "missing": 2
+      },
+      "strict_schema_findings": {
+        "original": 0,
+        "response": 0,
+        "regenerated": 0
+      },
+      "decision_owners": [
+        {
+          "run": "amazon-08565ef2-fresh",
+          "revisions": 23,
+          "regenerated": 23,
+          "simulated_reads": 2
+        },
+        {
+          "run": "amazon-3fbebc0c-fresh",
+          "revisions": 35,
+          "regenerated": 35,
+          "simulated_reads": 14
+        },
+        {
+          "run": "amazon-98080f4a-fresh",
+          "revisions": 74,
+          "regenerated": 74,
+          "simulated_reads": 24
+        },
+        {
+          "run": "amazon-a7791bc7-fresh",
+          "revisions": 10,
+          "regenerated": 8,
+          "simulated_reads": 0
+        },
+        {
+          "run": "deck-adc2b5e2-positions-a",
+          "revisions": 135,
+          "regenerated": 133,
+          "simulated_reads": 80
+        },
+        {
+          "run": "deckcraft-646b5efb-fresh",
+          "revisions": 150,
+          "regenerated": 150,
+          "simulated_reads": 71
+        },
+        {
+          "run": "deckcraft-7e0b96dd-fresh",
+          "revisions": 115,
+          "regenerated": 115,
+          "simulated_reads": 54
+        },
+        {
+          "run": "deckcraft-ac2afe0f-fresh",
+          "revisions": 103,
+          "regenerated": 101,
+          "simulated_reads": 23
+        },
+        {
+          "run": "deckcraft-dac6d606-fresh",
+          "revisions": 28,
+          "regenerated": 28,
+          "simulated_reads": 15
+        },
+        {
+          "run": "local-75e742f4-convergence",
+          "revisions": 4,
+          "regenerated": 4,
+          "simulated_reads": 0
+        },
+        {
+          "run": "local-78199c2f-convergence",
+          "revisions": 5,
+          "regenerated": 5,
+          "simulated_reads": 0
+        },
+        {
+          "run": "local-7e0b96dd-convergence",
+          "revisions": 4,
+          "regenerated": 4,
+          "simulated_reads": 0
+        }
+      ],
+      "provider_calls": 0
+    },
+    "code_review_witness": {
+      "owner": "code-e004df59-a",
+      "paired_original_responses": 14,
+      "expired_managed_revisions": 61,
+      "new_execution": false
+    }
   }
 }

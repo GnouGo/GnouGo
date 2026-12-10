@@ -74,7 +74,7 @@ For a retained Server selection, discovery or extension request, run the followi
 dotnet run --project tests/GnOuGo.Agent.Planning.Benchmark -c Release -- --schema-portability decision-replay --workspace "<campaign workspace>" --campaign "<campaign>" --run "<run>" --revision <issued-revision>
 ```
 
-Use `--all-revisions` to enumerate the owner's retained managed revisions. The report counts idle and expired revisions, records per-decision regeneration findings, and verifies representative history reads in memory against their original bytes. No request is dispatched. Simulated evidence reads and historical provider responses have distinct counters.
+Use `--all-revisions` to enumerate the owner's retained managed revisions. The report counts idle and expired revisions, reports missing issued requests separately from conflicting originals, and verifies representative history reads in memory against their original bytes in every phase that offers them. No request is dispatched. Simulated evidence reads and historical provider responses have distinct counters.
 
 To validate each retained response against its original logical request, supply `--original-receipts` in place of `--revision`. This reads the campaign archive and reports paired responses, missing logical requests and missing receipts separately. It also works when managed planning revisions have expired. Regenerating a request still requires its exact retained revision.
 

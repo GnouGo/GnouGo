@@ -207,6 +207,34 @@ The final application audit exited on `unretained_diagnostic_application_hold` a
 
 ### Read-only reconciliation of the rejected discovery
 
-The original HTTP attempt and application reservation identify the same logical request, ordinal 114. The campaign journal contains a non-retryable HTTP 429 with provider code `credit_balance_exhausted`. The request and failure records exist, and the completion receipt and verified usage are absent. An audit that encounters an unresolved application hold now returns its request fingerprint and physical attempt number alongside the refusal. This lets the operator match it to an original without making a provider request.
+The original HTTP attempt and application reservation identify the same logical request, ordinal 114. The campaign journal contains a non-retryable HTTP 429 with provider code `credit_balance_exhausted`. The request and failure records exist, and the completion receipt and verified usage are absent. An audit that encounters an unresolved application hold now returns its request fingerprint and physical attempt number alongside the refusal. The new read-only audit returned physical attempt 1 and request fingerprint `062da9f4736a86ea0ea352b21e31b90acf01dc468d035ee5d7a1d6645aad2cfe`. It recorded zero model dispatches and zero historical changes.
 
 The €250 ceiling, €224.785821 measured at captured tariffs, €12.068736 for 19 unresolved HTTP attempts, €2.418894 in earlier application holds, €0.681815 on this request and €8.75 execution reserve yield €1.294733 arithmetic headroom. The €0.684543 HTTP reservation for ordinal 114 is already in the €12.068736. Both journals keep their respective holds. A billing disposition identifying this exact attempt and authorization through the campaign's reconciliation controls are prerequisites to any release. A separate spending authorization is required before a future live qualification.
+
+## Working memory qualification on the rejected DeckCraft owner
+
+The archived production planner from `7e0b96dd` has the same planner and Flow.Core source as the starting commit `f4cfa30c`. The two assemblies were measured with the same instrumented read-only replay executable, saved state and logical request. The final production planner was built from `b361b306`. Each revision was measured first with the archived planner and then with the candidate, in separate fresh processes on the same Windows host. Preparation includes production decision construction and request packing. Schema validation is timed separately. The elapsed times include host load. The allocation counter covers managed allocations on the preparing thread. Encrypted record lookup, HTTP accounting, provider latency and execution are outside those timings.
+
+| Revision | Planner | Request bytes | Context UTF-8 bytes | Serialized evidence bytes | Active originals | Historical originals via navigation | Estimated input tokens | Preparation ms | Schema validation ms | Allocated bytes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 306 | Archived planner | 227742 | 137921 | 143637 | 51 | 0 | 76170 | 9628.5 | 18.8 | 685534168 |
+| 306 | Candidate | 93540 | 54552 | 6582 | 1 | 50 | 31436 | 2327.5 | 5.6 | 146506400 |
+| 308 | Archived planner | 231190 | 140307 | 147577 | 55 | 0 | 77320 | 9008.5 | 8.5 | 708576760 |
+| 308 | Candidate | 92734 | 54075 | 6046 | 1 | 54 | 31168 | 3472.0 | 7.6 | 150276960 |
+
+At revision 308 the active request fell by 59.9%, the evidence component by 95.9% and measured allocations by 78.8%. Preparation went from 9.01 s to 3.47 s. Its estimated 31,168 tokens still exceed the 6,000-token advisory target. The original 55 evidence values remain accessible as one active original and 54 individually addressable or grouped historical originals. These four regenerated schemas had zero strict-schema findings. The final request had no provider response. Revision 306 had a retained response that passed its original schema.
+
+The earlier owner's delivery state at that boundary was 17 checkpoints, zero of eight obligations closed and zero of six public outputs bound. Re-rendering a request did not change those counts. The request-size reduction does not measure a reduction in paid calls or prove autonomous delivery.
+
+| Journal or replay measure | Revision 306 | Revision 308 | Interpretation |
+| --- | ---: | ---: | --- |
+| Recorded technical decisions skipped | 15 | 15 | Cumulative events on the same owner. The two rows contain the same 15 skips. |
+| Recorded repeated strategies | 0 | 0 | The original journal used its contemporaneous definition of repeated strategy. |
+| Original / regenerated strict-schema findings | 0 / 0 | 0 / 0 | Both schemas verified independently. |
+| Original response findings | 0 | No receipt | Only the earlier response could be checked. |
+| Simulated targeted reads applied | 1 | 1 | Each read reached the exact saved value and preserved the accepted plan. |
+| Additional avoidable technical decisions | Unmeasured | Unmeasured | A different autonomous trajectory would require new evidence. |
+
+In the deterministic closure fixture, trials with one, five and eight obligations each recorded exactly one skipped technical selection and exactly one simulated global review. The accepted plan hash stayed unchanged in all three trials. These are three observed fixture transitions.
+
+Across the entire campaign, the read-only census found 5,229 logical requests and no orphan receipts. Of these requests, 5,160 had a response valid against its original schema, 18 were missing a receipt, 44 were unstructured and seven originals could not be decoded or checked. The census and the 5,228-attempt HTTP ledger count different records.

@@ -65,7 +65,8 @@ internal static class HistoricalDecisionReplay
         if (state.PendingCall is not { } call || call.Request.ClientRequestId != call.Id ||
             !call.Id.StartsWith(sessionId + ":", StringComparison.Ordinal))
             throw new InvalidDataException("The revision has no retained request matching this run.");
-        var original = await campaign.LoadAsync("planning-evaluation-requests", call.Id, ct);
+        var original = await campaign.LoadAsync("planning-evaluation-requests", call.Id, ct) ??
+            throw new InvalidDataException("The managed revision has no retained logical request in the campaign journal.");
         var issued = JsonSerializer.SerializeToNode(call.Request, PlanningJsonContext.Default.LLMRequest);
         if (!JsonNode.DeepEquals(original, issued)) throw new InvalidDataException("The logical request journal and session disagree.");
         if (call.Request.StructuredOutputSchema is not JsonObject originalSchema)

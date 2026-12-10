@@ -444,3 +444,55 @@ All four business qualifications require a separate authorization before any pai
 | 2 | DeckCraft | Use the qualified CLI, produce two editable presentations from the frozen brief, apply the requested corrections, reopen them, publish both and independently download and verify both artifacts. |
 | 3 | Code review | The original oracle requires a witnessed disposable full-history clone and verified cleanup. That prerequisite conflicts with the current checkout restriction. Keep this qualification pending until the original guarantees and an authorized workspace are available. |
 | 4 | Small workflows | Recheck the requested public return, approval, execution and readback after the complex cases. The earlier numeric result of 42 is a historical observation. |
+
+## December 10 provider-free qualification
+
+| Stage | Change | Evidence and scope |
+| --- | --- | --- |
+| 1. Working memory | The current DecisionContract determines which originals stay in the model request. The session keeps the durable originals. | At DeckCraft revision 308, one original was active and 54 remained addressable. |
+| 2. Evidence navigation | Grouped and direct reads share the same owner, decision and content checks. | Simulated reads returned the original value at revisions 306 and 308 and left the accepted plan hash intact. |
+| 3. Browser and Amazon | The complete v2 link index preserves each observed URL, snapshot and occurrence position across pages. | Browser fixtures cover later pages, duplicate occurrences, ineligible links and invalid references. Product visits and workbook verification still require separate receipts. |
+| 4. Decision authority | The issued schema supplies action choices. A shared lookup checks exact retained capability versions, permissions and conflicting bodies in discovery, fragments and repairs. | Ambiguous contracts have no binding authority. Recovery checks the original decision basis. |
+| 5. Technical resolution | The coordinator reuses exact contracts, producer paths and closure preconditions and records an actual skipped transition. | The original revision 308 contained 15 recorded skips. A new counterfactual paid-call count cannot be reconstructed. |
+| 6. Progress and cycles | Repeated strategies on unchanged semantic state carry forward their prior request and missing business outputs. | The stored revision 308 reported zero repeated strategies, 17 checkpoints, zero closed obligations and zero bound public outputs. |
+| 7. Generated tests and replay | Seeded histories combine paging, grouped originals, scoped repair, rollback, recovery and permissions. Owned requests are checked against their issued schemas. | 128 generated configurations, up from 48. Exact original responses, regenerated requests and simulated reads have separate counters. |
+| 8. Performance | Preparation reuses request-local hash results and materializes checkpoint fragments and description knowledge on demand. | Two fresh-process, same-state comparisons include UTF-8 bytes, estimated tokens, allocation counts and strict-schema timings. |
+| 9. Financial reconciliation | A refused application hold now exposes the request fingerprint and physical attempt ordinal for reconciliation. | Both original journals retain the rejected attempt. External evidence of usage or billing and explicit authorization are outstanding. |
+| 10. Qualification | Release builds, deterministic tests, integration fixtures, retained campaign records and Native AOT cover the changed execution paths. | The future qualification queue above preserves the business criteria and authorization order. |
+
+Before this change, the model request repeated inspected evidence and some menu and binding paths independently looked up contracts. The new request selects working evidence from the existing construction journal and uses its decision authority to issue navigation. The changes removed duplicate exact-contract, action-dispatch and scoped-repair calculations and repeated hash and fragment work. The workflow still has one incremental planner, one TaskPlan and one deterministic YAML compiler.
+
+The paired measurements, their process boundaries and the archived delivery counts are in [the decision contract report](decision-contract.md#working-memory-qualification-on-the-rejected-deckcraft-owner).
+
+### Execution and integration evidence
+
+| Gate | Result |
+| --- | --- |
+| Windows Release solution | Full solution built with warnings treated as errors, zero warnings and zero errors. The pre-existing local generated model catalogue was preserved. |
+| Planner and generated invariants | Windows and hosted Linux each passed all 3,633 planner tests. The seeded matrix covers 128 configurations. |
+| Browser MCP | Linux hosted validation passed 244/244. The concurrent Windows run passed 233/244. A separate Windows run covering all 11 failures and their theory variants passed 33/33. |
+| Document MCP, Files, Flow persistence, KeyVault | Windows passed 78, 12, 44 and 25 tests respectively. |
+| Flow integrations and DeckCraft | Windows passed 130/130, including the qualified CLI. Its executable SHA-256 was `ca9be24adfcbb9667060b3f8aeebf8fcd51655d4389622fade27765d26dbd394`. |
+| Server | All 962 selected Amazon, DeckCraft, retention, recovery, storage and financial tests passed. Local suites requiring a new clone were excluded. |
+| Windows Native AOT | Self-contained win-x64 publish, standalone smoke execution and paired literal comparison all exited successfully. The mock-model runs verified receipt recovery, explicit approval and the executed public value. |
+| Scripted workflows | Eight compiled fixture scenarios verified 31 execution variants covering success, failure, cancellation, permissions, approvals and independent returns. |
+| Hosted implementation CI | Eleven applicable checks passed, including all 3,633 planner tests. The dispatch-only Windows Server job was skipped. [Deterministic planner validation](https://github.com/GnouGo/GnouGo/actions/runs/48506591773/job/149013946338) |
+
+### Historical request and managed-state coverage
+
+All 94 campaign run records were examined. The archive verified 82 exact Server owners. Of those owners, 38 had managed revisions and 44 had none. Twelve other records could not establish an exact Server session. The separate campaign-wide response census can check a stored response even after its managed state has expired.
+
+Of 8,464 managed revisions, 6,656 had expired and 1,122 had no pending decision. The remaining 686 contained a pending call. Six revisions lacked an issued request in the campaign journal. Direct reads confirmed this at Amazon `a7791bc7` revisions 26–27, DeckCraft `ac2afe0f` revisions 265–266 and DeckCraft `adc2b5e2` revisions 302–303. Exact regeneration was refused for all six.
+
+The last rejected DeckCraft owner alone covered 115 pending revisions and 114 distinct logical requests. All 115 regenerated on the shipping planner. A simulated action retrieved the exact historical original on 54 revisions, including 21 in discovery, ten in implementation, 18 in drafting and five in repair. The planner preserved the accepted TaskPlan hash and original issued request in each replay.
+
+The shipping planner regenerated 680 revisions covering 679 distinct logical requests. The issued schemas, available original responses and regenerated schemas each had zero findings. There were 678 paired revision records and two revisions of the same rejected request without a response. The replay applied 283 simulated reads to copies of the saved states and verified each result against its original bytes.
+
+| Phase | Simulated exact reads |
+| --- | ---: |
+| Discovery | 74 |
+| Implementation | 94 |
+| Fragment draft | 99 |
+| Repair | 16 |
+
+The latest Amazon owner contributed 74 regenerated revisions and 24 reads. The earlier DeckCraft owner contributed 150 regenerated revisions and 71 reads. Three small-workflow owners contributed 13 regenerated revisions. For the historical code-review owner `code-e004df59-a`, all 14 original responses validated and all 61 managed revisions had expired. No paid decision or new business delivery was recorded in this continuation. [Per-owner counts and findings](outcomes.json)
