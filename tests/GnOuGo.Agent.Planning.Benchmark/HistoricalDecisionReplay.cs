@@ -160,22 +160,25 @@ internal static class HistoricalDecisionReplay
     {
         var (run, sessionId) = await OwnerAsync(campaign, runId, ct);
         var session = run["session"]?.Deserialize(PlanningJsonContext.Default.PlanningSession);
-        if (session is null || session.Request.SessionId != sessionId || session.Request.TenantId != "benchmark" || session.Request.Name != runId ||
-            session.RequestMeasurements is not { Count: > 0 } measurements)
-            throw new InvalidDataException("The archived owner has no bound request measurements.");
+        if (session is not null && (session.Request.SessionId != sessionId || session.Request.TenantId != "benchmark" || session.Request.Name != runId))
+            throw new InvalidDataException("Archived session ownership differs from the run.");
+        var measurements = (session?.RequestMeasurements ?? []).ToLookup(measurement => measurement.RequestId, StringComparer.Ordinal);
+        var keys = await campaign.OwnedKeysAsync("planning-evaluation-requests", ct, sessionId + ":");
+        var ids = measurements.Select(group => group.Key).Union(keys.Select(key => key[(campaign.Id.Length + 1)..]), StringComparer.Ordinal);
         var records = new JsonArray();
-        foreach (var measurement in measurements)
+        foreach (var id in ids)
         {
-            if (!measurement.RequestId.StartsWith(sessionId + ":", StringComparison.Ordinal))
+            if (!id.StartsWith(sessionId + ":", StringComparison.Ordinal))
                 throw new InvalidDataException("The archived measurement belongs to a different session.");
-            var original = await campaign.LoadAsync("planning-evaluation-requests", measurement.RequestId, ct);
+            var measurement = measurements[id].LastOrDefault();
+            var original = await campaign.LoadAsync("planning-evaluation-requests", id, ct);
             var request = original?.Deserialize(PlanningJsonContext.Default.LLMRequest);
-            if (request is not null && request.ClientRequestId != measurement.RequestId)
+            if (request is not null && request.ClientRequestId != id)
                 throw new InvalidDataException("The archived request belongs to a different measurement.");
-            var findings = request is null ? null : await OriginalFindingsAsync(campaign, measurement.RequestId, request, ct);
+            var findings = request is null ? null : await OriginalFindingsAsync(campaign, id, request, ct);
             records.Add(new JsonObject
             {
-                ["phase"] = measurement.Phase, ["measurementResult"] = measurement.Result,
+                ["phase"] = measurement?.Phase ?? request?.StructuredOutputSchema?["title"]?.ToString(), ["measurementResult"] = measurement?.Result,
                 ["evidence"] = request is null ? "missing_request" : findings is null ? "missing_receipt" : "paired",
                 ["originalRequestHash"] = request is null ? null : PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(request, PlanningJsonContext.Default.LLMRequest)),
                 ["originalResponseSchemaFindings"] = findings

@@ -664,7 +664,16 @@ internal sealed partial class BenchmarkCampaign
                         evidence = await InspectSiblingReservationAsync(session, request, attempt, number, value, attempts, ct,
                             retainUncovered: true, requireCompletedRetry: true);
                     }
-                    catch (InvalidOperationException) { throw AdmissionFailure("unretained_diagnostic_application_hold"); }
+                    catch (InvalidOperationException)
+                    {
+                        var refusal = AdmissionFailure("unretained_diagnostic_application_hold");
+                        refusal.Details!["unresolvedHold"] = new JsonObject
+                        {
+                            ["requestFingerprint"] = PlanningGraphCompiler.Fingerprint(request),
+                            ["attemptNumber"] = number, ["verifiedUsage"] = false
+                        };
+                        throw refusal;
+                    }
                     var difference = evidence["uncovered_application_reservation_eur"]!.GetValue<decimal>();
                     if (current is not null && session == activeState!.Request.SessionId)
                         active = LLMUsageBudgetScope.SumCostConservatively(active, difference);

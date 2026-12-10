@@ -78,6 +78,8 @@ public sealed partial class BenchmarkPermanentRetentionTests
         {
             var failure = await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() => campaign.RetainedApplicationReservationsAsync(Ct));
             Assert.Equal("unretained_diagnostic_application_hold", failure.Details?["reason"]?.ToString());
+            Assert.Equal(PlanningGraphCompiler.Fingerprint(RequestId), failure.Details?["unresolvedHold"]?["requestFingerprint"]?.ToString());
+            Assert.False(failure.Details!["unresolvedHold"]!["verifiedUsage"]!.GetValue<bool>());
         }
         await campaign.ApplyPermanentRetentionAsync("planning-evaluation-runs", InterruptedServerRun, RequestId,
             preview["evidence_hash"]!.ToString(), Operator, Authorization, Ct, retention, workspace);

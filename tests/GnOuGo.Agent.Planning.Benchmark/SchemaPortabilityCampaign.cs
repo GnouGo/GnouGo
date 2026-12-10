@@ -48,6 +48,7 @@ internal static class SchemaPortabilityCampaign
         catch (WorkflowRuntimeException ex) when (ex.Code == ErrorCodes.LlmBudgetUnverifiable && ex.Details?["reason"] is JsonValue reason)
         {
             audit["applicationReservationFailure"] = reason.DeepClone();
+            if (ex.Details?["unresolvedHold"] is { } hold) audit["unresolvedHold"] = hold.DeepClone();
             output.WriteLine(audit.ToJsonString());
             throw;
         }
@@ -88,6 +89,12 @@ internal static class SchemaPortabilityCampaign
         var campaign = new BenchmarkCampaign(records, campaignId);
         if (phase == "decision-replay")
         {
+            if (args.Contains("--list-runs", StringComparer.Ordinal))
+            {
+                var keys = await campaign.OwnedKeysAsync("planning-evaluation-runs", CancellationToken.None);
+                Console.WriteLine(new JsonArray(keys.Select(key => (JsonNode)JsonValue.Create(key[(campaign.Id.Length + 1)..])!).ToArray()).ToJsonString());
+                return;
+            }
             var run = RequiredOption(args, "--run");
             var revision = Option(args, "--revision");
             var originals = args.Contains("--original-receipts", StringComparer.Ordinal);
