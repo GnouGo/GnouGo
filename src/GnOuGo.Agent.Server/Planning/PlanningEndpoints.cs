@@ -149,7 +149,7 @@ internal static class PlanningEndpoints
                     Selections = request.Selections,
                     Answers = request.Answers?.Select(a => a is null ? throw new ArgumentException("Invalid planner answer.") : new PlanningAnswer(a.QuestionId, a.AlternativeId, a.Text)).ToList(),
                     Generation = request.Generation is { } options ? new() { Reasoning = options.Reasoning, MaxInputTokensPerRequest = options.MaxInputTokensPerRequest, MaxOutputTokens = options.MaxOutputTokens } : null
-                }, ct, request.Kind is "recover_discovery" or "resume_discovery" or PlanningSessionService.ResolveUnsentCommand or PlanningSessionService.ResolveExpiredUnsentCommand ? await access.GrantAsync() : null);
+                }, ct, request.Kind is "recover_discovery" or "resume_discovery" or PlanningSessionService.ResolveUnsentCommand or PlanningSessionService.ResolveExpiredUnsentCommand or PlanningSessionService.ReissueInterrupted ? await access.GrantAsync() : null);
                 return Results.Json(await service.ToDtoAsync(state, ct), ChatJsonContext.Default.PlanningSessionDto);
             }
             catch (PlanningConflictException ex) { return Results.Conflict(ex.Message); }

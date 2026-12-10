@@ -86,6 +86,7 @@ internal static partial class PlanningModelCalls
         if (PlanningTransportPolicies.Read(state.Request) is not null)
             request.RequiredReviewCalls = Math.Max(0, (requiredReviewCalls ?? PlanningCompactConstruction.RequiredReviewCalls(state)) -
                     (purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose ? 1 : 0));
+        if (ReissueSource(state) is not null) request.DisableTransportRetries = true;
         request.Prompt = PlanningPromptPresentation.ShareDuplicateContractSchemas(request.Prompt);
         evidenceAddresses = PrepareEvidenceAddresses(state, request);
         if (purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose &&
@@ -205,6 +206,7 @@ internal static partial class PlanningModelCalls
                 measurement = retainedMeasurements.SingleOrDefault(m => m.RequestHash == measured.RequestHash);
                 if (measurement is null) { measurement = measured; retainedMeasurements.Add(measurement); }
             }
+            measurement.ReissuedFrom = ReissueSource(state)?.RequestId;
             activeMeasurement = measurement;
             measurement.IssuedOutputTokens = request.MaxTokens;
             PlanningInputWarnings.Record(state, purpose, measurement);
@@ -392,6 +394,10 @@ internal static partial class PlanningModelCalls
                 throw new PlanningConflictException("The issued decision belongs to different accepted work, scope, obligations or permissions.");
         }
     }
+
+    private static PlanningRequestMeasurement? ReissueSource(PlanningSession state) =>
+        state.RequestMeasurements?.LastOrDefault(row => row.Admission == "admitted") is { Result: PlanningRequestMeasurement.InterruptedReissue } previous
+            ? previous : null;
 
     private static long? Tokens(JsonNode? usage, params string[] names)
     {

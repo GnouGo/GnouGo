@@ -46,6 +46,7 @@
 
   <ItemGroup><Compile Include="../GnOuGo.Agent.Planning.Benchmark/BenchmarkCampaign.cs" Link="BenchmarkCampaign.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../GnOuGo.Agent.Planning.Benchmark/BenchmarkCampaign.PreDispatch.cs" Link="BenchmarkCampaign.PreDispatch.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../GnOuGo.Agent.Planning.Benchmark/BenchmarkCampaign.InterruptedGeneration.cs" Link="BenchmarkCampaign.InterruptedGeneration.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../GnOuGo.Agent.Planning.Benchmark/BenchmarkCampaign.SdkTransport.cs" Link="BenchmarkCampaign.SdkTransport.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../GnOuGo.Agent.Planning.Benchmark/BenchmarkCampaign.GithubCredential.cs" Link="BenchmarkCampaign.GithubCredential.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../GnOuGo.Agent.Planning.Benchmark/BenchmarkCampaign.HttpAccounting.cs" Link="BenchmarkCampaign.HttpAccounting.cs" /></ItemGroup>

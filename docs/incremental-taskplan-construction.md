@@ -62,8 +62,22 @@ JSON whitespace characters outside a string, the native reader stops and journal
 the partial response. Interleaved native output parts keep independent JSON string
 and whitespace state. A live, synchronous tool-free call can then reserve another
 physical attempt with the identical request. A missing terminal receipt keeps the
-first attempt's usage reserved. Recovery after interruption cannot authorize a new
-send from the stopped attempt. No partial content enters a checkpoint.
+first attempt's usage reserved. A cold reader cannot restart a recorded whitespace stall.
+
+For synchronous, tool-free structured planning, a native chat stream can report
+`server_is_overloaded` after HTTP 200. The parser retains the partial bytes and
+provider identity. A confirmed overload can use the captured transient retry
+allowance and cooldown. Each send has its own identity and financial reservation.
+Only a completed response reaches the planner's schema and decision-basis checks.
+
+An authenticated operator can submit `reissue_interrupted_generation` with the
+stopped revision and exact pending request ID. Agent.Server checks the issued
+request, recorded failure, remaining attempt allowance, cooldown and durable
+reservations under the session lease. A late saved response takes the ordinary
+receipt path. Otherwise the planner prepares the next decision from the accepted
+state under current scope and permissions. Its measurement links to the predecessor,
+and its transport permits a single send. The old deadline and unknown usage remain
+in the original journal. This command applies to planning before approval or execution.
 
 The [structured stream qualification](evidence/pr120-live-qualification/structured-stream-qualification.md) records the two native captures, the ordered guard comparison and the live campaign outcomes.
 

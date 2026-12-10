@@ -729,7 +729,7 @@ internal sealed partial class BenchmarkCampaign(IKeyVaultRecordStore records, st
         audit.Remove("session_before"); audit.Remove("result_before");
         return audit;
     }
-    internal async Task<LLMResponse> CallAsync(LLMRequest request, Func<CancellationToken, Task> preflight, Func<CancellationToken, Task<LLMResponse>> dispatch, CancellationToken ct, bool allowHttpRecovery = false)
+    internal async Task<LLMResponse> CallAsync(LLMRequest request, Func<CancellationToken, Task> preflight, Func<CancellationToken, Task<LLMResponse>> dispatch, CancellationToken ct, bool allowHttpRecovery = false, PlanningSession? planningOwner = null)
     {
         var key = request.ClientRequestId ?? throw new InvalidOperationException("A reserved request identity is required.");
         await RequireRunNotRetainedAsync(key.Split(':')[0], ct);
@@ -752,6 +752,9 @@ internal sealed partial class BenchmarkCampaign(IKeyVaultRecordStore records, st
             recoveryJournal["transport"]?["Attempts"] is JsonArray attempts &&
                 (attempts.Count == 0 || attempts[^1] is JsonObject last && last["Status"] is not null &&
                     last["Body"] is not null && last["Failure"] is null));
+        if (!resumable && recoveryJournal?["transport"]?["Attempts"] is JsonArray { Count: > 0 } interrupted &&
+            interrupted[^1]?["ProviderErrorCode"]?.ToString() == "server_is_overloaded" && planningOwner?.PendingCall?.Id == key)
+            resumable = !await HasOtherInterruptedRequestAsync(planningOwner, ct);
         if (await HasUncertainRequestAsync(resumable ? Id + ":" + key : null, ct))
         {
             StopReason = "uncertain_dispatch";

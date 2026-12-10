@@ -7,6 +7,31 @@ using GnOuGo.Flow.Planning;
 
 internal static partial class ServerLiveDiagnostics
 {
+    private static void VerifyInterruptedSource(string original)
+    {
+        if (original.Length != 40 || !original.All(char.IsAsciiHexDigit) ||
+            SchemaPortabilityCampaign.Git("diff", "--name-only", original, "HEAD", "--", "src",
+                ":(exclude)src/GnOuGo.AI.Core/HttpRequestHelper.cs", ":(exclude)src/GnOuGo.AI.Core/LLMHttpRetryContext.cs",
+                ":(exclude)src/GnOuGo.AI.Core/LLMProviderFailures.cs", ":(exclude)src/GnOuGo.AI.Core/InterruptedPlanningGeneration.cs", ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningEndpoints.cs",
+                ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningSessionService.cs", ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningModelRecovery.cs",
+                ":(exclude)src/GnOuGo.Flow.Core/Planning/PlanningRequestMeasurement.cs", ":(exclude)src/GnOuGo.Flow.Planning/PlanningModelCalls.cs",
+                ":(exclude)src/GnOuGo.Flow.Integrations/Planning/PlanningHttpModelJournal.cs").Length != 0)
+            throw new PlanningConflictException("Interrupted generation recovery requires the original planner, tools and execution contracts.");
+    }
+
+    private static void RequireInterruptedOwner(JsonObject report, PlanningSession state, string revision, string requestId)
+    {
+        if (state is not { Status: PlanningStatus.Stopped, ApprovedHash: null, SavedAgentId: null, PendingQuestions: null, PendingCall: { } pending } ||
+            state.Request.TenantId != "benchmark" || pending.Id != requestId || pending.Request.ClientRequestId != requestId ||
+            revision != state.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
+            state.Diagnostics.Where(d => d.Required).ToArray() is not [{ Code: "MODEL_DISPATCH_UNVERIFIABLE" }] ||
+            report["execution_started"] is not null || report["saved_agent_id"] is not null ||
+            report["result"]?["execution_status"]?.ToString() != "not_started" || report["session_id"]?.ToString() != state.Request.SessionId ||
+            !JsonNode.DeepEquals(report["session"], JsonSerializer.SerializeToNode(state, PlanningJsonContext.Default.PlanningSession)))
+            throw new PlanningConflictException("An exact stopped, unexecuted planning owner with a recorded generation interruption is required.");
+        PlanningConstructionPhasePolicies.ValidateIssued(pending.Request, state.Request);
+    }
+
     internal static void RequireUndispatchedOwner(JsonObject report, PlanningSession state, string revision, string requestId)
     {
         if (state.PendingCall is not { } pending || pending.Id != requestId || pending.Request.ClientRequestId != requestId ||

@@ -85,3 +85,15 @@ A read-only campaign census is available through `decision-replay --all-original
 Use `extend-budget` under the campaign lease with the fixed old and new ceilings and a stable authorization reference. Pass that reference to `--limit-to-supplement` on each live worker, including a resumed worker. Physical admission counts the full HTTP exposure of requests updated since the grant, any application reservations outside HTTP accounting, and the protected execution reserve during planning. This additional check covers execution attempts and retries across worker restarts. The campaign-wide ceiling continues to cover the full history.
 
 For a stopped Server planning request with an explicit nonretryable billing rejection, `retain-uncertain-request --retention-kind provider-billing-rejection` previews the evidence. It requires a single matching Server and campaign attempt, an error-only response, a correlated provider request identifier, and an outstanding bounded reservation. Applying the preview requires the operator's authorization and the exact evidence hash. The hold stays on the ledger and the old run can no longer be replayed or continued. An invoice or usage receipt is still required to settle its cost.
+
+## Interrupted Server planning
+
+To reissue a confirmed transient provider interruption in `server-live-plan`, supply
+`--resume-interrupted-generation <pending-request-id>`, `--resume-scoped-revision <revision>`
+and `--verify-scoped-baseline <plan-hash>` with the original campaign, owner, planning
+envelope and transport profile. Use the existing supplement reference. The driver
+checks the unexecuted Server checkpoint, exact native and campaign journals, frozen
+tool contracts and all other open reservations before issuing the protected command.
+The first successor dispatch records its link to the original request. The campaign
+keeps the HTTP hold and any excess of the matching application reservation over
+that hold until authoritative usage is available.

@@ -22,6 +22,9 @@ public sealed class PlanningRequestMeasurement
 {
     public int Version { get; set; } = 1;
     public string Estimator { get; set; } = "serialized_utf8_div3_plus256_v1";
+    public const string InterruptedReissue = "interrupted_generation_reissued";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReissuedFrom { get; set; }
     public string RequestId { get; set; } = "";
     public string RequestHash { get; set; } = "";
     public string SchemaHash { get; set; } = "";

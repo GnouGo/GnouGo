@@ -238,9 +238,11 @@ public sealed partial class PlanningSessionService(
         return state;
     }
 
+    internal const string ReissueInterrupted = "reissue_interrupted_generation";
+
     public async Task<PlanningSession> SubmitAsync(string id, PlanningCommand command, CancellationToken ct, PlanningDiagnosticGrant? operatorGrant = null)
     {
-        if (command.Kind is "recover_discovery" or "resume_discovery" or ResolveUnsentCommand or ResolveExpiredUnsentCommand && operatorGrant is null)
+        if (command.Kind is "recover_discovery" or "resume_discovery" or ResolveUnsentCommand or ResolveExpiredUnsentCommand or ReissueInterrupted && operatorGrant is null)
             throw new UnauthorizedAccessException("Planning recovery requires authenticated local operator access.");
         if (command.Kind == "cancel") return await RequestCancellationAsync(id, command, ct);
         var gate = _locks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
@@ -502,7 +504,7 @@ public sealed partial class PlanningSessionService(
                 current.UpdatedAtUtc = recovered.UpdatedAt;
             }
         }
-        if (command.Kind is "retry_model" or "resume_response")
+        if (command.Kind is "retry_model" or "resume_response" or ReissueInterrupted)
         {
             var previousRevision = current.Revision;
             if (command.Kind == "resume_response")
@@ -518,7 +520,12 @@ public sealed partial class PlanningSessionService(
                     throw new PlanningConflictException("The original dispatch reservation is unavailable. Reconcile it before resuming.");
                 await PlanningModelRecovery.ResumeAsync(current, records, command.RequestId, ct, limits);
             }
-            else await PlanningModelRecovery.PrepareAsync(current, records, limits, estimator, exchangeRates, ct);
+            else
+            {
+                if (command.Kind == ReissueInterrupted && (command.RequestId is null || current.PendingCall?.Id != command.RequestId))
+                    throw new PlanningConflictException("The interrupted request identity changed.");
+                await PlanningModelRecovery.PrepareAsync(current, records, limits, estimator, exchangeRates, ct, command.Kind == ReissueInterrupted);
+            }
             current.Revision++; current.UpdatedAtUtc = DateTimeOffset.UtcNow;
             current.ActiveMilliseconds += clock.Elapsed.TotalMilliseconds;
             if (!await store.TrySaveAsync(current, previousRevision, ct)) throw new PlanningConflictException("A newer recovery revision was saved.");

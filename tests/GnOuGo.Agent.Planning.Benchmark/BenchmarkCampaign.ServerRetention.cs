@@ -558,7 +558,10 @@ internal sealed partial class BenchmarkCampaign
             var rejected = physical[number - 1];
             var confirmedRejection = rejected?["Status"]?.GetValue<int>() is (429 or 500 or 502 or 503 or 504) &&
                 rejected["ResponseBodyComplete"]?.GetValue<bool>() == true && rejected["FailurePhase"]?.ToString() == "provider_rejection";
-            var regenerated = !confirmedRejection && requireCompletedRetry && number == 1 && physical.Count == 2 &&
+            var wire = !confirmedRejection && requireCompletedRetry ? journal["transport"]?.Deserialize(LLMHttpRetryJsonContext.Default.LLMHttpRetryState) : null;
+            var overload = wire is not null && InterruptedPlanningGeneration.IsOverload(wire, wire.Attempts[number - 1]) &&
+                wire.Attempts[number - 1].RetryDecision == InterruptedPlanningGeneration.RetryDecision;
+            var regenerated = overload || !confirmedRejection && requireCompletedRetry && number == 1 && physical.Count == 2 &&
                 MatchesSettledWhitespaceRegeneration(session, request, journal, serverWire, physical);
             if (serverWire is null || !JsonNode.DeepEquals(serverWire["transport"], journal["transport"]) ||
                 number >= physical.Count || !(confirmedRejection || regenerated) ||
@@ -683,10 +686,34 @@ internal sealed partial class BenchmarkCampaign
                 if (split <= session.Length || !attempt.StartsWith(session + ":", StringComparison.Ordinal))
                     throw AdmissionFailure("server_application_hold_identity_unverifiable");
                 var request = attempt[..split];
-                if (request == current || retainedSiblingAttempts.Contains(attempt)) continue;
+                if (retainedSiblingAttempts.Contains(attempt)) continue;
+                if (request == current)
+                {
+                    var currentJournal = await LoadAsync(BenchmarkHttpJournal.Collection, request, ct);
+                    if (currentJournal?["transport"]?["Attempts"] is JsonArray physical &&
+                        int.TryParse(attempt.AsSpan(split + 9), out var index) && index > 0 && index <= physical.Count &&
+                        physical[index - 1]?["ProviderErrorCode"]?.ToString() == "server_is_overloaded")
+                    {
+                        var proof = await InterruptedGenerationEvidenceAsync(session, request, ct);
+                        active = LLMUsageBudgetScope.SumCostConservatively(active, proof["uncovered"]![attempt]!.GetValue<decimal>());
+                    }
+                    continue;
+                }
                 if (!diagnostic && (await LoadAsync("planning-evaluation-requests", request, ct) is not null ||
                     await LoadAsync(BenchmarkHttpJournal.Collection, request, ct) is not null)) continue;
                 var closure = await LoadAsync("planning-evaluation-closures", request, ct);
+                if (closure?["reason"]?.ToString() == PlanningRequestMeasurement.InterruptedReissue ||
+                    closure is null && activeState is { Status: PlanningStatus.Stopped, PendingCall: { } interrupted } &&
+                    activeState.Request.SessionId == session && activeRequest?.ClientRequestId == request && interrupted.Id == request)
+                {
+                    var proof = await InterruptedGenerationEvidenceAsync(session, request, ct);
+                    if (closure is not null && !JsonNode.DeepEquals(closure["evidence"], proof) ||
+                        proof["uncovered"]?[attempt]?.GetValue<decimal>() is not { } uncovered)
+                        throw AdmissionFailure("interrupted_generation_reservation_changed");
+                    if (activeState?.Request.SessionId == session) active = LLMUsageBudgetScope.SumCostConservatively(active, uncovered);
+                    else external = LLMUsageBudgetScope.SumCostConservatively(external, uncovered);
+                    continue;
+                }
                 if (closure is null && diagnostic && budget["estimatedCostCurrency"]?.ToString() == "EUR" &&
                     int.TryParse(attempt.AsSpan(split + 9), out var number) && number > 0 &&
                     attempt == request + ":attempt:" + number.ToString(System.Globalization.CultureInfo.InvariantCulture))

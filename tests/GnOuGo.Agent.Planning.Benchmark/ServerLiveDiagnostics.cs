@@ -112,12 +112,15 @@ internal static partial class ServerLiveDiagnostics
         var resumeRevision = SchemaPortabilityCampaign.Option(args, "--resume-scoped-revision");
         var settledImport = args.Contains("--settled-import", StringComparer.Ordinal);
         var undispatched = SchemaPortabilityCampaign.Option(args, "--resume-undispatched-request");
+        var interrupted = SchemaPortabilityCampaign.Option(args, "--resume-interrupted-generation");
+        if (interrupted is not null && (undispatched is not null || settledImport))
+            throw new ArgumentException("Select one planning recovery operation.");
         var sourceFile = SchemaPortabilityCampaign.Option(args, "--accepted-plan-source");
         if (sourceFile is not null && (!planning || resumeRevision is not null))
             throw new ArgumentException("An accepted plan source applies only to a fresh planning run.");
         var restorePath = SchemaPortabilityCampaign.Option(args, "--verify-restored-slot");
         var verifyBaseline = SchemaPortabilityCampaign.Option(args, "--verify-scoped-baseline");
-        if ((settledImport || undispatched is not null) && (resumeRevision is null || verifyBaseline is null) ||
+        if ((settledImport || undispatched is not null || interrupted is not null) && (resumeRevision is null || verifyBaseline is null) ||
             settledImport && undispatched is not null)
             throw new ArgumentException("Resuming a settled imported owner requires its exact revision and accepted plan hash.");
         if (restorePath is not null && resumeRevision is null)
@@ -175,12 +178,14 @@ internal static partial class ServerLiveDiagnostics
             resumeRevision is not null && args.Contains("--await-planning-clarification", StringComparer.Ordinal);
         if (resumeAnswer && (verifyBaseline is not null || restorePath is not null || settledImport || undispatched is not null))
             throw new PlanningConflictException("An unanswered clarification resumes on the original production sources with its captured state.");
-        var pendingOwner = undispatched is null ? null :
+        var pendingOwner = undispatched is null && interrupted is null ? null :
             previous?["session"]?.Deserialize(PlanningJsonContext.Default.PlanningSession)
             ?? throw new PlanningConflictException("The interrupted run has no saved observation.");
-        if (pendingOwner is not null) RequireUndispatchedOwner(previous!, pendingOwner, resumeRevision!, undispatched!);
+        if (interrupted is not null) RequireInterruptedOwner(previous!, pendingOwner!, resumeRevision!, interrupted);
+        else if (pendingOwner is not null) RequireUndispatchedOwner(previous!, pendingOwner, resumeRevision!, undispatched!);
         if (!retained && !mcpReadiness && (pendingOwner is null ? await campaign.HasUncertainRequestAsync(CancellationToken.None)
-            : await campaign.HasOtherUncertainRequestAsync(pendingOwner, CancellationToken.None)))
+            : interrupted is null ? await campaign.HasOtherUncertainRequestAsync(pendingOwner, CancellationToken.None)
+            : await campaign.HasOtherInterruptedRequestAsync(pendingOwner, CancellationToken.None)))
             throw BenchmarkCampaign.AdmissionFailure("campaign_uncertain_request_requires_recovery");
         if (planning || recheckApproval || previousForm is not null || !retained && !mcpReadiness) model.RetainedExternalReservationsEur = decimal.Parse(
             SchemaPortabilityCampaign.RequiredOption(args, "--retained-external-reservations-eur"), System.Globalization.CultureInfo.InvariantCulture);
@@ -756,7 +761,7 @@ internal static partial class ServerLiveDiagnostics
         PlanningSession? baselineToVerify = null;
         // Hold the normal owner lease through the MCP and configuration checks. Automatic
         // recovery may otherwise run a generating session as soon as the host starts.
-        await using var importLease = settledImport || undispatched is not null || resumeAnswer
+        await using var importLease = settledImport || pendingOwner is not null || resumeAnswer
             ? await PlanningSessionLease.TryAcquireAsync(app.Services.GetRequiredService<IDbContextFactory<PlanningDbContext>>(),
                 previous!["session"]!["request"]!["tenantId"]!.ToString(), previous["session_id"]!.ToString(), CancellationToken.None)
                 ?? throw new PlanningConflictException("The imported session still has an active owner.")
@@ -766,24 +771,36 @@ internal static partial class ServerLiveDiagnostics
             var snapshot = previous["session"]!.Deserialize(PlanningJsonContext.Default.PlanningSession)!;
             var current = await app.Services.GetRequiredService<IPlanningSessionStore>().LoadAsync(snapshot.Request.TenantId,
                 snapshot.Request.SessionId, CancellationToken.None) ?? throw new PlanningConflictException("Stopped planning session missing.");
-            if (undispatched is not null)
+            if (interrupted is not null)
+            {
+                RequireInterruptedOwner(previous, current, resumeRevision!, interrupted);
+                if (await campaign.HasOtherInterruptedRequestAsync(current, CancellationToken.None))
+                    throw BenchmarkCampaign.AdmissionFailure("campaign_uncertain_request_requires_recovery");
+            }
+            else if (undispatched is not null)
             {
                 RequireUndispatchedOwner(previous, current, resumeRevision!, undispatched);
                 await VerifyUndispatchedImportAsync(campaign, current, CancellationToken.None);
             }
             else RequireScopedResume(previous, current, resumeRevision!, settledImport, resumeAnswer);
             if (resumeAnswer) await RequireNotCancelledAsync(app, current, CancellationToken.None);
-            if (settledImport || undispatched is not null || resumeAnswer)
+            if (settledImport || pendingOwner is not null || resumeAnswer)
             {
                 if (selectedTransport is null || !JsonNode.DeepEquals(current.Request.Options[PlanningTransportPolicies.OptionName],
                         JsonSerializer.SerializeToNode(selectedTransport, PlanningJsonContext.Default.PlanningTransportPolicy)))
                     throw new PlanningConflictException("The selected transport must match the imported owner's original capture.");
-                await VerifyPreviousExchangesAsync(campaign, current, undispatched, CancellationToken.None);
+                await VerifyPreviousExchangesAsync(campaign, current, undispatched ?? interrupted, CancellationToken.None);
             }
             var original = previous["source"]!.GetValue<string>();
             if (SchemaPortabilityCampaign.Git("diff", "--name-only", "HEAD", "--", "src").Length != 0)
                 throw new PlanningConflictException("Scoped resumption requires a clean production source checkout.");
-            if (verifyBaseline is not null)
+            if (interrupted is not null)
+            {
+                VerifyInterruptedSource(original);
+                VerifyScopedBaseline(current, verifyBaseline!);
+                baselineToVerify = current;
+            }
+            else if (verifyBaseline is not null)
             {
                 if (original.Length != 40 || !original.All(char.IsAsciiHexDigit) ||
                     SchemaPortabilityCampaign.Git("diff", "--name-only", original, "HEAD", "--", "src",
@@ -1148,6 +1165,7 @@ internal static partial class ServerLiveDiagnostics
                         ["captured_session_cost_limit"] = previous["session"]?["request"]?["options"]?["llm_budget"]?["max_estimated_cost"]?.DeepClone(),
                         ["execution_reserve_eur"] = model.ExecutionVerificationReserveEur, ["rechecked_rollback"] = report["rechecked_rollback"]?.DeepClone(),
                         ["rechecked_baseline"] = report["rechecked_baseline"]?.DeepClone() });
+                    if (interrupted is not null) resumes[^1]!["interrupted_generation"] = interrupted;
                     if (settledImport) resumes[^1]!["settled_import"] = true;
                     if (undispatched is not null) resumes[^1]!["resumed_undispatched_request"] = undispatched;
                     report = previous;
@@ -1155,6 +1173,15 @@ internal static partial class ServerLiveDiagnostics
                     report.Remove("planning_finished_utc");
                     id = report["session_id"]!.GetValue<string>();
                     if (importLease is not null) await importLease.DisposeAsync();
+                    if (interrupted is not null)
+                    {
+                        using var resumed = await client.PostAsJsonAsync($"/api/planning/{id}/commands", new JsonObject
+                        {
+                            ["kind"] = PlanningSessionService.ReissueInterrupted, ["expectedRevision"] = pendingOwner!.Revision, ["requestId"] = interrupted
+                        });
+                        if (!resumed.IsSuccessStatusCode)
+                            throw new PlanningConflictException("Server generation recovery refused: " + await resumed.Content.ReadAsStringAsync());
+                    }
                     var marker = Path.Combine(root, "artifacts/live-server-20261106", run, "observer-terminal-revision.txt");
                     if (File.Exists(marker))
                         File.Move(marker, marker + "." + Guid.NewGuid().ToString("N"));
