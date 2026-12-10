@@ -46,6 +46,8 @@ internal static partial class PlanningCompactConstruction
         // Original applicability is derived before packing, independently of
         // whether the unrelated originals would happen to fit this request.
         AddOriginalDecisionContext(state, context);
+        if (context["retainedEvidence"] is not null)
+            instructions += "\nretainedEvidence lists previously inspected originals. Read one offered page to see its exact values together. Inspection preserves the existing binding, edit and review rules.";
         var displayed = CompactAcceptedProgressContext(purpose == ImplementationPurpose
             ? SelectionProducerPageContext(state, context) : context);
         displayed = PageCheckpointHistory(state, displayed);

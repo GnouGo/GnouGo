@@ -30,6 +30,10 @@ public sealed class PlanningConstructionState
     public List<string> FailedCandidates { get; set; } = [];
     public List<string> EvidenceRequests { get; set; } = [];
     public JsonObject? Evidence { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? InspectedEvidenceWindow { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RetainedEvidencePage { get; set; }
     public JsonObject? PendingReviewContext { get; set; }
     public string? PendingReviewHash { get; set; }
     public int RequirementCursor { get; set; }

@@ -12,7 +12,7 @@ internal static partial class PlanningModelCalls
     { "evidenceRequests", "contextRequests", "evidenceAddresses" };
     private static readonly HashSet<string> NavigationFields = new(StringComparer.Ordinal)
     {
-        "address", "evidence", "next", "nextPorts", "nextRequirements", "nextScopes", "nextInterfaces", "objectiveEvidence", "remainingEvidence",
+        "address", "evidence", "next", "previous", "nextPorts", "nextRequirements", "nextScopes", "nextInterfaces", "objectiveEvidence", "remainingEvidence",
         "scopeEvidence", "taskEvidence", "descriptionEvidence", "schemaEvidence", "directory", "inputDirectory", "outputDirectory",
         "outputSchemaDirectory", "interfacesDirectory", "requirementsDirectory", "scopesDirectory", "schema", "contract", "bindingEvidence",
         "evidenceRequests", "contextRequests", "evidenceAddresses", "findingEvidence", "scopes", "omittedOptionalInputs", "omittedOptionalSiblings"
@@ -22,7 +22,7 @@ internal static partial class PlanningModelCalls
         "sources", "requirements", "globalConstraints", "originals", "scopes", "scopeInterface", "scopeOwner", "scopeGroup", "interfaces",
         "reusableInterfaces", "tasks", "acceptedTasks", "producers", "operations", "knownOperations", "describedOperations", "descriptors",
         "providerRequests", "continuation", "repair", "availableInputs", "groups", "inputs", "publicOutputs", "actions", "step", "diagnostics", "originalDirectory",
-        "taskEvidence", "groupEvidence", "rebuild", "reselection", "companionOperations", "priorConcerns"
+        "taskEvidence", "groupEvidence", "rebuild", "reselection", "companionOperations", "priorConcerns", "retainedEvidence"
     };
     private static readonly HashSet<string> MetadataLists = new(StringComparer.Ordinal)
     {

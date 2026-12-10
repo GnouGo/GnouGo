@@ -297,7 +297,7 @@ internal static partial class PlanningCompactConstruction
         var rereads = (context["evidence"] as JsonObject ?? []).Where(item =>
                 item.Key.StartsWith("description:", StringComparison.Ordinal) &&
                 item.Value?["textOmitted"]?.GetValue<bool>() == true && item.Value?["evidence"]?.ToString() == item.Key)
-            .Select(item => item.Key).Order(StringComparer.Ordinal).ToArray();
+            .Select(item => item.Key).Concat(HistoryChoices(context["retainedEvidence"])).Order(StringComparer.Ordinal).ToArray();
         addresses.RemoveWhere(address => state.Construction!.EvidenceRequests.Contains(
             PlanningConstruction.EvidenceBatchFingerprint(state, [address]), StringComparer.Ordinal));
         var maximum = state.Diagnostics.Any(diagnostic =>

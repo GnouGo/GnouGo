@@ -28,9 +28,9 @@ internal static class HistoricalDecisionReplay
         var original = await campaign.LoadAsync("planning-evaluation-requests", call.Id, ct);
         var issued = JsonSerializer.SerializeToNode(call.Request, PlanningJsonContext.Default.LLMRequest);
         if (!JsonNode.DeepEquals(original, issued)) throw new InvalidDataException("The logical request journal and session disagree.");
-        var findings = await OriginalFindingsAsync(campaign, call.Id, call.Request, ct)
-            ?? throw new InvalidDataException("The selected request has no retained receipt.");
+        var findings = await OriginalFindingsAsync(campaign, call.Id, call.Request, ct);
         var before = PlanningConstruction.Hash(state.Plan);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
         var timer = Stopwatch.StartNew();
         var proposal = call.Purpose switch
         {
@@ -43,6 +43,10 @@ internal static class HistoricalDecisionReplay
         };
         var generated = PlanningModelCalls.PrepareRequest(state, call.Purpose, proposal.Prompt, proposal.StructuredOutputSchema!.AsObject(), call.Request.MaxTokens);
         var elapsed = timer.Elapsed.TotalMilliseconds;
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        timer.Restart();
+        var schemaFindings = PlanningContractValidation.ValidateSchema(generated.StructuredOutputSchema!.AsObject(), strict: true).Count;
+        var validationMs = timer.Elapsed.TotalMilliseconds;
         if (PlanningConstruction.Hash(state.Plan) != before || !JsonNode.DeepEquals(issued,
             JsonSerializer.SerializeToNode(call.Request, PlanningJsonContext.Default.LLMRequest)))
             throw new InvalidDataException("Regeneration changed the archived plan or its issued request.");
@@ -50,12 +54,29 @@ internal static class HistoricalDecisionReplay
         {
             ["revision"] = revision, ["phase"] = call.Purpose, ["acceptedPlanHash"] = before,
             ["originalRequestHash"] = PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(call.Request, PlanningJsonContext.Default.LLMRequest)),
-            ["originalResponseSchemaFindings"] = findings,
+            ["originalReceipt"] = findings is null ? "missing" : "paired", ["originalResponseSchemaFindings"] = findings,
             ["originalRequestBytes"] = JsonSerializer.SerializeToUtf8Bytes(call.Request, PlanningJsonContext.Default.LLMRequest).Length,
             ["regeneratedRequestBytes"] = JsonSerializer.SerializeToUtf8Bytes(generated, PlanningJsonContext.Default.LLMRequest).Length,
-            ["regenerationMs"] = elapsed, ["regeneratedSchemaFindings"] = PlanningContractValidation.ValidateSchema(generated.StructuredOutputSchema!.AsObject(), strict: true).Count,
+            ["original"] = Metrics(call.Request), ["regenerated"] = Metrics(generated),
+            ["regenerationMs"] = elapsed, ["regenerationThreadAllocatedBytes"] = allocated,
+            ["schemaValidationMs"] = validationMs, ["regeneratedSchemaFindings"] = schemaFindings,
             ["providerCalls"] = 0, ["appliedActions"] = 0
         };
+
+        JsonObject Metrics(LLMRequest request)
+        {
+            var start = request.Prompt.LastIndexOf("\n{", StringComparison.Ordinal);
+            var context = start < 0 ? null : JsonNode.Parse(request.Prompt[(start + 1)..])?.AsObject();
+            var measurement = PlanningRequestMeasurements.Measure(request, call.Purpose, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, call.Purpose));
+            return new JsonObject
+            {
+                ["contextUtf8Bytes"] = start < 0 ? null : System.Text.Encoding.UTF8.GetByteCount(request.Prompt.AsSpan(start + 1)),
+                ["evidenceSerializedBytes"] = measurement.Components.Where(part => part.Component == "evidence").Sum(part => part.SerializedBytes),
+                ["activeEvidenceCount"] = (context?["evidence"] as JsonObject)?.Count ?? 0,
+                ["historicalEvidenceCount"] = context?["retainedEvidence"]?["total"]?.GetValue<int>() ?? 0,
+                ["estimatedInputTokens"] = measurement.EstimatedInputTokens
+            };
+        }
     }
 
     internal static async Task<JsonObject> ReadOriginalReceiptsAsync(BenchmarkCampaign campaign, string runId, CancellationToken ct)

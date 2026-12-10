@@ -108,3 +108,7 @@ that export even if one branch includes different schema annotations or value
 constraints. The merged contract retains both original alternatives. A
 nullable, mixed or opaque alternative still requires the caller to establish
 a boolean value before using it as a guard.
+
+### Retained discovery evidence
+
+Discovery keeps the current step's prerequisites, named outputs, direct dependencies, scope and most recent explicit read in its working context. Larger evidence sets have a paginated directory. Each page is bound to the tenant, session, step and original content. Reading a page presents the saved values from the construction journal. The accepted TaskPlan and contract inspection receipts remain independently authoritative. Pending calls recover their original issued request.

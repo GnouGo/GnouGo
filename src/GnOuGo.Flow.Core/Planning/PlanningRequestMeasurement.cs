@@ -228,7 +228,7 @@ public static class PlanningRequestMeasurements
         "operationDirectory" or "optionalOperationContracts" or "capabilities" or "descriptors" or "describedOperations" or "providerRequests" => "mcp_descriptors",
         "interfaces" or "imports" or "inputDeclarations" or "scopeInterface" or "group" or "groups" or "inputs" or "publicOutputs" or "scopeGroup" or "existingInputs" or "existingOutputs" => "interfaces",
         "draft" or "tasks" or "actions" or "fragment" or "closures" => "fragment",
-        "evidence" => "evidence",
+        "evidence" or "retainedEvidence" => "evidence",
         "diagnostics" => "diagnostics",
         _ => "construction_context"
     };

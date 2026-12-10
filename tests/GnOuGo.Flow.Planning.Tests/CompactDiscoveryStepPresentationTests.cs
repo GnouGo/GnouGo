@@ -9,6 +9,50 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class CompactDiscoveryStepPresentationTests
 {
+    [Theory]
+    [InlineData(12)]
+    [InlineData(72)]
+    public void DiscoveryRetainsDirectDependenciesAndCanReadEveryDisplacedOriginal(int count)
+    {
+        var state = State();
+        var construction = state.Construction!;
+        construction.Compact!.CurrentStep!.DependencyTaskIds.Add("first");
+        var originals = construction.Evidence = new JsonObject { ["task:first"] = new JsonObject { ["id"] = "first" } };
+        for (var i = 0; i < count; i++)
+            originals["task:archived" + i] = new JsonObject { ["id"] = "archived" + i, ["objective"] = new string('x', 300) };
+        var read = new HashSet<string>(StringComparer.Ordinal);
+        var page = PlanningCompactConstruction.DiscoveryContext(state);
+        Assert.Equal(2, page["evidence"]!.AsObject().Count);
+        Assert.NotNull(page["evidence"]!["task:first"]);
+        read.UnionWith(page["evidence"]!.AsObject().Select(pair => pair.Key));
+        while (true)
+        {
+            var directory = page["retainedEvidence"]!;
+            var schema = PlanningCompactConstruction.DiscoverySchema(state);
+            foreach (var row in directory["items"]!.AsArray())
+            {
+                var token = row!["evidence"]!.GetValue<string>();
+                Assert.Empty(PlanningContractValidation.ValidateInstance(new JsonArray(token), schema["properties"]!["evidenceRequests"]!));
+                Select(token);
+                var values = PlanningCompactConstruction.DiscoveryContext(state)["retainedEvidence"]!["values"]!.AsObject();
+                foreach (var (address, value) in values)
+                {
+                    Assert.True(JsonNode.DeepEquals(originals[address], value));
+                    Assert.True(read.Add(address));
+                }
+            }
+            if (directory["next"]?.GetValue<string>() is not { } next) break;
+            Select(next);
+            page = PlanningCompactConstruction.DiscoveryContext(state);
+        }
+        Assert.Equal(originals.Count, read.Count);
+        Assert.Empty(construction.EvidenceRequests);
+        Assert.Empty(construction.Checkpoints);
+        Assert.Throws<PlanningResponseException>(() => Select("page:retained-values:0:invented"));
+
+        void Select(string address) => PlanningConstruction.LoadEvidence(state, [address], purpose: PlanningCompactConstruction.DiscoveryPurpose);
+    }
+
     [Fact]
     public void DiscoveryKeepsExactDecisionDataAndSemanticBindingsWithoutDraftAuthority()
     {

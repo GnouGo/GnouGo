@@ -332,9 +332,9 @@ internal static partial class PlanningCompactConstruction
         return hash;
     }
 
-    private static JsonObject? DiscoveryEvidence(PlanningSession state)
+    private static JsonObject? DiscoveryEvidence(PlanningSession state, out JsonObject? directory)
     {
-        var evidence = state.Construction!.Evidence?.DeepClone().AsObject();
+        var evidence = WorkingEvidence(state, out directory);
         if (evidence is null) return evidence;
         var prerequisiteAddresses = CurrentPrerequisiteAddresses(state);
         var schema = new JsonObject { ["description"] = DescriptionKnowledgePrefix +
@@ -342,7 +342,7 @@ internal static partial class PlanningCompactConstruction
         foreach (var (address, original) in evidence.ToArray())
         {
             if (!address.StartsWith("description:", StringComparison.Ordinal) || original is not JsonObject page ||
-                prerequisiteAddresses.Contains(address) || !state.Construction.EvidenceRequests.Contains(
+                prerequisiteAddresses.Contains(address) || !state.Construction!.EvidenceRequests.Contains(
                     PlanningConstruction.EvidenceBatchFingerprint(state, [address]), StringComparer.Ordinal)) continue;
             var response = new JsonObject { ["evidenceRequests"] = new JsonArray(address) };
             if (DescriptionReadKey(state, schema, response) is not { } readKey ||

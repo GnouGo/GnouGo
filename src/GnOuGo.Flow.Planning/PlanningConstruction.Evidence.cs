@@ -86,7 +86,17 @@ internal static partial class PlanningConstruction
                     .Select(address => PlanningCompactConstruction.DescriptionReadKey(probe, issuedDiscoverySchema,
                         new JsonObject { ["evidenceRequests"] = new JsonArray(address) })).OfType<string>().ToArray()
                 : [];
-            LoadEvidenceCore(probe, requests, descriptionReadKey, issuedDiscoverySchema, producerBasis: state);
+            var discovery = purpose == PlanningCompactConstruction.DiscoveryPurpose;
+            var history = discovery && PlanningCompactConstruction.SelectHistoryPage(probe, requests);
+            if (!history)
+            {
+                LoadEvidenceCore(probe, requests, descriptionReadKey, issuedDiscoverySchema, producerBasis: state);
+                if (discovery)
+                {
+                    probe.Construction!.InspectedEvidenceWindow = [.. requests];
+                    probe.Construction.RetainedEvidencePage = null;
+                }
+            }
             foreach (var key in descriptionKeys)
                 if (!probe.Construction!.EvidenceRequests.Contains(key, StringComparer.Ordinal)) probe.Construction.EvidenceRequests.Add(key);
             ClearResolvedEvidenceDiagnostics(probe);
@@ -95,11 +105,13 @@ internal static partial class PlanningConstruction
                 if (purpose is null) throw new ArgumentException("Evidence admission requires the follow-up purpose.", nameof(purpose));
                 AdmitEvidenceFollowup(state, followup(probe), purpose);
             }
-            if (followup is not null)
+            if (followup is not null && !history)
                 probe = FollowOriginalContinuations(state, probe, requests, followup, purpose, issuedDiscoverySchema);
             var target = state.Construction!; var accepted = probe.Construction!;
             target.Compact = accepted.Compact;
             target.Evidence = accepted.Evidence;
+            target.InspectedEvidenceWindow = accepted.InspectedEvidenceWindow;
+            target.RetainedEvidencePage = accepted.RetainedEvidencePage;
             target.EvidenceRequests = accepted.EvidenceRequests;
             target.TaskCursor = accepted.TaskCursor; target.ScopeCursor = accepted.ScopeCursor; target.RequirementCursor = accepted.RequirementCursor;
             foreach (var warning in probe.ThresholdWarnings ?? []) PlanningOptimizationThresholds.Add(state, warning);
@@ -140,6 +152,7 @@ internal static partial class PlanningConstruction
                 continue;
             }
             LoadEvidenceCore(expanded, [next], readKey, issuedSchema, producerBasis: state);
+            expanded.Construction!.InspectedEvidenceWindow?.Add(next);
             _ = PlanningCompactConstruction.OriginalPageContinuation(expanded, next);
             var bytes = checkpoint ? System.Text.Encoding.UTF8.GetByteCount(PlanningJsonTransport.Prompt(expanded.Construction!.Evidence![next]!)) : 0;
             if (bytes > checkpointBytesRemaining) continue;

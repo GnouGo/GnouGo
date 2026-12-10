@@ -945,7 +945,7 @@ internal static partial class PlanningCompactConstruction
     internal static JsonObject DiscoveryContext(PlanningSession state)
     {
         var step = State(state).CurrentStep!;
-        var evidence = DiscoveryEvidence(state);
+        var evidence = DiscoveryEvidence(state, out var retainedEvidence);
         var descriptors = DecisionOperationPage(state);
         var upcoming = UnseenOperationPages(state, descriptors)
             .Take(PlanningTokenThresholds.OptimizationAdvisory(state.Request) ? 3 : 1).ToArray();
@@ -966,7 +966,8 @@ internal static partial class PlanningCompactConstruction
             ["contractInspection"] = ContractInspectionOptions(state, known, described),
             ["directoryEvidence"] = new JsonObject { ["sources"] = SourceDirectoryContinuation(state),
                 ["operations"] = upcoming.FirstOrDefault().Address, ["providers"] = ProviderDirectoryContinuation(state) },
-            ["evidence"] = evidence?.DeepClone(),
+            ["evidence"] = evidence,
+            ["retainedEvidence"] = retainedEvidence,
             ["diagnostics"] = PlanningJsonTransport.Diagnostics(state.Diagnostics)
         };
         if (state.Plan is not null)
@@ -1513,6 +1514,8 @@ internal static partial class PlanningCompactConstruction
                 RetainArchivedContractEvidence(state, replacement, inspected, retained, sameBaseline);
         }
         construction.Evidence = retained.Count > 0 ? retained : null;
+        construction.InspectedEvidenceWindow = null;
+        construction.RetainedEvidencePage = null;
         if (!preserveConsumedHistory) construction.EvidenceRequests.Clear();
         foreach (var address in retained.Select(item => item.Key))
         {
