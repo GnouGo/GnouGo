@@ -16,6 +16,19 @@ internal static partial class PlanningCompactConstruction
         if (purpose != ImplementationPurpose) ArgumentNullException.ThrowIfNull(schema);
         if (purpose is not (ImplementationPurpose or DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan"))
             return Request(instructions, context, schema!, purpose);
+        if (state.StrategyAttempts?.LastOrDefault() is { } attempt && attempt["repeated"]?.GetValue<bool>() == true &&
+            attempt["blockId"]?.ToString() == State(state).CurrentBlockId && attempt["usefulState"]?.ToString() == PlanningProgress.Fingerprint(state))
+        {
+            var owner = State(state).CurrentStep?.RequirementIds ?? CurrentBlock(state)?.RequirementIds ?? [];
+            var outputs = (state.Requirements?.Outputs ?? []).Where(output => output.Required &&
+                state.Plan?.Root.Outputs.Any(binding => binding.Name == output.Name) != true);
+            context["repeatedDecision"] = new JsonObject { ["phase"] = attempt["phase"]?.DeepClone(),
+                ["previousRequest"] = attempt["previousRequestId"]?.DeepClone(),
+                ["openRequirements"] = new JsonArray(owner.Where(id => state.Construction!.Requirements.Any(item =>
+                    item.Id == id && item.Status != "closed")).Select(id => (JsonNode)JsonValue.Create(id)!).ToArray()),
+                ["missingOutputs"] = new JsonArray(outputs.Select(output => (JsonNode)JsonValue.Create(output.Name)!).ToArray()) };
+            instructions += "\nThe previous decision repeated on the same evidence and behavior. Use the retained originals to address an open requirement or missing output through an offered action.";
+        }
         if (state.Construction?.RevisionGuidance is { } guidance)
         {
             if (purpose is DiscoveryPurpose or PlanningConstruction.DraftPurpose && context["acceptedRevision"] is null &&

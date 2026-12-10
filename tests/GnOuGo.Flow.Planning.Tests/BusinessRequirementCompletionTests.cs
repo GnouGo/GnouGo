@@ -34,6 +34,7 @@ public sealed class BusinessRequirementCompletionTests
         {
             Assert.Equal("replan", purpose);
             Assert.Contains(rejection.Message, request.Prompt, StringComparison.Ordinal);
+            Assert.Contains("repeatedDecision", request.Prompt, StringComparison.Ordinal);
             return new() { Json = new JsonObject
             {
                 ["extension"] = null, ["clarifications"] = null, ["evidenceRequests"] = null,

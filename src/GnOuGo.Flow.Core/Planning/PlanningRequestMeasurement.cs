@@ -85,7 +85,11 @@ public sealed record PlanningThresholdWarning(string Kind, long Current, long Th
 }
 
 public sealed record PlanningTransitionMeasurement(long Revision, string Kind, int NewEvidence, int ProductiveChanges,
-    int CompletedRequirements, int NonProductiveModelCalls);
+    int CompletedRequirements, int NonProductiveModelCalls)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Signals { get; init; }
+}
 
 public sealed class PlanningRequestComponentMeasurement
 {

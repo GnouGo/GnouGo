@@ -158,8 +158,17 @@ internal static class PlanningProgress
         {
             measurement.BlockId ??= compact.CurrentBlockId ?? state.Construction.Checkpoints.LastOrDefault()?.Step?.BlockId;
             measurement.StepId ??= compact.CurrentStep?.Id ?? state.Construction.Checkpoints.LastOrDefault()?.Step?.Id;
+            List<string> signals = [];
+            if (state.StrategyAttempts?.LastOrDefault() is { } attempt && attempt["requestId"]?.ToString() == measurement.RequestId)
+            {
+                if (attempt["strategy"]?["action"]?["evidenceRequests"] is JsonArray) signals.Add("evidence_consultation");
+                if (attempt["repeated"]?.GetValue<bool>() == true) signals.Add("repeated_strategy");
+            }
+            if (evidence.Any(id => id.StartsWith("contract:", StringComparison.Ordinal))) signals.Add("new_selected_contract");
+            if (behaviors.Any(id => id.StartsWith("public:", StringComparison.Ordinal))) signals.Add("public_binding_proposed");
+            if (completed.Length != 0) signals.Add("obligation_closed");
             (measurement.Transitions ??= []).Add(new(state.Revision + 1, kind, evidence.Length, behaviors.Length, completed.Length,
-                progress.NonProductiveModelCalls));
+                progress.NonProductiveModelCalls) { Signals = signals.Count == 0 ? null : signals });
         }
     }
 

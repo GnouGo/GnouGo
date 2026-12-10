@@ -329,9 +329,13 @@ public sealed partial class HybridWorkflowPlanner
             foreach (var progress in unchanged)
             {
                 var identity = "defect:" + progress["id"] + ":" + progress["current"]?["hash"];
-                if (state.Construction.FailedCandidates.Contains(identity, StringComparer.Ordinal))
+                if (!state.Construction.FailedCandidates.Contains(identity, StringComparer.Ordinal))
+                    state.Construction.FailedCandidates.Add(identity);
+                else if (PlanningOptimizationThresholds.RepeatsAdvisory(state))
+                    PlanningOptimizationThresholds.Record(state, "replan", "repeated_defect", 2, 1,
+                        new JsonObject { ["defect"] = progress["id"]?.DeepClone() });
+                else
                     throw new WorkflowRuntimeException("REPLAN_NO_PROGRESS", "The same affected implementation was repeated without relevant evidence or a different applicable repair strategy.");
-                state.Construction.FailedCandidates.Add(identity);
                 draft.Diagnostics.Add(new("CONSTRUCTION_DEFECT_UNCHANGED", "/construction/candidate",
                     "The prior finding's cited implementation is unchanged. Its truth remains advisory. Use the actions available in the issued repair request. Prior witness: " + progress["id"]));
             }
