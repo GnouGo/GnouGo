@@ -240,7 +240,22 @@ public sealed class BusinessReviewProtocolTests
             Assert.Equal(original[section]![index]!["evidence"]!.ToString(), shown[section]![index]!["evidence"]!.ToString());
         }
         Assert.True(JsonNode.DeepEquals(actions[2], shown["actions"]![2]));
+        var wire = new LLMRequest { Prompt = compact };
+        var recovered = PlanningModelCalls.CanonicalEvidenceRequest(new() { Request = wire, Purpose = PlanningConstruction.LocalPurpose });
+        Assert.True(JsonNode.DeepEquals(original, BusinessProjectionDeclarationsTests.Context(recovered)));
+        Assert.Equal(compact, wire.Prompt);
         Assert.Equal(prompt, "Review the observed values.\n" + original.ToJsonString());
+    }
+
+    [Fact]
+    public void OriginalFieldsThatResemblePresentationPointersKeepTheirLiteralValue()
+    {
+        var meaning = new string('x', 1600);
+        var context = new JsonObject { ["review"] = "current_block", ["actions"] = new JsonArray(
+            new JsonObject { ["meaning"] = meaning }, new JsonObject { ["meaning"] = meaning },
+            new JsonObject { ["inputMeaning"] = new JsonObject { ["presentedAt"] = "/actions/0/meaning" } }) };
+        var prompt = "Review documented contracts.\n" + context.ToJsonString();
+        Assert.Equal(prompt, PlanningBusinessReviewPresentation.CompactValues(prompt));
     }
 
     [Theory]

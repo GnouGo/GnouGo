@@ -1,10 +1,14 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Planning;
 
 namespace GnOuGo.Flow.Planning;
 
 internal static class PlanningBusinessReviewPresentation
 {
+    internal const string FieldReferenceGuide = "An action or scope field containing only presentedAt has the exact value at that JSON Pointer in this request. Evaluate it at the referring action or scope. Its own evidence address still identifies the producer.";
+    private static readonly string[] ReviewSections = ["actions", "scopes"];
+    private static readonly string[] ReviewFields = ["arguments", "outputs", "result", "ports", "requires", "condition", "items", "instruction", "meaning", "inputMeaning", "outputMeaning"];
     private const string ValueGuide = """
         In action arguments, guards, loop items and output bindings, a value can be packed as [kind,...]. Output uses [output,source,port] (null port means the whole result). Input, choice and present carry their source. Field uses [field,port,items]. Predicate, arithmetic and string_operation carry the operator then the ordered operands. Array, json, array_length, flatten and at_index carry their items list. Object carries a list of [name,value] members. String, number and boolean carry the literal. Null, item and index have no payload. Objects with named value fields keep their ordinary meaning. Interpret every expression at its owning use site.
         """;
@@ -31,38 +35,71 @@ internal static class PlanningBusinessReviewPresentation
         PackBindings(context["publicOutputs"]);
         var guide = ShareReviewedObligations(context) ? ValueGuide +
             "\nIn an unchanged prior concern, presentedAt points to the identical full obligation in this request." : ValueGuide;
-        if (ShareRepeatedFields(context))
-            guide += "\nAn action or scope field containing only presentedAt has the exact value at that JSON Pointer in this request. Evaluate it at the referring action or scope. Its own evidence address still identifies the producer.";
-        var compact = prompt[..offset] + "\n" + guide + "\n" + PlanningJsonTransport.Prompt(context);
-        return JsonEncodedText.Encode(compact).EncodedUtf8Bytes.Length < JsonEncodedText.Encode(prompt).EncodedUtf8Bytes.Length ? compact : prompt;
+        var prefix = prompt[..offset] + "\n" + guide;
+        var compact = prefix + "\n" + PlanningJsonTransport.Prompt(context);
+        var compactSize = JsonEncodedText.Encode(compact).EncodedUtf8Bytes.Length;
+        var originalSize = JsonEncodedText.Encode(prompt).EncodedUtf8Bytes.Length;
+        // Field sharing must not switch a named review to an otherwise uneconomical
+        // value representation. Its canonical replay must recover the same fields.
+        if (compactSize >= originalSize)
+        {
+            context = JsonNode.Parse(prompt[(offset + 1)..])!.AsObject();
+            compact = prompt;
+            compactSize = originalSize;
+            prefix = prompt[..offset];
+        }
+        if (!ShareRepeatedFields(context)) return compact;
+        var shared = prefix + "\n" + FieldReferenceGuide + "\n" + PlanningJsonTransport.Prompt(context);
+        return JsonEncodedText.Encode(shared).EncodedUtf8Bytes.Length < compactSize ? shared : compact;
     }
 
     private static bool ShareRepeatedFields(JsonObject context)
     {
         var first = new Dictionary<(string Field, string Value), string>();
         var shared = false;
-        string[] fields = ["arguments", "outputs", "result", "ports", "requires", "condition", "items", "instruction", "meaning", "inputMeaning", "outputMeaning"];
-        foreach (var section in new[] { "actions", "scopes" })
+        foreach (var (row, field, path, value) in Fields(context))
+        {
+            // This presentation is discarded when an original field already uses the marker.
+            if (value is JsonObject { Count: 1 } obj && obj.ContainsKey("presentedAt")) return false;
+            var exact = value.ToJsonString();
+            if (exact.Length < 96) continue;
+            if (first.TryGetValue((field, exact), out var pointer))
+            {
+                row[field] = new JsonObject { ["presentedAt"] = pointer };
+                shared = true;
+            }
+            else first.Add((field, exact), path);
+        }
+        return shared;
+    }
+
+    internal static void RestoreSharedFields(JsonObject context)
+    {
+        var originals = new Dictionary<(string Field, string Pointer), JsonNode>();
+        foreach (var (row, field, path, value) in Fields(context))
+        {
+            if (value is JsonObject { Count: 1 } reference && reference["presentedAt"] is JsonValue address)
+            {
+                if (!address.TryGetValue<string>(out var pointer) || !originals.TryGetValue((field, pointer), out var original))
+                    throw new PlanningConflictException("The business review field reference has no preceding original.");
+                row[field] = original.DeepClone();
+            }
+            else originals.Add((field, path), value);
+        }
+    }
+
+    private static IEnumerable<(JsonObject Row, string Field, string Path, JsonNode Value)> Fields(JsonObject context)
+    {
+        foreach (var section in ReviewSections)
         {
             if (context[section] is not JsonArray rows) continue;
             for (var index = 0; index < rows.Count; index++)
             {
                 if (rows[index] is not JsonObject row) continue;
-                foreach (var field in fields)
-                {
-                    if (row[field] is not { } value || value is JsonObject { Count: 1 } obj && obj.ContainsKey("presentedAt")) continue;
-                    var exact = value.ToJsonString();
-                    if (exact.Length < 96) continue;
-                    if (first.TryGetValue((field, exact), out var pointer))
-                    {
-                        row[field] = new JsonObject { ["presentedAt"] = pointer };
-                        shared = true;
-                    }
-                    else first.Add((field, exact), $"/{section}/{index}/{field}");
-                }
+                foreach (var field in ReviewFields)
+                    if (row[field] is { } value) yield return (row, field, $"/{section}/{index}/{field}", value);
             }
         }
-        return shared;
     }
 
     private static bool ShareReviewedObligations(JsonObject context)

@@ -477,10 +477,17 @@ internal static partial class PlanningModelCalls
         var request = JsonSerializer.Deserialize(JsonSerializer.Serialize(call.Request, PlanningJsonContext.Default.LLMRequest), PlanningJsonContext.Default.LLMRequest)!;
         if (request.StructuredOutputSchema is not null)
             request.StructuredOutputSchema = PlanningEvidenceSelectionWire.CanonicalSchema(request.StructuredOutputSchema);
+        var fieldReferences = request.Prompt.Contains(PlanningBusinessReviewPresentation.FieldReferenceGuide, StringComparison.Ordinal);
+        if (call.EvidenceAddresses is null && !fieldReferences) return request;
+        var (prefix, context) = PromptContext(request.Prompt);
+        if (fieldReferences && context is not null && prefix.Split('\n').Contains(PlanningBusinessReviewPresentation.FieldReferenceGuide, StringComparer.Ordinal))
+        {
+            PlanningBusinessReviewPresentation.RestoreSharedFields(context);
+            request.Prompt = prefix + "\n" + PlanningJsonTransport.Prompt(context);
+        }
         if (call.EvidenceAddresses is not { } mapping) return request;
         var shared = PlanningReviewReferenceDomains.Expand(request.StructuredOutputSchema);
         string Resolve(string value) => mapping.Addresses.GetValueOrDefault(value, value);
-        var (prefix, context) = PromptContext(request.Prompt);
         VisitContext(context, Resolve);
         context?.Remove("evidenceNavigation");
         if (context is not null) request.Prompt = prefix + "\n" + PlanningJsonTransport.Prompt(context);
