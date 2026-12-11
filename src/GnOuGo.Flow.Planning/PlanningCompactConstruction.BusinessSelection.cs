@@ -428,7 +428,7 @@ internal static partial class PlanningCompactConstruction
     private static string[] FinalReviewRequirementIds(PlanningSession state) => FinalReviewRequirementIds(state, out _);
 
     private static string[] FinalReviewRequirementIds(PlanningSession state, out PlanningCompletionValidation.Assessment? assessment,
-        bool reconsiderUnstartedBlock = false, bool requireReviewedScopedBaseline = false)
+        bool reconsiderUnstartedBlock = false, bool requireReviewedImport = false)
     {
         assessment = null;
         var construction = state.Construction!;
@@ -441,8 +441,13 @@ internal static partial class PlanningCompactConstruction
             plan.Choices.Any(choice => choice.Selected is null) ||
             (state.Requirements?.Outputs ?? []).Any(output => output.Required && plan.Root.Outputs.All(binding => binding.Name != output.Name))) return [];
         var imported = ReviewedScopedBaseline(state);
-        if (requireReviewedScopedBaseline && imported is null) return [];
-        if (compact.CurrentBlockId is not null && !(reconsiderUnstartedBlock && UnstartedBlockRepeatsRequirements(state, imported))) return [];
+        var delivery = ImportedBaseline(state) is { } baseline && construction.Checkpoints[^1] is { TaskIds.Count: > 0 } latest &&
+            latest.Step is { Scope: "/root", BlockId: { } blockId, OutputNames.Count: > 0 } deliveryStep &&
+            compact.Blocks?.SingleOrDefault(block => block.Id == blockId && block.CompletionCheckpoint == latest.Sequence) is { } deliveryBlock &&
+            state.Requirements!.Outputs?.Any(output => output.Required && deliveryStep.OutputNames.Contains(output.Name)) == true &&
+            ReviewedPublicOutputs(state, deliveryBlock, latest, deliveryStep) ? baseline : null;
+        if (requireReviewedImport && imported is null && delivery is null) return [];
+        if (compact.CurrentBlockId is not null && !(reconsiderUnstartedBlock && UnstartedBlockRepeatsRequirements(state, imported ?? delivery))) return [];
         var requirements = construction.Requirements.Where(requirement => !RequirementCompletionClaimed(state, requirement.Id))
             .Select(requirement => requirement.Id).ToArray();
         assessment = PlanningCompletionValidation.Assess(state, plan, publishWarnings: false);
@@ -466,8 +471,9 @@ internal static partial class PlanningCompactConstruction
             if (closure is null) continue;
             if (closure.TaskIds.Count == 0 && closure.Step is { Kind: "close", DependencyTaskIds.Count: > 0 } step &&
                 (closure.PlanHash == closure.BaseHash || ReviewedPublicOutputs(state, block, closure, step)) &&
-                step.DependencyTaskIds.All(reachable.Contains) && step.DependencyTaskIds.All(id => construction.Checkpoints.Any(
-                    owner => owner.Sequence < closure.Sequence && owner.TaskIds.Contains(id) && !owner.InvalidatedTaskIds.Contains(id))))
+                step.DependencyTaskIds.All(reachable.Contains) && step.DependencyTaskIds.All(id =>
+                    construction.Checkpoints.LastOrDefault(owner => owner.TaskIds.Contains(id)) is { } owner &&
+                    !owner.InvalidatedTaskIds.Contains(id) && (owner.Sequence < closure.Sequence || delivery is not null)))
                 remaining.ExceptWith(closure.RequirementIds);
 
             // Answers arrive after selection. Associate only clauses from the actual
@@ -484,14 +490,13 @@ internal static partial class PlanningCompactConstruction
     private static bool ReviewedPublicOutputs(PlanningSession state, PlanningConstructionBlock block,
         PlanningConstructionCheckpoint checkpoint, PlanningConstructionStep step)
     {
-        // Binding an existing producer to a public return changes the plan hash
-        // without adding a task. Authenticate that exact plan and its selected exports.
+        // A reviewed block can export a selected dependency or a producer it just added.
         if (step.Scope != "/root" || step.OutputNames.Count == 0 || state.Plan is not { } plan ||
             checkpoint.Fragment["outputs"] is not JsonArray { Count: > 0 } outputs ||
             checkpoint.PlanHash != PlanningConstruction.Hash(plan) || BusinessBlockReview(state, block) is null)
             return false;
         var names = step.OutputNames.ToHashSet(StringComparer.Ordinal);
-        var cited = step.DependencyTaskIds.ToHashSet(StringComparer.Ordinal);
+        var cited = step.DependencyTaskIds.Concat(checkpoint.TaskIds).ToHashSet(StringComparer.Ordinal);
         var declared = plan.Root.Outputs.Where(output => names.Contains(output.Name)).ToList();
         return declared.Count == names.Count && declared.Count == outputs.Count &&
             declared.All(output => output.Value is { Kind: "output", Source: { } source } &&
@@ -568,7 +573,7 @@ internal static partial class PlanningCompactConstruction
         if (state.Construction!.Checkpoints is [var imported, .., var latest] && imported.Fragment["transition"]?.ToString() == "accepted_plan_baseline" &&
             state.RequestMeasurements?.Any(row => row.Phase == PlanningConstruction.GlobalPurpose && row.Admission == "admitted" &&
                 (row.BaselineHash is null || row.BaselineHash == latest.PlanHash)) != true &&
-            FinalReviewRequirementIds(state, out _, reconsiderUnstartedBlock: true, requireReviewedScopedBaseline: true) is { Length: > 0 } claims)
+            FinalReviewRequirementIds(state, out _, reconsiderUnstartedBlock: true, requireReviewedImport: true) is { Length: > 0 } claims)
             return claims;
         var blocks = State(state).Blocks;
         if (blocks is not { Count: > 0 } || blocks.Any(block => BusinessBlockReview(state, block) is null)) return [];

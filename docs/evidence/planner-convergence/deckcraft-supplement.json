@@ -1016,6 +1016,55 @@
         "provider_calls": 0
       },
       "dec11_operator_interventions": 18
+    },
+    "six_bound_returns_446": {
+      "planning_revision": 446,
+      "accepted_checkpoints": 22,
+      "planning_observed_seconds": "58861.690655",
+      "execution": "not_started",
+      "blocker": "REPLAN_NO_PROGRESS",
+      "closed_requirements": 0,
+      "total_requirements": 24,
+      "bound_public_outputs": 6,
+      "required_public_outputs": 6,
+      "logical_planning_calls": 176,
+      "admitted_calls_by_phase": {
+        "construction_intent": 4,
+        "construction_local_judge": 49,
+        "construction_select": 21,
+        "construction_implementation": 64,
+        "replan": 20,
+        "construction_draft": 12,
+        "construction_discovery": 6
+      },
+      "planning_http_attempts": 177,
+      "execution_http_attempts": 0,
+      "planning_unresolved_attempts": 1,
+      "planning_known_eur": "10.840489581412502304997234000",
+      "planning_reserved_eur": "1.7339341692789968652037617556",
+      "plan_sha256": "dbe29504fcee49a024eabaff501e368e902217f0adf9316384242510c619e4d8",
+      "statically_inspected_tasks": 185,
+      "dec11_operator_interventions": 19,
+      "amazon_contract_replay": {
+        "run": "amazon-98080f4a-fresh",
+        "rev": 194,
+        "source": "850ae0d6fbae105299d556988dd870d24680ad506710521020f01cc050c8e76d",
+        "id": "cap_490d9e16075cbdca5954ec27",
+        "method": "browser_get_content",
+        "effect": "read",
+        "sourceVersion": "json-v1:1b24584ec5710567878b56f1b78333ab4a464141dc21f4a85b3522a458a7a9b1",
+        "destinationVersion": "json-v1:581c8a6c5023ae2781e8f945258114f67d815fd88ed959ef12b275271bcadd8a",
+        "originalValidationWithNewContract": [],
+        "correctedValidationWithOldContract": [
+          "TASK_INPUT_TYPE /tasks/step_0_first_search/inputs/prefixGroups",
+          "TASK_INPUT_TYPE /tasks/step_1_retry_search/inputs/prefixGroups",
+          "TASK_FIELD_UNKNOWN /tasks/step_4_prefix_decision/condition",
+          "TASK_FIELD_UNKNOWN /tasks/step_4_prefix_decision/condition"
+        ],
+        "correctedValidationWithNewContract": [],
+        "providerCalls": 0,
+        "externalProductRequests": 0
+      }
     }
   }
 }

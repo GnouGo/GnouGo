@@ -202,6 +202,78 @@ public sealed class BusinessBlockCompletionAffordanceTests
     }
 
     [Theory]
+    [InlineData("current")]
+    [InlineData("withdrawn")]
+    [InlineData("unreviewed")]
+    [InlineData("changed_binding")]
+    public async Task RepairedImportedProducerAndReviewedDeliveryCanRequestNewGlobalReview(string variant)
+    {
+        var (state, runtime) = await Partial();
+        var construction = state.Construction!;
+        var compact = construction.Compact!;
+        var import = Assert.Single(construction.Checkpoints);
+        import.Step = null;
+        import.Fragment = new() { ["transition"] = "accepted_plan_baseline" };
+        import.InvalidatedTaskIds.Add("compute");
+        import.Reviews.Clear();
+        var creation = Assert.Single(compact.Blocks!);
+        creation.CompletionCheckpoint = 2;
+        construction.Checkpoints.Add(new()
+        {
+            Sequence = 2, BaseHash = import.PlanHash, PlanHash = import.PlanHash, RequirementIds = ["work"],
+            Fragment = new() { ["completeBlock"] = true },
+            Step = new() { BlockId = creation.Id, Kind = "close", Scope = "/root", DependencyTaskIds = ["compute"] }
+        });
+        var repaired = state.Plan!.Root.Tasks.Single();
+        repaired.Objective = "Return the repaired doubled value.";
+        var repairHash = PlanningConstruction.Hash(state.Plan);
+        construction.Checkpoints.Add(new()
+        {
+            Sequence = 3, BaseHash = import.PlanHash, PlanHash = repairHash, TaskIds = ["compute"], RequirementIds = ["later"],
+            Step = new() { Kind = "revision", BaseHash = import.PlanHash, Scope = "/root" }
+        });
+        var delivery = new PlanningConstructionBlock
+        {
+            Id = "delivery", RequirementIds = ["later"], Objective = "Return the result.",
+            ExpectedResults = ["Caller result"], SuccessCriteria = ["Caller receives the computed value."]
+        };
+        compact.Blocks!.Add(delivery);
+        compact.CurrentBlockId = delivery.Id;
+        var step = compact.CurrentStep!;
+        step.BaseHash = repairHash; step.Kind = "value"; step.BlockId = delivery.Id; step.DiscoveryComplete = true;
+        step.RequirementIds = ["later"]; step.OutputNames = ["result"]; step.InputTaskIds = ["compute"]; step.DependencyTaskIds = ["compute"];
+        step.Inputs = [new() { Kind = "output", Source = "compute", Port = "result" }];
+        state.Requirements!.Outputs = [new() { Name = "result", Type = new() { Kind = "number" } }];
+        construction.Candidate = PlanningConstruction.Apply(state, new()
+        {
+            Scope = "/root", RequirementIds = ["later"], CompleteBlock = true,
+            Tasks = [new() { Id = "deliver", Kind = "value", Objective = "Return the observed value.", Outputs = [new("result", step.Inputs[0])] }],
+            Outputs = [new("result", new() { Kind = "output", Source = "deliver", Port = "result" })]
+        });
+        Assert.Empty(TaskPlanCompiler.ValidateConstruction(construction.Candidate.Plan, state.Catalog!, state.Request,
+            construction.Candidate.OpenScopes.ToHashSet(StringComparer.Ordinal), declaredOutputs: state.Requirements.Outputs).Diagnostics);
+        runtime.Respond = (_, purpose) =>
+        {
+            Assert.Equal(PlanningConstruction.LocalPurpose, purpose);
+            return new() { Json = BusinessReviewProtocolTests.Report("ok") };
+        };
+        state = PlannerFixture.Clone(await BusinessReviewProtocolTests.Advance(state, runtime));
+        construction = state.Construction!;
+        if (variant == "withdrawn") construction.Checkpoints[2].InvalidatedTaskIds.Add("compute");
+        if (variant == "unreviewed") construction.Checkpoints[^1].Reviews.Clear();
+        if (variant == "changed_binding") state.Plan!.Root.Outputs[0] = new("result", new() { Kind = "number", Number = 0 });
+        var selected = PlanningCompactConstruction.PrepareAcceptedTransition(state, out var reason);
+        if (variant == "current")
+        {
+            Assert.Equal("reviewed_contributions_ready_for_global_review", reason);
+            Assert.Equal(new[] { "work", "later" }, selected!.Construction!.Compact!.CurrentStep!.CloseRequirementIds);
+        }
+        else Assert.NotEqual("reviewed_contributions_ready_for_global_review", reason);
+        Assert.Null(state.ApprovedHash);
+        Assert.All(construction.Requirements, requirement => Assert.NotEqual("closed", requirement.Status));
+    }
+
+    [Theory]
     [InlineData("selected")]
     [InlineData("literal")]
     [InlineData("missing")]
