@@ -267,6 +267,23 @@ public sealed class BusinessBlockCompletionAffordanceTests
         {
             Assert.Equal("reviewed_contributions_ready_for_global_review", reason);
             Assert.Equal(new[] { "work", "later" }, selected!.Construction!.Compact!.CurrentStep!.CloseRequirementIds);
+            var repeated = PlannerFixture.Clone(state);
+            var cursor = repeated.Construction!.Compact!;
+            var duplicate = new PlanningConstructionBlock { Id = "repeat", RequirementIds = ["work"] };
+            cursor.Blocks!.Add(duplicate); cursor.CurrentBlockId = duplicate.Id;
+            cursor.CurrentStep = new() { Id = "repeat_delivery", BlockId = duplicate.Id, Kind = "value", Scope = "/root",
+                BaseHash = PlanningConstruction.Hash(repeated.Plan), DiscoveryComplete = true, RequirementIds = ["work"],
+                OutputNames = ["result"], DependencyTaskIds = ["deliver"] };
+            repeated.Diagnostics = [new("REPLAN_NO_PROGRESS", "/root", "The output is already bound.")];
+            var retried = PlanningCompactConstruction.ReconsiderBoundReturns(repeated);
+            Assert.Equal(new[] { "work", "later" }, retried!.Construction!.Compact!.CurrentStep!.CloseRequirementIds);
+            Assert.Contains(retried.Construction.Compact.RejectedSteps, row => row["step"]?["id"]?.ToString() == "repeat_delivery");
+            Assert.Equal("repeat_delivery", cursor.CurrentStep.Id);
+            cursor.CurrentStep.DependencyTaskIds = ["compute"];
+            Assert.Null(PlanningCompactConstruction.ReconsiderBoundReturns(repeated));
+            cursor.CurrentStep.DependencyTaskIds = ["deliver"];
+            repeated.Diagnostics.Add(new("TASK_INPUT_TYPE", "/tasks/compute", "An input needs repair."));
+            Assert.Null(PlanningCompactConstruction.ReconsiderBoundReturns(repeated));
         }
         else Assert.NotEqual("reviewed_contributions_ready_for_global_review", reason);
         Assert.Null(state.ApprovedHash);

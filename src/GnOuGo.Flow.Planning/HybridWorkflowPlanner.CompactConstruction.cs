@@ -61,6 +61,15 @@ public sealed partial class HybridWorkflowPlanner
             state.Catalog = await runtime.DiscoverAsync(state.Request, ct);
             state.Discovery.Sources = (await runtime.Capabilities.ListSourcesAsync(ct)).ToList();
         }
+        if (PlanningCompactConstruction.ReconsiderBoundReturns(state) is { } reviewed)
+        {
+            state.Construction = reviewed.Construction;
+            state.Diagnostics = reviewed.Diagnostics;
+            PlanningInspection.Record(state, PlanningPhase.Replanning, "skipped", "The selected returns already bind the accepted producers. Request global review.");
+            await runtime.CheckpointAsync(state, ct);
+            await TryPrepareSelectedClosureAsync(state, runtime, ct);
+            return;
+        }
         if (compact.CurrentStep is null)
         {
             if (state.PendingCall is null)

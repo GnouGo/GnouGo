@@ -584,6 +584,27 @@ internal static partial class PlanningCompactConstruction
         return offered;
     }
 
+    internal static PlanningSession? ReconsiderBoundReturns(PlanningSession state)
+    {
+        if (state.PendingCall is not null || state.EditablePaths is not null || state.Plan is not { } plan ||
+            state.Construction is not { Candidate: null, Compact.CurrentStep: { Kind: "value", Scope: "/root",
+                DiscoveryComplete: true, BlockId: not null, OutputNames.Count: > 0, OperationIds.Count: 0 } step } ||
+            state.Diagnostics.All(d => !d.Required) ||
+            state.Diagnostics.Any(d => d.Required && (d.Code != "REPLAN_NO_PROGRESS" || d.Location != "/root")) ||
+            step.BaseHash != PlanningConstruction.Hash(plan) ||
+            step.OutputNames.Any(name => !plan.Root.Outputs.Any(output => output.Name == name &&
+                output.Value is { Kind: "output", Source: { } source } && step.DependencyTaskIds.Contains(source)))) return null;
+
+        // Keep the issued selection, diagnostics and evidence. Abandon this tentative
+        // step only if a fresh global review of the unchanged plan is already eligible.
+        var proposed = CloneTransitionState(state);
+        ArchiveTentativeStep(proposed, State(proposed).CurrentStep!, "The selected public returns already bind the cited accepted producers.");
+        proposed.Diagnostics.Clear();
+        if (ReviewedCompletionClaims(proposed) is not { Length: > 0 } claims) return null;
+        SetCompletionStep(proposed, claims);
+        return proposed;
+    }
+
     private static void SetCompletionStep(PlanningSession state, IReadOnlyList<string> requirements)
     {
         var compact = State(state);
