@@ -948,6 +948,19 @@
         "replans": 0
       },
       "planner_tests_on_resumed_worker": 3691
+    },
+    "read_cost_replay": {
+      "revision": 377,
+      "accepted_checkpoints": 19,
+      "unproductive_read_calls": 2,
+      "read_request_duration_ms": 159637.6448,
+      "physical_read_attempts": 2,
+      "priced_read_receipts": 2,
+      "settled_read_cost_eur": "0.0289184707508060801473975126",
+      "retained_unrelated_uncertain_calls": 1,
+      "following_decision_revision": 378,
+      "accepted_cleanup_checkpoint": 20,
+      "replay_provider_calls": 0
     }
   }
 }

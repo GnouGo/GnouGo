@@ -129,7 +129,7 @@ internal static partial class PlanningCompactConstruction
         var block = State(state).CurrentBlockId;
         using var calls = state.RequestMeasurements.Where(row => row.Admission == "admitted" &&
             !(row.Result is null && row.RequestId == state.PendingCall?.Id)).Reverse().GetEnumerator();
-        var count = 0;
+        var reads = new List<PlanningRequestMeasurement>();
         foreach (var attempt in attempts.AsEnumerable().Reverse())
         {
             if (!calls.MoveNext()) break;
@@ -139,14 +139,17 @@ internal static partial class PlanningCompactConstruction
                 row.Transitions is not { Count: > 0 } transitions || transitions.Any(change =>
                     change.ProductiveChanges > 0 || change.CompletedRequirements > 0 || change.Kind == "prerequisite_binding" ||
                     change.Signals?.Any(signal => signal is "prerequisite_bound" or "dependency_satisfied" or "checkpoint_accepted") == true)) break;
-            count++;
+            reads.Add(row);
         }
-        if (count < 2) return;
+        if (reads.Count < 2) return;
         var last = attempts[^1];
         var stalled = RepeatContext(state, last);
         stalled.Remove("previousRequest");
         stalled["lastRequest"] = last["requestId"]?.DeepClone();
-        stalled["consecutiveReadCalls"] = count;
+        stalled["consecutiveReadCalls"] = reads.Count;
+        if (reads.All(row => row.DurationMilliseconds is >= 0))
+            stalled["readRequestDurationMs"] = reads.Sum(row => row.DurationMilliseconds!.Value);
+        if (ReadAttemptUsage(state, reads) is { } usage) stalled["readAttemptUsage"] = usage;
         stalled["sinceAcceptedBehavior"] = PlanningProgress.DeliveryIntervals(state)?["sinceAcceptedBehavior"]?.DeepClone();
         if (state.Phase == SelectPurpose)
             stalled["next"] = "Choose a remaining obligation connected to a missing result, or clarify its specific unresolved prerequisite. In a source page with clauseUtf8Lengths, each length identifies the next numbered clause in its displayed UTF-8 text.";
@@ -160,6 +163,29 @@ internal static partial class PlanningCompactConstruction
             stalled["next"] = "Use the displayed evidence in an offered fragment, group call or closure for an open obligation or missing output. Repeated reads of exact values already displayed are omitted from the choices. If a necessary fact is still unavailable, identify the exact prerequisite and request it.";
         }
         context["stalledEvidence"] = stalled;
+    }
+
+    private static JsonObject? ReadAttemptUsage(PlanningSession state, List<PlanningRequestMeasurement> reads)
+    {
+        if (state.Usage?.JournaledAttempts is not { Count: > 0 } journal) return null;
+        var requests = reads.Select(row => row.RequestId).ToHashSet(StringComparer.Ordinal);
+        var observed = new HashSet<string>(StringComparer.Ordinal);
+        var physical = 0;
+        var priced = 0;
+        var cost = 0m;
+        foreach (var (id, attempt) in journal)
+        {
+            var split = id.LastIndexOf(":attempt:", StringComparison.Ordinal);
+            if (split < 0 || !requests.Contains(id[..split])) continue;
+            observed.Add(id[..split]);
+            physical++;
+            if (attempt.VerifiedUsage is not { CostUnavailableReason: null } receipt || state.Usage.EstimatedCostCurrency is null) continue;
+            priced++;
+            cost = LLMUsageBudgetScope.SumCostConservatively(cost, receipt.EstimatedCost);
+        }
+        return physical == 0 ? null : new() { ["logicalCallsWithRecordedAttempts"] = observed.Count,
+            ["recordedPhysicalAttempts"] = physical, ["pricedReceipts"] = priced, ["estimatedCostFromReceipts"] = priced > 0 ? cost : null,
+            ["currency"] = state.Usage.EstimatedCostCurrency };
     }
 
     internal static JsonObject CompactSelectedProducerContractMetadata(JsonObject context)

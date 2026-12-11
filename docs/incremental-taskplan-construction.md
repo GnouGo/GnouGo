@@ -177,6 +177,8 @@ On a large imported request, business selection prioritizes an open obligation a
 
 Two successive completed evidence reads in the same block can consult different pages and still leave a delivery blocked. The next decision identifies the read streak, remaining obligations and missing returns. It includes the available call, time and cost interval since accepted behavior, the active prerequisite and any current implementation diagnostic. A newly bound prerequisite, accepted checkpoint or productive transition ends the streak. The planner uses the existing fragment, group and closure actions. Its historical requests and receipts remain authoritative.
 
+The read streak also reports measured request duration when available. It counts physical attempts for those exact logical requests and sums their priced usage receipts in the session currency. The attempt and receipt counts distinguish partial cost evidence when a retry remains unsettled. An earlier unrelated reservation does not hide the settled cost of subsequent reads.
+
 During a read streak, the next response schema omits retained item and page reads whose complete original values are already visible. A compacted value, a partially visible page and a directory continuation remain available. Historical response validation still uses the schema issued for that request.
 
 If business selection has read an entire authenticated source page, it can reuse the clauses already present in that page. It exposes ordered UTF-8 byte lengths when the indexed clause sequence reconstructs the complete original. A different page version or incomplete sequence keeps the individual reads available.

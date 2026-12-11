@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Expressions;
 using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
 
 namespace GnOuGo.Flow.Planning.Tests;
 
@@ -31,10 +32,11 @@ public sealed class BusinessProgressTests
 
     [Theory]
     [InlineData(null, true)]
+    [InlineData(null, true, true)]
     [InlineData("prerequisite_bound", false)]
     [InlineData("dependency_satisfied", false)]
     [InlineData("checkpoint_accepted", false)]
-    public void ReadsOfDifferentPagesRetainTheBusinessBlockerAcrossRestart(string? signal, bool stalled)
+    public void ReadsOfDifferentPagesRetainTheBusinessBlockerAcrossRestart(string? signal, bool stalled, bool uncertain = false)
     {
         var state = PlannerFixture.Session();
         state.Requirements = PlannerFixture.Requirements();
@@ -47,12 +49,22 @@ public sealed class BusinessProgressTests
             var id = "issued-" + index;
             state.StrategyAttempts.Add(new() { ["requestId"] = id, ["phase"] = "construction_implementation",
                 ["strategy"] = new JsonObject { ["action"] = new JsonObject { ["evidenceRequests"] = new JsonArray("page:interfaces:" + index) } } });
-            state.RequestMeasurements.Add(new() { RequestId = id, Admission = "admitted", Result = "complete",
+            state.RequestMeasurements.Add(new() { RequestId = id, Admission = "admitted", Result = "complete", DurationMilliseconds = 20 + index,
                 Transitions = [new(index, "new_evidence", 1, 0, 0, 0) { Signals = index == 0 && signal is not null ? [signal] : ["evidence_consultation"] }] });
         }
         state.ModelCalls = 2;
         state.ActiveMilliseconds = 130;
         state.Usage = new() { CostEstimateAvailable = true, EstimatedCost = 0.02m, EstimatedCostCurrency = "EUR" };
+        if (uncertain)
+        {
+            var pending = new LLMJournaledAttempt(200, 30, 0.1m, 0.12m);
+            var settled = pending with { VerifiedUsage = new(100, 10, 110, 0.025m, 0.03m, "receipt") };
+            state.Usage = state.Usage with { UncertainCalls = 2, JournaledAttempts = new Dictionary<string, LLMJournaledAttempt>
+            {
+                ["earlier:attempt:1"] = pending, ["issued-0:attempt:1"] = pending, ["issued-0:attempt:2"] = settled,
+                ["issued-1:attempt:1"] = settled, ["issued-10:attempt:1"] = settled
+            } };
+        }
         var context = new JsonObject();
         PlanningCompactConstruction.AddEvidenceStall(PlannerFixture.Clone(state), context);
         if (!stalled) { Assert.Null(context["stalledEvidence"]); return; }
@@ -60,7 +72,18 @@ public sealed class BusinessProgressTests
         Assert.Equal(2, result["consecutiveReadCalls"]!.GetValue<int>());
         Assert.Equal("deliverable", Assert.Single(result["missingOutputs"]!.AsArray())!.ToString());
         Assert.Equal(130d, result["sinceAcceptedBehavior"]!["activeMs"]!.GetValue<double>());
-        Assert.Equal(0.02m, result["sinceAcceptedBehavior"]!["estimatedCost"]!.GetValue<decimal>());
+        Assert.Equal(41d, result["readRequestDurationMs"]!.GetValue<double>());
+        if (uncertain)
+        {
+            Assert.Null(result["sinceAcceptedBehavior"]!["estimatedCost"]);
+            var usage = result["readAttemptUsage"]!;
+            Assert.Equal(2, usage["logicalCallsWithRecordedAttempts"]!.GetValue<int>());
+            Assert.Equal(3, usage["recordedPhysicalAttempts"]!.GetValue<int>());
+            Assert.Equal(2, usage["pricedReceipts"]!.GetValue<int>());
+            Assert.Equal(0.05m, usage["estimatedCostFromReceipts"]!.GetValue<decimal>());
+            Assert.Equal("EUR", usage["currency"]!.ToString());
+        }
+        else Assert.Equal(0.02m, result["sinceAcceptedBehavior"]!["estimatedCost"]!.GetValue<decimal>());
     }
 
     [Fact]
