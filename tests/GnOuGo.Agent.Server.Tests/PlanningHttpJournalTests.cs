@@ -85,7 +85,7 @@ public sealed class PlanningHttpJournalTests
     public async Task WhitespaceStallKeepsPartialEvidenceAndReservationsAcrossColdReload(bool workflow, bool repeated, int regenerations)
     {
         await using var host = await Host.CreateAsync(workflow, [200, 200], streaming: true, whitespaceRegenerations: regenerations);
-        var stalled = "data: {\"id\":\"first\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{" + new string(' ', 4096) + "\"}}]}\n\n";
+        var stalled = StalledNativeBody();
         host.Handler.BeforeSend = count =>
         {
             host.Handler.NativeBody = count == 1 || repeated ? stalled : NativeBody(false);
@@ -115,6 +115,98 @@ public sealed class PlanningHttpJournalTests
         Assert.Equal(Serialize(usage), Serialize(await host.UsageAsync()));
         Assert.Equal(attempts.Count, host.Handler.Bodies.Count);
     }
+
+    private static string InterruptedBody(string code) => NativeBody(true) +
+        "data: {\"error\":{\"code\":\"" + code + "\"}}\n\ndata: [DONE]\n\n";
+
+    [Fact]
+    public async Task MidstreamCreditRefusalNeverResendsEvenAfterRestart()
+    {
+        await using var host = await Host.CreateAsync(false, [200], streaming: true);
+        host.Handler.NativeBody = InterruptedBody("credit_balance_exhausted");
+        await host.OpenAsync();
+        var request = host.Issue();
+        var failure = await Assert.ThrowsAsync<LLMClientException>(() => host.CallAsync(request));
+        Assert.False(failure.Retryable);
+        Assert.Equal(LLMClientFailureKind.QuotaOrBilling, failure.Kind);
+        await host.OpenAsync();
+        await Assert.ThrowsAsync<WorkflowRuntimeException>(() => host.CallAsync(request));
+        Assert.Single(host.Handler.Bodies);
+        Assert.Null(Assert.Single((await host.UsageAsync()).JournaledAttempts!).Value.VerifiedUsage);
+    }
+
+    [Fact]
+    public async Task InterruptedOverloadNeedsMoneyForBothAttempts()
+    {
+        var parent = new LLMUsageBudgetScope(new() { MaxCalls = 8, MaxEstimatedCostUsd = .006m });
+        await using var host = await Host.CreateAsync(false, [200], parent, streaming: true);
+        host.Handler.NativeBody = InterruptedBody("server_is_overloaded");
+        await host.OpenAsync();
+        var request = host.Issue();
+        var failure = await Assert.ThrowsAsync<WorkflowRuntimeException>(() => host.CallAsync(request));
+        Assert.Equal(ErrorCodes.LlmBudgetExceeded, failure.Code);
+        Assert.Single(host.Handler.Bodies);
+        var hold = Assert.Single((await host.UsageAsync()).JournaledAttempts!).Value;
+        Assert.Null(hold.VerifiedUsage);
+        Assert.True(hold.ReservedEstimatedCost > .003m);
+        Assert.Single((await host.TransportAsync(request))["transport"]!["Attempts"]!.AsArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ColdOverloadRecoveryKeepsAcceptedPlanAndAppliesOneResponse(bool reissue)
+    {
+        await using var host = await Host.CreateAsync(false, [200, 200], streaming: true);
+        host.Handler.BeforeSend = count =>
+        {
+            host.Handler.NativeBody = count == 1 ? InterruptedBody("server_is_overloaded") : NativeBody(false);
+            return Task.CompletedTask;
+        };
+        host.Records.Boundary = "overload-after";
+        await host.OpenAsync();
+        host.Planning.Options["generator"] = new JsonObject { ["provider"] = "fixture", ["model"] = "journal-fixture" };
+        var request = host.Issue();
+        await Assert.ThrowsAsync<IOException>(() => host.CallAsync(request));
+        var state = new PlanningSession
+        {
+            Request = host.Planning, ModelCalls = 1, Status = PlanningStatus.Stopped, Plan = new(), Construction = new(),
+            PendingCall = new() { Id = request.ClientRequestId!, Request = request, Purpose = "construction_intent" },
+            Diagnostics = [new("MODEL_DISPATCH_UNVERIFIABLE", "/", "Interrupted")],
+            RequestMeasurements = [new() { RequestId = request.ClientRequestId!, RequestHash = PlanningGraphCompiler.Fingerprint(Serialize(request)),
+                Admission = "admitted", Phase = "construction_intent", Result = "no_retained_completion" }]
+        };
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        Assert.True(await host.Fixture.Store.TrySaveAsync(state, null, Ct));
+        var hold = Assert.Single((await host.UsageAsync()).JournaledAttempts!).Value;
+        Assert.Null(hold.VerifiedUsage);
+        await host.OpenAsync();
+        var recovered = (await host.Fixture.Store.LoadAsync("tenant", state.Request.SessionId, Ct))!;
+        var stale = (await host.Fixture.Store.LoadAsync("tenant", state.Request.SessionId, Ct))!;
+        var revision = recovered.Revision;
+        await PlanningModelRecovery.PrepareAsync(recovered, host.Records, new() { MaxCalls = 8 },
+            new Estimator(), new TestExchangeRateProvider(), Ct, reissue);
+        Assert.Equal(baseline, PlanningConstruction.Hash(recovered.Plan));
+        Assert.Equal(hold, Assert.Single(recovered.Usage!.JournaledAttempts!).Value);
+        recovered.Revision++;
+        Assert.True(await host.Fixture.Store.TrySaveAsync(recovered, revision, Ct));
+        stale.Revision++;
+        Assert.False(await host.Fixture.Store.TrySaveAsync(stale, revision, Ct));
+        var accepted = 0;
+        var runtime = new WorkflowPlanningRuntime(new WorkflowEngine { LLMCapabilities = host.Client, LLMClient = new CampaignClient((r, _) => host.CallAsync(r)) },
+            (_, _) => Task.CompletedTask);
+        await PlanningModelCalls.CallAsync(recovered, runtime, "construction_intent", request.Prompt, request.StructuredOutputSchema!.AsObject(), Ct,
+            received: (call, response) => { Assert.Equal("secret result", response["value"]!.GetValue<string>()); accepted++; });
+        Assert.Equal(1, accepted);
+        Assert.Null(recovered.PendingCall);
+        Assert.Equal(2, host.Handler.Ids.Distinct().Count());
+        Assert.Equal(reissue ? 2 : 1, recovered.ModelCalls);
+        if (reissue) Assert.Equal(request.ClientRequestId, recovered.RequestMeasurements![^1].ReissuedFrom);
+        Assert.Equal(hold, (await host.UsageAsync()).JournaledAttempts![request.ClientRequestId + ":attempt:1"]);
+    }
+
+    private static string StalledNativeBody() =>
+        "data: {\"id\":\"first\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{" + new string(' ', 4096) + "\"}}]}\n\n";
 
     private static string NativeBody(bool truncated) =>
         "data: {\"id\":\"r\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{\\\"value\\\":\\\"secret result\\\"}\"}}]}\n\n" +
@@ -284,11 +376,21 @@ public sealed class PlanningHttpJournalTests
         Assert.Equal(3, host.Handler.Bodies.Count); Assert.Equal(Serialize(usage), Serialize(await host.UsageAsync()));
     }
 
-    [Fact]
-    public async Task CampaignContinuationUsesCompletedRetryOnceAndRestoresBothLedgers()
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    public async Task CampaignContinuationUsesCompletedRetryOnceAndRestoresBothLedgers(bool whitespace, bool overload, bool reissue)
     {
-        await using var host = await Host.CreateAsync(false, [500, 200, 200], streaming: true);
-        host.Handler.NativeBody = NativeBody(truncated: false);
+        await using var host = await Host.CreateAsync(false, [whitespace || overload ? 200 : 500, 200, 200], streaming: true,
+            whitespaceRegenerations: whitespace ? 1 : null);
+        host.Handler.BeforeSend = count =>
+        {
+            host.Handler.NativeBody = count == 1 && overload ? InterruptedBody("server_is_overloaded") :
+                whitespace && count == 1 ? StalledNativeBody() : NativeBody(truncated: false);
+            return Task.CompletedTask;
+        };
         await host.OpenAsync();
         host.Planning.TenantId = "benchmark";
         host.Planning.Options["generator"] = new JsonObject { ["provider"] = "fixture", ["model"] = "journal-fixture" };
@@ -306,6 +408,7 @@ public sealed class PlanningHttpJournalTests
             ["max_total_tokens"] = 15_000_000L, ["review_token_headroom"] = 0L,
             ["deadline_utc"] = DateTimeOffset.UtcNow.AddMinutes(5).ToString("O")
         };
+        if (whitespace || overload) policy["planning_transport_policy"] = host.Planning.Options[PlanningTransportPolicies.OptionName]!.DeepClone();
         var schema = JsonNode.Parse("""{"type":"object","properties":{"value":{"type":"string"}},"required":["value"],"additionalProperties":false}""")!.AsObject();
         var accepted = new List<string>();
         var estimator = new Estimator();
@@ -319,6 +422,8 @@ public sealed class PlanningHttpJournalTests
             {
                 var journal = new BenchmarkHttpJournal(campaign, request.ClientRequestId!, 32768, request.MaxTokens!.Value, httpHold,
                     effectiveTransportPolicy: policy, activePlanning: session);
+                if (session.RequestMeasurements?.SingleOrDefault(r => r.RequestId == request.ClientRequestId)?.ReissuedFrom is { } predecessor)
+                    await campaign.RecordGenerationReissueAsync(session, request, predecessor, ct);
                 return await campaign.CallAsync(request, async token =>
                 {
                     await campaign.RequireRetainedApplicationHoldsAsync(0m, token, requireComplete: true,
@@ -332,9 +437,9 @@ public sealed class PlanningHttpJournalTests
                     response.Usage = await journal.CompleteAsync(new() { ["input_tokens"] = 10L, ["output_tokens"] = 5L,
                         ["total_tokens"] = 15L, ["benchmark_cost_eur"] = measured }, CancellationToken.None);
                     return response;
-                }, ct, allowHttpRecovery: true);
+                }, ct, allowHttpRecovery: true, planningOwner: session);
             });
-            return new(client, host.Fixture, host.Fixture.Records, "benchmark", session.Request.SessionId, usage, estimator,
+            return new(client, host.Fixture, host.Records, "benchmark", session.Request.SessionId, usage, estimator,
                 session.Request.Generation, capabilities: host.Client, planning: session.Request);
         }
 
@@ -349,6 +454,43 @@ public sealed class PlanningHttpJournalTests
                 accepted.Add(result["value"]!.GetValue<string>());
             });
             return Assert.IsType<LLMRequest>(issued);
+        }
+
+        if (reissue)
+        {
+            host.Records.Boundary = "overload-after";
+            await Assert.ThrowsAsync<IOException>(() => AdvanceAsync(OpenJournal(state, budget), "first"));
+            state.Status = PlanningStatus.Stopped;
+            state.Diagnostics = [new("MODEL_DISPATCH_UNVERIFIABLE", "/", "Interrupted")];
+            state.Usage = budget.Snapshot;
+            var predecessor = state.PendingCall!.Id;
+            var originalHold = Assert.Single(state.Usage.JournaledAttempts!).Value;
+            Assert.Empty(accepted);
+            Assert.True(await campaign.HasUncertainRequestAsync(Ct));
+            Assert.False(await campaign.HasOtherInterruptedRequestAsync(state, Ct));
+            await ServerLiveDiagnostics.VerifyPreviousExchangesAsync(campaign, state, predecessor, Ct);
+            var uncovered = originalHold.ReservedEstimatedCost - httpHold;
+            Assert.Equal(uncovered, await campaign.RequireRetainedApplicationHoldsAsync(0, Ct, true, state, state.PendingCall.Request));
+            await PlanningModelRecovery.PrepareAsync(state, host.Records, budget.Limits, estimator, new TestExchangeRateProvider(), Ct,
+                reissueInterrupted: true);
+            var successor = await AdvanceAsync(OpenJournal(state, budget), "reissued at the current scope");
+            Assert.Single(accepted);
+            Assert.Equal(2, host.Handler.Bodies.Count);
+            Assert.True(successor.DisableTransportRetries);
+            Assert.Equal(predecessor, state.RequestMeasurements![^1].ReissuedFrom);
+            Assert.False(await campaign.HasUncertainRequestAsync(Ct));
+            Assert.Equal(uncovered, await campaign.RetainedApplicationReservationsAsync(Ct));
+            Assert.Equal(originalHold, budget.Snapshot.JournaledAttempts![predecessor + ":attempt:1"]);
+            var closure = await campaign.LoadAsync("planning-evaluation-closures", predecessor, Ct);
+            Assert.Equal(successor.ClientRequestId, closure!["successor"]!.ToString());
+            var later = state.Request.SessionId + ":later";
+            var laterBudget = JsonSerializer.SerializeToNode(budget.Snapshot, PlanningJsonContext.Default.LLMUsageBudgetSnapshot)!.AsObject();
+            laterBudget["journaledAttempts"]![later + ":attempt:1"] = laterBudget["journaledAttempts"]![predecessor + ":attempt:1"]!.DeepClone();
+            laterBudget["uncertainCalls"] = 2;
+            var sibling = Assert.Single(await campaign.InspectAccountedSiblingReservationsAsync(state.Request.SessionId, later, laterBudget, Ct));
+            Assert.True(JsonNode.DeepEquals(closure["evidence"], sibling!["reissued_generation_evidence"]));
+            Assert.Null(sibling["uncovered_application_reservation_eur"]);
+            return;
         }
 
         var first = await AdvanceAsync(OpenJournal(state, budget), "first");
@@ -403,6 +545,20 @@ public sealed class PlanningHttpJournalTests
         await campaign.SaveAsync(BenchmarkHttpJournal.Collection, first.ClientRequestId!, damaged, Ct);
         var unverifiable = await Assert.ThrowsAsync<WorkflowRuntimeException>(() => campaign.RetainedApplicationReservationsAsync(Ct));
         Assert.Equal(ErrorCodes.LlmBudgetUnverifiable, unverifiable.Code);
+        if (whitespace || overload)
+        {
+            // Even two matching journals cannot establish a regeneration without the interrupted response evidence.
+            damaged["transport"]!["Attempts"]![1]!["ProtocolComplete"] = true;
+            damaged["transport"]!["Attempts"]![0]!["PartialBodyBase64"] = Convert.ToBase64String("different interrupted bytes"u8);
+            var original = (await host.Fixture.Records.GetAsync("agent-planning-model-http-v11", "benchmark", first.ClientRequestId!, "test", Ct))!;
+            var server = JsonNode.Parse(original.Value)!.AsObject();
+            server["transport"] = damaged["transport"]!.DeepClone();
+            await host.Fixture.Records.UpsertAsync(original.Collection, original.TenantId, original.Key, server.ToJsonString(), "test", Ct);
+            await campaign.SaveAsync(BenchmarkHttpJournal.Collection, first.ClientRequestId!, damaged, Ct);
+            var mismatch = await Assert.ThrowsAsync<WorkflowRuntimeException>(() => campaign.RetainedApplicationReservationsAsync(Ct));
+            Assert.Equal(ErrorCodes.LlmBudgetUnverifiable, mismatch.Code);
+            Assert.Equal(3, host.Handler.Bodies.Count);
+        }
     }
 
     private sealed class CampaignClient(Func<LLMRequest, CancellationToken, Task<LLMResponse>> call) : ILLMClient
@@ -696,6 +852,13 @@ public sealed class PlanningHttpJournalTests
             var interrupt = !Interrupted && (Boundary == "receipt" && collection.EndsWith("model-receipts-v11", StringComparison.Ordinal) ||
                 Boundary is "http-before" or "http-after" && collection.EndsWith("model-http-v11", StringComparison.Ordinal) &&
                 JsonNode.Parse(value)?["transport"]?["Attempts"]?.AsArray().LastOrDefault()?["Status"]?.GetValue<int>() == 200);
+            if (!Interrupted && Boundary == "overload-after" && collection.EndsWith("model-http-v11", StringComparison.Ordinal) &&
+                JsonNode.Parse(value)?["transport"]?["Attempts"]?.AsArray().LastOrDefault()?["ProviderErrorCode"]?.ToString() == "server_is_overloaded")
+            {
+                Interrupted = true;
+                await inner.UpsertAsync(collection, tenantId, key, value, author, ct);
+                throw new IOException("Interrupted after recording the overload.");
+            }
             if (interrupt)
             {
                 Interrupted = true;

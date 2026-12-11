@@ -347,7 +347,10 @@ Page boundaries are frozen at capture time. The existing per-response character
 and record caps apply; `Browser:MaxObservationPages` defaults to 100 and can only
 lower the hard 100-page ceiling. The manifest itself obeys the response allowance.
 For an optional ordered index on a complete capture, supply `prefixAttribute`
-(a host-configured observation ancestor attribute) and `prefixGroups` (1–100).
+(a host-configured observation ancestor attribute) and `prefixGroups` (0–100).
+A value of zero requests the complete v2 link index. It returns `contractVersion: 2`,
+the owning `snapshotId` and every indexed link in original page and record order.
+The source must fit the existing complete-capture limits. Positive counts retain the bounded prefix behavior.
 `observationSnapshot.linkPrefix` includes links from the beginning of the document
 through the requested number of populated ancestor and occurrence pairs. It keeps
 earlier missing and empty attributes, closes over overlapping group members across

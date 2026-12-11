@@ -30,6 +30,12 @@ public sealed partial class HybridWorkflowPlanner
     private static void ReviseConstruction(PlanningSession state, PlanningCommand command)
     {
         var construction = state.Construction!;
+        if (command.RequestId is not null)
+        {
+            ReconsiderBoundaryReview(state, command);
+            return;
+        }
+        PlanningConstruction.DiscardCandidateInvalidations(state);
         if (command.PreserveRequirements != true)
         {
             var previous = construction.Compact!;
@@ -154,10 +160,7 @@ public sealed partial class HybridWorkflowPlanner
         var proposal = normalized.Deserialize(ConstructionJsonContext.Default.PlanningConstructionResponse)!;
         if (construction.IssuedBaseHash != PlanningConstruction.Hash(state.Plan) || proposal.BaseHash != construction.IssuedBaseHash)
             throw new PlanningConflictException("The completed extension no longer matches its retained accepted checkpoint.");
-        var actions = (proposal.Extension is null ? 0 : 1) + (proposal.DiscoveryRequests is null ? 0 : 1) +
-            (proposal.Clarifications is null ? 0 : 1) + (proposal.EvidenceRequests is null ? 0 : 1) + (proposal.RollbackTask is null ? 0 : 1) +
-            (proposal.ReselectStep is null ? 0 : 1);
-        if (actions != 1) PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/", "Return exactly one construction action.");
+        _ = ConstructionDecisionActions.Selected(request.StructuredOutputSchema!, response);
         if (proposal.ReselectStep is { } reason)
         {
             if (!repair)
@@ -332,11 +335,15 @@ public sealed partial class HybridWorkflowPlanner
             foreach (var progress in unchanged)
             {
                 var identity = "defect:" + progress["id"] + ":" + progress["current"]?["hash"];
-                if (state.Construction.FailedCandidates.Contains(identity, StringComparer.Ordinal))
+                if (!state.Construction.FailedCandidates.Contains(identity, StringComparer.Ordinal))
+                    state.Construction.FailedCandidates.Add(identity);
+                else if (PlanningOptimizationThresholds.RepeatsAdvisory(state))
+                    PlanningOptimizationThresholds.Record(state, "replan", "repeated_defect", 2, 1,
+                        new JsonObject { ["defect"] = progress["id"]?.DeepClone() });
+                else
                     throw new WorkflowRuntimeException("REPLAN_NO_PROGRESS", "The same affected implementation was repeated without relevant evidence or a different applicable repair strategy.");
-                state.Construction.FailedCandidates.Add(identity);
                 draft.Diagnostics.Add(new("CONSTRUCTION_DEFECT_UNCHANGED", "/construction/candidate",
-                    "The prior finding's cited implementation is unchanged. Its truth remains advisory: make a targeted repair, retrieve evidence contesting it, suspend for an evidenced prerequisite, or withdraw a premature completion claim within existing authority. Prior witness: " + progress["id"]));
+                    "The prior finding's cited implementation is unchanged. Its truth remains advisory. Use the actions available in the issued repair request. Prior witness: " + progress["id"]));
             }
         }
         // Reindexing intent cannot discharge an unchanged, explicitly requested repair.
@@ -348,6 +355,29 @@ public sealed partial class HybridWorkflowPlanner
             draft.Diagnostics.Count == 0 ? "Technical checks passed; business review is independent." : string.Join(", ", draft.Diagnostics.Select(finding => finding.Code).Distinct()), state.RequestMeasurements?.LastOrDefault()?.RequestId);
         if (draft.Diagnostics.Count > 0) PlanningConstruction.RecordRejection(state, draft);
         return Task.CompletedTask;
+    }
+
+    internal static (PlanningSession State, string[] GuardPaths, List<PlanningDiagnostic> Unsupported) ScopedRepairAuthority(
+        PlanningSession state, PlanningConstructionCandidate draft)
+    {
+        var repairState = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
+        repairState.Plan = draft.Plan;
+        repairState.EditablePaths = draft.AuthorizedPaths;
+        repairState.RevisionScope = draft.AuthorizedPaths ?? TaskPlanRevisions.Scope(draft.Plan, draft.Diagnostics).Where(p => PlanningConstruction.Owns(draft, p)).ToList();
+        repairState.Diagnostics = draft.Diagnostics;
+        var guardPaths = draft.AuthorizedPaths is null ? draft.Diagnostics.Where(d => d.Code == "TASK_CONDITION_TYPE" && d.Location.EndsWith("/requires", StringComparison.Ordinal) &&
+            PlanningConstruction.Owns(draft, d.Location)).Select(d => d.Location).Distinct(StringComparer.Ordinal).ToArray() : [];
+        if (guardPaths.Length > 0)
+        {
+            var sources = GuardSources(draft.Plan, state.Catalog!, request: state.Request);
+            var original = new TaskPlanSymbols(draft.Plan);
+            var unsupported = guardPaths.Where(p => !original.Values.TryGetValue(p, out var value) || !CorrectableGuard(value.Value, sources.GetValueOrDefault(p) ?? [])).ToArray();
+            if (unsupported.Length > 0) return (repairState, guardPaths, unsupported.Select(UnsafeGuard).ToList());
+            repairState.RevisionScope = repairState.RevisionScope.Concat(guardPaths).Distinct(StringComparer.Ordinal).ToList();
+            repairState.EditablePaths = repairState.RevisionScope.ToList();
+            repairState.Request.RevisionContext += " " + PlanningPrompt.GuardCorrectionInstructions;
+        }
+        return (repairState, guardPaths, []);
     }
 
     private static async Task CorrectConstructionAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)
@@ -380,23 +410,8 @@ public sealed partial class HybridWorkflowPlanner
             return;
         }
         // Reuse typed repair whenever diagnosed slots stay inside the tentative fragment.
-        var repairState = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
-        repairState.Plan = draft.Plan;
-        repairState.EditablePaths = draft.AuthorizedPaths;
-        repairState.RevisionScope = draft.AuthorizedPaths ?? TaskPlanRevisions.Scope(draft.Plan, draft.Diagnostics).Where(p => PlanningConstruction.Owns(draft, p)).ToList();
-        repairState.Diagnostics = draft.Diagnostics;
-        var guardPaths = draft.AuthorizedPaths is null ? draft.Diagnostics.Where(d => d.Code == "TASK_CONDITION_TYPE" && d.Location.EndsWith("/requires", StringComparison.Ordinal) &&
-            PlanningConstruction.Owns(draft, d.Location)).Select(d => d.Location).Distinct(StringComparer.Ordinal).ToArray() : [];
-        if (guardPaths.Length > 0)
-        {
-            var sources = GuardSources(draft.Plan, state.Catalog!, request: state.Request);
-            var original = new TaskPlanSymbols(draft.Plan);
-            var unsupported = guardPaths.Where(p => !original.Values.TryGetValue(p, out var value) || !CorrectableGuard(value.Value, sources.GetValueOrDefault(p) ?? [])).ToArray();
-            if (unsupported.Length > 0) { state.Diagnostics = unsupported.Select(UnsafeGuard).ToList(); Stop(state); return; }
-            repairState.RevisionScope = repairState.RevisionScope.Concat(guardPaths).Distinct(StringComparer.Ordinal).ToList();
-            repairState.EditablePaths = repairState.RevisionScope.ToList();
-            repairState.Request.RevisionContext += " " + PlanningPrompt.GuardCorrectionInstructions;
-        }
+        var (repairState, guardPaths, unsupported) = ScopedRepairAuthority(state, draft);
+        if (unsupported.Count != 0) { state.Diagnostics = unsupported; Stop(state); return; }
         if (repairState.RevisionScope.Count == 0 || state.PendingCall is { } pending && !PlanningRepairPatch.Issued(pending.Request.StructuredOutputSchema?.AsObject()))
         {
             await GenerateConstructionAsync(state, runtime, repair: true, ct);
@@ -417,24 +432,22 @@ public sealed partial class HybridWorkflowPlanner
         var response = await PlanningModelCalls.CallAsync(state, runtime, "replan", request.Prompt, request.StructuredOutputSchema!.AsObject(), ct, construction.Limits.DraftOutputTokens, accounting,
             received: (call, _) => completedCall = call);
         request = PlanningModelCalls.CanonicalEvidenceRequest(completedCall!);
-        var selectedReselection = response["reselectStep"] is { } selected
-            ? PlanningCompactConstruction.ReadReselection(state, selected, request.StructuredOutputSchema!) : null;
+        var action = ConstructionDecisionActions.Selected(request.StructuredOutputSchema!, response);
+        var selectedReselection = action == ConstructionAction.Reselect
+            ? PlanningCompactConstruction.ReadReselection(state, response["reselectStep"]!, request.StructuredOutputSchema!) : null;
         var normalized = response.DeepClone();
         if (selectedReselection is not null) normalized["reselectStep"] = selectedReselection.Reason;
         var correction = normalized.Deserialize(RepairJsonContext.Default.PlanningRepairResponse)!;
-        if (correction.ReselectStep is { } reselection)
+        if (action == ConstructionAction.Reselect)
         {
-            if (correction.Patch is not null || correction.DiscoveryRequests is not null || correction.Clarifications is not null || correction.EvidenceRequests is not null)
-                PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/reselectStep", "Reselection must be the only correction action.");
             PlanningCompactConstruction.Reselect(state, selectedReselection!);
             if (accounting.Enabled) state.Diagnostics.Clear();
             return;
         }
-        if (correction.EvidenceRequests is { } evidence)
+        if (action == ConstructionAction.ReadEvidence)
         {
-            if (correction.Patch is not null || correction.DiscoveryRequests is not null || correction.Clarifications is not null)
-                PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/evidenceRequests", "Return original evidence requests as the only repair action.");
-            if (TryPrepareBusinessReviewReconsideration(state, evidence))
+            var evidence = correction.EvidenceRequests!;
+            if (TryPrepareBusinessReviewReconsideration(state, evidence, request))
             {
                 accounting.EvidenceAccepted();
                 draft.Diagnostics.Clear(); state.Diagnostics.Clear();
@@ -448,11 +461,11 @@ public sealed partial class HybridWorkflowPlanner
             accounting.EvidenceAccepted();
             return;
         }
-        if (correction.DiscoveryRequests is { } discovery)
-        { await ConstructionDiscoveryAsync(state, runtime, discovery, ct); return; }
-        if (correction.Clarifications is { } questions)
-        { PlanningClarifications.Suspend(state, questions); state.PendingQuestions = questions; state.Status = PlanningStatus.Clarification; return; }
-        if (correction.Patch is null) PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/patch", "Return the issued semantic repair.");
+        if (action == ConstructionAction.Discover)
+        { await ConstructionDiscoveryAsync(state, runtime, correction.DiscoveryRequests!, ct); return; }
+        if (action == ConstructionAction.Clarify)
+        { PlanningClarifications.Suspend(state, correction.Clarifications!); state.PendingQuestions = correction.Clarifications; state.Status = PlanningStatus.Clarification; return; }
+        if (action != ConstructionAction.Patch) PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/patch", "Return the issued semantic repair.");
         TaskPlan revised;
         try { revised = PlanningRepairPatch.Apply(repairState, correction.Patch!, request, draft.OpenScopes.ToHashSet(StringComparer.Ordinal)); }
         catch (PlanningResponseException ex)
@@ -727,8 +740,7 @@ public sealed partial class HybridWorkflowPlanner
         if (action.Pending.Count > 0) return;
         PlanningCompactConstruction.RemoveStaleDiscoveryDirectories(state);
         var purpose = PlanningCompactConstruction.DiscoveryPurpose;
-        var followup = PlanningCompactConstruction.Request(state, PlanningCompactConstruction.DiscoveryGuidance(state), PlanningCompactConstruction.DiscoveryContext(state),
-            PlanningCompactConstruction.DiscoverySchema(state), purpose);
+        var followup = PlanningCompactConstruction.DiscoveryRequest(state);
         try
         {
             PlanningConstruction.AdmitEvidenceFollowup(state, PlanningModelCalls.PrepareRequest(state, purpose, followup.Prompt,

@@ -689,6 +689,59 @@ public sealed class CoherentBusinessFragmentTests
             diagnostic => diagnostic.Code == "CONSTRUCTION_STEP_INVALID");
     }
 
+    [Theory]
+    [InlineData("selected")]
+    [InlineData("unselected")]
+    [InlineData("unused_port")]
+    [InlineData("guard_only")]
+    [InlineData("open_source")]
+    [InlineData("other_block")]
+    [InlineData("invalidated")]
+    [InlineData("other_consumer_step")]
+    public async Task FurtherLoopCanReuseOnlyTheSelectedClosedCollectionConsumedInThisStep(string variant)
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        var construction = state.Construction!;
+        construction.Candidate = null;
+        var step = construction.Compact!.CurrentStep!;
+        step.Kind = "sequence";
+        static TaskValue Collection(string port) => new() { Kind = "output", Source = "observations", Port = port };
+        static TaskValue Samples() => new() { Kind = "array", Items = [new() { Kind = "number", Number = 1 }] };
+        var input = Collection(variant == "unused_port" ? "estimates" : "measurements");
+        step.Inputs = variant == "unselected" ? [] : [input];
+        state.Plan!.Root.Tasks = [
+            new() { Id = "observations", Kind = "sequence", Objective = "Collect observations and estimates.",
+                Body = new() { Outputs = [new("measurements", Samples()), new("estimates", Samples())] } },
+            new() { Id = "summary", Kind = "sequence", Objective = "Record the summary status.",
+                Body = new() { Outputs = [new("status", new() { Kind = "string", Text = "collected" })] } },
+            new() { Id = "classify", Kind = "transform", Mode = "interpret", Objective = "Classify the observations.",
+                Inputs = [new("samples", Collection(variant == "guard_only" ? "estimates" : "measurements"))],
+                Requires = variant == "guard_only" ? new() { Kind = "predicate", Predicate = "not_equal",
+                    Items = [input, new() { Kind = "null" }] } : null,
+                ResultType = new() { Kind = "object", Fields = [new() { Name = "category", Type = new() { Kind = "string" } }] } }
+        ];
+        construction.Checkpoints.Add(new() { Step = new() { Id = "collect", Scope = step.Scope,
+            BlockId = variant == "other_block" ? "elsewhere" : step.BlockId }, TaskIds = ["observations"],
+            InvalidatedTaskIds = variant == "invalidated" ? ["observations"] : [] });
+        construction.Checkpoints.Add(new() { Step = step, TaskIds = variant == "other_consumer_step" ? ["summary"] : ["summary", "classify"] });
+        if (variant == "open_source") construction.OpenScopes.Add("/tasks/observations/body");
+        step.BaseHash = PlanningConstruction.Hash(state.Plan);
+        var extension = new PlanningConstructionExtension { Scope = step.Scope, RequirementIds = step.RequirementIds, CompleteBlock = false,
+            Tasks = [new() { Id = "inspect", Kind = "foreach", Objective = "Independently inspect each observation.", Items = input,
+                Body = new() { Outputs = [new("checked", new() { Kind = "item" })] } }] };
+        var candidate = PlanningConstruction.Apply(state, extension);
+        if (variant == "selected")
+        {
+            AssertDraftAccepts(state, extension);
+            PlanningCompactConstruction.ValidateExtension(state, candidate);
+            Assert.Empty(TaskPlanCompiler.ValidateConstruction(candidate.Plan, state.Catalog!, state.Request,
+                candidate.OpenScopes.ToHashSet(StringComparer.Ordinal)).Diagnostics);
+        }
+        else
+            Assert.Contains(Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ValidateExtension(state, candidate)).Diagnostics,
+                finding => finding.Code == "CONSTRUCTION_STEP_INVALID" && finding.Location == "/tasks/inspect");
+    }
+
     [Fact]
     public async Task ContinuedOriginalScopeCannotRepeatItsTopLevelWrapper()
     {

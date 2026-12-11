@@ -45,6 +45,9 @@ internal static class ServerFileDelivery
              stored["sizeBytes"]?.GetValue<long>() != stream.Length || stored["sha256"]?.ToString() != sha256)) return false;
         return events.OfType<JsonObject>().Any(e => e["server"]?.ToString() == "GnOuGo.Document.Mcp" && e["tool"]?.ToString() == "document_publish" &&
             e["error"]?.GetValue<bool>() == false && e["result"]?["fileName"]?.ToString() == name &&
+            (report["verified_publication"]?.GetValue<bool>() != true ||
+                e["result"]?["sha256"]?.ToString() == sha256 && e["result"]?["tenantId"]?.ToString() == "benchmark" &&
+                "/api/files/" + e["result"]?["fileId"]?.ToString() == expectedReference) &&
             e["result"]?["sizeBytes"]?.GetValue<long>() == stream.Length && e["result"]?["downloadPath"]?.ToString() == expectedReference &&
             downloads.OfType<JsonObject>().Any(d => d["path"]?.ToString() == expectedReference && d["status"]?.GetValue<int>() == 200 &&
                 (report["execution_origin"] is null || d["origin"]?.ToString() == report["execution_origin"]!.ToString()) &&

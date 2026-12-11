@@ -2,11 +2,156 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Expressions;
 using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
 
 namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class BusinessProgressTests
 {
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void StalledReadChoicesPreserveMissingOriginalsAndDirectoryNavigation(bool stalled, bool fullPage)
+    {
+        var state = PlannerFixture.Session();
+        state.Construction!.Evidence = new() { ["first"] = new JsonArray(1), ["second"] = new JsonArray(2) };
+        var page = new JsonObject { ["evidence"] = "page:both", ["items"] = new JsonArray(
+            new JsonObject { ["original"] = "first", ["evidence"] = "page:first" },
+            new JsonObject { ["original"] = "second", ["evidence"] = "page:second" }) };
+        var context = new JsonObject { ["retainedEvidence"] = new JsonObject { ["items"] = new JsonArray(page),
+            ["values"] = new JsonObject { ["second"] = new JsonArray(fullPage ? 2 : 3) }, ["next"] = "page:next" },
+            ["evidence"] = new JsonObject { ["first"] = new JsonArray(1) } };
+        if (stalled) context["stalledEvidence"] = new JsonObject();
+        var choices = PlanningCompactConstruction.OfferedHistoryChoices(PlannerFixture.Clone(state), context).ToArray();
+        Assert.Equal(!stalled, choices.Contains("page:first", StringComparer.Ordinal));
+        Assert.Equal(!stalled || !fullPage, choices.Contains("page:second", StringComparer.Ordinal));
+        Assert.Equal(!stalled || !fullPage, choices.Contains("page:both", StringComparer.Ordinal));
+        Assert.Contains("page:next", choices);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(null, true, true)]
+    [InlineData("prerequisite_bound", false)]
+    [InlineData("dependency_satisfied", false)]
+    [InlineData("checkpoint_accepted", false)]
+    public void ReadsOfDifferentPagesRetainTheBusinessBlockerAcrossRestart(string? signal, bool stalled, bool uncertain = false)
+    {
+        var state = PlannerFixture.Session();
+        state.Requirements = PlannerFixture.Requirements();
+        state.Requirements.Outputs = [new() { Name = "deliverable", Type = new() { Kind = "string" }, Required = true }];
+        state.Construction!.Requirements = [new() { Id = "message" }];
+        state.StrategyAttempts = [];
+        state.RequestMeasurements = [];
+        for (var index = 0; index < 2; index++)
+        {
+            var id = "issued-" + index;
+            state.StrategyAttempts.Add(new() { ["requestId"] = id, ["phase"] = "construction_implementation",
+                ["strategy"] = new JsonObject { ["action"] = new JsonObject { ["evidenceRequests"] = new JsonArray("page:interfaces:" + index) } } });
+            state.RequestMeasurements.Add(new() { RequestId = id, Admission = "admitted", Result = "complete", DurationMilliseconds = 20 + index,
+                Transitions = [new(index, "new_evidence", 1, 0, 0, 0) { Signals = index == 0 && signal is not null ? [signal] : ["evidence_consultation"] }] });
+        }
+        state.ModelCalls = 2;
+        state.ActiveMilliseconds = 130;
+        state.Usage = new() { CostEstimateAvailable = true, EstimatedCost = 0.02m, EstimatedCostCurrency = "EUR" };
+        if (uncertain)
+        {
+            var pending = new LLMJournaledAttempt(200, 30, 0.1m, 0.12m);
+            var settled = pending with { VerifiedUsage = new(100, 10, 110, 0.025m, 0.03m, "receipt") };
+            state.Usage = state.Usage with { UncertainCalls = 2, JournaledAttempts = new Dictionary<string, LLMJournaledAttempt>
+            {
+                ["earlier:attempt:1"] = pending, ["issued-0:attempt:1"] = pending, ["issued-0:attempt:2"] = settled,
+                ["issued-1:attempt:1"] = settled, ["issued-10:attempt:1"] = settled
+            } };
+        }
+        var context = new JsonObject();
+        PlanningCompactConstruction.AddEvidenceStall(PlannerFixture.Clone(state), context);
+        if (!stalled) { Assert.Null(context["stalledEvidence"]); return; }
+        var result = context["stalledEvidence"]!;
+        Assert.Equal(2, result["consecutiveReadCalls"]!.GetValue<int>());
+        Assert.Equal("deliverable", Assert.Single(result["missingOutputs"]!.AsArray())!.ToString());
+        Assert.Equal(130d, result["sinceAcceptedBehavior"]!["activeMs"]!.GetValue<double>());
+        Assert.Equal(41d, result["readRequestDurationMs"]!.GetValue<double>());
+        if (uncertain)
+        {
+            Assert.Null(result["sinceAcceptedBehavior"]!["estimatedCost"]);
+            var usage = result["readAttemptUsage"]!;
+            Assert.Equal(2, usage["logicalCallsWithRecordedAttempts"]!.GetValue<int>());
+            Assert.Equal(3, usage["recordedPhysicalAttempts"]!.GetValue<int>());
+            Assert.Equal(2, usage["pricedReceipts"]!.GetValue<int>());
+            Assert.Equal(0.05m, usage["estimatedCostFromReceipts"]!.GetValue<decimal>());
+            Assert.Equal("EUR", usage["currency"]!.ToString());
+        }
+        else Assert.Equal(0.02m, result["sinceAcceptedBehavior"]!["estimatedCost"]!.GetValue<decimal>());
+    }
+
+    [Fact]
+    public void DurableCheckpointUsesFinalHostClockAndCostOnlyForTheNewMilestone()
+    {
+        var state = PlannerFixture.Session();
+        var checkpoint = new PlanningConstructionCheckpoint { Sequence = 1, Step = new() };
+        state.Construction!.Checkpoints.Add(checkpoint);
+        var accounted = PlanningProgress.SettleCheckpointAccounting(state, 0);
+        Assert.Equal(0, accounted);
+
+        checkpoint.Progress = new(4, 499_061, 0.01m, "EUR", 1, 1, 1);
+        state.ModelCalls = 4;
+        state.ActiveMilliseconds = 420_500;
+        state.Usage = new() { CostEstimateAvailable = true, EstimatedCost = 0.02m, EstimatedCostCurrency = "EUR" };
+        Assert.Null(PlanningProgress.DeliveryIntervals(state)!["sinceAcceptedBehavior"]!["activeMs"]);
+        accounted = PlanningProgress.SettleCheckpointAccounting(state, accounted);
+        Assert.Equal(1, accounted);
+        Assert.Equal(0, PlanningProgress.DeliveryIntervals(state)!["sinceClosedObligation"]!["activeMs"]!.GetValue<double>());
+        Assert.Equal(0m, PlanningProgress.DeliveryIntervals(state)!["sinceAcceptedBehavior"]!["estimatedCost"]!.GetValue<decimal>());
+
+        var resumed = PlannerFixture.Clone(state);
+        resumed.ActiveMilliseconds += 30;
+        resumed.Usage = resumed.Usage! with { EstimatedCost = 0.03m };
+        Assert.Equal(1, PlanningProgress.SettleCheckpointAccounting(resumed, accounted));
+        var interval = PlanningProgress.DeliveryIntervals(resumed)!["sinceClosedObligation"]!;
+        Assert.Equal(30, interval["activeMs"]!.GetValue<double>());
+        Assert.Equal(0.01m, interval["estimatedCost"]!.GetValue<decimal>());
+    }
+
+    [Fact]
+    public void DiscoveryAndTentativeBehaviorDoNotResetAcceptedCheckpointIntervals()
+    {
+        var before = PlannerFixture.Session();
+        before.Plan = new();
+        before.Construction!.Requirements.Add(new() { Id = "obligation" });
+        var state = PlannerFixture.Clone(before);
+        state.Plan = ProducerPlan("read", "select");
+        state.Plan.Root.Outputs.Add(new("result", new() { Kind = "output", Source = "select", Port = "result" }));
+        state.Construction!.Checkpoints.Add(new() { Sequence = 1, Step = new(), PlanHash = PlanningConstruction.Hash(state.Plan) });
+        state.ModelCalls = 3; state.ActiveMilliseconds = 20;
+        state.Usage = new() { CostEstimateAvailable = true, EstimatedCost = 0.1m, EstimatedCostCurrency = "EUR" };
+        PlanningProgress.RecordCheckpoint(before, state);
+        Assert.Equal(1, state.Construction.Checkpoints[0].Progress!.ChangedPublicBindings);
+        var discovered = PlannerFixture.Clone(state);
+        discovered.Construction!.Evidence = new() { ["source:extra"] = "additional original" };
+        discovered.ModelCalls += 2; discovered.ActiveMilliseconds += 30;
+        discovered.Usage = discovered.Usage! with { EstimatedCost = 0.3m };
+        PlanningProgress.RecordCheckpoint(state, discovered);
+        var intervals = PlanningProgress.DeliveryIntervals(discovered)!;
+        Assert.Equal(2, intervals["sinceAcceptedBehavior"]!["logicalCalls"]!.GetValue<int>());
+        Assert.Equal(30, intervals["sinceAcceptedBehavior"]!["activeMs"]!.GetValue<double>());
+        Assert.Equal(0.2m, intervals["sinceAcceptedBehavior"]!["estimatedCost"]!.GetValue<decimal>());
+        Assert.True(intervals["sinceClosedObligation"]!["sinceStart"]!.GetValue<bool>());
+        var reviewed = PlannerFixture.Clone(discovered);
+        reviewed.Construction!.Requirements[^1].Status = "closed";
+        reviewed.Construction.Checkpoints.Add(new() { Sequence = 2, Step = new(), BaseHash = PlanningConstruction.Hash(reviewed.Plan),
+            PlanHash = PlanningConstruction.Hash(reviewed.Plan) });
+        reviewed.ModelCalls++;
+        PlanningProgress.RecordCheckpoint(discovered, reviewed);
+        Assert.Equal(0, PlanningProgress.DeliveryIntervals(reviewed)!["sinceClosedObligation"]!["logicalCalls"]!.GetValue<int>());
+        Assert.Equal(3, PlanningProgress.DeliveryIntervals(reviewed)!["sinceAcceptedBehavior"]!["logicalCalls"]!.GetValue<int>());
+        reviewed.Usage = reviewed.Usage! with { UncertainCalls = 1 };
+        Assert.Null(PlanningProgress.DeliveryIntervals(reviewed)!["sinceAcceptedBehavior"]!["estimatedCost"]);
+        reviewed.Construction.Checkpoints[0].Progress = null;
+        Assert.Null(PlanningProgress.DeliveryIntervals(reviewed)!["sinceAcceptedBehavior"]);
+    }
+
     [Fact]
     public void RewordingBusinessCriteriaDoesNotReopenTheSameStrategy()
     {

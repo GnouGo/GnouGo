@@ -15,6 +15,31 @@ public sealed partial class BenchmarkPermanentRetentionTests
 {
     private const string InterruptedServerRun = "interrupted-server-run";
 
+    [Fact]
+    public async Task CampaignOriginalCensusCountsOrphansMissingReceiptsAndExactSchemaFailures()
+    {
+        var records = new Records();
+        var campaign = new BenchmarkCampaign(records, "original-census");
+        foreach (var id in new[] { "valid", "missing", "invalid" })
+        {
+            var request = new LLMRequest { ClientRequestId = id, StructuredOutputSchema = new JsonObject { ["type"] = "object",
+                ["properties"] = new JsonObject { ["answer"] = new JsonObject { ["type"] = "string" } },
+                ["required"] = new JsonArray("answer"), ["additionalProperties"] = false } };
+            await campaign.SaveAsync("planning-evaluation-requests", id,
+                JsonSerializer.SerializeToNode(request, PlanningJsonContext.Default.LLMRequest)!.AsObject(), Ct);
+        }
+        foreach (var id in new[] { "valid", "invalid", "orphan" })
+            await campaign.SaveAsync("planning-evaluation-receipts", id, new JsonObject
+                { ["json"] = id == "invalid" ? new JsonObject() : new JsonObject { ["answer"] = "recorded" } }, Ct);
+        var before = records.Snapshot();
+        var report = await HistoricalDecisionReplay.ReadCampaignReceiptsAsync(campaign, Ct);
+        Assert.Equal(3, report["logicalRequests"]!.GetValue<int>());
+        Assert.Equal(1, report["receiptsWithoutRequest"]!.GetValue<int>());
+        foreach (var code in new[] { "valid_paired_response", "missing_receipt", "original_response_schema" })
+            Assert.Equal(1, report["counts"]![code]!.GetValue<int>());
+        Assert.Equal(before, records.Snapshot());
+    }
+
     [Theory]
     [InlineData("covered")]
     [InlineData("underfunded")]
@@ -78,6 +103,8 @@ public sealed partial class BenchmarkPermanentRetentionTests
         {
             var failure = await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() => campaign.RetainedApplicationReservationsAsync(Ct));
             Assert.Equal("unretained_diagnostic_application_hold", failure.Details?["reason"]?.ToString());
+            Assert.Equal(PlanningGraphCompiler.Fingerprint(RequestId), failure.Details?["unresolvedHold"]?["requestFingerprint"]?.ToString());
+            Assert.False(failure.Details!["unresolvedHold"]!["verifiedUsage"]!.GetValue<bool>());
         }
         await campaign.ApplyPermanentRetentionAsync("planning-evaluation-runs", InterruptedServerRun, RequestId,
             preview["evidence_hash"]!.ToString(), Operator, Authorization, Ct, retention, workspace);
@@ -85,6 +112,15 @@ public sealed partial class BenchmarkPermanentRetentionTests
         var cold = new BenchmarkCampaign(fixture.Records, "retention");
         Assert.Equal(diagnostic ? .05m : 0m, await cold.RetainedApplicationReservationsAsync(Ct));
         Assert.Equal(httpReservation, (await BenchmarkHttpJournal.AccountingAsync(cold, ct: Ct))["reserved_cost_eur"]!.GetValue<decimal>());
+        if (variant == "covered")
+        {
+            Assert.Equal(0m, await cold.RetainedApplicationReservationsAsync(Ct));
+            journal["extra"] = "changed publication with the same reserved amount";
+            await cold.SaveAsync(BenchmarkHttpJournal.Collection, RequestId, journal, Ct);
+            var failure = await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(
+                () => cold.RetainedApplicationReservationsAsync(Ct));
+            Assert.Equal("retained_application_hold_evidence_changed", failure.Details?["reason"]?.ToString());
+        }
         if (partial)
         {
             await fixture.Records.UpsertAsync(PlanningSessionService.Cancellations, "benchmark", Session,
@@ -181,6 +217,80 @@ public sealed partial class BenchmarkPermanentRetentionTests
             Assert.Empty(await campaign.OwnedRecordsAsync("planning-evaluation-session-policy", Ct));
         }
         finally { if (Directory.Exists(workspace)) Directory.Delete(workspace, true); }
+    }
+
+    [Theory]
+    [InlineData("matched")]
+    [InlineData("different_provider_request")]
+    [InlineData("physical_tools")]
+    [InlineData("rate_limit")]
+    [InlineData("usage")]
+    [InlineData("retrievable")]
+    [InlineData("different_wire")]
+    public async Task BillingRejectionRequiresOwnedErrorOnlyEvidenceAndPreservesLiability(string variant)
+    {
+        const string collection = "planning-evaluation-runs";
+        const string kind = BenchmarkCampaign.ProviderBillingRetention;
+        var workspace = Path.Combine(Path.GetTempPath(), "GnOuGo.ServerRetention", Guid.NewGuid().ToString("N"));
+        await using var fixture = await PlanningPersistenceTests.StoreFixture.CreateAsync(Path.Combine(workspace, ".GnOuGo/data/live-server", InterruptedServerRun));
+        var campaign = await SeedInterruptedServerAsync(fixture, diagnostic: true);
+        var state = (await fixture.Store.LoadAsync("benchmark", Session, Ct))!;
+        state.Status = PlanningStatus.Stopped;
+        state.Diagnostics.Add(new("MODEL_REQUEST_REJECTED", "/", "Provider refused the request."));
+        state.Revision++;
+        Assert.True(await fixture.Store.TrySaveAsync(state, state.Revision - 1, Ct));
+        var run = (await campaign.LoadAsync(collection, InterruptedServerRun, Ct))!;
+        run["session"] = JsonSerializer.SerializeToNode(state, PlanningJsonContext.Default.PlanningSession);
+        run["result"]!["status"] = PlanningStatus.Stopped;
+        await campaign.SaveAsync(collection, InterruptedServerRun, run, Ct);
+
+        var code = variant == "rate_limit" ? "rate_limit_exceeded" : "credit_balance_exhausted";
+        var body = new JsonObject { ["error"] = new JsonObject { ["code"] = code, ["message"] = "Refused" } };
+        if (variant == "usage") body["usage"] = new JsonObject { ["total_tokens"] = 1 };
+        var attemptId = RequestId + ":1";
+        var providerHash = new string('b', 64);
+        var attempt = new JsonObject { ["Id"] = attemptId, ["StartedAtUtc"] = state.UpdatedAtUtc,
+            ["SendInvokedAtUtc"] = state.UpdatedAtUtc, ["CompletedAtUtc"] = state.UpdatedAtUtc, ["Status"] = 429,
+            ["ObservedStatus"] = 429, ["FailurePhase"] = "provider_rejection", ["ResponseBodyComplete"] = true,
+            ["RetryDecision"] = "blocked; nonretryable outcome", ["Body"] = body.ToJsonString(), ["ProviderRequestIdHash"] = providerHash };
+        if (variant == "retrievable") attempt["ProviderResponseId"] = "recoverable";
+        const string endpoint = "https://example.test/chat/completions";
+        var request = new JsonObject { ["model"] = state.PendingCall!.Request.Model, ["messages"] = new JsonArray() };
+        if (variant == "physical_tools") request["tools"] = new JsonArray(new JsonObject());
+        var payload = request.ToJsonString();
+        var wire = new JsonObject { ["RequestMethod"] = "POST", ["Endpoint"] = endpoint, ["RequestBody"] = payload,
+            ["Fingerprint"] = PlanningGraphCompiler.Fingerprint("POST\n" + endpoint + "\n" + payload), ["Attempts"] = new JsonArray(attempt) };
+        var journal = (await campaign.LoadAsync(BenchmarkHttpJournal.Collection, RequestId, Ct))!;
+        journal["cost_ceiling_eur"] = .9m;
+        journal["transport"] = wire.DeepClone();
+        await campaign.SaveAsync(BenchmarkHttpJournal.Collection, RequestId, journal, Ct);
+        var server = JsonNode.Parse((await fixture.Records.GetAsync("agent-planning-model-http-v11", "benchmark", RequestId, "test", Ct))!.Value)!;
+        if (variant == "different_wire") attempt["Id"] = "other";
+        server["transport"] = wire;
+        await fixture.Records.UpsertAsync("agent-planning-model-http-v11", "benchmark", RequestId, server.ToJsonString(), "test", Ct);
+        await campaign.SaveAsync("planning-evaluation-failures", RequestId, new() { ["stage"] = "dispatch", ["kind"] = "QuotaOrBilling",
+            ["status_code"] = 429, ["safe_provider_code"] = code, ["retryable"] = false, ["attempt_count"] = 1,
+            ["retry_exhausted"] = false, ["failure_phase"] = "provider_rejection", ["physical_request_id"] = attemptId,
+            ["provider_request_id_sha256"] = variant == "different_provider_request" ? new string('c', 64) : providerHash }, Ct);
+
+        Task<JsonObject> Preview() => campaign.InspectPermanentRetentionAsync(collection, InterruptedServerRun, RequestId, Ct, kind, workspace);
+        if (variant != "matched")
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(Preview);
+            return;
+        }
+        var preview = await Preview();
+        Assert.True(await campaign.HasUncertainRequestAsync(Ct));
+        Assert.Equal("started", preview["evidence"]!["dispatch_certainty"]!.ToString());
+        var accounting = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: Ct);
+        Assert.Equal(.9m, accounting["reserved_cost_eur"]!.GetValue<decimal>());
+        await campaign.ApplyPermanentRetentionAsync(collection, InterruptedServerRun, RequestId, preview["evidence_hash"]!.ToString(),
+            Operator, Authorization, Ct, kind, workspace);
+        var cold = new BenchmarkCampaign(fixture.Records, "retention");
+        Assert.False(await cold.HasUncertainRequestAsync(Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => cold.RequireRunNotRetainedAsync(Session, Ct));
+        Assert.Equal(.05m, await cold.RetainedApplicationReservationsAsync(Ct));
+        Assert.True(JsonNode.DeepEquals(accounting, await BenchmarkHttpJournal.AccountingAsync(cold, ct: Ct)));
     }
 
     [Theory]

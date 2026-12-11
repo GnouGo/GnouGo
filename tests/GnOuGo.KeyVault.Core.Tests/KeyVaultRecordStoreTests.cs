@@ -233,6 +233,35 @@ public sealed partial class KeyVaultRecordStoreTests
     }
 
     [Fact]
+    public async Task MetadataContinuationPreservesTiesAndFindsMatchesBeyondTheSample()
+    {
+        using var db = new TemporaryKeyVaultDatabase();
+        var ct = TestContext.Current.CancellationToken;
+        var store = new KeyVaultRecordStore(db.DatabasePath);
+        foreach (var key in new[] { "session:a", "session:b", "session:c", "other:1", "other:2", "other:3", "other:4", "Session:D", "session:d" })
+            await store.UpsertAsync(Collection, "tenant-a", key, key, Author, ct);
+        await store.UpsertAsync(Collection, "tenant-b", "session:foreign", "foreign", Author, ct);
+        await using var connection = db.CreateConnection();
+        await connection.OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE KeyVaultRecords SET UpdatedAtTicks = CASE
+                WHEN RecordKey IN ('session:a','session:b','session:c') THEN 100
+                WHEN RecordKey='session:d' THEN 300 ELSE 200 END;
+            """;
+        await command.ExecuteNonQueryAsync(ct);
+        KeyVaultRecordCursor? cursor = null;
+        foreach (var key in new[] { "session:a", "session:b", "session:c", "session:d" })
+        {
+            var page = await store.QueryMetadataAsync(Collection, "tenant-a", "session:", Author, cursor, 1, ct);
+            Assert.Equal(key, Assert.Single(page.Records).Key);
+            Assert.Equal(key != "session:d", page.HasMore);
+            cursor = page.Next;
+        }
+        Assert.Empty((await store.QueryMetadataAsync(Collection, "tenant-a", "session:", Author, cursor, 1, ct)).Records);
+    }
+
+    [Fact]
     public async Task Metadata_IsBoundedIncrementalAndDoesNotDecryptUnrelatedPayloads()
     {
         using var db = new TemporaryKeyVaultDatabase(); var ct = TestContext.Current.CancellationToken;

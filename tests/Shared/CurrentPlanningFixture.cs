@@ -16,13 +16,13 @@ public static class CurrentPlanningFixture
             ["outputs"] = outputs?.DeepClone() ?? new JsonArray() })
     };
 
-    public static async Task<PlanningSession> LiteralAsync(string tenantId, string? sessionId, PlanningPolicy? policy, CancellationToken ct)
-        => await RunAsync(tenantId, sessionId, policy, interruptReview: false, ct);
+    public static async Task<PlanningSession> LiteralAsync(string tenantId, string? sessionId, PlanningPolicy? policy, CancellationToken ct, bool selectFirstBlock = false)
+        => await RunAsync(tenantId, sessionId, policy, interruptReview: false, ct, selectFirstBlock);
 
-    public static async Task<PlanningSession> PendingLiteralReviewAsync(string tenantId, string sessionId, CancellationToken ct)
-        => await RunAsync(tenantId, sessionId, null, interruptReview: true, ct);
+    public static async Task<PlanningSession> PendingLiteralReviewAsync(string tenantId, string sessionId, CancellationToken ct, bool selectFirstBlock = false)
+        => await RunAsync(tenantId, sessionId, null, interruptReview: true, ct, selectFirstBlock);
 
-    private static async Task<PlanningSession> RunAsync(string tenantId, string? sessionId, PlanningPolicy? policy, bool interruptReview, CancellationToken ct)
+    private static async Task<PlanningSession> RunAsync(string tenantId, string? sessionId, PlanningPolicy? policy, bool interruptReview, CancellationToken ct, bool selectFirstBlock)
     {
         var state = new PlanningSession { Request = new()
         {
@@ -30,7 +30,7 @@ public static class CurrentPlanningFixture
             Prompt = "Return the required public numeric result named result with value 42.",
             Policy = policy ?? new(), Options = new() { ["automatic_correction"] = true, ["benchmark_planning_elapsed_ms"] = 18_000_000L }
         } };
-        var runtime = new WorkflowPlanningRuntime(new WorkflowEngine { LLMClient = new LiteralModel(interruptReview) }, (_, _) => Task.CompletedTask);
+        var runtime = new WorkflowPlanningRuntime(new WorkflowEngine { LLMClient = new LiteralModel(interruptReview, selectFirstBlock: selectFirstBlock) }, (_, _) => Task.CompletedTask);
         var planner = new HybridWorkflowPlanner();
         for (var advance = 0; advance < 40 && !PlanningStatus.IsWaiting(state.Status) && !PlanningStatus.IsTerminal(state.Status); advance++)
             state = await planner.AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, ct);
@@ -44,7 +44,7 @@ public static class CurrentPlanningFixture
     }
 
     public sealed class LiteralModel(bool interruptReview = false, Action<LLMRequest>? onRequest = null,
-        IReadOnlyList<PlanningQuestion>? questions = null) : ILLMClient, ILLMCapabilityResolver
+        IReadOnlyList<PlanningQuestion>? questions = null, bool selectFirstBlock = false) : ILLMClient, ILLMCapabilityResolver
     {
         private bool _asked;
         public Task<int?> InputTokenAllowanceAsync(string? provider, string model, int outputTokens, CancellationToken ct) => Task.FromResult<int?>(128000);
@@ -68,12 +68,11 @@ public static class CurrentPlanningFixture
             }
             var response = purpose switch
             {
+                "construction_intent" when selectFirstBlock => new JsonObject { ["singleBlock"] = new JsonObject {
+                    ["block"] = Block(), ["inputs"] = new JsonArray(), ["outputs"] = Index(context)["clauses"]![0]!["outputs"]!.DeepClone() } },
                 "construction_intent" => Index(context),
                 "construction_select" => new JsonObject
-                { ["action"] = new JsonObject { ["kind"] = "block", ["block"] = new JsonObject { ["objective"] = "Return the caller's required numeric result.",
-                        ["requirementIds"] = new JsonArray("req_0"), ["informationNeeds"] = new JsonArray(),
-                        ["expectedResults"] = new JsonArray("The public numeric result named result has value 42."),
-                        ["dependencies"] = new JsonArray(), ["successCriteria"] = new JsonArray("Return result = 42 without external effects.") } } },
+                { ["action"] = new JsonObject { ["kind"] = "block", ["block"] = Block() } },
                 "construction_implementation" => new JsonObject
                 {
                     ["baseHash"] = schema["properties"]!["baseHash"]!["enum"]![0]!.DeepClone(),
@@ -100,6 +99,11 @@ public static class CurrentPlanningFixture
             return Task.FromResult(new LLMResponse { Json = PlanningCorpus.Transport(response, schema, schema),
                 Usage = new JsonObject { ["input_tokens"] = 10, ["output_tokens"] = 5 } });
         }
+
+        private static JsonObject Block() => new() { ["objective"] = "Return the caller's required numeric result.",
+            ["requirementIds"] = new JsonArray("req_0"), ["informationNeeds"] = new JsonArray(),
+            ["expectedResults"] = new JsonArray("The public numeric result named result has value 42."),
+            ["dependencies"] = new JsonArray(), ["successCriteria"] = new JsonArray("Return result = 42 without external effects.") };
 
         private static JsonObject Index(JsonObject context)
         {

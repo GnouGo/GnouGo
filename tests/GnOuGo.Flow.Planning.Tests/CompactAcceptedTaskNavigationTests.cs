@@ -1178,6 +1178,27 @@ public sealed class CompactAcceptedTaskNavigationTests
     }
 
     [Fact]
+    public async Task DeliveryDraftKeepsSinglePageOperationPortNamesWhenPagingTheirSchemas()
+    {
+        var state = await ArtifactProducerState();
+        var operation = state.Catalog!.Capabilities.Single(value => value.Id == "inspect");
+        operation.OutputSchema = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject {
+            ["receipt"] = new JsonObject { ["type"] = "string" }, ["bytes"] = new JsonObject { ["type"] = "integer" } } };
+        state.Construction!.Compact!.CurrentStep!.OutputNames = ["delivery"];
+        AuthorAllowance(state, 128000);
+        state.Request.Options["construction_limits"]!["phasePolicy"]!["draft"]!["targetInputTokens"] = 512;
+
+        var request = PlanningConstruction.DraftRequest(PlannerFixture.Clone(state), repair: false);
+        var view = Assert.Single(PlanningRepairPatch.RequestContext(request)["operations"]!.AsArray())!;
+        Assert.Empty(view["outputs"]!.AsArray());
+        var names = view["outputNames"]!.AsArray().Select(name => name!.ToString()).ToArray();
+        PlanningConstruction.LoadEvidence(state, [view["outputDirectory"]!.ToString()]);
+        var exact = state.Construction.Evidence![view["outputDirectory"]!.ToString()]!["items"]!.AsArray();
+        Assert.Equal(exact.Select(row => row!["name"]!.ToString()), names);
+        Assert.Equal(2, names.Length);
+    }
+
+    [Fact]
     public async Task SelectedOperationOutputNavigationRetainsCompletePortIdentitiesInDecisionView()
     {
         var state = await ArtifactProducerState();

@@ -9,6 +9,24 @@ internal sealed partial class BenchmarkCampaign
     private const string FundingKey = "independent-funding-scope";
     private static string GrantKey(string reference) => "independent-funding-authorization:" + PlanningGraphCompiler.Fingerprint(reference);
 
+    internal sealed record SupplementLimit(DateTimeOffset AuthorizedAt, decimal Amount);
+    internal SupplementLimit? SelectedSupplement { get; private set; }
+
+    // Restrict this leased worker to an existing supplement. Selecting it creates no funding.
+    internal async Task LimitToSupplementAsync(string reference, CancellationToken ct)
+    {
+        var spending = await LoadAsync(FundingCollection, "spending-authorization", ct);
+        var entries = (spending?["history"] as JsonArray)?.OfType<JsonObject>()
+            .Where(e => e["authorization"]?.ToString() == reference).ToArray();
+        if (entries is not [var entry] || entry["accounting_before"] is not JsonObject ||
+            entry["previous_ceiling_eur"]?.GetValue<decimal>() is not (>= 0 and var previous) ||
+            entry["ceiling_eur"]?.GetValue<decimal>() is not { } ceiling || ceiling <= previous ||
+            !DateTimeOffset.TryParseExact(entry["authorized_at"]?.ToString(), "O", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var authorizedAt) || authorizedAt > DateTimeOffset.UtcNow)
+            throw AdmissionFailure("supplement_authorization_unverifiable");
+        SelectedSupplement = new(authorizedAt, ceiling - previous);
+    }
+
     // Called under the same exclusive campaign lease as the live driver.
     internal async Task<JsonObject> CloseSpendingAsync(string reference, CancellationToken ct)
     {

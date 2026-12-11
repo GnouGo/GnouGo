@@ -9,9 +9,9 @@ internal sealed partial class BenchmarkCampaign
     private readonly ConcurrentDictionary<string, (KeyVaultRecordMetadata Revision, HttpContribution Contribution)> _httpContributions = new(StringComparer.Ordinal);
 
     internal sealed record HttpContribution(int Attempts, int Pending, long InputCeiling, long OutputCeiling,
-        decimal CostCeiling, long InputTokens, long OutputTokens, decimal? MeasuredCost)
+        decimal CostCeiling, long InputTokens, long OutputTokens, decimal? MeasuredCost, DateTimeOffset UpdatedAt)
     {
-        internal static HttpContribution From(JsonObject row)
+        internal static HttpContribution From(JsonObject row, DateTimeOffset updatedAt)
         {
             var attempts = row["transport"]!["Attempts"]!.AsArray();
             var usage = row["usage"];
@@ -19,7 +19,7 @@ internal sealed partial class BenchmarkCampaign
                 a?["Status"]?.GetValue<int>(), usage is not null, PlanningBenchmarkMeasurements.RetainsAllHttpFailures(row)));
             return new(attempts.Count, pending, row["input_ceiling"]!.GetValue<long>(), row["output_ceiling"]!.GetValue<long>(),
                 row["cost_ceiling_eur"]!.GetValue<decimal>(), usage is null ? 0 : usage["input_tokens"]!.GetValue<long>(),
-                usage is null ? 0 : usage["output_tokens"]!.GetValue<long>(), usage is null ? null : usage["benchmark_cost_eur"]!.GetValue<decimal>());
+                usage is null ? 0 : usage["output_tokens"]!.GetValue<long>(), usage is null ? null : usage["benchmark_cost_eur"]!.GetValue<decimal>(), updatedAt);
         }
     }
 
@@ -29,7 +29,7 @@ internal sealed partial class BenchmarkCampaign
         var prefix = Id + ":";
         if (records is not IKeyVaultRecordReader reader)
             return (await OwnedRecordsAsync(collection, ct)).ToDictionary(row => row.Key[prefix.Length..],
-                row => HttpContribution.From(JsonNode.Parse(row.Value)!.AsObject()), StringComparer.Ordinal);
+                row => HttpContribution.From(JsonNode.Parse(row.Value)!.AsObject(), row.UpdatedAt), StringComparer.Ordinal);
 
         var contributions = new Dictionary<string, HttpContribution>(StringComparer.Ordinal);
         foreach (var revision in await OwnedMetadataAsync(reader, collection, prefix, ct))
@@ -41,7 +41,7 @@ internal sealed partial class BenchmarkCampaign
                 continue;
             }
             var row = await ReadVerifiedOwnedRecordAsync(collection, revision, ct);
-            var contribution = HttpContribution.From(JsonNode.Parse(row.Value)!.AsObject());
+            var contribution = HttpContribution.From(JsonNode.Parse(row.Value)!.AsObject(), row.UpdatedAt);
             if (CanReuseVerifiedRead(revision)) _httpContributions[revision.Key] = (revision, contribution);
             contributions.Add(revision.Key[prefix.Length..], contribution);
         }

@@ -8,9 +8,9 @@ internal static partial class PlanningCompactConstruction
 {
     internal const string BusinessSelectionContract = "business_selection_contract";
     internal const string SelectGuidance = """
-        Use overallProgress to connect final results, global constraints, accepted contributions and remaining composition. Declarations and reachability establish neither business fulfillment nor observed execution.
-        Scope each block to the workflow's contribution. When the original assigns independent acceptance to the caller, name the returned evidence or references as the workflow results and the caller's subsequent checks as external acceptance criteria.
-        Select the next coherent business responsibility from the original request, available contributions and remaining obligations. Describe its objective, information needs, expected results, business dependencies and observable success criteria. Preserve user-required ordering, privacy, reuse and deliverable constraints. Choose neither technical tasks nor implementation structure. Do not turn a helper computation or a generation fragment into a business responsibility. Do not force a fixed number of blocks or collapse unrelated responsibilities into one block. Available contributions are planned behavior, not observed execution results; their review status remains explicit. Depend only on offered results. Retained unresolved needs, current-plan findings and action findings explain why an earlier completion or selection did not advance; they add no original obligations or authority. When the accepted contributions already provide all requested behavior, use the offered completionRequirementIds action to request final global business review instead of selecting the same responsibility again. This is a completion claim, not approval or observed execution success. Missing implementation details belong to implementation; ask a clarification only for a missing business fact. Return the required action object with exactly one offered kind and its payload: block, completion, evidence, or clarification.
+        Choose one offered action. Use overallProgress, the originals and availableResults to select a coherent remaining business responsibility. Preserve ordering, privacy, reuse, delivery and all original criteria. Keep unrelated responsibilities distinct. Helpers, fragments and implementation choices belong to implementation.
+        Give the block's objective, information needs, expected results, offered dependencies and observable success criteria. When the caller independently verifies delivery, describe the returned evidence and the caller's checks separately. Declarations and reachability describe planned behavior. Consult its review status.
+        Compare reviewed blocks and bound caller returns with the remaining obligations. Prioritize a missing required return or its unresolved prerequisite when the earlier responsibilities have already been reviewed. Findings and unresolved needs explain earlier attempts without adding obligations. If accepted work covers the request, use the offered completionRequirementIds for global review. Clarify only missing business facts.
         """;
 
     internal static PlanningConstructionBlock? CurrentBlock(PlanningSession state) => State(state).Blocks?
@@ -96,11 +96,26 @@ internal static partial class PlanningCompactConstruction
     private static JsonObject SelectionContext(PlanningSession state, SelectionFacts facts)
     {
         var ids = facts.RequirementIds;
-        var originals = OriginalRequirementRows(state, ids.Concat(EvidenceRequirementIds(state)).Distinct(StringComparer.Ordinal)).OfType<JsonObject>();
+        var requested = EvidenceRequirementIds(state);
+        var shown = ids.Concat(requested).ToHashSet(StringComparer.Ordinal);
+        var compact = State(state);
+        var sources = ImportedBaseline(state) is not null && ids.Length > 8
+            ? compact.Sources.Where(source => source.Indexed).ToDictionary(source => source.Id, StringComparer.Ordinal) : null;
+        var focus = sources is null ? null : SelectionAnchor(state).Select(item => item.Id).Concat(requested).ToHashSet(StringComparer.Ordinal);
+        JsonNode Original(PlanningRequirement requirement)
+        {
+            var id = requirement.Id;
+            var text = requirement.Description;
+            if (sources is not null && !focus!.Contains(id) &&
+                compact.RequirementSources.TryGetValue(id, out var links) && links.Count > 0 &&
+                links.All(link => sources.TryGetValue(link, out var source) && source.Version == PlanningGraphCompiler.Fingerprint(source.Text)) &&
+                string.Concat(links.Select(link => sources[link].Text)) == text)
+                return new JsonObject { ["id"] = id, ["evidence"] = List(links.Select(link => "source:" + link)) };
+            return new JsonObject { ["id"] = id, ["original"] = text };
+        }
         var context = new JsonObject
         {
-            ["requirements"] = new JsonArray(originals.Select(row => (JsonNode)new JsonObject
-                { ["id"] = row["id"]!.DeepClone(), ["original"] = row["original"]!.DeepClone() }).ToArray()),
+            ["requirements"] = new JsonArray(state.Requirements!.Outcomes.Where(item => shown.Contains(item.Id)).Select(Original).ToArray()),
             ["globalConstraints"] = new JsonArray(OriginalGlobalRows(state).OfType<JsonObject>().Select(row => (JsonNode)new JsonObject
                 { ["id"] = row["id"]!.DeepClone(), ["text"] = row["text"]!.DeepClone() }).ToArray()),
             ["remainingObligations"] = List(ids),
@@ -108,17 +123,18 @@ internal static partial class PlanningCompactConstruction
             ["overallProgress"] = OverallProgress(state, facts),
             ["evidence"] = BusinessSelectionEvidence(state)
         };
+        AddEvidenceStall(state, context);
         var pageOrder = VisibleOriginalPageOrder(state, context);
         if (ImportedBaseline(state) is { } imported && state.Plan is { } current)
         {
-            var surviving = imported.TaskIds.Except(imported.InvalidatedTaskIds, StringComparer.Ordinal)
-                .Intersect(new TaskPlanSymbols(current).Tasks.Keys, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+            var symbols = new TaskPlanSymbols(current);
+            var surviving = imported.TaskIds.Except(imported.InvalidatedTaskIds, StringComparer.Ordinal).Count(symbols.Tasks.ContainsKey);
             context["importedBaseline"] = new JsonObject
             {
-                ["survivingTaskCount"] = surviving.Count,
+                ["survivingTaskCount"] = surviving,
                 ["associatedRequirements"] = List(imported.RequirementIds),
                 ["publicBindings"] = List(current.Root.Outputs.Select(o => o.Name)),
-                ["reviewedBlocks"] = ReviewedBaselineBlocks(state, surviving),
+                ["reviewedBlocks"] = ReviewedBaselineBlocks(state, imported, symbols),
                 ["guidance"] = "Reuse the existing tasks. Continue from freshly reviewed blocks to the remaining obligations and missing deliverable bindings. A planned result still requires execution."
             };
         }
@@ -135,6 +151,7 @@ internal static partial class PlanningCompactConstruction
             .Select(item => (JsonNode)new JsonObject { ["requirementIds"] = List(item.Requirements),
                 ["need"] = item.Item.Prerequisite.Need, ["basis"] = "model_authored_prerequisite" }).ToArray());
         if (needs.Count > 0) context["unresolvedNeeds"] = needs;
+        if (CurrentRepeat(state) is { } repeat) context["repeatedDecision"] = RepeatContext(state, repeat);
         // A retry must see the rejected business action, while implementation
         // diagnostics and their technical identities remain in their own context.
         var findings = new JsonArray(state.Diagnostics.Where(diagnostic => diagnostic.Required &&
@@ -150,25 +167,38 @@ internal static partial class PlanningCompactConstruction
         state.Construction!.Checkpoints.FirstOrDefault() is { Sequence: 1, Step: null } first &&
         first.Fragment["transition"]?.ToString() == "accepted_plan_baseline" ? first : null;
 
-    private static JsonArray ReviewedBaselineBlocks(PlanningSession state, IReadOnlySet<string> surviving)
+    private static JsonArray ReviewedBaselineBlocks(PlanningSession state, PlanningConstructionCheckpoint imported, TaskPlanSymbols symbols)
     {
         var result = new JsonArray();
         foreach (var block in State(state).Blocks ?? [])
         {
             if (block.CompletionCheckpoint is not { } sequence) continue;
             var checkpoint = state.Construction!.Checkpoints.SingleOrDefault(item => item.Sequence == sequence);
-            if (checkpoint is not { TaskIds.Count: 0, Step: { Kind: "close", DependencyTaskIds.Count: > 0 } step } ||
-                step.BlockId != block.Id || checkpoint.PlanHash != checkpoint.BaseHash ||
+            if (checkpoint is not { TaskIds.Count: 0, InvalidatedTaskIds.Count: 0, Step: { DependencyTaskIds.Count: > 0 } step } ||
+                step.BlockId != block.Id ||
                 checkpoint.Fragment["completeBlock"]?.GetValue<bool>() != true ||
-                !step.DependencyTaskIds.All(surviving.Contains) ||
-                BusinessBlockReview(state, block)?["reviewedTaskIds"] is not JsonArray reviewed ||
+                !step.DependencyTaskIds.All(symbols.Tasks.ContainsKey) ||
+                BusinessBlockReview(state, block) is not { } review || review["reviewedTaskIds"] is not JsonArray reviewed ||
                 step.DependencyTaskIds.Except(reviewed.Select(id => id!.ToString()), StringComparer.Ordinal).Any()) continue;
-            result.Add((JsonNode)new JsonObject
+            var root = step.BoundaryTransitions?.SingleOrDefault(claim => claim.Scope == "/root");
+            if (step.Kind == "close" && checkpoint.PlanHash == checkpoint.BaseHash)
+            {
+                var owners = ImportedClaimOwners(state, imported, step.DependencyTaskIds);
+                if (owners.Length == 0 || owners.Any(owner => owner.Sequence >= sequence)) continue;
+            }
+            else if (step.Kind != "value" || root is not { CloseScope: false, Outputs.Count: > 0 } ||
+                !BoundaryBaselineCurrent(state, checkpoint, review) || !root.Outputs.All(output =>
+                    state.Plan!.Root.Outputs.Any(bound => bound.Name == output.Name && JsonNode.DeepEquals(
+                        PlanningConstruction.Node(bound.Value, PlanningJsonContext.Default.TaskValue),
+                        PlanningConstruction.Node(output.Value, PlanningJsonContext.Default.TaskValue))))) continue;
+            var row = new JsonObject
             {
                 ["objective"] = block.Objective, ["plannedResults"] = List(block.ExpectedResults),
                 ["requirementIds"] = List(checkpoint.RequirementIds), ["completionClaims"] = List(checkpoint.ClosedRequirementIds ?? []),
                 ["checkpoint"] = sequence, ["reviewedProducerCount"] = step.DependencyTaskIds.Count, ["executionObserved"] = false
-            });
+            };
+            if (step.Kind == "value") row["boundPublicOutputs"] = List(root!.Outputs.Select(output => output.Name));
+            result.Add((JsonNode)row);
         }
         return result;
     }
@@ -180,8 +210,8 @@ internal static partial class PlanningCompactConstruction
         foreach (var row in context["requirements"]!.AsArray().OfType<JsonObject>())
         {
             var id = row["id"]!.ToString();
-            if (compact.RequirementSources.TryGetValue(id, out var sources) && sources is [var only])
-                shown[only] = (id, row["original"]!.ToString());
+            if (row["original"] is { } original && compact.RequirementSources.TryGetValue(id, out var sources) && sources is [var only])
+                shown[only] = (id, original.ToString());
         }
         foreach (var row in context["globalConstraints"]!.AsArray().OfType<JsonObject>())
         {
@@ -196,9 +226,26 @@ internal static partial class PlanningCompactConstruction
         }, StringComparer.Ordinal);
         foreach (var page in compact.Sources.Where(source => source.Indexed && source.Kind == "page"))
         {
-            if (state.Construction!.Evidence?.ContainsKey("source:" + page.Id) == true) continue;
             var prefix = page.Id + ":clause:";
             var clauses = clausesByPage[page.Id].ToArray();
+            var address = "source:" + page.Id;
+            if (state.Construction!.Evidence?[address] is { } retained)
+            {
+                if (context["stalledEvidence"] is not null && context["evidence"]?[address] is JsonObject displayed &&
+                    retained["id"]?.ToString() == page.Id && retained["version"]?.ToString() == page.Version &&
+                    displayed["text"]?.ToString() == page.Text && page.Version == PlanningGraphCompiler.Fingerprint(page.Text) &&
+                    clauses.Length > 0 && clauses.Select((clause, i) => clause.Indexed && clause.Id == prefix + i &&
+                        clause.Version == PlanningGraphCompiler.Fingerprint(clause.Text)).All(valid => valid) &&
+                    string.Concat(clauses.Select(clause => clause.Text)) == page.Text)
+                {
+                    displayed["clauseUtf8Lengths"] = new JsonArray(clauses.Select(clause =>
+                        (JsonNode?)JsonValue.Create(System.Text.Encoding.UTF8.GetByteCount(clause.Text))).ToArray());
+                    foreach (var clause in clauses)
+                        if (context["evidence"]!["source:" + clause.Id]?["text"]?.ToString() == clause.Text)
+                            context["evidence"]!.AsObject().Remove("source:" + clause.Id);
+                }
+                continue;
+            }
             if (clauses.Length == 0 || clauses.Where((clause, index) => !clause.Indexed || clause.Id != prefix + index ||
                 !shown.TryGetValue(clause.Id, out var visible) || visible.Text != clause.Text).Any() ||
                 string.Concat(clauses.Select(clause => clause.Text)) != page.Text) continue;
@@ -349,19 +396,16 @@ internal static partial class PlanningCompactConstruction
         var requirements = facts.RequirementIds;
         var completion = facts.CompletionIds;
         var results = facts.Results.Select(result => result!["id"]!.ToString()).ToArray();
-        var dependency = PlanningSchemas.Object(("resultId", results.Length == 0 ? BusinessText(state, 256) : PlanningSchemas.Enum(results)), ("reason", BusinessText(state, 512)));
-        var block = PlanningSchemas.Object(("objective", BusinessText(state, 1024)),
-            ("requirementIds", PlanningSchemas.Array(PlanningSchemas.Enum(requirements), 1)),
-            ("informationNeeds", PlanningSchemas.Array(BusinessText(state, 1024))), ("expectedResults", PlanningSchemas.Array(BusinessText(state, 1024), 1)),
-            ("dependencies", results.Length == 0 ? EmptyArray() : PlanningSchemas.Array(dependency)),
-            ("successCriteria", PlanningSchemas.Array(BusinessText(state, 1024), 1)));
+        var visibleClauses = context["evidence"]!.AsObject().Where(pair => pair.Value is JsonObject source && source["clauseUtf8Lengths"] is JsonArray)
+            .SelectMany(pair => Enumerable.Range(0, pair.Value!["clauseUtf8Lengths"]!.AsArray().Count)
+                .Select(index => pair.Key + ":clause:" + index.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToHashSet(StringComparer.Ordinal);
         var addresses = State(state).Sources.Where(source => source.Indexed).Select(source => "source:" + source.Id)
             .Concat(ProgressEvidence(state, context).Order(StringComparer.Ordinal))
             .Where(address => !(address.StartsWith("source:", StringComparison.Ordinal) && context["originalPageClauseOrder"]?[address[7..]] is not null))
-            .Where(address => state.Construction!.Evidence?.ContainsKey(address) != true).Distinct(StringComparer.Ordinal).ToArray();
+            .Where(address => !visibleClauses.Contains(address) && state.Construction!.Evidence?.ContainsKey(address) != true).Distinct(StringComparer.Ordinal).ToArray();
         var actions = new JsonArray();
         if (requirements.Length > 0)
-            actions.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("block")), ("block", block)));
+            actions.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("block")), ("block", BusinessBlockSchema(state, requirements, results))));
         if (completion.Length > 0)
             actions.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("completion")),
                 ("completionRequirementIds", PlanningSchemas.Array(PlanningSchemas.Enum(completion), completion.Length, completion.Length))));
@@ -373,10 +417,18 @@ internal static partial class PlanningCompactConstruction
         return PlanningSchemas.Object(("action", new JsonObject { ["anyOf"] = actions }));
     }
 
+    private static JsonObject BusinessBlockSchema(PlanningSession state, string[] requirements, string[] results) =>
+        PlanningSchemas.Object(("objective", BusinessText(state, 1024)),
+            ("requirementIds", PlanningSchemas.Array(PlanningSchemas.Enum(requirements), 1)),
+            ("informationNeeds", PlanningSchemas.Array(BusinessText(state, 1024))), ("expectedResults", PlanningSchemas.Array(BusinessText(state, 1024), 1)),
+            ("dependencies", results.Length == 0 ? EmptyArray() : PlanningSchemas.Array(PlanningSchemas.Object(
+                ("resultId", PlanningSchemas.Enum(results)), ("reason", BusinessText(state, 512))))),
+            ("successCriteria", PlanningSchemas.Array(BusinessText(state, 1024), 1)));
+
     private static string[] FinalReviewRequirementIds(PlanningSession state) => FinalReviewRequirementIds(state, out _);
 
     private static string[] FinalReviewRequirementIds(PlanningSession state, out PlanningCompletionValidation.Assessment? assessment,
-        bool reconsiderUnstartedBlock = false, bool requireReviewedScopedBaseline = false)
+        bool reconsiderUnstartedBlock = false, bool requireReviewedImport = false)
     {
         assessment = null;
         var construction = state.Construction!;
@@ -389,8 +441,13 @@ internal static partial class PlanningCompactConstruction
             plan.Choices.Any(choice => choice.Selected is null) ||
             (state.Requirements?.Outputs ?? []).Any(output => output.Required && plan.Root.Outputs.All(binding => binding.Name != output.Name))) return [];
         var imported = ReviewedScopedBaseline(state);
-        if (requireReviewedScopedBaseline && imported is null) return [];
-        if (compact.CurrentBlockId is not null && !(reconsiderUnstartedBlock && UnstartedBlockRepeatsRequirements(state, imported))) return [];
+        var delivery = ImportedBaseline(state) is { } baseline && construction.Checkpoints[^1] is { TaskIds.Count: > 0 } latest &&
+            latest.Step is { Scope: "/root", BlockId: { } blockId, OutputNames.Count: > 0 } deliveryStep &&
+            compact.Blocks?.SingleOrDefault(block => block.Id == blockId && block.CompletionCheckpoint == latest.Sequence) is { } deliveryBlock &&
+            state.Requirements!.Outputs?.Any(output => output.Required && deliveryStep.OutputNames.Contains(output.Name)) == true &&
+            ReviewedPublicOutputs(state, deliveryBlock, latest, deliveryStep) ? baseline : null;
+        if (requireReviewedImport && imported is null && delivery is null) return [];
+        if (compact.CurrentBlockId is not null && !(reconsiderUnstartedBlock && UnstartedBlockRepeatsRequirements(state, imported ?? delivery))) return [];
         var requirements = construction.Requirements.Where(requirement => !RequirementCompletionClaimed(state, requirement.Id))
             .Select(requirement => requirement.Id).ToArray();
         assessment = PlanningCompletionValidation.Assess(state, plan, publishWarnings: false);
@@ -414,8 +471,9 @@ internal static partial class PlanningCompactConstruction
             if (closure is null) continue;
             if (closure.TaskIds.Count == 0 && closure.Step is { Kind: "close", DependencyTaskIds.Count: > 0 } step &&
                 (closure.PlanHash == closure.BaseHash || ReviewedPublicOutputs(state, block, closure, step)) &&
-                step.DependencyTaskIds.All(reachable.Contains) && step.DependencyTaskIds.All(id => construction.Checkpoints.Any(
-                    owner => owner.Sequence < closure.Sequence && owner.TaskIds.Contains(id) && !owner.InvalidatedTaskIds.Contains(id))))
+                step.DependencyTaskIds.All(reachable.Contains) && step.DependencyTaskIds.All(id =>
+                    construction.Checkpoints.LastOrDefault(owner => owner.TaskIds.Contains(id)) is { } owner &&
+                    !owner.InvalidatedTaskIds.Contains(id) && (owner.Sequence < closure.Sequence || delivery is not null)))
                 remaining.ExceptWith(closure.RequirementIds);
 
             // Answers arrive after selection. Associate only clauses from the actual
@@ -432,14 +490,13 @@ internal static partial class PlanningCompactConstruction
     private static bool ReviewedPublicOutputs(PlanningSession state, PlanningConstructionBlock block,
         PlanningConstructionCheckpoint checkpoint, PlanningConstructionStep step)
     {
-        // Binding an existing producer to a public return changes the plan hash
-        // without adding a task. Authenticate that exact plan and its selected exports.
+        // A reviewed block can export a selected dependency or a producer it just added.
         if (step.Scope != "/root" || step.OutputNames.Count == 0 || state.Plan is not { } plan ||
             checkpoint.Fragment["outputs"] is not JsonArray { Count: > 0 } outputs ||
             checkpoint.PlanHash != PlanningConstruction.Hash(plan) || BusinessBlockReview(state, block) is null)
             return false;
         var names = step.OutputNames.ToHashSet(StringComparer.Ordinal);
-        var cited = step.DependencyTaskIds.ToHashSet(StringComparer.Ordinal);
+        var cited = step.DependencyTaskIds.Concat(checkpoint.TaskIds).ToHashSet(StringComparer.Ordinal);
         var declared = plan.Root.Outputs.Where(output => names.Contains(output.Name)).ToList();
         return declared.Count == names.Count && declared.Count == outputs.Count &&
             declared.All(output => output.Value is { Kind: "output", Source: { } source } &&
@@ -447,22 +504,30 @@ internal static partial class PlanningCompactConstruction
             JsonNode.DeepEquals(outputs, JsonSerializer.SerializeToNode(declared, PlanningJsonContext.Default.ListTaskOutput));
     }
 
-    private static PlanningConstructionCheckpoint? ReviewedScopedBaseline(PlanningSession state)
+    private static PlanningConstructionCheckpoint? ReviewedScopedBaseline(PlanningSession state) =>
+        state.Request.Options["accepted_plan_source"] is JsonObject source && source["awaitScopedRevision"]?.GetValue<bool>() == true &&
+        IsLatestReviewedReconstruction(state, state.Construction!.Checkpoints.Count - 1)
+            ? ReviewedReconstructionBaseline(state, allowBlockCompletions: false) : null;
+
+    private static PlanningConstructionCheckpoint? ReviewedReconstructionBaseline(PlanningSession state, bool allowBlockCompletions)
     {
         var history = state.Construction!.Checkpoints;
-        if (history is not [var imported, _, ..] ||
-            imported.Fragment["transition"]?.ToString() != "accepted_plan_baseline" ||
+        if (history.Count < 2 || ImportedBaseline(state) is not { } imported ||
             state.Request.Options["accepted_plan_source"] is not JsonObject source ||
-            source["awaitScopedRevision"]?.GetValue<bool>() != true || state.Request.Baseline is not { } baseline ||
+            state.Request.Baseline is not { } baseline || state.Plan is not { } plan ||
             source["baselineHash"]?.ToString() != imported.PlanHash || PlanningConstruction.Hash(baseline) != imported.PlanHash ||
-            !IsLatestReviewedReconstruction(state, history.Count - 1)) return null;
+            PlanningConstruction.Hash(plan) != history[^1].PlanHash) return null;
         var paths = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 1; index < history.Count; index++)
         {
             var revision = history[index];
-            if (revision.BaseHash != history[index - 1].PlanHash || revision.Step is not { Kind: "revision", BlockId: null } step ||
-                step.BaseHash != revision.BaseHash || revision.Fragment["reconstructedTasks"] is not JsonArray { Count: > 0 } reconstructed ||
+            if (revision.BaseHash != history[index - 1].PlanHash || revision.Step is not { } step || step.BaseHash != revision.BaseHash ||
                 HybridWorkflowPlanner.RecordedCheckpointReview(state, revision) is null) return null;
+            if (allowBlockCompletions && step is { Kind: "close", BlockId: not null } &&
+                revision.PlanHash == revision.BaseHash && revision.TaskIds.Count == 0 &&
+                revision.Fragment["completeBlock"]?.GetValue<bool>() == true) continue;
+            if (step is not { Kind: "revision", BlockId: null } ||
+                revision.Fragment["reconstructedTasks"] is not JsonArray { Count: > 0 } reconstructed) return null;
             foreach (var address in reconstructed)
             {
                 if (address?.ToString() is not { } path || !TaskPlanRevisions.IsReconstructedTask(path) ||
@@ -470,7 +535,7 @@ internal static partial class PlanningCompactConstruction
                 paths.Add(path);
             }
         }
-        return TaskPlanRevisions.PreservesOutsideReconstruction(baseline, state.Plan!, [.. paths]) ? imported : null;
+        return paths.Count > 0 && TaskPlanRevisions.PreservesOutsideReconstruction(baseline, plan, [.. paths]) ? imported : null;
     }
 
     private static bool UnstartedBlockRepeatsRequirements(PlanningSession state, PlanningConstructionCheckpoint? imported)
@@ -501,28 +566,43 @@ internal static partial class PlanningCompactConstruction
         SetCompletionStep(state, requirements);
     }
 
-    private static bool TrySelectReviewedCompletion(PlanningSession state)
+    private static string[] ReviewedCompletionClaims(PlanningSession state)
     {
         // A staged repair explicitly requests reassessment of the imported workflow.
         // Each reviewed plan may be submitted once. A prior global review only covers its exact baseline.
         if (state.Construction!.Checkpoints is [var imported, .., var latest] && imported.Fragment["transition"]?.ToString() == "accepted_plan_baseline" &&
             state.RequestMeasurements?.Any(row => row.Phase == PlanningConstruction.GlobalPurpose && row.Admission == "admitted" &&
                 (row.BaselineHash is null || row.BaselineHash == latest.PlanHash)) != true &&
-            FinalReviewRequirementIds(state, out _, reconsiderUnstartedBlock: true, requireReviewedScopedBaseline: true) is { Length: > 0 } claims)
-        {
-            SetCompletionStep(state, claims);
-            return true;
-        }
+            FinalReviewRequirementIds(state, out _, reconsiderUnstartedBlock: true, requireReviewedImport: true) is { Length: > 0 } claims)
+            return claims;
         var blocks = State(state).Blocks;
-        if (blocks is not { Count: > 0 } || blocks.Any(block => BusinessBlockReview(state, block) is null)) return false;
+        if (blocks is not { Count: > 0 } || blocks.Any(block => BusinessBlockReview(state, block) is null)) return [];
         var offered = FinalReviewRequirementIds(state, out var assessment);
         if (offered.Length == 0 || assessment is null ||
             blocks.Any(block => BusinessConnectionStatus(state, block, assessment.ReachableTaskIds) != "structurally_reachable") ||
-            offered.Except(blocks.SelectMany(block => block.RequirementIds), StringComparer.Ordinal).Any()) return false;
+            offered.Except(blocks.SelectMany(block => block.RequirementIds), StringComparer.Ordinal).Any()) return [];
+        return offered;
+    }
 
-        // The final candidate still passes ordinary validation and independent global review.
-        SetCompletionStep(state, offered);
-        return true;
+    internal static PlanningSession? ReconsiderBoundReturns(PlanningSession state)
+    {
+        if (state.PendingCall is not null || state.EditablePaths is not null || state.Plan is not { } plan ||
+            state.Construction is not { Candidate: null, Compact.CurrentStep: { Kind: "value", Scope: "/root",
+                DiscoveryComplete: true, BlockId: not null, OutputNames.Count: > 0, OperationIds.Count: 0 } step } ||
+            state.Diagnostics.All(d => !d.Required) ||
+            state.Diagnostics.Any(d => d.Required && (d.Code != "REPLAN_NO_PROGRESS" || d.Location != "/root")) ||
+            step.BaseHash != PlanningConstruction.Hash(plan) ||
+            step.OutputNames.Any(name => !plan.Root.Outputs.Any(output => output.Name == name &&
+                output.Value is { Kind: "output", Source: { } source } && step.DependencyTaskIds.Contains(source)))) return null;
+
+        // Keep the issued selection, diagnostics and evidence. Abandon this tentative
+        // step only if a fresh global review of the unchanged plan is already eligible.
+        var proposed = CloneTransitionState(state);
+        ArchiveTentativeStep(proposed, State(proposed).CurrentStep!, "The selected public returns already bind the cited accepted producers.");
+        proposed.Diagnostics.Clear();
+        if (ReviewedCompletionClaims(proposed) is not { Length: > 0 } claims) return null;
+        SetCompletionStep(proposed, claims);
+        return proposed;
     }
 
     private static void SetCompletionStep(PlanningSession state, IReadOnlyList<string> requirements)

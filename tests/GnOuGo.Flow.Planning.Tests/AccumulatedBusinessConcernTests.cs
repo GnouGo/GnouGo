@@ -70,7 +70,10 @@ public sealed class AccumulatedBusinessConcernTests
             Assert.Equal(["reason", "obligations", "targets", "before", "current"], concern.AsObject().Select(pair => pair.Key));
         }
         var call = new PlanningModelCall { Id = request.ClientRequestId!, Purpose = PlanningConstruction.LocalPurpose, Request = request, EvidenceAddresses = addresses };
+        Assert.Contains(PlanningBusinessReviewPresentation.FieldReferenceGuide, request.Prompt, StringComparison.Ordinal);
+        var issuedPrompt = request.Prompt;
         Assert.True(JsonNode.DeepEquals(canonical, BusinessProjectionDeclarationsTests.Context(PlanningModelCalls.CanonicalEvidenceRequest(call))));
+        Assert.Equal(issuedPrompt, request.Prompt);
         Assert.Equal(exactReview, state.Construction.Candidate.Reviews.Single(review => review["outcome"]?.ToString() == "needs_change").ToJsonString());
     }
 

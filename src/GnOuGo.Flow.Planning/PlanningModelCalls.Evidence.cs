@@ -12,9 +12,9 @@ internal static partial class PlanningModelCalls
     { "evidenceRequests", "contextRequests", "evidenceAddresses" };
     private static readonly HashSet<string> NavigationFields = new(StringComparer.Ordinal)
     {
-        "address", "evidence", "next", "nextPorts", "nextRequirements", "nextScopes", "nextInterfaces", "objectiveEvidence", "remainingEvidence",
+        "address", "evidence", "next", "previous", "nextPorts", "nextRequirements", "nextScopes", "nextInterfaces", "objectiveEvidence", "remainingEvidence",
         "scopeEvidence", "taskEvidence", "descriptionEvidence", "schemaEvidence", "directory", "inputDirectory", "outputDirectory",
-        "outputSchemaDirectory", "interfacesDirectory", "requirementsDirectory", "schema", "contract", "bindingEvidence",
+        "outputSchemaDirectory", "interfacesDirectory", "requirementsDirectory", "scopesDirectory", "schema", "contract", "bindingEvidence",
         "evidenceRequests", "contextRequests", "evidenceAddresses", "findingEvidence", "scopes", "omittedOptionalInputs", "omittedOptionalSiblings"
     };
     private static readonly HashSet<string> ContextMetadata = new(StringComparer.Ordinal)
@@ -22,7 +22,7 @@ internal static partial class PlanningModelCalls
         "sources", "requirements", "globalConstraints", "originals", "scopes", "scopeInterface", "scopeOwner", "scopeGroup", "interfaces",
         "reusableInterfaces", "tasks", "acceptedTasks", "producers", "operations", "knownOperations", "describedOperations", "descriptors",
         "providerRequests", "continuation", "repair", "availableInputs", "groups", "inputs", "publicOutputs", "actions", "step", "diagnostics", "originalDirectory",
-        "taskEvidence", "groupEvidence", "rebuild", "reselection", "companionOperations", "priorConcerns"
+        "taskEvidence", "groupEvidence", "rebuild", "reselection", "companionOperations", "priorConcerns", "retainedEvidence"
     };
     private static readonly HashSet<string> MetadataLists = new(StringComparer.Ordinal)
     {
@@ -86,6 +86,7 @@ internal static partial class PlanningModelCalls
         }
         foreach (var concern in (context["priorConcerns"] as JsonArray ?? []).OfType<JsonObject>())
         { Targets(concern["targets"]); Snapshot(concern["before"]); Snapshot(concern["current"]); }
+        Targets(context["reconsiderationTargets"]);
         Targets(context["interpretationReconsideration"]?["priorReport"]?["decision"]?["targets"]);
         if (schema?["properties"]?["decision"]?["anyOf"] is JsonArray decisions)
             foreach (var decision in decisions) Targets(decision?["properties"]?["targets"]?["items"]?["enum"]);
@@ -360,14 +361,16 @@ internal static partial class PlanningModelCalls
             if (ShortAddress(value)) offered.Add(value);
             return value;
         }
-        VisitSchema(call.Request.StructuredOutputSchema?.DeepClone(), Check);
+        var schema = call.Request.StructuredOutputSchema?.DeepClone();
+        PlanningReviewReferenceDomains.Expand(schema);
+        VisitSchema(schema, Check);
         var context = PromptContext(call.Request.Prompt).Context;
         VisitContext(context, Check);
         if (mapping?.ReviewImplementationIds == true)
         {
             if (!HybridWorkflowPlanner.ConstructionReviewIssued(call.Request.StructuredOutputSchema))
                 throw new PlanningConflictException("Implementation aliases require an exact issued business review.");
-            VisitReviewIdentifiers(context, call.Request.StructuredOutputSchema?.DeepClone(), (_, value) =>
+            VisitReviewIdentifiers(context, schema, (_, value) =>
             {
                 if (ShortAddress(value)) offered.Add(value);
                 return value;
@@ -474,9 +477,17 @@ internal static partial class PlanningModelCalls
         var request = JsonSerializer.Deserialize(JsonSerializer.Serialize(call.Request, PlanningJsonContext.Default.LLMRequest), PlanningJsonContext.Default.LLMRequest)!;
         if (request.StructuredOutputSchema is not null)
             request.StructuredOutputSchema = PlanningEvidenceSelectionWire.CanonicalSchema(request.StructuredOutputSchema);
-        if (call.EvidenceAddresses is not { } mapping) return request;
-        string Resolve(string value) => mapping.Addresses.GetValueOrDefault(value, value);
+        var fieldReferences = request.Prompt.Contains(PlanningBusinessReviewPresentation.FieldReferenceGuide, StringComparison.Ordinal);
+        if (call.EvidenceAddresses is null && !fieldReferences) return request;
         var (prefix, context) = PromptContext(request.Prompt);
+        if (fieldReferences && context is not null && prefix.Split('\n').Contains(PlanningBusinessReviewPresentation.FieldReferenceGuide, StringComparer.Ordinal))
+        {
+            PlanningBusinessReviewPresentation.RestoreSharedFields(context);
+            request.Prompt = prefix + "\n" + PlanningJsonTransport.Prompt(context);
+        }
+        if (call.EvidenceAddresses is not { } mapping) return request;
+        var shared = PlanningReviewReferenceDomains.Expand(request.StructuredOutputSchema);
+        string Resolve(string value) => mapping.Addresses.GetValueOrDefault(value, value);
         VisitContext(context, Resolve);
         context?.Remove("evidenceNavigation");
         if (context is not null) request.Prompt = prefix + "\n" + PlanningJsonTransport.Prompt(context);
@@ -489,6 +500,7 @@ internal static partial class PlanningModelCalls
                     ? canonical[(canonical.IndexOf(':') + 1)..] : value);
             if (context is not null) request.Prompt = prefix + "\n" + PlanningJsonTransport.Prompt(context);
         }
+        if (shared) PlanningReviewReferenceDomains.SortCanonical(request.StructuredOutputSchema);
         return request;
     }
 

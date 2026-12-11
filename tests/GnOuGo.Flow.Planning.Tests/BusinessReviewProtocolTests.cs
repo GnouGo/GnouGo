@@ -9,6 +9,39 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class BusinessReviewProtocolTests
 {
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task BlockCompletionReviewIdentifiesOutstandingCallerReturns(bool completeBlock, bool global)
+    {
+        var (state, _) = await Ready();
+        var candidate = state.Construction!.Candidate!;
+        candidate.Extension.CompleteBlock = completeBlock;
+        state.Construction.Compact!.CurrentStep!.CloseRequirementIds = [];
+        state.Requirements!.Outputs = [
+            new() { Name = "first", Type = new() { Kind = "number" } },
+            new() { Name = "second", Type = new() { Kind = "number" } },
+            new() { Name = "optional", Required = false, Type = new() { Kind = "number" } }
+        ];
+        candidate.Plan.Root.Outputs.Add(new("first", new() { Kind = "output", Source = "compute", Port = "result" }));
+
+        var (context, request) = HybridWorkflowPlanner.CreateConstructionReviewRequest(PlannerFixture.Clone(state), global);
+        var claims = context["claims"]!;
+        Assert.False(claims["workflowComplete"]!.GetValue<bool>());
+        if (completeBlock && !global)
+        {
+            Assert.True(claims["completeBlock"]!.GetValue<bool>());
+            Assert.Equal("second", Assert.Single(claims["unboundRequiredReturns"]!.AsArray())!.ToString());
+            Assert.Contains("deferred to an open scope", request.Prompt);
+        }
+        else
+        {
+            Assert.Null(claims["completeBlock"]);
+            Assert.Null(claims["unboundRequiredReturns"]);
+        }
+    }
+
     [Fact]
     public async Task RejectedCandidateWithNewOperatorGuidanceReceivesOneFreshReview()
     {
@@ -116,9 +149,110 @@ public sealed class BusinessReviewProtocolTests
     }
 
     [Fact]
+    public async Task OversizedBusinessRepairPacksCollectedValuesAndKeepsItsEditScope()
+    {
+        var (state, _) = await Ready();
+        var flattened = JsonNode.Parse("""
+            {"kind":"flatten","items":[{"kind":"output","source":"review","port":"observations"}],
+             "members":[],"text":null,"number":null,"boolean":null,"port":null,"source":null,"predicate":null}
+            """)!;
+        var unfamiliar = flattened.DeepClone().AsObject();
+        unfamiliar["version"] = 2;
+        var scope = new JsonObject { ["allowedPaths"] = new JsonArray("/tasks/final/condition") };
+        var context = new JsonObject
+        {
+            ["review"] = "current_block", ["repair"] = scope.DeepClone(),
+            ["actions"] = new JsonArray(Enumerable.Range(0, 100).Select(i => (JsonNode)new JsonObject
+            {
+                ["id"] = $"check_{i}", ["items"] = flattened.DeepClone(), ["condition"] = unfamiliar.DeepClone()
+            }).ToArray())
+        };
+        var schema = JsonNode.Parse("""{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}""")!.AsObject();
+        var original = PlanningCompactConstruction.Request("Review the current finding.", context, schema, "replan");
+        var issued = PlanningModelCalls.PrepareRequest(state, "replan", original.Prompt, schema, null, null, out _);
+        var shown = PlanningRepairPatch.RequestContext(issued);
+
+        Assert.True(issued.Prompt.Length < original.Prompt.Length);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""["flatten",[["output","review","observations"]]]"""),
+            shown["actions"]![0]!["items"]));
+        Assert.True(JsonNode.DeepEquals(unfamiliar, shown["actions"]![0]!["condition"]));
+        Assert.True(JsonNode.DeepEquals(scope, shown["repair"]));
+        var shortRequest = PlanningModelCalls.PrepareRequest(state, "replan", "Review the finding.\n{}", schema, null, null, out _);
+        Assert.True(JsonNode.DeepEquals(shortRequest.StructuredOutputSchema, issued.StructuredOutputSchema));
+        Assert.True(JsonNode.DeepEquals(flattened, context["actions"]![0]!["items"]));
+    }
+
+    [Fact]
     public void SmallReviewKeepsItsNamedValues()
     {
         const string prompt = "Review the behavior.\n" + """{"review":"current_block","actions":[{"condition":{"kind":"boolean","boolean":true}}]}""";
+        Assert.Equal(prompt, PlanningBusinessReviewPresentation.CompactValues(prompt));
+    }
+
+    [Theory]
+    [InlineData("current_block")]
+    [InlineData("completed_workflow")]
+    public void PriorFindingsReferenceOnlyIdenticalObligationsVisibleInTheIssuedReview(string review)
+    {
+        var source = new JsonObject { ["id"] = "work", ["original"] = new string('a', 1000), ["evidence"] = "requirement:work" };
+        var policy = new JsonObject { ["id"] = "policy", ["text"] = new string('b', 1000) };
+        var previous = source.DeepClone(); previous["original"] = "An earlier version of this obligation.";
+        var obligations = new JsonArray(source.DeepClone(), previous.DeepClone(), policy.DeepClone());
+        var context = new JsonObject { ["review"] = review, ["requirements"] = new JsonArray(source), ["globalConstraints"] = new JsonArray(policy),
+            ["priorConcerns"] = new JsonArray(new JsonObject { ["obligations"] = obligations, ["before"] = "bound", ["current"] = "bound" }) };
+        var prompt = "Review the retained findings.\n" + context.ToJsonString();
+        var packed = PlanningBusinessReviewPresentation.CompactValues(prompt);
+        Assert.True(packed.Length < prompt.Length);
+        var shown = JsonNode.Parse(packed[(packed.LastIndexOf("\n{", StringComparison.Ordinal) + 1)..])!;
+        var result = shown["priorConcerns"]![0]!["obligations"]!;
+        Assert.Equal("/requirements/0", result[0]!["presentedAt"]!.ToString());
+        Assert.Equal("work", result[0]!["id"]!.ToString());
+        Assert.True(JsonNode.DeepEquals(source, shown["requirements"]![0]));
+        Assert.True(JsonNode.DeepEquals(previous, result[1]));
+        Assert.Equal("/globalConstraints/0", result[2]!["presentedAt"]!.ToString());
+        Assert.True(JsonNode.DeepEquals(policy, shown["globalConstraints"]![0]));
+    }
+
+    [Theory]
+    [InlineData("current_block")]
+    [InlineData("completed_workflow")]
+    public void RepeatedReviewFieldsResolveAtTheirOwnUseSitesAndKeepRepairedValues(string review)
+    {
+        var instruction = string.Concat(Enumerable.Repeat("Compare the reopened slide and its source observation. ", 32));
+        var original = new JsonObject { ["review"] = review, ["actions"] = new JsonArray(), ["scopes"] = new JsonArray() };
+        var actions = original["actions"]!.AsArray();
+        foreach (var id in new[] { "original", "corrected", "repaired" })
+        {
+            var text = id == "repaired" ? instruction + "Retain the changed chart value." : instruction;
+            actions.Add(new JsonObject { ["id"] = id, ["evidence"] = "task:" + id, ["instruction"] = text,
+                ["outputs"] = new JsonArray(new JsonObject { ["name"] = "report", ["value"] = new JsonArray("string", text) }) });
+        }
+        original["scopes"]!.AsArray().Add(new JsonObject { ["id"] = "/root", ["evidence"] = "scope:/root",
+            ["outputs"] = actions[0]!["outputs"]!.DeepClone() });
+        var prompt = "Review the observed values.\n" + original.ToJsonString();
+        var compact = PlanningBusinessReviewPresentation.CompactValues(prompt);
+        Assert.True(compact.Length < prompt.Length);
+        var shown = JsonNode.Parse(compact[(compact.LastIndexOf("\n{", StringComparison.Ordinal) + 1)..])!;
+        foreach (var (section, index, field) in new[] { ("actions", 1, "instruction"), ("actions", 1, "outputs"), ("scopes", 0, "outputs") })
+        {
+            Assert.Equal("/actions/0/" + field, shown[section]![index]![field]!["presentedAt"]!.ToString());
+            Assert.True(JsonNode.DeepEquals(original[section]![index]![field], shown["actions"]![0]![field]));
+            Assert.Equal(original[section]![index]!["evidence"]!.ToString(), shown[section]![index]!["evidence"]!.ToString());
+        }
+        Assert.True(JsonNode.DeepEquals(actions[2], shown["actions"]![2]));
+        PlanningBusinessReviewPresentation.RestoreSharedFields(shown.AsObject());
+        Assert.True(JsonNode.DeepEquals(original, shown));
+        Assert.Equal(prompt, "Review the observed values.\n" + original.ToJsonString());
+    }
+
+    [Fact]
+    public void OriginalFieldsThatResemblePresentationPointersKeepTheirLiteralValue()
+    {
+        var meaning = new string('x', 1600);
+        var context = new JsonObject { ["review"] = "current_block", ["actions"] = new JsonArray(
+            new JsonObject { ["meaning"] = meaning }, new JsonObject { ["meaning"] = meaning },
+            new JsonObject { ["inputMeaning"] = new JsonObject { ["presentedAt"] = "/actions/0/meaning" } }) };
+        var prompt = "Review documented contracts.\n" + context.ToJsonString();
         Assert.Equal(prompt, PlanningBusinessReviewPresentation.CompactValues(prompt));
     }
 

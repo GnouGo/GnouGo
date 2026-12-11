@@ -644,6 +644,7 @@ public sealed class CompactConstructionTests
         construction.IssuedBaseHash = construction.Compact.CurrentStep.BaseHash;
         var request = PlanningConstruction.DraftRequest(state, repair: false);
         Assert.NotNull(request.StructuredOutputSchema!["properties"]!["reuseOriginal"]);
+        Assert.Equal(construction.Invalidations[^1].Reason, PlanningRepairPatch.RequestContext(request)["rollbackReason"]!.ToString());
         var response = new JsonObject { ["reuseOriginal"] = "greet" };
         if (scenario == "stale") construction.Invalidations[^1].Tasks.Single().Objective += "Changed.";
         if (scenario == "unissued") request.StructuredOutputSchema["properties"]!.AsObject().Remove("reuseOriginal");
@@ -665,6 +666,11 @@ public sealed class CompactConstructionTests
             var candidate = PlanningConstruction.Apply(state, extension);
             Assert.Equal(PlanningConstruction.TaskNode(construction.Invalidations[^1].Tasks.Single()).ToJsonString(),
                 PlanningConstruction.TaskNode(Assert.Single(candidate.Plan.Root.Tasks)).ToJsonString());
+            Assert.True(HybridWorkflowPlanner.NeedsBusinessReview(state, candidate));
+            construction.Candidate = candidate;
+            var review = HybridWorkflowPlanner.CreateConstructionReviewRequest(state, global: false);
+            Assert.Equal(construction.Invalidations[^1].Reason, review.Context["rollbackReason"]!.ToString());
+            construction.Candidate = null;
         }
         else Assert.Throws<PlanningConflictException>(() => PlanningConstruction.NormalizeDraftResponse(state, response, request));
         Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
@@ -1331,9 +1337,11 @@ public sealed class CompactConstructionTests
         pagedResponse["step"]!["outputNames"] = new JsonArray("result_8");
         Assert.Empty(PlanningContractValidation.ValidateInstance(pagedResponse, pagedSchema));
         pagedResponse["step"]!["outputNames"] = new JsonArray("result_0");
+        Assert.Empty(PlanningContractValidation.ValidateInstance(pagedResponse, pagedSchema));
+        pagedResponse["step"]!["outputNames"] = new JsonArray("result_499");
         Assert.NotEmpty(PlanningContractValidation.ValidateInstance(pagedResponse, pagedSchema));
-        // A progress link can retrieve an original off-page declaration without
-        // offering that declaration as a public binding on the current page.
+        // The progress view identifies result_0 as a missing binding. Other
+        // off-page names still require their own page.
         Assert.Contains("\"output:result_0\"", pagedSchema.ToJsonString(), StringComparison.Ordinal);
         Assert.True(PlanningCompactConstruction.LoadEvidence(state, "output:result_8", out var exact));
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(state.Requirements.Outputs[8], PlanningJsonContext.Default.TaskInput), exact));

@@ -29,6 +29,7 @@ public sealed class CompactAcceptedClosureTests
             state = await new HybridWorkflowPlanner().AdvanceAsync(PlannerFixture.Clone(state), new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
         Assert.Equal(PlanningStatus.FinalReview, state.Status);
         Assert.Single(runtime.Calls);
+        Assert.Single(state.InspectionEvents!, item => item.State == "skipped" && item.Reason == "all_original_obligations_claimed");
         Assert.Equal(original, PlanningConstruction.Hash(state.Plan));
         Assert.True(HybridWorkflowPlanner.ConstructionArtifactReviewValid(state));
         PlanningArtifactApproval.Verify(state);

@@ -159,6 +159,13 @@ internal static class PlanningBusinessProjection
             ["claims"] = new JsonObject { ["completedRequirements"] = Strings(PlanningCompactConstruction.CandidateCompletionClaims(state)),
                 ["workflowComplete"] = candidate.Extension.Complete }
         };
+        if (!global && context["businessBlock"] is not null && PlanningCompactConstruction.CandidateCompletesBlock(candidate))
+        {
+            context["claims"]!["completeBlock"] = true;
+            var bound = plan.Root.Outputs.Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
+            var unbound = (state.Requirements?.Outputs ?? []).Where(output => output.Required && !bound.Contains(output.Name));
+            context["claims"]!["unboundRequiredReturns"] = Strings(unbound.Select(output => output.Name));
+        }
         if (!global && candidate.Hash == candidate.BaseHash && PlanningCompactConstruction.CandidateCompletesBlock(candidate) &&
             PlanningCompactConstruction.ImportedBaseline(state) is not null &&
             construction.Compact?.CurrentStep is { Kind: "close", Prerequisites.Count: > 0 } closure)
@@ -174,7 +181,20 @@ internal static class PlanningBusinessProjection
                 .Select(choice => (JsonNode)new JsonObject { ["id"] = choice.Id, ["selected"] = choice.Selected,
                     ["value"] = Value(choice.Alternatives.SingleOrDefault(alternative => alternative.Id == choice.Selected)?.Value) }).ToArray());
         if (candidate.Extension.BoundaryTransitions is { Count: > 0 } transitions)
-            context["claims"]!["results"] = Outputs(transitions.SelectMany(transition => transition.Outputs));
+        {
+            var type = PlanningJsonContext.Default.ListPlanningConstructionBoundaryTransition;
+            if (compact.CurrentStep?.BoundaryTransitions is { } validated && JsonNode.DeepEquals(
+                PlanningConstruction.Node(transitions, type), PlanningConstruction.Node(validated, type)))
+            {
+                context["claims"]!["validatedBoundaryTransitions"] = new JsonArray(transitions.Select(transition => (JsonNode)new JsonObject
+                {
+                    ["scope"] = transition.Scope, ["closeScope"] = transition.CloseScope, ["outputs"] = Outputs(transition.Outputs)
+                }).ToArray());
+                if (candidate.Extension.CloseScopes.Count > 0)
+                    context["claims"]!["candidateClosedScopes"] = Strings(candidate.Extension.CloseScopes);
+            }
+            else context["claims"]!["results"] = Outputs(transitions.SelectMany(transition => transition.Outputs));
+        }
         if (construction.Evidence is { Count: > 0 } evidence)
             context["evidence"] = new JsonObject(evidence.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Evidence(pair.Value))));
         return context;

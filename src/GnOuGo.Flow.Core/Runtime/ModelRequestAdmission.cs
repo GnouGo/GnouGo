@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Expressions;
@@ -13,7 +12,9 @@ internal interface IModelAdmissionOwner;
 internal static class ModelRequestAdmission
 {
     internal static long EstimateTokens(LLMRequest request) =>
-        ((long)Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(request, PlanningJsonContext.Default.LLMRequest)) + 2) / 3 + 256;
+        EstimateTokens(JsonSerializer.SerializeToUtf8Bytes(request, PlanningJsonContext.Default.LLMRequest).LongLength);
+
+    internal static long EstimateTokens(long serializedBytes) => (serializedBytes + 2) / 3 + 256;
 
     internal static async Task<int?> VisionInputCeilingAsync(LLMRequest request, ILLMCapabilityResolver resolver, int outputTokens, CancellationToken ct)
     {

@@ -11,7 +11,7 @@ public sealed partial class HybridWorkflowPlanner
     // remaining work is only finalization. No scenario or checkpoint-count rule.
     internal static bool NeedsBusinessReview(PlanningSession state, PlanningConstructionCandidate candidate)
     {
-        if (candidate.Extension.Complete || candidate.AuthorizedPaths is { Count: > 0 }) return true;
+        if (candidate.Extension.Complete || candidate.AuthorizedPaths is { Count: > 0 } || RestoredRollback(state, candidate) is not null) return true;
         if (PlanningCompactConstruction.ReviewsDependencyCompletion(state, candidate)) return true;
         if (PlanningCompactConstruction.ReviewedBoundaryAuthority(state, candidate)) return false;
         if (!PlanningCompactConstruction.CandidateCompletesBlock(candidate)) return false;
@@ -24,26 +24,68 @@ public sealed partial class HybridWorkflowPlanner
         return true;
     }
 
-    internal static bool CanWithdrawRejectedClaim(PlanningSession state)
+    // Reinstating the entire pre-rollback plan also reinstates the behavior
+    // that prompted its removal. An independent review can resolve that concern.
+    private static PlanningConstructionInvalidation? RestoredRollback(PlanningSession state, PlanningConstructionCandidate candidate) =>
+        state.Construction?.Invalidations.LastOrDefault() is { } rollback &&
+        rollback.AfterHash == candidate.BaseHash && rollback.BeforeHash == candidate.Hash && candidate.Hash != candidate.BaseHash
+            ? rollback : null;
+
+    private static JsonObject? RejectedUnchangedBlock(PlanningSession state)
     {
         var construction = state.Construction;
         if (state.EditablePaths is not null || state.Request.Options["automatic_correction"]?.ToString() == "false" ||
             construction?.Compact?.CurrentStep is not { } step ||
-            construction.Candidate is not { AuthorizedPaths.Count: > 0, BusinessReviewed: false } candidate ||
+            construction.Candidate is not { BusinessReviewed: false } candidate ||
             candidate.Extension is not { CompleteBlock: true, Complete: false, CloseScopes.Count: 0,
                 Tasks.Count: 0, Always.Count: 0, Outputs.Count: 0, Groups.Count: 0, Choices.Count: 0,
                 ContinuationBinding: null, BoundaryTransitions: null or { Count: 0 }, ContinueInScope: null } ||
             candidate.Extension.Scope != step.Scope || !construction.OpenScopes.Contains(step.Scope) ||
             candidate.BaseHash != candidate.Hash || candidate.Hash != PlanningConstruction.Hash(state.Plan) ||
-            candidate.Hash != PlanningConstruction.Hash(candidate.Plan) ||
-            !candidate.Diagnostics.Any(d => d.Required && d.Code == "CONSTRUCTION_BUSINESS_REVIEW" && d.ValidationStage == PlanningConstruction.LocalPurpose)) return false;
+            candidate.Hash != PlanningConstruction.Hash(candidate.Plan)) return null;
 
         var review = candidate.Reviews.LastOrDefault(row => row["purpose"]?.ToString() == PlanningConstruction.LocalPurpose);
         return review?["outcome"]?.ToString() == "needs_change" && review["defectWitness"] is JsonObject &&
-            review["pendingRepairPaths"] is JsonArray paths && candidate.AuthorizedPaths.ToHashSet(StringComparer.Ordinal)
-                .SetEquals(paths.Select(path => path!.ToString())) &&
             review["candidateHash"]?.ToString() == candidate.Hash && review["claimsHash"]?.ToString() == ConstructionClaimsHash(state) &&
-            BusinessSourcesAndContractsValid(state, review);
+            BusinessSourcesAndContractsValid(state, review) ? review : null;
+    }
+
+    internal static bool CanWithdrawRejectedClaim(PlanningSession state) =>
+        state.Construction?.Candidate is { AuthorizedPaths.Count: > 0 } candidate &&
+        candidate.Diagnostics.Any(d => d.Required && d.Code == "CONSTRUCTION_BUSINESS_REVIEW" && d.ValidationStage == PlanningConstruction.LocalPurpose) &&
+        RejectedUnchangedBlock(state)?["pendingRepairPaths"] is JsonArray paths &&
+        candidate.AuthorizedPaths.ToHashSet(StringComparer.Ordinal).SetEquals(paths.Select(path => path!.ToString()));
+
+    internal static bool TryWithdrawUnboundReturnClaim(PlanningSession state)
+    {
+        var construction = state.Construction!;
+        if (state.PendingCall is not null || state.Plan is null ||
+            construction.Compact is not { CurrentStep: { Kind: "close", BlockId: not null } step } compact ||
+            step.Scope == "/root" || !construction.OpenScopes.Contains("/root") ||
+            construction.Candidate is not { AuthorizedPaths: null, TaskIds.Count: 0 } candidate || candidate.Hash != step.BaseHash ||
+            !candidate.Diagnostics.Any(d => d.Required && d.Code == "BUSINESS_REVIEW_REQUIRED" && d.ValidationStage == PlanningConstruction.LocalPurpose) ||
+            RejectedUnchangedBlock(state) is not { } review || review["context"]?["claims"]?["unboundRequiredReturns"] is not JsonArray { Count: > 0 } missing ||
+            review["response"]?["decision"]?["targets"] is not JsonArray targets ||
+            !targets.Any(target => target?.ToString() == "/root") || !targets.Any(target => target?.ToString() == step.Scope) ||
+            !PlanningModelCalls.HasRepairCapacity(state) || !PlanningModelCalls.HasDraftRepairCapacity(state, candidate.Corrections) ||
+            compact.RejectedSteps.Any(row => row["unboundRequiredReturns"] is not null && row["candidateHash"]?.ToString() == candidate.Hash &&
+                row["step"]?["scope"]?.ToString() == step.Scope && row["step"]?["blockId"]?.ToString() == step.BlockId)) return false;
+
+        // The rejected claim contributed no plan changes. Preserve its witnesses and
+        // reselect inside the same open scope before paying for another evidence read.
+        // The next implementation still has to choose and validate each binding.
+        using var correction = new PlanningCorrectionAttempt(state, correcting: false);
+        correction.Reselect();
+        PlanningCompactConstruction.Reselect(state, new PlanningConstructionReselection
+        {
+            Disposition = "abandon",
+            Reason = $"The local review cited both {step.Scope} and /root. The unbound required caller returns are " +
+                string.Join(", ", missing.Select(name => name!.ToString())) + ". Address the cited connections from this scope."
+        });
+        compact.RejectedSteps[^1]["unboundRequiredReturns"] = missing.DeepClone();
+        correction.Received();
+        state.Diagnostics.Clear();
+        return true;
     }
 
     // New scope exports, pending accepted tasks and concrete current global
@@ -127,6 +169,33 @@ public sealed partial class HybridWorkflowPlanner
                     paths.AddRange(issued.Where(path => path.StartsWith("/tasks/" + target + "/", StringComparison.Ordinal)));
                 else
                     paths.AddRange(TaskRepairPaths(current, task.Task, offerMissingGuard: local && !accepted.Tasks.ContainsKey(target)));
+            }
+        // A finding on a conditional can require both a changed guard and changed
+        // inputs to the producer which implements its selected branch's returns.
+        // Only a direct, unambiguous producer in that branch qualifies.
+        if (local && (paths.Count > 0 || candidate.AuthorizedPaths is { Count: > 0 }))
+            foreach (var branch in current.Scopes.Where(branch => branch.Owner is { Kind: "conditional" } owner &&
+                targets.Contains(owner.Id, StringComparer.Ordinal) &&
+                (tasks.Contains(owner.Id) || candidate.TaskIds.Contains(owner.Id)) && !readOnlyTargets.Contains(owner.Id)))
+            {
+                var producers = branch.Source.Outputs.SelectMany(output => TaskPlanCompiler.Values(output.Value))
+                    .Where(value => value.Kind == "output").Select(value => value.Source).Distinct().ToArray();
+                if (producers is not [string id] || !current.Tasks.TryGetValue(id, out var producer) ||
+                    producer.Scope.Path != branch.Path || producer.Task.Kind is not ("operation" or "transform" or "call")) continue;
+                if (accepted.Tasks.TryGetValue(id, out var prior))
+                {
+                    var owner = construction.Checkpoints.LastOrDefault(checkpoint => checkpoint.TaskIds.Contains(id));
+                    if (owner?.Step is not { } step || step.BlockId != construction.Compact!.CurrentBlockId ||
+                        owner.InvalidatedTaskIds.Contains(id) || owner.Fragment["businessReviewPending"]?.GetValue<bool>() != true ||
+                        owner.Fragment["tasks"] is not JsonArray snapshots || prior.Scope.Path != branch.Path ||
+                        !snapshots.Any(snapshot => snapshot?["id"]?.ToString() == id &&
+                            JsonNode.DeepEquals(snapshot, PlanningConstruction.Node(producer.Task, PlanningJsonContext.Default.PlanTask))) ||
+                        !JsonNode.DeepEquals(PlanningConstruction.Node(prior.Task, PlanningJsonContext.Default.PlanTask),
+                            PlanningConstruction.Node(producer.Task, PlanningJsonContext.Default.PlanTask))) continue;
+                }
+                else if (!candidate.TaskIds.Contains(id)) continue;
+                paths.Add("/tasks/" + id + "/inputs");
+                tasks.Add(id);
             }
         if (paths.Count == 0) return;
         var authorized = (candidate.AuthorizedPaths ?? []).Concat(paths).Distinct(StringComparer.Ordinal).ToList();

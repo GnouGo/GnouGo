@@ -6,6 +6,51 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class BusinessSelectionArchitectureTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StalledSelectionUsesTheExactPageForPreviouslyReadAndUnreadClauses(bool current)
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        var construction = state.Construction!;
+        construction.Candidate = null;
+        construction.Compact!.CurrentStep = null;
+        construction.Compact.CurrentBlockId = null;
+        state.Phase = PlanningCompactConstruction.SelectPurpose;
+        const string page = "request:proof:0", first = "Équipe ", second = "€15";
+        var text = first + second;
+        var version = PlanningGraphCompiler.Fingerprint(text);
+        foreach (var (id, value) in new[] { (page, text), (page + ":clause:0", first), (page + ":clause:1", second) })
+            construction.Compact.Sources.Add(new() { Id = id, Text = value, Indexed = true,
+                Kind = id == page ? "page" : "requirement", Version = PlanningGraphCompiler.Fingerprint(value) });
+        var address = "source:" + page;
+        construction.Evidence = new JsonObject {
+            [address] = new JsonObject { ["id"] = page, ["text"] = text, ["version"] = current ? version : "old" },
+            [address + ":clause:0"] = new JsonObject { ["text"] = first } };
+        state.StrategyAttempts = [];
+        state.RequestMeasurements = [];
+        for (var i = 0; i < 2; i++)
+        {
+            var id = "selection-" + i;
+            state.StrategyAttempts.Add(new() { ["requestId"] = id, ["phase"] = state.Phase,
+                ["strategy"] = new JsonObject { ["action"] = new JsonObject { ["evidenceRequests"] = new JsonArray(address) } } });
+            state.RequestMeasurements.Add(new() { RequestId = id, Admission = "admitted", Result = "complete",
+                Transitions = [new(i, "new_evidence", 1, 0, 0, 0)] });
+        }
+        state.PendingCall = new() { Id = "already-issued", Purpose = state.Phase };
+        state.RequestMeasurements.Add(new() { RequestId = state.PendingCall.Id, Admission = "admitted" });
+        var restored = PlannerFixture.Clone(state);
+        var context = PlanningCompactConstruction.SelectionContext(restored);
+        Assert.NotNull(context["stalledEvidence"]);
+        var evidence = context["evidence"]!;
+        var schema = PlanningCompactConstruction.SelectionSchema(restored).ToJsonString();
+        Assert.Equal(text, evidence[address]!["text"]!.ToString());
+        Assert.Equal(current ? "[8,5]" : null, evidence[address]!["clauseUtf8Lengths"]?.ToJsonString());
+        Assert.Equal(!current, evidence[address + ":clause:0"] is not null);
+        Assert.Equal(!current, schema.Contains(address + ":clause:1", StringComparison.Ordinal));
+        Assert.True(restored.Construction!.Evidence!.ContainsKey(address + ":clause:0"));
+    }
+
     [Fact]
     public async Task RecordedDeliverySelectionKeepsPublicationAndExposesTheCallerAcceptanceBoundary()
     {

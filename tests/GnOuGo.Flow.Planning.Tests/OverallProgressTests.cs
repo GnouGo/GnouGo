@@ -8,7 +8,45 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class OverallProgressTests
 {
     [Fact]
-    public async Task BlockedCompletionExposesExactTechnicalFindingsOnlyToInspection()
+    public async Task ImportedSelectionShowsTheMissingReturnAndRetrievesTheOtherExactClauses()
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        var construction = state.Construction!;
+        var compact = construction.Compact!;
+        compact.CurrentStep = null;
+        compact.CurrentBlockId = null;
+        var imported = new PlanningConstructionCheckpoint { Sequence = 1, PlanHash = PlanningConstruction.Hash(state.Plan),
+            Fragment = new() { ["transition"] = "accepted_plan_baseline" } };
+        construction.Checkpoints = [imported];
+        var output = new TaskInput { Name = "download", Type = new() { Kind = "string" } };
+        state.Requirements!.Outputs = [output];
+        for (var index = 0; index < 10; index++)
+        {
+            var id = "obligation_" + index;
+            var text = "Exact obligation " + index;
+            var source = new PlanningConstructionSource { Id = "revision:test:clause:" + index, Text = text,
+                Kind = "requirement", Indexed = true, Version = PlanningGraphCompiler.Fingerprint(text), Outputs = index == 9 ? [output] : null };
+            compact.Sources.Add(source);
+            compact.RequirementSources[id] = [source.Id];
+            state.Requirements.Outcomes.Add(new(id, text));
+            construction.Requirements.Add(new() { Id = id });
+        }
+        var request = PlanningCompactConstruction.SelectionRequest(state);
+        var rows = PlanningRepairPatch.RequestContext(request)["requirements"]!.AsArray();
+        Assert.Equal("Exact obligation 9", rows.Single(row => row!["id"]!.ToString() == "obligation_9")!["original"]!.ToString());
+        var background = rows.Single(row => row!["id"]!.ToString() == "obligation_4")!;
+        Assert.Null(background["original"]);
+        var address = Assert.Single(background["evidence"]!.AsArray())!.ToString();
+        Assert.Contains('"' + address + '"', request.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var original));
+        Assert.Equal("Exact obligation 4", original!["text"]!.ToString());
+        compact.Sources.Single(source => source.Id == address[7..]).Version = "stale";
+        Assert.Equal("Exact obligation 4", PlanningCompactConstruction.SelectionContext(state)["requirements"]!.AsArray()
+            .Single(row => row!["id"]!.ToString() == "obligation_4")!["original"]!.ToString());
+    }
+
+    [Fact]
+    public async Task BlockedCompletionShowsCompilerLocationsDuringImplementationAndFullDiagnosticsInInspection()
     {
         var (state, runtime) = await BusinessSelectionCoverageContextTests.PreparedGroup();
         BusinessSelectionCoverageContextTests.AddCall(state, conditional: false);
@@ -30,7 +68,11 @@ public sealed class OverallProgressTests
             Assert.False(string.IsNullOrWhiteSpace(finding["message"]!.ToString()));
         });
         Assert.False(PlanningCompactConstruction.SelectionContext(state).ContainsKey("technicalFindings"));
-        Assert.False(PlanningCompactConstruction.ImplementationContext(state)["overallProgress"]!.AsObject().ContainsKey("technicalFindings"));
+        var implementation = PlanningCompactConstruction.ImplementationContext(state);
+        Assert.All(implementation["completionBlockers"]!.AsArray(), item =>
+            Assert.Contains(inspected["technicalFindings"]!.AsArray(), finding => finding!["code"]!.ToString() == item!["code"]!.ToString() &&
+                finding["location"]!.ToString() == item["location"]!.ToString()));
+        Assert.False(PlanningCompactConstruction.SelectionContext(state).ContainsKey("completionBlockers"));
         Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
         Assert.Equal(calls, runtime.Calls.Count); Assert.Null(state.ApprovedHash);
     }
@@ -236,6 +278,12 @@ public sealed class OverallProgressTests
             var context = JsonNode.Parse(request.Prompt[(request.Prompt.LastIndexOf('\n') + 1)..])!;
             var progress = context["overallProgress"]!;
             Assert.Equal(10, progress["declaredResultCount"]!.GetValue<int>());
+            if (purpose == PlanningCompactConstruction.ImplementationPurpose)
+            {
+                var decision = PlanningCompactConstruction.ImplementationDecision(state, context.AsObject());
+                Assert.Contains("deliverable_8", decision.Outputs);
+                Assert.Contains("deliverable_9", decision.Outputs);
+            }
             Assert.Equal("page:outputs:8", progress["nextDeclaredResults"]!.ToString());
             foreach (var link in new[] { "page:outputs:8", "output:deliverable_8", "output:deliverable_9" })
                 Assert.Contains('"' + link + '"', request.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);

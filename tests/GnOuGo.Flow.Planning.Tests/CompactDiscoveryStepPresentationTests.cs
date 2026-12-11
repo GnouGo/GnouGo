@@ -10,6 +10,148 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class CompactDiscoveryStepPresentationTests
 {
     [Fact]
+    public void OnlyTheNamedCheckpointPrerequisiteReceivesAutomaticContinuation()
+    {
+        const string first = "page:checkpoint-fragment:0:0";
+        var state = State();
+        Assert.False(PlanningCompactConstruction.RequestedCheckpointChain(state, first));
+        state.Construction!.Compact!.CurrentStep!.Prerequisites = [new() { Need = "Inspect the original accepted contribution.", EvidenceAddresses = [first] }];
+        Assert.True(PlanningCompactConstruction.RequestedCheckpointChain(state, first));
+        Assert.False(PlanningCompactConstruction.RequestedCheckpointChain(state, "page:checkpoint-fragment:1:0"));
+        Assert.False(PlanningCompactConstruction.RequestedCheckpointChain(state, "task:unrelated"));
+    }
+
+    [Theory]
+    [InlineData(121)]
+    [InlineData(306)]
+    [InlineData(391)]
+    [InlineData(7919)]
+    public void RecoveredHistoryGrantsOnlyTheIssuedBytesInTheirOwningStep(int seed)
+    {
+        var random = new Random(seed);
+        for (var sample = 0; sample < 16; sample++)
+        {
+            var state = State();
+            var step = state.Construction!.Compact!.CurrentStep!;
+            var originals = state.Construction.Evidence = new JsonObject();
+            var count = random.Next(24, 55);
+            for (var i = 0; i < count; i++)
+                originals["original:1:task_" + i] = new JsonObject { ["contextRole"] = "invalidated_original",
+                    ["id"] = "task_" + i, ["value"] = random.Next() };
+            var page = PlanningCompactConstruction.DiscoveryContext(state);
+            var groups = page["retainedEvidence"]!["items"]!.AsArray();
+            var entries = groups[random.Next(groups.Count)]!["items"]!.AsArray();
+            var entry = entries[random.Next(entries.Count)]!;
+            var address = entry["evidence"]!.ToString();
+            var key = entry["original"]!.ToString();
+            Assert.Equal("invalidated_original", entry["status"]!.ToString());
+            var restored = PlannerFixture.Clone(state);
+            Assert.True(PlanningCompactConstruction.SelectHistoryPage(restored, [address], PlanningCompactConstruction.DiscoveryPurpose));
+            Assert.True(JsonNode.DeepEquals(originals[key], PlanningCompactConstruction.DiscoveryContext(restored)["retainedEvidence"]!["values"]![key]),
+                $"seed={seed}, sample={sample}, original={key}");
+            Assert.Equal(PlanningConstruction.Hash(state.Plan), PlanningConstruction.Hash(restored.Plan));
+            Assert.Empty(restored.Construction!.EvidenceRequests);
+            switch (sample % 5)
+            {
+                case 0: state.Request.TenantId += "-other"; break;
+                case 1: step.Id += "-other"; break;
+                case 2: originals[key]!["value"] = -1; break;
+                case 3: step.BaseHash += "-other"; break;
+                default: state.Catalog!.Policy.DeniedCapabilityIds.Add("changed"); break;
+            }
+            Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.SelectHistoryPage(state, [address], PlanningCompactConstruction.DiscoveryPurpose));
+        }
+    }
+
+    [Fact]
+    public void OnlyTheSelectedFieldsOfAnInspectedOperationStayActive()
+    {
+        var state = State();
+        var construction = state.Construction!;
+        var step = construction.Compact!.CurrentStep!;
+        const string operation = "read";
+        const string selected = "schema:read@v1:/output/properties/item1";
+        var fields = new JsonObject();
+        for (var index = 0; index < 40; index++) fields["item" + index] = new JsonObject { ["type"] = "integer" };
+        var contract = new PlanningCapability { Id = operation, Version = "v1", Kind = "tool", StepType = "mcp.call",
+            Server = "source", Method = "read", EffectKind = "read",
+            InputSchema = new() { ["type"] = "object", ["properties"] = new JsonObject(), ["additionalProperties"] = false },
+            OutputSchema = new() { ["type"] = "object", ["properties"] = fields, ["additionalProperties"] = false } };
+        state.Catalog!.AllowedStepTypes.Add("mcp.call");
+        state.Discovery.Resolved.Add(contract);
+        step.OperationIds = [operation];
+        step.SchemaPointers = ["/output/properties/item1"];
+        var originals = construction.Evidence = new JsonObject
+        {
+            ["contract:read@v1"] = PlanningCompactConstruction.LoadContractEvidence(state, "contract:read@v1")
+        };
+        foreach (var (name, _) in fields)
+        {
+            var address = "schema:read@v1:/output/properties/" + name;
+            originals[address] = PlanningCompactConstruction.LoadContractEvidence(state, address, recordSchemaSelection: false);
+        }
+        construction.InspectedEvidenceWindow = ["schema:read@v1:/output/properties/item0"];
+        var context = PlanningCompactConstruction.DiscoveryContext(state);
+        Assert.Equal(3, context["evidence"]!.AsObject().Count);
+        Assert.NotNull(context["evidence"]!["contract:read@v1"]);
+        Assert.True(JsonNode.DeepEquals(originals[selected], context["evidence"]![selected]));
+        Assert.Equal(38, context["retainedEvidence"]!["total"]!.GetValue<int>());
+    }
+
+    [Theory]
+    [InlineData(12)]
+    [InlineData(72)]
+    public void DiscoveryRetainsDirectDependenciesAndCanReadEveryDisplacedOriginal(int count)
+    {
+        var state = State();
+        var construction = state.Construction!;
+        construction.Compact!.CurrentStep!.DependencyTaskIds.Add("first");
+        var originals = construction.Evidence = new JsonObject { ["task:first"] = new JsonObject { ["id"] = "first" } };
+        for (var i = 0; i < count; i++)
+            originals["task:archived" + i] = new JsonObject { ["id"] = "archived" + i, ["objective"] = new string('x', 300) };
+        var read = new HashSet<string>(StringComparer.Ordinal);
+        var page = PlanningCompactConstruction.DiscoveryContext(state);
+        Assert.Equal(2, page["evidence"]!.AsObject().Count);
+        Assert.NotNull(page["evidence"]!["task:first"]);
+        read.UnionWith(page["evidence"]!.AsObject().Select(pair => pair.Key));
+        while (true)
+        {
+            var directory = page["retainedEvidence"]!;
+            var schema = PlanningCompactConstruction.DiscoverySchema(state);
+            foreach (var row in directory["items"]!.AsArray())
+            {
+                var token = row!["evidence"]!.GetValue<string>();
+                Assert.Empty(PlanningContractValidation.ValidateInstance(new JsonArray(token), schema["properties"]!["evidenceRequests"]!));
+                var single = row["items"]![0]!;
+                Select(single["evidence"]!.GetValue<string>());
+                var original = Assert.Single(PlanningCompactConstruction.DiscoveryContext(state)["retainedEvidence"]!["values"]!.AsObject());
+                Assert.Equal(single["original"]!.GetValue<string>(), original.Key);
+                Assert.True(JsonNode.DeepEquals(originals[original.Key], original.Value));
+                Select(token);
+                var values = PlanningCompactConstruction.DiscoveryContext(state)["retainedEvidence"]!["values"]!.AsObject();
+                foreach (var (address, value) in values)
+                {
+                    Assert.True(JsonNode.DeepEquals(originals[address], value));
+                    Assert.True(read.Add(address));
+                }
+            }
+            if (directory["next"]?.GetValue<string>() is not { } next) break;
+            Select(next);
+            page = PlanningCompactConstruction.DiscoveryContext(state);
+        }
+        Assert.Equal(originals.Count, read.Count);
+        Assert.Empty(construction.EvidenceRequests);
+        Assert.Empty(construction.Checkpoints);
+        Assert.Throws<PlanningResponseException>(() => Select("page:retained-values:0:invented"));
+        var foreign = PlannerFixture.Clone(state);
+        foreign.Request.TenantId += "-other";
+        var current = PlanningCompactConstruction.DiscoveryContext(state)["retainedEvidence"]!["items"]![0]!["evidence"]!.ToString();
+        Assert.Throws<PlanningResponseException>(() => PlanningConstruction.LoadEvidence(foreign, [current], purpose: PlanningCompactConstruction.DiscoveryPurpose));
+
+        void Select(string address) => PlanningConstruction.LoadEvidence(state, [address], purpose: PlanningCompactConstruction.DiscoveryPurpose);
+    }
+
+    [Fact]
     public void DiscoveryKeepsExactDecisionDataAndSemanticBindingsWithoutDraftAuthority()
     {
         var state = State();

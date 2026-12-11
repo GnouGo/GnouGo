@@ -154,6 +154,17 @@ public sealed class AmazonFirstProductsTests
     }
 
     [Fact]
+    public void LaterOccurrenceMustBelongToTheOriginalReceiptEvenWhenBothHrefsMatch()
+    {
+        var source = Source(Link(Product(First), First, 1, true), Link(Product(First), First, 2, true));
+        var valid = Verify([source], 2);
+        Assert.True(valid["source_prerequisite_qualified"]!.GetValue<bool>());
+        Assert.False(valid["passed"]!.GetValue<bool>());
+        Records(source)[1]!["reference"] = "other-search:record:1";
+        Assert.Contains("search_record_provenance_inconsistent", Verify([source], 2)["findings"]!.AsArray().Select(value => value!.ToString()));
+    }
+
+    [Fact]
     public void PrefixIncludesInterveningProductsAndRejectsOutOfOrderVisits()
     {
         var source = Source(Link(Product(Second), Second, 1, true), Link(Product(First), First, 2, true),

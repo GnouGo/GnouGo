@@ -7,6 +7,42 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class CompactRequirementPageTests
 {
+    [Theory]
+    [InlineData(120)]
+    [InlineData(121)]
+    [InlineData(391)]
+    public async Task SelectedLateOriginalAndItsMissingPublicReturnAreAvailableTogether(int seed)
+    {
+        var random = new Random(seed);
+        var (state, runtime) = await Ready(["Prepare the source. "], selectBlock: false);
+        var count = random.Next(12, 21);
+        for (var index = 1; index < count; index++) AppendPage(state, $"Return the requested observation {index}. ");
+        var focus = random.Next(9, count);
+        var id = "req_" + focus;
+        var output = "return_" + focus;
+        state.Requirements!.Outputs = Enumerable.Range(0, count).Select(i => new TaskInput
+            { Name = "return_" + i, Required = true, Type = new() { Kind = "string" } }).ToList();
+        var compact = state.Construction!.Compact!;
+        compact.Sources.Single(source => source.Id == compact.RequirementSources[id].Single()).Outputs = [state.Requirements.Outputs[focus]];
+        runtime.Respond = (request, _) => new() { Json = Wire(runtime, request, BusinessSelection(state, id)) };
+        state = await Advance(state, runtime);
+        var request = PlanningCompactConstruction.ImplementationRequest(PlannerFixture.Clone(state));
+        var context = Context(request);
+        Assert.Contains(id, Ids(context["requirements"]!));
+        Assert.Equal(id, context["overallProgress"]!["expectedResults"]![0]!["requirementId"]!.ToString());
+        var first = context["overallProgress"]!["missingDeliverableBindings"]![0]!;
+        Assert.Equal(output, first["name"]!.ToString());
+        Assert.Equal("page:outputs:" + focus / 8 * 8, first["directory"]!.ToString());
+        var selection = Selection(state);
+        selection["step"]!["outputNames"] = new JsonArray(output);
+        Assert.Empty(PlanningContractValidation.ValidateInstance(selection, request.StructuredOutputSchema!));
+        var inspection = PlanningCompactConstruction.InspectOverallProgress(state)!;
+        Assert.Equal(count, inspection["originalObligations"]!.AsArray().Count);
+        Assert.Contains(inspection["originalObligations"]!.AsArray(), row => row!["id"]!.ToString() == id &&
+            row["sources"]![0]!.ToString() == "source:" + compact.RequirementSources[id].Single());
+        Assert.False(inspection["executionObserved"]!.GetValue<bool>());
+    }
+
     [Fact]
     public async Task AdjacentOriginalConstraintRemainsSelectableAcrossIndexingPages()
     {

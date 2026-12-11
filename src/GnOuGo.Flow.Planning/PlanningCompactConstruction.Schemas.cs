@@ -106,6 +106,9 @@ internal static partial class PlanningCompactConstruction
             : "";
         if (createsScopes)
             controlGuidance += " Include executable work or a bound output when opening a control or group. A fragment containing only empty bodies requires an existing evidence-linked unresolved prerequisite. Moving continueInScope into a body does not supply that prerequisite.";
+        if (closure.Complete && step.Scope == "/root" && step.Kind != "close" &&
+            state.Plan is null && state.Requirements?.Outcomes.Count == 1)
+            controlGuidance += "\nIf this draft fulfills every original obligation and exports the public results, request global review here with closeScopes:[\"/root\"], completeBlock:true and complete:true.";
         if (kinds.Contains("value"))
             controlGuidance += "\nA flatten value concatenates one array of arrays in order. To prepend an item to a source array, supply a singleton array containing that item followed by the bound source array inside the outer array. This preserves an array-valued item as one element.";
         if (kinds.Contains("conditional") && step.OperationIds.Count > 0)
@@ -319,7 +322,7 @@ internal static partial class PlanningCompactConstruction
         var hints = new List<string> { ReusableGroupSemantics,
             step.ExpectedOutputs.Count > 0 ? SelectedExpectationsSemantics : "Preserve original outcomes, cleanup, task objectives and literals." };
         if (controlExports.Count > 0)
-            hints.Add("At this same scope a different control may bind an exported port of the accepted control in its condition, inputs or body. Continue this block with that binding.");
+            hints.Add("At this scope bind an export of a control accepted in this implementation step. A separate loop may reuse its original iteration source or a selected export from a closed control in this block already read by a transform in this step.");
         if (sequenceGuardSources.Count > 0)
             hints.Add("Place a conditional directly in this scope when its condition reads an output of the preceding accepted fragment. That dependency orders the work. A separate sequence can supply its own export or cleanup boundary.");
         if (SupportsBusinessFragment(step.Kind))

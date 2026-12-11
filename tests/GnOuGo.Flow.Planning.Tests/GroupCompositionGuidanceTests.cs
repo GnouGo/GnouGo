@@ -20,7 +20,9 @@ public sealed class GroupCompositionGuidanceTests
         }], Outputs = [new("message", new() { Kind = "output", Source = "greet", Port = "message" })] } }];
         state.Construction!.OpenScopes = open ? ["/root", "/groups/reusable/body"] : ["/root"];
         const string prompt = "Preserve original obligations.\n{\"original\":\"Exact text with spaces\"}";
-        var schema = JsonNode.Parse("""{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}""")!.AsObject();
+        var groupId = open ? PlanningSchemas.Type("null") : PlanningSchemas.Enum("reusable");
+        var field = purpose == PlanningCompactConstruction.ImplementationPurpose ? "step" : "binding";
+        var schema = PlanningSchemas.Object((field, PlanningSchemas.Object(("groupId", groupId))));
         var original = schema.ToJsonString();
         var request = PlanningModelCalls.PrepareRequest(state, purpose, prompt, schema);
         Assert.Equal(!open, request.Prompt.Contains("both the control kind and that existing group's groupId", StringComparison.Ordinal));

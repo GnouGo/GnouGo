@@ -33,8 +33,10 @@ internal static partial class PlanningConstruction
             var sources = claim.Select(item => (item.Operation, item.Result!.Port)).Distinct().ToArray();
             if (sources.Length != 1) continue;
             var producers = roots.Where(task => task.Kind == "operation" && task.Operation == sources[0].Operation).ToArray();
-            if (producers.Length == 1 && extension.Tasks.Contains(producers[0]))
-                extension.Outputs.Add(new(claim.Key, new() { Kind = "output", Source = producers[0].Id, Port = sources[0].Port }));
+            if (producers.Length != 1) continue;
+            var binding = new TaskValue { Kind = "output", Source = producers[0].Id, Port = sources[0].Port };
+            if (extension.Tasks.Contains(producers[0]) || step.Inputs.Any(input => TaskPlanRevisions.Same(input, binding)))
+                extension.Outputs.Add(new(claim.Key, binding));
         }
 
         // A single explicit, direct public result fixes the new agent's payload

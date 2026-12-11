@@ -5,6 +5,11 @@ namespace GnOuGo.Flow.Planning;
 
 public sealed partial class HybridWorkflowPlanner
 {
+    private static bool AwaitingScopedRepairAnswer(PlanningSession state) =>
+        state is { Status: PlanningStatus.Clarification, PendingCall: null, PendingQuestions.Count: > 0,
+            Construction.Compact.CurrentStep.Kind: "revision", Construction.Candidate: { AuthorizedPaths.Count: > 0 } candidate } &&
+        candidate.BaseHash == PlanningConstruction.Hash(state.Plan);
+
     private static void PrepareReconstruction(PlanningSession state, IReadOnlyList<PlanTask> replacements, string objective)
     {
         var accepted = state.Plan!;

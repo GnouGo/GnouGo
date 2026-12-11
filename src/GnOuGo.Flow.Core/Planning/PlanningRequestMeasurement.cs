@@ -22,6 +22,9 @@ public sealed class PlanningRequestMeasurement
 {
     public int Version { get; set; } = 1;
     public string Estimator { get; set; } = "serialized_utf8_div3_plus256_v1";
+    public const string InterruptedReissue = "interrupted_generation_reissued";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReissuedFrom { get; set; }
     public string RequestId { get; set; } = "";
     public string RequestHash { get; set; } = "";
     public string SchemaHash { get; set; } = "";
@@ -85,7 +88,11 @@ public sealed record PlanningThresholdWarning(string Kind, long Current, long Th
 }
 
 public sealed record PlanningTransitionMeasurement(long Revision, string Kind, int NewEvidence, int ProductiveChanges,
-    int CompletedRequirements, int NonProductiveModelCalls);
+    int CompletedRequirements, int NonProductiveModelCalls)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Signals { get; init; }
+}
 
 public sealed class PlanningRequestComponentMeasurement
 {
@@ -199,7 +206,7 @@ public static class PlanningRequestMeasurements
             RequestId = request.ClientRequestId ?? "", RequestHash = Convert.ToHexStringLower(SHA256.HashData(serialized)),
             SchemaHash = schemaHash, BaselineHash = baselineHash, Contracts = contracts,
             Phase = phase, StepId = stepId, InputLimit = inputLimit, CompleteRequestBytes = serialized.LongLength,
-            EstimatedInputTokens = (serialized.LongLength + 2) / 3 + 256,
+            EstimatedInputTokens = ModelRequestAdmission.EstimateTokens(serialized.LongLength),
             Components = parts.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new PlanningRequestComponentMeasurement
                 { Component = p.Key, SerializedBytes = p.Value, EstimatedTokens = (p.Value + 2) / 3 + (p.Key == "envelope" ? 256 : 0) }).ToList()
         };
@@ -228,7 +235,7 @@ public static class PlanningRequestMeasurements
         "operationDirectory" or "optionalOperationContracts" or "capabilities" or "descriptors" or "describedOperations" or "providerRequests" => "mcp_descriptors",
         "interfaces" or "imports" or "inputDeclarations" or "scopeInterface" or "group" or "groups" or "inputs" or "publicOutputs" or "scopeGroup" or "existingInputs" or "existingOutputs" => "interfaces",
         "draft" or "tasks" or "actions" or "fragment" or "closures" => "fragment",
-        "evidence" => "evidence",
+        "evidence" or "retainedEvidence" => "evidence",
         "diagnostics" => "diagnostics",
         _ => "construction_context"
     };

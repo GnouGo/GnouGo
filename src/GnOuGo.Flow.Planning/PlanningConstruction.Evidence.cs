@@ -40,6 +40,8 @@ internal static partial class PlanningConstruction
         var projected = PlanningContractValidation.ProjectStructuredOutputSchema(schema);
         var context = PlanningCompactConstruction.Context(state, useCandidate: true);
         context["repair"] = PlanningRepairContext.Build(authority);
+        if (context["repair"]!["fallbackOutputSlotsByCondition"] is not null)
+            guidance += " For a required failure explanation, trace each failed test in the listed entry condition to the observed values available at its fallback output. A presence flag and a nullable value can fail independently. Preserve short-circuit guards and identify evidence that was unavailable.";
         if (state.Construction.Candidate is { LastRejectedRepair: { } rejected } current &&
             rejected["candidate"]?.ToString() == current.Hash && rejected["base"]?.ToString() == current.BaseHash)
         {
@@ -61,7 +63,9 @@ internal static partial class PlanningConstruction
         return PlanningCompactConstruction.Request(state, (guidance is null ? "" : guidance + "\n") + PlanningPrompt.RepairInstructions +
             "\n" + PlanningCompactConstruction.RecursiveTaskBudgetGuidance(state) +
             "\nRequest up to eight related exact evidence addresses as the only action. Read evidence that has yet to be supplied, or request only addresses in findingEvidence to reconsider the finding without editing the plan. The complete follow-up must fit its captured phase ceiling; evidence grants no edit authority." +
-            " If the diagnosed tentative task kind or operation cannot implement the original requirement, reselectStep may give a concrete reason as the only action. It preserves accepted work and the selected scope/requirements; explicit revision paths cannot be expanded." +
+            (schema["properties"]!["reselectStep"]!["type"]?.ToString() == "null"
+                ? " If the necessary change is outside the issued slots, inspect the affected task. When its address appears in findingEvidence, request it alone to have the judge reconsider the correction targets on the unchanged plan. Otherwise identify the blocked task, binding and requirement in one clarification."
+                : " If a tentative selection cannot implement the original requirement, use reselectStep alone with a concrete reason. Abandon keeps the scope. When offered, relocate selects the open sequence containing the direct dependencies. Both retain accepted work and requirements.") +
             (withdrawClaim ? " To check outputs produced by an accepted task, abandon this rejected completion claim and add its consuming check in the open block. The accepted tasks stay fixed and the finding returns to the judge." : ""),
             context, projected, "replan");
     }
@@ -82,7 +86,18 @@ internal static partial class PlanningConstruction
                     .Select(address => PlanningCompactConstruction.DescriptionReadKey(probe, issuedDiscoverySchema,
                         new JsonObject { ["evidenceRequests"] = new JsonArray(address) })).OfType<string>().ToArray()
                 : [];
-            LoadEvidenceCore(probe, requests, descriptionReadKey, issuedDiscoverySchema, producerBasis: state);
+            var discovery = purpose == PlanningCompactConstruction.DiscoveryPurpose;
+            var workingPhase = discovery || purpose is PlanningCompactConstruction.ImplementationPurpose or DraftPurpose or "replan";
+            var history = workingPhase && PlanningCompactConstruction.SelectHistoryPage(probe, requests, purpose!);
+            if (!history)
+            {
+                LoadEvidenceCore(probe, requests, descriptionReadKey, issuedDiscoverySchema, producerBasis: state);
+                if (workingPhase)
+                {
+                    probe.Construction!.InspectedEvidenceWindow = [.. requests];
+                    probe.Construction.RetainedEvidencePage = null;
+                }
+            }
             foreach (var key in descriptionKeys)
                 if (!probe.Construction!.EvidenceRequests.Contains(key, StringComparer.Ordinal)) probe.Construction.EvidenceRequests.Add(key);
             ClearResolvedEvidenceDiagnostics(probe);
@@ -91,11 +106,13 @@ internal static partial class PlanningConstruction
                 if (purpose is null) throw new ArgumentException("Evidence admission requires the follow-up purpose.", nameof(purpose));
                 AdmitEvidenceFollowup(state, followup(probe), purpose);
             }
-            if (followup is not null)
+            if (followup is not null && !history)
                 probe = FollowOriginalContinuations(state, probe, requests, followup, purpose, issuedDiscoverySchema);
             var target = state.Construction!; var accepted = probe.Construction!;
             target.Compact = accepted.Compact;
             target.Evidence = accepted.Evidence;
+            target.InspectedEvidenceWindow = accepted.InspectedEvidenceWindow;
+            target.RetainedEvidencePage = accepted.RetainedEvidencePage;
             target.EvidenceRequests = accepted.EvidenceRequests;
             target.TaskCursor = accepted.TaskCursor; target.ScopeCursor = accepted.ScopeCursor; target.RequirementCursor = accepted.RequirementCursor;
             foreach (var warning in probe.ThresholdWarnings ?? []) PlanningOptimizationThresholds.Add(state, warning);
@@ -112,7 +129,7 @@ internal static partial class PlanningConstruction
         // exact pages into the same follow-up. Share the byte allowance across all requested chains.
         var checkpointBytesRemaining = 16 * 1024;
         var pending = new Queue<string>(requests.Where(address => PlanningCompactConstruction.IsOriginalDescriptionAddress(address) ||
-            PlanningCompactConstruction.ContinuesInspectedCheckpoint(state, address)));
+            PlanningCompactConstruction.RequestedCheckpointChain(state, address)));
         while (pending.TryDequeue(out var address))
         {
             // Only host-issued next links from explicitly requested chains are
@@ -136,6 +153,7 @@ internal static partial class PlanningConstruction
                 continue;
             }
             LoadEvidenceCore(expanded, [next], readKey, issuedSchema, producerBasis: state);
+            expanded.Construction!.InspectedEvidenceWindow?.Add(next);
             _ = PlanningCompactConstruction.OriginalPageContinuation(expanded, next);
             var bytes = checkpoint ? System.Text.Encoding.UTF8.GetByteCount(PlanningJsonTransport.Prompt(expanded.Construction!.Evidence![next]!)) : 0;
             if (bytes > checkpointBytesRemaining) continue;
@@ -209,8 +227,12 @@ internal static partial class PlanningConstruction
     }
 
     internal static string EvidenceBatchFingerprint(PlanningSession state, IEnumerable<string> requests) =>
-        PlanningGraphCompiler.Fingerprint(Hash(state.Plan) + ":" + state.Construction!.Candidate?.Hash + ":" +
-            string.Join('\n', requests.Order(StringComparer.Ordinal)));
+        EvidenceBatchFingerprint(EvidenceBasis(state), requests);
+
+    internal static string EvidenceBasis(PlanningSession state) => Hash(state.Plan) + ":" + state.Construction!.Candidate?.Hash + ":";
+
+    internal static string EvidenceBatchFingerprint(string basis, IEnumerable<string> requests) =>
+        PlanningGraphCompiler.Fingerprint(basis + string.Join('\n', requests.Order(StringComparer.Ordinal)));
 
     internal static JsonNode LocatedTaskNode(TaskPlanSymbols symbols, string id)
     {
@@ -224,8 +246,8 @@ internal static partial class PlanningConstruction
     internal static JsonObject? ScopeEvidence(PlanningSession state, string path)
     {
         var construction = state.Construction!;
-        var plan = construction.Candidate?.Plan ?? state.Plan ?? new TaskPlan();
-        var scope = new TaskPlanSymbols(plan).Scopes.SingleOrDefault(scope => scope.Path == path);
+        var plan = construction.Candidate?.Plan ?? state.Plan ?? InitialPlan(state);
+        var scope = new TaskPlanSymbols(plan).FindScope(path);
         if (scope is null) return null;
         var value = new JsonObject
         {
@@ -238,8 +260,8 @@ internal static partial class PlanningConstruction
             ["continuation"] = "Use page:tasks:<offset> for the complete task directory; scope children retain their original identities."
         };
         if (path == "/root") value["inputs"] = Node(plan.Inputs, PlanningJsonContext.Default.ListTaskInput);
-        if (PlanningCompactConstruction.ScopeGroup(state, path) is { } group)
-            value["group"] = PlanningCompactConstruction.GroupInterface(state, group.Id);
+        if (scope.Group is { } group)
+            value["group"] = PlanningCompactConstruction.GroupInterface(state, group.Id, candidate: construction.Candidate is not null);
         return value;
     }
 
@@ -248,7 +270,8 @@ internal static partial class PlanningConstruction
         var construction = state.Construction!;
         if (requests.Count < 1 || PlanningOptimizationThresholds.Exceeded(state, "evidence", "evidence_requests", requests.Count, 8) || requests.Distinct(StringComparer.Ordinal).Count() != requests.Count)
             Fail("CONSTRUCTION_EVIDENCE_INVALID", "/evidenceRequests", "Request distinct original evidence identities; the captured ordinary limit is eight.");
-        var key = EvidenceBatchFingerprint(state, requests);
+        var basis = EvidenceBasis(state);
+        var key = EvidenceBatchFingerprint(basis, requests);
         if (descriptionReadKey is not null && (requests.Count != 1 || !requests[0].StartsWith("description:", StringComparison.Ordinal) ||
             !descriptionReadKey.StartsWith("description-read:" + key + ":", StringComparison.Ordinal)))
             Fail("CONSTRUCTION_EVIDENCE_INVALID", "/evidenceRequests", "Description-read authority must match the exact single evidence address.");
@@ -256,7 +279,7 @@ internal static partial class PlanningConstruction
             Fail("REPLAN_NO_PROGRESS", "/evidenceRequests", descriptionReadKey is null
                 ? "This evidence batch was already supplied for the same candidate."
                 : "This evidence batch was already supplied for the same candidate and retained knowledge.");
-        var members = requests.Select(r => EvidenceBatchFingerprint(state, [r])).ToArray();
+        var members = requests.Select(r => EvidenceBatchFingerprint(basis, [r])).ToArray();
         if (descriptionReadKey is null &&
             (members.All(m => construction.EvidenceRequests.Contains(m, StringComparer.Ordinal)) ||
              requests.Where((r, i) => r.StartsWith("description:", StringComparison.Ordinal) &&
@@ -338,9 +361,8 @@ internal static partial class PlanningConstruction
                     value = ScopeEvidence(state, id);
                     break;
                 case "contract":
-                    var contracts = state.Catalog!.Capabilities.Concat(state.Discovery.Resolved)
-                        .Where(c => TaskOperations.Describe(c).Id == id).DistinctBy(c => (c.Id, c.Version)).ToArray();
-                    if (contracts.Length == 1) value = ContractNode(contracts[0]);
+                    var matches = PlanningCompactConstruction.RetainedContracts(state).Where(c => TaskOperations.Describe(c).Id == id);
+                    if (PlanningCompactConstruction.UniqueAllowedContract(state, matches) is { } exact) value = ContractNode(exact);
                     break;
                 case "page":
                     var page = id.Split(':');

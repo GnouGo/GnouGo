@@ -1,12 +1,16 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Planning;
 
 namespace GnOuGo.Flow.Planning;
 
 internal static class PlanningBusinessReviewPresentation
 {
+    internal const string FieldReferenceGuide = "An action or scope field containing only presentedAt has the exact value at that JSON Pointer in this request. Evaluate it at the referring action or scope. Its own evidence address still identifies the producer.";
+    private static readonly string[] ReviewSections = ["actions", "scopes"];
+    private static readonly string[] ReviewFields = ["arguments", "outputs", "result", "ports", "requires", "condition", "items", "instruction", "meaning", "inputMeaning", "outputMeaning"];
     private const string ValueGuide = """
-        In action arguments, guards, loop items and output bindings, a value can be packed as [kind,...]. Output uses [output,source,port] (null port means the whole result). Input, choice and present carry their source. Field uses [field,port,items]. Predicate, arithmetic and string_operation carry the operator then the ordered operands. Array, json, array_length and at_index carry their items list. Object carries a list of [name,value] members. String, number and boolean carry the literal. Null, item and index have no payload. Objects with named value fields keep their ordinary meaning. Interpret every expression at its owning use site.
+        In action arguments, guards, loop items and output bindings, a value can be packed as [kind,...]. Output uses [output,source,port] (null port means the whole result). Input, choice and present carry their source. Field uses [field,port,items]. Predicate, arithmetic and string_operation carry the operator then the ordered operands. Array, json, array_length, flatten and at_index carry their items list. Object carries a list of [name,value] members. String, number and boolean carry the literal. Null, item and index have no payload. Objects with named value fields keep their ordinary meaning. Interpret every expression at its owning use site.
         """;
 
     // Pack repeated value keys in the rendered review only. The frozen context,
@@ -29,8 +33,102 @@ internal static class PlanningBusinessReviewPresentation
         foreach (var scope in (context["scopes"] as JsonArray ?? []).OfType<JsonObject>())
             PackBindings(scope["outputs"]);
         PackBindings(context["publicOutputs"]);
-        var compact = prompt[..offset] + "\n" + ValueGuide + "\n" + PlanningJsonTransport.Prompt(context);
-        return JsonEncodedText.Encode(compact).EncodedUtf8Bytes.Length < JsonEncodedText.Encode(prompt).EncodedUtf8Bytes.Length ? compact : prompt;
+        var guide = ShareReviewedObligations(context) ? ValueGuide +
+            "\nIn an unchanged prior concern, presentedAt points to the identical full obligation in this request." : ValueGuide;
+        var prefix = prompt[..offset] + "\n" + guide;
+        var compact = prefix + "\n" + PlanningJsonTransport.Prompt(context);
+        var compactSize = JsonEncodedText.Encode(compact).EncodedUtf8Bytes.Length;
+        var originalSize = JsonEncodedText.Encode(prompt).EncodedUtf8Bytes.Length;
+        // Field sharing must not switch a named review to an otherwise uneconomical
+        // value representation. Its canonical replay must recover the same fields.
+        if (compactSize >= originalSize)
+        {
+            context = JsonNode.Parse(prompt[(offset + 1)..])!.AsObject();
+            compact = prompt;
+            compactSize = originalSize;
+            prefix = prompt[..offset];
+        }
+        if (!ShareRepeatedFields(context)) return compact;
+        var shared = prefix + "\n" + FieldReferenceGuide + "\n" + PlanningJsonTransport.Prompt(context);
+        return JsonEncodedText.Encode(shared).EncodedUtf8Bytes.Length < compactSize ? shared : compact;
+    }
+
+    private static bool ShareRepeatedFields(JsonObject context)
+    {
+        var first = new Dictionary<(string Field, string Value), string>();
+        var shared = false;
+        foreach (var (row, field, path, value) in Fields(context))
+        {
+            // This presentation is discarded when an original field already uses the marker.
+            if (value is JsonObject { Count: 1 } obj && obj.ContainsKey("presentedAt")) return false;
+            var exact = value.ToJsonString();
+            if (exact.Length < 96) continue;
+            if (first.TryGetValue((field, exact), out var pointer))
+            {
+                row[field] = new JsonObject { ["presentedAt"] = pointer };
+                shared = true;
+            }
+            else first.Add((field, exact), path);
+        }
+        return shared;
+    }
+
+    internal static void RestoreSharedFields(JsonObject context)
+    {
+        var originals = new Dictionary<(string Field, string Pointer), JsonNode>();
+        foreach (var (row, field, path, value) in Fields(context))
+        {
+            if (value is JsonObject { Count: 1 } reference && reference["presentedAt"] is JsonValue address)
+            {
+                if (!address.TryGetValue<string>(out var pointer) || !originals.TryGetValue((field, pointer), out var original))
+                    throw new PlanningConflictException("The business review field reference has no preceding original.");
+                row[field] = original.DeepClone();
+            }
+            else originals.Add((field, path), value);
+        }
+    }
+
+    private static IEnumerable<(JsonObject Row, string Field, string Path, JsonNode Value)> Fields(JsonObject context)
+    {
+        foreach (var section in ReviewSections)
+        {
+            if (context[section] is not JsonArray rows) continue;
+            for (var index = 0; index < rows.Count; index++)
+            {
+                if (rows[index] is not JsonObject row) continue;
+                foreach (var field in ReviewFields)
+                    if (row[field] is { } value) yield return (row, field, $"/{section}/{index}/{field}", value);
+            }
+        }
+    }
+
+    private static bool ShareReviewedObligations(JsonObject context)
+    {
+        if (context["priorConcerns"] is not JsonArray { Count: > 0 } concerns) return false;
+        var shared = false;
+        var originals = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var section in new[] { "requirements", "globalConstraints" })
+        {
+            if (context[section] is not JsonArray rows) continue;
+            for (var i = 0; i < rows.Count; i++)
+                if (rows[i] is JsonObject row) originals.TryAdd(row.ToJsonString(), $"/{section}/{i}");
+        }
+        foreach (var concern in concerns.OfType<JsonObject>())
+        {
+            if (concern["before"] is not { } before || !JsonNode.DeepEquals(before, concern["current"]) ||
+                concern["obligations"] is not JsonArray list) continue;
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (list[i] is not JsonObject row || row["id"] is not JsonValue id) continue;
+                var exact = row.ToJsonString();
+                if (!originals.TryGetValue(exact, out var path)) continue;
+                var reference = new JsonObject { ["id"] = id.DeepClone(), ["presentedAt"] = path };
+                if (reference.ToJsonString().Length >= exact.Length) continue;
+                list[i] = reference;
+                shared = true;
+            }
+        }
+        return shared;
     }
 
     private static void PackBindings(JsonNode? bindings)
@@ -60,11 +158,13 @@ internal static class PlanningBusinessReviewPresentation
             "field" => ["port", "items"],
             "predicate" => ["predicate", "items"],
             "arithmetic" or "string_operation" => ["text", "items"],
-            "array" or "json" or "array_length" or "at_index" => ["items"],
+            "array" or "json" or "array_length" or "flatten" or "at_index" => ["items"],
             "object" => ["members"],
             _ => null
         };
-        if (fields is null || value.Count != fields.Length + 1 || fields.Any(key => !value.ContainsKey(key)))
+        if (fields is null || fields.Any(key => !value.ContainsKey(key)))
+            return null;
+        if (value.Count != fields.Length + 1 && !(kind == "flatten" && HasOnlyCollectionFields(value)))
             return null;
 
         var result = new JsonArray(kind);
@@ -90,4 +190,13 @@ internal static class PlanningBusinessReviewPresentation
     }
 
     private static JsonNode? PackItem(JsonNode? item) => (JsonNode?)Pack(item) ?? item?.DeepClone();
+
+    // Historic review projections serialize every TaskValue slot on flatten.
+    private static bool HasOnlyCollectionFields(JsonObject value) => value.All(field => field.Key switch
+    {
+        "kind" or "items" => true,
+        "members" => field.Value is JsonArray { Count: 0 },
+        "text" or "number" or "boolean" or "source" or "port" or "predicate" => field.Value is null,
+        _ => false
+    });
 }

@@ -257,6 +257,7 @@ public static class PlanningPromptPresentation
         var sharedSiblings = ShareImportedArgumentSiblings(context);
         var sharedTasks = ShareRepeatedTaskViews(context);
         var sharedTaskPages = ShareRepeatedTaskPages(context);
+        var sharedProgress = ShareAcceptedProgressLists(context);
         var sharedReviewContracts = ShareReviewedOperationDetails(context);
         var sharedReviewSnapshots = ShareUnchangedReviewSnapshots(context);
         var sharedRepairSnapshots = ShareUnchangedRepairSnapshots(context);
@@ -267,6 +268,11 @@ public static class PlanningPromptPresentation
         var sharedOperationView = operations.Count > 1 && operations.All(row => row is JsonObject) &&
             ShareViewInstruction(context, "viewForAllOperations", operations.Cast<JsonObject>().ToArray());
         var evidence = context["evidence"] as JsonObject ?? [];
+        var schemaPages = evidence.Select(pair => pair.Value).OfType<JsonObject>()
+            .Where(page => page["pointer"] is JsonValue && (page["schema"] is JsonObject || page["schemaPresentedAt"] is JsonValue) &&
+                Identity(page, out _, out _, out _)).ToArray();
+        var sharedSchemaView = schemaPages.Length > 1 && Text(schemaPages[0]["view"]) is { Length: > 64 } &&
+            ShareViewInstruction(context, "viewForAllSchemaEvidence", schemaPages);
         var ancestorLocations = new Dictionary<(string Id, string Version, string Hash, string Ancestors), string>();
         var schemas = new Dictionary<(string Id, string Version, string Hash, string Pointer, string Schema), string>();
         for (var i = 0; i < operations.Count; i++)
@@ -348,7 +354,7 @@ public static class PlanningPromptPresentation
                 if (presented.StartsWith("/evidence/", StringComparison.Ordinal) && schema.ToJsonString().Length <= presented.Length + (shared ? 24 : 320)) continue;
                 row.Remove("schema"); row["schemaPresentedAt"] = presented; shared = true;
             }
-        if (!shared && !sharedTasks && !sharedTaskPages && !sharedAncestors && !sharedPrefix && !sharedSiblings && !sharedResults && !sharedReviewContracts && !sharedReviewSnapshots && !sharedRepairSnapshots && !sharedCheckpointSteps && !sharedCheckpointTasks && !composedFields && !sharedReselection && !sharedOperationView) return prompt;
+        if (!shared && !sharedTasks && !sharedTaskPages && !sharedAncestors && !sharedPrefix && !sharedSiblings && !sharedResults && !sharedReviewContracts && !sharedReviewSnapshots && !sharedRepairSnapshots && !sharedCheckpointSteps && !sharedCheckpointTasks && !composedFields && !sharedReselection && !sharedOperationView && !sharedSchemaView && !sharedProgress) return prompt;
         if (sharedCheckpointTasks)
             context["checkpointTaskPresentation"] = "Each declarationAt is a JSON pointer relative to the same checkpoint fragment. It holds the complete byte-identical task at that list position. Each occurrence retains its own scope and bindings.";
         if (sharedCheckpointSteps)
@@ -772,6 +778,28 @@ public static class PlanningPromptPresentation
             if (!locations.TryGetValue(items, out var pointer) || items.Length <= pointer.Length + 200) continue;
             page.Remove("items");
             page["itemsPresentedAt"] = pointer;
+            changed = true;
+        }
+        return changed;
+    }
+
+    // Keep requirement ownership, fulfillment state and counts local. Only the complete
+    // ordered list of accepted checkpoint associations may point to an earlier list.
+    private static bool ShareAcceptedProgressLists(JsonObject context)
+    {
+        if (context["requirements"] is not JsonArray { Count: > 1 } requirements) return false;
+        var locations = new Dictionary<string, string>(StringComparer.Ordinal);
+        var changed = false;
+        for (var index = 0; index < requirements.Count; index++)
+        {
+            if (requirements[index] is not JsonObject requirement || requirement["acceptedProgress"] is not JsonObject progress ||
+                progress["items"] is not JsonArray { Count: > 1 } items || progress.ContainsKey("itemsPresentedAt")) continue;
+            var exact = items.ToJsonString();
+            if (locations.TryAdd(exact, $"/requirements/{index}/acceptedProgress/items")) continue;
+            var pointer = locations[exact];
+            if (exact.Length <= pointer.Length + 24) continue;
+            progress.Remove("items");
+            progress["itemsPresentedAt"] = pointer;
             changed = true;
         }
         return changed;

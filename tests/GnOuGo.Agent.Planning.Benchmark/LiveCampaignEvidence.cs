@@ -83,7 +83,8 @@ internal static class LiveCampaignEvidence
             foreach (var phase in new[] { "planning", "execution" })
                 if (accounting[phase]!["logical_calls"]!.GetValue<long>() == 0 &&
                     !(phase == "planning" && run["session"]?["modelCalls"]?.GetValue<int>() == 0 ||
-                      phase == "execution" && run["execution_started"] is null && run["result"]?["execution_status"]?.ToString() == "not_started"))
+                      phase == "execution" && (run["execution_started"] is null && run["result"]?["execution_status"]?.ToString() == "not_started" ||
+                          (run["execution"] as JsonObject)?["provider_dispatches"]?.GetValue<int>() == 0)))
                     accounting.Remove(phase);
             run["accounting"] = accounting;
             disposition = await campaign.ReadRunDispositionAsync(recordKey, session, ct);
@@ -122,6 +123,8 @@ internal static class LiveCampaignEvidence
         {
             outcome["retention"] = disposition;
             outcome["blocker"] = disposition["reason"]?.DeepClone();
+            if (disposition["reason"]?.ToString() == "cancelled-planning-request")
+                outcome["stop_category"] = "cancellation";
         }
         return outcome;
     }

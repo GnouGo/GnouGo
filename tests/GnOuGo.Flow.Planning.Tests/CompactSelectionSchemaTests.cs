@@ -69,6 +69,15 @@ public sealed class CompactSelectionSchemaTests
             var displayed = JsonNode.Parse(host.Prompt[(host.Prompt.LastIndexOf('\n') + 1)..])!;
             Assert.Equal(exact, displayed["evidence"]![next]!.ToJsonString());
             Assert.Equal(DisplayedScopes(displayed), ScopeDomain(request.StructuredOutputSchema!.AsObject()));
+            const string firstPage = "page:scopes:0";
+            Assert.Equal(firstPage, displayed["scopesDirectory"]!.ToString());
+            var navigation = new JsonObject { ["baseHash"] = plan, ["step"] = null, ["clarifications"] = null,
+                ["evidenceRequests"] = new JsonArray(runtime.EvidenceId(request, firstPage)) };
+            Assert.Empty(PlanningContractValidation.ValidateInstance(navigation, request.StructuredOutputSchema));
+            var returned = PlannerFixture.Clone(state);
+            PlanningConstruction.LoadEvidence(returned, [firstPage]);
+            Assert.Equal(0, returned.Construction!.ScopeCursor);
+            Assert.Contains("/root", DisplayedScopes(PlanningCompactConstruction.ImplementationContext(returned)));
             Assert.NotEmpty(PlanningContractValidation.ValidateInstance(ScopedResponse(state, "/root"), request.StructuredOutputSchema));
             selectedScope = ScopeDomain(request.StructuredOutputSchema!.AsObject())[0];
             var response = ScopedResponse(state, selectedScope);

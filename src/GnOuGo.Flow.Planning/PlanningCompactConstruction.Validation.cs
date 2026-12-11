@@ -34,6 +34,7 @@ internal static partial class PlanningCompactConstruction
             ["reviews"] = new JsonArray((construction.Candidate?.Reviews ?? PlanningConstruction.ReplacementDefectReviews(state))
                 .Select(r => r.DeepClone()).ToArray()) });
         construction.DraftCorrections = Math.Max(construction.DraftCorrections, construction.Candidate?.Corrections ?? 0);
+        PlanningConstruction.DiscardCandidateInvalidations(state);
         construction.Candidate = null;
         compact.CurrentStep = null; compact.PendingCommitments.Clear();
         construction.PendingReviewContext = null; construction.PendingReviewHash = null; construction.Evidence = null; construction.EvidenceRequests.Clear();
@@ -135,11 +136,27 @@ internal static partial class PlanningCompactConstruction
                 if (task.Kind == "value") AddForwardedExports(task);
                 if (!NestedControlKinds.Contains(task.Kind, StringComparer.Ordinal) || task.Kind == step.Kind) continue;
                 if (task.Kind == "foreach" && OutputSelection(task.Items) is { } collection &&
-                    iteratedCollections.Contains(collection)) continue;
+                    (iteratedCollections.Contains(collection) || ReusesSelectedTransformInput(task.Items!, collection))) continue;
                 var contribution = new TaskPlanSymbols(new TaskPlan { Root = new() { Tasks = [task] } });
                 if (!contribution.Values.Values.Any(site => ReadsControlExport(site.Value)))
                     PlanningConstruction.Fail("CONSTRUCTION_STEP_INVALID", "/tasks/" + task.Id,
-                        "A further control at this scope must consume an accepted control export or iterate an original collection already used by that control.");
+                        "Bind a control export from this implementation step. A separate loop may reuse its original iteration source or a selected control export already consumed by a transform in this step.");
+            }
+
+            bool ReusesSelectedTransformInput(TaskValue items, string collection)
+            {
+                if (items is not { Kind: "output", Source: { } source, Port: { } port } ||
+                    !step.Inputs.Any(input => OutputSelection(input) == collection) ||
+                    !scope.Tasks.Any(task => task.Kind == "transform" && accepted.Contains(task.Id) &&
+                        task.Inputs.Any(input => OutputSelection(input.Value) == collection)) ||
+                    !symbols.Tasks.TryGetValue(source, out var producer) || producer.Scope.Path != step.Scope ||
+                    !NestedControlKinds.Contains(producer.Task.Kind, StringComparer.Ordinal) ||
+                    !BusinessBlockCheckpoints(state).Any(checkpoint => checkpoint.TaskIds.Contains(source, StringComparer.Ordinal)))
+                    return false;
+
+                var boundaries = symbols.Scopes.Where(boundary => boundary.Owner == producer.Task).ToArray();
+                return boundaries.All(boundary => !state.Construction!.OpenScopes.Contains(boundary.Path, StringComparer.Ordinal)) &&
+                    boundaries.Any(boundary => boundary.Source.Outputs.Any(output => output.Name == port));
             }
 
             bool ReadsControlExport(TaskValue binding) => TaskPlanCompiler.Values(binding).Any(value =>

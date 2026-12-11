@@ -1,12 +1,30 @@
 # Progressive TaskPlan construction
 
-Each advance starts from the session revision and its accepted plan. The coordinator resumes issued work first. It then selects a business block, discovers the contracts needed for the next contribution, and validates a candidate against the accepted baseline. A block can span several drafts. A reusable group can be defined and closed in one contribution, then invoked from another. When a tentative selection switches between a control and a group, the new draft explains the selected boundary and links to the original rejection. If a narrower selection drops an operation that earlier accompanied it on the same baseline, the next selection can offer the current catalog page for that companion. When a replacement binds operations that the planner has already inspected, it can reuse their verified contract metadata. In diagnostic mode this also works across the next partial checkpoint in the same scope and block. The coordinator compares each archived schema or directory page with the currently allowed contract before including it in the new draft. When every operation in a draft has the same instruction for reading its contract, the prompt shows that instruction once. Each operation retains its own bindings and evidence addresses. Unfinished scope results stay unavailable to consumers. The implementation schema names the accepted, closed groups when there are at most eight. This applies to direct calls and to a control that selects a group for its body. Larger sets retain name-based selection and the same interface validation.
+Each advance starts from the session revision and its accepted plan. The coordinator resumes issued work first. It then selects a business block, discovers the contracts needed for the next contribution, and validates a candidate against the accepted baseline. A block can span several drafts. A reusable group can be defined and closed in one contribution, then invoked from another. When a tentative selection switches between a control and a group, the new draft explains the selected boundary and links to the original rejection. If a narrower selection drops an operation that earlier accompanied it on the same baseline, the next selection can offer the current catalog page for that companion. When a replacement binds operations that the planner has already inspected, it can reuse their verified contract metadata. In diagnostic mode this also works across the next partial checkpoint in the same scope and block. The coordinator compares each archived schema or directory page with the currently allowed contract before including it in the new draft. When every operation in a draft has the same instruction for reading its contract, the prompt shows that instruction once. Each operation retains its own bindings and evidence addresses. Unfinished scope results stay unavailable to consumers. The implementation schema offers the accepted, closed groups identified on the displayed interface pages, in inspected group evidence or by the current selection. The interface directory retrieves further groups. The same choices apply to direct calls and to a control that uses a group in its body.
+
+The implementation decision contract captures the revision, accepted plan hash, block, requirements, displayed operations and their catalog versions, groups, open scopes, public outputs, and compiler-verified imports. Direct imports and field projections belong to a specific scope and, for resume, a specific producer checkpoint. Caller inputs come from the nearest isolated group or the root interface. Read-only source material cannot grant binding or edit authority. The compiler checks new references inside the resulting fragment against the complete candidate.
+
+The host fits a page and its response schema together. Action guidance is rendered from the alternatives that survive packing. The issued schema remains in the existing pending-call journal. Validation selects one action from that schema and the coordinator dispatches that selection against its original authority. New pending construction calls also retain a fingerprint of their semantic basis. Resume and receipt application compare that fingerprint with the current session, including plan, block, open scopes, edit grants and the effective catalog contracts. Older journals retain their captured request and existing revision guards. During a global correction, a newly inspected task outside the issued edit slots can return to the judge through its finding-evidence address. The host checks its declaration against the current candidate and the original review. Only a new supported finding can authorize another repair.
 
 The intent response selects one action in the provider schema. It can index the original clauses, request linked originals that are available, or ask for clarification. Once the plan fixes both interfaces, a later source page can link a clause to a caller input or public return by name. The host resolves each link to the declaration captured with that request. An issued request retains its original response schema during recovery.
+
+On the first complete source page, the issued schema can also offer `singleBlock`. The model can use it when the whole original describes one responsibility with no separate global clause. The host indexes the verbatim original and validates the proposed business block and caller interface in the same transition. A longer source, a continuation, a fixed interface or an oversized combined request uses the existing clause path. Both paths use the same implementation selection, fragment compiler, global business review and artifact approval.
+
+Implementation selection can bind named ports from the same-scope extracts displayed with an observation. Select the offered task ID and port. The compiler checks the binding in the consuming scope. A reviewed field correction stays associated with its accepted checkpoint across later independent contributions when the edited declarations still match. Outstanding requirements and scoped edits continue to appear in the decision.
+
+New checkpoints record accepted task behavior, changed public bindings and newly closed requirements. The overall progress inspector reports the logical calls, active time and settled estimated cost since the last behavior and the last closed obligation independently. A page read can advance discovery while both intervals continue to grow. Missing historical checkpoints or unsettled pricing can make an interval or its cost unavailable. Only the execution and delivery evidence can establish a verified result.
+
+The Server and embedded workflow host persist each new milestone with the same settled usage snapshot as its accepting session. The Server also uses its final active clock for both. Intermediate saves and receipt recovery retain their existing accounting. A historical milestone ahead of the session clock yields an unknown elapsed interval.
 
 While fitting implementation choices into a request, the planner shares a scope lookup across candidate pages. It follows actual parent scopes to decide which boundaries can close, including inside reusable groups. Action variants on the same page also share the computed import choices for their scope and producer checkpoint. This includes scopes with no eligible imports. When checking whether rebuilt tasks are present, the planner indexes the plan once for all task IDs. If a surviving open scope is the verified location of a removed task, implementation selection offers that scope alongside the current page. The cursor continues to identify the original page. An existing fixed reselection retains its scope.
 
 A reusable group declares an isolated interface and body. A call supplies its inputs. Conditional branches, loops, exports, public returns and finalizers keep their own scopes. A suspended consumer can resume when its exact prerequisite is available under the applicable review and ownership rules.
+
+Before the first checkpoint, the root scope exposes the caller inputs declared by intent. Scope evidence, binding selection and the first candidate use the same initial input declarations, including their types, requiredness and defaults. Large declarations remain available through the existing evidence directory. An accepted plan or tentative candidate supplies its own scope evidence.
+
+An implementation selection browsing later open scopes can request the first scope page again. If a tentative step selects direct dependencies inside one open, unconditional child sequence, the host may also offer that exact sequence in the typed `relocate` reselection. At least one retained dependency must belong to a checkpoint in the current business block. Choosing the offered scope archives the tentative step and preserves its requirement IDs, the accepted plan and its checkpoints. Explicit revision paths, guarded branches, loops, cleanup and suspended continuations retain their existing authority. Recovery uses the action captured in the issued request.
+
+When a business review exceeds the strict schema limit because repair targets and evidence addresses share identifiers, the issued schema uses one shared definition for their intersection. Each verdict retains its exact choices. The authenticated request and original review domains remain available on restart.
 
 When selecting the next implementation step in a plan with more than eight tasks, the planner can look up a known producer by task ID. Each index page maps up to 64 tasks to their existing interface pages. Reading the index leaves the interface cursor in place. An operation's interface also links to up to three accepted extracts in the same scope that directly read its whole result. Each link previews up to four typed ports and opens the producer's existing interface page. The usual binding and scope checks apply. Producers with unfinished bodies stay hidden. When a later page advances the scope cursor, a scope whose details were explicitly read remains selectable while it is open.
 
@@ -46,7 +64,129 @@ JSON whitespace characters outside a string, the native reader stops and journal
 the partial response. Interleaved native output parts keep independent JSON string
 and whitespace state. A live, synchronous tool-free call can then reserve another
 physical attempt with the identical request. A missing terminal receipt keeps the
-first attempt's usage reserved. Recovery after interruption cannot authorize a new
-send from the stopped attempt. No partial content enters a checkpoint.
+first attempt's usage reserved. A cold reader cannot restart a recorded whitespace stall.
+
+For synchronous, tool-free structured planning, a native chat stream can report
+`server_is_overloaded` after HTTP 200. The parser retains the partial bytes and
+provider identity. A confirmed overload can use the captured transient retry
+allowance and cooldown. Each send has its own identity and financial reservation.
+Only a completed response reaches the planner's schema and decision-basis checks.
+
+An authenticated operator can submit `reissue_interrupted_generation` with the
+stopped revision and exact pending request ID. Agent.Server checks the issued
+request, recorded failure, remaining attempt allowance, cooldown and durable
+reservations under the session lease. A late saved response takes the ordinary
+receipt path. Otherwise the planner prepares the next decision from the accepted
+state under current scope and permissions. Its measurement links to the predecessor,
+and its transport permits a single send. The old deadline and unknown usage remain
+in the original journal. This command applies to planning before approval or execution.
 
 The [structured stream qualification](evidence/pr120-live-qualification/structured-stream-qualification.md) records the two native captures, the ordered guard comparison and the live campaign outcomes.
+
+### Capability checks and business repair
+
+A scoped revision temporarily invalidates affected checkpoint tasks while its proposed
+changes are under review. The candidate records the previous task validity, review
+flags and requirement statuses. Replacing or withdrawing that candidate restores
+these fields for the same accepted plan, including after a restart. Accepting the
+revision commits the invalidations and requires review of the changed work.
+
+When a scoped field repair asks for clarification on its current accepted plan,
+the operator can supply explicit replacement tasks with a revision command. For
+example, a conditional can skip an operation and report the reason when an
+assertion would terminate execution. The session must have settled its issued
+call. The coordinator validates the replacement and submits it for business
+review before accepting it.
+
+At the start of a block with multiple expected results, implementation selection
+sees the configured discovery sources and can investigate the least certain
+indispensable effect first. Focused discovery can report a technical gap once
+every configured source has a complete current directory. The report identifies
+the selected obligation, the missing effect and the composition already examined.
+It suspends the same session for an answer identifying another authorized
+capability or composition. Incomplete pages and failed sources keep discovery
+open. A missing business fact uses the ordinary clarification action.
+
+After technical checkpoints, selection sees the number of logical calls since
+the last obligation closed, outstanding obligations and missing public bindings.
+Discovery uses the same transient context for the prompt and response schema.
+The issued request, catalog checks, model-call journal and resume path keep
+their existing authority.
+
+A current local review that cites a conditional may also need to fix the inputs
+of a producer whose result the branch exports. When one operation, transform or
+group call supplies those exports directly in that branch, its input list can
+join the existing repair paths. An accepted producer must have an exact,
+uninvalidated snapshot in a pending checkpoint of the current block. Explicit
+caller edit scopes and completed business reviews retain their boundaries.
+Ordinary patch validation, dependency invalidation and review apply to edits.
+
+When continuation validation encounters a compiler error in a tentative group
+consumer, the planner retains the candidate if it owns every finding. Its repair
+request names the failing field and uses the existing bounded patch schema.
+Errors outside the candidate still reject the proposed continuation.
+
+An offer to restore a retained subtree includes the recorded rollback reason.
+If the resulting candidate exactly restores the complete pre-rollback plan on
+the post-rollback baseline, the local business reviewer must assess that reason
+before acceptance. The review uses the existing obligations, evidence and
+repair permissions. A protected guard change still requires scoped authority.
+
+When both branches explicitly export a boolean, a downstream guard can use
+that export even if one branch includes different schema annotations or value
+constraints. The merged contract retains both original alternatives. A
+nullable, mixed or opaque alternative still requires the caller to establish
+a boolean value before using it as a guard.
+
+### Retained discovery evidence
+
+Discovery keeps the current step's prerequisites, named outputs, direct dependencies, scope and most recent explicit read in its working context. Larger evidence sets have a paginated directory. Each page is bound to the tenant, session, step and original content. Reading a page presents the saved values from the construction journal. The accepted TaskPlan and contract inspection receipts remain independently authoritative. Pending calls recover their original issued request.
+
+### Evidence, progress and recovery
+
+When an implementation, discovery, fragment or scoped repair has more than eight inspected originals, the packed decision pins its selected requirements, direct producers, expected public outputs, current scope and outstanding prerequisite addresses. For a selected operation, its exact contract and selected schema pointers stay active. Reading more fields of that operation adds their originals to the grouped directory. The ownership fingerprint covers the same session, accepted plan, candidate, catalog, permissions and selection as the issued decision. Reading one entry or group returns the retained values in a read-only field. It does not populate the editable-path or typed-binding menus. Current judges still receive their independent review criteria.
+
+Step execution looks up retained operation contracts through one policy and identity check. Two different bodies under one operation and version remove the ambiguous choice from the menu and prevent binding, including after recovery. Intent and business-selection dispatch use the action fields from the issued schema.
+
+The inspection journal records a skipped selection when the coordinator actually applies a reviewed transition, and a skipped draft when it prepares an explicitly selected closure. The model receipt journal continues to count calls that ran. Progress annotations distinguish a consultation, a newly selected contract, proposed public bindings, accepted checkpoints, effective corrections, satisfied dependencies and closed obligations. Execution and independent deliverable verification come from the execution receipt and oracle. A repeated decision on unchanged useful state carries its previous request and the unfinished requirement and output names into the next applicable decision.
+
+### Following an original obligation through execution
+
+1. Intent retains the request and its indexed source clauses. Inspection links each original obligation to those sources, its surviving checkpoints, its recorded closure status and any contractual gap that still requires work. Compare decompositions against the same original request fingerprint and frozen scenario criteria.
+2. Business selection chooses a responsibility. Implementation starts its bounded page of originals at that block and gives its required public returns priority among missing bindings. A later-page return keeps its declaration link. A consumer waiting for a typed input retains its original requirement and scope.
+3. One decision can select a reusable group or the operations for a multi-task fragment. The compiler checks the bindings, controls, exports and cleanup. An exact accepted prerequisite binding advances the exploration counter once, even when the obligation remains open. Conflicting or denied contracts supply no new selected-contract credit.
+4. A validated fragment becomes a checkpoint. A selected closure may reuse a public return when the accepted producer, input and bound value agree. The coordinator can checkpoint a mechanically selected close step and prepare its candidate in the same advance. Each preparation goes forward from selection to candidate, and interruption resumes from the last durable checkpoint.
+5. Local business review assesses the completed block. Global business review assesses the complete plan against all originals. Approval identifies the compiled artifact. Execution then supplies the actual returns and effects, and the scenario oracle records the independent readback.
+
+A block may cite a whole operation result when the compiler resolves that exact input at the selected scope and its accepted checkpoint is current. Reaffirming a public return requires the same binding, including its kind and port.
+
+An imported block may also cite a retained producer alongside a producer revalidated by a reviewed reconstruction. The planner verifies the chain from the imported plan, records the current owning checkpoint for each citation and submits the combined claim to ordinary business review. An invalidated owner or a missing review cannot supply that evidence.
+
+A local claim can cross a previously reviewed business block when its closing checkpoint preserved the plan hash and introduced no producers. Each reconstruction and each intervening closure must carry a valid review over its own plan, base and claims. This also applies to ordinary imports. The staged-import requirements for offering global review still apply independently.
+
+The host measures packing alternatives with the complete serialized request. The issued request retains its component breakdown. Above the phase target, even a small evidence collection can move bulky, unrelated original records behind content-bound reads. The latest explicit read, active scope, selected interfaces and required evidence stay available. Mandatory material still goes through ordinary input admission. Fresh issued decisions also bind the original prompt, requirement statuses, suspended consumers and candidate content; recovery verifies each older decision with its captured fingerprint version.
+### Imported producer claims and evidence-only decisions
+
+For a block-completion claim, the planner asks the compiler to resolve every selected input in its lexical scope. It attributes each cited producer to its latest accepted owner. A repaired producer needs an authenticated reconstruction chain. Reviewed closures that preserve the plan can occur between repairs. After restart, business selection can show a completed block with mixed imported and repaired producers only while its cited owners still precede its review. Execution and global approval require their own evidence.
+
+A local review of a complete business block includes its explicit completion claim and the names of required caller returns that still lack root bindings. The reviewer traces each success criterion to the candidate’s actions and returns. Open scopes may contain unrelated future work. A delivery effect or return claimed by the current block must already be represented. Ordinary contribution reviews and the independent final workflow review retain their own scopes.
+
+An accepted producer in an open, unconditional sequence can forward its selected fields through explicitly named enclosing sequences to declared caller outputs. The compiler checks each boundary in order. The review identifies scopes closed by the candidate and shows each validated future binding with its destination. After acceptance, the host applies those bindings across checkpoints. A stopped operator can use a requirements-preserving `revise` command with the rejected local review’s exact `requestId` when an older review lacked those checked destinations. This schedules a fresh review of the same candidate and retains the prior finding and request.
+
+After deterministic export, business selection can show the reviewed block with its bound caller outputs. It checks the signed review, the intervening boundary checkpoints and the current binding expressions. For an unchanged review finding, a long obligation already shown in full can be referenced by its JSON pointer in the same request. The stored review retains the full obligation.
+
+On a large imported request, business selection prioritizes an open obligation associated with a missing required return. Other clauses can be presented through their exact source addresses when their indexed, version-verified text reconstructs the original. The issued schema retains those reads.
+
+An authenticated operator can import a reviewed producer after an MCP schema update by listing its `capabilityId`, `sourceVersion` and `destinationVersion` in `acceptedPlanSource.schemaChanges`. The server verifies both contract fingerprints, obtains the new schemas from the granted runtime and checks that every other contract field matches. It then validates the complete retained catalog and compiles the imported plan against it. The new owner records the version pair, reopens the requirements and needs its own review. Imports without a version pair continue to check the original contract.
+
+After an imported workflow binds its final required returns, a fresh review of that exact delivery block can nominate the complete workflow for global review. A prior closure may cite a repaired producer when its latest accepted owner still supplies the reachable task. The compiler checks the complete workflow, and the global reviewer receives every original obligation. Only a completed global review can close them.
+
+When a delivery draft pages all the schema rows for a selected operation with at most eight output ports, it can retain the port names beside the exact versioned directory. Under a strict budget the names are included only after the request fits its input limit. If a public binding fails because a conditional branch explicitly returns null, the compiler identifies the branch export and the required public type.
+
+Two successive completed evidence reads in the same block can consult different pages and still leave a delivery blocked. The next decision identifies the read streak, remaining obligations and missing returns. It includes the available call, time and cost interval since accepted behavior, the active prerequisite and any current implementation diagnostic. A newly bound prerequisite, accepted checkpoint or productive transition ends the streak. The planner uses the existing fragment, group and closure actions. Its historical requests and receipts remain authoritative.
+
+The read streak also reports measured request duration when available. It counts physical attempts for those exact logical requests and sums their priced usage receipts in the session currency. The attempt and receipt counts distinguish partial cost evidence when a retry remains unsettled. An earlier unrelated reservation does not hide the settled cost of subsequent reads.
+
+During a read streak, the next response schema omits retained item and page reads whose complete original values are already visible. A compacted value, a partially visible page and a directory continuation remain available. Historical response validation still uses the schema issued for that request.
+
+If business selection has read an entire authenticated source page, it can reuse the clauses already present in that page. It exposes ordered UTF-8 byte lengths when the indexed clause sequence reconstructs the complete original. A different page version or incomplete sequence keeps the individual reads available.

@@ -10,7 +10,8 @@ internal static partial class PlanningCompactConstruction
     // Applicability is a transient projection of existing authority, never a
     // fulfillment decision. Unknown global constraints remain global.
     internal static HashSet<string> LocalRequirementIds(PlanningSession state,
-        IEnumerable<string>? actualTaskIds = null, IEnumerable<string>? actualScopes = null, bool includeCompleteOriginal = true)
+        IEnumerable<string>? actualTaskIds = null, IEnumerable<string>? actualScopes = null, bool includeCompleteOriginal = true,
+        JsonObject? visibleEvidence = null)
     {
         var construction = state.Construction!;
         var compact = State(state);
@@ -23,14 +24,21 @@ internal static partial class PlanningCompactConstruction
             state.Requirements!.Outcomes.All(requirement => compact.RequirementSources.ContainsKey(requirement.Id)) &&
             string.Concat(compact.Sources.Where(source => source.Kind is "requirement" or "global").Select(source => source.Text)) == originals[0].Text)
         {
-            var original = IntentRequest(state, originals[0]);
             if (PlanningTokenThresholds.OptimizationAdvisory(state.Request) ||
-                ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state, IntentPurpose,
-                original.Prompt, original.StructuredOutputSchema!.AsObject())) <= PlanningConstructionInputPolicy.EffectiveLimit(state.Request, IntentPurpose))
+                FitsIntentLimit())
                 return state.Requirements.Outcomes.Select(requirement => requirement.Id).ToHashSet(StringComparer.Ordinal);
+
+            bool FitsIntentLimit()
+            {
+                var original = IntentRequest(state, originals[0]);
+                return ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state, IntentPurpose,
+                    original.Prompt, original.StructuredOutputSchema!.AsObject())) <= PlanningConstructionInputPolicy.EffectiveLimit(state.Request, IntentPurpose);
+            }
         }
-        var requirements = (step?.RequirementIds.AsEnumerable() ?? SelectionRequirementIds(state))
-            .Concat(step?.CloseRequirementIds ?? []).Concat(EvidenceRequirementIds(state))
+        var evidence = visibleEvidence ?? construction.Evidence;
+        var requirements = (step?.RequirementIds.AsEnumerable() ?? (CurrentBlock(state) is not null
+                ? SelectionAnchor(state).Select(requirement => requirement.Id) : SelectionRequirementIds(state)))
+            .Concat(step?.CloseRequirementIds ?? []).Concat(EvidenceRequirementIds(state, evidence))
             .Concat(candidate?.Extension.RequirementIds ?? []).ToHashSet(StringComparer.Ordinal);
         var sources = compact.GlobalSourceIds.ToHashSet(StringComparer.Ordinal);
         var tasks = (actualTaskIds ?? []).Concat(step?.InputTaskIds ?? []).Concat(step?.DependencyTaskIds ?? [])
@@ -65,7 +73,7 @@ internal static partial class PlanningCompactConstruction
                     if (address?.StartsWith("requirement:", StringComparison.Ordinal) == true) requirements.Add(address[12..]);
                     else if (address?.StartsWith("source:", StringComparison.Ordinal) == true) sources.Add(address[7..]);
             }
-        foreach (var (address, _) in construction.Evidence ?? new JsonObject())
+        foreach (var (address, _) in evidence ?? new JsonObject())
             if (address.StartsWith("source:", StringComparison.Ordinal)) sources.Add(address[7..]);
 
         var plan = candidate?.Plan ?? state.Plan;
@@ -136,13 +144,14 @@ internal static partial class PlanningCompactConstruction
 
     private static void AddOriginalDecisionContext(PlanningSession state, JsonObject context)
     {
-        var ids = LocalRequirementIds(state);
+        var displayed = context["evidence"] as JsonObject ?? [];
+        var ids = LocalRequirementIds(state, visibleEvidence: displayed);
         var rows = OriginalRequirementRows(state, ids);
         if (State(state).CurrentStep is null)
         {
             // Existing exact page validation already proves these originals are
             // displayed. Preserve additional accepted-contribution navigation.
-            var supplied = EvidenceRequirementIds(state);
+            var supplied = EvidenceRequirementIds(state, displayed);
             for (var index = rows.Count - 1; index >= 0; index--)
                 if (supplied.Contains(rows[index]!["id"]!.ToString()) &&
                     (rows[index]!["acceptedProgress"] is null || rows[index]!["acceptedProgress"]!["checkpointCount"]!.GetValue<int>() == 0))

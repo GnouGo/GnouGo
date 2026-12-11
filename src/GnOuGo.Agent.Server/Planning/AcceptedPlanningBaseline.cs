@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using GnOuGo.Agent.Shared;
 using GnOuGo.Flow.Core.Planning;
 using GnOuGo.Flow.Planning;
+using GnOuGo.Flow.Planning.Capabilities;
 using GnOuGo.Workspace;
 
 namespace GnOuGo.Agent.Server.Planning;
@@ -85,7 +86,8 @@ internal static class AcceptedPlanningBaseline
             .SelectMany(c => c.RequirementIds).Intersect(construction.Requirements.Select(r => r.Id)).ToList();
     }
 
-    internal static async Task ValidateAsync(PlanningSession state, IReadOnlyList<string> associatedRequirements, IPlanningRuntime runtime, CancellationToken ct)
+    internal static async Task ValidateAsync(PlanningSession state, IReadOnlyList<string> associatedRequirements,
+        IReadOnlyList<AcceptedMcpSchemaChange>? schemaChanges, IPlanningRuntime runtime, CancellationToken ct)
     {
         var catalog = state.Catalog!;
         var verified = await runtime.DiscoverAsync(state.Request, ct);
@@ -93,6 +95,8 @@ internal static class AcceptedPlanningBaseline
         if (known.DistinctBy(c => c.Id).Count() != known.Count || known.Any(c =>
             !verified.AllowedStepTypes.Contains(c.StepType) || verified.Policy.DeniedCapabilityIds.Contains(c.Id)))
             throw new PlanningConflictException("A baseline operation is ambiguous or outside the destination policy.");
+        if (schemaChanges is { Count: > 0 })
+            await RevalidateChangedSchemasAsync(state, known, schemaChanges, runtime.Capabilities, ct);
         verified.Capabilities = known;
         var diagnostics = await runtime.ValidateCatalogAsync(verified, ct);
         if (diagnostics.Count == 0)
@@ -118,5 +122,44 @@ internal static class AcceptedPlanningBaseline
             requirement.Status = "in_progress";
             requirement.Checkpoints.Add(1);
         }
+    }
+
+    private static async Task RevalidateChangedSchemasAsync(PlanningSession state, List<PlanningCapability> known,
+        IReadOnlyList<AcceptedMcpSchemaChange> changes, ICapabilityCatalog runtime, CancellationToken ct)
+    {
+        var replacements = new Dictionary<string, PlanningCapability>(StringComparer.Ordinal);
+        var evidence = new JsonArray();
+        foreach (var change in changes)
+        {
+            if (change is null || string.IsNullOrEmpty(change.DestinationVersion))
+                throw new PlanningConflictException("The selected schema change requires an exact destination version.");
+            var original = known.SingleOrDefault(cap => cap.Id == change.CapabilityId);
+            if (original is not { Kind: "tool", Server: { } server, Method: { } method } ||
+                replacements.ContainsKey(original.Id) || original.Version != change.SourceVersion ||
+                change.SourceVersion == change.DestinationVersion ||
+                state.Catalog!.Capabilities.Concat(state.Discovery.Resolved).Where(cap => cap.Id == original.Id)
+                    .Any(cap => CapabilityContractIdentity.Version(cap) != change.SourceVersion))
+                throw new PlanningConflictException("The selected schema change must identify one exact retained MCP contract.");
+
+            var selected = new CapabilitySummary(original.Id, CapabilityDiscovery.SourceId(server), method, original.Description,
+                original.StepType, original.EffectKind, change.DestinationVersion);
+            var current = await runtime.ResolveAsync(selected, ct);
+            // Recompute the destination identity from the original invocation and authority
+            // metadata with only the two runtime-observed schemas exchanged.
+            var expected = JsonSerializer.SerializeToNode(original, PlanningJsonContext.Default.PlanningCapability)!
+                .Deserialize(PlanningJsonContext.Default.PlanningCapability)!;
+            expected.InputSchema = current.InputSchema;
+            expected.OutputSchema = current.OutputSchema;
+            if (current.Version != change.DestinationVersion || CapabilityContractIdentity.Version(current) != current.Version ||
+                CapabilityContractIdentity.Version(expected) != current.Version)
+                throw new PlanningConflictException("The runtime contract differs from the selected schema change.");
+            replacements.Add(original.Id, current);
+            evidence.Add((JsonNode)new JsonObject { ["capabilityId"] = original.Id, ["sourceVersion"] = original.Version,
+                ["destinationVersion"] = current.Version });
+        }
+        foreach (var contracts in new[] { known, state.Catalog!.Capabilities, state.Discovery.Resolved })
+            for (var i = 0; i < contracts.Count; i++)
+                if (replacements.TryGetValue(contracts[i].Id, out var current)) contracts[i] = current;
+        state.Request.Options[SourceOption]!["schemaChanges"] = evidence;
     }
 }

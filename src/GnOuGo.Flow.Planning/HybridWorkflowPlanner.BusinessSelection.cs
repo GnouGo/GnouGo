@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
 
 namespace GnOuGo.Flow.Planning;
 
@@ -12,19 +13,14 @@ public sealed partial class HybridWorkflowPlanner
         if (state.PendingCall is null) construction.IssuedBaseHash = PlanningConstruction.Hash(state.Plan);
         else if (construction.IssuedBaseHash != PlanningConstruction.Hash(state.Plan))
             throw new PlanningConflictException("The issued business selection no longer matches its retained accepted work.");
+        LLMRequest? issued = null;
         var response = await CompactCallAsync(state, runtime, PlanningCompactConstruction.SelectPurpose, () =>
-            PlanningCompactConstruction.SelectionRequest(state), ct);
+            PlanningCompactConstruction.SelectionRequest(state), ct, completedRequest: request => issued = request);
         if (construction.IssuedBaseHash != PlanningConstruction.Hash(state.Plan))
             throw new PlanningConflictException("The completed business selection no longer matches its accepted baseline.");
-        var action = response["action"] as JsonObject;
-        var payload = action?["kind"]?.ToString() switch
-        {
-            "block" => "block", "completion" => "completionRequirementIds",
-            "evidence" => "evidenceRequests", "clarification" => "clarifications", _ => null
-        };
-        if (response.AsObject().Count != 1 || action is null || action.Count != 2 || payload is null || action[payload] is null)
-            PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/action", "Return exactly one offered business-selection action and its required payload.");
-        if (action!["evidenceRequests"] is JsonArray evidence)
+        var selected = ConstructionDecisionActions.Selected(issued!.StructuredOutputSchema!, response);
+        var action = response["action"]!;
+        if (selected == ConstructionAction.ReadEvidence && action["evidenceRequests"] is JsonArray evidence)
         {
             PlanningConstruction.LoadEvidence(state, evidence.Select(value => value!.ToString()).ToList(), followup: next =>
             {

@@ -28,7 +28,20 @@ and any uncovered part of the application hold remain in the campaign. Run a fre
 `financial-audit` before admitting an independent session and preserve its
 execution and verification reserve.
 
+When a run uses a supplement, pass the same `--limit-to-supplement <reference>`
+to `financial-audit`. The report includes the authorized allowance and the
+HTTP exposure charged to it alongside campaign totals and application holds.
+
+An owner can have both a reissued generation and a later terminal reservation.
+When inspecting that later reservation, the campaign verifies the earlier
+generation's matching journals and existing reissue closure. The earlier request
+continues to account for its own physical hold and any uncovered application cost.
+
 ## Report exported runs
+
+Use `--inspection-index-only` on a live run to export the paged call and event
+index. Each call includes its session-owned export path. An authorized inspection
+session can retrieve its full exchange from the encrypted journal.
 
 ```sh
 dotnet run --project tests/GnOuGo.Agent.Planning.Benchmark -- --scenario-report run-a.json run-b.json
@@ -40,12 +53,69 @@ To report an authenticated Server run by its campaign record key, use the same b
 
 ## Live qualification
 
+The `scenario-outcome` view also reports admitted calls by phase, known planning tokens, closed and total requirements, public bindings, answer batches and recorded operator revisions. A missing historical field is null. A stopped owner can retain a pre-dispatch financial refusal in its last request even after its pending call has been resolved. Inspect the retention disposition for subsequent operator actions.
+
+Use `--schema-portability financial-audit --measure-reads --workspace <workspace> --campaign <campaign>` to time a cold and a warm read of the same ledger under the campaign lease. The audit checks the two totals for equality and times application hold verification separately. For a single physical exchange, `--schema-portability inspect-http-request --workspace <workspace> --campaign <campaign> --request-id <issued-id>` reports native body bytes and available timing boundaries. The send-to-headers interval includes transport and network time. The headers-to-completion interval includes stream transfer, decoding and local processing.
+
+Run `dotnet run -c Release --project tests/GnOuGo.Flow.Planning.Smoke -- --compare-literal` to compare separate and combined intent decisions in one local process. The first pair warms both paths. Each row reconciles serialized request components, recovers the global review, approves the exact artifact and checks the executed numeric output. The model responses in this measurement are scripted.
+
 Live campaigns use the tenant's encrypted evidence store. Before dispatch, inspect the existing campaign, captured model and tariffs, authorization, outstanding reservations, execution reserve and remaining balance. Planning, approval, effectful execution and caller verification have separate authority. Each physical retry consumes its own admission. An unresolved response keeps its reservation and requires exact-request reconciliation before another attempt. Parameter changes and operator revisions retain their own provenance.
 
 Use `--schema-portability report` to compare matching source, model, limits and cohorts. Its qualification gate requires consecutive fresh runs and both Collections variants. The local code-review oracle checks the pinned checkout and report. The workbook oracle checks observations, exact rows and cleanup. DeckCraft qualification reopens the native presentations and checks the caller's downloads.
 
 The [PR #120 scenario outcomes](../../docs/evidence/pr120-live-qualification/outcomes.json) record the source revisions, observed deliverables, attempts, durations, measured costs and outstanding reservations.
 
+After a Release build, run `pwsh -File tests/GnOuGo.Agent.Planning.Benchmark/Test-QualificationBuild.ps1`
+from the checkout. It compares assembly source revisions, records SHA-256 hashes,
+pins the source-built Cmd MCP executable and runs the historical Cmd and Browser
+regressions sequentially. Use `-ManifestOnly` to capture the binary identity.
+
+Add `--measure-stages` to a live Server run to capture timestamped host, planner,
+admission, journal and settlement spans. Nested spans overlap. Intersect their
+boundaries with physical send, header and completion timestamps before summing.
+The benchmark rechecks the publication identity of each retained HTTP journal
+on each admission. A campaign instance can remember up to 64 verified hash and
+reservation comparisons. Changed publications, changed expectations and cold
+processes require an authenticated body read. Other hold dependencies are
+checked independently each time.
+
 Before fresh local code review planning, the runner checks the campaign's completed native SDK Chat Completions attempts on the pinned endpoint and model. A confirmed rejection of an explicit tool reasoning setting fails preflight. If the default was rejected, the runner can capture `none` when a metered success used the same tool definitions and wire settings. The check issues no provider request. Retained sessions keep their original profile. Final verification still requires the SDK to inspect the pinned checkout and deliver the review.
 
+For a retained Server selection, discovery or extension request, run the following command against its existing campaign workspace. It checks the original receipt against the exact issued schema, then measures a freshly prepared request at the same accepted plan. The output reports both request sizes, both schema checks, elapsed preparation time and the accepted plan hash. The command performs no inference or workflow execution.
+
+```sh
+dotnet run --project tests/GnOuGo.Agent.Planning.Benchmark -c Release -- --schema-portability decision-replay --workspace "<campaign workspace>" --campaign "<campaign>" --run "<run>" --revision <issued-revision>
+```
+
+Use `--all-revisions` to enumerate the owner's retained managed revisions. The report counts idle and expired revisions, reports missing issued requests separately from conflicting originals, and verifies representative history reads in memory against their original bytes in every phase that offers them. No request is dispatched. Simulated evidence reads and historical provider responses have distinct counters.
+
+An implementation decision may display a requested historical interface page in its active evidence when the current producer interface still matches it. Replay verifies the displayed value against the archived original under the same evidence key in either location.
+
+To validate each retained response against its original logical request, supply `--original-receipts` in place of `--revision`. This reads the campaign archive and reports paired responses, missing logical requests and missing receipts separately. It also works when managed planning revisions have expired. Regenerating a request still requires its exact retained revision.
+
 The [planner architecture](../../docs/workflow-planning-v9.md) describes construction, approval and replay. The [frozen campaign procedures and authorization history](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/tests/GnOuGo.Agent.Planning.Benchmark/README.md) document the commands and gates used for earlier runs. Their scoped grants apply only to their recorded owners.
+
+A read-only campaign census is available through `decision-replay --all-original-receipts`. It enumerates campaign-owned logical request and receipt keys, verifies paired structured responses, and reports missing records and unsupported unstructured requests separately. `decision-replay --list-runs` lists the owners that can be inspected with `--run`. These modes use the existing workspace and campaign arguments.
+
+Use `extend-budget` under the campaign lease with the fixed old and new ceilings and a stable authorization reference. Pass that reference to `--limit-to-supplement` on each live worker, including a resumed worker. Physical admission counts the full HTTP exposure of requests updated since the grant, any application reservations outside HTTP accounting, and the protected execution reserve during planning. This additional check covers execution attempts and retries across worker restarts. The campaign-wide ceiling continues to cover the full history.
+
+For a stopped Server planning request with an explicit nonretryable billing rejection, `retain-uncertain-request --retention-kind provider-billing-rejection` previews the evidence. It requires a single matching Server and campaign attempt, an error-only response, a correlated provider request identifier, and an outstanding bounded reservation. Applying the preview requires the operator's authorization and the exact evidence hash. The hold stays on the ledger and the old run can no longer be replayed or continued. An invoice or usage receipt is still required to settle its cost.
+
+## Interrupted Server planning
+
+For a settled imported owner, pass `--settled-import --resume-scoped-revision`
+with the current revision and `--verify-scoped-baseline` with its accepted hash.
+If the campaign observer missed the settlement of its last issued call, the
+runner verifies the original observed revision, exact request, both receipts
+and adjacent settled Server revision under the owner lease. The resumption
+records both revision numbers and retains the prior observation fingerprint.
+
+To reissue a confirmed transient provider interruption in `server-live-plan`, supply
+`--resume-interrupted-generation <pending-request-id>`, `--resume-scoped-revision <revision>`
+and `--verify-scoped-baseline <plan-hash>` with the original campaign, owner, planning
+envelope and transport profile. Use the existing supplement reference. The driver
+checks the unexecuted Server checkpoint, exact native and campaign journals, frozen
+tool contracts and all other open reservations before issuing the protected command.
+The first successor dispatch records its link to the original request. The campaign
+keeps the HTTP hold and any excess of the matching application reservation over
+that hold until authoritative usage is available.

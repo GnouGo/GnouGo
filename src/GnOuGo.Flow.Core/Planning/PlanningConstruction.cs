@@ -30,6 +30,10 @@ public sealed class PlanningConstructionState
     public List<string> FailedCandidates { get; set; } = [];
     public List<string> EvidenceRequests { get; set; } = [];
     public JsonObject? Evidence { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? InspectedEvidenceWindow { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RetainedEvidencePage { get; set; }
     public JsonObject? PendingReviewContext { get; set; }
     public string? PendingReviewHash { get; set; }
     public int RequirementCursor { get; set; }
@@ -80,7 +84,18 @@ public sealed class PlanningConstructionCandidate
     public List<string>? AuthorizedPaths { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public JsonObject? LastRejectedRepair { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PlanningRevisionCheckpointState? BeforeInvalidation { get; set; }
 }
+
+/// <summary>Accepted checkpoint metadata temporarily superseded while a revision is under review.</summary>
+public sealed class PlanningRevisionCheckpointState
+{
+    public Dictionary<int, PlanningRevisionCheckpoint> Checkpoints { get; set; } = [];
+    public Dictionary<string, string> RequirementStatuses { get; set; } = [];
+}
+
+public sealed record PlanningRevisionCheckpoint(List<string> InvalidatedTaskIds, bool? BusinessReviewPending);
 
 /// <summary>A bounded edit envelope containing only existing semantic TaskPlan types.</summary>
 public sealed class PlanningConstructionExtension
@@ -108,6 +123,8 @@ public sealed class PlanningConstructionExtension
 
 public sealed class PlanningConstructionCheckpoint
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PlanningCheckpointProgress? Progress { get; set; }
     public int Sequence { get; set; }
     public string BaseHash { get; set; } = "";
     public string PlanHash { get; set; } = "";
@@ -123,6 +140,10 @@ public sealed class PlanningConstructionCheckpoint
     public List<JsonObject> Reviews { get; set; } = [];
     public List<string> InvalidatedTaskIds { get; set; } = [];
 }
+
+/// <summary>Observed at the accepting advance. Historical checkpoints may lack these measurements.</summary>
+public sealed record PlanningCheckpointProgress(int LogicalCalls, double ActiveMilliseconds, decimal? EstimatedCost,
+    string? Currency, int NewBehaviors, int ChangedPublicBindings, int NewlyClosedRequirements);
 
 public sealed class PlanningConstructionRequirement
 {

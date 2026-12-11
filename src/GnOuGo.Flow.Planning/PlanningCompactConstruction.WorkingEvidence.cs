@@ -1,0 +1,194 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
+
+namespace GnOuGo.Flow.Planning;
+
+internal static partial class PlanningCompactConstruction
+{
+    private const int EvidencePageSize = 4;
+    private const int EvidenceDirectorySize = 6;
+    private const string HistoryPrefix = "page:retained-";
+
+    // The durable originals belong to the session. A cursor can only select a
+    // presentation of those bytes. It cannot run the original evidence action.
+    private static JsonObject? WorkingEvidence(PlanningSession state, string purpose, out JsonObject? directory)
+    {
+        directory = null;
+        var construction = state.Construction!;
+        if (construction.Evidence is not { Count: > 1 } originals) return construction.Evidence?.DeepClone().AsObject();
+        if (originals.Count <= 8 && ModelRequestAdmission.EstimateTokens(Encoding.UTF8.GetByteCount(originals.ToJsonString())) <=
+            PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).TargetInputTokens)
+            return originals.DeepClone().AsObject();
+        var compact = State(state);
+        var step = compact.CurrentStep;
+        var required = CurrentPrerequisiteAddresses(state);
+        if (step is not null)
+        {
+            required.UnionWith(step.InputTaskIds.Concat(step.DependencyTaskIds).Select(id => "task:" + id));
+            foreach (var binding in step.Inputs.SelectMany(value => TaskPlanCompiler.Values(value)))
+                if (binding.Kind is "output" or "present" && binding.Source is { } source) required.Add("task:" + source);
+            foreach (var operation in step.OperationIds)
+            {
+                if (FindContract(state, operation) is not { } contract) continue;
+                var identity = ContractIdentity(operation, contract.Version);
+                required.Add("contract:" + identity);
+                required.UnionWith(step.SchemaPointers.Select(pointer => "schema:" + identity + ":" + pointer));
+            }
+            required.UnionWith(step.OutputNames.Select(name => "output:" + name));
+            required.Add("scope:" + step.Scope);
+            if (step.GroupId is { } group) required.Add("group:" + group);
+        }
+        else required.Add("page:interfaces:" + compact.InterfaceOffset.ToString(CultureInfo.InvariantCulture));
+        required.UnionWith((step?.RequirementIds ?? CurrentBlock(state)?.RequirementIds ?? []).Select(id => "requirement:" + id));
+        var lastRead = construction.InspectedEvidenceWindow ?? originals.TakeLast(1).Select(pair => pair.Key).ToList();
+        required.UnionWith(lastRead);
+        // A short list can contain a large archived original beside a live
+        // interface or a chain of normative description pages. Preserve the
+        // active directories and their selectable bindings in this decision.
+        if (originals.Count <= 8)
+            required.UnionWith(originals.Select(item => item.Key).Where(address =>
+                !address.StartsWith("original:", StringComparison.Ordinal) && !address.StartsWith("originalScope:", StringComparison.Ordinal) &&
+                !address.StartsWith("source:", StringComparison.Ordinal) && !address.StartsWith("requirement:", StringComparison.Ordinal)));
+        var active = new JsonObject();
+        var historical = new List<string>();
+        foreach (var (address, value) in originals)
+        {
+            if (required.Contains(address))
+                active[address] = value?.DeepClone();
+            else historical.Add(address);
+        }
+        if (historical.Count == 0) return active;
+        // Keep the description, ports and selected schema fields of an exact
+        // operation adjacent. The version is part of the grouping key.
+        var ordered = historical.OrderBy(Family, StringComparer.Ordinal).ThenBy(key => key, StringComparer.Ordinal).ToArray();
+        var pages = ordered.Chunk(EvidencePageSize).ToArray();
+        // Existing content cursors retain their original identity across an
+        // upgrade. The enclosing issued model request also pins its decision.
+        var basis = DecisionBasis(state, version: 2);
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        var selected = construction.RetainedEvidencePage;
+        var index = 0;
+        if (selected?.Split(':') is ["page", var kind, var position, _] && kind is "retained-values" or "retained-index" or "retained-item" &&
+            int.TryParse(position, NumberStyles.None, CultureInfo.InvariantCulture, out var offset) &&
+            offset < (kind == "retained-item" ? ordered.Length : pages.Length) &&
+            selected == Token(kind["retained-".Length..], offset))
+            index = (kind == "retained-item" ? offset / EvidencePageSize : offset) / EvidenceDirectorySize * EvidenceDirectorySize;
+        string Token(string kind, int offset)
+        {
+            IEnumerable<string> keys = kind switch
+            {
+                "values" => pages[offset],
+                "item" => [ordered[offset]],
+                _ => pages.Skip(offset).Take(EvidenceDirectorySize).SelectMany(page => page)
+            };
+            var identity = new JsonArray(basis);
+            foreach (var key in keys)
+            {
+                if (!hashes.TryGetValue(key, out var hash))
+                    hashes[key] = hash = PlanningGraphCompiler.Fingerprint(originals[key]?.ToJsonString() ?? "null");
+                identity.Add((JsonNode)new JsonArray(key, hash));
+            }
+            return HistoryPrefix + kind + ":" + offset.ToString(CultureInfo.InvariantCulture) + ":" +
+                PlanningGraphCompiler.Fingerprint(identity.ToJsonString());
+        }
+        var rows = new JsonArray();
+        directory = new JsonObject { ["total"] = historical.Count, ["items"] = rows };
+        for (var i = index; i < Math.Min(pages.Length, index + EvidenceDirectorySize); i++)
+        {
+            var token = Token("values", i);
+            var entries = new JsonArray();
+            var values = new JsonObject();
+            foreach (var (member, address) in pages[i].Index())
+            {
+                var item = Token("item", i * EvidencePageSize + member);
+                var entry = new JsonObject { ["original"] = address, ["evidence"] = item };
+                if (address.StartsWith("original:", StringComparison.Ordinal) || address.StartsWith("originalScope:", StringComparison.Ordinal) ||
+                    originals[address] is JsonObject original && original["contextRole"]?.ToString() == "invalidated_original")
+                    entry["status"] = "invalidated_original";
+                entries.Add((JsonNode)entry);
+                if (selected == token || selected == item) values[address] = originals[address]?.DeepClone();
+            }
+            rows.Add((JsonNode)new JsonObject { ["items"] = entries, ["evidence"] = token });
+            if (values.Count > 0) directory["values"] = values;
+        }
+        if (index > 0) directory["previous"] = Token("index", index - EvidenceDirectorySize);
+        if (index + EvidenceDirectorySize < pages.Length) directory["next"] = Token("index", index + EvidenceDirectorySize);
+        return active;
+
+        static string Family(string address)
+        {
+            var parts = address.Split(':', 3);
+            return parts is ["contract" or "description" or "schema" or "port-page" or "schema-page", var identity, ..]
+                ? "operation:" + identity : parts[0];
+        }
+    }
+
+    private static void PresentCurrentInterfacePages(PlanningSession state, JsonObject inspected, JsonObject shown)
+    {
+        // An archived page can describe a former producer. Only the current
+        // accepted directory can reissue bindings, through the ordinary compiler.
+        if (state.Plan is null || state.Construction!.Candidate is not null || State(state).CurrentStep is not null) return;
+        foreach (var (address, value) in inspected.ToArray())
+        {
+            if (address.Split(':') is not ["page", "interfaces", var position] || value is not JsonArray { Count: > 0 } ||
+                !int.TryParse(position, NumberStyles.None, CultureInfo.InvariantCulture, out var offset)) continue;
+            var current = InterfaceDirectory(state, null, offset);
+            if (!JsonNode.DeepEquals(value, current)) continue;
+            inspected.Remove(address);
+            shown[address] = current;
+        }
+    }
+
+    private static IEnumerable<string> HistoryChoices(JsonNode? directory)
+    {
+        if (directory is null) yield break;
+        foreach (var row in directory["items"]!.AsArray().OfType<JsonObject>())
+        {
+            yield return row["evidence"]!.GetValue<string>();
+            foreach (var entry in row["items"]!.AsArray()) yield return entry!["evidence"]!.GetValue<string>();
+        }
+        foreach (var key in new[] { "previous", "next" })
+            if (directory[key] is JsonValue token) yield return token.GetValue<string>();
+    }
+
+    internal static IEnumerable<string> OfferedHistoryChoices(PlanningSession state, JsonObject context)
+    {
+        var directory = context["retainedEvidence"];
+        if (context["stalledEvidence"] is null || directory?["items"] is not JsonArray pages)
+            return HistoryChoices(directory);
+        var displayed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var page in pages.OfType<JsonObject>())
+        {
+            var entries = page["items"]!.AsArray();
+            var visible = 0;
+            foreach (var entry in entries)
+            {
+                if (!AlreadyShown(entry!["original"]!.GetValue<string>())) continue;
+                displayed.Add(entry["evidence"]!.GetValue<string>());
+                visible++;
+            }
+            if (visible == entries.Count) displayed.Add(page["evidence"]!.GetValue<string>());
+        }
+        return HistoryChoices(directory).Where(address => !displayed.Contains(address));
+
+        bool AlreadyShown(string key)
+        {
+            if (state.Construction!.Evidence?.TryGetPropertyValue(key, out var original) != true) return false;
+            return directory["values"] is JsonObject history && history.TryGetPropertyValue(key, out var value) && JsonNode.DeepEquals(original, value) ||
+                context["evidence"] is JsonObject active && active.TryGetPropertyValue(key, out var current) && JsonNode.DeepEquals(original, current);
+        }
+    }
+
+    internal static bool SelectHistoryPage(PlanningSession state, IReadOnlyList<string> requests, string purpose)
+    {
+        if (!requests.Any(address => address.StartsWith(HistoryPrefix, StringComparison.Ordinal))) return false;
+        _ = WorkingEvidence(state, purpose, out var directory);
+        if (requests.Count != 1 || !HistoryChoices(directory).Contains(requests[0], StringComparer.Ordinal))
+            PlanningConstruction.Fail("CONSTRUCTION_EVIDENCE_INVALID", "/evidenceRequests", "Select one exact retained evidence page from the current directory.");
+        state.Construction!.RetainedEvidencePage = requests[0];
+        return true;
+    }
+}

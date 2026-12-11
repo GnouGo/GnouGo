@@ -87,11 +87,15 @@ public sealed partial class KeyVaultRecordStore : IKeyVaultRecordStore, IKeyVaul
         string author,
         CancellationToken ct)
     {
+        var clock = new ReadClock();
         await _databaseGate.WaitAsync(ct);
         try
         {
+            clock.Complete("gate");
             await using var connection = await OpenAsync(ct);
+            clock.Complete("connection");
             var (_, privateKeyPem) = await EnsureDefaultKeyPairAsync(connection, ct);
+            clock.Complete("key_read");
             await using var snapshot = connection.BeginTransaction(deferred: true);
             await using var command = connection.CreateCommand();
             command.Transaction = snapshot;
@@ -117,8 +121,13 @@ public sealed partial class KeyVaultRecordStore : IKeyVaultRecordStore, IKeyVaul
 
             var payload = await ReadEncryptedPayloadAsync(connection, collection, tenantId, key, encryptedValue, ct, snapshot);
             await snapshot.CommitAsync(ct);
+            clock.Complete("snapshot");
             await WriteAuditAsync(connection, collection, tenantId, key, "GetRecord", author, null, ct);
-            var value = DecryptPayload(payload, privateKeyPem);
+            clock.Complete("audit");
+            using var privateKey = RSA.Create();
+            privateKey.ImportFromPem(privateKeyPem);
+            var value = DecryptPayload(payload, privateKey);
+            clock.Complete("decrypt_verify");
             return ToValue(collection, tenantId, key, value, createdAtTicks, updatedAtTicks, storageId);
         }
         finally
@@ -253,8 +262,11 @@ public sealed partial class KeyVaultRecordStore : IKeyVaultRecordStore, IKeyVaul
                 author,
                 $"Returned {encryptedRecords.Count} record(s)",
                 ct);
+            if (encryptedRecords.Count == 0) return [];
+            using var privateKey = RSA.Create();
+            privateKey.ImportFromPem(privateKeyPem);
             var records = encryptedRecords.Select((record, index) => ToValue(collection, tenantId, record.Key,
-                DecryptPayload(payloads[index], privateKeyPem), record.CreatedAtTicks, record.UpdatedAtTicks, record.StorageId)).ToList();
+                DecryptPayload(payloads[index], privateKey), record.CreatedAtTicks, record.UpdatedAtTicks, record.StorageId)).ToList();
             return records;
         }
         finally

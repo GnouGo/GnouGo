@@ -400,6 +400,7 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
         int reviewCount = 0, long reviewInput = 0, int reviewOutput = 0, JsonObject? effectiveTransportPolicy = null,
         PlanningSession? activePlanning = null)
     {
+        using var admission = LiveStageTiming.Source.StartActivity("financial_admission");
         if (RetainedExternalReservationsEur < 0) throw new ArgumentOutOfRangeException(nameof(RetainedExternalReservationsEur));
         if (RetainedExternalReservationsEur > 0)
         {
@@ -797,6 +798,7 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
 
     private async Task CompleteResponseAsync(LLMRequest request, LLMResponse response, BenchmarkHttpJournal journal)
     {
+        using var settlement = LiveStageTiming.Source.StartActivity("settle_provider_response");
         long ReadTokens(params string[] keys)
         {
             foreach (var key in keys)
@@ -834,6 +836,8 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
             var experimentalForecast = state.Request.Options["application_llm_budget"]?["financialForecastMode"]?.ToString() == "experimental_warning" &&
                 state.Request.Options["application_llm_budget"]?["explicitWorkflowLimits"]?.GetValue<bool>() != true;
             var diagnosticFunding = PlanningApplicationBudget.DiagnosticFunding(state.Request);
+            if (state.RequestMeasurements?.SingleOrDefault(row => row.RequestId == request.ClientRequestId)?.ReissuedFrom is { } predecessor)
+                await _campaign.RecordGenerationReissueAsync(state, request, predecessor, ct);
             if (experimentalForecast) input = Math.Max(PlanningConstructionInputPolicy.EffectiveLimit(state.Request, request),
                 checked(JsonSerializer.SerializeToUtf8Bytes(request, PlanningJsonContext.Default.LLMRequest).Length + 256));
             if ((diagnosticFunding is not null || experimentalForecast && RetainedExternalReservationsEur > 0) && !await HasSavedResponseAsync(request, ct))
@@ -887,7 +891,7 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
                     var response = await _client.CallAsync(request, token);
                     await CompleteResponseAsync(request, response, journal!);
                     return response;
-                }, ct, allowHttpRecovery: true);
+                }, ct, allowHttpRecovery: true, planningOwner: state);
         }
         catch (InvalidOperationException error) when (error.Data[BenchmarkCampaign.BudgetRefusalData] is JsonObject refusal &&
             refusal["request_id"]?.ToString() == request.ClientRequestId)

@@ -78,6 +78,10 @@ public sealed class NativeStreamingTests
         else
         {
             var first = observed["FirstOutputAtUtc"]!.GetValue<DateTimeOffset>();
+            var attempt = journal.State!.Attempts[0];
+            Assert.True(attempt.StartedAtUtc <= attempt.SendInvokedAtUtc);
+            Assert.True(attempt.SendInvokedAtUtc <= attempt.HeadersReceivedAtUtc);
+            Assert.True(attempt.HeadersReceivedAtUtc <= attempt.FirstByteAtUtc);
             Assert.True(first - journal.State!.Attempts[0].FirstByteAtUtc >= TimeSpan.FromMilliseconds(90));
             Assert.True(first <= journal.State.Attempts[0].CompletedAtUtc);
         }

@@ -32,6 +32,40 @@ public sealed class RepairPatchTests
         var state = State(); state.Plan!.Root.Tasks[0].ResultType!.Fields.ForEach(f => f.Type.Nullable = false);
         return state;
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReviewedFallbackOutputPointsToItsCompoundEntryGuardWithoutAddingEditAuthority(bool businessFinding)
+    {
+        var state = ValidState();
+        TaskValue Text(string value) => new() { Kind = "string", Text = value };
+        var condition = new TaskValue { Kind = "predicate", Predicate = "and", Items = [
+            new() { Kind = "input", Source = "available" },
+            new() { Kind = "predicate", Predicate = "not_equal", Items = [
+                new() { Kind = "input", Source = "observed" }, new() { Kind = "null" } ] } ] };
+        state.Plan = new() {
+            Inputs = [new() { Name = "available", Type = new() { Kind = "boolean" } },
+                new() { Name = "observed", Type = new() { Kind = "string", Nullable = true } }],
+            Root = new() { Tasks = [new() { Id = "entry", Kind = "conditional", Condition = condition,
+                Body = new() { Outputs = [new("result", Text("ready"))] },
+                Otherwise = new() { Tasks = [new() { Id = "explain", Kind = "sequence",
+                    Body = new() { Outputs = [new("reason", Text("missing"))] } }] } }] } };
+        const string fallback = "/tasks/explain/body/outputs/reason";
+        const string success = "/tasks/entry/body/outputs/result";
+        state.Diagnostics = [new(businessFinding ? "CONSTRUCTION_BUSINESS_REVIEW" : "TECHNICAL", fallback, "Explain the observed failure.")];
+        state.EditablePaths = [fallback, success];
+        state.RevisionScope = [fallback, success];
+        var context = PlanningRepairContext.Build(state);
+        Assert.Equal(2, context["slots"]!.AsArray().Count);
+        var associations = context["fallbackOutputSlotsByCondition"];
+        if (!businessFinding) { Assert.Null(associations); return; }
+        var guard = Assert.Single(associations!.AsObject());
+        Assert.Equal("/tasks/entry/condition", guard.Key);
+        var slot = Assert.Single(guard.Value!.AsArray())!.ToString();
+        Assert.Equal(fallback, context["slots"]!.AsArray().Single(row => row!["id"]!.ToString() == slot)!["location"]!.ToString());
+        Assert.DoesNotContain(guard.Key, state.EditablePaths);
+    }
     internal static IReadOnlyList<PlanningRepairPatch.Slot> Slots(PlanningSession state) => PlanningRepairPatch.Slots(state, PlanningRepairPatch.Template(state)["$defs"]!.AsObject());
     internal static LLMRequest Request(PlanningSession state) => new()
     {

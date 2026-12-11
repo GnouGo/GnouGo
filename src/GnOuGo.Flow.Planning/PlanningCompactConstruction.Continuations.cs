@@ -18,6 +18,9 @@ internal static partial class PlanningCompactConstruction
         JsonObject NavigationText(int maximum) => diagnostic ? PlanningSchemas.String() : Text(maximum);
         var alternatives = new JsonArray(PlanningSchemas.Object(("reason", NavigationText(512)),
             ("disposition", PlanningSchemas.Enum("abandon")), ("prerequisite", PlanningSchemas.Type("null"))));
+        if (!abandonOnly && OpenDependencyScope(state) is { } scope)
+            alternatives.Add((JsonNode)PlanningSchemas.Object(("reason", NavigationText(512)), ("disposition", PlanningSchemas.Enum("relocate")),
+                ("dependencyScope", PlanningSchemas.Enum(scope)), ("prerequisite", PlanningSchemas.Type("null"))));
         var addresses = abandonOnly ? [] : StepOriginalEvidence(state).Concat(PrerequisiteAddresses(state, [])
             .Where(address => !IsOriginalAddress(address))).Distinct(StringComparer.Ordinal).ToArray();
         var active = State(state).SuspendedSteps?.Count(Active) ?? 0;
@@ -44,22 +47,52 @@ internal static partial class PlanningCompactConstruction
         schema["properties"]!["reselectStep"] = new JsonObject { ["anyOf"] = alternatives };
     }
 
+    // A tentative consumer can move inside a plain sequence when its direct
+    // producers are there. Keep branch, iteration, cleanup and group boundaries.
+    private static string? OpenDependencyScope(PlanningSession state)
+    {
+        var construction = state.Construction!;
+        if (state.Plan is null || state.EditablePaths is not null || construction.Candidate?.AuthorizedPaths is not null ||
+            construction.RevisionGuidance is not null || construction.Compact is not { CurrentStep: { } step, ResumingStepId: null } compact ||
+            compact.ReplacementScope is not null || compact.SuspendedSteps?.Any(Active) == true ||
+            step.DependencyTaskIds.Count == 0 || step.BlockId is null || step.BlockId != compact.CurrentBlockId) return null;
+        var symbols = new TaskPlanSymbols(state.Plan);
+        if (!symbols.Tasks.TryGetValue(step.DependencyTaskIds[0], out var first)) return null;
+        var scope = first.Scope;
+        if (scope.Parent is not { } parent || parent.Path != step.Scope || scope.Owner is not { Kind: "sequence", Requires: null } owner ||
+            !parent.Source.Tasks.Contains(owner) || !construction.OpenScopes.Contains(scope.Path, StringComparer.Ordinal) ||
+            !step.DependencyTaskIds.All(id => scope.Source.Tasks.Any(task => task.Id == id))) return null;
+        return construction.Checkpoints.Any(checkpoint => checkpoint.Step?.BlockId == step.BlockId &&
+            checkpoint.Step?.Scope == scope.Path && checkpoint.TaskIds.Except(checkpoint.InvalidatedTaskIds, StringComparer.Ordinal)
+                .Intersect(step.DependencyTaskIds, StringComparer.Ordinal).Any()) ? scope.Path : null;
+    }
+
     internal static PlanningConstructionReselection ReadReselection(PlanningSession state, JsonNode value, JsonNode issuedSchema)
     {
         if (value is not JsonObject || issuedSchema["properties"]?["reselectStep"] is not JsonObject)
             PlanningConstruction.Fail("CONSTRUCTION_RESELECTION_INVALID", "/reselectStep", "Use the issued structured reselection action.");
-        return value.Deserialize(PlanningJsonContext.Default.PlanningConstructionReselection)!;
+        var decision = value.Deserialize(PlanningJsonContext.Default.PlanningConstructionReselection)!;
+        if (decision.Disposition == "relocate")
+        {
+            var action = issuedSchema["properties"]!["reselectStep"]!.DeepClone().AsObject();
+            if (issuedSchema["$defs"] is { } definitions) action["$defs"] = definitions.DeepClone();
+            if (PlanningContractValidation.ValidateInstance(value, action).Count != 0)
+                PlanningConstruction.Fail("CONSTRUCTION_RESELECTION_INVALID", "/reselectStep", "Choose a dependency scope offered by the issued reselection action.");
+        }
+        return decision;
     }
 
     internal static void Reselect(PlanningSession state, PlanningConstructionReselection decision)
     {
         // CallAsync owns string bounds under the issued schema's convention.
         var construction = state.Construction!; var compact = State(state); var step = compact.CurrentStep;
-        if (step is null || decision.Disposition is not ("suspend" or "abandon") ||
+        if (step is null || decision.Disposition is not ("suspend" or "abandon" or "relocate") ||
+            (decision.Disposition == "relocate") != (decision.DependencyScope is not null) ||
+            decision.DependencyScope is { } destination && destination != OpenDependencyScope(state) ||
             decision.Disposition == "suspend" && construction.Candidate?.AuthorizedPaths is not null ||
             string.IsNullOrWhiteSpace(decision.Reason) ||
             (decision.Disposition == "suspend") != (decision.Prerequisite is not null))
-            PlanningConstruction.Fail("CONSTRUCTION_RESELECTION_INVALID", "/reselectStep", "Explicitly abandon this selection or suspend it for one evidenced typed prerequisite.");
+            PlanningConstruction.Fail("CONSTRUCTION_RESELECTION_INVALID", "/reselectStep", "Use an issued disposition with its exact scope or typed prerequisite.");
         PlanningConstructionSuspendedStep? suspended = null;
         var resuming = compact.SuspendedSteps?.SingleOrDefault(item => item.Id == compact.ResumingStepId && Active(item));
         if (decision.Prerequisite is { } need)
@@ -103,6 +136,12 @@ internal static partial class PlanningCompactConstruction
         // The existing action owns validation, rejection history and correction accounting.
         Reselect(state, decision.Reason);
         compact.RejectedSteps[^1]["disposition"] = decision.Disposition;
+        if (decision.DependencyScope is { } target)
+        {
+            compact.ReplacementScope = target;
+            construction.ScopeCursor = construction.OpenScopes.IndexOf(target);
+            compact.RejectedSteps[^1]["dependencyScope"] = target;
+        }
         if (resuming is not null) resuming.Status = suspended is null ? "abandoned" : "resuspended";
         compact.ResumingStepId = null;
         if (suspended is not null) (compact.SuspendedSteps ??= []).Add(suspended);
@@ -201,7 +240,8 @@ internal static partial class PlanningCompactConstruction
             item.Prerequisite.ExpectedType.Kind != "object" ||
             !item.Prerequisite.EvidenceAddresses.Any(address => address.StartsWith(
                 "contract:" + ContractIdentity(operation, ""), StringComparison.Ordinal))) return;
-        var fields = ContinuationViewFields(state, item, ExactContract(state, operation));
+        if (FindContract(state, operation) is not { } contract) return;
+        var fields = ContinuationViewFields(state, item, contract);
         if (fields is null) return;
         // Both the explicit instance and the cited contract are necessary. Keep
         // the producer unchanged and let normal validation own the new value.
@@ -365,16 +405,18 @@ internal static partial class PlanningCompactConstruction
         return context;
     }
 
-    internal static void ReconcileContinuations(PlanningSession state)
+    internal static bool ReconcileContinuations(PlanningSession state)
     {
-        if (state.PendingCall is not null) return;
+        if (state.PendingCall is not null) return false;
         var compact = State(state);
+        var changed = false;
         foreach (var item in compact.SuspendedSteps ?? [])
         {
             if ((Active(item) || item.Status == "implemented") && (!ContinuationCurrent(state, item, requireOpenScope: item.Status != "implemented") || item.ParentId is { } parent &&
                     compact.SuspendedSteps!.Any(ancestor => ancestor.Id == parent && ancestor.Status is "invalidated" or "abandoned")))
             {
                 item.Status = "invalidated";
+                changed = true;
                 if (compact.ResumingStepId == item.Id) compact.ResumingStepId = null;
             }
             else if (item.Status == "resuming" && compact.ResumingStepId == item.Id && compact.CurrentStep is null)
@@ -382,9 +424,11 @@ internal static partial class PlanningCompactConstruction
                 // Rollback clears the tentative selection, but an independent
                 // accepted producer remains eligible for explicit selection.
                 item.Status = "waiting";
+                changed = true;
                 compact.ResumingStepId = null;
             }
         }
+        return changed;
     }
 
     private static void AcceptImplementedConsumer(PlanningSession state)
@@ -459,14 +503,12 @@ internal static partial class PlanningCompactConstruction
         {
             foreach (var (identity, hash) in item.ContractHashes)
             {
-                var matches = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
-                    .Where(capability => { var operation = TaskOperations.Describe(capability); return ContractIdentity(operation.Id, operation.Version) == identity; })
-                    .ToArray();
-                if (matches.Select(ContractHash).Distinct(StringComparer.Ordinal).Count() != 1) return false;
-                matches = matches.DistinctBy(capability => (capability.Id, capability.Version)).ToArray();
-                if (matches.Length != 1 || ContractHash(matches[0]) != hash) return false;
-                var operation = TaskOperations.Describe(matches[0]);
-                _ = ExactContract(state, operation.Id);
+                var separator = identity.IndexOf('@');
+                if (separator <= 0) return false;
+                var original = FindContract(state, Uri.UnescapeDataString(identity[..separator]));
+                if (original is null) return false;
+                var operation = TaskOperations.Describe(original);
+                if (ContractIdentity(operation.Id, operation.Version) != identity || ContractHash(original) != hash) return false;
             }
             foreach (var (address, hash) in item.EvidenceHashes)
             {

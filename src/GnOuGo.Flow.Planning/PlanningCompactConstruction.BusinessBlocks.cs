@@ -78,9 +78,10 @@ internal static partial class PlanningCompactConstruction
     internal static bool CanFinishContinuedBlock(PlanningSession state, PlanningConstructionExtension extension) =>
         extension.CompleteBlock == true && extension.ContinueInScope is null &&
         (BusinessBlockCheckpoints(state).Any(checkpoint => checkpoint.TaskIds.Count > 0) ||
-         extension is { Complete: false, Scope: "/root", Tasks.Count: 0, Always.Count: 0, Outputs.Count: 0, Groups.Count: 0,
+         extension is { Complete: false, Tasks.Count: 0, Always.Count: 0, Outputs.Count: 0, Groups.Count: 0,
              Choices.Count: 0, CloseScopes.Count: 0, ContinuationBinding: null, BoundaryTransitions: null or { Count: 0 } } &&
-         State(state).CurrentStep is { } step && extension.RequirementIds.ToHashSet(StringComparer.Ordinal).SetEquals(step.RequirementIds) &&
+         State(state).CurrentStep is { } step && extension.Scope == step.Scope &&
+         extension.RequirementIds.ToHashSet(StringComparer.Ordinal).SetEquals(step.RequirementIds) &&
          DependencyCompletionBasis(state).Length > 0);
 
     private static bool CanClaimCurrentBlockCompletion(PlanningSession state) =>
@@ -90,7 +91,7 @@ internal static partial class PlanningCompactConstruction
         State(state).CurrentStep is { BlockId: { } block } step &&
         CurrentBlock(state) is { CompletionCheckpoint: null } current && current.Id == block &&
         step.BaseHash == PlanningConstruction.Hash(state.Plan) &&
-        CanFinishContinuedBlock(state, new() { CompleteBlock = true, RequirementIds = step.RequirementIds });
+        CanFinishContinuedBlock(state, new() { Scope = step.Scope, CompleteBlock = true, RequirementIds = step.RequirementIds });
 
     internal static List<string> CandidateCompletionClaims(PlanningSession state) =>
         CandidateCompletesBlock(state) || state.Construction!.Candidate?.AuthorizedPaths is not null
@@ -156,7 +157,13 @@ internal static partial class PlanningCompactConstruction
         // exact interfaces; the ordinary compiler still checks every actual use.
         if (path != step.Scope) { continuation.Inputs.Clear(); continuation.DependencyTaskIds.Clear(); }
         if (State(probe).ReplacementScope is not null) State(probe).ReplacementScope = path;
-        ValidateSelectionStructure(probe, continuation);
+        try { ValidateSelectionStructure(probe, continuation); }
+        catch (PlanningResponseException error) when (error.Diagnostics.Count > 0 &&
+            error.Diagnostics.All(finding => PlanningConstruction.Owns(candidate, finding.Location)))
+        {
+            // Retain a repairable tentative consumer with its compiler finding.
+            return error.Diagnostics;
+        }
         if (continuation.Inputs.Count == 0) return [];
         var validation = InspectImportedInterfaces(probe, continuation);
         // A bad consumer anywhere in the tentative fragment clears all captured

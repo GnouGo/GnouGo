@@ -101,7 +101,7 @@ public sealed class McpProtocolNegotiationTests : IDisposable
                 ["OpenTelemetry__Enabled"] = "false",
                 ["Cmd__AllowedCommands__stdin_fixture__Shell"] = OperatingSystem.IsWindows() ? "powershell" : "sh",
                 ["Cmd__AllowedCommands__stdin_fixture__Script"] = OperatingSystem.IsWindows()
-                    ? "if ([Console]::ReadLine() -ne $null) { throw 'Unexpected inherited input.' }; Write-Output 'stdin closed'"
+                    ? "if ([Console]::ReadLine() -ne $null) { throw 'Unexpected inherited input.' }; [Console]::WriteLine('stdin closed')"
                     : "if IFS= read -r inherited; then printf '%s' 'Unexpected inherited input' >&2; exit 1; fi; printf '%s' 'stdin closed'"
             }
         });
