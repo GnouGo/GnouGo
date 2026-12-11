@@ -159,6 +159,13 @@ internal static class PlanningBusinessProjection
             ["claims"] = new JsonObject { ["completedRequirements"] = Strings(PlanningCompactConstruction.CandidateCompletionClaims(state)),
                 ["workflowComplete"] = candidate.Extension.Complete }
         };
+        if (!global && context["businessBlock"] is not null && PlanningCompactConstruction.CandidateCompletesBlock(candidate))
+        {
+            context["claims"]!["completeBlock"] = true;
+            var bound = plan.Root.Outputs.Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
+            var unbound = (state.Requirements?.Outputs ?? []).Where(output => output.Required && !bound.Contains(output.Name));
+            context["claims"]!["unboundRequiredReturns"] = Strings(unbound.Select(output => output.Name));
+        }
         if (!global && candidate.Hash == candidate.BaseHash && PlanningCompactConstruction.CandidateCompletesBlock(candidate) &&
             PlanningCompactConstruction.ImportedBaseline(state) is not null &&
             construction.Compact?.CurrentStep is { Kind: "close", Prerequisites.Count: > 0 } closure)

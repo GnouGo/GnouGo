@@ -664,6 +664,68 @@
         "scriptedRequests": 4
       }
     ],
-    "code_oracle_permission": "Disposable private full-history SlimFaas clone and its verified cleanup explicitly authorized after DeckCraft and Amazon."
+    "code_oracle_permission": "Disposable private full-history SlimFaas clone and its verified cleanup explicitly authorized after DeckCraft and Amazon.",
+    "publication_checkpoint_263": {
+      "revision": 263,
+      "plan_hash": "b65e46709a5e9b810c84137a2c59790dfd7b05260a8d61a527cbfdf403b8b939",
+      "logical_calls": 100,
+      "physical_calls": 101,
+      "by_phase": {
+        "construction_intent": 2,
+        "construction_local_judge": 36,
+        "construction_select": 14,
+        "construction_implementation": 41,
+        "replan": 7
+      },
+      "settled_eur": "6.6194726166328600405679513185",
+      "unknown_http_attempts": 1,
+      "reserved_eur": "1.7339341692789968652037617556",
+      "active_ms": 7812329.817100001,
+      "accepted_checkpoints": 13,
+      "closed_obligations": 0,
+      "total_obligations": 20,
+      "bound_returns": 0,
+      "required_returns": 6,
+      "applied_replans": 0,
+      "scoped_operator_submissions_this_continuation": [
+        47,
+        51,
+        55,
+        59,
+        63,
+        79,
+        83,
+        120,
+        161,
+        165,
+        169,
+        173,
+        191,
+        207,
+        263
+      ],
+      "execution_attempts": 0,
+      "published": [],
+      "checkpoint_audit": {
+        "campaign_calls": 5510,
+        "settled_eur": "240.40221922419260885943261947",
+        "retained_http_attempts": 22,
+        "http_reserved_eur": "14.660458991558468459632064888",
+        "application_reserved_eur": "2.9889374735633633391222688776",
+        "protected_execution_verification_eur": "8.75",
+        "available_supplement_planning_eur": "10.05294202118124296735016328",
+        "cold_warm_agreement": true
+      },
+      "restart": {
+        "resumed_revision": 263,
+        "continued_revision": 264,
+        "original_source": "e6d8618d0595463275939eb461ba4e53542eb069",
+        "replaced_files": 0,
+        "restaged_input": "illustration.png",
+        "bytes": 16412,
+        "sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548",
+        "provider_dispatches_to_restage": 0
+      }
+    }
   }
 }

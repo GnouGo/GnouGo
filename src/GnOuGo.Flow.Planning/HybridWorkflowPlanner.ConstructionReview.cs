@@ -55,6 +55,10 @@ public sealed partial class HybridWorkflowPlanner
             }).ToArray());
         var purpose = global ? PlanningConstruction.GlobalPurpose : PlanningConstruction.LocalPurpose;
         var instructions = global ? PlanningPromptPresentation.PresentDeliveryChannelGuidance(BusinessReviewInstructions) : BusinessReviewInstructions;
+        if (context["claims"]?["completeBlock"]?.GetValue<bool>() == true)
+            instructions += "\nThe candidate claims this entire business block is complete. Trace each of its success criteria on the applicable paths. " +
+                "Use needs_change when a required effect or caller return belonging to this block is deferred to an open scope. " +
+                "Check its delivery criteria against the actual publicOutputs and unboundRequiredReturns. Unrelated later obligations may remain open.";
         if (context["reconsiderationTargets"] is JsonArray { Count: > 0 })
             instructions += "\nThe correction inspected the listed reconsiderationTargets outside its edit slots. Trace their behavior against the cited obligation and identify the concrete declarations that require correction.";
         if (RestoredRollback(state, candidate) is { } rollback)

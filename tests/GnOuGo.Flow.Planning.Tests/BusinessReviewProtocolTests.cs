@@ -9,6 +9,39 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class BusinessReviewProtocolTests
 {
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task BlockCompletionReviewIdentifiesOutstandingCallerReturns(bool completeBlock, bool global)
+    {
+        var (state, _) = await Ready();
+        var candidate = state.Construction!.Candidate!;
+        candidate.Extension.CompleteBlock = completeBlock;
+        state.Construction.Compact!.CurrentStep!.CloseRequirementIds = [];
+        state.Requirements!.Outputs = [
+            new() { Name = "first", Type = new() { Kind = "number" } },
+            new() { Name = "second", Type = new() { Kind = "number" } },
+            new() { Name = "optional", Required = false, Type = new() { Kind = "number" } }
+        ];
+        candidate.Plan.Root.Outputs.Add(new("first", new() { Kind = "output", Source = "compute", Port = "result" }));
+
+        var (context, request) = HybridWorkflowPlanner.CreateConstructionReviewRequest(PlannerFixture.Clone(state), global);
+        var claims = context["claims"]!;
+        Assert.False(claims["workflowComplete"]!.GetValue<bool>());
+        if (completeBlock && !global)
+        {
+            Assert.True(claims["completeBlock"]!.GetValue<bool>());
+            Assert.Equal("second", Assert.Single(claims["unboundRequiredReturns"]!.AsArray())!.ToString());
+            Assert.Contains("deferred to an open scope", request.Prompt);
+        }
+        else
+        {
+            Assert.Null(claims["completeBlock"]);
+            Assert.Null(claims["unboundRequiredReturns"]);
+        }
+    }
+
     [Fact]
     public async Task RejectedCandidateWithNewOperatorGuidanceReceivesOneFreshReview()
     {
