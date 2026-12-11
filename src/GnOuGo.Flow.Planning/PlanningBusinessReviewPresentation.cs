@@ -31,8 +31,38 @@ internal static class PlanningBusinessReviewPresentation
         PackBindings(context["publicOutputs"]);
         var guide = ShareReviewedObligations(context) ? ValueGuide +
             "\nIn an unchanged prior concern, presentedAt points to the identical full obligation in this request." : ValueGuide;
+        if (ShareRepeatedFields(context))
+            guide += "\nAn action or scope field containing only presentedAt has the exact value at that JSON Pointer in this request. Evaluate it at the referring action or scope. Its own evidence address still identifies the producer.";
         var compact = prompt[..offset] + "\n" + guide + "\n" + PlanningJsonTransport.Prompt(context);
         return JsonEncodedText.Encode(compact).EncodedUtf8Bytes.Length < JsonEncodedText.Encode(prompt).EncodedUtf8Bytes.Length ? compact : prompt;
+    }
+
+    private static bool ShareRepeatedFields(JsonObject context)
+    {
+        var first = new Dictionary<(string Field, string Value), string>();
+        var shared = false;
+        string[] fields = ["arguments", "outputs", "result", "ports", "requires", "condition", "items", "instruction", "meaning", "inputMeaning", "outputMeaning"];
+        foreach (var section in new[] { "actions", "scopes" })
+        {
+            if (context[section] is not JsonArray rows) continue;
+            for (var index = 0; index < rows.Count; index++)
+            {
+                if (rows[index] is not JsonObject row) continue;
+                foreach (var field in fields)
+                {
+                    if (row[field] is not { } value || value is JsonObject { Count: 1 } obj && obj.ContainsKey("presentedAt")) continue;
+                    var exact = value.ToJsonString();
+                    if (exact.Length < 96) continue;
+                    if (first.TryGetValue((field, exact), out var pointer))
+                    {
+                        row[field] = new JsonObject { ["presentedAt"] = pointer };
+                        shared = true;
+                    }
+                    else first.Add((field, exact), $"/{section}/{index}/{field}");
+                }
+            }
+        }
+        return shared;
     }
 
     private static bool ShareReviewedObligations(JsonObject context)

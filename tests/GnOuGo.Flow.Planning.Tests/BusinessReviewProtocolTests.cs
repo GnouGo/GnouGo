@@ -216,6 +216,36 @@ public sealed class BusinessReviewProtocolTests
     [Theory]
     [InlineData("current_block")]
     [InlineData("completed_workflow")]
+    public void RepeatedReviewFieldsResolveAtTheirOwnUseSitesAndKeepRepairedValues(string review)
+    {
+        var instruction = string.Concat(Enumerable.Repeat("Compare the reopened slide and its source observation. ", 32));
+        var original = new JsonObject { ["review"] = review, ["actions"] = new JsonArray(), ["scopes"] = new JsonArray() };
+        var actions = original["actions"]!.AsArray();
+        foreach (var id in new[] { "original", "corrected", "repaired" })
+        {
+            var text = id == "repaired" ? instruction + "Retain the changed chart value." : instruction;
+            actions.Add(new JsonObject { ["id"] = id, ["evidence"] = "task:" + id, ["instruction"] = text,
+                ["outputs"] = new JsonArray(new JsonObject { ["name"] = "report", ["value"] = new JsonArray("string", text) }) });
+        }
+        original["scopes"]!.AsArray().Add(new JsonObject { ["id"] = "/root", ["evidence"] = "scope:/root",
+            ["outputs"] = actions[0]!["outputs"]!.DeepClone() });
+        var prompt = "Review the observed values.\n" + original.ToJsonString();
+        var compact = PlanningBusinessReviewPresentation.CompactValues(prompt);
+        Assert.True(compact.Length < prompt.Length);
+        var shown = JsonNode.Parse(compact[(compact.LastIndexOf("\n{", StringComparison.Ordinal) + 1)..])!;
+        foreach (var (section, index, field) in new[] { ("actions", 1, "instruction"), ("actions", 1, "outputs"), ("scopes", 0, "outputs") })
+        {
+            Assert.Equal("/actions/0/" + field, shown[section]![index]![field]!["presentedAt"]!.ToString());
+            Assert.True(JsonNode.DeepEquals(original[section]![index]![field], shown["actions"]![0]![field]));
+            Assert.Equal(original[section]![index]!["evidence"]!.ToString(), shown[section]![index]!["evidence"]!.ToString());
+        }
+        Assert.True(JsonNode.DeepEquals(actions[2], shown["actions"]![2]));
+        Assert.Equal(prompt, "Review the observed values.\n" + original.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData("current_block")]
+    [InlineData("completed_workflow")]
     public void RepeatedOperationMeaningAndPortsAreShownOnceInTheIssuedReview(string review)
     {
         JsonObject Action(string id, string version, string port) => new()
