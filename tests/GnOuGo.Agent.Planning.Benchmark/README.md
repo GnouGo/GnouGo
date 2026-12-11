@@ -39,6 +39,10 @@ continues to account for its own physical hold and any uncovered application cos
 
 ## Report exported runs
 
+Use `--inspection-index-only` on a live run to export the paged call and event
+index. Each call includes its session-owned export path. An authorized inspection
+session can retrieve its full exchange from the encrypted journal.
+
 ```sh
 dotnet run --project tests/GnOuGo.Agent.Planning.Benchmark -- --scenario-report run-a.json run-b.json
 ```

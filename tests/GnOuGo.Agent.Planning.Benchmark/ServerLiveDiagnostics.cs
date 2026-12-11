@@ -967,7 +967,7 @@ internal static partial class ServerLiveDiagnostics
             if (retained)
             {
                 var saved = await campaign.LoadAsync("planning-evaluation-runs", run) ?? throw new PlanningConflictException("No retained live run.");
-                if (previousForm is null) await ExportInspectionAsync(client, saved["session_id"]!.ToString(), root, run);
+                if (previousForm is null) await ExportInspectionAsync(client, saved["session_id"]!.ToString(), root, run, args.Contains("--inspection-index-only", StringComparer.Ordinal));
                 if (executionOnly || revalidationOnly)
                 {
                     if (previousForm is not null)
@@ -1302,7 +1302,8 @@ internal static partial class ServerLiveDiagnostics
                         report["finished_utc"] = DateTimeOffset.UtcNow;
                         report["planning_finished_utc"] = report["finished_utc"]!.DeepClone();
                         var executeAfterReview = planningPassed && args.Contains("--await-delegated-review", StringComparer.Ordinal);
-                        if (!executeAfterReview) await ExportInspectionAsync(client, id, root, run);
+                        var indexOnly = args.Contains("--inspection-index-only", StringComparer.Ordinal);
+                        if (!executeAfterReview) await ExportInspectionAsync(client, id, root, run, indexOnly);
                         await campaign.SaveAsync("planning-evaluation-runs", run, report);
                         if (!planningPassed)
                         {
@@ -1334,7 +1335,7 @@ internal static partial class ServerLiveDiagnostics
                         }
                         // Large diagnostic histories can take much longer to export than to execute.
                         // Their durable exchange records are already committed under this session.
-                        if (executeAfterReview) await ExportInspectionAsync(client, id, root, run);
+                        if (executeAfterReview) await ExportInspectionAsync(client, id, root, run, indexOnly);
                         break;
                     }
                     await Task.Delay(2000);
@@ -1480,7 +1481,7 @@ internal static partial class ServerLiveDiagnostics
         request.ClientRequestId = null;
         request.ClientRequestId = run + ":probe:" + nonce + ":" + PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(request, PlanningJsonContext.Default.LLMRequest));
     }
-    internal static async Task ExportInspectionAsync(HttpClient client, string id, string root, string run)
+    internal static async Task ExportInspectionAsync(HttpClient client, string id, string root, string run, bool indexOnly = false)
     {
         var output = Path.Combine(root, "artifacts/live-server-20261106", run); Directory.CreateDirectory(output);
         var endpoint = "/api/planning/" + id + "/inspection";
@@ -1511,9 +1512,15 @@ internal static partial class ServerLiveDiagnostics
                 "&callsAfter=" + Uri.EscapeDataString(callCursor.ToJsonString());
             page = await client.GetFromJsonAsync<JsonObject>(endpoint + query) ?? throw new InvalidDataException("Missing inspection page.");
         }
-        foreach (var key in calls.Keys)
+        foreach (var (key, call) in calls)
         {
-            using var response = await client.GetAsync("/api/planning/" + id + "/calls/export?key=" + Uri.EscapeDataString(key), HttpCompletionOption.ResponseHeadersRead);
+            var exportPath = "/api/planning/" + id + "/calls/export?key=" + Uri.EscapeDataString(key);
+            if (indexOnly)
+            {
+                call["exportPath"] = exportPath;
+                continue;
+            }
+            using var response = await client.GetAsync(exportPath, HttpCompletionOption.ResponseHeadersRead);
             response.EnsureSuccessStatusCode();
             var path = Path.Combine(output, "exchange-" + PlanningGraphCompiler.Fingerprint(key) + ".json");
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

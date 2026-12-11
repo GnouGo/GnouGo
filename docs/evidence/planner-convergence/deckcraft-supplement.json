@@ -1065,6 +1065,91 @@
         "providerCalls": 0,
         "externalProductRequests": 0
       }
+    },
+    "final_review_464": {
+      "planning": "final_review",
+      "planning_phase": "review",
+      "planning_revision": 464,
+      "accepted_checkpoints": 23,
+      "closed_requirements": 24,
+      "total_requirements": 24,
+      "bound_public_outputs": 6,
+      "required_public_outputs": 6,
+      "logical_planning_calls": 182,
+      "admitted_calls_by_phase": {
+        "construction_intent": 4,
+        "construction_local_judge": 49,
+        "construction_select": 21,
+        "construction_implementation": 64,
+        "replan": 25,
+        "construction_draft": 12,
+        "construction_discovery": 6,
+        "construction_global_judge": 1
+      },
+      "planning_http_attempts": 183,
+      "elapsed_seconds": "62301.2256457",
+      "planning_elapsed_seconds": "62301.2256457",
+      "planning_unresolved_attempts": 1,
+      "planning_known_eur": "11.228851650378019546376544346",
+      "planning_reserved_eur": "1.7339341692789968652037617556",
+      "artifact_sha256": "f16e13a4fdd342b7912085dd2248a350e873f8b20b2c91c2891c9fc7e68cd208",
+      "plan_sha256": "dbe29504fcee49a024eabaff501e368e902217f0adf9316384242510c619e4d8",
+      "reviewed_tasks": 185,
+      "counted_replans": 13,
+      "dec11_structural_interventions": 17,
+      "dec11_interpretation_reconsiderations": 1,
+      "dec11_clarification_answers": 1,
+      "delegated_test_reviews": 1,
+      "worker": "fc705d99854399e46b4b8436dffdd85d2c888970"
+    },
+    "campaign_before_review_457": {
+      "http_attempts": 5591,
+      "http_known_eur": "244.82306561917693487824139728",
+      "unknown_attempts": 22,
+      "http_reserved_eur": "14.660458991558468459632064888",
+      "application_reservations_eur": "2.9889374735633633391222688776",
+      "execution_reserve_eur": "8.75",
+      "campaign_ceiling_eur": 290,
+      "equal_cold_warm": true
+    },
+    "small_regression_fc705d99": {
+      "results": [
+        42,
+        42,
+        42,
+        42,
+        42,
+        42
+      ],
+      "scripted_requests": 27,
+      "provider_dispatches": 0,
+      "measured_cost_eur": 0,
+      "planning_plus_execution_seconds": 23.1089605,
+      "replans": 0,
+      "scripted_approvals": 6
+    },
+    "first_submitted_form": {
+      "execution": "failed",
+      "deliverable_verified": false,
+      "stop_category": "execution",
+      "execution_http_attempts": 4,
+      "elapsed_seconds": "63270.3143839",
+      "execution_elapsed_seconds": "548.4662555",
+      "execution_source": null,
+      "workflow_run_id": "36643504b94d1807b6fa440aaf933375",
+      "execution_unresolved_attempts": 0,
+      "execution_known_eur": "0.0372556702931956481652222017",
+      "execution_reserved_eur": 0,
+      "workflow": "36643504b94d1807b6fa440aaf933375",
+      "terminal_revision": 285,
+      "original_bytes": 59779,
+      "original_sha256": "3575ae2de83d862376ecd9cdab65948918fe6d4ed673856a0fdcfe0594eed73f",
+      "original_slides_independently_rendered": 8,
+      "vision_reviews": 1,
+      "download_count": 0,
+      "staged_image_released": true,
+      "repair_plan_sha256": "972220b6cbae2920be501cad215b205d65a7b4b6eb08f821207be698ce5abd43",
+      "required_compiler_diagnostics": 0
     }
   }
 }
