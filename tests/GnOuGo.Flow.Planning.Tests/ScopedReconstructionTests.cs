@@ -171,6 +171,7 @@ public sealed class ScopedReconstructionTests
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
+    [InlineData(true, true)]
     public async Task ImportedClaimCitesCurrentOwnersAfterReviewedReconstruction(bool repairAgain, bool ordinaryImport)
     {
         var state = await ReviewedImportedStateAsync(repairAgain, ordinaryImport);
@@ -184,16 +185,33 @@ public sealed class ScopedReconstructionTests
             Objective = "Review the repaired result alongside the retained independent producer.",
             RequirementIds = [.. block.RequirementIds], CloseScopes = [], CloseRequirementIds = [],
             DependencyTaskIds = ["result", "independent"], InputTaskIds = ["result", "independent"],
-            Inputs = [new() { Kind = "present", Source = "result" }, new() { Kind = "present", Source = "independent" }]
+            Inputs = [new() { Kind = "output", Source = "result", Port = "value" }, new() { Kind = "present", Source = "independent" }]
         };
 
         Assert.Equal([1, last.Sequence], PlanningCompactConstruction.DependencyCompletionBasis(state).Select(c => c.Sequence));
-        var prepared = PlanningCompactConstruction.PrepareSelectedClosure(state);
+        var restored = PlannerFixture.Clone(state);
+        var badPort = PlannerFixture.Clone(restored);
+        badPort.Construction!.Compact!.CurrentStep!.Inputs[0].Port = "absent";
+        Assert.Empty(PlanningCompactConstruction.DependencyCompletionBasis(badPort));
+        var prepared = PlanningCompactConstruction.PrepareSelectedClosure(restored);
         Assert.NotNull(prepared);
         var candidate = prepared.Construction!.Candidate!;
         Assert.Equal(last.PlanHash, candidate.Hash);
         Assert.True(HybridWorkflowPlanner.NeedsBusinessReview(prepared, candidate));
         Assert.Null(prepared.ApprovedHash);
+        var runtime = new WorkflowPlanningRuntime(new WorkflowEngine { LLMClient = new CurrentPlanningFixture.LiteralModel() },
+            (_, _) => Task.CompletedTask);
+        prepared.Status = PlanningStatus.Generating;
+        var planner = new HybridWorkflowPlanner();
+        for (var turn = 0; turn < 3 && prepared.Construction!.Candidate is not null; turn++)
+            prepared = await planner.AdvanceAsync(prepared, new() { ExpectedRevision = prepared.Revision }, runtime, PlannerFixture.Ct);
+        var reopened = PlannerFixture.Clone(prepared);
+        var closure = reopened.Construction!.Checkpoints[^1];
+        Assert.Equal(last.PlanHash, closure.PlanHash);
+        Assert.Equal("close", closure.Step!.Kind);
+        var blocks = PlanningCompactConstruction.SelectionContext(reopened)["importedBaseline"]!["reviewedBlocks"]!.AsArray();
+        Assert.Contains(blocks, item => item!["checkpoint"]!.GetValue<int>() == closure.Sequence &&
+            item["reviewedProducerCount"]!.GetValue<int>() == 2);
         Assert.Contains("result", history[0].InvalidatedTaskIds);
         if (ordinaryImport)
         {

@@ -7,6 +7,40 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class BusinessProgressTests
 {
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("prerequisite_bound", false)]
+    [InlineData("dependency_satisfied", false)]
+    [InlineData("checkpoint_accepted", false)]
+    public void ReadsOfDifferentPagesRetainTheBusinessBlockerAcrossRestart(string? signal, bool stalled)
+    {
+        var state = PlannerFixture.Session();
+        state.Requirements = PlannerFixture.Requirements();
+        state.Requirements.Outputs = [new() { Name = "deliverable", Type = new() { Kind = "string" }, Required = true }];
+        state.Construction!.Requirements = [new() { Id = "message" }];
+        state.StrategyAttempts = [];
+        state.RequestMeasurements = [];
+        for (var index = 0; index < 2; index++)
+        {
+            var id = "issued-" + index;
+            state.StrategyAttempts.Add(new() { ["requestId"] = id, ["phase"] = "construction_implementation",
+                ["strategy"] = new JsonObject { ["action"] = new JsonObject { ["evidenceRequests"] = new JsonArray("page:interfaces:" + index) } } });
+            state.RequestMeasurements.Add(new() { RequestId = id, Admission = "admitted", Result = "complete",
+                Transitions = [new(index, "new_evidence", 1, 0, 0, 0) { Signals = index == 0 && signal is not null ? [signal] : ["evidence_consultation"] }] });
+        }
+        state.ModelCalls = 2;
+        state.ActiveMilliseconds = 130;
+        state.Usage = new() { CostEstimateAvailable = true, EstimatedCost = 0.02m, EstimatedCostCurrency = "EUR" };
+        var context = new JsonObject();
+        PlanningCompactConstruction.AddEvidenceStall(PlannerFixture.Clone(state), context);
+        if (!stalled) { Assert.Null(context["stalledEvidence"]); return; }
+        var result = context["stalledEvidence"]!;
+        Assert.Equal(2, result["consecutiveReadCalls"]!.GetValue<int>());
+        Assert.Equal("deliverable", Assert.Single(result["missingOutputs"]!.AsArray())!.ToString());
+        Assert.Equal(130d, result["sinceAcceptedBehavior"]!["activeMs"]!.GetValue<double>());
+        Assert.Equal(0.02m, result["sinceAcceptedBehavior"]!["estimatedCost"]!.GetValue<decimal>());
+    }
+
     [Fact]
     public void DurableCheckpointUsesFinalHostClockAndCostOnlyForTheNewMilestone()
     {

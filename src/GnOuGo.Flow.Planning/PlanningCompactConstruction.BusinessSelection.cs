@@ -96,11 +96,26 @@ internal static partial class PlanningCompactConstruction
     private static JsonObject SelectionContext(PlanningSession state, SelectionFacts facts)
     {
         var ids = facts.RequirementIds;
-        var originals = OriginalRequirementRows(state, ids.Concat(EvidenceRequirementIds(state)).Distinct(StringComparer.Ordinal)).OfType<JsonObject>();
+        var requested = EvidenceRequirementIds(state);
+        var shown = ids.Concat(requested).ToHashSet(StringComparer.Ordinal);
+        var compact = State(state);
+        var sources = ImportedBaseline(state) is not null && ids.Length > 8
+            ? compact.Sources.Where(source => source.Indexed).ToDictionary(source => source.Id, StringComparer.Ordinal) : null;
+        var focus = sources is null ? null : SelectionAnchor(state).Select(item => item.Id).Concat(requested).ToHashSet(StringComparer.Ordinal);
+        JsonNode Original(PlanningRequirement requirement)
+        {
+            var id = requirement.Id;
+            var text = requirement.Description;
+            if (sources is not null && !focus!.Contains(id) &&
+                compact.RequirementSources.TryGetValue(id, out var links) && links.Count > 0 &&
+                links.All(link => sources.TryGetValue(link, out var source) && source.Version == PlanningGraphCompiler.Fingerprint(source.Text)) &&
+                string.Concat(links.Select(link => sources[link].Text)) == text)
+                return new JsonObject { ["id"] = id, ["evidence"] = List(links.Select(link => "source:" + link)) };
+            return new JsonObject { ["id"] = id, ["original"] = text };
+        }
         var context = new JsonObject
         {
-            ["requirements"] = new JsonArray(originals.Select(row => (JsonNode)new JsonObject
-                { ["id"] = row["id"]!.DeepClone(), ["original"] = row["original"]!.DeepClone() }).ToArray()),
+            ["requirements"] = new JsonArray(state.Requirements!.Outcomes.Where(item => shown.Contains(item.Id)).Select(Original).ToArray()),
             ["globalConstraints"] = new JsonArray(OriginalGlobalRows(state).OfType<JsonObject>().Select(row => (JsonNode)new JsonObject
                 { ["id"] = row["id"]!.DeepClone(), ["text"] = row["text"]!.DeepClone() }).ToArray()),
             ["remainingObligations"] = List(ids),
@@ -111,14 +126,14 @@ internal static partial class PlanningCompactConstruction
         var pageOrder = VisibleOriginalPageOrder(state, context);
         if (ImportedBaseline(state) is { } imported && state.Plan is { } current)
         {
-            var surviving = imported.TaskIds.Except(imported.InvalidatedTaskIds, StringComparer.Ordinal)
-                .Intersect(new TaskPlanSymbols(current).Tasks.Keys, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+            var symbols = new TaskPlanSymbols(current);
+            var surviving = imported.TaskIds.Except(imported.InvalidatedTaskIds, StringComparer.Ordinal).Count(symbols.Tasks.ContainsKey);
             context["importedBaseline"] = new JsonObject
             {
-                ["survivingTaskCount"] = surviving.Count,
+                ["survivingTaskCount"] = surviving,
                 ["associatedRequirements"] = List(imported.RequirementIds),
                 ["publicBindings"] = List(current.Root.Outputs.Select(o => o.Name)),
-                ["reviewedBlocks"] = ReviewedBaselineBlocks(state, surviving),
+                ["reviewedBlocks"] = ReviewedBaselineBlocks(state, imported, symbols),
                 ["guidance"] = "Reuse the existing tasks. Continue from freshly reviewed blocks to the remaining obligations and missing deliverable bindings. A planned result still requires execution."
             };
         }
@@ -136,6 +151,7 @@ internal static partial class PlanningCompactConstruction
                 ["need"] = item.Item.Prerequisite.Need, ["basis"] = "model_authored_prerequisite" }).ToArray());
         if (needs.Count > 0) context["unresolvedNeeds"] = needs;
         if (CurrentRepeat(state) is { } repeat) context["repeatedDecision"] = RepeatContext(state, repeat);
+        AddEvidenceStall(state, context);
         // A retry must see the rejected business action, while implementation
         // diagnostics and their technical identities remain in their own context.
         var findings = new JsonArray(state.Diagnostics.Where(diagnostic => diagnostic.Required &&
@@ -151,7 +167,7 @@ internal static partial class PlanningCompactConstruction
         state.Construction!.Checkpoints.FirstOrDefault() is { Sequence: 1, Step: null } first &&
         first.Fragment["transition"]?.ToString() == "accepted_plan_baseline" ? first : null;
 
-    private static JsonArray ReviewedBaselineBlocks(PlanningSession state, IReadOnlySet<string> surviving)
+    private static JsonArray ReviewedBaselineBlocks(PlanningSession state, PlanningConstructionCheckpoint imported, TaskPlanSymbols symbols)
     {
         var result = new JsonArray();
         foreach (var block in State(state).Blocks ?? [])
@@ -161,9 +177,11 @@ internal static partial class PlanningCompactConstruction
             if (checkpoint is not { TaskIds.Count: 0, Step: { Kind: "close", DependencyTaskIds.Count: > 0 } step } ||
                 step.BlockId != block.Id || checkpoint.PlanHash != checkpoint.BaseHash ||
                 checkpoint.Fragment["completeBlock"]?.GetValue<bool>() != true ||
-                !step.DependencyTaskIds.All(surviving.Contains) ||
+                !step.DependencyTaskIds.All(symbols.Tasks.ContainsKey) ||
                 BusinessBlockReview(state, block)?["reviewedTaskIds"] is not JsonArray reviewed ||
                 step.DependencyTaskIds.Except(reviewed.Select(id => id!.ToString()), StringComparer.Ordinal).Any()) continue;
+            var owners = ImportedClaimOwners(state, imported, step.DependencyTaskIds);
+            if (owners.Length == 0 || owners.Any(owner => owner.Sequence >= sequence)) continue;
             result.Add((JsonNode)new JsonObject
             {
                 ["objective"] = block.Objective, ["plannedResults"] = List(block.ExpectedResults),
@@ -181,8 +199,8 @@ internal static partial class PlanningCompactConstruction
         foreach (var row in context["requirements"]!.AsArray().OfType<JsonObject>())
         {
             var id = row["id"]!.ToString();
-            if (compact.RequirementSources.TryGetValue(id, out var sources) && sources is [var only])
-                shown[only] = (id, row["original"]!.ToString());
+            if (row["original"] is { } original && compact.RequirementSources.TryGetValue(id, out var sources) && sources is [var only])
+                shown[only] = (id, original.ToString());
         }
         foreach (var row in context["globalConstraints"]!.AsArray().OfType<JsonObject>())
         {

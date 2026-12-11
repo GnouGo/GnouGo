@@ -23,6 +23,7 @@ internal static partial class PlanningCompactConstruction
             context["repeatedDecision"] = RepeatContext(state, attempt);
             instructions += "\nThe previous decision repeated on the same evidence and behavior. Choose an offered contribution to an open requirement or missing output, request a specific missing fact, or submit an offered completion claim.";
         }
+        AddEvidenceStall(state, context);
         if (state.Construction?.RevisionGuidance is { } guidance)
         {
             if (purpose is DiscoveryPurpose or PlanningConstruction.DraftPurpose && context["acceptedRevision"] is null &&
@@ -119,6 +120,45 @@ internal static partial class PlanningCompactConstruction
         if (State(state).SuspendedSteps?.LastOrDefault(Active) is { } consumer)
             result["missingPrerequisite"] = consumer.Prerequisite.Need;
         return result;
+    }
+
+    internal static void AddEvidenceStall(PlanningSession state, JsonObject context)
+    {
+        var attempts = state.StrategyAttempts;
+        if (attempts is not { Count: >= 2 } || state.RequestMeasurements is null) return;
+        var block = State(state).CurrentBlockId;
+        using var calls = state.RequestMeasurements.Where(row => row.Admission == "admitted").Reverse().GetEnumerator();
+        var count = 0;
+        foreach (var attempt in attempts.AsEnumerable().Reverse())
+        {
+            if (!calls.MoveNext()) break;
+            var row = calls.Current;
+            if (row.Result != "complete" || row.RequestId != attempt["requestId"]?.ToString() ||
+                attempt["blockId"]?.ToString() != block || attempt["strategy"]?["action"]?["evidenceRequests"] is not JsonArray { Count: > 0 } ||
+                row.Transitions is not { Count: > 0 } transitions || transitions.Any(change =>
+                    change.ProductiveChanges > 0 || change.CompletedRequirements > 0 || change.Kind == "prerequisite_binding" ||
+                    change.Signals?.Any(signal => signal is "prerequisite_bound" or "dependency_satisfied" or "checkpoint_accepted") == true)) break;
+            count++;
+        }
+        if (count < 2) return;
+        var last = attempts[^1];
+        var stalled = RepeatContext(state, last);
+        stalled.Remove("previousRequest");
+        stalled["lastRequest"] = last["requestId"]?.DeepClone();
+        stalled["consecutiveReadCalls"] = count;
+        stalled["sinceAcceptedBehavior"] = PlanningProgress.DeliveryIntervals(state)?["sinceAcceptedBehavior"]?.DeepClone();
+        if (state.Phase == SelectPurpose)
+            stalled["next"] = "Choose a remaining obligation connected to a missing result, or clarify its specific unresolved prerequisite.";
+        else
+        {
+            var addresses = last["strategy"]!["action"]!["evidenceRequests"]!.AsArray();
+            stalled["lastEvidence"] = new JsonArray(addresses.Take(3).Select(address => address?.DeepClone()).ToArray());
+            if (addresses.Count > 3) stalled["lastEvidenceCount"] = addresses.Count;
+            if (state.Diagnostics.FirstOrDefault(d => d.Required) is { } diagnostic)
+                stalled["blocker"] = new JsonObject { ["code"] = diagnostic.Code, ["location"] = diagnostic.Location, ["message"] = diagnostic.Message };
+            stalled["next"] = "Use an offered fragment, group call or closure to advance an open obligation or missing output. If a necessary fact is still unavailable, identify the exact prerequisite and request it.";
+        }
+        context["stalledEvidence"] = stalled;
     }
 
     internal static JsonObject CompactSelectedProducerContractMetadata(JsonObject context)

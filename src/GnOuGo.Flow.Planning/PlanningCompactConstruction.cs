@@ -565,7 +565,18 @@ internal static partial class PlanningCompactConstruction
             remaining.IntersectWith(block.RequirementIds);
             if (remaining.Count == 0) remaining.UnionWith(block.RequirementIds);
         }
-        var first = originals.FindIndex(requirement => remaining.Contains(requirement.Id));
+        var first = -1;
+        if (ImportedBaseline(state) is not null && state.Plan is { } plan)
+        {
+            var missing = (state.Requirements.Outputs ?? []).Where(output => output.Required &&
+                plan.Root.Outputs.All(binding => binding.Name != output.Name)).Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
+            var deliverySources = State(state).Sources.Where(source => source.Indexed &&
+                source.Outputs?.Any(output => missing.Contains(output.Name)) == true).Select(source => source.Id).ToHashSet(StringComparer.Ordinal);
+            first = originals.FindIndex(requirement => remaining.Contains(requirement.Id) &&
+                (requirement.Commitments?.Any(commitment => commitment.Result?.Output is { } name && missing.Contains(name)) == true ||
+                 State(state).RequirementSources.GetValueOrDefault(requirement.Id)?.Any(deliverySources.Contains) == true));
+        }
+        if (first < 0) first = originals.FindIndex(requirement => remaining.Contains(requirement.Id));
         return first < 0 ? originals.Take(1).ToArray() :
             RequirementPage(state, first).Where(requirement => remaining.Contains(requirement.Id)).ToArray();
     }

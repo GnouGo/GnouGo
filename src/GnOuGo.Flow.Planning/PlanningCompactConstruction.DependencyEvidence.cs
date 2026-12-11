@@ -361,13 +361,14 @@ internal static partial class PlanningCompactConstruction
         else if (!sources.SetEquals(cited) || step.Prerequisites?.Count > 0) return [];
         foreach (var input in step.Inputs)
         {
-            if (input is not { Source: { } id, SelectedFields: null } || !symbols.Tasks.TryGetValue(id, out var site) || site.Scope.Path != step.Scope)
-                return [];
-            if (input is { Kind: "present", Port: null }) continue;
-            if (input.Kind != "output" || input.Port is { } port && !NavigationPorts(state, site.Task).Contains(port, StringComparer.Ordinal))
+            if (input is not { Source: { } id, SelectedFields: null } || !symbols.Tasks.TryGetValue(id, out var site) ||
+                site.Scope.Path != step.Scope || input is not ({ Kind: "present", Port: null } or { Kind: "output" }))
                 return [];
         }
-        if (!WholeResultsResolve(state, step)) return [];
+        // Navigation is paged. Only the compiler can establish that every cited port,
+        // whole result or completion signal is visible at this exact boundary.
+        var validation = InspectImportedInterfaces(state, step);
+        if (!validation.Interfaces.TryGetValue(step.Scope, out var available) || available.Count != step.Inputs.Count) return [];
         foreach (var name in step.OutputNames)
         {
             var bindings = plan.Root.Outputs.Where(output => output.Name == name).ToArray();
@@ -376,22 +377,27 @@ internal static partial class PlanningCompactConstruction
         }
         if (imported is not null)
         {
-            if (cited.IsSubsetOf(imported.TaskIds.Except(imported.InvalidatedTaskIds, StringComparer.Ordinal))) return [imported];
-            if (ReviewedReconstructionBaseline(state, allowBlockCompletions: true) != imported) return [];
-            // A reviewed replacement also revalidates its downstream producers. Attribute
-            // each citation to its latest owning checkpoint on the verified revision chain.
-            var owners = new HashSet<PlanningConstructionCheckpoint>();
-            foreach (var id in cited)
-            {
-                var owner = construction.Checkpoints.LastOrDefault(checkpoint => checkpoint.TaskIds.Contains(id));
-                if (owner is null || owner.InvalidatedTaskIds.Contains(id)) return [];
-                owners.Add(owner);
-            }
-            return construction.Checkpoints.Where(owners.Contains).ToArray();
+            return ImportedClaimOwners(state, imported, cited);
         }
         var contributions = construction.Checkpoints.Where((checkpoint, index) => SelectedCheckpointResult(state, index) is not null &&
             checkpoint.TaskIds.Any(sources.Contains)).ToArray();
         return CoversDependencyInputs(state, sources, contributions) ? contributions : [];
+    }
+
+    private static PlanningConstructionCheckpoint[] ImportedClaimOwners(PlanningSession state, PlanningConstructionCheckpoint imported,
+        IEnumerable<string> cited)
+    {
+        var history = state.Construction!.Checkpoints;
+        var owners = new HashSet<PlanningConstructionCheckpoint>();
+        foreach (var id in cited)
+        {
+            var owner = history.LastOrDefault(checkpoint => checkpoint.TaskIds.Contains(id));
+            if (owner is null || owner.InvalidatedTaskIds.Contains(id)) return [];
+            owners.Add(owner);
+        }
+        if (owners.Any(owner => owner != imported) && ReviewedReconstructionBaseline(state, allowBlockCompletions: true) != imported)
+            return [];
+        return history.Where(owners.Contains).ToArray();
     }
 
     private static string? ImportedSequenceFrontier(PlanningSession state, TaskPlanSymbols symbols, PlanningConstructionCheckpoint imported)
