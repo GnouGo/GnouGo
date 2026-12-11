@@ -116,6 +116,40 @@ public sealed class BusinessReviewProtocolTests
     }
 
     [Fact]
+    public async Task OversizedBusinessRepairPacksCollectedValuesAndKeepsItsEditScope()
+    {
+        var (state, _) = await Ready();
+        var flattened = JsonNode.Parse("""
+            {"kind":"flatten","items":[{"kind":"output","source":"review","port":"observations"}],
+             "members":[],"text":null,"number":null,"boolean":null,"port":null,"source":null,"predicate":null}
+            """)!;
+        var unfamiliar = flattened.DeepClone().AsObject();
+        unfamiliar["version"] = 2;
+        var scope = new JsonObject { ["allowedPaths"] = new JsonArray("/tasks/final/condition") };
+        var context = new JsonObject
+        {
+            ["review"] = "current_block", ["repair"] = scope.DeepClone(),
+            ["actions"] = new JsonArray(Enumerable.Range(0, 100).Select(i => (JsonNode)new JsonObject
+            {
+                ["id"] = $"check_{i}", ["items"] = flattened.DeepClone(), ["condition"] = unfamiliar.DeepClone()
+            }).ToArray())
+        };
+        var schema = JsonNode.Parse("""{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}""")!.AsObject();
+        var original = PlanningCompactConstruction.Request("Review the current finding.", context, schema, "replan");
+        var issued = PlanningModelCalls.PrepareRequest(state, "replan", original.Prompt, schema, null, null, out _);
+        var shown = PlanningRepairPatch.RequestContext(issued);
+
+        Assert.True(issued.Prompt.Length < original.Prompt.Length);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""["flatten",[["output","review","observations"]]]"""),
+            shown["actions"]![0]!["items"]));
+        Assert.True(JsonNode.DeepEquals(unfamiliar, shown["actions"]![0]!["condition"]));
+        Assert.True(JsonNode.DeepEquals(scope, shown["repair"]));
+        var shortRequest = PlanningModelCalls.PrepareRequest(state, "replan", "Review the finding.\n{}", schema, null, null, out _);
+        Assert.True(JsonNode.DeepEquals(shortRequest.StructuredOutputSchema, issued.StructuredOutputSchema));
+        Assert.True(JsonNode.DeepEquals(flattened, context["actions"]![0]!["items"]));
+    }
+
+    [Fact]
     public void SmallReviewKeepsItsNamedValues()
     {
         const string prompt = "Review the behavior.\n" + """{"review":"current_block","actions":[{"condition":{"kind":"boolean","boolean":true}}]}""";

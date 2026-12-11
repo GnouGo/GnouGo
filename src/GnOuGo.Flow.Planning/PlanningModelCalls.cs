@@ -89,7 +89,7 @@ internal static partial class PlanningModelCalls
         if (ReissueSource(state) is not null) request.DisableTransportRetries = true;
         request.Prompt = PlanningPromptPresentation.ShareDuplicateContractSchemas(request.Prompt);
         evidenceAddresses = PrepareEvidenceAddresses(state, request);
-        if (purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose &&
+        if (purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose or "replan" &&
             ModelRequestAdmission.EstimateTokens(request) > PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose))
             request.Prompt = PlanningBusinessReviewPresentation.CompactValues(request.Prompt);
         if (request.StructuredOutputSchema?["$defs"] is JsonObject)

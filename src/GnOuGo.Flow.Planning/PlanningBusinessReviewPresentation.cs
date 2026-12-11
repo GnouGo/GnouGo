@@ -6,7 +6,7 @@ namespace GnOuGo.Flow.Planning;
 internal static class PlanningBusinessReviewPresentation
 {
     private const string ValueGuide = """
-        In action arguments, guards, loop items and output bindings, a value can be packed as [kind,...]. Output uses [output,source,port] (null port means the whole result). Input, choice and present carry their source. Field uses [field,port,items]. Predicate, arithmetic and string_operation carry the operator then the ordered operands. Array, json, array_length and at_index carry their items list. Object carries a list of [name,value] members. String, number and boolean carry the literal. Null, item and index have no payload. Objects with named value fields keep their ordinary meaning. Interpret every expression at its owning use site.
+        In action arguments, guards, loop items and output bindings, a value can be packed as [kind,...]. Output uses [output,source,port] (null port means the whole result). Input, choice and present carry their source. Field uses [field,port,items]. Predicate, arithmetic and string_operation carry the operator then the ordered operands. Array, json, array_length, flatten and at_index carry their items list. Object carries a list of [name,value] members. String, number and boolean carry the literal. Null, item and index have no payload. Objects with named value fields keep their ordinary meaning. Interpret every expression at its owning use site.
         """;
 
     // Pack repeated value keys in the rendered review only. The frozen context,
@@ -60,11 +60,13 @@ internal static class PlanningBusinessReviewPresentation
             "field" => ["port", "items"],
             "predicate" => ["predicate", "items"],
             "arithmetic" or "string_operation" => ["text", "items"],
-            "array" or "json" or "array_length" or "at_index" => ["items"],
+            "array" or "json" or "array_length" or "flatten" or "at_index" => ["items"],
             "object" => ["members"],
             _ => null
         };
-        if (fields is null || value.Count != fields.Length + 1 || fields.Any(key => !value.ContainsKey(key)))
+        if (fields is null || fields.Any(key => !value.ContainsKey(key)))
+            return null;
+        if (value.Count != fields.Length + 1 && !(kind == "flatten" && HasOnlyCollectionFields(value)))
             return null;
 
         var result = new JsonArray(kind);
@@ -90,4 +92,13 @@ internal static class PlanningBusinessReviewPresentation
     }
 
     private static JsonNode? PackItem(JsonNode? item) => (JsonNode?)Pack(item) ?? item?.DeepClone();
+
+    // Historic review projections serialize every TaskValue slot on flatten.
+    private static bool HasOnlyCollectionFields(JsonObject value) => value.All(field => field.Key switch
+    {
+        "kind" or "items" => true,
+        "members" => field.Value is JsonArray { Count: 0 },
+        "text" or "number" or "boolean" or "source" or "port" or "predicate" => field.Value is null,
+        _ => false
+    });
 }
