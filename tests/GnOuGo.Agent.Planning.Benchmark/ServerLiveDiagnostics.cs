@@ -844,6 +844,7 @@ internal static partial class ServerLiveDiagnostics
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DecisionContext.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DependencyEvidence.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Navigation.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.ReviewedTransitions.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.WorkingEvidence.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/README.md",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Validation.cs",
@@ -868,10 +869,13 @@ internal static partial class ServerLiveDiagnostics
                 RequireReviewedSources(original, "5e337132c826120c8bc6ab4512f64f2aa4c7dc5f",
                     "extraction repair evidence", "src/GnOuGo.Flow.Planning/PlanningConstruction.DefectProgress.cs");
                 const string subtreeRevision = "62a8acfd9d637f0bbf4bede5e13e47a713b3ea60";
+                const string reviewedBoundaryRevision = "f828d05831eb965b3d9e418b4d76178c83f89623";
+                RequireReviewedSources(original, reviewedBoundaryRevision, "selected sequence exports",
+                    "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.ReviewedTransitions.cs");
                 const string visibleHistoryRevision = "1454f543231ec68bcf9e6d9ff4f4d96eaf20ed12";
                 RequireReviewedSources(original, visibleHistoryRevision, "exact visible retained evidence",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.WorkingEvidence.cs");
-                RequireReviewedSourceHistory(original, ["929544dd9d55d5f9be893404649ddedd8c6a5586", subtreeRevision],
+                RequireReviewedSourceHistory(original, ["929544dd9d55d5f9be893404649ddedd8c6a5586", subtreeRevision, reviewedBoundaryRevision],
                     "retained rebuild scope ownership", "src/GnOuGo.Flow.Planning/PlanningConstruction.cs",
                     "src/GnOuGo.Flow.Planning/PlanningConstruction.BusinessBlocks.cs");
                 const string prerequisiteRevision = "6a9c670c156ba44cbf9e002d756b60b085cf8a3a";
@@ -901,7 +905,7 @@ internal static partial class ServerLiveDiagnostics
                     "src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.CompactConstruction.cs",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Progress.cs");
                 RequireReviewedSourceHistory(original, ["932fb1a37fc865b5ed32c0105f6c3019a74bca89", "66cc4f8481e649adcb33b23504d73a56b52fda08",
-                    "75a2993483287013a2aaa0e1c5b4376999406764", "6ce27cd25b0eec3f15f15cb574884355e7c74e2c"],
+                    "75a2993483287013a2aaa0e1c5b4376999406764", "6ce27cd25b0eec3f15f15cb574884355e7c74e2c", reviewedBoundaryRevision],
                     "scoped business review clarification",
                     "src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.ConstructionReview.cs");
                 RequireReviewedSources(original, "7027055842837b68b41f10a65726f2440602d45d", "caller-owned acceptance clauses",
