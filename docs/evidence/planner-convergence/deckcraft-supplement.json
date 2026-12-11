@@ -874,6 +874,80 @@
       "protected_execution_verification_eur": "8.75",
       "available_supplement_planning_eur": "7.64764513753750333983771628",
       "cold_warm_agreement": true
+    },
+    "bound_returns_checkpoint_368": {
+      "rev": 368,
+      "status": "generating",
+      "activeMs": 11781531.959899997,
+      "replans": 3,
+      "checkpoints": 19,
+      "bound": 3,
+      "modelCalls": 142,
+      "closed": 0,
+      "total": 20,
+      "baseline_after_deterministic_exports": "d55735344603a143e9b14eca874fed1d6e8ca1e3284ddbfd83f8c2ca559ccfaa",
+      "physical_planning_attempts": 142,
+      "settled_eur": "9.380663378203946155264613682",
+      "reserved_eur": "1.7339341692789968652037617556",
+      "execution_attempts": 0,
+      "by_phase": {
+        "construction_intent": 2,
+        "construction_local_judge": 47,
+        "construction_select": 18,
+        "construction_implementation": 56,
+        "replan": 15,
+        "construction_draft": 1,
+        "construction_discovery": 3
+      },
+      "caller_outputs": [
+        "qualityReport",
+        "reviewIterations",
+        "resolutions"
+      ],
+      "unbound_outputs": [
+        "presentationPath",
+        "beforeDownload",
+        "afterDownload"
+      ],
+      "operator_commands_dec_11": {
+        "structural": 17,
+        "review_by_request_id": 1
+      },
+      "issued_review_bytes": 231229,
+      "projected_review_bytes": 209591,
+      "retained_obligation_pointers": 9,
+      "unchanged_review_sha256": "7d9ae48c4571985e24fbf907907c39559299c20b619022476f048c18bcb68ac7",
+      "selection_replay": {
+        "revision": 349,
+        "planHash": "d55735344603a143e9b14eca874fed1d6e8ca1e3284ddbfd83f8c2ca559ccfaa",
+        "oldReviewedBlocks": 1,
+        "newReviewedBlocks": 2,
+        "currentOutputs": [
+          "qualityReport",
+          "reviewIterations",
+          "resolutions"
+        ],
+        "reviewCheckpoint": 18,
+        "dispatches": 0
+      },
+      "scripted_control": {
+        "source": "433828e9e34dbc49c9e8573492edc85a7cd6ec9b",
+        "runs": 6,
+        "results": [
+          42,
+          42,
+          42,
+          42,
+          42,
+          42
+        ],
+        "scripted_requests": 27,
+        "provider_dispatches": 0,
+        "elapsed_planning_execution_ms": 15778.894,
+        "test_approvals": 6,
+        "replans": 0
+      },
+      "planner_tests_on_resumed_worker": 3691
     }
   }
 }

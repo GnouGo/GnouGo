@@ -10,7 +10,7 @@ internal static partial class PlanningCompactConstruction
     internal const string SelectGuidance = """
         Choose one offered action. Use overallProgress, the originals and availableResults to select a coherent remaining business responsibility. Preserve ordering, privacy, reuse, delivery and all original criteria. Keep unrelated responsibilities distinct. Helpers, fragments and implementation choices belong to implementation.
         Give the block's objective, information needs, expected results, offered dependencies and observable success criteria. When the caller independently verifies delivery, describe the returned evidence and the caller's checks separately. Declarations and reachability describe planned behavior. Consult its review status.
-        Findings and unresolved needs explain earlier attempts without adding obligations. If accepted work covers the request, use the offered completionRequirementIds for global review. Clarify only missing business facts.
+        Compare reviewed blocks and bound caller returns with the remaining obligations. Prioritize a missing required return or its unresolved prerequisite when the earlier responsibilities have already been reviewed. Findings and unresolved needs explain earlier attempts without adding obligations. If accepted work covers the request, use the offered completionRequirementIds for global review. Clarify only missing business facts.
         """;
 
     internal static PlanningConstructionBlock? CurrentBlock(PlanningSession state) => State(state).Blocks?
@@ -174,20 +174,31 @@ internal static partial class PlanningCompactConstruction
         {
             if (block.CompletionCheckpoint is not { } sequence) continue;
             var checkpoint = state.Construction!.Checkpoints.SingleOrDefault(item => item.Sequence == sequence);
-            if (checkpoint is not { TaskIds.Count: 0, Step: { Kind: "close", DependencyTaskIds.Count: > 0 } step } ||
-                step.BlockId != block.Id || checkpoint.PlanHash != checkpoint.BaseHash ||
+            if (checkpoint is not { TaskIds.Count: 0, InvalidatedTaskIds.Count: 0, Step: { DependencyTaskIds.Count: > 0 } step } ||
+                step.BlockId != block.Id ||
                 checkpoint.Fragment["completeBlock"]?.GetValue<bool>() != true ||
                 !step.DependencyTaskIds.All(symbols.Tasks.ContainsKey) ||
-                BusinessBlockReview(state, block)?["reviewedTaskIds"] is not JsonArray reviewed ||
+                BusinessBlockReview(state, block) is not { } review || review["reviewedTaskIds"] is not JsonArray reviewed ||
                 step.DependencyTaskIds.Except(reviewed.Select(id => id!.ToString()), StringComparer.Ordinal).Any()) continue;
-            var owners = ImportedClaimOwners(state, imported, step.DependencyTaskIds);
-            if (owners.Length == 0 || owners.Any(owner => owner.Sequence >= sequence)) continue;
-            result.Add((JsonNode)new JsonObject
+            var root = step.BoundaryTransitions?.SingleOrDefault(claim => claim.Scope == "/root");
+            if (step.Kind == "close" && checkpoint.PlanHash == checkpoint.BaseHash)
+            {
+                var owners = ImportedClaimOwners(state, imported, step.DependencyTaskIds);
+                if (owners.Length == 0 || owners.Any(owner => owner.Sequence >= sequence)) continue;
+            }
+            else if (step.Kind != "value" || root is not { CloseScope: false, Outputs.Count: > 0 } ||
+                !BoundaryBaselineCurrent(state, checkpoint, review) || !root.Outputs.All(output =>
+                    state.Plan!.Root.Outputs.Any(bound => bound.Name == output.Name && JsonNode.DeepEquals(
+                        PlanningConstruction.Node(bound.Value, PlanningJsonContext.Default.TaskValue),
+                        PlanningConstruction.Node(output.Value, PlanningJsonContext.Default.TaskValue))))) continue;
+            var row = new JsonObject
             {
                 ["objective"] = block.Objective, ["plannedResults"] = List(block.ExpectedResults),
                 ["requirementIds"] = List(checkpoint.RequirementIds), ["completionClaims"] = List(checkpoint.ClosedRequirementIds ?? []),
                 ["checkpoint"] = sequence, ["reviewedProducerCount"] = step.DependencyTaskIds.Count, ["executionObserved"] = false
-            });
+            };
+            if (step.Kind == "value") row["boundPublicOutputs"] = List(root!.Outputs.Select(output => output.Name));
+            result.Add((JsonNode)row);
         }
         return result;
     }

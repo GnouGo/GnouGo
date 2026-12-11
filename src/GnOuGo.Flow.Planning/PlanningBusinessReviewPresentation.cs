@@ -29,8 +29,39 @@ internal static class PlanningBusinessReviewPresentation
         foreach (var scope in (context["scopes"] as JsonArray ?? []).OfType<JsonObject>())
             PackBindings(scope["outputs"]);
         PackBindings(context["publicOutputs"]);
-        var compact = prompt[..offset] + "\n" + ValueGuide + "\n" + PlanningJsonTransport.Prompt(context);
+        var guide = ShareReviewedObligations(context) ? ValueGuide +
+            "\nIn an unchanged prior concern, presentedAt points to the identical full obligation in this request." : ValueGuide;
+        var compact = prompt[..offset] + "\n" + guide + "\n" + PlanningJsonTransport.Prompt(context);
         return JsonEncodedText.Encode(compact).EncodedUtf8Bytes.Length < JsonEncodedText.Encode(prompt).EncodedUtf8Bytes.Length ? compact : prompt;
+    }
+
+    private static bool ShareReviewedObligations(JsonObject context)
+    {
+        if (context["priorConcerns"] is not JsonArray { Count: > 0 } concerns) return false;
+        var shared = false;
+        var originals = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var section in new[] { "requirements", "globalConstraints" })
+        {
+            if (context[section] is not JsonArray rows) continue;
+            for (var i = 0; i < rows.Count; i++)
+                if (rows[i] is JsonObject row) originals.TryAdd(row.ToJsonString(), $"/{section}/{i}");
+        }
+        foreach (var concern in concerns.OfType<JsonObject>())
+        {
+            if (concern["before"] is not { } before || !JsonNode.DeepEquals(before, concern["current"]) ||
+                concern["obligations"] is not JsonArray list) continue;
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (list[i] is not JsonObject row || row["id"] is not JsonValue id) continue;
+                var exact = row.ToJsonString();
+                if (!originals.TryGetValue(exact, out var path)) continue;
+                var reference = new JsonObject { ["id"] = id.DeepClone(), ["presentedAt"] = path };
+                if (reference.ToJsonString().Length >= exact.Length) continue;
+                list[i] = reference;
+                shared = true;
+            }
+        }
+        return shared;
     }
 
     private static void PackBindings(JsonNode? bindings)

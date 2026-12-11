@@ -192,6 +192,30 @@ public sealed class BusinessReviewProtocolTests
     [Theory]
     [InlineData("current_block")]
     [InlineData("completed_workflow")]
+    public void PriorFindingsReferenceOnlyIdenticalObligationsVisibleInTheIssuedReview(string review)
+    {
+        var source = new JsonObject { ["id"] = "work", ["original"] = new string('a', 1000), ["evidence"] = "requirement:work" };
+        var policy = new JsonObject { ["id"] = "policy", ["text"] = new string('b', 1000) };
+        var previous = source.DeepClone(); previous["original"] = "An earlier version of this obligation.";
+        var obligations = new JsonArray(source.DeepClone(), previous.DeepClone(), policy.DeepClone());
+        var context = new JsonObject { ["review"] = review, ["requirements"] = new JsonArray(source), ["globalConstraints"] = new JsonArray(policy),
+            ["priorConcerns"] = new JsonArray(new JsonObject { ["obligations"] = obligations, ["before"] = "bound", ["current"] = "bound" }) };
+        var prompt = "Review the retained findings.\n" + context.ToJsonString();
+        var packed = PlanningBusinessReviewPresentation.CompactValues(prompt);
+        Assert.True(packed.Length < prompt.Length);
+        var shown = JsonNode.Parse(packed[(packed.LastIndexOf("\n{", StringComparison.Ordinal) + 1)..])!;
+        var result = shown["priorConcerns"]![0]!["obligations"]!;
+        Assert.Equal("/requirements/0", result[0]!["presentedAt"]!.ToString());
+        Assert.Equal("work", result[0]!["id"]!.ToString());
+        Assert.True(JsonNode.DeepEquals(source, shown["requirements"]![0]));
+        Assert.True(JsonNode.DeepEquals(previous, result[1]));
+        Assert.Equal("/globalConstraints/0", result[2]!["presentedAt"]!.ToString());
+        Assert.True(JsonNode.DeepEquals(policy, shown["globalConstraints"]![0]));
+    }
+
+    [Theory]
+    [InlineData("current_block")]
+    [InlineData("completed_workflow")]
     public void RepeatedOperationMeaningAndPortsAreShownOnceInTheIssuedReview(string review)
     {
         JsonObject Action(string id, string version, string port) => new()

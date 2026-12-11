@@ -197,6 +197,14 @@ public sealed class SameBlockBoundaryTransitionTests
         Assert.Equal(("total", "outer", "value"), (result.Name, result.Value.Source, result.Value.Port));
         Assert.Equal(["/root"], state.Construction!.OpenScopes);
         Assert.Equal(variant switch { "technical" => 0, "archived_review" => 2, _ => 1 }, runtime.Calls.Count);
+        if (variant == "technical") return;
+        var rebound = PlannerFixture.Clone(state);
+        JsonArray ReviewedBlocks() => PlanningCompactConstruction.SelectionContext(rebound)["importedBaseline"]!["reviewedBlocks"]!.AsArray();
+        var completion = Assert.Single(ReviewedBlocks())!;
+        Assert.Equal("total", Assert.Single(completion["boundPublicOutputs"]!.AsArray())!.ToString());
+        Assert.False(completion["executionObserved"]!.GetValue<bool>());
+        rebound.Plan!.Root.Outputs[0] = new("total", new() { Kind = "number", Number = 7 });
+        Assert.Empty(ReviewedBlocks());
     }
 
     private static async Task<PlanningSession> ReconsiderArchivedBoundaryReview(PlanningSession state, TestRuntime runtime)
