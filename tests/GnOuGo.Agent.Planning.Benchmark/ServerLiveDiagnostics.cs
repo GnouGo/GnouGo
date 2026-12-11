@@ -844,6 +844,7 @@ internal static partial class ServerLiveDiagnostics
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DecisionContext.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DependencyEvidence.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Navigation.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.WorkingEvidence.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/README.md",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Validation.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningConstruction.cs",
@@ -867,6 +868,9 @@ internal static partial class ServerLiveDiagnostics
                 RequireReviewedSources(original, "5e337132c826120c8bc6ab4512f64f2aa4c7dc5f",
                     "extraction repair evidence", "src/GnOuGo.Flow.Planning/PlanningConstruction.DefectProgress.cs");
                 const string subtreeRevision = "62a8acfd9d637f0bbf4bede5e13e47a713b3ea60";
+                const string visibleHistoryRevision = "1454f543231ec68bcf9e6d9ff4f4d96eaf20ed12";
+                RequireReviewedSources(original, visibleHistoryRevision, "exact visible retained evidence",
+                    "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.WorkingEvidence.cs");
                 RequireReviewedSourceHistory(original, ["929544dd9d55d5f9be893404649ddedd8c6a5586", subtreeRevision],
                     "retained rebuild scope ownership", "src/GnOuGo.Flow.Planning/PlanningConstruction.cs",
                     "src/GnOuGo.Flow.Planning/PlanningConstruction.BusinessBlocks.cs");
@@ -887,7 +891,7 @@ internal static partial class ServerLiveDiagnostics
                     "913da5f492225de99267703cf5bb80acd5c3b6cb", "7cd97ac503ac0f3ba64a2f562e0af289c9a9001d",
                     "2d59c8e73b83afce9959206f0607a460da7c5cea", "0b068b30a89771bc66b332640f794d12eda6b82a",
                     "e676ae1012e59a0b821e6867d5b88538cb39565d", "4d88a51f278b4b3bcb0f0f8be918f4b8139f98c0",
-                    "b63dc645f40b8ef37c3f6e66e3e303a69680a1c9"
+                    "b63dc645f40b8ef37c3f6e66e3e303a69680a1c9", visibleHistoryRevision
                 ], "restored task evidence and dependency review",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.cs",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Navigation.cs",
