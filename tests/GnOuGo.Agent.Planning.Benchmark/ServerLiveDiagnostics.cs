@@ -862,7 +862,7 @@ internal static partial class ServerLiveDiagnostics
                     throw new PlanningConflictException("Accepted baseline verification permits only planner projection, operation selection, shape checks and scoped revision changes.");
                 RequireReviewedSources(original, "9175a4fe4582ecd77be13339e8bfa46bd3f422d1", "independent pre-dispatch evidence",
                     "src/GnOuGo.Agent.Server/Planning/PlanningModelJournal.cs", "src/GnOuGo.Flow.Integrations/Planning/PlanningHttpModelJournal.cs");
-                RequireReviewedSources(original, "78255d664694899daee8d56c330778e10a66e5cd",
+                RequireReviewedSourceHistory(original, ["78255d664694899daee8d56c330778e10a66e5cd", "23bc654b14a17b555c565d6efecae72c04e2865f"],
                     "model call prompt packing", "src/GnOuGo.Flow.Planning/PlanningModelCalls.cs",
                     "src/GnOuGo.Flow.Planning/PlanningModelCalls.Evidence.cs");
                 RequireReviewedSources(original, "5e337132c826120c8bc6ab4512f64f2aa4c7dc5f",
