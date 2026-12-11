@@ -57,6 +57,28 @@ public sealed class CompactConstructionClosureTests
     }
 
     [Fact]
+    public void RejectedPublicBindingIdentifiesTheConditionalBranchThatReturnsNull()
+    {
+        var state = State();
+        var plan = new TaskPlan { Root = new()
+        {
+            Tasks = [new() { Id = "checked", Kind = "conditional", Objective = "Return the observed value when available.",
+                Condition = new() { Kind = "boolean", Boolean = true },
+                Body = new() { Outputs = [new("result", new() { Kind = "string", Text = "ready" })] },
+                Otherwise = new() { Outputs = [new("result", new() { Kind = "null" })] } }],
+            Outputs = [new("message", new() { Kind = "output", Source = "checked", Port = "result" })]
+        } };
+        var open = new HashSet<string> { "/root" };
+        var declared = state.Requirements!.Outputs;
+        var findings = TaskPlanCompiler.ValidateConstruction(plan, state.Catalog!, state.Request, open, declaredOutputs: declared).Diagnostics;
+        var mismatch = Assert.Single(findings, finding => finding.Code == "REQUIREMENTS_OUTPUTS_CHANGED");
+        Assert.Equal("/root/outputs/message/value", mismatch.Location);
+        Assert.Contains("/tasks/checked/otherwise/outputs/result", mismatch.Message, StringComparison.Ordinal);
+        plan.Root.Tasks.Single().Otherwise!.Outputs = [new("result", new() { Kind = "string", Text = "" })];
+        Assert.Empty(TaskPlanCompiler.ValidateConstruction(plan, state.Catalog!, state.Request, open, declaredOutputs: declared).Diagnostics);
+    }
+
+    [Fact]
     public void ReadyLeafRetainsOneDraftCompletion()
     {
         var state = State();

@@ -339,6 +339,12 @@ internal static partial class PlanningCompactConstruction
                 target["outputCount"] = original.Count;
                 target["outputsOmitted"] = original.Count - retained.Count;
                 target["nextPorts"] = "port-page:" + identity + ":/output:" + omitted.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                // A delivery draft can bind a known port by name. Keep a small selected
+                // operation's names beside its exact directory when every row is paged.
+                if (purpose == PlanningConstruction.DraftPurpose && location.Operation >= 0 && retained.Count == 0 &&
+                    original.Count <= ContractDirectoryPageSize && State(state).CurrentStep?.OutputNames is { Count: > 0 } &&
+                    (PlanningTokenThresholds.OptimizationAdvisory(state.Request) || ModelRequestAdmission.EstimateTokens(bytes) <= limit))
+                    target["outputNames"] = List(original.Select(row => row!["name"]!.ToString()));
                 identity += $":{location.Operation}:{location.Row}:{location.Producer}";
                 Consider(identity, probe);
             }

@@ -8,6 +8,20 @@ internal sealed record TaskConstructionValidation(IReadOnlyList<PlanningDiagnost
 
 public sealed partial class TaskPlanCompiler
 {
+    private string PublicOutputMismatch(TaskValue? value, TaskInput declaration, PlanningRequest request)
+    {
+        if (value is { Kind: "output", Source: { } source, Port: { } port } &&
+            _symbols.Tasks.TryGetValue(source, out var producer) && producer.Task.Kind == "conditional" &&
+            !PlanningClarifications.OutputFits(request, new() { ["type"] = "null" }, declaration))
+        {
+            foreach (var (name, branch) in new[] { ("body", producer.Task.Body), ("otherwise", producer.Task.Otherwise) })
+                if (branch?.Outputs.Any(output => output.Name == port && output.Value.Kind == "null") == true)
+                    return $"The public output '{declaration.Name}' requires a value of type '{declaration.Type.Kind}'. " +
+                        $"The conditional export at /tasks/{source}/{name}/outputs/{port} supplies null. Check both branch results before binding this output.";
+        }
+        return "The bound value must fit the declared public output, including nested field types, required fields and the extra-field policy. Set a compatible producer schema or project the declared fields.";
+    }
+
     // Construction metadata is not an executable representation. Validate every
     // concrete binding with the ordinary semantic engine; only unfinished branch
     // interfaces are deferred, and their container results remain unavailable.
@@ -81,7 +95,7 @@ public sealed partial class TaskPlanCompiler
                 foreach (var declaration in declaredOutputs)
                     if (scope.Exports.TryGetValue(declaration.Name, out var bound) && !PlanningClarifications.OutputFits(request, bound.Schema, declaration))
                         findings.Add(new("REQUIREMENTS_OUTPUTS_CHANGED", path + "/" + declaration.Name + "/value",
-                            "The bound value must fit the declared public output, including nested field types, required fields and the extra-field policy. Set a compatible producer schema or project the declared fields."));
+                            compiler.PublicOutputMismatch(plan.Root.Outputs.FirstOrDefault(output => output.Name == declaration.Name)?.Value, declaration, request)));
             if (requestedBindings?.TryGetValue(path, out var bindings) == true)
                 Capture(path, scope, bindings);
         }, inspectFrontier: (path, scope) =>

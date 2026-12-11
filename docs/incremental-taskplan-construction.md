@@ -175,6 +175,8 @@ After deterministic export, business selection can show the reviewed block with 
 
 On a large imported request, business selection prioritizes an open obligation associated with a missing required return. Other clauses can be presented through their exact source addresses when their indexed, version-verified text reconstructs the original. The issued schema retains those reads.
 
+When a delivery draft pages all the schema rows for a selected operation with at most eight output ports, it can retain the port names beside the exact versioned directory. Under a strict budget the names are included only after the request fits its input limit. If a public binding fails because a conditional branch explicitly returns null, the compiler identifies the branch export and the required public type.
+
 Two successive completed evidence reads in the same block can consult different pages and still leave a delivery blocked. The next decision identifies the read streak, remaining obligations and missing returns. It includes the available call, time and cost interval since accepted behavior, the active prerequisite and any current implementation diagnostic. A newly bound prerequisite, accepted checkpoint or productive transition ends the streak. The planner uses the existing fragment, group and closure actions. Its historical requests and receipts remain authoritative.
 
 The read streak also reports measured request duration when available. It counts physical attempts for those exact logical requests and sums their priced usage receipts in the session currency. The attempt and receipt counts distinguish partial cost evidence when a retry remains unsettled. An earlier unrelated reservation does not hide the settled cost of subsequent reads.

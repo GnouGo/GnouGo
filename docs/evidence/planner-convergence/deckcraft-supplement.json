@@ -961,6 +961,61 @@
       "following_decision_revision": 378,
       "accepted_cleanup_checkpoint": 20,
       "replay_provider_calls": 0
+    },
+    "publication_gate_checkpoint_414": {
+      "rev": 414,
+      "status": "generating",
+      "activeMs": 14557014.382299999,
+      "replans": 6,
+      "checkpoints": 21,
+      "bound": 3,
+      "modelCalls": 161,
+      "closed": 0,
+      "total": 20,
+      "planning_http_attempts": 162,
+      "execution_http_attempts": 0,
+      "settled_eur": "10.260441637470035035957956848",
+      "reserved_eur": "1.7339341692789968652037617556",
+      "admitted_calls_by_phase": {
+        "construction_intent": 2,
+        "construction_local_judge": 48,
+        "construction_select": 18,
+        "construction_implementation": 61,
+        "replan": 18,
+        "construction_draft": 8,
+        "construction_discovery": 6
+      },
+      "accepted_publication_gate": "65c04ae404e0d1c5bd8c16dbf0e405560f41bf9ab1823bf898d567706382c04a",
+      "compiler_replay": {
+        "revision": 405,
+        "baseline": "65c04ae404e0d1c5bd8c16dbf0e405560f41bf9ab1823bf898d567706382c04a",
+        "before": [
+          "REQUIREMENTS_OUTPUTS_CHANGED /root/outputs/presentationPath/value",
+          "REQUIREMENTS_OUTPUTS_CHANGED /root/outputs/beforeDownload/value",
+          "REQUIREMENTS_OUTPUTS_CHANGED /root/outputs/afterDownload/value"
+        ],
+        "after": [],
+        "providerCalls": 0,
+        "originalGate": "2e88cc8e25a9a68c31ced58121d19957d04f8f96fa7b0cdb91d782a07834aca1",
+        "gate": "6821dbfd067146e9ee35eb7aa41c7285d11a57e0bbf14f201a9343fa3a2c03dc"
+      },
+      "port_directory_replay": {
+        "contract_hash": "e34517ab56b8b4b12615e10967151ac30ef789f445110ac34345d88070835304",
+        "response_schema_hash": "a447785655602815cf97d30196a3ea6446b3ef616643fa205db044095567587b",
+        "port_names": [
+          "downloadPath",
+          "expiresUtc",
+          "fileId",
+          "fileName",
+          "sha256",
+          "sizeBytes",
+          "tenantId"
+        ],
+        "previous_prompt_bytes": 41681,
+        "current_prompt_bytes": 41777,
+        "provider_calls": 0
+      },
+      "dec11_operator_interventions": 18
     }
   }
 }
