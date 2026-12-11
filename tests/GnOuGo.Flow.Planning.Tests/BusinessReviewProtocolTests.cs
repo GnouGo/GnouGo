@@ -240,10 +240,8 @@ public sealed class BusinessReviewProtocolTests
             Assert.Equal(original[section]![index]!["evidence"]!.ToString(), shown[section]![index]!["evidence"]!.ToString());
         }
         Assert.True(JsonNode.DeepEquals(actions[2], shown["actions"]![2]));
-        var wire = new LLMRequest { Prompt = compact };
-        var recovered = PlanningModelCalls.CanonicalEvidenceRequest(new() { Request = wire, Purpose = PlanningConstruction.LocalPurpose });
-        Assert.True(JsonNode.DeepEquals(original, BusinessProjectionDeclarationsTests.Context(recovered)));
-        Assert.Equal(compact, wire.Prompt);
+        PlanningBusinessReviewPresentation.RestoreSharedFields(shown.AsObject());
+        Assert.True(JsonNode.DeepEquals(original, shown));
         Assert.Equal(prompt, "Review the observed values.\n" + original.ToJsonString());
     }
 
