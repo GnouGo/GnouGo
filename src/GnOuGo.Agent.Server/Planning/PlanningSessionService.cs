@@ -208,7 +208,7 @@ public sealed partial class PlanningSessionService(
         {
             var validation = new WorkflowPlanningRuntime(runtime.ConfigureAgentRunners(new WorkflowEngine
                 { McpClientFactory = runtime.McpClientFactory, PlanningPolicy = state.Request.Policy }), (_, _) => Task.CompletedTask);
-            return AcceptedPlanningBaseline.ValidateAsync(state, baselineRequirements!, validation, ct);
+            return AcceptedPlanningBaseline.ValidateAsync(state, baselineRequirements!, acceptedPlanSource!.SchemaChanges, validation, ct);
         }
         if (hostPolicy is not null)
             await hostPolicy.CaptureAsync(state, runtime.Options, thresholdMode, diagnosticGrant, ct, applicationOwnsLimits: true,

@@ -9,7 +9,10 @@ public sealed record AcceptedPlanSourceDto(string SessionId, long Revision, stri
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool AwaitScopedRevision { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<AcceptedMcpSchemaChange>? SchemaChanges { get; init; }
 }
+public sealed record AcceptedMcpSchemaChange(string CapabilityId, string SourceVersion, string DestinationVersion);
 public sealed record PlanningGenerationDto(string Reasoning = "medium", int MaxInputTokensPerRequest = 32_000, int MaxOutputTokens = 32_768);
 public sealed record PlanningCommandDto(string Kind, long ExpectedRevision, string? ArtifactHash = null, string? Text = null, JsonObject? Selections = null, PlanningGenerationDto? Generation = null, string? Mode = null,
     IReadOnlyList<PlanningAnswerDto>? Answers = null, string? RequestId = null)

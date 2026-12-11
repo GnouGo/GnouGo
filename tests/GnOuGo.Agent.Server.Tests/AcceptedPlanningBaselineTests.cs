@@ -2,6 +2,8 @@ using GnOuGo.Agent.Server.Planning;
 using GnOuGo.Agent.Shared;
 using GnOuGo.Flow.Core.Planning;
 using GnOuGo.Flow.Planning;
+using GnOuGo.Flow.Planning.Capabilities;
+using System.Text.Json.Nodes;
 
 namespace GnOuGo.Agent.Server.Tests;
 
@@ -110,6 +112,62 @@ public sealed class AcceptedPlanningBaselineTests
         await Assert.ThrowsAsync<PlanningConflictException>(() => service.StartAsync(new PlanningStartDto("second", "Deliver it.")
             { AcceptedPlanSource = Reference(source) }, "strict", new("test-operator"), Ct));
         Assert.Single(await service.ListAsync(Ct));
+    }
+
+    [Theory]
+    [InlineData("compatible")]
+    [InlineData("implicit")]
+    [InlineData("wrong_source")]
+    [InlineData("wrong_destination")]
+    [InlineData("changed_effect")]
+    [InlineData("lost_port")]
+    public async Task SchemaChangeRechecksThePinnedRuntimeAndCompilesTheImportedProducer(string variant)
+    {
+        await using var fixture = await PlanningPersistenceTests.StoreFixture.CreateAsync();
+        var source = Source();
+        var agent = PlanningSessionLifecycleTests.AgentCatalog();
+        var tools = new FakeMcpSession("Evidence");
+        var schema = JsonNode.Parse("""{"type":"object","properties":{"receipt":{"type":"string"}},"required":["receipt"]}""")!.AsObject();
+        async Task<PlanningCapability> Capture()
+        {
+            tools.WithTool("read", "Read the observed result.", JsonNode.Parse("""{"type":"object","properties":{}}"""), schema);
+            return CapabilityDiscovery.Tool(tools.ServerName, (await tools.ListToolsAsync(Ct)).Single());
+        }
+        var original = await Capture();
+        if (variant == "changed_effect") original.EffectKind = "write";
+        original.Version = CapabilityContractIdentity.Version(original);
+        source.Catalog!.Capabilities.Add(original);
+        source.Discovery.Resolved.Add(original);
+        source.Plan!.Root.Tasks.Add(new() { Id = "observation", Kind = "operation", Operation = original.Id, Objective = "Read the evidence." });
+        source.Plan.Root.Outputs = [new("result", new() { Kind = "output", Source = "observation", Port = "receipt" })];
+        source.Construction!.Checkpoints[0].PlanHash = PlanningConstruction.Hash(source.Plan);
+        source.Construction.Checkpoints[0].TaskIds.Add("observation");
+        Assert.True(await fixture.Store.TrySaveAsync(source, null, Ct));
+        if (variant == "lost_port") { schema["properties"]!.AsObject().Remove("receipt"); schema.Remove("required"); }
+        schema["properties"]!["sourceId"] = new JsonObject { ["type"] = "string" };
+        var destination = await Capture();
+        var version = CapabilityContractIdentity.Version(destination);
+        var reference = Reference(source) with { AwaitScopedRevision = true, SchemaChanges = variant == "implicit" ? null :
+            [new(original.Id, variant == "wrong_source" ? version : original.Version, variant == "wrong_destination" ? "missing" : version)] };
+        using var service = PlanningSessionLifecycleTests.Create(fixture, new HybridWorkflowPlanner(), agent,
+            mcpFactory: new FakeMcpClientFactory(agent, tools));
+        Task<PlanningSession> Start() => service.StartAsync(new("second", "Deliver the result.") { AcceptedPlanSource = reference },
+            "strict", new("test-operator"), Ct);
+        if (variant != "compatible")
+        {
+            await Assert.ThrowsAsync<PlanningConflictException>(Start);
+            Assert.Single(await service.ListAsync(Ct));
+            return;
+        }
+        var imported = await Start();
+        Assert.Equal(PlanningStatus.Stopped, imported.Status);
+        Assert.Equal(version, imported.Catalog!.Capabilities.Single(c => c.Id == original.Id).Version);
+        Assert.Equal(version, imported.Discovery.Resolved.Single(c => c.Id == original.Id).Version);
+        Assert.Equal(original.Version, imported.Request.Options[AcceptedPlanningBaseline.SourceOption]!["schemaChanges"]![0]!["sourceVersion"]!.ToString());
+        Assert.Empty(imported.Construction!.Checkpoints.Single().ClosedRequirementIds!);
+        Assert.Null(imported.ApprovalReview);
+        Assert.Equal(0, imported.ModelCalls);
+        Assert.Equal(original.Version, (await service.GetAsync(source.Request.SessionId, Ct))!.Catalog!.Capabilities.Single().Version);
     }
 
     [Fact]
