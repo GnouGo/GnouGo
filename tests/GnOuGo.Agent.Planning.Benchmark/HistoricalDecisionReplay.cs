@@ -49,6 +49,12 @@ internal static class HistoricalDecisionReplay
     internal static async Task<JsonObject> ReadAsync(BenchmarkCampaign campaign, string runId, long revision, CancellationToken ct)
     {
         var (_, sessionId) = await OwnerAsync(campaign, runId, ct);
+        var state = await ReadOwnedRevisionAsync(campaign, runId, sessionId, revision, ct);
+        return await RegenerateAsync(campaign, state, sessionId, ct);
+    }
+
+    internal static async Task<PlanningSession> ReadOwnedRevisionAsync(BenchmarkCampaign campaign, string runId, string sessionId, long revision, CancellationToken ct)
+    {
         if (revision < 0) throw new InvalidDataException("A replay requires a nonnegative revision.");
         var prefix = sessionId + ":managed:" + revision.ToString(CultureInfo.InvariantCulture) + ":";
         var reader = (IKeyVaultRecordReader)campaign.Records;
@@ -57,7 +63,7 @@ internal static class HistoricalDecisionReplay
         var state = await LoadState(campaign, page.Records[0].Key, sessionId, ct);
         if (state.Revision != revision || state.Request.Name != runId || state.Retention?.IsDue(DateTimeOffset.UtcNow) != false)
             throw new InvalidDataException("The selected revision is expired or has a different owner.");
-        return await RegenerateAsync(campaign, state, sessionId, ct);
+        return state;
     }
 
     private static async Task<JsonObject> RegenerateAsync(BenchmarkCampaign campaign, PlanningSession state, string sessionId, CancellationToken ct)

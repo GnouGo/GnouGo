@@ -290,6 +290,10 @@ public sealed class ServerLiveReviewWaitTests
     [InlineData("ordinal_gap")]
     [InlineData("finished")]
     [InlineData("different_observation")]
+    [InlineData("adjacent_receipt")]
+    [InlineData("different_response")]
+    [InlineData("different_issued_request")]
+    [InlineData("skipped_revision")]
     [InlineData("unverified_final_review")]
     public void ImportedHostRestartRequiresTheExactSettledOwner(string scenario)
     {
@@ -326,6 +330,25 @@ public sealed class ServerLiveReviewWaitTests
         };
         if (scenario == "finished") previous["finished_utc"] = "2026-01-01";
         if (scenario == "different_observation") previous["session"]!["revision"] = 10;
+        if (scenario is "adjacent_receipt" or "different_response" or "different_issued_request" or "skipped_revision")
+        {
+            var observed = JsonSerializer.Deserialize(Serialize(state), PlanningJsonContext.Default.PlanningSession)!;
+            observed.Revision -= scenario == "skipped_revision" ? 2 : 1;
+            observed.PendingCall = new() { Id = requestId, Request = new() { ClientRequestId = requestId } };
+            previous["session"] = JsonNode.Parse(Serialize(observed));
+            state.RequestMeasurements![0].Admission = "admitted";
+            state.RequestMeasurements[0].Result = "complete";
+            var request = JsonSerializer.SerializeToNode(observed.PendingCall.Request, PlanningJsonContext.Default.LLMRequest)!;
+            var receipt = new JsonObject { ["text"] = "received", ["usage"] = new JsonObject { ["benchmark_usage_bounded"] = true } };
+            var campaignReceipt = receipt.DeepClone();
+            if (scenario == "different_response") campaignReceipt["text"] = "other";
+            if (scenario == "different_issued_request") request["prompt"] = "other";
+            void Resume() => ServerLiveDiagnostics.RequireSettledSuccessor(previous, observed, state, "11", request, receipt, campaignReceipt);
+            if (scenario == "adjacent_receipt") Resume();
+            else Assert.Throws<PlanningConflictException>(Resume);
+            Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(previous, state, "11", settledImport: true));
+            return;
+        }
         if (scenario is "settled" or "local_preview" or "preview_after_last") ServerLiveDiagnostics.RequireScopedResume(previous, state, "11", settledImport: true);
         else Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(previous, state, "11", settledImport: true));
         Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(previous, state, "11"));

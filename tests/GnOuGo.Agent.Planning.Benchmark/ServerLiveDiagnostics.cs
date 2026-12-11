@@ -782,6 +782,18 @@ internal static partial class ServerLiveDiagnostics
                 RequireUndispatchedOwner(previous, current, resumeRevision!, undispatched);
                 await VerifyUndispatchedImportAsync(campaign, current, CancellationToken.None);
             }
+            else if (settledImport && snapshot.Revision != current.Revision)
+            {
+                var observed = await HistoricalDecisionReplay.ReadOwnedRevisionAsync(campaign, run, current.Request.SessionId, snapshot.Revision, CancellationToken.None);
+                var issued = observed.PendingCall ?? throw new PlanningConflictException("The earlier observation has no issued request.");
+                var key = current.Request.SessionId + ":" + issued.Id;
+                var receipt = await campaign.Records.GetAsync(PlanningModelJournal.Collection, current.Request.TenantId, key, EfPlanningSessionStore.Author, CancellationToken.None);
+                var campaignReceipt = await campaign.LoadAsync("planning-evaluation-receipts", issued.Id, CancellationToken.None);
+                var request = await campaign.LoadAsync("planning-evaluation-requests", issued.Id, CancellationToken.None);
+                RequireSettledSuccessor(previous, observed, current, resumeRevision!, request,
+                    receipt is null ? null : JsonNode.Parse(receipt.Value), campaignReceipt);
+                await RequireNotCancelledAsync(app, current, CancellationToken.None);
+            }
             else RequireScopedResume(previous, current, resumeRevision!, settledImport, resumeAnswer);
             if (resumeAnswer) await RequireNotCancelledAsync(app, current, CancellationToken.None);
             if (settledImport || pendingOwner is not null || resumeAnswer)
@@ -1167,6 +1179,8 @@ internal static partial class ServerLiveDiagnostics
                         ["rechecked_baseline"] = report["rechecked_baseline"]?.DeepClone() });
                     if (interrupted is not null) resumes[^1]!["interrupted_generation"] = interrupted;
                     if (settledImport) resumes[^1]!["settled_import"] = true;
+                    if (settledImport && baselineToVerify is not null && baselineToVerify.Revision != previous["session"]!["revision"]!.GetValue<long>())
+                        resumes[^1]!["settled_revision"] = baselineToVerify.Revision;
                     if (undispatched is not null) resumes[^1]!["resumed_undispatched_request"] = undispatched;
                     report = previous;
                     report.Remove("finished_utc");
@@ -1531,14 +1545,41 @@ internal static partial class ServerLiveDiagnostics
     internal static void RequireScopedResume(JsonObject previous, PlanningSession current, string expectedRevision,
         bool settledImport = false, bool resumeAnswer = false)
     {
+        RequireResumeBoundary(previous, current, expectedRevision, settledImport, resumeAnswer);
+        if (!JsonNode.DeepEquals(previous["session"], JsonSerializer.SerializeToNode(current, PlanningJsonContext.Default.PlanningSession)))
+            throw new PlanningConflictException("Scoped resumption requires the exact saved observation.");
+    }
+
+    private static void RequireResumeBoundary(JsonObject previous, PlanningSession current, string expectedRevision, bool settledImport, bool resumeAnswer)
+    {
         var eligible = resumeAnswer ? !settledImport && CanResumeUnansweredClarification(previous, current) :
             settledImport ? CanResumeSettledImport(previous, current) : ServerLiveReviewWait.CanOfferScopedRevision(current);
         if (previous["execution_started"] is not null || previous["saved_agent_id"] is not null ||
             previous["session_id"]?.ToString() != current.Request.SessionId ||
             expectedRevision != current.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
-            !eligible ||
-            !JsonNode.DeepEquals(previous["session"], JsonSerializer.SerializeToNode(current, PlanningJsonContext.Default.PlanningSession)))
+            !eligible)
             throw new PlanningConflictException("Scoped resumption requires the exact unexecuted revision at the selected recovery boundary.");
+    }
+
+    internal static void RequireSettledSuccessor(JsonObject previous, PlanningSession observed, PlanningSession current,
+        string expectedRevision, JsonNode? request, JsonNode? serverReceipt, JsonNode? campaignReceipt)
+    {
+        // The Server can settle a receipt between the observer's last poll and process exit.
+        // Authenticate both adjacent revisions. Keep the original observation in the run history.
+        if (observed.PendingCall is not { } issued || issued.Request.ClientRequestId != issued.Id ||
+            observed.Status != PlanningStatus.Generating || current.Status != PlanningStatus.Generating ||
+            current.Revision - observed.Revision != 1 || current.ModelCalls != observed.ModelCalls ||
+            observed.Request.SessionId != current.Request.SessionId || observed.Request.Name != current.Request.Name ||
+            observed.Request.TenantId != current.Request.TenantId || observed.ApprovedHash is not null || observed.SavedAgentId is not null ||
+            PlanningConstruction.Hash(observed.Plan) != PlanningConstruction.Hash(current.Plan) ||
+            !JsonNode.DeepEquals(previous["session"], JsonSerializer.SerializeToNode(observed, PlanningJsonContext.Default.PlanningSession)) ||
+            !JsonNode.DeepEquals(request, JsonSerializer.SerializeToNode(issued.Request, PlanningJsonContext.Default.LLMRequest)) ||
+            current.RequestMeasurements?.LastOrDefault(row => row.Admission == "admitted") is not { Result: "complete" } last ||
+            last.RequestId != issued.Id || campaignReceipt?["usage"]?["benchmark_usage_bounded"]?.GetValue<bool>() != true ||
+            serverReceipt is not JsonObject || campaignReceipt["json"] is null && campaignReceipt["text"] is null ||
+            new[] { "completionStatus", "text", "json", "toolCalls" }.Any(field => !JsonNode.DeepEquals(serverReceipt[field], campaignReceipt[field])))
+            throw new PlanningConflictException("The saved observation and current revision do not prove settlement of the same issued request.");
+        RequireResumeBoundary(previous, current, expectedRevision, settledImport: true, resumeAnswer: false);
     }
 
     private static bool CanResumeUnansweredClarification(JsonObject previous, PlanningSession current) =>

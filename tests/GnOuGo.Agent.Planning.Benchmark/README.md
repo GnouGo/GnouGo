@@ -93,6 +93,13 @@ For a stopped Server planning request with an explicit nonretryable billing reje
 
 ## Interrupted Server planning
 
+For a settled imported owner, pass `--settled-import --resume-scoped-revision`
+with the current revision and `--verify-scoped-baseline` with its accepted hash.
+If the campaign observer missed the settlement of its last issued call, the
+runner verifies the original observed revision, exact request, both receipts
+and adjacent settled Server revision under the owner lease. The resumption
+records both revision numbers and retains the prior observation fingerprint.
+
 To reissue a confirmed transient provider interruption in `server-live-plan`, supply
 `--resume-interrupted-generation <pending-request-id>`, `--resume-scoped-revision <revision>`
 and `--verify-scoped-baseline <plan-hash>` with the original campaign, owner, planning
