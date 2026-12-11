@@ -92,11 +92,17 @@ internal static class HistoricalDecisionReplay
         var schemaFindings = PlanningContractValidation.ValidateSchema(generated.StructuredOutputSchema!.AsObject(), strict: true).Count;
         var validationMs = timer.Elapsed.TotalMilliseconds;
         var simulatedReads = 0;
-        if (PromptContext(proposal)?["retainedEvidence"]?["items"] is JsonArray { Count: > 0 } rows &&
-            rows[0]?["items"]?[0] is JsonObject entry)
+        var context = PromptContext(proposal);
+        var offeredHistory = context?["stalledEvidence"] is not null
+            ? PlanningCompactConstruction.OfferedHistoryChoices(state, context).ToHashSet(StringComparer.Ordinal) : null;
+        if (context?["retainedEvidence"]?["items"] is JsonArray { Count: > 0 } rows &&
+            rows.SelectMany(row => row!["items"]!.AsArray()).OfType<JsonObject>()
+                .FirstOrDefault(item => offeredHistory is null || offeredHistory.Contains(item["evidence"]!.ToString())) is { } entry)
         {
             var address = entry["evidence"]!.GetValue<string>();
             var originalKey = entry["original"]!.GetValue<string>();
+            if (state.Construction!.Evidence?.TryGetPropertyValue(originalKey, out var retained) != true)
+                throw new InvalidDataException("The presented address has no retained original.");
             var wireSchema = generated.StructuredOutputSchema!;
             var alias = aliases?.Addresses.FirstOrDefault(pair => pair.Value == address).Key ?? address;
             var response = new JsonObject();
@@ -106,14 +112,20 @@ internal static class HistoricalDecisionReplay
                 ? new JsonObject { ["single"] = alias } : new JsonArray(alias);
             if (PlanningModelCalls.ValidateResponseFindings(response, wireSchema).Count != 0)
                 throw new InvalidDataException("A presented historical evidence address was rejected by the regenerated wire schema.");
-            JsonObject? viewed = null;
+            JsonObject? followupContext = null;
             PlanningConstruction.LoadEvidence(state, [address], followup: next =>
             {
                 var followup = Proposal(next);
-                viewed = PromptContext(followup)?["retainedEvidence"]?["values"] as JsonObject;
+                followupContext = PromptContext(followup);
                 return PlanningModelCalls.PrepareRequest(next, call.Purpose, followup.Prompt, followup.StructuredOutputSchema!.AsObject(), call.Request.MaxTokens);
             }, purpose: call.Purpose);
-            if (viewed is null || !viewed.ContainsKey(originalKey) || !JsonNode.DeepEquals(viewed[originalKey], state.Construction!.Evidence![originalKey]))
+            var viewed = followupContext?["retainedEvidence"]?["values"] as JsonObject;
+            // Implementation promotes a retained interface page when its exact
+            // contents still describe the live producers. It is displayed once.
+            if (viewed?.ContainsKey(originalKey) != true && call.Purpose == PlanningCompactConstruction.ImplementationPurpose &&
+                originalKey.StartsWith("page:interfaces:", StringComparison.Ordinal))
+                viewed = followupContext?["evidence"] as JsonObject;
+            if (viewed is null || !viewed.TryGetPropertyValue(originalKey, out var displayed) || !JsonNode.DeepEquals(displayed, retained))
                 throw new InvalidDataException("A simulated read did not return the exact retained original.");
             simulatedReads++;
         }

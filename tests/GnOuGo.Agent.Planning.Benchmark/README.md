@@ -81,6 +81,8 @@ dotnet run --project tests/GnOuGo.Agent.Planning.Benchmark -c Release -- --schem
 
 Use `--all-revisions` to enumerate the owner's retained managed revisions. The report counts idle and expired revisions, reports missing issued requests separately from conflicting originals, and verifies representative history reads in memory against their original bytes in every phase that offers them. No request is dispatched. Simulated evidence reads and historical provider responses have distinct counters.
 
+An implementation decision may display a requested historical interface page in its active evidence when the current producer interface still matches it. Replay verifies the displayed value against the archived original under the same evidence key in either location.
+
 To validate each retained response against its original logical request, supply `--original-receipts` in place of `--revision`. This reads the campaign archive and reports paired responses, missing logical requests and missing receipts separately. It also works when managed planning revisions have expired. Regenerating a request still requires its exact retained revision.
 
 The [planner architecture](../../docs/workflow-planning-v9.md) describes construction, approval and replay. The [frozen campaign procedures and authorization history](https://github.com/GnouGo/GnouGo/blob/5818236718b1f92a6b73abccce793f6aba23323f/tests/GnOuGo.Agent.Planning.Benchmark/README.md) document the commands and gates used for earlier runs. Their scoped grants apply only to their recorded owners.

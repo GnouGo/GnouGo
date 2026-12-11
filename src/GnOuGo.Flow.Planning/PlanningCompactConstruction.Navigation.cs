@@ -302,7 +302,7 @@ internal static partial class PlanningCompactConstruction
         var rereads = (context["evidence"] as JsonObject ?? []).Where(item =>
                 item.Key.StartsWith("description:", StringComparison.Ordinal) &&
                 item.Value?["textOmitted"]?.GetValue<bool>() == true && item.Value?["evidence"]?.ToString() == item.Key)
-            .Select(item => item.Key).Concat(HistoryChoices(context["retainedEvidence"])).Order(StringComparer.Ordinal).ToArray();
+            .Select(item => item.Key).Concat(OfferedHistoryChoices(state, context)).Order(StringComparer.Ordinal).ToArray();
         if (state.Construction!.EvidenceRequests.Count != 0 && addresses.Count != 0)
         {
             var basis = PlanningConstruction.EvidenceBasis(state);
@@ -359,7 +359,7 @@ internal static partial class PlanningCompactConstruction
         }
         // Retained evidence is already supplied, never a new request or progress.
         addresses.ExceptWith((state.Construction!.Evidence ?? []).Select(item => item.Key));
-        var history = HistoryChoices(context["retainedEvidence"]).ToArray();
+        var history = OfferedHistoryChoices(state, context).ToArray();
         var rereads = supportedRereads?.ToArray() ?? [];
         if (distinguishReconsideration && addresses.Count > 0 && rereads.Any(address => !addresses.Contains(address)))
         {

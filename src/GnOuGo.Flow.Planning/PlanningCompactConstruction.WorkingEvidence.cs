@@ -154,6 +154,34 @@ internal static partial class PlanningCompactConstruction
             if (directory[key] is JsonValue token) yield return token.GetValue<string>();
     }
 
+    internal static IEnumerable<string> OfferedHistoryChoices(PlanningSession state, JsonObject context)
+    {
+        var directory = context["retainedEvidence"];
+        if (context["stalledEvidence"] is null || directory?["items"] is not JsonArray pages)
+            return HistoryChoices(directory);
+        var displayed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var page in pages.OfType<JsonObject>())
+        {
+            var entries = page["items"]!.AsArray();
+            var visible = 0;
+            foreach (var entry in entries)
+            {
+                if (!AlreadyShown(entry!["original"]!.GetValue<string>())) continue;
+                displayed.Add(entry["evidence"]!.GetValue<string>());
+                visible++;
+            }
+            if (visible == entries.Count) displayed.Add(page["evidence"]!.GetValue<string>());
+        }
+        return HistoryChoices(directory).Where(address => !displayed.Contains(address));
+
+        bool AlreadyShown(string key)
+        {
+            if (state.Construction!.Evidence?.TryGetPropertyValue(key, out var original) != true) return false;
+            return directory["values"] is JsonObject history && history.TryGetPropertyValue(key, out var value) && JsonNode.DeepEquals(original, value) ||
+                context["evidence"] is JsonObject active && active.TryGetPropertyValue(key, out var current) && JsonNode.DeepEquals(original, current);
+        }
+    }
+
     internal static bool SelectHistoryPage(PlanningSession state, IReadOnlyList<string> requests, string purpose)
     {
         if (!requests.Any(address => address.StartsWith(HistoryPrefix, StringComparison.Ordinal))) return false;

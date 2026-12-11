@@ -156,7 +156,7 @@ internal static partial class PlanningCompactConstruction
             if (addresses.Count > 3) stalled["lastEvidenceCount"] = addresses.Count;
             if (state.Diagnostics.FirstOrDefault(d => d.Required) is { } diagnostic)
                 stalled["blocker"] = new JsonObject { ["code"] = diagnostic.Code, ["location"] = diagnostic.Location, ["message"] = diagnostic.Message };
-            stalled["next"] = "Use an offered fragment, group call or closure to advance an open obligation or missing output. If a necessary fact is still unavailable, identify the exact prerequisite and request it.";
+            stalled["next"] = "Use the displayed evidence in an offered fragment, group call or closure for an open obligation or missing output. Repeated reads of exact values already displayed are omitted from the choices. If a necessary fact is still unavailable, identify the exact prerequisite and request it.";
         }
         context["stalledEvidence"] = stalled;
     }

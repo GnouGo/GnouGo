@@ -8,6 +8,28 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class BusinessProgressTests
 {
     [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void StalledReadChoicesPreserveMissingOriginalsAndDirectoryNavigation(bool stalled, bool fullPage)
+    {
+        var state = PlannerFixture.Session();
+        state.Construction!.Evidence = new() { ["first"] = new JsonArray(1), ["second"] = new JsonArray(2) };
+        var page = new JsonObject { ["evidence"] = "page:both", ["items"] = new JsonArray(
+            new JsonObject { ["original"] = "first", ["evidence"] = "page:first" },
+            new JsonObject { ["original"] = "second", ["evidence"] = "page:second" }) };
+        var context = new JsonObject { ["retainedEvidence"] = new JsonObject { ["items"] = new JsonArray(page),
+            ["values"] = new JsonObject { ["second"] = new JsonArray(fullPage ? 2 : 3) }, ["next"] = "page:next" },
+            ["evidence"] = new JsonObject { ["first"] = new JsonArray(1) } };
+        if (stalled) context["stalledEvidence"] = new JsonObject();
+        var choices = PlanningCompactConstruction.OfferedHistoryChoices(PlannerFixture.Clone(state), context).ToArray();
+        Assert.Equal(!stalled, choices.Contains("page:first", StringComparer.Ordinal));
+        Assert.Equal(!stalled || !fullPage, choices.Contains("page:second", StringComparer.Ordinal));
+        Assert.Equal(!stalled || !fullPage, choices.Contains("page:both", StringComparer.Ordinal));
+        Assert.Contains("page:next", choices);
+    }
+
+    [Theory]
     [InlineData(null, true)]
     [InlineData("prerequisite_bound", false)]
     [InlineData("dependency_satisfied", false)]
