@@ -30,6 +30,8 @@ internal static class SchemaPortabilityCampaign
             ["retainedApplicationReservationsEur"] = null,
             ["globallyAvailableFunding"] = null, ["fundingLimitation"] = "External session pricing and lost historical ledger evidence are not established by this campaign-only read.",
             ["modelDispatches"] = 0, ["historicalChanges"] = false };
+        if (campaign.SelectedSupplement is { } supplement)
+            audit["supplementAllowanceEur"] = supplement.Amount;
         if (leaseMs is not null)
         {
             measurements!.Take(); // Exclude the separate ceiling lookup.
@@ -156,8 +158,10 @@ internal static class SchemaPortabilityCampaign
             using var measurementLease = args.Contains("--measure-reads", StringComparer.Ordinal)
                 ? new FileStream(Path.Combine(root, ".GnOuGo", "data", "planning-evaluation", campaignId + ".lock"),
                     FileMode.Open, FileAccess.Read, FileShare.None) : null;
-            await WriteFinancialAuditAsync(campaign, Console.Out, CancellationToken.None,
-                measurementLease is null ? null : Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            double? leaseMs = measurementLease is null ? null : Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            if (Option(args, "--limit-to-supplement") is { } auditSupplement)
+                await campaign.LimitToSupplementAsync(auditSupplement, CancellationToken.None);
+            await WriteFinancialAuditAsync(campaign, Console.Out, CancellationToken.None, leaseMs);
             return;
         }
         if (phase == "inspect-configuration")
