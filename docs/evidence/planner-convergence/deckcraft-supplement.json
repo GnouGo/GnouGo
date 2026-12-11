@@ -1150,6 +1150,188 @@
       "staged_image_released": true,
       "repair_plan_sha256": "972220b6cbae2920be501cad215b205d65a7b4b6eb08f821207be698ce5abd43",
       "required_compiler_diagnostics": 0
+    },
+    "second_submitted_form": {
+      "run": "deckcraft-1c890550-r467",
+      "planning_session": "3f69d9200b99406b92f12a596da9159d",
+      "workflow_run_id": "fd75259ff0bf5958f1aef6bdd2a783b9",
+      "source_revision_imported": 467,
+      "reviewed_revision": 26,
+      "reviewed_artifact_sha256": "b8397d43141d8233e2a40db2e96ea8ce6673f0137f5d5790b55f48da2bad6e39",
+      "accepted_checkpoints": 4,
+      "requirements_closed": 26,
+      "requirements_total": 26,
+      "bound_public_outputs": 6,
+      "required_public_outputs": 6,
+      "scoped_revisions": 3,
+      "replan_phase_calls": 1,
+      "delegated_artifact_reviews": 1,
+      "reviewed_tasks": 201,
+      "planning_http_attempts": 7,
+      "planning_known_eur": "0.8463027844366586760095887886",
+      "planning_elapsed_seconds": "1184.476704",
+      "execution_http_attempts": 35,
+      "execution_known_eur": "0.2081689101973077632306841233",
+      "execution_elapsed_seconds": "2070.2615921",
+      "overall_elapsed_seconds": "3521.5163265",
+      "unresolved_http_attempts_this_run": 0,
+      "original_sha256": "3575ae2de83d862376ecd9cdab65948918fe6d4ed673856a0fdcfe0594eed73f",
+      "native_slides_rendered": 8,
+      "vision_receipts_matched_to_render_digests": 8,
+      "initial_findings": 15,
+      "terminal_failure": "CONTRACT_UNSATISFIED lost_regex_escape while extracting the shape.resize signature",
+      "corrected_pptx_saved": false,
+      "caller_downloads": 0,
+      "staged_image_released": true
+    },
+    "campaign_after_second_form": {
+      "http_attempts": 5638,
+      "known_eur": "246.10332562286493045264670824",
+      "unresolved_http_attempts": 22,
+      "unresolved_http_reservations_eur": "14.660458991558468459632064888",
+      "supplement_http_exposure_eur": "23.90922690392771528674165604",
+      "retained_application_reservations_eur": "2.9889374735633633391222688776",
+      "execution_verification_reserve_eur": "8.75",
+      "available_for_new_planning_eur": "4.35183562250892137413607508"
+    },
+    "third_submitted_form": {
+      "run": "deckcraft-1c890550-r29",
+      "session_id": "12d46b42beea44fb80de62e8a7075912",
+      "workflow_run_id": "e779fb29a19a08fa01b692a30673e7a6",
+      "planning_revision": 25,
+      "accepted_checkpoints": 3,
+      "closed_requirements": 28,
+      "total_requirements": 28,
+      "bound_public_outputs": 6,
+      "required_public_outputs": 6,
+      "logical_planning_calls": 7,
+      "admitted_calls_by_phase": {
+        "construction_intent": 3,
+        "construction_local_judge": 3,
+        "construction_global_judge": 1
+      },
+      "planning_http_attempts": 7,
+      "execution_http_attempts": 31,
+      "elapsed_seconds": "3101.4045578",
+      "planning_elapsed_seconds": "675.4813207",
+      "execution_elapsed_seconds": "2202.1662179",
+      "planning_known_eur": "0.8604162825004609994468006638",
+      "execution_known_eur": "0.2201272358473169832196201362",
+      "planning_reserved_eur": 0,
+      "execution_reserved_eur": 0,
+      "execution": "failed",
+      "deliverable_verified": false,
+      "imported_saved_revision": 29,
+      "reviewed_tasks": 236,
+      "reviewed_artifact_sha256": "3f0a6e0cf92e223b8375dc13d00ce4ffd16e14989ed50e0178514aabf9b29f1f",
+      "operator_scoped_revision_at": [
+        0,
+        10,
+        14
+      ],
+      "delegated_artifact_reviews": 1,
+      "initial_findings": [
+        1,
+        6,
+        0,
+        1,
+        2,
+        1,
+        3,
+        1
+      ],
+      "render_digest_matched_receipts": 8,
+      "successful_edits": [
+        "set_text",
+        "chart.data",
+        "shape.fill"
+      ],
+      "failure_task": "/tasks/validate_observed_colour",
+      "failure_source": {
+        "proposed": null
+      },
+      "mapping_attempts_at_failure": 2,
+      "caller_downloads": 0,
+      "staged_image_released": true
+    },
+    "fourth_submitted_form": {
+      "run": "deckcraft-1c890550-r15",
+      "planning_revision": 17,
+      "accepted_checkpoints": 3,
+      "closed_requirements": 32,
+      "total_requirements": 32,
+      "bound_public_outputs": 6,
+      "required_public_outputs": 6,
+      "logical_planning_calls": 5,
+      "admitted_calls_by_phase": {
+        "construction_intent": 3,
+        "construction_local_judge": 1,
+        "construction_global_judge": 1
+      },
+      "planning_http_attempts": 5,
+      "execution_http_attempts": 50,
+      "elapsed_seconds": "3590.3970381",
+      "planning_elapsed_seconds": "342.2089007",
+      "execution_elapsed_seconds": "2989.2745801",
+      "source": "1c890550c8eb975ee1c774df2dbdabda1820253e",
+      "workflow_run_id": "38ae146568aa706247b18650671aad8f",
+      "planning_known_eur": "0.4504310344827586206896551725",
+      "execution_known_eur": "0.4447399963120044255946892864",
+      "planning_reserved_eur": 0,
+      "execution_reserved_eur": 0,
+      "reviewed_tasks": 225,
+      "working_files": {
+        "before": "991608ae3cd7120b8f9626cc10cc3d446b3f68c98ab32a947f2f189ace32a575",
+        "after": "810e2a50d8bccdad71ea185547326255246f8a6bf6bdb98e311ebcdad2c61c56"
+      },
+      "independently_reopened_slides": {
+        "before": 8,
+        "after": 8
+      },
+      "initial_findings": [
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "corrected_findings": [
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0
+      ],
+      "dated_visual_receipts": 16,
+      "publication_calls": 0,
+      "caller_downloads": 0,
+      "scoped_revisions": 1,
+      "delegated_artifact_reviews": 1,
+      "mapping_attempts_at_failure": 2
+    },
+    "campaign_after_fourth_form": {
+      "http_attempts": 5735,
+      "settled_eur": "248.32457308736797304899559285",
+      "reserved_http_eur": "14.660458991558468459632064888",
+      "unresolved_attempts": 22,
+      "retained_application_eur": "2.9889374735633633391222688776",
+      "verification_reserve_eur": "8.75",
+      "planning_headroom_eur": "2.13058815800587877778719068"
+    },
+    "small_regression_1c890550": {
+      "results": [42, 42, 42, 42, 42, 42],
+      "scripted_requests": 27,
+      "scripted_approvals": 6,
+      "provider_dispatches": 0,
+      "cost_eur": 0,
+      "replans": 0,
+      "planning_plus_execution_seconds": "13.0993115"
     }
   }
 }

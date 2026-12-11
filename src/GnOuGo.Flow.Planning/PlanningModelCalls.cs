@@ -94,6 +94,8 @@ internal static partial class PlanningModelCalls
             request.Prompt = PlanningBusinessReviewPresentation.CompactValues(request.Prompt);
         if (request.StructuredOutputSchema?["$defs"] is JsonObject)
             request.StructuredOutputSchema = PlanningSchemas.Compact(request.StructuredOutputSchema.AsObject(), preserveDescriptions: true);
+        if (purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose)
+            PlanningReviewReferenceDomains.Share(request.StructuredOutputSchema);
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
             request.StructuredOutputSchema = PlanningEvidenceSelectionWire.Project(
                 PlanningPromptPresentation.OrderBoundedArrayAlternativesFirst(request.StructuredOutputSchema!));

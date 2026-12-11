@@ -361,14 +361,16 @@ internal static partial class PlanningModelCalls
             if (ShortAddress(value)) offered.Add(value);
             return value;
         }
-        VisitSchema(call.Request.StructuredOutputSchema?.DeepClone(), Check);
+        var schema = call.Request.StructuredOutputSchema?.DeepClone();
+        PlanningReviewReferenceDomains.Expand(schema);
+        VisitSchema(schema, Check);
         var context = PromptContext(call.Request.Prompt).Context;
         VisitContext(context, Check);
         if (mapping?.ReviewImplementationIds == true)
         {
             if (!HybridWorkflowPlanner.ConstructionReviewIssued(call.Request.StructuredOutputSchema))
                 throw new PlanningConflictException("Implementation aliases require an exact issued business review.");
-            VisitReviewIdentifiers(context, call.Request.StructuredOutputSchema?.DeepClone(), (_, value) =>
+            VisitReviewIdentifiers(context, schema, (_, value) =>
             {
                 if (ShortAddress(value)) offered.Add(value);
                 return value;
@@ -476,6 +478,7 @@ internal static partial class PlanningModelCalls
         if (request.StructuredOutputSchema is not null)
             request.StructuredOutputSchema = PlanningEvidenceSelectionWire.CanonicalSchema(request.StructuredOutputSchema);
         if (call.EvidenceAddresses is not { } mapping) return request;
+        var shared = PlanningReviewReferenceDomains.Expand(request.StructuredOutputSchema);
         string Resolve(string value) => mapping.Addresses.GetValueOrDefault(value, value);
         var (prefix, context) = PromptContext(request.Prompt);
         VisitContext(context, Resolve);
@@ -490,6 +493,7 @@ internal static partial class PlanningModelCalls
                     ? canonical[(canonical.IndexOf(':') + 1)..] : value);
             if (context is not null) request.Prompt = prefix + "\n" + PlanningJsonTransport.Prompt(context);
         }
+        if (shared) PlanningReviewReferenceDomains.SortCanonical(request.StructuredOutputSchema);
         return request;
     }
 
