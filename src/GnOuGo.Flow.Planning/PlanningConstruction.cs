@@ -58,6 +58,7 @@ internal static partial class PlanningConstruction
             extension = JsonSerializer.Deserialize(JsonSerializer.Serialize(extension, PlanningJsonContext.Default.PlanningConstructionExtension),
                 PlanningJsonContext.Default.PlanningConstructionExtension)!;
             PlanningCompactConstruction.AssembleContinuationView(state, extension);
+            PlanningCompactConstruction.NormalizeSelectedSequenceExports(state, extension);
         }
         var additions = TaskPlanRevisions.Tasks(new TaskScope { Tasks = extension.Tasks, Always = extension.Always })
             .Concat(extension.Groups.SelectMany(g => TaskPlanRevisions.Tasks(g.Body))).ToArray();

@@ -30,6 +30,11 @@ public sealed partial class HybridWorkflowPlanner
     private static void ReviseConstruction(PlanningSession state, PlanningCommand command)
     {
         var construction = state.Construction!;
+        if (command.RequestId is not null)
+        {
+            ReconsiderBoundaryReview(state, command);
+            return;
+        }
         PlanningConstruction.DiscardCandidateInvalidations(state);
         if (command.PreserveRequirements != true)
         {

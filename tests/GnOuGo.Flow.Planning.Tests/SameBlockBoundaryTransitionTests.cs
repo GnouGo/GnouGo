@@ -120,6 +120,117 @@ public sealed class SameBlockBoundaryTransitionTests
         Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
     }
 
+    [Theory]
+    [InlineData("review")]
+    [InlineData("technical")]
+    [InlineData("archived_review")]
+    [InlineData("foreign_port")]
+    [InlineData("invalidated")]
+    [InlineData("wrong_type")]
+    [InlineData("unselected")]
+    public async Task ImportedSequenceCanForwardSelectedResultsThroughItsParents(string variant)
+    {
+        var (state, runtime) = await AcceptedExports();
+        var con = state.Construction!;
+        var imported = Assert.Single(con.Checkpoints);
+        imported.Step = null;
+        imported.Fragment = new() { ["transition"] = "accepted_plan_baseline" };
+        imported.TaskIds.AddRange(["inner", "outer"]);
+        if (variant == "invalidated") imported.InvalidatedTaskIds.Add("number");
+        const string leaf = "/tasks/inner/body";
+        const string parent = "/tasks/outer/body";
+        state.Requirements!.Outputs = [new() { Name = "total", Type = new() { Kind = variant == "wrong_type" ? "string" : "number" } }];
+        var source = new TaskValue { Kind = "output", Source = "number", Port = "result" };
+        var compact = con.Compact!;
+        compact.CurrentStep = new() { Id = "bind", Kind = "value", BlockId = compact.CurrentBlockId, Scope = leaf,
+            RequirementIds = ["work"], BaseHash = PlanningConstruction.Hash(state.Plan), DiscoveryComplete = true,
+            InputTaskIds = ["number"], DependencyTaskIds = ["number"],
+            Inputs = [new() { Kind = "output", Source = "number", Port = variant == "unselected" ? "other" : "result" }] };
+        var ext = new PlanningConstructionExtension { Scope = leaf, RequirementIds = ["work"], CompleteBlock = variant != "technical",
+            BoundaryTransitions = [
+                new() { Scope = leaf, RequirementIds = ["work"], CloseScope = true, Outputs = [new("subtotal", source)] },
+                new() { Scope = parent, RequirementIds = ["work"], CloseScope = true, Outputs = [
+                    new("value", new() { Kind = "output", Source = "inner", Port = variant == "foreign_port" ? "other" : "subtotal" })] },
+                new() { Scope = "/root", RequirementIds = ["work"], Outputs = [new("total", new() { Kind = "output", Source = "outer", Port = "value" })] }
+            ] };
+        if (variant is "foreign_port" or "invalidated" or "unselected")
+        {
+            Assert.Throws<PlanningResponseException>(() => PlanningConstruction.Apply(state, ext));
+            return;
+        }
+        con.Candidate = PlanningConstruction.Apply(state, ext);
+        Assert.Empty(ext.Outputs);
+        Assert.Equal(3, ext.BoundaryTransitions.Count);
+        Assert.Equal([leaf], con.Candidate.Extension.CloseScopes);
+        Assert.Equal("subtotal", Assert.Single(con.Candidate.Extension.Outputs).Name);
+        if (variant == "wrong_type")
+        {
+            Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ValidateExtension(state, con.Candidate));
+            return;
+        }
+        PlanningCompactConstruction.ValidateExtension(state, con.Candidate);
+        var (context, request) = HybridWorkflowPlanner.CreateConstructionReviewRequest(PlannerFixture.Clone(state), global: false);
+        Assert.Empty(context["publicOutputs"]!.AsArray());
+        var transitions = context["claims"]!["validatedBoundaryTransitions"]!.AsArray();
+        Assert.Equal([parent, "/root"], transitions.Select(transition => transition!["scope"]!.ToString()));
+        Assert.Equal("total", transitions[1]!["outputs"]![0]!["name"]!.ToString());
+        Assert.Equal(leaf, Assert.Single(context["claims"]!["candidateClosedScopes"]!.AsArray())!.ToString());
+        Assert.Contains("before those transitions", request.Prompt);
+        var stale = PlannerFixture.Clone(state);
+        stale.Construction!.Compact!.CurrentStep!.BoundaryTransitions![^1].CloseScope = true;
+        Assert.Null(PlanningBusinessProjection.Build(stale, global: false)["claims"]!["validatedBoundaryTransitions"]);
+        if (variant == "archived_review")
+        {
+            state = await ReconsiderArchivedBoundaryReview(state, runtime);
+        }
+        runtime.Respond = (_, purpose) =>
+        {
+            Assert.Equal(PlanningConstruction.LocalPurpose, purpose);
+            return new() { Json = BusinessReviewProtocolTests.Report("ok") };
+        };
+        for (var index = 0; index < 12 && state.Plan!.Root.Outputs.Count == 0; index++)
+        {
+            state = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
+            Assert.Empty(state.Diagnostics);
+        }
+        var result = Assert.Single(state.Plan!.Root.Outputs);
+        Assert.Equal(("total", "outer", "value"), (result.Name, result.Value.Source, result.Value.Port));
+        Assert.Equal(["/root"], state.Construction!.OpenScopes);
+        Assert.Equal(variant switch { "technical" => 0, "archived_review" => 2, _ => 1 }, runtime.Calls.Count);
+    }
+
+    private static async Task<PlanningSession> ReconsiderArchivedBoundaryReview(PlanningSession state, TestRuntime runtime)
+    {
+        runtime.Respond = (_, _) => new() { Json = new JsonObject { ["decision"] = new JsonObject
+        {
+            ["verdict"] = "needs_change", ["reason"] = "The caller needs the total from the outer sequence.",
+            ["obligations"] = new JsonArray("work"), ["targets"] = new JsonArray("/root")
+        } } };
+        state = await BusinessReviewProtocolTests.Advance(state, runtime);
+        var candidate = state.Construction!.Candidate!;
+        var review = candidate.Reviews.Last(row => row["outcome"]?.ToString() == "needs_change");
+        state.Status = PlanningStatus.Stopped;
+        var command = new PlanningCommand { Kind = "revise", ExpectedRevision = state.Revision, ArtifactHash = state.ComputeArtifactHash(),
+            RequestId = review["requestId"]!.ToString(), PreserveRequirements = true, Text = "Trace the typed return to its declared destination." };
+        var planner = new HybridWorkflowPlanner();
+        var ct = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<PlanningConflictException>(() => planner.AdvanceAsync(state, command, runtime, ct));
+        // The archived reviewer saw export names without compiler-checked scopes.
+        review["context"]!["claims"]!.AsObject().Remove("validatedBoundaryTransitions");
+        var archivedId = command.RequestId;
+        command.RequestId = "different-request";
+        await Assert.ThrowsAsync<PlanningConflictException>(() => planner.AdvanceAsync(state, command, runtime, ct));
+        command.RequestId = archivedId;
+        var next = await planner.AdvanceAsync(PlannerFixture.Clone(state), command, runtime, ct);
+        Assert.Equal(candidate.Hash, next.Construction!.Candidate!.Hash);
+        Assert.Equal(PlanningConstruction.Hash(state.Plan), PlanningConstruction.Hash(next.Plan));
+        Assert.Null(next.PendingCall);
+        Assert.Null(next.ApprovedHash);
+        Assert.Single(runtime.Calls);
+        Assert.Contains(next.Construction.Candidate.Reviews, row => row["requestId"]?.ToString() == archivedId);
+        return next;
+    }
+
     private static async Task<(PlanningSession, TestRuntime)> AcceptedExports(bool waiting = false)
     {
         var (state, runtime) = await BusinessReviewProtocolTests.Ready();

@@ -9,6 +9,69 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class RejectedCompletionClaimTests
 {
     [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    public async Task RejectedNestedClaimReturnsToImplementationWhenBothOpenBoundariesAreCited(
+        bool citeRoot, bool required, bool automaticCorrection)
+    {
+        var (state, runtime) = await Ready();
+        const string body = "/tasks/enclosing/body";
+        var construction = state.Construction!;
+        var compact = construction.Compact!;
+        state.Requirements!.Outputs = [new() { Name = "total", Type = new() { Kind = "number" }, Required = required }];
+        var compute = Assert.Single(construction.Candidate!.Plan.Root.Tasks);
+        state.Plan!.Root.Tasks.Add(new() { Id = "enclosing", Objective = "Compute the requested result.", Kind = "sequence", Body = new() });
+        construction.OpenScopes = ["/root", body];
+        compact.CurrentStep!.Scope = body;
+        compact.CurrentStep.BaseHash = PlanningConstruction.Hash(state.Plan);
+        compact.CurrentStep.CloseRequirementIds.Clear();
+        construction.Candidate = PlanningConstruction.Apply(state, new() { Scope = body, Tasks = [compute],
+            RequirementIds = ["work"], CompleteBlock = false, ContinueInScope = body });
+        state = await Advance(state, runtime);
+        construction = state.Construction!;
+        compact = construction.Compact!;
+        Assert.Null(construction.Candidate);
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        compact.CurrentStep = new() { Id = "claim", Kind = "close", BlockId = compact.CurrentBlockId, Scope = body,
+            Objective = "Return the computed total.", BaseHash = baseline, RequirementIds = ["work"],
+            InputTaskIds = ["compute"], DependencyTaskIds = ["compute"], DiscoveryComplete = true };
+        construction.Candidate = PlanningConstruction.Apply(state, new() { Scope = body, RequirementIds = ["work"], CompleteBlock = true });
+        PlanningCompactConstruction.StageCommitments(state, null, construction.Candidate);
+        state.Request.Options["automatic_correction"] = automaticCorrection;
+        runtime.Respond = (_, purpose) =>
+        {
+            Assert.Equal(PlanningConstruction.LocalPurpose, purpose);
+            return new() { Json = new JsonObject { ["decision"] = new JsonObject
+            {
+                ["verdict"] = "needs_change", ["reason"] = "The enclosing sequence and caller do not export the computed total.",
+                ["obligations"] = new JsonArray("work"), ["targets"] = citeRoot ? new JsonArray(body, "/root") : new JsonArray(body)
+            } } };
+        };
+        state = await Advance(Clone(state), runtime);
+        Assert.Equal(baseline, PlanningConstruction.Hash(state.Plan));
+        Assert.Empty(state.Plan!.Root.Outputs);
+        compact = state.Construction!.Compact!;
+        if (citeRoot && required && automaticCorrection)
+        {
+            Assert.Null(state.Construction.Candidate);
+            Assert.Equal(body, compact.ReplacementScope);
+            Assert.Equal(["work"], compact.ReplacementRequirements);
+            var entry = Assert.Single(compact.RejectedSteps);
+            Assert.Equal("total", Assert.Single(entry["unboundRequiredReturns"]!.AsArray())!.ToString());
+            Assert.NotNull(entry["reviews"]!.AsArray().Last()!["defectWitness"]);
+            Assert.Null(state.EditablePaths);
+            Assert.Equal(1, state.ReplanAttempts);
+        }
+        else
+        {
+            Assert.NotNull(state.Construction.Candidate);
+            Assert.Empty(compact.RejectedSteps);
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task LocalClaimCanBeWithdrawnToCheckAnAcceptedResult(bool consumesResult)

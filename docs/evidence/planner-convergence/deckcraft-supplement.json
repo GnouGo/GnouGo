@@ -726,6 +726,154 @@
         "sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548",
         "provider_dispatches_to_restage": 0
       }
+    },
+    "small_control_a7957c8b": [
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 7185.6173,
+        "executionMs": 135.0059,
+        "scriptedRequests": 5
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1344.2358,
+        "executionMs": 0.8592,
+        "scriptedRequests": 4
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1094.757,
+        "executionMs": 1.2619,
+        "scriptedRequests": 4
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1149.5713,
+        "executionMs": 0.9456,
+        "scriptedRequests": 5
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 992.4572,
+        "executionMs": 0.765,
+        "scriptedRequests": 5
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 940.4794,
+        "executionMs": 1.2467,
+        "scriptedRequests": 4
+      }
+    ],
+    "publication_checkpoint_296": {
+      "revision": 296,
+      "accepted_checkpoints": 15,
+      "logical_calls": 113,
+      "physical_calls": 114,
+      "settled_eur": "7.5516111930665683201180158584",
+      "reserved_eur": "1.7339341692789968652037617556",
+      "unknown_http_attempts": 1,
+      "active_ms": 9052659,
+      "by_phase": {
+        "construction_intent": 2,
+        "construction_local_judge": 40,
+        "construction_select": 16,
+        "construction_implementation": 47,
+        "replan": 8
+      },
+      "closed_obligations": 0,
+      "bound_returns": 0,
+      "execution_attempts": 0,
+      "publications": 0,
+      "campaign_http_attempts": 5523,
+      "campaign_settled_eur": "241.33435780062631713898268407",
+      "campaign_http_reservations": 22,
+      "campaign_http_reserved_eur": "14.660458991558468459632064888",
+      "campaign_application_reserved_eur": "2.9889374735633633391222688776",
+      "protected_execution_verification_eur": "8.75",
+      "available_supplement_planning_eur": "9.12080344474753468780009874",
+      "cold_warm_agreement": true,
+      "offline_publication_compiler_check": {
+        "revision": 296,
+        "sourcePlan": "07dbbfa9414d871b175d8ca578a3e0c907a21104066a156c88e48030b814e5d5",
+        "candidate": "b9c8d6cb93345e07ae56898d9f3c84502d9aed19e09d285eeffbe6dc9c0c1a77",
+        "outputs": [
+          "presentationPath",
+          "beforeDownload",
+          "afterDownload",
+          "qualityReport",
+          "reviewIterations",
+          "resolutions"
+        ],
+        "diagnostics": [],
+        "providerCalls": 0,
+        "publicationCalls": 0
+      }
+    },
+    "scoped_corrections_after_296": [
+      {
+        "accepted_command_revision": 297,
+        "source_revision": 296,
+        "change": "Preserve all observed matching chart registry rows and guard on cardinality."
+      },
+      {
+        "accepted_command_revision": 313,
+        "source_revision": 312,
+        "change": "Use literal extraction for the registry, return all observed resolutions, and separately retain confirmed-fix attribution."
+      }
+    ],
+    "publication_checkpoint_338": {
+      "revision": 338,
+      "accepted_plan": "618454349675912e37e204d57df2b2acdcfb09f2f9b5ef0fa1b85db23b30812b",
+      "review_candidate": "3da1255d04c8ccc55679a5f526496cf21758ae83fb673c1c952ae0d005528252",
+      "accepted_checkpoints": 17,
+      "logical_calls": 131,
+      "physical_calls": 132,
+      "by_phase": {
+        "construction_intent": 2,
+        "construction_local_judge": 46,
+        "construction_select": 16,
+        "construction_implementation": 51,
+        "replan": 15,
+        "construction_draft": 1
+      },
+      "settled_eur": "9.024769500276599668080398304",
+      "reserved_eur": "1.7339341692789968652037617556",
+      "active_ms": 10762316.712500002,
+      "counted_replans": 3,
+      "open_obligations": 20,
+      "applied_returns": 0,
+      "required_returns": 6,
+      "execution_attempts": 0,
+      "publications": 0,
+      "closed_scopes_proposed": [
+        "/tasks/step_0_deck/body"
+      ],
+      "compiler_validated_root_returns": [
+        "qualityReport",
+        "reviewIterations",
+        "resolutions"
+      ],
+      "offline_replay_revisions": [
+        321,
+        338
+      ],
+      "offline_calls": 0,
+      "operator_scoped_submissions_dec_11": 17,
+      "campaign_http_attempts": 5541,
+      "campaign_settled_eur": "242.8075161078363484869450666",
+      "campaign_http_reservations": 22,
+      "campaign_http_reserved_eur": "14.660458991558468459632064888",
+      "campaign_application_reserved_eur": "2.9889374735633633391222688776",
+      "protected_execution_verification_eur": "8.75",
+      "available_supplement_planning_eur": "7.64764513753750333983771628",
+      "cold_warm_agreement": true
     }
   }
 }

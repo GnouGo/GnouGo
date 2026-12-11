@@ -59,6 +59,10 @@ public sealed partial class HybridWorkflowPlanner
             instructions += "\nThe candidate claims this entire business block is complete. Trace each of its success criteria on the applicable paths. " +
                 "Use needs_change when a required effect or caller return belonging to this block is deferred to an open scope. " +
                 "Check its delivery criteria against the actual publicOutputs and unboundRequiredReturns. Unrelated later obligations may remain open.";
+        if (context["claims"]?["validatedBoundaryTransitions"] is JsonArray)
+            instructions += "\nTrace each validatedBoundaryTransitions binding at its stated scope. The compiler checked these exact transitions child first. " +
+                "A successful review allows the host to apply them without another drafting decision. Evaluate whether the proposed root bindings deliver the block's results on the applicable paths. " +
+                "publicOutputs lists the current candidate bindings before those transitions. candidateClosedScopes identifies scopes closed by the candidate itself.";
         if (context["reconsiderationTargets"] is JsonArray { Count: > 0 })
             instructions += "\nThe correction inspected the listed reconsiderationTargets outside its edit slots. Trace their behavior against the cited obligation and identify the concrete declarations that require correction.";
         if (RestoredRollback(state, candidate) is { } rollback)
@@ -155,6 +159,7 @@ public sealed partial class HybridWorkflowPlanner
             state.Diagnostics = candidate.Diagnostics.ToList();
             PlanningConstruction.RecordRejection(state, candidate);
             construction.PendingReviewContext = null; construction.PendingReviewHash = null;
+            if (!permitted && TryWithdrawUnboundReturnClaim(state)) return;
             if (!permitted && candidate.Reviews.Any(review => review["outcome"]?.ToString() == "reconsideration_issued" &&
                 review["candidateIdentity"]?.ToString() == PlanningConstruction.FailureIdentity(state, candidate))) Stop(state);
             return;
@@ -222,6 +227,28 @@ public sealed partial class HybridWorkflowPlanner
             prior["claimsHash"]?.ToString() != ConstructionClaimsHash(state) || !BusinessSourcesAndContractsValid(state, prior)) return false;
         PrepareBusinessReconsideration(state, candidate, prior, context, "Review the same candidate with the operator clarification absent from its previous decision.");
         return true;
+    }
+
+    private static void ReconsiderBoundaryReview(PlanningSession state, PlanningCommand command)
+    {
+        if (command.PreserveRequirements != true || command.EditablePaths is not null || command.ReconstructedTasks is not null ||
+            state.Status != PlanningStatus.Stopped || state.PendingCall is not null || state.ApprovedHash is not null ||
+            state.Construction?.Candidate is not { BusinessReviewed: false, Extension.Complete: false } candidate ||
+            candidate.BaseHash != PlanningConstruction.Hash(state.Plan) || candidate.Hash != PlanningConstruction.Hash(candidate.Plan) ||
+            candidate.Diagnostics.Count == 0 || candidate.Diagnostics.Any(d => d.Code != "BUSINESS_REVIEW_REQUIRED") ||
+            candidate.Reviews.LastOrDefault(row => row["response"]?["decision"] is not null) is not { } prior ||
+            prior["outcome"]?.ToString() != "needs_change" || prior["purpose"]?.ToString() != PlanningConstruction.LocalPurpose ||
+            prior["requestId"]?.ToString() != command.RequestId || prior["defectWitness"] is not JsonObject ||
+            prior["candidateHash"]?.ToString() != candidate.Hash || prior["candidateIdentity"]?.ToString() != PlanningConstruction.FailureIdentity(state, candidate) ||
+            prior["claimsHash"]?.ToString() != ConstructionClaimsHash(state) || !BusinessSourcesAndContractsValid(state, prior))
+            throw new PlanningConflictException("Identify the exact stopped local review of the unchanged candidate and its original requirements.");
+
+        var context = PlanningBusinessProjection.Build(state, global: false);
+        if (context["claims"]?["validatedBoundaryTransitions"] is not JsonArray { Count: > 0 } transitions ||
+            JsonNode.DeepEquals(prior["context"]?["claims"]?["validatedBoundaryTransitions"], transitions))
+            throw new PlanningConflictException("The candidate has no newly presented compiler-validated boundary bindings to review.");
+        context["revisionGuidance"] = command.Text;
+        PrepareBusinessReconsideration(state, candidate, prior, context, "Reassess the exact reviewed candidate with its compiler-validated boundary destinations.");
     }
 
     private static void PrepareBusinessReconsideration(PlanningSession state, PlanningConstructionCandidate candidate, JsonObject prior, JsonObject context, string reason)

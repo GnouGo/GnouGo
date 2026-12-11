@@ -181,7 +181,20 @@ internal static class PlanningBusinessProjection
                 .Select(choice => (JsonNode)new JsonObject { ["id"] = choice.Id, ["selected"] = choice.Selected,
                     ["value"] = Value(choice.Alternatives.SingleOrDefault(alternative => alternative.Id == choice.Selected)?.Value) }).ToArray());
         if (candidate.Extension.BoundaryTransitions is { Count: > 0 } transitions)
-            context["claims"]!["results"] = Outputs(transitions.SelectMany(transition => transition.Outputs));
+        {
+            var type = PlanningJsonContext.Default.ListPlanningConstructionBoundaryTransition;
+            if (compact.CurrentStep?.BoundaryTransitions is { } validated && JsonNode.DeepEquals(
+                PlanningConstruction.Node(transitions, type), PlanningConstruction.Node(validated, type)))
+            {
+                context["claims"]!["validatedBoundaryTransitions"] = new JsonArray(transitions.Select(transition => (JsonNode)new JsonObject
+                {
+                    ["scope"] = transition.Scope, ["closeScope"] = transition.CloseScope, ["outputs"] = Outputs(transition.Outputs)
+                }).ToArray());
+                if (candidate.Extension.CloseScopes.Count > 0)
+                    context["claims"]!["candidateClosedScopes"] = Strings(candidate.Extension.CloseScopes);
+            }
+            else context["claims"]!["results"] = Outputs(transitions.SelectMany(transition => transition.Outputs));
+        }
         if (construction.Evidence is { Count: > 0 } evidence)
             context["evidence"] = new JsonObject(evidence.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Evidence(pair.Value))));
         return context;

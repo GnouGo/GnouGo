@@ -81,6 +81,61 @@ internal static partial class PlanningCompactConstruction
         return true;
     }
 
+    // With no new tasks, the first selected export is the entire immediate
+    // fragment. Its parent claims retain their ordinary review and replay rules.
+    internal static void NormalizeSelectedSequenceExports(PlanningSession state, PlanningConstructionExtension extension)
+    {
+        if (state.Plan is not { } plan || state.EditablePaths is not null ||
+            extension is not { Complete: false, ContinueInScope: null, ContinuationBinding: null, Tasks.Count: 0,
+                Always.Count: 0, Groups.Count: 0, Choices.Count: 0, Outputs.Count: 0, CloseScopes.Count: 0,
+                BoundaryTransitions.Count: >= 2 } ||
+            State(state).CurrentStep is not { Kind: "value", OperationIds.Count: 0, GroupId: null,
+                Inputs.Count: > 0, CloseRequirementIds.Count: 0 } step ||
+            CurrentBlock(state) is not { CompletionCheckpoint: null } block || step.BlockId != block.Id ||
+            extension.Scope != step.Scope || step.BaseHash != PlanningConstruction.Hash(plan) ||
+            State(state).SuspendedSteps?.Any(Active) == true || HasUnfinishedRebuild(state)) return;
+
+        var symbols = new TaskPlanSymbols(plan);
+        var scope = symbols.FindScope(step.Scope);
+        var claims = OrderedBoundaryClaims(plan, extension.BoundaryTransitions).ToArray();
+        var first = claims[0];
+        if (!first.RequirementIds.SequenceEqual(extension.RequirementIds, StringComparer.Ordinal) ||
+            claims.Select(claim => claim.Scope).Distinct(StringComparer.Ordinal).Count() != claims.Length ||
+            PlanningOptimizationThresholds.Exceeded(state, "boundary_transition", "boundaries", claims.Length, 4) ||
+            PlanningOptimizationThresholds.Exceeded(state, "boundary_transition", "outputs", first.Outputs.Count,
+                state.Construction!.Limits.MaxTasksPerDraft)) return;
+        var inputs = step.Inputs.Where(input => input is { Kind: "output", Source: not null, Port: not null, SelectedFields: null })
+            .Select(input => (input.Source!, input.Port!)).ToHashSet();
+        var selected = inputs.Select(port => port.Item1).ToHashSet(StringComparer.Ordinal);
+        if (inputs.Count != step.Inputs.Count || !selected.SetEquals(step.DependencyTaskIds) ||
+            selected.Any(id => !symbols.Tasks.TryGetValue(id, out var producer) || producer.Scope.Path != step.Scope ||
+                !producer.Scope.Source.Tasks.Contains(producer.Task))) return;
+        var owned = BusinessBlockCheckpoints(state).SelectMany(checkpoint => checkpoint.TaskIds).ToHashSet(StringComparer.Ordinal);
+        if (!selected.IsSubsetOf(owned) && (ImportedBaseline(state) is not { } imported ||
+            ImportedSequenceFrontier(state, symbols, imported) != step.Scope || ImportedClaimOwners(state, imported, selected).Length == 0)) return;
+
+        foreach (var claim in claims)
+        {
+            if (scope is null || claim.Scope != scope.Path || claim.Outputs.Count == 0 ||
+                claim.Outputs.Any(output => output.Value is not { Kind: "output", Source: { } source, Port: { } port } ||
+                    !inputs.Contains((source, port)))) return;
+            if (scope.Path == "/root")
+            {
+                if (claim != claims[^1] || claim.CloseScope || claim.Outputs.Any(output =>
+                    state.Requirements?.Outputs?.Any(declared => declared.Name == output.Name) != true ||
+                    plan.Root.Outputs.Any(existing => existing.Name == output.Name))) return;
+                extension.Outputs = first.Outputs;
+                extension.CloseScopes = [first.Scope];
+                extension.BoundaryTransitions.Remove(first);
+                return;
+            }
+            if (!claim.CloseScope || scope.Owner is not { Kind: "sequence", Requires: null, Condition: null } owner ||
+                scope.Source != owner.Body || scope.Parent?.Source.Tasks.Contains(owner) != true) return;
+            inputs = claim.Outputs.Select(output => (owner.Id, output.Name)).ToHashSet();
+            scope = scope.Parent;
+        }
+    }
+
     private static void ValidateBoundaryTransition(PlanningSession state, PlanningConstructionCandidate candidate)
     {
         var step = State(state).CurrentStep!;
