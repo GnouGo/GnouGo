@@ -123,6 +123,7 @@ internal static partial class PlanningCompactConstruction
             ["overallProgress"] = OverallProgress(state, facts),
             ["evidence"] = BusinessSelectionEvidence(state)
         };
+        AddEvidenceStall(state, context);
         var pageOrder = VisibleOriginalPageOrder(state, context);
         if (ImportedBaseline(state) is { } imported && state.Plan is { } current)
         {
@@ -151,7 +152,6 @@ internal static partial class PlanningCompactConstruction
                 ["need"] = item.Item.Prerequisite.Need, ["basis"] = "model_authored_prerequisite" }).ToArray());
         if (needs.Count > 0) context["unresolvedNeeds"] = needs;
         if (CurrentRepeat(state) is { } repeat) context["repeatedDecision"] = RepeatContext(state, repeat);
-        AddEvidenceStall(state, context);
         // A retry must see the rejected business action, while implementation
         // diagnostics and their technical identities remain in their own context.
         var findings = new JsonArray(state.Diagnostics.Where(diagnostic => diagnostic.Required &&
@@ -215,9 +215,26 @@ internal static partial class PlanningCompactConstruction
         }, StringComparer.Ordinal);
         foreach (var page in compact.Sources.Where(source => source.Indexed && source.Kind == "page"))
         {
-            if (state.Construction!.Evidence?.ContainsKey("source:" + page.Id) == true) continue;
             var prefix = page.Id + ":clause:";
             var clauses = clausesByPage[page.Id].ToArray();
+            var address = "source:" + page.Id;
+            if (state.Construction!.Evidence?[address] is { } retained)
+            {
+                if (context["stalledEvidence"] is not null && context["evidence"]?[address] is JsonObject displayed &&
+                    retained["id"]?.ToString() == page.Id && retained["version"]?.ToString() == page.Version &&
+                    displayed["text"]?.ToString() == page.Text && page.Version == PlanningGraphCompiler.Fingerprint(page.Text) &&
+                    clauses.Length > 0 && clauses.Select((clause, i) => clause.Indexed && clause.Id == prefix + i &&
+                        clause.Version == PlanningGraphCompiler.Fingerprint(clause.Text)).All(valid => valid) &&
+                    string.Concat(clauses.Select(clause => clause.Text)) == page.Text)
+                {
+                    displayed["clauseUtf8Lengths"] = new JsonArray(clauses.Select(clause =>
+                        (JsonNode?)JsonValue.Create(System.Text.Encoding.UTF8.GetByteCount(clause.Text))).ToArray());
+                    foreach (var clause in clauses)
+                        if (context["evidence"]!["source:" + clause.Id]?["text"]?.ToString() == clause.Text)
+                            context["evidence"]!.AsObject().Remove("source:" + clause.Id);
+                }
+                continue;
+            }
             if (clauses.Length == 0 || clauses.Where((clause, index) => !clause.Indexed || clause.Id != prefix + index ||
                 !shown.TryGetValue(clause.Id, out var visible) || visible.Text != clause.Text).Any() ||
                 string.Concat(clauses.Select(clause => clause.Text)) != page.Text) continue;
@@ -368,10 +385,13 @@ internal static partial class PlanningCompactConstruction
         var requirements = facts.RequirementIds;
         var completion = facts.CompletionIds;
         var results = facts.Results.Select(result => result!["id"]!.ToString()).ToArray();
+        var visibleClauses = context["evidence"]!.AsObject().Where(pair => pair.Value is JsonObject source && source["clauseUtf8Lengths"] is JsonArray)
+            .SelectMany(pair => Enumerable.Range(0, pair.Value!["clauseUtf8Lengths"]!.AsArray().Count)
+                .Select(index => pair.Key + ":clause:" + index.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToHashSet(StringComparer.Ordinal);
         var addresses = State(state).Sources.Where(source => source.Indexed).Select(source => "source:" + source.Id)
             .Concat(ProgressEvidence(state, context).Order(StringComparer.Ordinal))
             .Where(address => !(address.StartsWith("source:", StringComparison.Ordinal) && context["originalPageClauseOrder"]?[address[7..]] is not null))
-            .Where(address => state.Construction!.Evidence?.ContainsKey(address) != true).Distinct(StringComparer.Ordinal).ToArray();
+            .Where(address => !visibleClauses.Contains(address) && state.Construction!.Evidence?.ContainsKey(address) != true).Distinct(StringComparer.Ordinal).ToArray();
         var actions = new JsonArray();
         if (requirements.Length > 0)
             actions.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("block")), ("block", BusinessBlockSchema(state, requirements, results))));

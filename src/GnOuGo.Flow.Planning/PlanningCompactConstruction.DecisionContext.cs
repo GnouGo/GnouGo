@@ -127,7 +127,8 @@ internal static partial class PlanningCompactConstruction
         var attempts = state.StrategyAttempts;
         if (attempts is not { Count: >= 2 } || state.RequestMeasurements is null) return;
         var block = State(state).CurrentBlockId;
-        using var calls = state.RequestMeasurements.Where(row => row.Admission == "admitted").Reverse().GetEnumerator();
+        using var calls = state.RequestMeasurements.Where(row => row.Admission == "admitted" &&
+            !(row.Result is null && row.RequestId == state.PendingCall?.Id)).Reverse().GetEnumerator();
         var count = 0;
         foreach (var attempt in attempts.AsEnumerable().Reverse())
         {
@@ -148,7 +149,7 @@ internal static partial class PlanningCompactConstruction
         stalled["consecutiveReadCalls"] = count;
         stalled["sinceAcceptedBehavior"] = PlanningProgress.DeliveryIntervals(state)?["sinceAcceptedBehavior"]?.DeepClone();
         if (state.Phase == SelectPurpose)
-            stalled["next"] = "Choose a remaining obligation connected to a missing result, or clarify its specific unresolved prerequisite.";
+            stalled["next"] = "Choose a remaining obligation connected to a missing result, or clarify its specific unresolved prerequisite. In a source page with clauseUtf8Lengths, each length identifies the next numbered clause in its displayed UTF-8 text.";
         else
         {
             var addresses = last["strategy"]!["action"]!["evidenceRequests"]!.AsArray();
