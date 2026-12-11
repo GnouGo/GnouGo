@@ -907,7 +907,8 @@ internal static partial class ServerLiveDiagnostics
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Navigation.cs",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.DependencyEvidence.cs",
                     "src/GnOuGo.Flow.Planning/README.md");
-                RequireReviewedSources(original, "4d88a51f278b4b3bcb0f0f8be918f4b8139f98c0", "explicit global review from an unimplemented block",
+                RequireReviewedSourceHistory(original, ["4d88a51f278b4b3bcb0f0f8be918f4b8139f98c0", "31c5a8640491f51fd2e98db7d5d667d62ae81be6"],
+                    "global review from an unimplemented block or a duplicate public return selection",
                     "src/GnOuGo.Flow.Planning/HybridWorkflowPlanner.CompactConstruction.cs",
                     "src/GnOuGo.Flow.Planning/PlanningCompactConstruction.Progress.cs");
                 RequireReviewedSourceHistory(original, ["932fb1a37fc865b5ed32c0105f6c3019a74bca89", "66cc4f8481e649adcb33b23504d73a56b52fda08",
