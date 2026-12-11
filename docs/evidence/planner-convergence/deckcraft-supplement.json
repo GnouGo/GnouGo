@@ -556,5 +556,114 @@
     "required_obligations": 18,
     "closed_obligations": 0,
     "public_outputs_bound": 0
+  },
+  "december_11_continuation": {
+    "run": "deckcraft-e6d8618d-r69",
+    "planning_owner": "3161facb3fd74bd49501671187c297e1",
+    "imported_from_revision": 69,
+    "resume_revision": 18,
+    "preceding_observation_revision": 17,
+    "settled_request_at_resume": 6,
+    "replayed_dispatches": 0,
+    "audit_revision": 47,
+    "accepted_hash_at_audit": "8ef3ee00b5346c5f476502a4b0fbdd72304faa1bd117265e2f54716e443c47ff",
+    "physical_calls_at_audit": 18,
+    "additional_calls_to_audit": 12,
+    "additional_known_eur_to_audit": "0.47577217407339111193066574",
+    "planning_known_eur_at_audit": "0.8961368246358104370274755669",
+    "active_ms_at_audit": 1118384.3254,
+    "open_obligations_at_audit": 20,
+    "unbound_public_outputs_at_audit": 6,
+    "replans_at_audit": 0,
+    "opening_campaign_calls": 5415,
+    "audit_campaign_calls": 5427,
+    "campaign_known_eur_at_audit": "234.67888343219555925589214333",
+    "http_attempts_retained": 21,
+    "http_reserved_eur": "12.92652482227947159442830313",
+    "application_reserved_eur": "2.9889374735633633391222688776",
+    "execution_verification_reserve_eur": "8.75",
+    "supplement_headroom_eur_at_audit": "17.51021198245728943609440084",
+    "scope_repairs_submitted_at": [
+      47,
+      51,
+      55,
+      59,
+      63,
+      79,
+      83
+    ],
+    "provider_free_replays": [
+      {
+        "revision": 17,
+        "phase": "construction_select",
+        "acceptedPlanHash": "8ef3ee00b5346c5f476502a4b0fbdd72304faa1bd117265e2f54716e443c47ff",
+        "originalRequestHash": "60e9e2e995977599d4c8b5be5df3fb724eb853d9e50e86515cbd5db8db6631a3",
+        "originalReceipt": "paired",
+        "originalRequestBytes": 28327,
+        "regeneratedRequestBytes": 16816,
+        "originalResponseSchemaFindings": 0,
+        "regeneratedSchemaFindings": 0,
+        "simulatedEvidenceReads": 0,
+        "providerCalls": 0
+      },
+      {
+        "revision": 25,
+        "phase": "construction_implementation",
+        "acceptedPlanHash": "8ef3ee00b5346c5f476502a4b0fbdd72304faa1bd117265e2f54716e443c47ff",
+        "originalRequestHash": "bf2be63d19898a1d0280ecd243cebc7a8f2c34a55c64223a6d12d6bf6f8602eb",
+        "originalReceipt": "paired",
+        "originalRequestBytes": 94134,
+        "regeneratedRequestBytes": 95375,
+        "originalResponseSchemaFindings": 0,
+        "regeneratedSchemaFindings": 0,
+        "simulatedEvidenceReads": 1,
+        "providerCalls": 0
+      }
+    ],
+    "small_control": [
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 12197.0159,
+        "executionMs": 397.843,
+        "scriptedRequests": 5
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1449.6776,
+        "executionMs": 0.9077,
+        "scriptedRequests": 4
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1278.8288,
+        "executionMs": 1.7138,
+        "scriptedRequests": 4
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1758.4788,
+        "executionMs": 0.8014,
+        "scriptedRequests": 5
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1887.8321,
+        "executionMs": 1.1828,
+        "scriptedRequests": 5
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1815.6886,
+        "executionMs": 0.8673,
+        "scriptedRequests": 4
+      }
+    ],
+    "code_oracle_permission": "Disposable private full-history SlimFaas clone and its verified cleanup explicitly authorized after DeckCraft and Amazon."
   }
 }
