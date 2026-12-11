@@ -822,6 +822,7 @@ internal static partial class ServerLiveDiagnostics
                         ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningModelRecovery.cs",
                         ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningSessionService.cs",
                         ":(exclude)src/GnOuGo.Agent.Server/Planning/PlanningSessionService.Unsent.cs",
+                        ":(exclude)src/GnOuGo.Agent.Server/Planning/AcceptedPlanningBaseline.cs",
                         ":(exclude)src/GnOuGo.Agent.Shared/PlanningDtos.cs",
                         ":(exclude)src/GnOuGo.Flow.Core/Planning/PlanningContracts.cs",
                         ":(exclude)src/GnOuGo.Flow.Core/Planning/PlanningConstruction.cs",
@@ -859,10 +860,15 @@ internal static partial class ServerLiveDiagnostics
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningModelCalls.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/PlanningModelCalls.Evidence.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/TaskPlanCompiler.cs",
+                        ":(exclude)src/GnOuGo.Flow.Planning/TaskPlanCompiler.Construction.cs",
                         ":(exclude)src/GnOuGo.Flow.Planning/TaskPlanRevisions.cs").Length != 0)
                     throw new PlanningConflictException("Accepted baseline verification permits only planner projection, operation selection, shape checks and scoped revision changes.");
                 RequireReviewedSources(original, "9175a4fe4582ecd77be13339e8bfa46bd3f422d1", "independent pre-dispatch evidence",
                     "src/GnOuGo.Agent.Server/Planning/PlanningModelJournal.cs", "src/GnOuGo.Flow.Integrations/Planning/PlanningHttpModelJournal.cs");
+                RequireReviewedSources(original, "0f1140f28c031d4cf1486cd3561e392f7bc63592", "pinned schema changes on new imports",
+                    "src/GnOuGo.Agent.Server/Planning/AcceptedPlanningBaseline.cs");
+                RequireReviewedSources(original, "d13d56749e472cf9d7d8be9437f2db780ef59162", "conditional public output diagnostics",
+                    "src/GnOuGo.Flow.Planning/TaskPlanCompiler.Construction.cs");
                 RequireReviewedSourceHistory(original, ["78255d664694899daee8d56c330778e10a66e5cd", "23bc654b14a17b555c565d6efecae72c04e2865f"],
                     "model call prompt packing", "src/GnOuGo.Flow.Planning/PlanningModelCalls.cs",
                     "src/GnOuGo.Flow.Planning/PlanningModelCalls.Evidence.cs");
@@ -1600,7 +1606,7 @@ internal static partial class ServerLiveDiagnostics
 
     private static bool CanResumeSettledImport(JsonObject previous, PlanningSession current)
     {
-        if (current.PendingCall is not null || !HasSettledRequestSequence(current)) return false;
+        if (current.PendingCall is not null || !HasSettledRequestSequence(current, allowCompletedRetries: true)) return false;
         if (current.Status != PlanningStatus.FinalReview) return ImportedOwnerMatches(previous, current);
         if (!ImportedOwnerMatches(previous, current, PlanningStatus.FinalReview) ||
             current.Construction?.Complete != true || current.ComputeArtifactHash() is null) return false;
@@ -1624,18 +1630,23 @@ internal static partial class ServerLiveDiagnostics
             first.Fragment["transition"]?.ToString() == "accepted_plan_baseline" && first.PlanHash == provenance["baselineHash"]?.ToString();
     }
 
-    private static bool HasSettledRequestSequence(PlanningSession state, string? pending = null)
+    private static bool HasSettledRequestSequence(PlanningSession state, string? pending = null, bool allowCompletedRetries = false)
     {
         if (state.ModelCalls <= 0 || state.RequestMeasurements is not { Count: > 0 } measurements ||
-            state.Usage is not { UncertainCalls: 0, JournaledAttempts.Count: > 0 } usage) return false;
+            state.Usage is not { JournaledAttempts.Count: > 0 } usage ||
+            usage.UncertainCalls != (allowCompletedRetries ? usage.JournaledAttempts.Values.Count(a => a.VerifiedUsage is null) : 0)) return false;
         var physical = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (key, attempt) in usage.JournaledAttempts)
         {
             if (pending is not null && key == pending + ":attempt:1" && attempt.VerifiedUsage is null) continue;
             var split = key.LastIndexOf(":attempt:", StringComparison.Ordinal);
-            if (split <= 0 || attempt.VerifiedUsage is null || !int.TryParse(key.AsSpan(split + 9), out var number) || number < 1 ||
+            if (split <= 0 || !int.TryParse(key.AsSpan(split + 9), out var number) || number < 1 ||
                 key != key[..split] + ":attempt:" + number.ToString(System.Globalization.CultureInfo.InvariantCulture)) return false;
-            physical.Add(key[..split]);
+            var id = key[..split];
+            if (attempt.VerifiedUsage is null && (!allowCompletedRetries || attempt.ReservedEstimatedCost <= 0 ||
+                number == int.MaxValue || !usage.JournaledAttempts.TryGetValue(id + ":attempt:" + (number + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), out var next) ||
+                next.VerifiedUsage is null || !measurements.Any(row => row.RequestId == id && row is { Admission: "admitted", Result: "complete" }))) return false;
+            physical.Add(id);
         }
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var ordinal = 1;
@@ -1665,6 +1676,8 @@ internal static partial class ServerLiveDiagnostics
     internal static async Task VerifyPreviousExchangesAsync(BenchmarkCampaign campaign, PlanningSession state, string? pending, CancellationToken ct)
     {
         var calls = state.RequestMeasurements!;
+        if (pending is null && state.Usage?.UncertainCalls > 0)
+            await VerifyCompletedRetryReservationsAsync(campaign, state, ct);
         foreach (var row in calls.Where(row => row.Admission == "prepared" &&
             !state.Usage!.JournaledAttempts!.Keys.Any(key => key.StartsWith(row.RequestId + ":attempt:", StringComparison.Ordinal))))
         {
@@ -1692,6 +1705,46 @@ internal static partial class ServerLiveDiagnostics
         if (receipt?["usage"]?["benchmark_usage_bounded"]?.GetValue<bool>() != true ||
             receipt["json"] is null && receipt["text"] is null)
             throw new PlanningConflictException("The last imported-owner request lacks its complete, measured response.");
+    }
+
+    // A logical response can be complete while an earlier physical send still has
+    // unknown usage. Both journals and the durable budget must retain that exposure.
+    private static async Task VerifyCompletedRetryReservationsAsync(BenchmarkCampaign campaign, PlanningSession state, CancellationToken ct)
+    {
+        var session = state.Request.SessionId;
+        async Task<JsonNode?> Server(string collection, string key) =>
+            await campaign.Records.GetAsync(collection, state.Request.TenantId, key, BenchmarkCampaign.Author, ct) is { } row
+                ? JsonNode.Parse(row.Value) : null;
+        var budget = await Server(PlanningBudgetSink.Collection, session);
+        if (state.Usage?.JournaledAttempts is not { Count: > 0 } attempts)
+            throw new PlanningConflictException("The retained physical budget is missing.");
+        var holds = JsonSerializer.SerializeToNode(state.Usage, PlanningJsonContext.Default.LLMUsageBudgetSnapshot)!["journaledAttempts"]!;
+        foreach (var (key, attempt) in attempts.Where(pair => pair.Value.VerifiedUsage is null))
+        {
+            var split = key.LastIndexOf(":attempt:", StringComparison.Ordinal);
+            if (split <= 0 || !int.TryParse(key.AsSpan(split + 9), out var number) || number < 1 || number == int.MaxValue)
+                throw new PlanningConflictException("Invalid retained physical attempt identity.");
+            var id = key[..split];
+            var next = id + ":attempt:" + (number + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var request = await campaign.LoadAsync("planning-evaluation-requests", id, ct);
+            var receipt = await campaign.LoadAsync("planning-evaluation-receipts", id, ct);
+            var journal = await campaign.LoadAsync(BenchmarkHttpJournal.Collection, id, ct);
+            var serverJournal = await Server(PlanningModelJournal.HttpCollection, id);
+            var serverReceipt = await Server(PlanningModelJournal.Collection, session + ":" + id);
+            if (budget?["estimatedCostCurrency"]?.ToString() != "EUR" || budget["releasedBeforeDispatch"]?[key] is not null ||
+                attempt.ReservedEstimatedCost <= 0 || !JsonNode.DeepEquals(budget["journaledAttempts"]?[key], holds[key]) ||
+                holds[next]?["verifiedUsage"] is null || !JsonNode.DeepEquals(budget["journaledAttempts"]?[next], holds[next]) ||
+                request?["clientRequestId"]?.ToString() != id || !JsonNode.DeepEquals(request, await Server(PlanningModelJournal.RequestCollection, session + ":" + id)) ||
+                serverJournal?["tenant"]?.ToString() != state.Request.TenantId || serverJournal["session"]?.ToString() != session ||
+                serverJournal["request_hash"]?.ToString() != PlanningGraphCompiler.Fingerprint(request.ToJsonString()) ||
+                journal?["cost_ceiling_eur"]?.GetValue<decimal>() is not > 0 || !JsonNode.DeepEquals(journal["transport"], serverJournal["transport"]) ||
+                journal["transport"]?["Attempts"] is not JsonArray sends || sends.Count <= number || serverJournal["reserved_attempts"]?.GetValue<int>() != sends.Count ||
+                sends[number - 1]?["UsageKnown"]?.GetValue<bool>() == true || sends[number]?["UsageKnown"]?.GetValue<bool>() != true ||
+                sends[number]?["ProtocolComplete"]?.GetValue<bool>() != true || receipt?["usage"]?["benchmark_usage_bounded"]?.GetValue<bool>() != true ||
+                serverReceipt is null || receipt["json"] is null && receipt["text"] is null ||
+                new[] { "completionStatus", "text", "json", "toolCalls" }.Any(field => !JsonNode.DeepEquals(serverReceipt[field], receipt[field])))
+                throw new PlanningConflictException("The completed retry, both receipts and retained physical reservation must match.");
+        }
     }
 
     internal static void VerifyScopedBaseline(PlanningSession state, string expectedHash)

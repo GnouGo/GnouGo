@@ -295,6 +295,10 @@ public sealed class ServerLiveReviewWaitTests
     [InlineData("different_issued_request")]
     [InlineData("skipped_revision")]
     [InlineData("unverified_final_review")]
+    [InlineData("completed_retry")]
+    [InlineData("missing_retry_receipt")]
+    [InlineData("missing_retry_reservation")]
+    [InlineData("uncertain_count_mismatch")]
     public void ImportedHostRestartRequiresTheExactSettledOwner(string scenario)
     {
         const string requestId = "successor:1:request:schema";
@@ -313,6 +317,21 @@ public sealed class ServerLiveReviewWaitTests
             PendingCall = scenario == "pending" ? new() { Id = requestId } : null
         };
         if (scenario == "unverified_final_review") state.Status = PlanningStatus.FinalReview;
+        if (scenario is "completed_retry" or "missing_retry_receipt" or "missing_retry_reservation" or "uncertain_count_mismatch")
+        {
+            var measured = state.Usage.JournaledAttempts![requestId + ":attempt:1"];
+            state.Usage = state.Usage with
+            {
+                UncertainCalls = scenario == "uncertain_count_mismatch" ? 0 : 1,
+                JournaledAttempts = new Dictionary<string, LLMJournaledAttempt>
+                {
+                    [requestId + ":attempt:1"] = measured with { VerifiedUsage = null, ReservedEstimatedCost = scenario == "missing_retry_reservation" ? 0 : 1 },
+                    [requestId + ":attempt:2"] = measured
+                }
+            };
+            state.RequestMeasurements[0].Admission = "admitted";
+            state.RequestMeasurements[0].Result = scenario == "missing_retry_receipt" ? null : "complete";
+        }
         if (scenario is "local_preview" or "preview_with_usage" or "ordinal_gap")
             state.RequestMeasurements.Insert(0, new() { RequestId = scenario == "ordinal_gap" ? "successor:2:preview" : "successor:1:preview",
                 InputTokens = scenario == "preview_with_usage" ? 1 : null });
@@ -349,9 +368,54 @@ public sealed class ServerLiveReviewWaitTests
             Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(previous, state, "11", settledImport: true));
             return;
         }
-        if (scenario is "settled" or "local_preview" or "preview_after_last") ServerLiveDiagnostics.RequireScopedResume(previous, state, "11", settledImport: true);
+        if (scenario is "settled" or "local_preview" or "preview_after_last" or "completed_retry") ServerLiveDiagnostics.RequireScopedResume(previous, state, "11", settledImport: true);
         else Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(previous, state, "11", settledImport: true));
         Assert.Throws<PlanningConflictException>(() => ServerLiveDiagnostics.RequireScopedResume(previous, state, "11"));
+    }
+
+    [Theory]
+    [InlineData("intact")]
+    [InlineData("released")]
+    [InlineData("different_wire")]
+    [InlineData("different_receipt")]
+    public async Task SettledLogicalRetryKeepsItsEarlierPhysicalReservation(string variant)
+    {
+        const string session = "retry-owner", id = "retry-owner:1:request:schema";
+        var ct = TestContext.Current.CancellationToken;
+        var usage = new LLMUsageBudgetSnapshot
+        {
+            EstimatedCostCurrency = "EUR", UncertainCalls = 1, JournaledAttempts = new Dictionary<string, LLMJournaledAttempt>
+            {
+                [id + ":attempt:1"] = new(20, 20, 1, 1),
+                [id + ":attempt:2"] = new(20, 20, 1, 1, new(2, 1, 3, 0.1m, 0.1m, new string('a',64)))
+            }
+        };
+        var state = new PlanningSession { Request = new() { TenantId = "benchmark", SessionId = session }, Usage = usage,
+            RequestMeasurements = [new() { RequestId = id, Admission = "admitted", Result = "complete" }] };
+        var records = new BenchmarkCampaignTests.Records();
+        var campaign = new BenchmarkCampaign(records, "campaign");
+        var request = new JsonObject { ["clientRequestId"] = id };
+        var receipt = new JsonObject { ["json"] = new JsonObject(), ["usage"] = new JsonObject { ["benchmark_usage_bounded"] = true } };
+        var wire = new JsonObject { ["Attempts"] = new JsonArray(new JsonObject { ["Id"] = id + ":one" },
+            new JsonObject { ["Id"] = id + ":two", ["ProtocolComplete"] = true, ["UsageKnown"] = true }) };
+        var serverJournal = new JsonObject { ["tenant"] = "benchmark", ["session"] = session,
+            ["request_hash"] = PlanningGraphCompiler.Fingerprint(request.ToJsonString()), ["reserved_attempts"] = 2,
+            ["transport"] = variant == "different_wire" ? new JsonObject() : wire.DeepClone() };
+        var budget = JsonSerializer.SerializeToNode(usage, PlanningJsonContext.Default.LLMUsageBudgetSnapshot)!;
+        if (variant == "released") budget["releasedBeforeDispatch"] = new JsonObject { [id + ":attempt:1"] = true };
+        await campaign.SaveAsync("planning-evaluation-requests", id, request, ct);
+        await campaign.SaveAsync("planning-evaluation-receipts", id, receipt, ct);
+        await campaign.SaveAsync(BenchmarkHttpJournal.Collection, id, new() { ["transport"] = wire, ["cost_ceiling_eur"] = 1.01m }, ct);
+        foreach (var (collection, key, value) in new[]
+        {
+            ("agent-planning-budgets-v11", session, budget),
+            ("agent-planning-model-requests-v11", session + ":" + id, request),
+            ("agent-planning-model-receipts-v11", session + ":" + id, variant == "different_receipt" ? new JsonObject() : receipt),
+            ("agent-planning-model-http-v11", id, serverJournal)
+        }) await records.UpsertAsync(collection, "benchmark", key, value.ToJsonString(), "test", ct);
+        if (variant == "intact") await ServerLiveDiagnostics.VerifySettledExchangesAsync(campaign, state, ct);
+        else await Assert.ThrowsAsync<PlanningConflictException>(() => ServerLiveDiagnostics.VerifySettledExchangesAsync(campaign, state, ct));
+        Assert.Null(usage.JournaledAttempts[id + ":attempt:1"].VerifiedUsage);
     }
 
     [Theory]
