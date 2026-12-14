@@ -9,6 +9,20 @@ namespace GnOuGo.Flow.Tests.Runtime;
 public sealed partial class DynamicMappingCollectionTests
 {
     [Fact]
+    public void IndirectCallbackRejectionIdentifiesTheLocalCallWithoutDisclosingItsSource()
+    {
+        const string script = "(read=>({name:read(source.privateInput)}))(item=>item.name)";
+        var error = Assert.Throws<WorkflowRuntimeException>(() => JintSandbox.ValidateMapping(script));
+        Assert.Equal("local_function_call", error.Details!["mapping_failure_reason"]!.ToString());
+        Assert.Equal("CallExpression", error.Details["mapping_node_kind"]!.ToString());
+        Assert.Equal(script.IndexOf("read(", StringComparison.Ordinal), error.Details["script_start"]!.GetValue<int>());
+        Assert.Equal("read(source.privateInput)".Length, error.Details["script_length"]!.GetValue<int>());
+        Assert.DoesNotContain("privateInput", error.Message + error.Details.ToJsonString());
+        Assert.Throws<WorkflowRuntimeException>(() => JintSandbox.ValidateMapping(script, learned: false));
+        JintSandbox.ValidateMapping("(row=>({name:row.name}))(source.privateInput)");
+    }
+
+    [Fact]
     public async Task AdaptiveProgramRepairReceivesOperatorLocationWithoutSpecializing()
     {
         var model = new Model("item.label + '.suffix'", "item.label");

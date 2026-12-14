@@ -17,6 +17,13 @@ Contract closure checks structured bindings before final lowering. Known incompa
 
 ## Runtime extraction
 
+An expression-only arrow can bind projected data for reuse. For example,
+`(rows=>({ids:rows.map(r=>r.id)}))(source.rows)` binds an array. A callback
+parameter cannot itself be invoked as a function. Learned programs report
+`local_function_call` with the rejected call's range. For a nonblank text
+check, use `m.test(m.trim(value),'.')` after checking presence and nullability.
+Copy the original token when the requirement preserves whitespace.
+
 Extraction uses actual observations and declared contracts. A selector is a locator,
 not proof of DOM ancestry. An observed navigation target may use an arbitrary path
 or a redirect; do not infer business relevance from an assumed URL convention.

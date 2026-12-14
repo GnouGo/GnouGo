@@ -618,6 +618,13 @@ public sealed partial class JintSandbox
                     Check(lambda, bound, depth + 1);
                     foreach (var argument in callLambda.Arguments) Check(argument, bound, depth + 1);
                     return;
+                case CallExpression { Callee: Identifier callee } local when learned && bound.Contains(callee.Name):
+                    var localCall = InvalidProgram("Local parameters cannot be called. Inline the projection or map the observed values with an expression-only arrow.");
+                    localCall.Details!["mapping_failure_reason"] = "local_function_call";
+                    localCall.Details["mapping_node_kind"] = local.Type.ToString();
+                    localCall.Details["script_start"] = local.Start;
+                    localCall.Details["script_length"] = local.End - local.Start;
+                    throw localCall;
                 case BinaryExpression binary when binary.Operator is Acornima.Operator.StrictEquality or Acornima.Operator.StrictInequality or Acornima.Operator.LogicalOr or Acornima.Operator.LogicalAnd:
                     if (learned && (!Control(binary.Left) || !Control(binary.Right)))
                     {
