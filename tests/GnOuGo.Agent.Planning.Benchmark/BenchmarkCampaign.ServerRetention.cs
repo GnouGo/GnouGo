@@ -426,7 +426,8 @@ internal sealed partial class BenchmarkCampaign
             effective["execution_verification_reserve_eur"]?.GetValue<decimal>() is not (> 0 and var execution) ||
             funding["executionReserveEur"]?.GetValue<decimal>() != execution ||
             failure?["stage"]?.ToString() != "preflight" || failure["exception_type"]?.ToString() != nameof(GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException) ||
-            failure["reason"]?.ToString() != "execution_verification_reserve" || failure["dispatch_status"]?.ToString() != "not_started" ||
+            failure["reason"]?.ToString() is not ("execution_verification_reserve" or "supplement_spending_limit") ||
+            failure["dispatch_status"]?.ToString() != "not_started" ||
             failure["request_hash"]?.ToString() != PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(request, PlanningJsonContext.Default.LLMRequest)) ||
             new[] { "kind", "status_code", "attempt_count", "physical_request_id", "provider_request_id_sha256", "previous_failures" }.Any(k => failure[k] is not null))
             throw new InvalidOperationException("Prepared campaign retention requires the exact unstarted financial refusal and empty transport.");
@@ -440,17 +441,47 @@ internal sealed partial class BenchmarkCampaign
             throw new InvalidOperationException("The prepared journal and refusal need unchanged timestamps and an authorized ceiling.");
         var originalCeiling = history.LastOrDefault(entry => entry?["authorized_at"]?.GetValue<DateTimeOffset>() <= prepared.CreatedAt);
         var refusalCeiling = history.LastOrDefault(entry => entry?["authorized_at"]?.GetValue<DateTimeOffset>() <= refused.CreatedAt);
-        var exposure = accounting["cost_upper_bound_eur"]!.GetValue<decimal>();
         if (originalCeiling is null || originalCeiling != refusalCeiling ||
-            originalCeiling["ceiling_eur"]?.GetValue<decimal>() is not (> 0 and var ceiling) || diagnostic.Allowance != ceiling ||
-            !LLMUsageBudgetScope.CostSumExceeds(ceiling, exposure, external, execution, attempt) ||
+            originalCeiling["ceiling_eur"]?.GetValue<decimal>() is not (> 0 and var ceiling))
+            throw new InvalidOperationException("The prepared journal and refusal must share the same historical authorization.");
+
+        var allowance = ceiling;
+        var exposure = accounting["cost_upper_bound_eur"]!.GetValue<decimal>();
+        var supplement = failure["reason"]!.ToString() == "supplement_spending_limit";
+        if (supplement)
+        {
+            // Older refusals recorded the amount, not the reference. Require one
+            // unambiguous grant in force and reproduce its original physical check.
+            // Never change the current worker's selected supplement.
+            if (originalCeiling["authorization"]?.ToString() is not { Length: > 0 } reference ||
+                originalCeiling["accounting_before"] is not JsonObject ||
+                originalCeiling["previous_ceiling_eur"]?.GetValue<decimal>() is not (>= 0 and var previous) || previous >= ceiling ||
+                history.Count(e => e?["authorization"]?.ToString() == reference) != 1)
+                throw new InvalidOperationException("The original supplement cannot be uniquely established.");
+            var rows = (await HttpContributionsAsync(ct)).Values;
+            if (rows.Any(row => row.UpdatedAt > refused.CreatedAt))
+                throw new InvalidOperationException("The HTTP journal changed after the supplement refusal.");
+            allowance = ceiling - previous;
+            exposure = BenchmarkHttpJournal.SupplementExposure(rows, originalCeiling["authorized_at"]!.GetValue<DateTimeOffset>());
+            if (history.Any(e => e != originalCeiling && e?["authorized_at"]?.GetValue<DateTimeOffset>() is { } time &&
+                    time <= refused.CreatedAt && e["ceiling_eur"]!.GetValue<decimal>() - e["previous_ceiling_eur"]!.GetValue<decimal>() == allowance &&
+                    BenchmarkHttpJournal.SupplementExposure(rows, time) == exposure))
+                throw new InvalidOperationException("Multiple historical grants reproduce the same supplement refusal.");
+        }
+        if (diagnostic.Allowance != allowance || !LLMUsageBudgetScope.CostSumExceeds(allowance, exposure, external, execution, attempt) ||
             diagnostic.RequiredReservation != LLMUsageBudgetScope.SumCostConservatively(exposure, external, execution, attempt))
             throw new InvalidOperationException("The original ceiling and financial exposure do not reproduce the stopped Server refusal.");
 
-        return new JsonObject { ["ceiling_eur"] = ceiling, ["attempt_ceiling_eur"] = attempt,
+        var result = new JsonObject { ["ceiling_eur"] = ceiling, ["attempt_ceiling_eur"] = attempt,
             ["external_reservations_eur"] = external, ["execution_reserve_eur"] = execution,
             ["required_reservation_eur"] = diagnostic.RequiredReservation, ["physical_attempts"] = 0,
             ["spending_authorization_hash"] = Hash(originalCeiling.AsObject()) };
+        if (supplement)
+        {
+            result["supplement_allowance_eur"] = allowance;
+            result["supplement_http_exposure_eur"] = exposure;
+        }
+        return result;
     }
 
     private static bool UsesServerOnlyReservation(string? kind) => kind is CancelledBeforeCampaignRetention or

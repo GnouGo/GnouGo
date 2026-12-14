@@ -367,6 +367,17 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
         return usage;
     }
 
+    internal static decimal SupplementExposure(IEnumerable<BenchmarkCampaign.HttpContribution> rows, DateTimeOffset authorizedAt)
+    {
+        decimal exposure = 0;
+        // A prior request changed after the grant contributes its full exposure.
+        foreach (var row in rows)
+            if (row.UpdatedAt >= authorizedAt)
+                exposure = LLMUsageBudgetScope.SumCostConservatively(new[] { exposure, row.MeasuredCost ?? 0m }
+                    .Concat(Enumerable.Repeat(row.CostCeiling, row.Pending)).ToArray());
+        return exposure;
+    }
+
     internal static async Task<JsonObject> AccountingAsync(BenchmarkCampaign campaign, string? requestId = null, JsonObject? replacement = null, CancellationToken ct = default, bool includeSessions = false)
     {
         using var verification = LiveStageTiming.Source.StartActivity("verify_http_accounting");
@@ -379,7 +390,6 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
         long calls = snapshot?.Calls ?? 0, input = snapshot?.InputTokens ?? 0, output = snapshot?.OutputTokens ?? 0;
         long reservedInput = 0, reservedOutput = 0, uncertain = 0, sessionCalls = 0, sessionTokens = 0;
         decimal cost = snapshot?.EstimatedCost ?? 0, reservedCost = 0, sessionCost = 0;
-        decimal supplementExposure = 0;
         var session = requestId?.Split(':')[0] + ":";
         var policy = replacement?["effective_transport_policy"];
         var tracksPlanningCost = policy?["enforce_session_limits"]?.GetValue<bool>() == true || policy?["planning_cost_target_eur"] is not null;
@@ -389,10 +399,6 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
             calls += row.Attempts;
             if (requestId is not null && key.StartsWith(session, StringComparison.Ordinal)) sessionCalls += row.Attempts;
             var pending = row.Pending;
-            // A prior request changed after the grant contributes its full exposure. Recovery never frees another request's allowance.
-            if (campaign.SelectedSupplement is { } grant && row.UpdatedAt >= grant.AuthorizedAt)
-                supplementExposure = LLMUsageBudgetScope.SumCostConservatively(new[] { supplementExposure, row.MeasuredCost ?? 0m }
-                    .Concat(Enumerable.Repeat(row.CostCeiling, pending)).ToArray());
             if (perSession is not null)
             {
                 var owner = key.Split(':')[0];
@@ -433,7 +439,7 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
         var result = new JsonObject { ["calls"] = calls, ["session_calls"] = sessionCalls, ["known_input_tokens"] = input, ["known_output_tokens"] = output,
             ["known_cost_eur"] = cost, ["reserved_input_tokens"] = reservedInput, ["reserved_output_tokens"] = reservedOutput,
             ["reserved_cost_eur"] = reservedCost, ["cost_upper_bound_eur"] = LLMUsageBudgetScope.SumCostConservatively(cost, reservedCost), ["unknown_attempts"] = uncertain };
-        if (campaign.SelectedSupplement is not null) result["supplement_http_exposure_eur"] = supplementExposure;
+        if (campaign.SelectedSupplement is { } grant) result["supplement_http_exposure_eur"] = SupplementExposure(rows.Values, grant.AuthorizedAt);
         if (perSession is not null)
         {
             result["sessions"] = new JsonArray(perSession.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => (JsonNode)p.Value).ToArray());

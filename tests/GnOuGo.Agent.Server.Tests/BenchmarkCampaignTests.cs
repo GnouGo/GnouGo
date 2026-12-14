@@ -881,6 +881,25 @@ public sealed class BenchmarkCampaignTests
         Assert.Equal(39m, totals["supplement_http_exposure_eur"]!.GetValue<decimal>());
         Assert.Equal(41m, totals["reserved_cost_eur"]!.GetValue<decimal>());
         Assert.Equal(extension.ToJsonString(), (await restarted.ExtendBudgetAsync(50m, 90m, "continuation", Ct)).ToJsonString());
+
+        await restarted.ExtendBudgetAsync(90m, 120m, "next-grant", Ct);
+        var fresh = new BenchmarkCampaign(records, campaign.Id);
+        await fresh.LimitToSupplementAsync("next-grant", Ct);
+        var protectedPolicy = new JsonObject
+        {
+            ["execution_verification_reserve_eur"] = 8.75m,
+            ["retained_external_reservations_eur"] = 5.2429439430642875535400137945m
+        };
+        var admitted = new BenchmarkHttpJournal(fresh, "fresh:plan", 10, 10, 16.007056m, effectiveTransportPolicy: protectedPolicy);
+        await admitted.PrepareAsync(Ct);
+        await admitted.VerifyFirstPlanningCostAsync(Ct);
+        var over = new BenchmarkHttpJournal(fresh, "fresh:over", 10, 10, 16.007057m, effectiveTransportPolicy: protectedPolicy);
+        await over.PrepareAsync(Ct);
+        var denial = await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() => over.VerifyFirstPlanningCostAsync(Ct));
+        Assert.Equal(30m, denial.Details!["allowance"]!.GetValue<decimal>());
+        var freshTotals = await BenchmarkHttpJournal.AccountingAsync(fresh, ct: Ct);
+        Assert.Equal(0m, freshTotals["supplement_http_exposure_eur"]!.GetValue<decimal>());
+        Assert.Equal(41m, freshTotals["reserved_cost_eur"]!.GetValue<decimal>());
     }
 
     [Fact]

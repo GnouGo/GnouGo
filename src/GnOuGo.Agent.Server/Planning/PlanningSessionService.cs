@@ -204,7 +204,10 @@ public sealed partial class PlanningSessionService(
         if (acceptedPlanSource is not null)
         {
             if (!Guid.TryParseExact(acceptedPlanSource.SessionId, "N", out _)) throw new ArgumentException("Invalid source session.");
-            var source = await store.LoadAsync(Tenant, acceptedPlanSource.SessionId, ct) ?? throw new KeyNotFoundException();
+            var source = await store.LoadAsync(Tenant, acceptedPlanSource.SessionId, ct);
+            if (source is null && acceptedPlanSource.AwaitScopedRevision && prompt.Length == 0 && store is EfPlanningSessionStore persisted)
+                source = await persisted.ReadSavedBaselineAsync(Tenant, acceptedPlanSource.SessionId, acceptedPlanSource.Revision, ct);
+            if (source is null) throw new KeyNotFoundException();
             baselineRequirements = AcceptedPlanningBaseline.Prepare(state, source, acceptedPlanSource, GnOuGo.Workspace.GnOuGoWorkspace.ResolveDefaultWorkingDirectory());
         }
         Task ValidateBaselineAsync()

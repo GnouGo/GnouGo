@@ -4,6 +4,12 @@ The benchmark runs the same progressive planner, compiler and execution runtime 
 
 When `--accepted-plan-source` specifies `awaitScopedRevision`, use `--await-scoped-revision`. The harness sends an empty additional prompt so repeated repairs retain the original obligation IDs and indexed clarifications. The revision command supplies the technical guidance. Each new owner still needs its own review, approval and execution evidence.
 
+After the resume deadline, this protected staging path can still import the exact
+saved plan while its encrypted head and payload remain available. It checks the
+saved artifact hash, revision, owner, accepted checkpoint and indexed sources.
+An expiry fence, a missing payload or an unsaved plan prevents this import.
+The source stays expired. The destination rechecks permissions and contracts.
+
 ## Run the deterministic corpus
 
 From the repository root, run one repetition of each fixture. Fixture mode compiles the eight frozen TaskPlans with the production compiler and executes their variants against in-memory capabilities. It makes zero provider requests. The planning status is `compiled_fixture`. Progressive generation is measured separately in live runs.
@@ -100,6 +106,17 @@ The [planner architecture](../../docs/workflow-planning-v9.md) describes constru
 A read-only campaign census is available through `decision-replay --all-original-receipts`. It enumerates campaign-owned logical request and receipt keys, verifies paired structured responses, and reports missing records and unsupported unstructured requests separately. `decision-replay --list-runs` lists the owners that can be inspected with `--run`. These modes use the existing workspace and campaign arguments.
 
 Use `extend-budget` under the campaign lease with the fixed old and new ceilings and a stable authorization reference. Pass that reference to `--limit-to-supplement` on each live worker, including a resumed worker. Physical admission counts the full HTTP exposure of requests updated since the grant, any application reservations outside HTTP accounting, and the protected execution reserve during planning. This additional check covers execution attempts and retries across worker restarts. The campaign-wide ceiling continues to cover the full history.
+
+For a prepared first attempt refused against a supplement, preview
+`retain-uncertain-request --retention-kind admission-refused-after-campaign-preparation`
+with the exact run collection, run key and request ID. The preview verifies the
+request-bound refusal, both journals, Server index, captured policy and amount
+against the historical grant and ordered HTTP exposure. Ambiguous grants or
+changed exposure fail verification. A newer grant cannot substitute for that
+evidence. The preview changes no records. Permanent retention needs separate
+operator authorization and the preview hash. It keeps the entire application
+hold, bars replay and continuation, and never opens an expired owner for commands.
+Repeat the financial audit with the current supplement before fresh work.
 
 For a stopped Server planning request with an explicit nonretryable billing rejection, `retain-uncertain-request --retention-kind provider-billing-rejection` previews the evidence. It requires a single matching Server and campaign attempt, an error-only response, a correlated provider request identifier, and an outstanding bounded reservation. Applying the preview requires the operator's authorization and the exact evidence hash. The hold stays on the ledger and the old run can no longer be replayed or continued. An invoice or usage receipt is still required to settle its cost.
 

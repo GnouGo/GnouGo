@@ -12,6 +12,53 @@ public sealed class AcceptedPlanningBaselineTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private const string Parent = "workflows/qualification";
 
+    private sealed class PastClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow.AddDays(-7);
+    }
+
+    [Theory]
+    [InlineData("saved")]
+    [InlineData("wrong_hash")]
+    [InlineData("unsaved")]
+    [InlineData("fenced")]
+    public async Task ExpiredSavedPlanIsOnlyAnInputToANewProtectedStagedImport(string variant)
+    {
+        await using var fixture = await PlanningPersistenceTests.StoreFixture.CreateAsync();
+        var past = new EfPlanningSessionStore(fixture, fixture.Records, new(2, new PastClock()));
+        var source = Source();
+        source.Yaml = "name: retained";
+        source.Status = variant == "unsaved" ? PlanningStatus.Stopped : PlanningStatus.Saved;
+        source.SavedAgentId = "saved-agent";
+        source.ApprovedHash = variant == "wrong_hash" ? "wrong" : Assert.IsType<string>(source.ComputeArtifactHash());
+        Assert.True(await past.TrySaveAsync(source, null, Ct));
+        var tenant = source.Request.TenantId;
+        var id = source.Request.SessionId;
+        var head = await fixture.Records.GetAsync(EfPlanningSessionStore.Heads, tenant, id, "test", Ct);
+        Assert.NotNull(head);
+        if (variant == "fenced") await fixture.Records.UpsertAsync(EfPlanningSessionStore.Expired, tenant, id, "{}", "test", Ct);
+        using var service = PlanningSessionLifecycleTests.Create(fixture, new HybridWorkflowPlanner(), PlanningSessionLifecycleTests.AgentCatalog());
+        var reference = Reference(source) with { AwaitScopedRevision = true };
+        Task<PlanningSession> Start(AcceptedPlanSourceDto selected, string prompt = "") =>
+            service.StartAsync(new("second", prompt) { AcceptedPlanSource = selected }, "strict", new("test-operator"), Ct);
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => Start(reference, "Additional request"));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => Start(reference with { Revision = 8 }));
+        if (variant == "saved")
+        {
+            var staged = await Start(reference);
+            Assert.NotEqual(id, staged.Request.SessionId);
+            Assert.True(ServerLiveReviewWait.CanOfferScopedRevision(staged));
+            Assert.Equal(0, staged.ModelCalls);
+            Assert.Equal("req_0", Assert.Single(staged.Requirements!.Outcomes).Id);
+            Assert.Null(staged.ApprovedHash);
+            Assert.Null(staged.SavedAgentId);
+        }
+        else await Assert.ThrowsAsync<KeyNotFoundException>(() => Start(reference));
+        Assert.Null(await service.GetAsync(id, Ct));
+        await Assert.ThrowsAsync<PlanningConflictException>(() => fixture.Store.TryAcquireLeaseAsync(tenant, id, Ct));
+        Assert.Equal(head.Value, (await fixture.Records.GetAsync(EfPlanningSessionStore.Heads, tenant, id, "test", Ct))!.Value);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("Review the file producer.")]

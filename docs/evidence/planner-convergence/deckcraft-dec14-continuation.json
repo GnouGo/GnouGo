@@ -1,0 +1,118 @@
+{
+  "date": "2026-12-14",
+  "base": "ddc4bf9d5a4de280ce3685d372ca313d4879d22a",
+  "campaign": "pr120-agent-routing-20261126-30",
+  "grant": {
+    "reference": "user-pr121-deckcraft-20261214-30-eur-ddc4bf9d",
+    "previousCeilingEur": 290,
+    "ceilingEur": 320,
+    "authorizedAtUtc": "2026-12-14T12:07:01.1588533+00:00",
+    "authorizationHash": "4c6a724ed7f1de42521fc6d65183d4ae574ef697e883671b172cc48f87adec8e",
+    "allowance_eur": 30,
+    "http_exposure_eur": 0
+  },
+  "ledger": {
+    "audit_sha256": "b7cfbd9beba3aadb1a3c31c69019b7fe7767ed0cd16a4aaad990e072b477a907",
+    "cold_warm_agreement": true,
+    "http_attempts": 5738,
+    "known_usage_eur": "248.35739163798571230770848241",
+    "unresolved_attempts": 22,
+    "http_reservations_eur": "14.660458991558468459632064888",
+    "application_holds_eur": "5.2429439430642875535400137945",
+    "execution_verification_reserve_eur": "8.75",
+    "campaign_after_holds_eur": "51.7392054273915316791194389055",
+    "conditional_planning_room_eur": "16.0070560569357124464599862055",
+    "admitted_eur": 0,
+    "stop": "unretained_diagnostic_application_hold",
+    "globally_available_eur": null
+  },
+  "retention_preview": {
+    "applied": false,
+    "request_fingerprint": "367719ab276647561f60d7f36330eed656dda2007d9f414fbdf8d767f1befb5a",
+    "evidence_sha256": "3e85cc85e7e5e58f9c95f41977820b1e6e6fd6ff8cf5f0394be53aae6cc3b1eb",
+    "run_key": "deckcraft-4d1a1a20-r20b",
+    "revision": 9,
+    "phase": "construction_local_judge",
+    "retention_kind": "admission-refused-after-campaign-preparation",
+    "request_hash": "7033d4bf62f84a20c84e4f63babc97f86aade4d3938f23901dea7b5d30d73d1f",
+    "server_http_hash": "742030e4cb86c246e8125a79081b7022529d7a6cbbb669959f05bf4687bffc0a",
+    "http_journal_hash": "2a1b6c088f038088bda0ddffad38efc5e2e3c2bb047831e3f98d109f71823d34",
+    "failure_hash": "a061987475b3c912cde9a3d26203c7a5d9091fe6164787b565fd8b5eed5449df",
+    "server_budget_hash": "1b7ca09075708562070c0924cccb3741da6033edeed6631455714bb259c41eeb",
+    "dispatch_certainty": "not_started",
+    "financial_refusal": {
+      "ceiling_eur": 290,
+      "attempt_ceiling_eur": "2.2497833302600036879955744054",
+      "external_reservations_eur": "2.9889374735633633391222688776",
+      "execution_reserve_eur": "8.75",
+      "required_reservation_eur": "40.152013722871864168921273271",
+      "physical_attempts": 0,
+      "spending_authorization_hash": "d5c27294f3dd30a0288802f36c1268bc27e4957e6214ca7ffd88a90e1e789bb3",
+      "supplement_allowance_eur": 40,
+      "supplement_http_exposure_eur": "26.163292919048497141803429988"
+    },
+    "retained_application_reservation_eur": "2.2540064695009242144177449169",
+    "release_eur": 0,
+    "spend_eur": 0,
+    "request_replay_forbidden_if_applied": true,
+    "run_continuation_forbidden_if_applied": true
+  },
+  "offline": {
+    "saved_source": "deckcraft-1c890550-r15",
+    "source_revision": 20,
+    "source_hash": "fa84792312fc919551369dde82703c48b9366fd92d26315703c944e4f8800aea",
+    "indexed_sources": 53,
+    "requirements_preserved": 32,
+    "scoped_tasks": 6,
+    "candidate_hash_before_rebinding": "dd24d4815f0ee86d95fde4c564b783a7938e0b485e38a7121e9fa64b30051923",
+    "command_sha256": "c600fba30c4d5a69b5aaefe6e5d3abb3e48a92c939855c637f79b1a23df2764a",
+    "required_compiler_diagnostics": 0,
+    "historical_mapping_failures": [
+      "invalid_callback_parameter",
+      "invalid_javascript"
+    ],
+    "mapping_contract": {
+      "rejected_historical_scripts": 2,
+      "reference_mappings": 6,
+      "recovered_fields": 21,
+      "input_sha256": "badc3f343443b323b3c88297c7c119bc3cff4e76e4dde76769104137901bd741",
+      "result_sha256": "9eac3eaeb2d8bc97e1d2530e379a41d216efc9df4a87d5e1cace43190fc3d7ce"
+    },
+    "original_files": {
+      "before": {
+        "bytes": 61024,
+        "sha256": "991608ae3cd7120b8f9626cc10cc3d446b3f68c98ab32a947f2f189ace32a575",
+        "render_hashes_rechecked": 8
+      },
+      "after": {
+        "bytes": 61076,
+        "sha256": "810e2a50d8bccdad71ea185547326255246f8a6bf6bdb98e311ebcdad2c61c56",
+        "render_hashes_rechecked": 8
+      }
+    },
+    "image_reviews_matched": 16,
+    "native_table_preview_cells": 12
+  },
+  "tests": {
+    "dynamic_mapping": 213,
+    "server_focused": 36,
+    "release_benchmark_warnings": 0,
+    "release_benchmark_errors": 0
+  },
+  "live_continuation": {
+    "new_session": false,
+    "new_provider_attempts": 0,
+    "new_spend_eur": 0,
+    "local_review": null,
+    "global_review": null,
+    "artifact_approval": null,
+    "execution": null,
+    "open_palette_slides": [
+      3,
+      4,
+      5
+    ],
+    "publications": [],
+    "download_receipts": []
+  }
+}

@@ -592,7 +592,15 @@ public sealed partial class JintSandbox
                     var scope = new HashSet<string>(bound, StringComparer.Ordinal);
                     foreach (var parameter in arrow.Params)
                         if (parameter is Identifier variable && variable.Name is not ("source" or "m")) scope.Add(variable.Name);
-                        else throw Unsatisfied("Mapping callbacks require plain local parameters.");
+                        else
+                        {
+                            var invalidParameter = InvalidProgram("Mapping callbacks require plain local parameters.");
+                            invalidParameter.Details!["mapping_failure_reason"] = "invalid_callback_parameter";
+                            invalidParameter.Details["mapping_node_kind"] = parameter.Type.ToString();
+                            invalidParameter.Details["script_start"] = parameter.Start;
+                            invalidParameter.Details["script_length"] = parameter.End - parameter.Start;
+                            throw invalidParameter;
+                        }
                     Check(arrow.Body, scope, depth + 1); return;
                 case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier method } call } invocation:
                     var permitted = call.Object is Identifier { Name: "m" } ? MappingHelpers.Contains(method.Name) || !learned && method.Name is "lookup" or "atIndex" :

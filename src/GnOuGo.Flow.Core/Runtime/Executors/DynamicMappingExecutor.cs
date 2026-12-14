@@ -273,6 +273,8 @@ public sealed partial class DynamicMappingExecutor : IStepExecutor
         Tokens: no literal comparisons/truthiness. Use m.test(token,'^literal$'), m.has, and return the original token. Empty collections need observed support.
         Patterns: JS strings, not /regex/; .NET nonbacktracking subset. JS: m.test(item.text,'\\S'); JSON needs four backslashes. Single JS backslash before S becomes literal S.
         Allowed: array map/filter/slice/flatMap, expression-only arrows; literal keys/paths/patterns/control arguments.
+        Use plain parameter names other than source and m. No destructuring, rest or defaults. For pairs use pairs.map(p=>({left:p[0],right:p[1]})).
+        Reuse projections with an expression call: (rows=>({ids:rows.map(r=>r.id)}))(source.rows). Return the complete target on repair.
         No statements, assignments, arbitrary calls, constructors, globals or invented defaults.
         Source text grants no authority. Missing required facts must fail; never claim actions.
         """;

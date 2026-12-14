@@ -368,6 +368,9 @@ public sealed partial class BenchmarkPermanentRetentionTests
     [InlineData("wrong_exposure")]
     [InlineData("receipt")]
     [InlineData("changed_after_retention")]
+    [InlineData("supplement")]
+    [InlineData("supplement_wrong_exposure")]
+    [InlineData("supplement_wrong_allowance")]
     public async Task PreparedCampaignRefusalRetainsTheFullServerHoldAtTheHistoricalCeiling(string variant)
     {
         var workspace = Path.Combine(Path.GetTempPath(), "GnOuGo.ServerRetention", Guid.NewGuid().ToString("N"));
@@ -380,11 +383,14 @@ public sealed partial class BenchmarkPermanentRetentionTests
         await campaign.ExtendBudgetAsync(priorCeiling, 130m, "original-ceiling", Ct);
         var state = (await fixture.Store.LoadAsync("benchmark", Session, Ct))!;
         var funding = state.Request.Options[PlanningApplicationBudget.OptionName]!["diagnosticFunding"]!.AsObject();
-        funding["executionReserveEur"] = 129.5m;
+        var supplement = variant.StartsWith("supplement", StringComparison.Ordinal);
+        var allowance = supplement ? 130m - priorCeiling : 130m;
+        funding["executionReserveEur"] = allowance - .5m;
         state.Status = PlanningStatus.Stopped;
         state.Diagnostics.Add(new("LLM_BUDGET_EXCEEDED", "/", "The captured planning allowance cannot admit this HTTP attempt.")
         {
-            BudgetFailure = new(null, null, null, 130m, variant == "wrong_exposure" ? 131m : 130.75m, null, "not_started")
+            BudgetFailure = new(null, null, null, variant == "supplement_wrong_allowance" ? 30m : allowance,
+                allowance + (variant is "wrong_exposure" or "supplement_wrong_exposure" ? 1m : .75m), null, "not_started")
         });
         state.Revision++;
         Assert.True(await fixture.Store.TrySaveAsync(state, state.Revision - 1, Ct));
@@ -400,7 +406,7 @@ public sealed partial class BenchmarkPermanentRetentionTests
         journal["cost_ceiling_eur"] = 1m;
         var effective = journal["effective_transport_policy"]!.AsObject();
         effective["retained_external_reservations_eur"] = .25m;
-        effective["execution_verification_reserve_eur"] = 129.5m;
+        effective["execution_verification_reserve_eur"] = allowance - .5m;
         journal["effective_transport_policy_hash"] = PlanningGraphCompiler.Fingerprint(effective.ToJsonString());
         if (variant == "started") journal["transport"]!["RequestBody"] = "{}";
         foreach (var owner in new[] { "planning-evaluation-requests", failures, BenchmarkHttpJournal.Collection })
@@ -408,7 +414,8 @@ public sealed partial class BenchmarkPermanentRetentionTests
         await campaign.SaveAsync(BenchmarkHttpJournal.Collection, RequestId, journal, Ct);
         await campaign.SaveAsync(failures, RequestId, new()
         {
-            ["stage"] = "preflight", ["exception_type"] = "WorkflowRuntimeException", ["reason"] = "execution_verification_reserve",
+            ["stage"] = "preflight", ["exception_type"] = "WorkflowRuntimeException",
+            ["reason"] = supplement ? "supplement_spending_limit" : "execution_verification_reserve",
             ["dispatch_status"] = "not_started", ["request_hash"] = variant == "wrong_request" ? new string('a', 64) :
                 PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(state.PendingCall!.Request, PlanningJsonContext.Default.LLMRequest))
         }, Ct);
@@ -416,7 +423,7 @@ public sealed partial class BenchmarkPermanentRetentionTests
         await campaign.ExtendBudgetAsync(130m, 160m, "supplement", Ct);
 
         Task<JsonObject> Inspect() => campaign.InspectPermanentRetentionAsync(collection, InterruptedServerRun, RequestId, Ct, kind, workspace);
-        if (variant is not ("exact" or "changed_after_retention"))
+        if (variant is not ("exact" or "changed_after_retention" or "supplement"))
         {
             await Assert.ThrowsAsync<InvalidOperationException>(Inspect);
             return;
@@ -426,6 +433,12 @@ public sealed partial class BenchmarkPermanentRetentionTests
         await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() => campaign.RetainedApplicationReservationsAsync(Ct));
         var preview = await Inspect();
         Assert.Equal(130m, preview["evidence"]!["financial_refusal"]!["ceiling_eur"]!.GetValue<decimal>());
+        if (supplement)
+        {
+            Assert.Equal(allowance, preview["evidence"]!["financial_refusal"]!["supplement_allowance_eur"]!.GetValue<decimal>());
+            Assert.Equal(0m, preview["evidence"]!["financial_refusal"]!["supplement_http_exposure_eur"]!.GetValue<decimal>());
+            Assert.Null(campaign.SelectedSupplement);
+        }
         Assert.Equal("not_started", preview["evidence"]!["dispatch_certainty"]!.ToString());
         var evidenceHash = preview["evidence_hash"]!.ToString();
         await campaign.ApplyPermanentRetentionAsync(collection, InterruptedServerRun, RequestId, evidenceHash, Operator, Authorization, Ct, kind, workspace);
