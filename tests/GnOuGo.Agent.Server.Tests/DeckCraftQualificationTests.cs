@@ -123,6 +123,33 @@ public sealed class DeckCraftQualificationTests
     }
 
     [Fact]
+    public void LiveAndArchivedReviewTimestampsPreserveOffsetAndSubsecondOrdering()
+    {
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+            var received = new DateTimeOffset(2026, 12, 14, 14, 0, 0, TimeSpan.FromHours(1)).AddMilliseconds(500);
+            var review = new JsonObject
+            {
+                ["received"] = received,
+                ["response"] = new JsonObject { ["findings"] = new JsonArray(new JsonObject()) }
+            };
+            JsonObject Edit(int milliseconds) => new()
+            {
+                ["tool"] = "run_command",
+                ["started"] = received.ToUniversalTime().AddMilliseconds(milliseconds).ToString("O", System.Globalization.CultureInfo.InvariantCulture)
+            };
+            foreach (var receipt in new[] { review, JsonNode.Parse(review.ToJsonString())!.AsObject() })
+            {
+                Assert.Equal(0, DeckCraftQualification.CorrectionCycles([Edit(-1)], [receipt]));
+                Assert.Equal(1, DeckCraftQualification.CorrectionCycles([Edit(1)], [receipt]));
+            }
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = previous; }
+    }
+
+    [Fact]
     public void CorrectionPassesGroupFindingsBeforeEditsAndExcludeUnrelatedEarlierMutations()
     {
         static string At(int minute) => new DateTimeOffset(2026, 1, 1, 12, minute, 0, TimeSpan.Zero).ToString("O");

@@ -387,9 +387,16 @@ internal static class DeckCraftQualification
         catch (System.Text.Json.JsonException) { return null; }
     }
 
-    private static DateTimeOffset? Timestamp(JsonObject receipt, string field) =>
-        DateTimeOffset.TryParse(receipt[field]?.ToString(), System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.None, out var timestamp) ? timestamp : null;
+    private static DateTimeOffset? Timestamp(JsonObject receipt, string field)
+    {
+        if (receipt[field] is not JsonValue value) return null;
+        // Live vision receipts hold typed instants. Formatting them first loses
+        // subsecond ordering and can introduce a locale-specific calendar date.
+        if (value.TryGetValue<DateTimeOffset>(out var timestamp)) return timestamp;
+        return value.TryGetValue<string>(out var text) &&
+            DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out timestamp) ? timestamp : null;
+    }
 
     private static bool Reviewed(JsonObject render, JsonObject review) =>
         Timestamp(review, "started") >= Timestamp(render, "started") && Findings(review) is not null &&
