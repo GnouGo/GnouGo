@@ -142,9 +142,17 @@ public sealed class ScopedReconstructionTests
     public async Task RepeatedImportedWorkCanRequestFreshGlobalReviewAfterItsScopedRepair(bool repairAgain)
     {
         var state = await ReviewedImportedStateAsync(repairAgain);
+        state.Phase = PlanningCompactConstruction.ImplementationPurpose;
         var history = state.Construction!.Checkpoints;
         var hash = history[0].PlanHash;
-        var offered = PlanningCompactConstruction.ImplementationContext(state)["completionRequirementIds"];
+        var context = PlanningCompactConstruction.ImplementationContext(state);
+        var current = context["acceptedRevision"]!;
+        Assert.True(current["reviewedReconstruction"]!.GetValue<bool>());
+        Assert.Null(current["currentBlockId"]);
+        Assert.Equal("result", current["items"]![0]!["task"]!.ToString());
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        Assert.Contains("task:result", request.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+        var offered = context["completionRequirementIds"];
         Assert.NotNull(offered);
         Assert.Equal(state.Construction.Requirements.Select(r => r.Id), offered.AsArray().Select(id => id!.ToString()));
         var transition = PlanningCompactConstruction.PrepareAcceptedTransition(state);
@@ -162,6 +170,8 @@ public sealed class ScopedReconstructionTests
         var review = Assert.Single(history[1].Reviews);
         review["candidateHash"] = hash;
         Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["completionRequirementIds"]);
+        history[^1].PlanHash = "an_earlier_baseline";
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["acceptedRevision"]);
         intact.Request.Options["accepted_plan_source"]!["awaitScopedRevision"] = false;
         Assert.Null(PlanningCompactConstruction.ImplementationContext(intact)["completionRequirementIds"]);
         Assert.Null(state.ApprovedHash);
@@ -213,6 +223,31 @@ public sealed class ScopedReconstructionTests
         Assert.Contains(blocks, item => item!["checkpoint"]!.GetValue<int>() == closure.Sequence &&
             item["reviewedProducerCount"]!.GetValue<int>() == 2);
         Assert.Contains("result", history[0].InvalidatedTaskIds);
+        if (!ordinaryImport)
+        {
+            // Restart with the last producer followed by an unchanged reviewed
+            // block. Only the staged workflow can automatically request review.
+            var transition = Assert.IsType<PlanningSession>(PlanningCompactConstruction.PrepareAcceptedTransition(reopened));
+            var global = PlanningCompactConstruction.PrepareSelectedClosure(transition)!.Construction!.Candidate!;
+            Assert.True(global.Extension.Complete);
+            Assert.False(global.BusinessReviewed);
+            Assert.Equal(closure.PlanHash, global.Hash);
+            Assert.Null(transition.ApprovedHash);
+            Assert.All(reopened.Construction.Requirements, item => Assert.NotEqual("closed", item.Status));
+            foreach (var defect in new[] { "withdrawn", "unreviewed", "wrong_hash", "wrong_block" })
+            {
+                var invalid = PlannerFixture.Clone(reopened);
+                var chain = invalid.Construction!.Checkpoints;
+                switch (defect)
+                {
+                    case "withdrawn": chain[^2].InvalidatedTaskIds.Add("result"); break;
+                    case "unreviewed": chain[^1].Reviews.Clear(); break;
+                    case "wrong_hash": chain[1].Reviews[0]["candidateHash"] = chain[0].PlanHash; break;
+                    case "wrong_block": invalid.Construction.Compact!.Blocks!.Single().CompletionCheckpoint = 1; break;
+                }
+                Assert.Null(PlanningCompactConstruction.PrepareAcceptedTransition(invalid));
+            }
+        }
         if (ordinaryImport)
         {
             Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["completionRequirementIds"]);

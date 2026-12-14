@@ -143,10 +143,10 @@ internal static partial class PlanningCompactConstruction
         var checkpoints = state.Construction!.Checkpoints;
         if (index != checkpoints.Count - 1 || index < 0 || state.Plan is null) return false;
         var checkpoint = checkpoints[index];
-        return checkpoint.Step?.Kind == "revision" && checkpoint.InvalidatedTaskIds.Count == 0 &&
+        return checkpoint.Step?.Kind == "revision" &&
             checkpoint.Fragment["reconstructedTasks"] is JsonArray { Count: > 0 } &&
-            checkpoint.Reviews.Any(review => review["outcome"]?.ToString() == "ok") &&
-            checkpoint.PlanHash == PlanningConstruction.Hash(state.Plan);
+            checkpoint.PlanHash == PlanningConstruction.Hash(state.Plan) &&
+            HybridWorkflowPlanner.ReviewedCheckpoint(state, checkpoint) is not null;
     }
 
     private static PlanningConstructionCheckpoint? ReviewedCurrentBlockReconstruction(PlanningSession state)
@@ -157,7 +157,6 @@ internal static partial class PlanningCompactConstruction
             !IsLatestReviewedReconstruction(state, index)) return null;
         var repair = history[index];
         if (repair.Step is not { BlockId: null } step || step.BaseHash != repair.BaseHash ||
-            HybridWorkflowPlanner.ReviewedCheckpoint(state, repair) is null ||
             !repair.RequirementIds.All(block.RequirementIds.Contains)) return null;
 
         var symbols = new TaskPlanSymbols(state.Plan!);
@@ -290,8 +289,8 @@ internal static partial class PlanningCompactConstruction
                 var id = tasks[i];
                 row = new() { ["task"] = id, ["scope"] = symbols.Tasks[id].Scope.Path, ["evidence"] = "task:" + id };
                 if (current || reconstruction) row["kind"] = symbols.Tasks[id].Task.Kind;
-                if (reconstruction)
-                    row["outputs"] = List(NavigationPorts(state, symbols.Tasks[id].Task).Take(8));
+                if (!symbols.Scopes.Any(scope => scope.Owner?.Id == id && state.Construction.OpenScopes.Contains(scope.Path)))
+                    AddResultNavigation(state, row, symbols.Tasks[id].Task, acceptedOnly: true);
                 declaration = PlanningConstruction.LocatedTaskNode(symbols, id);
                 field = "declaration";
             }
@@ -365,10 +364,7 @@ internal static partial class PlanningCompactConstruction
                 site.Scope.Path != step.Scope || input is not ({ Kind: "present", Port: null } or { Kind: "output" }))
                 return [];
         }
-        // Navigation is paged. Only the compiler can establish that every cited port,
-        // whole result or completion signal is visible at this exact boundary.
-        var validation = InspectImportedInterfaces(state, step);
-        if (!validation.Interfaces.TryGetValue(step.Scope, out var available) || available.Count != step.Inputs.Count) return [];
+        if (!ClaimInputsResolve(state, step)) return [];
         foreach (var name in step.OutputNames)
         {
             var bindings = plan.Root.Outputs.Where(output => output.Name == name).ToArray();
@@ -384,6 +380,12 @@ internal static partial class PlanningCompactConstruction
         return CoversDependencyInputs(state, sources, contributions) ? contributions : [];
     }
 
+    private static PlanningConstructionCheckpoint? CurrentProducerOwner(IEnumerable<PlanningConstructionCheckpoint> history, string id)
+    {
+        var owner = history.LastOrDefault(checkpoint => checkpoint.TaskIds.Contains(id));
+        return owner is null || owner.InvalidatedTaskIds.Contains(id) ? null : owner;
+    }
+
     private static PlanningConstructionCheckpoint[] ImportedClaimOwners(PlanningSession state, PlanningConstructionCheckpoint imported,
         IEnumerable<string> cited)
     {
@@ -391,11 +393,10 @@ internal static partial class PlanningCompactConstruction
         var owners = new HashSet<PlanningConstructionCheckpoint>();
         foreach (var id in cited)
         {
-            var owner = history.LastOrDefault(checkpoint => checkpoint.TaskIds.Contains(id));
-            if (owner is null || owner.InvalidatedTaskIds.Contains(id)) return [];
+            if (CurrentProducerOwner(history, id) is not { } owner) return [];
             owners.Add(owner);
         }
-        if (owners.Any(owner => owner != imported) && ReviewedReconstructionBaseline(state, allowBlockCompletions: true) != imported)
+        if (owners.Any(owner => owner != imported) && ReviewedReconstructionBaseline(state) != imported)
             return [];
         return history.Where(owners.Contains).ToArray();
     }
@@ -421,6 +422,12 @@ internal static partial class PlanningCompactConstruction
 
     private static bool CoversDependencyInputs(PlanningSession state, HashSet<string> inputs, PlanningConstructionCheckpoint[] contributions)
     {
+        // A reconnected revision can be inspected before review. Only a current,
+        // reviewed replacement can supply evidence on behalf of another block.
+        foreach (var checkpoint in contributions)
+            if (checkpoint.Step is { Kind: "revision", BlockId: null } && HybridWorkflowPlanner.ReviewedCheckpoint(state, checkpoint) is null ||
+                checkpoint.TaskIds.Any(id => inputs.Contains(id) && CurrentProducerOwner(state.Construction!.Checkpoints, id) != checkpoint))
+                return false;
         var additional = inputs.Except(contributions.SelectMany(checkpoint => checkpoint.TaskIds), StringComparer.Ordinal).ToArray();
         if (additional.Length == 0) return true;
         if (contributions.Length == 0 || state.Plan is null || state.Request.Baseline is not { } baseline || ImportedBaseline(state) is not { } import)

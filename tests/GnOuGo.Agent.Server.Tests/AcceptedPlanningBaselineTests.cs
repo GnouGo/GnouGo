@@ -12,18 +12,23 @@ public sealed class AcceptedPlanningBaselineTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private const string Parent = "workflows/qualification";
 
-    [Fact]
-    public async Task ImportedCheckpointCanReceiveAScopedReconstructionBeforeFirstDispatch()
+    [Theory]
+    [InlineData("")]
+    [InlineData("Review the file producer.")]
+    public async Task ImportedCheckpointCanReceiveAScopedReconstructionBeforeFirstDispatch(string additional)
     {
         await using var fixture = await PlanningPersistenceTests.StoreFixture.CreateAsync();
         var source = Source();
         Assert.True(await fixture.Store.TrySaveAsync(source, null, Ct));
         using var service = PlanningSessionLifecycleTests.Create(fixture, new HybridWorkflowPlanner(), PlanningSessionLifecycleTests.AgentCatalog());
-        var staged = await service.StartAsync(new("second", "Review the file producer.")
+        var staged = await service.StartAsync(new("second", additional)
         {
             AcceptedPlanSource = Reference(source) with { AwaitScopedRevision = true }
         }, "strict", new("test-operator"), Ct);
         Assert.Equal(PlanningStatus.Stopped, staged.Status);
+        Assert.Equal(source.Request.Prompt + (additional.Length == 0 ? "" : "\n\n" + additional), staged.Request.Prompt);
+        Assert.Equal("req_0", Assert.Single(staged.Requirements!.Outcomes).Id);
+        Assert.Equal("request:0:clause:0", Assert.Single(staged.Construction!.Compact!.RequirementSources["req_0"]));
         Assert.True(ServerLiveReviewWait.CanOfferScopedRevision(staged));
         Assert.Equal(0, staged.ModelCalls);
         Assert.Null(staged.PendingCall);
@@ -38,6 +43,8 @@ public sealed class AcceptedPlanningBaselineTests
         Assert.Equal(replacement.Objective, revised.Construction!.Candidate!.Plan.Root.Tasks.Single().Objective);
         Assert.Equal(0, revised.ModelCalls);
         Assert.Null(revised.ApprovedHash);
+        Assert.Equal(staged.Request.Prompt, revised.Request.Prompt);
+        Assert.Equal("req_0", Assert.Single(revised.Construction.Requirements).Id);
     }
 
     [Fact]
@@ -51,6 +58,7 @@ public sealed class AcceptedPlanningBaselineTests
         async Task<PlanningSession> Start(AcceptedPlanSourceDto selected, PlanningDiagnosticGrant? grant = null) =>
             await service.StartAsync(new("second", "Deliver the resulting file.") { AcceptedPlanSource = selected }, "strict", grant, Ct);
         var grant = new PlanningDiagnosticGrant("test-operator");
+        await Assert.ThrowsAsync<ArgumentException>(() => service.StartAsync(new("second", "") { AcceptedPlanSource = reference }, "strict", grant, Ct));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Start(reference));
         await Assert.ThrowsAsync<KeyNotFoundException>(() => Start(reference with { SessionId = Guid.NewGuid().ToString("N") }, grant));
         await Assert.ThrowsAsync<PlanningConflictException>(() => Start(reference with { Revision = 8 }, grant));

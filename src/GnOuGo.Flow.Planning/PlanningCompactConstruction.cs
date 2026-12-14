@@ -1209,6 +1209,15 @@ internal static partial class PlanningCompactConstruction
         return new JsonObject { ["items"] = pages, ["next"] = offset < symbols.Tasks.Count ? FormattableString.Invariant($"page:producer-index:{offset}") : null };
     }
 
+    private static void AddResultNavigation(PlanningSession state, JsonObject entry, PlanTask task, bool acceptedOnly = false)
+    {
+        var ports = NavigationPorts(state, task, acceptedOnly).ToArray();
+        entry["wholeResult"] = task.Kind is "operation" or "transform" || ports.Length > 0;
+        entry["ports"] = List(ports.Take(8));
+        entry["portCount"] = ports.Length;
+        entry["nextPorts"] = ports.Length > 8 ? TaskPortsAddress(task.Id, ports, 8) : null;
+    }
+
     internal static JsonArray InterfaceDirectory(PlanningSession state, IEnumerable<string>? selected, int offset)
     {
         var plan = state.Construction?.Candidate?.Plan ?? state.Plan;
@@ -1228,12 +1237,8 @@ internal static partial class PlanningCompactConstruction
             var task = site.Task;
             var open = symbols.Scopes.Any(s => s.Owner?.Id == task.Id && state.Construction!.OpenScopes.Contains(s.Path, StringComparer.Ordinal));
             if (open) continue;
-            var ports = NavigationPorts(state, task).ToArray();
             var entry = TaskNavigation(state, task, site.Scope.Path);
-            entry["wholeResult"] = task.Kind is "operation" or "transform" || ports.Length > 0;
-            entry["ports"] = new JsonArray(ports.Take(8).Select(p => (JsonNode?)JsonValue.Create(p)).ToArray());
-            entry["portCount"] = ports.Length;
-            entry["nextPorts"] = ports.Length > 8 ? TaskPortsAddress(task.Id, ports, 8) : null;
+            AddResultNavigation(state, entry, task);
             entry["evidence"] = "task:" + task.Id;
             result.Add((JsonNode)TrimNavigation(entry));
             if (task.Kind == "operation" && ids is null && state.Construction!.Candidate is null && State(state).CurrentStep is null)

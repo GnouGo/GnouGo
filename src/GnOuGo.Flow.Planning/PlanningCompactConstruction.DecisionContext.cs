@@ -554,12 +554,9 @@ internal static partial class PlanningCompactConstruction
                         var open = accepted.Scopes.Count(boundary => boundary.Owner?.Id == id && construction.OpenScopes.Contains(boundary.Path, StringComparer.Ordinal));
                         // A call's result directory comes from the accepted group,
                         // never a currently proposed group's tentative exports.
-                        var ports = NavigationPorts(state, site.Task, acceptedOnly: true).ToArray();
                         entry["evidence"] = "task:" + id;
                         entry["openResultScopeCount"] = open;
-                        entry["portCount"] = ports.Length;
-                        entry["ports"] = new JsonArray(ports.Take(8).Select(port => (JsonNode?)JsonValue.Create(port)).ToArray());
-                        entry["nextPorts"] = ports.Length > 8 ? TaskPortsAddress(id, ports, 8) : null;
+                        if (open == 0) AddResultNavigation(state, entry, site.Task, acceptedOnly: true);
                         return (JsonNode)TrimNavigation(entry);
                     }).ToArray()),
                     ["outputCount"] = exports.Length,

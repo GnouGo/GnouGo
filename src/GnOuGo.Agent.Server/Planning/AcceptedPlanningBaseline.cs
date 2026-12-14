@@ -55,7 +55,8 @@ internal static class AcceptedPlanningBaseline
         };
         if (!PlanningCompactConstruction.SourcesComplete(target))
             throw new PlanningConflictException("The accepted baseline requires a complete, verifiable original intent index.");
-        target.Request.Prompt += "\n\n" + additional;
+        if (additional.Length > 0) target.Request.Prompt += "\n\n" + additional;
+        ArgumentException.ThrowIfNullOrWhiteSpace(target.Request.Prompt);
         target.Requirements.Summary = target.Request.Prompt;
         target.Catalog = JsonSerializer.SerializeToNode(source.Catalog, PlanningJsonContext.Default.PlanningCatalog)!
             .Deserialize(PlanningJsonContext.Default.PlanningCatalog)!;

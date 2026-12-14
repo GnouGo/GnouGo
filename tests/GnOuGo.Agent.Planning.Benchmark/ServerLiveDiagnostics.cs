@@ -1144,7 +1144,9 @@ internal static partial class ServerLiveDiagnostics
                         if (source["awaitScopedRevision"]?.GetValue<bool>() == true)
                         {
                             if (!awaitScopedRevision) throw new ArgumentException("A staged baseline requires --await-scoped-revision.");
-                            start["prompt"] = "Apply the operator's scoped implementation revision to the accepted plan. Preserve all original requirements and verify the resulting workflow through review and execution.";
+                            // The revision command carries repair guidance. Re-indexing host
+                            // instructions here would append new obligations on each import.
+                            start["prompt"] = "";
                         }
                         else if (scenario == "deckcraft") start["prompt"] = DeckCraftQualification.PublicationContinuation(relative);
                     }

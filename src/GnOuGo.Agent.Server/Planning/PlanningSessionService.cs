@@ -128,7 +128,10 @@ public sealed partial class PlanningSessionService(
         PlanningMode.Validate(mode);
         var preset = settings.Value.ResolvePreset(constructionPreset);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
+        // A staged repair may have no additional business request. The authenticated
+        // source must still supply a complete original before capture.
+        if (acceptedPlanSource?.AwaitScopedRevision != true || prompt != "")
+            ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         name = name.Trim();
         if (name is "." or ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Contains('/') || name.Contains('\\')) throw new ArgumentException("The agent name is invalid.");
         var automaticId = runId is null ? null : PlanningGraphCompiler.Fingerprint(new JsonArray(Tenant, runId, artifactHash).ToJsonString())[..32];

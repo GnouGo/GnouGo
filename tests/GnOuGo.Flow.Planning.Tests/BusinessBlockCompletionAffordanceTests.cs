@@ -291,6 +291,49 @@ public sealed class BusinessBlockCompletionAffordanceTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("result")]
+    public async Task AcceptedResultOffersTheSameClaimFromProgressAndCheckpointEvidence(string? port)
+    {
+        var (state, _) = await Partial();
+        state = PlannerFixture.Clone(state);
+        state.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        var construction = state.Construction!;
+        var step = construction.Compact!.CurrentStep!;
+        construction.Compact.CurrentStep = null;
+        var address = "page:checkpoint-contribution:0:0";
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var checkpoint));
+        var choice = new PlanningCompactConstruction.BindingChoice("output", "compute", port);
+        foreach (var fromProgress in new[] { true, false })
+        {
+            var page = PlanningCompactConstruction.ImplementationContext(state);
+            page["interfaces"] = new JsonArray();
+            page["requirements"] = fromProgress ? PlanningCompactConstruction.OriginalRequirementRows(state) : new JsonArray();
+            page["evidence"] = fromProgress ? new JsonObject() : new JsonObject { [address] = checkpoint!.DeepClone() };
+            Assert.Contains(choice, PlanningCompactConstruction.ImplementationDecision(state, page).Bindings[("/root", 0)].Direct);
+        }
+        construction.Compact.CurrentStep = step;
+        step.Kind = "close";
+        step.DiscoveryComplete = true;
+        step.CloseScopes = [];
+        step.CloseRequirementIds = ["work"];
+        step.DependencyTaskIds = ["compute"];
+        step.InputTaskIds = ["compute"];
+        step.Inputs = [new() { Kind = "output", Source = "compute", Port = port }];
+        var prepared = Assert.IsType<PlanningSession>(PlanningCompactConstruction.PrepareSelectedClosure(state));
+        Assert.True(HybridWorkflowPlanner.NeedsBusinessReview(prepared, prepared.Construction!.Candidate!));
+        Assert.NotEqual("closed", construction.Requirements.Single(item => item.Id == "work").Status);
+        step.Inputs[0].Port = "stale";
+        Assert.Null(PlanningCompactConstruction.PrepareSelectedClosure(state));
+        step.Inputs[0].Port = port;
+        step.Scope = "/tasks/other/body";
+        Assert.Null(PlanningCompactConstruction.PrepareSelectedClosure(state));
+        step.Scope = "/root";
+        construction.Checkpoints[0].InvalidatedTaskIds.Add("compute");
+        Assert.Null(PlanningCompactConstruction.PrepareSelectedClosure(state));
+    }
+
+    [Theory]
     [InlineData("selected")]
     [InlineData("literal")]
     [InlineData("missing")]
@@ -662,6 +705,8 @@ public sealed class BusinessBlockCompletionAffordanceTests
     [InlineData("extra_noninput_dependency")]
     [InlineData("present_effect")]
     [InlineData("restored_dependency")]
+    [InlineData("unreviewed_replacement")]
+    [InlineData("stale_owner")]
     [InlineData("baseline_input")]
     [InlineData("baseline_invalidated")]
     [InlineData("baseline_changed")]
@@ -707,6 +752,17 @@ public sealed class BusinessBlockCompletionAffordanceTests
         if (scenario == "extra_noninput_dependency") step.DependencyTaskIds.Add("cleanup");
         if (scenario == "unresolved_prerequisite") step.Prerequisites = [new() { Need = "An unresolved source needs evidence." }];
         if (scenario == "partial_obligations") block.RequirementIds.Add("other");
+        if (scenario is "unreviewed_replacement" or "stale_owner")
+        {
+            var predecessor = Assert.Single(state.Construction.Checkpoints);
+            if (scenario == "unreviewed_replacement") predecessor.InvalidatedTaskIds.Add("compute");
+            state.Construction.Checkpoints.Add(new()
+            {
+                Sequence = 2, BaseHash = predecessor.PlanHash, PlanHash = step.BaseHash, TaskIds = ["compute"],
+                Step = new() { Kind = "revision", BaseHash = predecessor.PlanHash, Scope = "/root" },
+                InvalidatedTaskIds = scenario == "stale_owner" ? ["compute"] : []
+            });
+        }
         if (scenario.StartsWith("baseline_", StringComparison.Ordinal))
         {
             var source = new PlanTask { Id = "source", Kind = "value", Objective = "Retain the source measurement.",

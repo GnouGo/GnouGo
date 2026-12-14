@@ -1,5 +1,7 @@
 # December 10 DeckCraft qualification
 
+The [December 14 verification](deckcraft-dec14.md) traces all 34 recorded obligations, the six bindings, the two saved files and the current financial and retention stops.
+
 The campaign `pr120-agent-routing-20261126-30` registered one €40 grant, raising its ceiling from €250 to €290. At registration the ledger contained 5,228 historical HTTP attempts, €224.785821 in known costs and €12.068736 reserved for 19 unresolved attempts. Previously audited application reservations accounted for a further €2.418894. Planning protects €8.75 for execution and verification.
 
 The operator authorized permanent retention of the stopped revision 309. The campaign and Server journals agreed on the physical request and the provider's nonretryable HTTP 429 `credit_balance_exhausted`. Neither journal contained usage or a completion receipt. The €0.684543 HTTP reservation covers the corresponding €0.681815 application reservation. The campaign records that amount once and disallows replay and continuation of that owner. The retention evidence has SHA-256 `e32b8068a197cad84ca5bc033d21406c6ce8f6132152a4fd2fff61bc0f70b416`.

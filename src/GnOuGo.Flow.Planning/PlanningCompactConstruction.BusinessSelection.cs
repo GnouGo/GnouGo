@@ -472,8 +472,7 @@ internal static partial class PlanningCompactConstruction
             if (closure.TaskIds.Count == 0 && closure.Step is { Kind: "close", DependencyTaskIds.Count: > 0 } step &&
                 (closure.PlanHash == closure.BaseHash || ReviewedPublicOutputs(state, block, closure, step)) &&
                 step.DependencyTaskIds.All(reachable.Contains) && step.DependencyTaskIds.All(id =>
-                    construction.Checkpoints.LastOrDefault(owner => owner.TaskIds.Contains(id)) is { } owner &&
-                    !owner.InvalidatedTaskIds.Contains(id) && (owner.Sequence < closure.Sequence || delivery is not null)))
+                    CurrentProducerOwner(construction.Checkpoints, id) is { } owner && (owner.Sequence < closure.Sequence || delivery is not null)))
                 remaining.ExceptWith(closure.RequirementIds);
 
             // Answers arrive after selection. Associate only clauses from the actual
@@ -505,11 +504,10 @@ internal static partial class PlanningCompactConstruction
     }
 
     private static PlanningConstructionCheckpoint? ReviewedScopedBaseline(PlanningSession state) =>
-        state.Request.Options["accepted_plan_source"] is JsonObject source && source["awaitScopedRevision"]?.GetValue<bool>() == true &&
-        IsLatestReviewedReconstruction(state, state.Construction!.Checkpoints.Count - 1)
-            ? ReviewedReconstructionBaseline(state, allowBlockCompletions: false) : null;
+        state.Request.Options["accepted_plan_source"] is JsonObject source && source["awaitScopedRevision"]?.GetValue<bool>() == true
+            ? ReviewedReconstructionBaseline(state) : null;
 
-    private static PlanningConstructionCheckpoint? ReviewedReconstructionBaseline(PlanningSession state, bool allowBlockCompletions)
+    private static PlanningConstructionCheckpoint? ReviewedReconstructionBaseline(PlanningSession state)
     {
         var history = state.Construction!.Checkpoints;
         if (history.Count < 2 || ImportedBaseline(state) is not { } imported ||
@@ -521,12 +519,18 @@ internal static partial class PlanningCompactConstruction
         for (var index = 1; index < history.Count; index++)
         {
             var revision = history[index];
-            if (revision.BaseHash != history[index - 1].PlanHash || revision.Step is not { } step || step.BaseHash != revision.BaseHash ||
-                HybridWorkflowPlanner.RecordedCheckpointReview(state, revision) is null) return null;
-            if (allowBlockCompletions && step is { Kind: "close", BlockId: not null } &&
-                revision.PlanHash == revision.BaseHash && revision.TaskIds.Count == 0 &&
-                revision.Fragment["completeBlock"]?.GetValue<bool>() == true) continue;
+            if (revision.BaseHash != history[index - 1].PlanHash || revision.Step is not { } step || step.BaseHash != revision.BaseHash) return null;
+            // A reviewed block can leave the accepted plan untouched. It neither
+            // replaces a producer nor breaks the chain of reviewed repairs.
+            if (step is { Kind: "close", BlockId: { } id } && revision.PlanHash == revision.BaseHash &&
+                revision.TaskIds.Count == 0 && revision.Fragment["completeBlock"]?.GetValue<bool>() == true)
+            {
+                var block = State(state).Blocks?.SingleOrDefault(item => item.Id == id && item.CompletionCheckpoint == revision.Sequence);
+                if (block is null || BusinessBlockReview(state, block) is null) return null;
+                continue;
+            }
             if (step is not { Kind: "revision", BlockId: null } ||
+                HybridWorkflowPlanner.RecordedCheckpointReview(state, revision) is null ||
                 revision.Fragment["reconstructedTasks"] is not JsonArray { Count: > 0 } reconstructed) return null;
             foreach (var address in reconstructed)
             {
@@ -535,7 +539,8 @@ internal static partial class PlanningCompactConstruction
                 paths.Add(path);
             }
         }
-        return paths.Count > 0 && TaskPlanRevisions.PreservesOutsideReconstruction(baseline, plan, [.. paths]) ? imported : null;
+        return paths.Count > 0 && paths.All(path => CurrentProducerOwner(history, path["/tasks/".Length..]) is { Step.Kind: "revision" }) &&
+            TaskPlanRevisions.PreservesOutsideReconstruction(baseline, plan, [.. paths]) ? imported : null;
     }
 
     private static bool UnstartedBlockRepeatsRequirements(PlanningSession state, PlanningConstructionCheckpoint? imported)

@@ -2,6 +2,8 @@
 
 The benchmark runs the same progressive planner, compiler and execution runtime as the Server. A scenario supplies its inputs, discovered capabilities, model adapter and independent outcome checks. Scenario names and expected answers belong to the harness. The planner consumes the discovered contracts.
 
+When `--accepted-plan-source` specifies `awaitScopedRevision`, use `--await-scoped-revision`. The harness sends an empty additional prompt so repeated repairs retain the original obligation IDs and indexed clarifications. The revision command supplies the technical guidance. Each new owner still needs its own review, approval and execution evidence.
+
 ## Run the deterministic corpus
 
 From the repository root, run one repetition of each fixture. Fixture mode compiles the eight frozen TaskPlans with the production compiler and executes their variants against in-memory capabilities. It makes zero provider requests. The planning status is `compiled_fixture`. Progressive generation is measured separately in live runs.

@@ -476,7 +476,7 @@ public sealed class CompactContractEvidenceFlowTests
     }
 
     [Fact]
-    public async Task SelectionStartsWithTheLatestReviewedReconstruction()
+    public async Task AnOutcomeLabelAloneCannotPresentAReviewedReconstruction()
     {
         var state = await ThreeProducerState();
         state.Phase = PlanningCompactConstruction.ImplementationPurpose;
@@ -491,21 +491,15 @@ public sealed class CompactContractEvidenceFlowTests
             Reviews = [new() { ["outcome"] = "ok" }]
         };
         construction.Checkpoints = [checkpoint];
-        var context = PlanningCompactConstruction.ImplementationContext(state);
-        var current = context["acceptedRevision"]!;
-        Assert.True(current["reviewedReconstruction"]!.GetValue<bool>());
-        Assert.Null(current["currentBlockId"]);
-        Assert.Equal(task.Id, current["items"]![0]!["task"]!.ToString());
-        var request = PlanningCompactConstruction.ImplementationRequest(state);
-        Assert.Contains("task:" + task.Id, request.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["acceptedRevision"]);
         Assert.True(PlanningCompactConstruction.LoadEvidence(state, "page:checkpoint:0", out var history));
         Assert.True(JsonNode.DeepEquals(checkpoint.Fragment, history!["items"]![0]!["fragment"]));
-        checkpoint.PlanHash = "an_earlier_baseline";
-        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["acceptedRevision"]);
     }
 
-    [Fact]
-    public async Task ActiveBusinessBlockInspectsAcceptedWorkBeforeFetchingHistoricalFragments()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("result0")]
+    public async Task ActiveBusinessBlockInspectsAcceptedWorkBeforeFetchingHistoricalFragments(string? port)
     {
         var state = await ThreeProducerState();
         state.Phase = PlanningCompactConstruction.ImplementationPurpose;
@@ -536,6 +530,36 @@ public sealed class CompactContractEvidenceFlowTests
         Assert.Empty(PlanningCompactConstruction.DependencyCompletionBasis(state));
         Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["dependencyCheckpoints"]);
         Assert.Equal(checkpoint.PlanHash, PlanningConstruction.Hash(state.Plan));
+
+        // The checkpoint is the only visible directory for this operation.
+        // The issued choices and unchanged claim must agree at the root frontier.
+        var restored = PlannerFixture.Clone(state);
+        var context = PlanningCompactConstruction.ImplementationContext(restored);
+        context["interfaces"] = new JsonArray();
+        context["requirements"] = new JsonArray();
+        context["evidence"] = new JsonObject { [address] = page.DeepClone() };
+        var choices = PlanningCompactConstruction.ImplementationDecision(restored, context).Bindings[("/root", 0)].Direct;
+        Assert.Contains(new PlanningCompactConstruction.BindingChoice("output", task.Id, port), choices);
+        var displayed = page["items"]![0]!["ports"]!.AsArray().Select(item => item!.ToString()).ToArray();
+        Assert.Equal(8, displayed.Length);
+        Assert.Equal(displayed.Order(StringComparer.Ordinal), choices.Where(item => item.Source == task.Id && item.Port is not null)
+            .Select(item => item.Port!).Order(StringComparer.Ordinal));
+        restored.Construction!.Compact!.CurrentStep = new()
+        {
+            Id = "confirm", BlockId = compact.CurrentBlockId, Kind = "close", Scope = "/root",
+            BaseHash = checkpoint.PlanHash, DiscoveryComplete = true, RequirementIds = ["req_0"],
+            CloseRequirementIds = ["req_0"], CloseScopes = [], DependencyTaskIds = [task.Id], InputTaskIds = [task.Id],
+            Inputs = [new() { Kind = "output", Source = task.Id, Port = port }]
+        };
+        var claim = Assert.IsType<PlanningSession>(PlanningCompactConstruction.PrepareSelectedClosure(restored));
+        // This is the only original. Its claim awaits the mandatory global
+        // review without an extra local verdict.
+        Assert.True(claim.Construction!.Candidate!.Extension.CompleteBlock);
+        Assert.False(HybridWorkflowPlanner.NeedsBusinessReview(claim, claim.Construction.Candidate));
+        Assert.False(claim.Construction.Candidate.BusinessReviewed);
+        Assert.False(HybridWorkflowPlanner.ConstructionArtifactReviewValid(claim));
+        Assert.NotEqual("closed", Assert.Single(claim.Construction.Requirements).Status);
+        Assert.Null(claim.ApprovedHash);
 
         checkpoint.InvalidatedTaskIds.Add(task.Id);
         Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var stale));

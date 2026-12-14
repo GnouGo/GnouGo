@@ -33,6 +33,7 @@ internal static partial class PlanningCompactConstruction
         }
         Collect(page["interfaces"]);
         Collect(page["requirements"]);
+        Collect(page["acceptedRevision"]);
         foreach (var (address, entry) in page["evidence"] as JsonObject ?? [])
         {
             if (address.Split(':') is ["task" or "scope" or "requirement", ..] or
