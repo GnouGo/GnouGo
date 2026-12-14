@@ -1,8 +1,8 @@
 # DeckCraft verification on December 14
 
-The [later continuation](deckcraft-dec14-continuation.md) records the €320 ceiling, verified refusal and staged repair checks. The figures below describe the earlier €290 snapshot.
+The [later continuation](deckcraft-dec14-continuation.md) records both verified downloads, the €320 ceiling and the operator decisions. The findings and figures below describe the earlier €290 snapshot.
 
-**Delivery is blocked.** The last execution saved two editable eight-slide files. The final review reported three unresolved palette findings and the workflow could not extract its structural evidence. It produced no publication or download receipts. The successor stopped before its first local business verdict. There is no admissible new planning spend. Both captured resume windows have elapsed.
+**Delivery was blocked at this checkpoint.** The last execution saved two editable eight-slide files. The final review reported three unresolved palette findings and the workflow could not extract its structural evidence. It produced no publication or download receipts. The successor stopped before its first local business verdict. No new planning spend was admissible. Both captured resume windows had elapsed.
 
 ## What the reviews establish
 

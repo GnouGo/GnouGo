@@ -9,22 +9,28 @@
     "authorizedAtUtc": "2026-12-14T12:07:01.1588533+00:00",
     "authorizationHash": "4c6a724ed7f1de42521fc6d65183d4ae574ef697e883671b172cc48f87adec8e",
     "allowance_eur": 30,
-    "http_exposure_eur": "0.8053268486077816706619952057"
+    "http_exposure_eur": "5.2308616079660704407154711415"
   },
   "ledger": {
-    "audit_sha256": "330ea50f2bfefb8d7961e19d75bfbf74a98f35c2408bcc313469d30d026b7e50",
+    "audit_sha256": "e0cb247f7780d0f52197ba711ed285e04cff9fcd298b02c172a8877129276c4d",
     "cold_warm_agreement": true,
-    "http_attempts": 5786,
-    "known_usage_eur": "249.16271848659349397837047772",
+    "http_attempts": 5953,
+    "known_usage_eur": "253.58825324595178274842395455",
     "unresolved_attempts": 22,
     "http_reservations_eur": "14.660458991558468459632064888",
     "application_holds_eur": "5.2429439430642875535400137945",
     "execution_verification_reserve_eur": "8.75",
-    "campaign_after_holds_eur": "50.9338785787837500084574435955",
-    "conditional_planning_room_eur": "15.2017292083279307757979909998",
-    "admitted_eur": "15.201729",
-    "stop": null,
-    "globally_available_eur": null
+    "campaign_after_holds_eur": "46.5083438194254612384039667655",
+    "supplement_http_exposure_eur": "5.2308616079660704407154711415",
+    "grant_remaining_before_holds_eur": "24.7691383920339295592845288585",
+    "grant_remaining_after_holds_eur": "19.5261944489696420057445150640",
+    "conditional_planning_room_eur": "10.7761944489696420057445150640",
+    "admitted_eur": "10.776194",
+    "additional_http_attempts": 215,
+    "new_unresolved_attempts": 0,
+    "request_47": "permanently_closed",
+    "prior_application_holds_eur": "2.9889374735633633391222688776",
+    "usage_basis": "Captured tariffs and measured tokens, no invoice claim"
   },
   "offline": {
     "saved_source": "deckcraft-1c890550-r15",
@@ -60,297 +66,29 @@
       }
     },
     "image_reviews_matched": 16,
-    "native_table_preview_cells": 12
+    "native_table_preview_cells": 12,
+    "post_first_run": {
+      "offline_fields_matched_per_version": 21,
+      "failed_attempts_reproduced": 2,
+      "native_header_preview_slides": 8,
+      "compiled_candidate": {
+        "rev": 14,
+        "before": "81d8f3b6b5645fe2b5c6c3b5686eff6ca6a5c559413833f6dfd60cc36f0c35ea",
+        "after": "13ccc42ae193eccde5bdf8d985513b47b03ed4bf60ceb92601f1d3f1200eb708",
+        "diagnostics": []
+      },
+      "scoped_tasks": 8,
+      "command_sha256": "16a7d4dfbdc2f653dda87225fdaacdc742f2b9ae88dba8d7f83dd1b5af5ff823"
+    }
   },
   "tests": {
-    "dynamic_mapping": 214,
-    "server_focused": 36,
+    "dynamic_mapping": 215,
+    "server_focused": 49,
     "release_benchmark_warnings": 0,
-    "release_benchmark_errors": 0
-  },
-  "live_continuation": {
-    "run": "deckcraft-17e1401c-s20",
-    "source": "17e1401cbe2e7a87ed386b851d8cf2d80294680c",
-    "new_session": true,
-    "new_provider_attempts": 48,
-    "new_spend_eur": "0.8053268486077816706619952057",
-    "usage": [
-      {
-        "httpAttempts": 2,
-        "unresolvedAttempts": 0,
-        "knownInputTokens": 167848,
-        "knownOutputTokens": 3492,
-        "measuredUsageTariffEstimateEur": "0.4029872764152683016780379864",
-        "unresolvedReservationEur": 0,
-        "phase": "planning"
-      },
-      {
-        "httpAttempts": 46,
-        "unresolvedAttempts": 0,
-        "knownInputTokens": 154911,
-        "knownOutputTokens": 9820,
-        "measuredUsageTariffEstimateEur": "0.4023395721925133689839572193",
-        "unresolvedReservationEur": 0,
-        "phase": "execution"
-      }
-    ],
-    "planning_limit_eur": "16.007056",
-    "local_review": "accepted",
-    "global_review": "accepted",
-    "closed_requirements": 32,
-    "tasks": 242,
-    "plan_hash": "81d8f3b6b5645fe2b5c6c3b5686eff6ca6a5c559413833f6dfd60cc36f0c35ea",
-    "approval_type": "delegated_test",
-    "review_revision": 11,
-    "artifact_approval": "9275b0300bd560fda259c8732f46c340bd4e21b4eadf63e634718491d7964624",
-    "approved_revision": 12,
-    "saved_revision": 14,
-    "execution": "failed",
-    "finalization_completed": true,
-    "working_files": {
-      "before": {
-        "sha256": "fe7bd69149d99c4a74f8f6a987bd6429da2f875e17f66bdb2ac15300652d8524",
-        "size": 61061,
-        "table_fills": [
-          [
-            "274C77",
-            "274C77",
-            "274C77"
-          ],
-          [
-            "DCEAF7",
-            "DCEAF7",
-            "DCEAF7"
-          ],
-          [
-            "F4F7FB",
-            "F4F7FB",
-            "F4F7FB"
-          ],
-          [
-            "DCEAF7",
-            "DCEAF7",
-            "DCEAF7"
-          ]
-        ],
-        "all_slide_and_note_texts_matched": true,
-        "title": "GnOuGo en \u00e9quipe",
-        "values": [
-          "12",
-          "18",
-          "24"
-        ],
-        "illustration_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548",
-        "table": [
-          [
-            "\u00c9tape",
-            "Dossiers",
-            "V\u00e9rifi\u00e9s"
-          ],
-          [
-            "Planification",
-            "12",
-            "10"
-          ],
-          [
-            "Validation",
-            "18",
-            "16"
-          ],
-          [
-            "Ex\u00e9cution",
-            "24",
-            "21"
-          ]
-        ]
-      },
-      "after": {
-        "sha256": "1d26e21bba03ac1bfd883c991bac5c095e9370bc5c13b0fcd356f4012668174c",
-        "size": 61114,
-        "table_fills": [
-          [
-            "274C77",
-            "274C77",
-            "274C77"
-          ],
-          [
-            "DCEAF7",
-            "DCEAF7",
-            "DCEAF7"
-          ],
-          [
-            "F4F7FB",
-            "F4F7FB",
-            "F4F7FB"
-          ],
-          [
-            "DCEAF7",
-            "DCEAF7",
-            "DCEAF7"
-          ]
-        ],
-        "all_slide_and_note_texts_matched": true,
-        "title": "GnOuGo en \u00e9quipe \u2014 \u00e9dition r\u00e9vis\u00e9e",
-        "values": [
-          "12",
-          "20",
-          "24"
-        ],
-        "illustration_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548",
-        "table": [
-          [
-            "\u00c9tape",
-            "Dossiers",
-            "V\u00e9rifi\u00e9s"
-          ],
-          [
-            "Planification",
-            "12",
-            "10"
-          ],
-          [
-            "Validation",
-            "18",
-            "16"
-          ],
-          [
-            "Ex\u00e9cution",
-            "24",
-            "21"
-          ]
-        ]
-      }
-    },
-    "independent_reopen": {
-      "before": {
-        "file": "before.pptx",
-        "sha256": "fe7bd69149d99c4a74f8f6a987bd6429da2f875e17f66bdb2ac15300652d8524",
-        "slides": [
-          {
-            "slide": 0,
-            "bytes": 35665,
-            "sha256": "9864c635e2d25bc74415a262acf2ec47be6b7f4cdeff1392168d434f610a9231"
-          },
-          {
-            "slide": 1,
-            "bytes": 54408,
-            "sha256": "60275f60839c779d8c82593b885c017d869d74bc5576ad868e23a5b2393ef5ad"
-          },
-          {
-            "slide": 2,
-            "bytes": 45361,
-            "sha256": "11a3cb136878e672ec3d696a413aed3cbde555c2f5f9ec56bf77e8857e9666f2"
-          },
-          {
-            "slide": 3,
-            "bytes": 38943,
-            "sha256": "bd5480f441d1b2b2a8bd499603e99adb02880be9464353f430f59dc98def5546"
-          },
-          {
-            "slide": 4,
-            "bytes": 75146,
-            "sha256": "c28ec1163d572c8e5834441691fcb9c0845efa5c6ddf62b3b1b7871da5df56b0"
-          },
-          {
-            "slide": 5,
-            "bytes": 76570,
-            "sha256": "4534119917bda125dc657aff1e296f391914d727531febb63a370417a8d36324"
-          },
-          {
-            "slide": 6,
-            "bytes": 38544,
-            "sha256": "827de2b66a5526584a5c2b9136b0b37277794e5c482f4df9124535e6063d71de"
-          },
-          {
-            "slide": 7,
-            "bytes": 124606,
-            "sha256": "2dfe5fc93f366bb6387d545f378f245f0341626b246e3a58f885ce6ba5d0f2d4"
-          }
-        ]
-      },
-      "after": {
-        "file": "after.pptx",
-        "sha256": "1d26e21bba03ac1bfd883c991bac5c095e9370bc5c13b0fcd356f4012668174c",
-        "slides": [
-          {
-            "slide": 0,
-            "bytes": 47867,
-            "sha256": "10a73774e5a17975bea2fb03731d9c09681bfc352171286f4ce37b24269939f9"
-          },
-          {
-            "slide": 1,
-            "bytes": 54408,
-            "sha256": "60275f60839c779d8c82593b885c017d869d74bc5576ad868e23a5b2393ef5ad"
-          },
-          {
-            "slide": 2,
-            "bytes": 45361,
-            "sha256": "11a3cb136878e672ec3d696a413aed3cbde555c2f5f9ec56bf77e8857e9666f2"
-          },
-          {
-            "slide": 3,
-            "bytes": 38944,
-            "sha256": "da12159e1eae2bd0b0c99e931be28e388c198279cbccbd704d4c67ca4b0ab244"
-          },
-          {
-            "slide": 4,
-            "bytes": 75146,
-            "sha256": "c28ec1163d572c8e5834441691fcb9c0845efa5c6ddf62b3b1b7871da5df56b0"
-          },
-          {
-            "slide": 5,
-            "bytes": 76570,
-            "sha256": "4534119917bda125dc657aff1e296f391914d727531febb63a370417a8d36324"
-          },
-          {
-            "slide": 6,
-            "bytes": 38544,
-            "sha256": "827de2b66a5526584a5c2b9136b0b37277794e5c482f4df9124535e6063d71de"
-          },
-          {
-            "slide": 7,
-            "bytes": 124606,
-            "sha256": "2dfe5fc93f366bb6387d545f378f245f0341626b246e3a58f885ce6ba5d0f2d4"
-          }
-        ]
-      }
-    },
-    "image_reviews_matched": 16,
-    "initial_findings_by_slide": [
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0
-    ],
-    "final_findings_by_slide": [
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0
-    ],
-    "open_palette_slides": [
-      4
-    ],
-    "cross_slide_findings": [
-      0,
-      0
-    ],
-    "initial_mapping_fields_verified": 15,
-    "failed_family": "initial_observed_objects",
-    "failure": "lost_regex_escape",
-    "rejected_scripts": 2,
-    "publication_eligible": false,
-    "publications": [],
-    "download_receipts": [],
-    "delivery_count": 0
+    "release_benchmark_errors": 0,
+    "planner_focused": 99,
+    "planner_full": 3712,
+    "full_solution_rerun": false
   },
   "retention": {
     "applied": true,
@@ -401,17 +139,1289 @@
     "stop": null,
     "globally_available_eur": null
   },
-  "follow_up": {
-    "offline_fields_matched_per_version": 21,
-    "failed_attempts_reproduced": 2,
-    "native_header_preview_slides": 8,
-    "compiled_candidate": {
-      "rev": 14,
-      "before": "81d8f3b6b5645fe2b5c6c3b5686eff6ca6a5c559413833f6dfd60cc36f0c35ea",
-      "after": "13ccc42ae193eccde5bdf8d985513b47b03ed4bf60ceb92601f1d3f1200eb708",
-      "diagnostics": []
+  "runs": [
+    {
+      "run": "deckcraft-17e1401c-s20",
+      "source": "17e1401cbe2e7a87ed386b851d8cf2d80294680c",
+      "new_session": true,
+      "new_provider_attempts": 48,
+      "new_spend_eur": "0.8053268486077816706619952057",
+      "usage": [
+        {
+          "httpAttempts": 2,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 167848,
+          "knownOutputTokens": 3492,
+          "measuredUsageTariffEstimateEur": "0.4029872764152683016780379864",
+          "unresolvedReservationEur": 0,
+          "phase": "planning"
+        },
+        {
+          "httpAttempts": 46,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 154911,
+          "knownOutputTokens": 9820,
+          "measuredUsageTariffEstimateEur": "0.4023395721925133689839572193",
+          "unresolvedReservationEur": 0,
+          "phase": "execution"
+        }
+      ],
+      "planning_limit_eur": "16.007056",
+      "local_review": "accepted",
+      "global_review": "accepted",
+      "closed_requirements": 32,
+      "tasks": 242,
+      "plan_hash": "81d8f3b6b5645fe2b5c6c3b5686eff6ca6a5c559413833f6dfd60cc36f0c35ea",
+      "approval_type": "delegated_test",
+      "review_revision": 11,
+      "artifact_approval": "9275b0300bd560fda259c8732f46c340bd4e21b4eadf63e634718491d7964624",
+      "approved_revision": 12,
+      "saved_revision": 14,
+      "execution": "failed",
+      "finalization_completed": true,
+      "working_files": {
+        "before": {
+          "sha256": "fe7bd69149d99c4a74f8f6a987bd6429da2f875e17f66bdb2ac15300652d8524",
+          "size": 61061,
+          "table_fills": [
+            [
+              "274C77",
+              "274C77",
+              "274C77"
+            ],
+            [
+              "DCEAF7",
+              "DCEAF7",
+              "DCEAF7"
+            ],
+            [
+              "F4F7FB",
+              "F4F7FB",
+              "F4F7FB"
+            ],
+            [
+              "DCEAF7",
+              "DCEAF7",
+              "DCEAF7"
+            ]
+          ],
+          "all_slide_and_note_texts_matched": true,
+          "title": "GnOuGo en équipe",
+          "values": [
+            "12",
+            "18",
+            "24"
+          ],
+          "illustration_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548",
+          "table": [
+            [
+              "Étape",
+              "Dossiers",
+              "Vérifiés"
+            ],
+            [
+              "Planification",
+              "12",
+              "10"
+            ],
+            [
+              "Validation",
+              "18",
+              "16"
+            ],
+            [
+              "Exécution",
+              "24",
+              "21"
+            ]
+          ]
+        },
+        "after": {
+          "sha256": "1d26e21bba03ac1bfd883c991bac5c095e9370bc5c13b0fcd356f4012668174c",
+          "size": 61114,
+          "table_fills": [
+            [
+              "274C77",
+              "274C77",
+              "274C77"
+            ],
+            [
+              "DCEAF7",
+              "DCEAF7",
+              "DCEAF7"
+            ],
+            [
+              "F4F7FB",
+              "F4F7FB",
+              "F4F7FB"
+            ],
+            [
+              "DCEAF7",
+              "DCEAF7",
+              "DCEAF7"
+            ]
+          ],
+          "all_slide_and_note_texts_matched": true,
+          "title": "GnOuGo en équipe — édition révisée",
+          "values": [
+            "12",
+            "20",
+            "24"
+          ],
+          "illustration_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548",
+          "table": [
+            [
+              "Étape",
+              "Dossiers",
+              "Vérifiés"
+            ],
+            [
+              "Planification",
+              "12",
+              "10"
+            ],
+            [
+              "Validation",
+              "18",
+              "16"
+            ],
+            [
+              "Exécution",
+              "24",
+              "21"
+            ]
+          ]
+        }
+      },
+      "independent_reopen": {
+        "before": {
+          "file": "before.pptx",
+          "sha256": "fe7bd69149d99c4a74f8f6a987bd6429da2f875e17f66bdb2ac15300652d8524",
+          "slides": [
+            {
+              "slide": 0,
+              "bytes": 35665,
+              "sha256": "9864c635e2d25bc74415a262acf2ec47be6b7f4cdeff1392168d434f610a9231"
+            },
+            {
+              "slide": 1,
+              "bytes": 54408,
+              "sha256": "60275f60839c779d8c82593b885c017d869d74bc5576ad868e23a5b2393ef5ad"
+            },
+            {
+              "slide": 2,
+              "bytes": 45361,
+              "sha256": "11a3cb136878e672ec3d696a413aed3cbde555c2f5f9ec56bf77e8857e9666f2"
+            },
+            {
+              "slide": 3,
+              "bytes": 38943,
+              "sha256": "bd5480f441d1b2b2a8bd499603e99adb02880be9464353f430f59dc98def5546"
+            },
+            {
+              "slide": 4,
+              "bytes": 75146,
+              "sha256": "c28ec1163d572c8e5834441691fcb9c0845efa5c6ddf62b3b1b7871da5df56b0"
+            },
+            {
+              "slide": 5,
+              "bytes": 76570,
+              "sha256": "4534119917bda125dc657aff1e296f391914d727531febb63a370417a8d36324"
+            },
+            {
+              "slide": 6,
+              "bytes": 38544,
+              "sha256": "827de2b66a5526584a5c2b9136b0b37277794e5c482f4df9124535e6063d71de"
+            },
+            {
+              "slide": 7,
+              "bytes": 124606,
+              "sha256": "2dfe5fc93f366bb6387d545f378f245f0341626b246e3a58f885ce6ba5d0f2d4"
+            }
+          ]
+        },
+        "after": {
+          "file": "after.pptx",
+          "sha256": "1d26e21bba03ac1bfd883c991bac5c095e9370bc5c13b0fcd356f4012668174c",
+          "slides": [
+            {
+              "slide": 0,
+              "bytes": 47867,
+              "sha256": "10a73774e5a17975bea2fb03731d9c09681bfc352171286f4ce37b24269939f9"
+            },
+            {
+              "slide": 1,
+              "bytes": 54408,
+              "sha256": "60275f60839c779d8c82593b885c017d869d74bc5576ad868e23a5b2393ef5ad"
+            },
+            {
+              "slide": 2,
+              "bytes": 45361,
+              "sha256": "11a3cb136878e672ec3d696a413aed3cbde555c2f5f9ec56bf77e8857e9666f2"
+            },
+            {
+              "slide": 3,
+              "bytes": 38944,
+              "sha256": "da12159e1eae2bd0b0c99e931be28e388c198279cbccbd704d4c67ca4b0ab244"
+            },
+            {
+              "slide": 4,
+              "bytes": 75146,
+              "sha256": "c28ec1163d572c8e5834441691fcb9c0845efa5c6ddf62b3b1b7871da5df56b0"
+            },
+            {
+              "slide": 5,
+              "bytes": 76570,
+              "sha256": "4534119917bda125dc657aff1e296f391914d727531febb63a370417a8d36324"
+            },
+            {
+              "slide": 6,
+              "bytes": 38544,
+              "sha256": "827de2b66a5526584a5c2b9136b0b37277794e5c482f4df9124535e6063d71de"
+            },
+            {
+              "slide": 7,
+              "bytes": 124606,
+              "sha256": "2dfe5fc93f366bb6387d545f378f245f0341626b246e3a58f885ce6ba5d0f2d4"
+            }
+          ]
+        }
+      },
+      "image_reviews_matched": 16,
+      "initial_findings_by_slide": [
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0
+      ],
+      "final_findings_by_slide": [
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0
+      ],
+      "open_palette_slides": [
+        4
+      ],
+      "cross_slide_findings": [
+        0,
+        0
+      ],
+      "initial_mapping_fields_verified": 15,
+      "failed_family": "initial_observed_objects",
+      "failure": "lost_regex_escape",
+      "rejected_scripts": 2,
+      "publication_eligible": false,
+      "publications": [],
+      "download_receipts": [],
+      "delivery_count": 0,
+      "imported_run": "deckcraft-1c890550-r15",
+      "imported_revision": 20,
+      "imported_plan_hash": "fa84792312fc919551369dde82703c48b9366fd92d26315703c944e4f8800aea",
+      "supplement_reference": "user-pr121-deckcraft-20261214-30-eur-ddc4bf9d",
+      "admission_audit_sha256": "f2072689a17d76fae2994999f577af68f430a66867ba8c6bad704fa7bf71507e",
+      "execution_verification_reserve_eur": "8.75",
+      "awaitScopedRevision": true,
+      "preserveRequirements": true,
+      "additional_prompt": ""
     },
-    "scoped_tasks": 8,
-    "command_sha256": "16a7d4dfbdc2f653dda87225fdaacdc742f2b9ae88dba8d7f83dd1b5af5ff823"
+    {
+      "run": "deckcraft-e3def9ff-r14",
+      "source": "e3def9fffafbe3bab566cc380dac6b8b50dd2a63",
+      "new_session": true,
+      "imported_run": "deckcraft-17e1401c-s20",
+      "imported_revision": 14,
+      "imported_plan_hash": "81d8f3b6b5645fe2b5c6c3b5686eff6ca6a5c559413833f6dfd60cc36f0c35ea",
+      "awaitScopedRevision": true,
+      "additional_prompt": "",
+      "preserveRequirements": true,
+      "operator_command_sha256": "610a4cdc6706570757402e7980f715a48f672b5126016936df5d4c62473523a6",
+      "replacement_count": 8,
+      "supplement_reference": "user-pr121-deckcraft-20261214-30-eur-ddc4bf9d",
+      "admission_audit_sha256": "330ea50f2bfefb8d7961e19d75bfbf74a98f35c2408bcc313469d30d026b7e50",
+      "planning_limit_eur": "15.201729",
+      "execution_verification_reserve_eur": "8.75",
+      "new_provider_attempts": 44,
+      "new_spend_eur": "0.8390881430942282869260556887",
+      "usage": [
+        {
+          "httpAttempts": 2,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 174408,
+          "knownOutputTokens": 3559,
+          "measuredUsageTariffEstimateEur": "0.4184169278996865203761755486",
+          "unresolvedReservationEur": 0,
+          "phase": "planning"
+        },
+        {
+          "httpAttempts": 42,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 164666,
+          "knownOutputTokens": 8919,
+          "measuredUsageTariffEstimateEur": "0.4206712151945417665498801401",
+          "unresolvedReservationEur": 0,
+          "phase": "execution"
+        }
+      ],
+      "local_review": "accepted",
+      "global_review": "accepted",
+      "planning_calls": {
+        "construction_local_judge": 1,
+        "construction_global_judge": 1
+      },
+      "closed_requirements": 32,
+      "execution": "failed",
+      "initial_oracle_passed": false,
+      "publication_eligible": false,
+      "publications": [],
+      "download_receipts": [],
+      "delivery_count": 0,
+      "tasks": 246,
+      "plan_hash": "5547b6c7e783c175919029fe89b86fe006e2f3ecceb5fbffed672c7a815adfa0",
+      "approval_type": "delegated_test",
+      "review_revision": 11,
+      "artifact_approval": "04ed59a38f47dea9ff5edb3c0b3d6a455786a5e8f43a28febb6b3e50a42e67c3",
+      "approved_revision": 12,
+      "saved_revision": 14,
+      "finalization_completed": true,
+      "image_reviews_matched": 16,
+      "initial_findings_by_slide": [
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "final_findings_by_slide": [
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0
+      ],
+      "initial_mapping_fields_verified": 3,
+      "final_mapping_fields_verified": 0,
+      "working_files": {
+        "before": {
+          "sha256": "8927ad9825f1750196fd1a10ad800bb0cf1a0babaa6287eb3c539e86f53a4360",
+          "size": 61621,
+          "title": "GnOuGo en équipe",
+          "values": [
+            "12",
+            "18",
+            "24"
+          ],
+          "illustration_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548"
+        },
+        "after": {
+          "sha256": "73b171c1e989a8844e4d842e41e0332327b6c20ee5757ef1e35928f6437019b5",
+          "size": 61672,
+          "title": "GnOuGo en équipe — édition révisée",
+          "values": [
+            "12",
+            "20",
+            "24"
+          ],
+          "illustration_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548"
+        }
+      },
+      "staged_input_released": true,
+      "failure": "Invalid syntax followed by a forbidden indirect call in initial text projection",
+      "open_palette_slides": []
+    },
+    {
+      "run": "deckcraft-f27e739d-r14",
+      "source": "f27e739d27570fe775a72c2824c2c8dab2feea4f",
+      "new_session": true,
+      "imported_run": "deckcraft-e3def9ff-r14",
+      "imported_revision": 14,
+      "imported_plan_hash": "5547b6c7e783c175919029fe89b86fe006e2f3ecceb5fbffed672c7a815adfa0",
+      "awaitScopedRevision": true,
+      "additional_prompt": "",
+      "preserveRequirements": true,
+      "operator_command_sha256": "21e820c48a662d18c23fb1b0f7e47cb096de12b60a49c2c3e766d5a1bab7b0da",
+      "replacement_count": 5,
+      "supplement_reference": "user-pr121-deckcraft-20261214-30-eur-ddc4bf9d",
+      "admission_audit_sha256": "9fd1050378073dce270bd315490fd226915f0cf45c0310e7e28bcd913f4ce1f4",
+      "planning_limit_eur": "14.362641",
+      "execution_verification_reserve_eur": "8.75",
+      "new_provider_attempts": 68,
+      "new_spend_eur": "1.4235109717868338557993730408",
+      "usage": [
+        {
+          "httpAttempts": 4,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 335264,
+          "knownOutputTokens": 10585,
+          "measuredUsageTariffEstimateEur": "0.8215793841047390743131108243",
+          "unresolvedReservationEur": 0,
+          "phase": "planning"
+        },
+        {
+          "httpAttempts": 64,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 232150,
+          "knownOutputTokens": 14496,
+          "measuredUsageTariffEstimateEur": "0.6019315876820947814862622165",
+          "unresolvedReservationEur": 0,
+          "phase": "execution"
+        }
+      ],
+      "local_review": "accepted",
+      "global_review": "accepted",
+      "planning_calls": {
+        "construction_local_judge": 1,
+        "construction_global_judge": 2,
+        "replan": 1
+      },
+      "closed_requirements": 32,
+      "execution": "completed",
+      "initial_oracle_passed": false,
+      "publication_eligible": false,
+      "publications": [],
+      "download_receipts": [],
+      "delivery_count": 0,
+      "tasks": 257,
+      "plan_hash": "7836dd4d3b3c09e0dc15ae627dfb1c7c410f8fbb442ae2e22fffcf7743337fdd",
+      "approval_type": "delegated_test",
+      "review_revision": 15,
+      "artifact_approval": "b86cc9f7aeaedaa4c998fc132e4154e5bfcbb5d611ead142115349d46941e5ad",
+      "approved_revision": 16,
+      "saved_revision": 18,
+      "finalization_completed": true,
+      "image_reviews_matched": 16,
+      "initial_findings_by_slide": [
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0
+      ],
+      "final_findings_by_slide": [
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "initial_mapping_fields_verified": 21,
+      "final_mapping_fields_verified": 21,
+      "working_files": {
+        "before": {
+          "sha256": "8927ad9825f1750196fd1a10ad800bb0cf1a0babaa6287eb3c539e86f53a4360",
+          "size": 61621,
+          "title": "GnOuGo en équipe",
+          "values": [
+            "12",
+            "18",
+            "24"
+          ],
+          "illustration_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548"
+        },
+        "after": {
+          "sha256": "3c3dfc32dcd9726789dae7669a7e7d208cb91f5ad2bb53d48130f7ad614ca542",
+          "size": 61672,
+          "title": "GnOuGo en équipe — édition révisée",
+          "values": [
+            "12",
+            "20",
+            "24"
+          ],
+          "illustration_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548"
+        }
+      },
+      "staged_input_released": true,
+      "workflow_quality": "insufficient",
+      "failure": "Chart shade challenged, resize discounted and series compared via JSON text",
+      "open_palette_slides": [
+        4
+      ]
+    },
+    {
+      "run": "deckcraft-f27e739d-r18",
+      "source": "f27e739d27570fe775a72c2824c2c8dab2feea4f",
+      "new_session": true,
+      "imported_run": "deckcraft-f27e739d-r14",
+      "imported_revision": 18,
+      "imported_plan_hash": "7836dd4d3b3c09e0dc15ae627dfb1c7c410f8fbb442ae2e22fffcf7743337fdd",
+      "awaitScopedRevision": true,
+      "additional_prompt": "",
+      "preserveRequirements": true,
+      "operator_command_sha256": "3e15b734c125e5e12f00f832bce8a701d8d64a2cb9baff53eac95b21f0e85f6a",
+      "replacement_count": 4,
+      "supplement_reference": "user-pr121-deckcraft-20261214-30-eur-ddc4bf9d",
+      "admission_audit_sha256": "0f7a5780b7aad8cfaf43617a0d9bc63e917f29e4ecd88ee6e7d56b7bd9283aa3",
+      "planning_limit_eur": "12.939130",
+      "execution_verification_reserve_eur": "8.75",
+      "new_provider_attempts": 1,
+      "new_spend_eur": "0.2111999815600221279734464319",
+      "usage": [
+        {
+          "httpAttempts": 1,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 87975,
+          "knownOutputTokens": 1826,
+          "measuredUsageTariffEstimateEur": "0.2111999815600221279734464319",
+          "unresolvedReservationEur": 0,
+          "phase": "planning"
+        }
+      ],
+      "local_review": "accepted",
+      "global_review": "not_reached",
+      "planning_calls": {
+        "construction_local_judge": 1
+      },
+      "closed_requirements": 0,
+      "execution": "not_started",
+      "initial_oracle_passed": null,
+      "publication_eligible": false,
+      "publications": [],
+      "download_receipts": [],
+      "delivery_count": 0,
+      "terminal_revision": 5,
+      "failure": "PLANNING_HOST_FAILURE",
+      "offline_reproduction": {
+        "revision": 4,
+        "issue": "Temporary read guard comparison exceeded JSON depth 64",
+        "corrected_by": "f9f898fbe118957b2419527ad41cf2b7dd2768ea",
+        "model_calls": 0
+      }
+    },
+    {
+      "run": "deckcraft-f9f898fb-r18",
+      "source": "f9f898fbe118957b2419527ad41cf2b7dd2768ea",
+      "new_session": true,
+      "imported_run": "deckcraft-f27e739d-r14",
+      "imported_revision": 18,
+      "imported_plan_hash": "7836dd4d3b3c09e0dc15ae627dfb1c7c410f8fbb442ae2e22fffcf7743337fdd",
+      "awaitScopedRevision": true,
+      "additional_prompt": "",
+      "preserveRequirements": true,
+      "operator_command_sha256": "822ab25b2a4d58f12be9dfe2a12913f33d01f8a1e04180f36677dae10c0f3a9d",
+      "replacement_count": 4,
+      "supplement_reference": "user-pr121-deckcraft-20261214-30-eur-ddc4bf9d",
+      "admission_audit_sha256": "1c5bda2b2af40e600e51a11128b02299715f02d2194f7f44cb93672215810697",
+      "planning_limit_eur": "12.727930",
+      "execution_verification_reserve_eur": "8.75",
+      "new_provider_attempts": 54,
+      "new_spend_eur": "1.9517356629172044993546007744",
+      "usage": [
+        {
+          "httpAttempts": 12,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 634021,
+          "knownOutputTokens": 13378,
+          "measuredUsageTariffEstimateEur": "1.5230891572930112483865019363",
+          "unresolvedReservationEur": 0,
+          "phase": "planning"
+        },
+        {
+          "httpAttempts": 42,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 168420,
+          "knownOutputTokens": 8772,
+          "measuredUsageTariffEstimateEur": "0.4286465056241932509680988381",
+          "unresolvedReservationEur": 0,
+          "phase": "execution"
+        }
+      ],
+      "local_review": "accepted",
+      "global_review": "accepted",
+      "planning_calls": {
+        "construction_local_judge": 2,
+        "construction_global_judge": 3,
+        "replan": 6,
+        "construction_select": 1
+      },
+      "closed_requirements": 32,
+      "execution": "completed",
+      "initial_oracle_passed": false,
+      "publication_eligible": true,
+      "publications": [
+        {
+          "file": "before.pptx",
+          "bytes": 61621,
+          "sha256": "8927ad9825f1750196fd1a10ad800bb0cf1a0babaa6287eb3c539e86f53a4360",
+          "expires_utc": "2026-12-15T06:54:52.5302692+00:00",
+          "path_sha256": "f8bfcd96f3db5b143311fb8069c72270ede0a37437b03907b7e18bf776a2e2ab"
+        },
+        {
+          "file": "after.pptx",
+          "bytes": 61672,
+          "sha256": "3c3dfc32dcd9726789dae7669a7e7d208cb91f5ad2bb53d48130f7ad614ca542",
+          "expires_utc": "2026-12-15T06:54:57.3967568+00:00",
+          "path_sha256": "aa6ad37d98c4e03a7733f1780e8469e68f57467320b70e7cf0aa079883759d87"
+        }
+      ],
+      "download_receipts": [
+        {
+          "file": "before.pptx",
+          "path_sha256": "f8bfcd96f3db5b143311fb8069c72270ede0a37437b03907b7e18bf776a2e2ab",
+          "origin": "http://127.0.0.1:58816",
+          "same_origin": true,
+          "redirects": 0,
+          "caller_status": 200,
+          "independent_client_status": 200,
+          "bytes": 61621,
+          "sha256": "8927ad9825f1750196fd1a10ad800bb0cf1a0babaa6287eb3c539e86f53a4360",
+          "upload_and_saved_file_match": true,
+          "repository_copy": {
+            "url": "https://raw.githubusercontent.com/GnouGo/GnouGo/b9f5c4a24d7977178c17c908cee183b4101e09b1/docs/evidence/planner-convergence/deckcraft-dec14/before.pptx",
+            "origin": "https://raw.githubusercontent.com",
+            "status": 200,
+            "bytes": 61621,
+            "sha256": "8927ad9825f1750196fd1a10ad800bb0cf1a0babaa6287eb3c539e86f53a4360",
+            "at_utc": "2026-12-14T19:06:59.964861+00:00"
+          }
+        },
+        {
+          "file": "after.pptx",
+          "path_sha256": "aa6ad37d98c4e03a7733f1780e8469e68f57467320b70e7cf0aa079883759d87",
+          "origin": "http://127.0.0.1:58816",
+          "same_origin": true,
+          "redirects": 0,
+          "caller_status": 200,
+          "independent_client_status": 200,
+          "bytes": 61672,
+          "sha256": "3c3dfc32dcd9726789dae7669a7e7d208cb91f5ad2bb53d48130f7ad614ca542",
+          "upload_and_saved_file_match": true,
+          "repository_copy": {
+            "url": "https://raw.githubusercontent.com/GnouGo/GnouGo/b9f5c4a24d7977178c17c908cee183b4101e09b1/docs/evidence/planner-convergence/deckcraft-dec14/after.pptx",
+            "origin": "https://raw.githubusercontent.com",
+            "status": 200,
+            "bytes": 61672,
+            "sha256": "3c3dfc32dcd9726789dae7669a7e7d208cb91f5ad2bb53d48130f7ad614ca542",
+            "at_utc": "2026-12-14T19:07:00.785381+00:00"
+          }
+        }
+      ],
+      "delivery_count": 2,
+      "tasks": 261,
+      "plan_hash": "9dca796088d1838ae67aadbe44ea51babd44c9a4199831780a51e849075a0670",
+      "approval_type": "delegated_test",
+      "review_revision": 35,
+      "artifact_approval": "61c7e9c8fd6a726af778bcfab2cf2551c172946b395ea5c2cf3f97bec62df254",
+      "approved_revision": 36,
+      "saved_revision": 38,
+      "finalization_completed": true,
+      "image_reviews_matched": 16,
+      "initial_findings_by_slide": [
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "final_findings_by_slide": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "initial_mapping_fields_verified": 21,
+      "final_mapping_fields_verified": 21,
+      "working_files": {
+        "before": {
+          "sha256": "8927ad9825f1750196fd1a10ad800bb0cf1a0babaa6287eb3c539e86f53a4360",
+          "size": 61621,
+          "title": "GnOuGo en équipe",
+          "values": [
+            "12",
+            "18",
+            "24"
+          ],
+          "illustration_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548"
+        },
+        "after": {
+          "sha256": "3c3dfc32dcd9726789dae7669a7e7d208cb91f5ad2bb53d48130f7ad614ca542",
+          "size": 61672,
+          "title": "GnOuGo en équipe — édition révisée",
+          "values": [
+            "12",
+            "20",
+            "24"
+          ],
+          "illustration_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548"
+        }
+      },
+      "staged_input_released": true,
+      "workflow_quality": "sufficient",
+      "scope_revision": {
+        "question": "shape_bounds_authority",
+        "from_revision": 21,
+        "submitted_revision": 22,
+        "editable_paths": [
+          "/tasks/current_shape_for_supported_edit_rows/inputs",
+          "/tasks/current_shape_for_supported_edit_rows/objective",
+          "/tasks/current_shape_for_supported_edit_rows/resultType",
+          "/tasks/current_shape_for_supported_edit_unique/otherwise/outputs/box",
+          "/tasks/step_21_move/condition",
+          "/tasks/step_21_resize/condition"
+        ],
+        "preserveRequirements": true,
+        "command_sha256": "ff56c8868738f64cb1a236979bccc2f67ac6b2d45834f0416e1f202cc6e762cd"
+      },
+      "journal_revision": 4484,
+      "invocations": 1202,
+      "planning_page_observer": "timeout",
+      "independent_reopen": {
+        "before": {
+          "file": "before.pptx",
+          "sha256": "8927ad9825f1750196fd1a10ad800bb0cf1a0babaa6287eb3c539e86f53a4360",
+          "slides": [
+            {
+              "slide": 0,
+              "bytes": 35673,
+              "sha256": "66b2920afc059dd9601a76f27591470b41673312365a1e8e94baf6be22009b82"
+            },
+            {
+              "slide": 1,
+              "bytes": 54415,
+              "sha256": "a6d5a0707bac874601f2caecdd0e09844a398ff96bf70b9c0aadd7f42faec761"
+            },
+            {
+              "slide": 2,
+              "bytes": 45369,
+              "sha256": "20c8675be8eb8697b09cf7c77d35c5eb14b7f7680705380fe89d965cb436c671"
+            },
+            {
+              "slide": 3,
+              "bytes": 38951,
+              "sha256": "f1feb686a0491a69789928521bc6e42c7edf37b34fa0c96e4661d81a0a9a57ab"
+            },
+            {
+              "slide": 4,
+              "bytes": 75153,
+              "sha256": "87caad9c721efa4c3b76d1613e49f4e500ef1adad7220281b3b62542b0be5dc3"
+            },
+            {
+              "slide": 5,
+              "bytes": 76578,
+              "sha256": "7f1a14c32af7b3e1cda68747e2f9c152a0cc83aec5e334c514afb28943ce91fe"
+            },
+            {
+              "slide": 6,
+              "bytes": 38552,
+              "sha256": "5a2bf620d67c285311961fb42d36e6ebac13ff4fd2d43e02f1449835806b8aa0"
+            },
+            {
+              "slide": 7,
+              "bytes": 124614,
+              "sha256": "65b8212feb31681c1d2977cc9036d16cac8dbd117ced9dfd3c68936e10e58c65"
+            }
+          ]
+        },
+        "after": {
+          "file": "after.pptx",
+          "sha256": "3c3dfc32dcd9726789dae7669a7e7d208cb91f5ad2bb53d48130f7ad614ca542",
+          "slides": [
+            {
+              "slide": 0,
+              "bytes": 47875,
+              "sha256": "d40e4150cb568d298ee482e99f6ab7610794a8e497c3e71d6a52bca6aadd5427"
+            },
+            {
+              "slide": 1,
+              "bytes": 54415,
+              "sha256": "a6d5a0707bac874601f2caecdd0e09844a398ff96bf70b9c0aadd7f42faec761"
+            },
+            {
+              "slide": 2,
+              "bytes": 45369,
+              "sha256": "20c8675be8eb8697b09cf7c77d35c5eb14b7f7680705380fe89d965cb436c671"
+            },
+            {
+              "slide": 3,
+              "bytes": 38952,
+              "sha256": "2cb62ccfd021f62763fbd001550b78801dbb2eebf610a5eda28f78ad46f8db68"
+            },
+            {
+              "slide": 4,
+              "bytes": 72969,
+              "sha256": "30373941dc8e5bf1002199a0ac0e289ee43180cf64c8d680321ff0c0f2b46a3e"
+            },
+            {
+              "slide": 5,
+              "bytes": 76578,
+              "sha256": "7f1a14c32af7b3e1cda68747e2f9c152a0cc83aec5e334c514afb28943ce91fe"
+            },
+            {
+              "slide": 6,
+              "bytes": 38552,
+              "sha256": "5a2bf620d67c285311961fb42d36e6ebac13ff4fd2d43e02f1449835806b8aa0"
+            },
+            {
+              "slide": 7,
+              "bytes": 124614,
+              "sha256": "65b8212feb31681c1d2977cc9036d16cac8dbd117ced9dfd3c68936e10e58c65"
+            }
+          ]
+        }
+      },
+      "structural": {
+        "before": {
+          "pptx_sha256": "8927ad9825f1750196fd1a10ad800bb0cf1a0babaa6287eb3c539e86f53a4360",
+          "slides": 8,
+          "slide": "ppt/slides/slide4.xml",
+          "chart": "ppt/charts/chart1.xml",
+          "workbook": "ppt/embeddings/kept1.xlsx",
+          "workbook_sha256": "d2d625d5c9a1caaa02281b8e39c685362db80ba5db9d49352c8048e3d60f2ee3",
+          "formulas": [
+            "Sheet1!$B$1",
+            "Sheet1!$A$2:$A$4",
+            "Sheet1!$B$2:$B$4"
+          ],
+          "title": "GnOuGo en équipe",
+          "categories": [
+            "Nord",
+            "Centre",
+            "Sud"
+          ],
+          "values": [
+            "12",
+            "18",
+            "24"
+          ],
+          "table": [
+            [
+              "Étape",
+              "Dossiers",
+              "Vérifiés"
+            ],
+            [
+              "Planification",
+              "12",
+              "10"
+            ],
+            [
+              "Validation",
+              "18",
+              "16"
+            ],
+            [
+              "Exécution",
+              "24",
+              "21"
+            ]
+          ],
+          "illustration": "ppt/media/image1.png",
+          "illustration_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548",
+          "notes_sources": [
+            [
+              "GnOuGo.Flow.Planning",
+              "GnOuGo.Flow.Core"
+            ],
+            [
+              "GnOuGo.Flow.Planning",
+              "GnOuGo.Agent.Server",
+              "GnOuGo.Flow.Core"
+            ],
+            [
+              "GnOuGo.Flow.Planning",
+              "GnOuGo.Agent.Server",
+              "GnOuGo.Flow.Core"
+            ],
+            [
+              "GnOuGo.Flow.Persistence"
+            ],
+            [
+              "GnOuGo.Flow.Persistence"
+            ],
+            [
+              "GnOuGo.Agent.Server"
+            ],
+            [
+              "GnOuGo.Agent.Server",
+              "GnOuGo.Flow.Core"
+            ],
+            [
+              "GnOuGo.Flow.Planning",
+              "GnOuGo.Agent.Server",
+              "GnOuGo.Flow.Core",
+              "GnOuGo.Flow.Integrations",
+              "GnOuGo.Flow.Persistence"
+            ]
+          ]
+        },
+        "after": {
+          "pptx_sha256": "3c3dfc32dcd9726789dae7669a7e7d208cb91f5ad2bb53d48130f7ad614ca542",
+          "slides": 8,
+          "slide": "ppt/slides/slide4.xml",
+          "chart": "ppt/charts/chart1.xml",
+          "workbook": "ppt/embeddings/kept1.xlsx",
+          "workbook_sha256": "4bc9735a36d45a403d11e4f60f36bbfce2fbf523d82c502d063be2d0881dbe0f",
+          "formulas": [
+            "Sheet1!$B$1",
+            "Sheet1!$A$2:$A$4",
+            "Sheet1!$B$2:$B$4"
+          ],
+          "title": "GnOuGo en équipe — édition révisée",
+          "categories": [
+            "Nord",
+            "Centre",
+            "Sud"
+          ],
+          "values": [
+            "12",
+            "20",
+            "24"
+          ],
+          "table": [
+            [
+              "Étape",
+              "Dossiers",
+              "Vérifiés"
+            ],
+            [
+              "Planification",
+              "12",
+              "10"
+            ],
+            [
+              "Validation",
+              "18",
+              "16"
+            ],
+            [
+              "Exécution",
+              "24",
+              "21"
+            ]
+          ],
+          "illustration": "ppt/media/image1.png",
+          "illustration_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548",
+          "notes_sources": [
+            [
+              "GnOuGo.Flow.Planning",
+              "GnOuGo.Flow.Core"
+            ],
+            [
+              "GnOuGo.Flow.Planning",
+              "GnOuGo.Agent.Server",
+              "GnOuGo.Flow.Core"
+            ],
+            [
+              "GnOuGo.Flow.Planning",
+              "GnOuGo.Agent.Server",
+              "GnOuGo.Flow.Core"
+            ],
+            [
+              "GnOuGo.Flow.Persistence"
+            ],
+            [
+              "GnOuGo.Flow.Persistence"
+            ],
+            [
+              "GnOuGo.Agent.Server"
+            ],
+            [
+              "GnOuGo.Agent.Server",
+              "GnOuGo.Flow.Core"
+            ],
+            [
+              "GnOuGo.Flow.Planning",
+              "GnOuGo.Agent.Server",
+              "GnOuGo.Flow.Core",
+              "GnOuGo.Flow.Integrations",
+              "GnOuGo.Flow.Persistence"
+            ]
+          ]
+        }
+      },
+      "native_field_checks": {
+        "before": {
+          "indices": true,
+          "notes": true,
+          "documentIndices": true,
+          "title": true,
+          "illustrationSlideText": true,
+          "accentedSlideText": true,
+          "summarySlideText": true,
+          "chartTitle": true,
+          "seriesName": true,
+          "categories": true,
+          "values": true,
+          "chartType": true,
+          "chartKinds": true,
+          "table": true,
+          "tableKinds": true,
+          "stageKinds": true,
+          "stageTexts": true,
+          "pictureKinds": true,
+          "diagramKinds": true,
+          "diagramTexts": true,
+          "linePresets": true
+        },
+        "after": {
+          "indices": true,
+          "notes": true,
+          "documentIndices": true,
+          "title": true,
+          "illustrationSlideText": true,
+          "accentedSlideText": true,
+          "summarySlideText": true,
+          "chartTitle": true,
+          "seriesName": true,
+          "categories": true,
+          "values": true,
+          "chartType": true,
+          "chartKinds": true,
+          "table": true,
+          "tableKinds": true,
+          "stageKinds": true,
+          "stageTexts": true,
+          "pictureKinds": true,
+          "diagramKinds": true,
+          "diagramTexts": true,
+          "linePresets": true
+        }
+      },
+      "open_palette_slides": [],
+      "remaining_final_findings": 0,
+      "caller_output_matches": true,
+      "slide_5_resolution": {
+        "slide": 5,
+        "original_box_pt": [
+          520,
+          175,
+          365,
+          228
+        ],
+        "final_box_pt": [
+          520,
+          175,
+          366,
+          183
+        ],
+        "native_command": "shape.resize",
+        "native_id": 276,
+        "initial_render": "87caad9c721efa4c3b76d1613e49f4e500ef1adad7220281b3b62542b0be5dc3",
+        "final_render": "30373941dc8e5bf1002199a0ac0e289ee43180cf64c8d680321ff0c0f2b46a3e",
+        "outcome": "confirmed_fixed",
+        "independent_png_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548"
+      },
+      "chart_measurements": [
+        {
+          "version": "before",
+          "slide_index": 3,
+          "sha256": "f1feb686a0491a69789928521bc6e42c7edf37b34fa0c96e4661d81a0a9a57ab",
+          "width": 960,
+          "height": 540,
+          "sample": {
+            "rule": {
+              "bounds_inclusive": [
+                709,
+                1,
+                859,
+                6
+              ],
+              "pixels": 906,
+              "rgb": "#2E6FD8"
+            },
+            "Nord": {
+              "bounds_inclusive": [
+                230,
+                350,
+                259,
+                376
+              ],
+              "pixels": 810,
+              "rgb": "#2E6FD8"
+            },
+            "Centre": {
+              "bounds_inclusive": [
+                457,
+                340,
+                499,
+                376
+              ],
+              "pixels": 1591,
+              "rgb": "#2E6FD8"
+            },
+            "Sud": {
+              "bounds_inclusive": [
+                690,
+                340,
+                729,
+                376
+              ],
+              "pixels": 1480,
+              "rgb": "#2E6FD8"
+            },
+            "legend": {
+              "bounds_inclusive": [
+                438,
+                415,
+                446,
+                423
+              ],
+              "pixels": 81,
+              "rgb": "#2E6FD8"
+            }
+          }
+        },
+        {
+          "version": "after",
+          "slide_index": 3,
+          "sha256": "2cb62ccfd021f62763fbd001550b78801dbb2eebf610a5eda28f78ad46f8db68",
+          "width": 960,
+          "height": 540,
+          "sample": {
+            "rule": {
+              "bounds_inclusive": [
+                709,
+                1,
+                859,
+                6
+              ],
+              "pixels": 906,
+              "rgb": "#2E6FD8"
+            },
+            "Nord": {
+              "bounds_inclusive": [
+                230,
+                350,
+                259,
+                376
+              ],
+              "pixels": 810,
+              "rgb": "#2E6FD8"
+            },
+            "Centre": {
+              "bounds_inclusive": [
+                457,
+                340,
+                499,
+                376
+              ],
+              "pixels": 1591,
+              "rgb": "#2E6FD8"
+            },
+            "Sud": {
+              "bounds_inclusive": [
+                690,
+                340,
+                729,
+                376
+              ],
+              "pixels": 1480,
+              "rgb": "#2E6FD8"
+            },
+            "legend": {
+              "bounds_inclusive": [
+                438,
+                415,
+                446,
+                423
+              ],
+              "pixels": 81,
+              "rgb": "#2E6FD8"
+            }
+          }
+        }
+      ],
+      "palette_review": {
+        "3": {
+          "initial": "White background with a navy top rule followed by blue and teal segments. The table header uses a darker editorial blue rather than repeating the rule’s bright data blue or teal; this appears coherent, not an evident defect. Planification and Exécution have pale blue fills, while Validation has a near-white fill. White header text and dark body text are legible. The other reopened slides are not available in this observation, so cross-slide consistency cannot be fully verified.",
+          "final": "A navy, bright-blue and teal rule tops the white slide. The table header uses a uniform editorial blue rather than repeating the bright data blue or teal; the first and third data rows are pale blue and the middle row is near-white. White header text and dark body text are legible. This restrained variation appears coherent on this slide; consistency across the other slides cannot be verified from this image alone."
+        },
+        "4": {
+          "initial": "White background with a navy top rule and blue and teal segments. The chart columns, legend key and blue header segment share #2E6FD8 according to measurements for this exact render; apparent differences are perceptual or at anti-aliased edges, not evidence of different fills. The blue is coherent and legible; pale blue banding is not visible on this slide.",
+          "final": "White background with a navy top rule and blue and teal segments. The columns and legend key visually coordinate with the blue header segment. Measurements for this exact render identify all three column interiors, the legend key and the blue header segment as #2E6FD8; apparent edge or shade differences are not evidence of different fills. Contrast and legibility are adequate."
+        },
+        "5": {
+          "initial": "The top rule combines navy, blue and teal. The illustration’s navy header, white header text and teal bars coordinate with that rule; its dark labels remain legible on white. No pale-blue band is visible on this slide. The palette differences appear coherent rather than defective.",
+          "final": "White background with a navy top rule and artwork header, plus blue and teal accents in the top rule. The artwork’s teal bars and navy header complement the surrounding design; no pale blue band is visible on this slide. The variation appears coherent."
+        }
+      },
+      "initial_oracle_blocker": "execution_oracle_failed",
+      "verifier_replay": {
+        "live_worker_binary_sha256": "453e2e4c7c370ca80bf13e3d73b19fb8bb8a86113bf1ab1852d5e8b2201382f6",
+        "corrected_source": "29a0f6f7e2d2e35a26339603fea2507f09928f02",
+        "corrected_binary_sha256": "f94d9238735390ab37b2a7253221da4bb91e6aee848642cf19ca5964b8063fec",
+        "culture": "fr-FR",
+        "model_dispatches": 0,
+        "new_workflow_executions": 0,
+        "checks": {
+          "original-live-types": {
+            "assessment_sha256": "d06a5514ae7b6c0ad5fd416d4f9561d44e9987f6088624de012c448a827da968",
+            "passed": false,
+            "initial": 0,
+            "final": 0,
+            "cycles": 0,
+            "corrections_verified": false,
+            "caller_matches": true,
+            "cleanup": true
+          },
+          "original-serialized": {
+            "assessment_sha256": "48e161b7ac5d9e1608808d43c64f8558b1445c9ffaac75ec91c4ad45770e2423",
+            "passed": true,
+            "initial": 8,
+            "final": 8,
+            "cycles": 1,
+            "corrections_verified": true,
+            "caller_matches": true,
+            "cleanup": true
+          },
+          "corrected-live-types": {
+            "assessment_sha256": "48e161b7ac5d9e1608808d43c64f8558b1445c9ffaac75ec91c4ad45770e2423",
+            "passed": true,
+            "initial": 8,
+            "final": 8,
+            "cycles": 1,
+            "corrections_verified": true,
+            "caller_matches": true,
+            "cleanup": true
+          },
+          "corrected-serialized": {
+            "assessment_sha256": "48e161b7ac5d9e1608808d43c64f8558b1445c9ffaac75ec91c4ad45770e2423",
+            "passed": true,
+            "initial": 8,
+            "final": 8,
+            "cycles": 1,
+            "corrections_verified": true,
+            "caller_matches": true,
+            "cleanup": true
+          }
+        }
+      }
+    }
+  ],
+  "result": {
+    "delivered": 2,
+    "required": 2,
+    "run": "deckcraft-f9f898fb-r18",
+    "workflow_quality": "sufficient",
+    "verified_by_two_clients": true,
+    "original_benchmark_verdict": false,
+    "independent_verification_of_retained_execution": true,
+    "open_findings": 0
   }
 }
