@@ -34,6 +34,7 @@ public sealed partial class DynamicMappingCollectionTests
         Assert.Equal("program", error.Details!["mapping_failure_kind"]!.ToString());
         Assert.Equal(script.IndexOf('\\'), error.Details["script_start"]!.GetValue<int>());
         Assert.Equal(2, error.Details["script_length"]!.GetValue<int>());
+        Assert.Contains("m.test(m.trim(value),'.')", error.Message);
         Assert.DoesNotContain(script, error.Message);
         // Historical compiler-owned syntax still means exactly what JS said.
         JintSandbox.ValidateMapping(script, learned: false);
@@ -60,7 +61,10 @@ public sealed partial class DynamicMappingCollectionTests
         Assert.Equal(new[] { "First", "Second" }, Result(result).Select(v => v!.ToString()));
         Assert.Equal(2, model.Requests.Count);
         Assert.Contains("A locator string does not prove DOM ancestry", model.Requests[0].Prompt);
-        Assert.Contains("m.test(item.text,'\\\\S')", model.Requests[0].Prompt);
+        var example = model.Requests[0].Prompt.Split("Example JSON ", StringSplitOptions.None)[1].Split('\n')[0];
+        var expression = JsonNode.Parse(example)!["script"]!.GetValue<string>();
+        Assert.Equal("""m.text(item.text,'(\\d+)')""", expression);
+        JintSandbox.ValidateMapping(expression);
         var attributes = telemetry.StepSpans.Single(s => s.Name == "map").Attributes;
         Assert.Equal(1, attributes["gnougo.mapping.program_repairs"]);
         Assert.Equal(0, attributes["gnougo.mapping.specializations"]);
@@ -69,6 +73,23 @@ public sealed partial class DynamicMappingCollectionTests
         var recovered = await new WorkflowEngine { RunStore = store }.ResumeAsync("tenant", "regex-repair", saved.Revision,
             new GnOuGo.Flow.Core.Compilation.WorkflowCompiler().Compile(AdaptiveDocument()).Workflows["main"], Ct);
         Assert.True(recovered.Success, recovered.Error?.Message); Assert.Equal(2, model.Requests.Count);
+    }
+
+    [Fact]
+    public async Task NonblankFilterPreservesObservedTextWithoutRegexEscapes()
+    {
+        const string filter = "rows.filter(r=>m.has(r,'text')&&!m.isNull(r.text)&&m.test(m.trim(r.text),'.')).map(r=>r.text)";
+        var model = new Model("item." + filter);
+        var doc = AdaptiveDocument();
+        doc.Workflows["main"].Steps[0].OutputSchema!["properties"]!["value"]!["properties"]!["rows"]!["items"] =
+            JsonNode.Parse("""{"type":"array","items":{"type":"string"}}""");
+        var pages = JsonNode.Parse("""
+            [{"rows":[{},{"text":null},{"text":" \t\u00a0"},{"text":"  Étape\nA "},{"text":""},{"text":"  Étape\nA "}]}]
+            """)!.AsArray();
+        var result = await AdaptiveRun(AdaptiveEngine(model, calls: 1), pages, doc);
+        Assert.True(result.Success, result.Error?.Message);
+        Assert.Contains(filter, Assert.Single(model.Requests).Prompt);
+        Assert.Equal(new[] { "  Étape\nA ", "  Étape\nA " }, Assert.Single(Result(result))!.AsArray().Select(v => v!.ToString()));
     }
 
     [Theory]

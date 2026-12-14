@@ -696,7 +696,7 @@ public sealed partial class JintSandbox
                         if (expression[offset] != '\\') continue;
                         var escape = expression[++offset];
                         if (escape is '\\' or '\'' or '"' or '/' or 'b' or 'f' or 'n' or 'r' or 't' or 'v' or '0' or 'x' or 'u' or '\r' or '\n') continue;
-                        var error = InvalidProgram("A regex argument contains a JavaScript escape that discards its backslash; use an explicitly escaped pattern string.", helper: name);
+                        var error = InvalidProgram("A regex argument contains a JavaScript escape that discards its backslash. For nonblank text use m.test(m.trim(value),'.'). Otherwise encode each regex backslash twice in JavaScript and four times in JSON.", helper: name);
                         error.Details!["mapping_failure_reason"] = "lost_regex_escape";
                         error.Details!["script_start"] = offset - 1;
                         error.Details["script_length"] = 2;

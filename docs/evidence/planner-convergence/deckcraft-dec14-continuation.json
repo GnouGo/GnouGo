@@ -9,53 +9,22 @@
     "authorizedAtUtc": "2026-12-14T12:07:01.1588533+00:00",
     "authorizationHash": "4c6a724ed7f1de42521fc6d65183d4ae574ef697e883671b172cc48f87adec8e",
     "allowance_eur": 30,
-    "http_exposure_eur": 0
+    "http_exposure_eur": "0.8053268486077816706619952057"
   },
   "ledger": {
-    "audit_sha256": "b7cfbd9beba3aadb1a3c31c69019b7fe7767ed0cd16a4aaad990e072b477a907",
+    "audit_sha256": "330ea50f2bfefb8d7961e19d75bfbf74a98f35c2408bcc313469d30d026b7e50",
     "cold_warm_agreement": true,
-    "http_attempts": 5738,
-    "known_usage_eur": "248.35739163798571230770848241",
+    "http_attempts": 5786,
+    "known_usage_eur": "249.16271848659349397837047772",
     "unresolved_attempts": 22,
     "http_reservations_eur": "14.660458991558468459632064888",
     "application_holds_eur": "5.2429439430642875535400137945",
     "execution_verification_reserve_eur": "8.75",
-    "campaign_after_holds_eur": "51.7392054273915316791194389055",
-    "conditional_planning_room_eur": "16.0070560569357124464599862055",
-    "admitted_eur": 0,
-    "stop": "unretained_diagnostic_application_hold",
+    "campaign_after_holds_eur": "50.9338785787837500084574435955",
+    "conditional_planning_room_eur": "15.2017292083279307757979909998",
+    "admitted_eur": "15.201729",
+    "stop": null,
     "globally_available_eur": null
-  },
-  "retention_preview": {
-    "applied": false,
-    "request_fingerprint": "367719ab276647561f60d7f36330eed656dda2007d9f414fbdf8d767f1befb5a",
-    "evidence_sha256": "3e85cc85e7e5e58f9c95f41977820b1e6e6fd6ff8cf5f0394be53aae6cc3b1eb",
-    "run_key": "deckcraft-4d1a1a20-r20b",
-    "revision": 9,
-    "phase": "construction_local_judge",
-    "retention_kind": "admission-refused-after-campaign-preparation",
-    "request_hash": "7033d4bf62f84a20c84e4f63babc97f86aade4d3938f23901dea7b5d30d73d1f",
-    "server_http_hash": "742030e4cb86c246e8125a79081b7022529d7a6cbbb669959f05bf4687bffc0a",
-    "http_journal_hash": "2a1b6c088f038088bda0ddffad38efc5e2e3c2bb047831e3f98d109f71823d34",
-    "failure_hash": "a061987475b3c912cde9a3d26203c7a5d9091fe6164787b565fd8b5eed5449df",
-    "server_budget_hash": "1b7ca09075708562070c0924cccb3741da6033edeed6631455714bb259c41eeb",
-    "dispatch_certainty": "not_started",
-    "financial_refusal": {
-      "ceiling_eur": 290,
-      "attempt_ceiling_eur": "2.2497833302600036879955744054",
-      "external_reservations_eur": "2.9889374735633633391222688776",
-      "execution_reserve_eur": "8.75",
-      "required_reservation_eur": "40.152013722871864168921273271",
-      "physical_attempts": 0,
-      "spending_authorization_hash": "d5c27294f3dd30a0288802f36c1268bc27e4957e6214ca7ffd88a90e1e789bb3",
-      "supplement_allowance_eur": 40,
-      "supplement_http_exposure_eur": "26.163292919048497141803429988"
-    },
-    "retained_application_reservation_eur": "2.2540064695009242144177449169",
-    "release_eur": 0,
-    "spend_eur": 0,
-    "request_replay_forbidden_if_applied": true,
-    "run_continuation_forbidden_if_applied": true
   },
   "offline": {
     "saved_source": "deckcraft-1c890550-r15",
@@ -94,25 +63,355 @@
     "native_table_preview_cells": 12
   },
   "tests": {
-    "dynamic_mapping": 213,
+    "dynamic_mapping": 214,
     "server_focused": 36,
     "release_benchmark_warnings": 0,
     "release_benchmark_errors": 0
   },
   "live_continuation": {
-    "new_session": false,
-    "new_provider_attempts": 0,
-    "new_spend_eur": 0,
-    "local_review": null,
-    "global_review": null,
-    "artifact_approval": null,
-    "execution": null,
-    "open_palette_slides": [
-      3,
-      4,
-      5
+    "run": "deckcraft-17e1401c-s20",
+    "source": "17e1401cbe2e7a87ed386b851d8cf2d80294680c",
+    "new_session": true,
+    "new_provider_attempts": 48,
+    "new_spend_eur": "0.8053268486077816706619952057",
+    "usage": [
+      {
+        "httpAttempts": 2,
+        "unresolvedAttempts": 0,
+        "knownInputTokens": 167848,
+        "knownOutputTokens": 3492,
+        "measuredUsageTariffEstimateEur": "0.4029872764152683016780379864",
+        "unresolvedReservationEur": 0,
+        "phase": "planning"
+      },
+      {
+        "httpAttempts": 46,
+        "unresolvedAttempts": 0,
+        "knownInputTokens": 154911,
+        "knownOutputTokens": 9820,
+        "measuredUsageTariffEstimateEur": "0.4023395721925133689839572193",
+        "unresolvedReservationEur": 0,
+        "phase": "execution"
+      }
     ],
+    "planning_limit_eur": "16.007056",
+    "local_review": "accepted",
+    "global_review": "accepted",
+    "closed_requirements": 32,
+    "tasks": 242,
+    "plan_hash": "81d8f3b6b5645fe2b5c6c3b5686eff6ca6a5c559413833f6dfd60cc36f0c35ea",
+    "approval_type": "delegated_test",
+    "review_revision": 11,
+    "artifact_approval": "9275b0300bd560fda259c8732f46c340bd4e21b4eadf63e634718491d7964624",
+    "approved_revision": 12,
+    "saved_revision": 14,
+    "execution": "failed",
+    "finalization_completed": true,
+    "working_files": {
+      "before": {
+        "sha256": "fe7bd69149d99c4a74f8f6a987bd6429da2f875e17f66bdb2ac15300652d8524",
+        "size": 61061,
+        "table_fills": [
+          [
+            "274C77",
+            "274C77",
+            "274C77"
+          ],
+          [
+            "DCEAF7",
+            "DCEAF7",
+            "DCEAF7"
+          ],
+          [
+            "F4F7FB",
+            "F4F7FB",
+            "F4F7FB"
+          ],
+          [
+            "DCEAF7",
+            "DCEAF7",
+            "DCEAF7"
+          ]
+        ],
+        "all_slide_and_note_texts_matched": true,
+        "title": "GnOuGo en \u00e9quipe",
+        "values": [
+          "12",
+          "18",
+          "24"
+        ],
+        "illustration_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548",
+        "table": [
+          [
+            "\u00c9tape",
+            "Dossiers",
+            "V\u00e9rifi\u00e9s"
+          ],
+          [
+            "Planification",
+            "12",
+            "10"
+          ],
+          [
+            "Validation",
+            "18",
+            "16"
+          ],
+          [
+            "Ex\u00e9cution",
+            "24",
+            "21"
+          ]
+        ]
+      },
+      "after": {
+        "sha256": "1d26e21bba03ac1bfd883c991bac5c095e9370bc5c13b0fcd356f4012668174c",
+        "size": 61114,
+        "table_fills": [
+          [
+            "274C77",
+            "274C77",
+            "274C77"
+          ],
+          [
+            "DCEAF7",
+            "DCEAF7",
+            "DCEAF7"
+          ],
+          [
+            "F4F7FB",
+            "F4F7FB",
+            "F4F7FB"
+          ],
+          [
+            "DCEAF7",
+            "DCEAF7",
+            "DCEAF7"
+          ]
+        ],
+        "all_slide_and_note_texts_matched": true,
+        "title": "GnOuGo en \u00e9quipe \u2014 \u00e9dition r\u00e9vis\u00e9e",
+        "values": [
+          "12",
+          "20",
+          "24"
+        ],
+        "illustration_sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548",
+        "table": [
+          [
+            "\u00c9tape",
+            "Dossiers",
+            "V\u00e9rifi\u00e9s"
+          ],
+          [
+            "Planification",
+            "12",
+            "10"
+          ],
+          [
+            "Validation",
+            "18",
+            "16"
+          ],
+          [
+            "Ex\u00e9cution",
+            "24",
+            "21"
+          ]
+        ]
+      }
+    },
+    "independent_reopen": {
+      "before": {
+        "file": "before.pptx",
+        "sha256": "fe7bd69149d99c4a74f8f6a987bd6429da2f875e17f66bdb2ac15300652d8524",
+        "slides": [
+          {
+            "slide": 0,
+            "bytes": 35665,
+            "sha256": "9864c635e2d25bc74415a262acf2ec47be6b7f4cdeff1392168d434f610a9231"
+          },
+          {
+            "slide": 1,
+            "bytes": 54408,
+            "sha256": "60275f60839c779d8c82593b885c017d869d74bc5576ad868e23a5b2393ef5ad"
+          },
+          {
+            "slide": 2,
+            "bytes": 45361,
+            "sha256": "11a3cb136878e672ec3d696a413aed3cbde555c2f5f9ec56bf77e8857e9666f2"
+          },
+          {
+            "slide": 3,
+            "bytes": 38943,
+            "sha256": "bd5480f441d1b2b2a8bd499603e99adb02880be9464353f430f59dc98def5546"
+          },
+          {
+            "slide": 4,
+            "bytes": 75146,
+            "sha256": "c28ec1163d572c8e5834441691fcb9c0845efa5c6ddf62b3b1b7871da5df56b0"
+          },
+          {
+            "slide": 5,
+            "bytes": 76570,
+            "sha256": "4534119917bda125dc657aff1e296f391914d727531febb63a370417a8d36324"
+          },
+          {
+            "slide": 6,
+            "bytes": 38544,
+            "sha256": "827de2b66a5526584a5c2b9136b0b37277794e5c482f4df9124535e6063d71de"
+          },
+          {
+            "slide": 7,
+            "bytes": 124606,
+            "sha256": "2dfe5fc93f366bb6387d545f378f245f0341626b246e3a58f885ce6ba5d0f2d4"
+          }
+        ]
+      },
+      "after": {
+        "file": "after.pptx",
+        "sha256": "1d26e21bba03ac1bfd883c991bac5c095e9370bc5c13b0fcd356f4012668174c",
+        "slides": [
+          {
+            "slide": 0,
+            "bytes": 47867,
+            "sha256": "10a73774e5a17975bea2fb03731d9c09681bfc352171286f4ce37b24269939f9"
+          },
+          {
+            "slide": 1,
+            "bytes": 54408,
+            "sha256": "60275f60839c779d8c82593b885c017d869d74bc5576ad868e23a5b2393ef5ad"
+          },
+          {
+            "slide": 2,
+            "bytes": 45361,
+            "sha256": "11a3cb136878e672ec3d696a413aed3cbde555c2f5f9ec56bf77e8857e9666f2"
+          },
+          {
+            "slide": 3,
+            "bytes": 38944,
+            "sha256": "da12159e1eae2bd0b0c99e931be28e388c198279cbccbd704d4c67ca4b0ab244"
+          },
+          {
+            "slide": 4,
+            "bytes": 75146,
+            "sha256": "c28ec1163d572c8e5834441691fcb9c0845efa5c6ddf62b3b1b7871da5df56b0"
+          },
+          {
+            "slide": 5,
+            "bytes": 76570,
+            "sha256": "4534119917bda125dc657aff1e296f391914d727531febb63a370417a8d36324"
+          },
+          {
+            "slide": 6,
+            "bytes": 38544,
+            "sha256": "827de2b66a5526584a5c2b9136b0b37277794e5c482f4df9124535e6063d71de"
+          },
+          {
+            "slide": 7,
+            "bytes": 124606,
+            "sha256": "2dfe5fc93f366bb6387d545f378f245f0341626b246e3a58f885ce6ba5d0f2d4"
+          }
+        ]
+      }
+    },
+    "image_reviews_matched": 16,
+    "initial_findings_by_slide": [
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0
+    ],
+    "final_findings_by_slide": [
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0
+    ],
+    "open_palette_slides": [
+      4
+    ],
+    "cross_slide_findings": [
+      0,
+      0
+    ],
+    "initial_mapping_fields_verified": 15,
+    "failed_family": "initial_observed_objects",
+    "failure": "lost_regex_escape",
+    "rejected_scripts": 2,
+    "publication_eligible": false,
     "publications": [],
-    "download_receipts": []
+    "download_receipts": [],
+    "delivery_count": 0
+  },
+  "retention": {
+    "applied": true,
+    "request_fingerprint": "367719ab276647561f60d7f36330eed656dda2007d9f414fbdf8d767f1befb5a",
+    "evidence_sha256": "3e85cc85e7e5e58f9c95f41977820b1e6e6fd6ff8cf5f0394be53aae6cc3b1eb",
+    "run_key": "deckcraft-4d1a1a20-r20b",
+    "revision": 9,
+    "phase": "construction_local_judge",
+    "retention_kind": "admission-refused-after-campaign-preparation",
+    "request_hash": "7033d4bf62f84a20c84e4f63babc97f86aade4d3938f23901dea7b5d30d73d1f",
+    "server_http_hash": "742030e4cb86c246e8125a79081b7022529d7a6cbbb669959f05bf4687bffc0a",
+    "http_journal_hash": "2a1b6c088f038088bda0ddffad38efc5e2e3c2bb047831e3f98d109f71823d34",
+    "failure_hash": "a061987475b3c912cde9a3d26203c7a5d9091fe6164787b565fd8b5eed5449df",
+    "server_budget_hash": "1b7ca09075708562070c0924cccb3741da6033edeed6631455714bb259c41eeb",
+    "dispatch_certainty": "not_started",
+    "financial_refusal": {
+      "ceiling_eur": 290,
+      "attempt_ceiling_eur": "2.2497833302600036879955744054",
+      "external_reservations_eur": "2.9889374735633633391222688776",
+      "execution_reserve_eur": "8.75",
+      "required_reservation_eur": "40.152013722871864168921273271",
+      "physical_attempts": 0,
+      "spending_authorization_hash": "d5c27294f3dd30a0288802f36c1268bc27e4957e6214ca7ffd88a90e1e789bb3",
+      "supplement_allowance_eur": 40,
+      "supplement_http_exposure_eur": "26.163292919048497141803429988"
+    },
+    "retained_application_reservation_eur": "2.2540064695009242144177449169",
+    "release_eur": 0,
+    "spend_eur": 0,
+    "retained_at": "2026-12-14T12:33:39.3216773+00:00",
+    "authorization_sha256": "4fea17e05ca37a6ab1a9e441632993d0f874b2be9fc689d90bf69d7bd5d70d6a",
+    "disposition": "operator_retained_uncertain_planning",
+    "request_replay_forbidden": true,
+    "run_continuation_forbidden": true
+  },
+  "admission": {
+    "audit_sha256": "f2072689a17d76fae2994999f577af68f430a66867ba8c6bad704fa7bf71507e",
+    "cold_warm_agreement": true,
+    "http_attempts": 5738,
+    "known_usage_eur": "248.35739163798571230770848241",
+    "unresolved_attempts": 22,
+    "http_reservations_eur": "14.660458991558468459632064888",
+    "application_holds_eur": "5.2429439430642875535400137945",
+    "execution_verification_reserve_eur": "8.75",
+    "campaign_after_holds_eur": "51.7392054273915316791194389055",
+    "conditional_planning_room_eur": "16.0070560569357124464599862055",
+    "admitted_eur": "16.007056",
+    "stop": null,
+    "globally_available_eur": null
+  },
+  "follow_up": {
+    "offline_fields_matched_per_version": 21,
+    "failed_attempts_reproduced": 2,
+    "native_header_preview_slides": 8,
+    "compiled_candidate": {
+      "rev": 14,
+      "before": "81d8f3b6b5645fe2b5c6c3b5686eff6ca6a5c559413833f6dfd60cc36f0c35ea",
+      "after": "13ccc42ae193eccde5bdf8d985513b47b03ed4bf60ceb92601f1d3f1200eb708",
+      "diagnostics": []
+    },
+    "scoped_tasks": 8,
+    "command_sha256": "16a7d4dfbdc2f653dda87225fdaacdc742f2b9ae88dba8d7f83dd1b5af5ff823"
   }
 }
