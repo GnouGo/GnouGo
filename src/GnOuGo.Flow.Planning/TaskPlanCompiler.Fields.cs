@@ -12,10 +12,20 @@ public sealed partial class TaskPlanCompiler
             types.Any(t => t?.ToString() == "object") && types.All(t => t?.ToString() is "object" or "null"));
     }
 
-    internal static bool HasFieldInterface(JsonObject contract)
+    // Field projection checks the actual container at consumption. Null-only
+    // alternatives can never provide a field. Keep every other branch, including
+    // opaque and malformed ones, and preserve the selected field's own nullability.
+    private static JsonObject? FieldContainer(JsonObject contract) =>
+        (contract["anyOf"] ?? contract["oneOf"]) is JsonArray
+            ? PlanningContractShapes.WithoutNull(contract) : contract;
+
+    internal static bool HasFieldInterface(JsonObject contract) =>
+        FieldContainer(contract) is { } container && HasDeclaredFields(container);
+
+    private static bool HasDeclaredFields(JsonObject contract)
     {
         if ((contract["anyOf"] ?? contract["oneOf"]) is JsonArray alternatives)
-            return alternatives.Count > 0 && alternatives.All(a => a is JsonObject branch && HasFieldInterface(branch));
+            return alternatives.Count > 0 && alternatives.All(a => a is JsonObject branch && HasDeclaredFields(branch));
         return DeclaresObject(contract) && contract["properties"] is JsonObject { Count: > 0 };
     }
 
@@ -41,7 +51,7 @@ public sealed partial class TaskPlanCompiler
                 source = Consume(source with { Schema = contract, SelectionSource = source, SelectionPath = [] }, scope);
             }
         }
-        var schema = FieldContract(source.Schema, 0);
+        var schema = FieldContract(FieldContainer(source.Schema) ?? source.Schema, 0);
         // Only an unambiguous semantic location can grant producer-type repairs.
         var location = source.TypeLocation is { } declared && !value.Port!.Contains('/')
             ? declared + "/fields/" + value.Port + "/type" : null;
