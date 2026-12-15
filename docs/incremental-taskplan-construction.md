@@ -24,6 +24,16 @@ Before the first checkpoint, the root scope exposes the caller inputs declared b
 
 An implementation selection browsing later open scopes can request the first scope page again. If a tentative step selects direct dependencies inside one open, unconditional child sequence, the host may also offer that exact sequence in the typed `relocate` reselection. At least one retained dependency must belong to a checkpoint in the current business block. Choosing the offered scope archives the tentative step and preserves its requirement IDs, the accepted plan and its checkpoints. Explicit revision paths, guarded branches, loops, cleanup and suspended continuations retain their existing authority. Recovery uses the action captured in the issued request.
 
+Local review can reject a block's completion claim while a required caller return
+is missing. If the claim changed no behavior, the planner can withdraw it once
+and return to implementation in the same open scope. At the workflow root the
+review must cite both the root and a control scope whose owner was reviewed in
+the current block. Each cited control must still match its pending checkpoint.
+The next decision sees the missing bindings and the complete current finding
+while its original sources, contracts and plan still match. This transition
+consumes a correction, preserves the accepted plan and grants no edits to an
+accepted scope. Validation and business review still apply to the replacement.
+
 When a business review exceeds the strict schema limit because repair targets and evidence addresses share identifiers, the issued schema uses one shared definition for their intersection. Each verdict retains its exact choices. The authenticated request and original review domains remain available on restart.
 
 When selecting the next implementation step in a plan with more than eight tasks, the planner can look up a known producer by task ID. Each index page maps up to 64 tasks to their existing interface pages. Reading the index leaves the interface cursor in place. An operation's interface also links to up to three accepted extracts in the same scope that directly read its whole result. Each link previews up to four typed ports and opens the producer's existing interface page. The usual binding and scope checks apply. Producers with unfinished bodies stay hidden. When a later page advances the scope cursor, a scope whose details were explicitly read remains selectable while it is open.

@@ -61,12 +61,13 @@ public sealed partial class HybridWorkflowPlanner
         var construction = state.Construction!;
         if (state.PendingCall is not null || state.Plan is null ||
             construction.Compact is not { CurrentStep: { Kind: "close", BlockId: not null } step } compact ||
-            step.Scope == "/root" || !construction.OpenScopes.Contains("/root") ||
+            !construction.OpenScopes.Contains("/root") ||
             construction.Candidate is not { AuthorizedPaths: null, TaskIds.Count: 0 } candidate || candidate.Hash != step.BaseHash ||
             !candidate.Diagnostics.Any(d => d.Required && d.Code == "BUSINESS_REVIEW_REQUIRED" && d.ValidationStage == PlanningConstruction.LocalPurpose) ||
             RejectedUnchangedBlock(state) is not { } review || review["context"]?["claims"]?["unboundRequiredReturns"] is not JsonArray { Count: > 0 } missing ||
             review["response"]?["decision"]?["targets"] is not JsonArray targets ||
             !targets.Any(target => target?.ToString() == "/root") || !targets.Any(target => target?.ToString() == step.Scope) ||
+            step.Scope == "/root" && !CitesPendingControlScopes(state.Plan, compact, step, review, targets) ||
             !PlanningModelCalls.HasRepairCapacity(state) || !PlanningModelCalls.HasDraftRepairCapacity(state, candidate.Corrections) ||
             compact.RejectedSteps.Any(row => row["unboundRequiredReturns"] is not null && row["candidateHash"]?.ToString() == candidate.Hash &&
                 row["step"]?["scope"]?.ToString() == step.Scope && row["step"]?["blockId"]?.ToString() == step.BlockId)) return false;
@@ -79,13 +80,37 @@ public sealed partial class HybridWorkflowPlanner
         PlanningCompactConstruction.Reselect(state, new PlanningConstructionReselection
         {
             Disposition = "abandon",
-            Reason = $"The local review cited both {step.Scope} and /root. The unbound required caller returns are " +
+            Reason = "The local review cited " + string.Join(" and ", targets.Select(target => target!.ToString())) +
+                ". The unbound required caller returns are " +
                 string.Join(", ", missing.Select(name => name!.ToString())) + ". Address the cited connections from this scope."
         });
         compact.RejectedSteps[^1]["unboundRequiredReturns"] = missing.DeepClone();
         correction.Received();
         state.Diagnostics.Clear();
         return true;
+
+        // At root the two boundary checks refer to the same scope. Require a
+        // second, independently reviewed contribution from this block. Only
+        // withdraw the empty claim. Neither scope becomes an editable path.
+        bool CitesPendingControlScopes(TaskPlan plan, PlanningCompactConstructionState active,
+            PlanningConstructionStep claim, JsonObject finding, JsonArray cited)
+        {
+            if (claim.BlockId != active.CurrentBlockId || finding["reviewedTaskIds"] is not JsonArray reviewed) return false;
+            var symbols = new TaskPlanSymbols(plan);
+            var found = false;
+            foreach (var target in cited.Where(id => id?.ToString() != "/root"))
+            {
+                if (symbols.Scopes.SingleOrDefault(scope => scope.Path == target?.ToString())?.Owner is not { } owner ||
+                    !reviewed.Any(id => id?.ToString() == owner.Id)) return false;
+                var checkpoint = construction.Checkpoints.LastOrDefault(cp => cp.TaskIds.Contains(owner.Id));
+                if (checkpoint is null || checkpoint.Step?.BlockId != claim.BlockId ||
+                    checkpoint.InvalidatedTaskIds.Contains(owner.Id) || checkpoint.Fragment["businessReviewPending"]?.GetValue<bool>() != true ||
+                    checkpoint.Fragment["tasks"] is not JsonArray snapshots || !snapshots.Any(snapshot => snapshot?["id"]?.ToString() == owner.Id &&
+                        JsonNode.DeepEquals(snapshot, PlanningConstruction.Node(owner, PlanningJsonContext.Default.PlanTask)))) return false;
+                found = true;
+            }
+            return found;
+        }
     }
 
     // New scope exports, pending accepted tasks and concrete current global

@@ -13,6 +13,74 @@ public sealed class RejectedCompletionClaimTests
     [InlineData(false, true, true)]
     [InlineData(true, false, true)]
     [InlineData(true, true, false)]
+    public async Task RejectedRootClaimKeepsTheCitedPendingControlAndReturnsToImplementation(
+        bool citeRoot, bool required, bool automaticCorrection)
+    {
+        var (state, runtime) = await Ready();
+        const string body = "/tasks/calculation/body";
+        state.Requirements!.Outputs = [new() { Name = "total", Type = new() { Kind = "number" }, Required = required }];
+        var construction = state.Construction!;
+        var step = construction.Compact!.CurrentStep!;
+        step.Kind = "sequence";
+        step.CloseRequirementIds.Clear();
+        var compute = Assert.Single(construction.Candidate!.Plan.Root.Tasks);
+        construction.Candidate = PlanningConstruction.Apply(state, new()
+        {
+            Scope = "/root", CompleteBlock = false, RequirementIds = ["work"], ContinueInScope = "/root",
+            Tasks = [new() { Id = "calculation", Kind = "sequence", Objective = "Calculate the total.",
+                Body = new() { Tasks = [compute], Outputs = [new("total", new() { Kind = "output", Source = "compute", Port = "result" })] } }]
+        });
+        state = await Advance(state, runtime);
+        construction = state.Construction!;
+        var compact = construction.Compact!;
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        compact.CurrentStep = new() { Id = "claim", Kind = "close", BlockId = compact.CurrentBlockId, Scope = "/root",
+            Objective = "Deliver the calculated result.", BaseHash = baseline, RequirementIds = ["work"], DiscoveryComplete = true };
+        construction.Candidate = PlanningConstruction.Apply(state, new() { Scope = "/root", RequirementIds = ["work"], CompleteBlock = true });
+        PlanningCompactConstruction.StageCommitments(state, null, construction.Candidate);
+        state.Request.Options["automatic_correction"] = automaticCorrection;
+        runtime.Respond = (_, purpose) =>
+        {
+            Assert.Equal(PlanningConstruction.LocalPurpose, purpose);
+            return new() { Json = new JsonObject { ["decision"] = new JsonObject
+            {
+                ["verdict"] = "needs_change", ["reason"] = "The exported total needs checking and delivery to the caller.",
+                ["obligations"] = new JsonArray("work"), ["targets"] = citeRoot ? new JsonArray(body, "/root") : new JsonArray(body)
+            } } };
+        };
+        state = await Advance(Clone(state), runtime);
+        Assert.Equal(baseline, PlanningConstruction.Hash(state.Plan));
+        Assert.Empty(state.Plan!.Root.Outputs);
+        Assert.Null(state.EditablePaths);
+        Assert.Null(state.ApprovedHash);
+        compact = state.Construction!.Compact!;
+        if (!citeRoot || !required || !automaticCorrection)
+        {
+            Assert.NotNull(state.Construction.Candidate);
+            Assert.Null(state.Construction.Candidate.AuthorizedPaths);
+            Assert.Empty(compact.RejectedSteps);
+            return;
+        }
+        Assert.Null(state.Construction.Candidate);
+        Assert.Equal("/root", compact.ReplacementScope);
+        Assert.Equal(["work"], compact.ReplacementRequirements);
+        var entry = Assert.Single(compact.RejectedSteps);
+        Assert.Equal("total", Assert.Single(entry["unboundRequiredReturns"]!.AsArray())!.ToString());
+        Assert.NotNull(entry["reviews"]!.AsArray().Last()!["defectWitness"]);
+        Assert.Equal(1, state.ReplanAttempts);
+        var next = PlanningCompactConstruction.ImplementationRequest(Clone(state));
+        Assert.Contains("exported total needs checking", next.Prompt);
+        Assert.Null(next.StructuredOutputSchema!["properties"]!["rollback"]);
+        var stale = Clone(state);
+        stale.Construction!.Compact!.Sources[1].Version = "changed";
+        Assert.DoesNotContain("exported total needs checking", PlanningCompactConstruction.ImplementationRequest(stale).Prompt);
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
     public async Task RejectedNestedClaimReturnsToImplementationWhenBothOpenBoundariesAreCited(
         bool citeRoot, bool required, bool automaticCorrection)
     {

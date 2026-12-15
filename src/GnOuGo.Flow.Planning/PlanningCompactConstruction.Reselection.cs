@@ -65,7 +65,18 @@ internal static partial class PlanningCompactConstruction
             ["reason"] = rejected["reason"]?.DeepClone(),
             ["evidence"] = "rejected:" + (compact.RejectedSteps.Count - 1)
         };
-        var targets = ReplacementRollbackTargets(state, compact, rejected, previous);
+        var review = (rejected["reviews"] as JsonArray)?.OfType<JsonObject>().LastOrDefault(row =>
+            row["purpose"]?.ToString() == PlanningConstruction.LocalPurpose);
+        var baseline = previous["baseHash"]!.ToString();
+        if (review?["outcome"]?.ToString() != "needs_change" || review["candidateHash"]?.ToString() != baseline ||
+            review["baselineHash"]?.ToString() != baseline || review["defectWitness"] is not JsonObject ||
+            !HybridWorkflowPlanner.BusinessSourcesAndContractsValid(state, review)) review = null;
+        // A missing caller binding can be only one part of the rejection.
+        // Keep the full finding visible without inferring any editable paths.
+        if (rejected["unboundRequiredReturns"] is JsonArray { Count: > 0 } &&
+            review?["response"]?["decision"] is JsonObject finding)
+            feedback["reviewFinding"] = finding.DeepClone();
+        var targets = ReplacementRollbackTargets(state, compact, rejected, review);
         if (targets.Length > 0)
         {
             feedback["rollbackTaskIds"] = List(targets);
@@ -120,7 +131,7 @@ internal static partial class PlanningCompactConstruction
     }
 
     private static string[] ReplacementRollbackTargets(PlanningSession state, PlanningCompactConstructionState compact,
-        JsonObject rejected, JsonObject previous)
+        JsonObject rejected, JsonObject? review)
     {
         if (compact.CurrentStep is not null || state.Construction!.Candidate is not null || state.EditablePaths is not null ||
             state.ApprovedHash is not null || compact.SuspendedSteps?.Any(Active) == true ||
@@ -128,13 +139,7 @@ internal static partial class PlanningCompactConstruction
             !PlanningModelCalls.HasRepairCapacity(state) || !PlanningModelCalls.HasDraftRepairCapacity(state, state.Construction.DraftCorrections))
             return [];
 
-        var review = (rejected["reviews"] as JsonArray)?.OfType<JsonObject>().LastOrDefault(row =>
-            row["purpose"]?.ToString() == PlanningConstruction.LocalPurpose);
-        var baseline = previous["baseHash"]!.ToString();
-        if (review?["outcome"]?.ToString() != "needs_change" || review["candidateHash"]?.ToString() != baseline ||
-            review["baselineHash"]?.ToString() != baseline || review["pendingRepairPaths"] is not JsonArray paths ||
-            review["defectWitness"] is not JsonObject || !HybridWorkflowPlanner.BusinessSourcesAndContractsValid(state, review))
-            return [];
+        if (review?["pendingRepairPaths"] is not JsonArray paths) return [];
 
         var symbols = new TaskPlanSymbols(state.Plan!);
         if (state.Construction.RebuildTasks.Any(task => !symbols.Tasks.ContainsKey(task.Id))) return [];
