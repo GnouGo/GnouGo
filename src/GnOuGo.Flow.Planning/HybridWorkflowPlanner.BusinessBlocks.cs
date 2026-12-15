@@ -92,11 +92,12 @@ public sealed partial class HybridWorkflowPlanner
                 !PlanningCompactConstruction.HasAcceptedCompletionBasis(state)) ||
             !construction.OpenScopes.Contains("/root") ||
             construction.Candidate is not { AuthorizedPaths: null, TaskIds.Count: 0 } candidate || candidate.Hash != step.BaseHash ||
-            !candidate.Diagnostics.Any(d => d.Required && d.Code == "BUSINESS_REVIEW_REQUIRED" && d.ValidationStage == PlanningConstruction.LocalPurpose) ||
             RejectedUnchangedBlock(state) is not { } review || review["context"]?["claims"]?["unboundRequiredReturns"] is not JsonArray { Count: > 0 } missing ||
             review["response"]?["decision"]?["targets"] is not JsonArray targets ||
-            !targets.Any(target => target?.ToString() == "/root") || !targets.Any(target => target?.ToString() == step.Scope) ||
-            step.Scope == "/root" && !CitesPendingControlScopes(state.Plan, compact, step, review, targets) ||
+            !targets.Any(target => target?.ToString() == "/root") ||
+            !candidate.Diagnostics.Any(d => d.Required && d.ValidationStage == PlanningConstruction.LocalPurpose &&
+                (d.Code == "BUSINESS_REVIEW_REQUIRED" || d.Code == "CONSTRUCTION_BUSINESS_REVIEW" && targets.Count == 1)) ||
+            !CitesClaimBoundary(state.Plan, compact, step, review, targets) ||
             !PlanningModelCalls.HasRepairCapacity(state) || !PlanningModelCalls.HasDraftRepairCapacity(state, candidate.Corrections) ||
             compact.RejectedSteps.Any(row => row["unboundRequiredReturns"] is not null && row["candidateHash"]?.ToString() == candidate.Hash &&
                 row["step"]?["scope"]?.ToString() == step.Scope && row["step"]?["blockId"]?.ToString() == step.BlockId)) return false;
@@ -118,27 +119,43 @@ public sealed partial class HybridWorkflowPlanner
         state.Diagnostics.Clear();
         return true;
 
-        // At root the two boundary checks refer to the same scope. Require a
-        // second, independently reviewed contribution from this block. Only
-        // withdraw the empty claim. Neither scope becomes an editable path.
-        bool CitesPendingControlScopes(TaskPlan plan, PlanningCompactConstructionState active,
+        // A directly cited open child already identifies the claim. A root
+        // claim or a sibling citation needs an independent checkpoint witness.
+        // None of the cited scopes becomes editable.
+        bool CitesClaimBoundary(TaskPlan plan, PlanningCompactConstructionState active,
             PlanningConstructionStep claim, JsonObject finding, JsonArray cited)
         {
+            if (claim.Scope != "/root" && cited.Any(target => target?.ToString() == claim.Scope)) return true;
             if (claim.BlockId != active.CurrentBlockId || finding["reviewedTaskIds"] is not JsonArray reviewed) return false;
+            if (cited.Count == 1) return claim is { Kind: "close", Scope: "/root" } && plan.Root.Tasks.Any(Pending);
             var symbols = new TaskPlanSymbols(plan);
+            if (claim.Scope != "/root")
+            {
+                // Both branches belong to one reviewed conditional. Keep
+                // reselection in the active branch and retain the whole finding.
+                var scope = symbols.Scopes.SingleOrDefault(site => site.Path == claim.Scope);
+                return cited.Count == 2 && scope?.Owner is { Kind: "conditional" } control && Pending(control) &&
+                    symbols.Scopes.Any(site => site != scope && site.Owner == control &&
+                        cited.Any(target => target?.ToString() == site.Path));
+            }
             var found = false;
             foreach (var target in cited.Where(id => id?.ToString() != "/root"))
             {
                 if (symbols.Scopes.SingleOrDefault(scope => scope.Path == target?.ToString())?.Owner is not { } owner ||
-                    !reviewed.Any(id => id?.ToString() == owner.Id)) return false;
-                var checkpoint = construction.Checkpoints.LastOrDefault(cp => cp.TaskIds.Contains(owner.Id));
-                if (checkpoint is null || checkpoint.Step?.BlockId != claim.BlockId ||
-                    checkpoint.InvalidatedTaskIds.Contains(owner.Id) || checkpoint.Fragment["businessReviewPending"]?.GetValue<bool>() != true ||
-                    checkpoint.Fragment["tasks"] is not JsonArray snapshots || !snapshots.Any(snapshot => snapshot?["id"]?.ToString() == owner.Id &&
-                        JsonNode.DeepEquals(snapshot, PlanningConstruction.Node(owner, PlanningJsonContext.Default.PlanTask)))) return false;
+                    !Pending(owner)) return false;
                 found = true;
             }
             return found;
+
+            bool Pending(PlanTask owner)
+            {
+                if (!reviewed.Any(id => id?.ToString() == owner.Id)) return false;
+                var checkpoint = construction.Checkpoints.LastOrDefault(cp => cp.TaskIds.Contains(owner.Id));
+                return checkpoint is not null && checkpoint.Step?.BlockId == claim.BlockId &&
+                    !checkpoint.InvalidatedTaskIds.Contains(owner.Id) && checkpoint.Fragment["businessReviewPending"]?.GetValue<bool>() == true &&
+                    checkpoint.Fragment["tasks"] is JsonArray snapshots && snapshots.Any(snapshot => snapshot?["id"]?.ToString() == owner.Id &&
+                        JsonNode.DeepEquals(snapshot, PlanningConstruction.Node(owner, PlanningJsonContext.Default.PlanTask)));
+            }
         }
     }
 

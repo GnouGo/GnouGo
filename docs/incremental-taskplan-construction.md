@@ -69,6 +69,20 @@ During discovery the engine can read linked local operation pages for explicit
 producers or a directory already being inspected. Each page must fit with the
 complete next request. Original metadata remains available by version and hash.
 
+An embedded contract view can cite its own reference closure at the identical
+input or output path when the schema bytes match. The closure stays intact.
+Comparing two consecutive history pages charges the incremental bytes of the
+earlier page against its share of the context. The fixed request overhead is
+counted once during admission of the complete request.
+
+When a local review rejects an empty completion claim and a required return is
+unbound, the coordinator can withdraw the claim without editing the plan.
+A root-only rejection needs an independently reviewed task from a pending
+checkpoint of the same block. A citation of the opposite conditional branch
+needs the same verified owner for both branches. The original review remains
+available for reselection in the active scope. Neither branch becomes editable.
+The next completion still requires business review.
+
 For several selected contracts the draft can compose one connected contribution.
 An earlier correction or pressure from the interfaces and context favors a
 smaller prerequisite. This guidance leaves the recursive limits and validation

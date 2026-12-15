@@ -5,6 +5,38 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class PlanningPromptPresentationTests
 {
+    [Theory]
+    [InlineData("selectedOutputs", "/output", true)]
+    [InlineData("selectedInputs", "/input", true)]
+    [InlineData("selectedOutputs", "/output", false)]
+    [InlineData("selectedInputs", "/output", false)]
+    public void ContractViewSharesOnlyAnIdenticalSchemaAtItsOriginalClosurePath(string direction, string root, bool share)
+    {
+        var schema = new JsonObject { ["type"] = "object", ["description"] = new string('z', 1400) };
+        var closure = new JsonObject { ["properties"] = new JsonObject { ["a/b"] = schema.DeepClone() } };
+        if (!share && direction == "selectedOutputs") closure["properties"]!["a/b"]!["required"] = new JsonArray("id");
+        var selected = new JsonObject
+        {
+            ["pointer"] = root + "/properties/a~1b", ["schema"] = schema, ["referenceClosure"] = closure
+        };
+        var operation = new JsonObject { ["id"] = "read", ["version"] = "v1", ["hash"] = new string('a', 64),
+            [direction] = new JsonArray(selected) };
+        var context = new JsonObject { ["operations"] = new JsonArray(operation) };
+        var prompt = "Draft.\n" + context.ToJsonString();
+        var compact = PlanningPromptPresentation.ShareDuplicateContractSchemas(prompt);
+        if (!share) { Assert.Equal(prompt, compact); return; }
+        Assert.True(compact.Length < prompt.Length);
+        Assert.Equal(compact, PlanningPromptPresentation.ShareDuplicateContractSchemas(compact));
+        var shown = JsonNode.Parse(compact[(compact.LastIndexOf('\n') + 1)..])!;
+        var view = shown["operations"]![0]![direction]![0]!.AsObject();
+        Assert.Null(view["schema"]);
+        Assert.True(PlanningConstruction.TryPointer(shown, view["schemaPresentedAt"]!.ToString(), out var exact));
+        Assert.True(JsonNode.DeepEquals(schema, exact));
+        view.Remove("schemaPresentedAt");
+        view["schema"] = exact!.DeepClone();
+        Assert.True(JsonNode.DeepEquals(context["operations"], shown["operations"]));
+    }
+
     [Fact]
     public void RepeatedProgressKeepsEachRequirementsReviewStateAndOrderedAssociations()
     {

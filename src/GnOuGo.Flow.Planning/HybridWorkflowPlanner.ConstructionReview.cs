@@ -159,7 +159,7 @@ public sealed partial class HybridWorkflowPlanner
             state.Diagnostics = candidate.Diagnostics.ToList();
             PlanningConstruction.RecordRejection(state, candidate);
             construction.PendingReviewContext = null; construction.PendingReviewHash = null;
-            if (!permitted && TryWithdrawUnboundReturnClaim(state)) return;
+            if (TryWithdrawUnboundReturnClaim(state)) return;
             if (!permitted && candidate.Reviews.Any(review => review["outcome"]?.ToString() == "reconsideration_issued" &&
                 review["candidateIdentity"]?.ToString() == PlanningConstruction.FailureIdentity(state, candidate))) Stop(state);
             return;

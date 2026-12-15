@@ -74,8 +74,11 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Equal(originalHash, decision.PlanHash);
     }
 
-    [Fact]
-    public void AdjacentHistoryReadsStayTogetherAfterRecoveryWithoutIssuingTheSameReadAgain()
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(-300, true)]
+    [InlineData(300, false)]
+    public void AdjacentHistoryReadsStayTogetherAfterRecoveryWithinTheComparisonBudget(int offset, bool fits)
     {
         var (state, _) = ReadyKnown();
         const string purpose = PlanningCompactConstruction.ImplementationPurpose;
@@ -87,6 +90,12 @@ public sealed partial class CompactDeferredBindingTests
         for (var index = 0; index < 14; index++)
             originals["original:1:former_" + index] = new JsonObject { ["contextRole"] = "invalidated_original",
                 ["id"] = "former_" + index, ["ports"] = new JsonArray("private") };
+        if (offset != 0)
+        {
+            // Reserve exactly one third for the comparison, including the address and metadata.
+            var target = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).TargetInputTokens;
+            originals["original:1:former_0"]!["payload"] = new string('x', target + offset);
+        }
         var first = OriginalContext(PlanningCompactConstruction.ImplementationRequest(state));
         var entries = first["retainedEvidence"]!["items"]![0]!["items"]!.AsArray().Take(2).ToArray();
         foreach (var entry in entries)
@@ -104,6 +113,12 @@ public sealed partial class CompactDeferredBindingTests
         foreach (var entry in entries)
         {
             var key = entry!["original"]!.ToString();
+            if (entry == entries[0] && !fits)
+            {
+                Assert.Null(page["retainedEvidence"]!["values"]![key]);
+                Assert.Contains(entry["evidence"]!.ToString(), PlanningCompactConstruction.OfferedHistoryChoices(state, page));
+                continue;
+            }
             Assert.True(JsonNode.DeepEquals(originals[key], page["retainedEvidence"]!["values"]![key]));
             Assert.DoesNotContain(entry["evidence"]!.ToString(), PlanningCompactConstruction.OfferedHistoryChoices(state, page));
         }

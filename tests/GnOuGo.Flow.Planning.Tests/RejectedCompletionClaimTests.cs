@@ -11,6 +11,64 @@ public sealed class RejectedCompletionClaimTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task RejectedReturnFromOppositeBranchWithdrawsOnlyTheUnchangedClaim(bool pending)
+    {
+        var (state, runtime) = await Ready();
+        const string body = "/tasks/enclosing/body";
+        const string other = "/tasks/enclosing/otherwise";
+        state.Requirements!.Outputs = [new() { Name = "total", Type = new() { Kind = "number" }, Required = true }];
+        var construction = state.Construction!;
+        var step = construction.Compact!.CurrentStep!;
+        step.Kind = "conditional";
+        step.CloseRequirementIds.Clear();
+        var compute = Assert.Single(construction.Candidate!.Plan.Root.Tasks);
+        construction.Candidate = PlanningConstruction.Apply(state, new()
+        {
+            Scope = "/root", CompleteBlock = false, RequirementIds = ["work"], ContinueInScope = body,
+            Tasks = [new() { Id = "enclosing", Objective = "Compute a total on the alternate path.", Kind = "conditional",
+                Condition = new() { Kind = "boolean", Boolean = true }, Body = new(), Otherwise = new() { Tasks = [compute] } }]
+        });
+        state = await Advance(state, runtime);
+        construction = state.Construction!;
+        var checkpoint = Assert.Single(construction.Checkpoints);
+        if (!pending) checkpoint.Fragment["businessReviewPending"] = false;
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        Assert.Equal(body, construction.Compact!.CurrentStep!.Scope);
+        construction.Candidate = PlanningConstruction.Apply(state, new() { Scope = body, RequirementIds = ["work"], CompleteBlock = true });
+        PlanningCompactConstruction.StageCommitments(state, null, construction.Candidate);
+        var calls = state.ModelCalls;
+        runtime.Respond = (_, purpose) =>
+        {
+            Assert.Equal(PlanningConstruction.LocalPurpose, purpose);
+            return new() { Json = new JsonObject { ["decision"] = new JsonObject
+            {
+                ["verdict"] = "needs_change", ["reason"] = "The alternate total must reach the caller.",
+                ["obligations"] = new JsonArray("work"), ["targets"] = new JsonArray("/root", other)
+            } } };
+        };
+        state = Clone(await Advance(Clone(state), runtime));
+        Assert.Equal(calls + 1, state.ModelCalls);
+        Assert.Equal(baseline, PlanningConstruction.Hash(state.Plan));
+        Assert.Null(state.EditablePaths);
+        Assert.Null(state.ApprovedHash);
+        Assert.Single(state.Construction!.Checkpoints);
+        var compact = state.Construction.Compact!;
+        if (!pending)
+        {
+            Assert.Empty(compact.RejectedSteps);
+            return;
+        }
+        Assert.Null(state.Construction.Candidate);
+        Assert.Equal(body, compact.ReplacementScope);
+        Assert.Equal("total", Assert.Single(Assert.Single(compact.RejectedSteps)["unboundRequiredReturns"]!.AsArray())!.ToString());
+        var next = PlanningCompactConstruction.ImplementationRequest(state);
+        Assert.Contains("alternate total must reach", next.Prompt);
+        Assert.Null(next.StructuredOutputSchema!["properties"]!["rollback"]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task OnlyAnExplicitlyPromisedUnboundResultPreventsLocalReviewAfterRestart(bool promised)
     {
         var (state, runtime) = await Ready();
@@ -54,8 +112,11 @@ public sealed class RejectedCompletionClaimTests
     [InlineData(false, true, true, true)]
     [InlineData(true, false, true, true)]
     [InlineData(true, true, false, true)]
+    [InlineData(true, true, true, false, true)]
+    [InlineData(true, false, true, false, true)]
+    [InlineData(true, true, false, false, true)]
     public async Task RejectedRootClaimKeepsTheCitedPendingControlAndReturnsToImplementation(
-        bool citeRoot, bool required, bool automaticCorrection, bool continued)
+        bool citeRoot, bool required, bool automaticCorrection, bool continued, bool rootOnly = false)
     {
         var (state, runtime) = await Ready();
         const string body = "/tasks/calculation/body";
@@ -89,10 +150,13 @@ public sealed class RejectedCompletionClaimTests
             return new() { Json = new JsonObject { ["decision"] = new JsonObject
             {
                 ["verdict"] = "needs_change", ["reason"] = "The exported total needs checking and delivery to the caller.",
-                ["obligations"] = new JsonArray("work"), ["targets"] = citeRoot ? new JsonArray(body, "/root") : new JsonArray(body)
+                ["obligations"] = new JsonArray("work"), ["targets"] = rootOnly ? new JsonArray("/root") : citeRoot ? new JsonArray(body, "/root") : new JsonArray(body)
             } } };
         };
-        state = await Advance(Clone(state), runtime);
+        var beforeReview = state.ModelCalls;
+        state = Clone(await Advance(Clone(state), runtime));
+        Assert.Equal(beforeReview + 1, state.ModelCalls);
+        Assert.Single(state.Construction!.Checkpoints);
         Assert.Equal(baseline, PlanningConstruction.Hash(state.Plan));
         Assert.Empty(state.Plan!.Root.Outputs);
         Assert.Null(state.EditablePaths);

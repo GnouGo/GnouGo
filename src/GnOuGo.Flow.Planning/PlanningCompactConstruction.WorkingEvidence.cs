@@ -121,7 +121,10 @@ internal static partial class PlanningCompactConstruction
         }
         if (requested.Count > 0)
         {
-            if (comparison.Count > 0 && ModelRequestAdmission.EstimateTokens(Encoding.UTF8.GetByteCount(comparison.ToJsonString())) <=
+            // This page joins the current request. Count its incremental bytes
+            // without charging the fixed request overhead a second time.
+            if (comparison.Count > 0 &&
+                ModelRequestAdmission.EstimateTokens(Encoding.UTF8.GetByteCount(comparison.ToJsonString())) - ModelRequestAdmission.EstimateTokens(0) <=
                 PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).TargetInputTokens / 3)
                 foreach (var (address, value) in comparison) requested[address] = value?.DeepClone();
             directory["values"] = requested;

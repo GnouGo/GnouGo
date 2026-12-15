@@ -303,6 +303,19 @@ public static class PlanningPromptPresentation
                         row["version"] is { } revision && Text(revision) != version ||
                         row["hash"] is { } digest && Text(digest) != hash) continue;
                     var exact = schema.ToJsonString();
+                    // The original path in the retained reference closure may
+                    // already carry this entire schema. Preserve its reference root.
+                    var root = name == "selectedInputs" ? "/input" : "/output";
+                    if (pointer.StartsWith(root + "/", StringComparison.Ordinal) && !row.ContainsKey("schemaPresentedAt"))
+                    {
+                        var suffix = pointer[root.Length..];
+                        var local = row["referenceClosure"] as JsonObject;
+                        var closure = local ?? operation[metadata]?["referenceClosure"] as JsonObject;
+                        if (closure is not null && PlanningConstruction.TryPointer(closure, suffix, out var copy) &&
+                            copy is JsonObject original && original.ToJsonString() == exact)
+                            schemas.TryAdd((id, version, hash, pointer, exact),
+                                (local is null ? prefix : $"{selectedPath}{j}/") + "referenceClosure" + suffix);
+                    }
                     if (schemas.TryGetValue((id, version, hash, pointer, exact), out var presented) &&
                         (presented.StartsWith(prefix, StringComparison.Ordinal) ||
                          context["schemaPresentation"] is null && presented.StartsWith(selectedPath, StringComparison.Ordinal)) &&
