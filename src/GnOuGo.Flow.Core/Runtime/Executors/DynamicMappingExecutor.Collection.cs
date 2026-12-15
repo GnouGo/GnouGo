@@ -11,7 +11,7 @@ namespace GnOuGo.Flow.Core.Runtime.Executors;
 public sealed partial class DynamicMappingExecutor
 {
     private static async Task PackCollectionRequestAsync(StepExecutionContext ctx, ILLMClient client, LLMRequest request,
-        JsonObject sources, JsonArray items, string input, JsonObject target, JsonObject itemTarget, JsonNode objective,
+        JsonObject sources, JsonArray items, string input, JsonObject target, string output, JsonNode objective,
         string? previous, string? failure, int? failedIndex, CancellationToken ct, IReadOnlyList<int>? adaptiveIndices = null, JsonNode? failureDetails = null)
     {
         using var warnings = ctx.LLMUsageBudget?.ObserveTokenWarnings(request.ClientRequestId);
@@ -27,29 +27,35 @@ public sealed partial class DynamicMappingExecutor
         long? smallestExampleRequestBound = null;
         var examined = new HashSet<int>();
         var examples = new JsonArray();
+        // The validated item schema can dominate the request. Move it out of the
+        // presentation clone, linking only the selected array's items back to it.
+        // Execution and validation continue to use the original, unmodified target.
+        var completeTarget = target.DeepClone();
+        var array = output.Length == 0 ? completeTarget : completeTarget["properties"]![output]!;
+        var itemTarget = array["items"]!;
+        array["items"] = new JsonObject { ["$ref"] = "#/item_target" };
         var payload = new JsonObject
         {
             ["objective"] = objective.DeepClone(),
             ["context"] = new JsonObject(sources.Where(p => p.Key != input).Select(p => new KeyValuePair<string, JsonNode?>(p.Key, p.Value?.DeepClone()))),
-            ["item_target"] = itemTarget.DeepClone(), ["complete_target"] = target.DeepClone(),
+            ["item_target"] = itemTarget, ["complete_target"] = completeTarget,
             ["source_count"] = items.Count, ["omitted_count"] = items.Count, ["examples"] = examples,
             ["previous_script"] = adaptiveIndices is null ? previous : null, ["failure"] = failure, ["failing_index"] = failedIndex
         };
         if (FailureDiagnostics(failureDetails) is { Count: > 0 } diagnostics) payload["failure_details"] = diagnostics;
         if (adaptiveIndices is not null) payload["assigned_count"] = adaptiveIndices.Count;
-        var collectionInstruction = "\nReturn ONE item matching item_target. " +
-            "Use item for the current original element (e.g. item.records), context for approved shared inputs. " +
-            "Use examples[].item directly, without a business input wrapper. " +
-            "Omitted items remain unexamined in these examples. " +
+        var collectionInstruction = "\nReturn ONE item matching item_target (referenced by complete_target). " +
+            "Use item for the current original element (examples[].item), context for shared inputs. " +
             (adaptiveIndices is null
-                ? "The host applies the expression to EVERY original item in order, preserving nesting. No filtering or aggregation.\n"
-                : "The host validates this expression against EVERY assigned unresolved item. Previously validated results stay unchanged. The complete result retains every original item in order and nesting, with no filtering or aggregation.\n");
+                ? "The host maps EVERY original item. "
+                : "The host validates EVERY assigned unresolved item and keeps prior successes. ") +
+            "Preserve order and nesting, no filtering or aggregation.\n";
         bool Fits(bool mandatory = false)
         {
             request.Prompt = Instructions + collectionInstruction + payload.ToJsonString();
             // UTF-8 bytes are a conservative bound for the supported byte-level
             // tokenizers. Reserve framing in addition to the complete Flow request.
-            requestBound = (long)Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(request, PlanningJsonContext.Default.LLMRequest)) + framingAllowance;
+            requestBound = JsonSerializer.SerializeToUtf8Bytes(request, PlanningJsonContext.Default.LLMRequest).LongLength + framingAllowance;
             if (mandatory && advisoryTokens && requestBound > limit)
             {
                 PlanningTokenThresholds.Warn("mapping.dynamic", "estimated_input_bound", requestBound, limit);

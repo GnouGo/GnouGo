@@ -10,6 +10,58 @@ namespace GnOuGo.Flow.Tests.Runtime;
 public sealed partial class DynamicMappingCollectionTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SingleItemSchemaPreservesTheContractAndAdmitsExactlyOneWholeExample(bool rootArray)
+    {
+        var document = AdaptiveDocument();
+        var step = document.Workflows["main"].Steps[0];
+        var input = step.Input!.AsObject();
+        var shared = JsonNode.Parse("""{"note":"é漢🙂","nested":[null,false]}""")!;
+        input["sources"]!["shared"] = shared;
+        var target = step.OutputSchema!["properties"]!["value"]!;
+        var rows = target["properties"]!["rows"]!;
+        rows["minItems"] = 1;
+        rows["items"]!["description"] = new string('d', 1800);
+        if (rootArray)
+        {
+            input.Remove("each");
+            input["infer_each"] = true;
+            step.OutputSchema["properties"]!["value"] = target = rows.DeepClone();
+        }
+        var original = target.DeepClone();
+        var items = new JsonArray(new JsonObject { ["label"] = "é漢🙂", ["detail"] = new string('x', 500) });
+        var model = new Model("item.label");
+        var result = await AdaptiveRun(AdaptiveEngine(model), items, document);
+        Assert.True(result.Success, result.Error?.Message);
+        var request = Assert.Single(model.Requests);
+        var bound = JsonSerializer.SerializeToUtf8Bytes(request, PlanningJsonContext.Default.LLMRequest).Length + 4096;
+        Assert.InRange(bound, 1, 12000);
+        var data = JsonNode.Parse(request.Prompt[(request.Prompt.LastIndexOf('\n') + 1)..])!;
+        Assert.True(JsonNode.DeepEquals(input["objective"], data["objective"]));
+        Assert.True(JsonNode.DeepEquals(shared, data["context"]!["shared"]));
+        Assert.Single(data["context"]!.AsObject());
+        Assert.True(JsonNode.DeepEquals(items[0], Assert.Single(data["examples"]!.AsArray())!["item"]));
+        var complete = data["complete_target"]!;
+        var array = rootArray ? complete : complete["properties"]!["rows"]!;
+        Assert.Equal("#/item_target", array["items"]!["$ref"]!.ToString());
+        array["items"] = data["item_target"]!.DeepClone();
+        Assert.True(JsonNode.DeepEquals(original, complete));
+        Assert.True(JsonNode.DeepEquals(original, target));
+
+        var exact = new Model("item.label") { Allowance = bound };
+        Assert.True((await AdaptiveRun(AdaptiveEngine(exact), items, document)).Success);
+        Assert.Single(exact.Requests);
+        var blocked = new Model("item.label");
+        var engine = AdaptiveEngine(blocked);
+        engine.Limits.MaxMappingInputTokens = bound - 1;
+        var rejected = await AdaptiveRun(engine, items, document);
+        Assert.False(rejected.Success);
+        Assert.Empty(blocked.Requests);
+        Assert.Equal((long)bound, rejected.Error!.Details!["smallest_complete_example_request_bound"]!.GetValue<long>());
+    }
+
+    [Theory]
     [InlineData(12000, 96000, false)]
     [InlineData(96000, 12000, false)]
     [InlineData(12000, 96000, true)]

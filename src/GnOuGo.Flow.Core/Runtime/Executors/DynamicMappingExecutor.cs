@@ -204,7 +204,7 @@ public sealed partial class DynamicMappingExecutor : IStepExecutor
             else if (each is not null)
             {
                 request.RequireOutputTokenLimit = true; request.DisableTransportRetries = true;
-                await PackCollectionRequestAsync(ctx, inferenceClient, request, sources, collection!, eachInput!, target, itemTarget!,
+                await PackCollectionRequestAsync(ctx, inferenceClient, request, sources, collection!, eachInput!, target, eachOutput!,
                     input["objective"]!, adaptive ? adaptivePrevious : previous, adaptive ? adaptiveFailure : failure,
                     adaptive ? adaptiveFailedIndex : failedIndex, ct, adaptiveIndices, adaptive ? adaptiveDetails : failureDetails);
             }

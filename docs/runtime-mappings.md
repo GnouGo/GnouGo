@@ -67,6 +67,15 @@ Regex helpers reuse each compiled pattern within that evaluation, so repeated it
 
 Adaptive generation considers complete deterministic examples: shape representatives, then first/last items where space permits. Shape diversity is optional: oversized candidates are skipped, and later complete candidates are considered. At least one complete initial item must fit. Historical requests and bindings retain their original packing behavior. Counts explicitly identify omitted items. Repair includes the first failing item and original index. Examples generate code, never establish completeness or factual correctness. Every item is evaluated, including unsampled items. Global comparisons and synthesis need their explicit business operations and are never silently partitioned.
 
+Fresh independent mappings present the exact item schema once in `item_target`.
+In the prompt copy of `complete_target`, the selected array's `items` points
+to `#/item_target` in the same payload. This works for a root array and for
+an array in a result field. Nested schemas, outer constraints, shared inputs
+and complete examples retain their original values. Packing measures this
+representation with the response schema, request envelope and framing included.
+The host validates against the unchanged original schema and recovers issued
+requests from their stored bytes.
+
 A collection mapped to one object, boolean or scalar remains a **global extraction**, even with `infer_each`. Define each immediate consumer's observed business view with the existing closed extraction `resultType`. Separate consumers can use different views; full observations and exact action references remain available through their original bindings. A candidate array per source item allows an examined item to contribute no matches without an empty wrapper object.
 
 Planning input-review version 2 distinguishes explicitly selected `each`, possible
