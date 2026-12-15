@@ -134,6 +134,72 @@ public sealed partial class CompactDeferredBindingTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task LaterTaskPageOffersItsClosedGroupForAControlWithoutSelectingIt(bool open, bool retained)
+    {
+        var (state, runtime) = ReadyKnown();
+        static PlanTask Text(string id) => new() { Id = id, Kind = "value", Objective = "Keep the original message.",
+            Outputs = [new("message", new() { Kind = "string", Text = "Hello" })] };
+        state.Plan!.Root.Tasks = Enumerable.Range(0, 8).Select(i => Text("prior_" + i)).ToList();
+        state.Plan.Groups =
+        [
+            new() { Id = "format", Body = new() { Tasks = [Text("first"), Text("second")],
+                Outputs = [new("result", new() { Kind = "output", Source = "second", Port = "message" })] } },
+            new() { Id = "unrelated", Body = new() }
+        ];
+        var construction = state.Construction!;
+        if (open) construction.OpenScopes.Add("/groups/format/body");
+        if (retained) PlanningConstruction.LoadEvidence(state, ["page:interfaces:8"], purpose: PlanningCompactConstruction.ImplementationPurpose);
+        else construction.Compact!.InterfaceOffset = 8;
+        state = PlannerFixture.Clone(state);
+        var issued = PlanningCompactConstruction.ImplementationRequest(state);
+        var page = OriginalContext(issued);
+        var decision = PlanningCompactConstruction.ImplementationDecision(state, page);
+        var select = SelectKnown(state, "foreach");
+        select["step"]!["groupId"] = "format";
+        Assert.Equal(!open, PlanningContractValidation.ValidateInstanceFindings(select, issued.StructuredOutputSchema!).Count == 0);
+        Assert.Null(state.Construction!.Compact!.CurrentStep);
+        if (open)
+        {
+            Assert.Empty(decision.Groups);
+            return;
+        }
+        Assert.Equal("format", Assert.Single(decision.Groups));
+        var rows = (page["interfaces"] ?? page["evidence"]?["page:interfaces:8"])!.AsArray();
+        var row = Assert.Single(rows.OfType<JsonObject>(), item => item["group"] is not null);
+        Assert.Equal("group:format", row["evidence"]!.ToString());
+        Assert.Equal("result", Assert.Single(row["outputs"]!.AsArray())!.ToString());
+        runtime.Respond = (request, _) => Wire(request, select);
+        var next = await Advance(state, runtime);
+        Assert.Empty(next.Diagnostics);
+        Assert.Equal("format", next.Construction!.Compact!.CurrentStep!.GroupId);
+        Assert.Equal(decision.PlanHash, PlanningConstruction.Hash(next.Plan));
+    }
+
+    [Fact]
+    public void RelatedGroupCannotDisplaceScheduledDeclarationsOrExceedPageSize()
+    {
+        var (state, _) = ReadyKnown();
+        state.Plan!.Root.Tasks = Enumerable.Range(0, 4).Select(i => new PlanTask
+        {
+            Id = "prior_" + i, Kind = "value", Objective = "Keep the original message.",
+            Outputs = [new("message", new() { Kind = "string", Text = "Hello" })]
+        }).ToList();
+        state.Plan.Groups = Enumerable.Range(0, 8).Select(i => new TaskGroup { Id = "group_" + i, Body = new() }).ToList();
+        state.Plan.Groups[0].Body.Tasks.Add(new()
+        {
+            Id = "inside", Kind = "value", Objective = "Return the original greeting.",
+            Outputs = [new("greeting", new() { Kind = "string", Text = "Welcome" })]
+        });
+        var rows = PlanningCompactConstruction.InterfaceDirectory(state, null, 4);
+        Assert.Contains(rows, item => item?["task"]?.ToString() == "inside");
+        Assert.Equal(["group_4", "group_5", "group_6", "group_7"],
+            rows.Select(item => item?["group"]?.ToString()).OfType<string>());
+    }
+
+    [Theory]
     [InlineData(121)]
     [InlineData(374)]
     [InlineData(380)]

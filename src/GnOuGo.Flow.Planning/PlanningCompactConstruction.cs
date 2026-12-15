@@ -1232,6 +1232,7 @@ internal static partial class PlanningCompactConstruction
         var ids = selected?.ToHashSet(StringComparer.Ordinal);
         var tasks = ids is null ? symbols.Tasks.Values.Skip(offset).Take(TaskInterfacePageSize) : symbols.Tasks.Values.Where(t => ids.Contains(t.Task.Id));
         var observations = new Dictionary<(string Scope, string Task), JsonObject>();
+        var owners = new List<TaskGroup>();
         foreach (var site in tasks)
         {
             var task = site.Task;
@@ -1241,6 +1242,8 @@ internal static partial class PlanningCompactConstruction
             AddResultNavigation(state, entry, task);
             entry["evidence"] = "task:" + task.Id;
             result.Add((JsonNode)TrimNavigation(entry));
+            if (ids is null && state.Construction!.Candidate is null && site.Scope.Group is { } group)
+                owners.Add(group);
             if (task.Kind == "operation" && ids is null && state.Construction!.Candidate is null && State(state).CurrentStep is null)
                 observations[(site.Scope.Path, task.Id)] = entry;
         }
@@ -1251,7 +1254,10 @@ internal static partial class PlanningCompactConstruction
             result.Add((JsonNode)new JsonObject { ["choice"] = choice.Id, ["typeKind"] = choice.Type.Kind,
                 ["question"] = NavigationDescription(choice.Question), ["questionComplete"] = NavigationDescription(choice.Question) == choice.Question,
                 ["evidence"] = "choice:" + choice.Id });
-        foreach (var group in plan.Groups.Skip(offset).Take(4))
+        // The task cursor can advance past the owning group's declaration.
+        // Fill spare directory slots with the interfaces of displayed tasks,
+        // preserving the scheduled declarations and the four-group page bound.
+        foreach (var group in plan.Groups.Skip(offset).Take(4).Concat(owners).DistinctBy(g => g.Id, StringComparer.Ordinal).Take(4))
         {
             var open = GroupBodyOpen(state.Construction!.OpenScopes, group.Id);
             if (open) continue; // Open group interfaces are already in the scope directory and are not consumable call targets.
