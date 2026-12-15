@@ -60,7 +60,10 @@ public sealed partial class HybridWorkflowPlanner
     {
         var construction = state.Construction!;
         if (state.PendingCall is not null || state.Plan is null ||
-            construction.Compact is not { CurrentStep: { Kind: "close", BlockId: not null } step } compact ||
+            construction.Compact is not { CurrentStep: { BlockId: not null } step } compact ||
+            // A continued fragment can claim completion without selecting a new close step.
+            step.Kind != "close" && (!PlanningCompactConstruction.SupportsBusinessFragment(step.Kind) ||
+                !PlanningCompactConstruction.HasAcceptedCompletionBasis(state)) ||
             !construction.OpenScopes.Contains("/root") ||
             construction.Candidate is not { AuthorizedPaths: null, TaskIds.Count: 0 } candidate || candidate.Hash != step.BaseHash ||
             !candidate.Diagnostics.Any(d => d.Required && d.Code == "BUSINESS_REVIEW_REQUIRED" && d.ValidationStage == PlanningConstruction.LocalPurpose) ||

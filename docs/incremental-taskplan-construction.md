@@ -26,7 +26,9 @@ An implementation selection browsing later open scopes can request the first sco
 
 Local review can reject a block's completion claim while a required caller return
 is missing. If the claim changed no behavior, the planner can withdraw it once
-and return to implementation in the same open scope. At the workflow root the
+and return to implementation in the same open scope. This applies to an explicit
+close step and to an empty completion of a continued fragment while the original
+completion basis still matches the active block and plan. At the workflow root the
 review must cite both the root and a control scope whose owner was reviewed in
 the current block. Each cited control must still match its pending checkpoint.
 The next decision sees the missing bindings and the complete current finding

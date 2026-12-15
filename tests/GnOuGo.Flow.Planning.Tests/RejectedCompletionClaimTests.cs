@@ -9,12 +9,16 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class RejectedCompletionClaimTests
 {
     [Theory]
-    [InlineData(true, true, true)]
-    [InlineData(false, true, true)]
-    [InlineData(true, false, true)]
-    [InlineData(true, true, false)]
+    [InlineData(true, true, true, false)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, true, true, true)]
+    [InlineData(false, true, true, true)]
+    [InlineData(true, false, true, true)]
+    [InlineData(true, true, false, true)]
     public async Task RejectedRootClaimKeepsTheCitedPendingControlAndReturnsToImplementation(
-        bool citeRoot, bool required, bool automaticCorrection)
+        bool citeRoot, bool required, bool automaticCorrection, bool continued)
     {
         var (state, runtime) = await Ready();
         const string body = "/tasks/calculation/body";
@@ -34,8 +38,11 @@ public sealed class RejectedCompletionClaimTests
         construction = state.Construction!;
         var compact = construction.Compact!;
         var baseline = PlanningConstruction.Hash(state.Plan);
-        compact.CurrentStep = new() { Id = "claim", Kind = "close", BlockId = compact.CurrentBlockId, Scope = "/root",
-            Objective = "Deliver the calculated result.", BaseHash = baseline, RequirementIds = ["work"], DiscoveryComplete = true };
+        if (continued)
+            Assert.Equal("sequence", compact.CurrentStep!.Kind);
+        else
+            compact.CurrentStep = new() { Id = "claim", Kind = "close", BlockId = compact.CurrentBlockId, Scope = "/root",
+                Objective = "Deliver the calculated result.", BaseHash = baseline, RequirementIds = ["work"], DiscoveryComplete = true };
         construction.Candidate = PlanningConstruction.Apply(state, new() { Scope = "/root", RequirementIds = ["work"], CompleteBlock = true });
         PlanningCompactConstruction.StageCommitments(state, null, construction.Candidate);
         state.Request.Options["automatic_correction"] = automaticCorrection;
