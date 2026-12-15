@@ -50,6 +50,7 @@ internal static partial class PlanningCompactConstruction
             TechnicalFindings = assessment?.Diagnostics.Where(diagnostic => diagnostic.Required).ToArray() ?? [];
             TechnicalValidation = assessment is null ? "not_assessed" : TechnicalFindings.Count > 0 ? "blocked" : "passed";
             var bindings = assessment is null && state.Plan is { } plan ? new CommitmentBindings(plan) : null;
+            Bindings = bindings;
             Coverage = assessment?.Coverage ?? PlanningCommitments.Assess(state, bindings);
             var reachable = assessment?.ReachableTaskIds ?? bindings?.ReachableTaskIds ?? new HashSet<string>(StringComparer.Ordinal);
             RequirementIds = BusinessRequirementIds(state, Coverage);
@@ -57,6 +58,7 @@ internal static partial class PlanningCompactConstruction
             Findings = BusinessCoverageFindings(state, RequirementIds, Coverage);
         }
 
+        internal CommitmentBindings? Bindings { get; }
         internal IReadOnlyList<PlanningValidationResult> Coverage { get; }
         internal string[] RequirementIds { get; }
         internal string[] CompletionIds { get; }
@@ -91,6 +93,7 @@ internal static partial class PlanningCompactConstruction
         if (violations.Count == 0) return rows;
         var block = CurrentBlock(state);
         var groups = ClosedGroups(state);
+        var bindings = facts.Bindings;
         var remaining = ContinuedScopePreviewBytes;
         foreach (var requirement in state.Requirements!.Outcomes.Where(r => facts.RequirementIds.Contains(r.Id) &&
             (block is null || block.RequirementIds.Contains(r.Id))))
@@ -109,21 +112,56 @@ internal static partial class PlanningCompactConstruction
             if (capability.ArtifactContract?.Locations?.Any(location => location.Action == "release") == true)
                 row["resourceAction"] = "release";
             var owners = symbols.Tasks.Values.Where(site => site.Task.Operation == commitment.Operation &&
-                state.Construction!.Checkpoints.Any(checkpoint => checkpoint.TaskIds.Contains(site.Task.Id) &&
-                    !checkpoint.InvalidatedTaskIds.Contains(site.Task.Id))).Take(2).ToArray();
-            if (owners is [var owner] && owner.Scope.Group is { } group && groups.Contains(group.Id))
+                CurrentProducerOwner(state.Construction!.Checkpoints, site.Task.Id) is not null).Take(2).ToArray();
+            if (missing && owners is [var owner] && owner.Scope.Group is { } group && groups.Contains(group.Id))
             {
                 row["group"] = group.Id;
                 row["groupEvidence"] = "group:" + group.Id;
             }
-            else if (owners is [var producer] && producer.Scope.Path == "/root")
-                row["evidence"] = "task:" + producer.Task.Id;
+            else if (!missing && commitment.Result is { } target && state.Plan is { } plan &&
+                (bindings ??= new(plan)).Operations(commitment.Operation) is [{ Conditional: false } occurrence] &&
+                CurrentProducerOwner(state.Construction!.Checkpoints, occurrence.Task.Id) is not null)
+            {
+                // Walk the same lineage used by final validation, starting at
+                // caller-visible exports. A group body is private to its call.
+                var matching = (from task in plan.Root.Tasks
+                                where CurrentProducerOwner(state.Construction.Checkpoints, task.Id) is not null &&
+                                    !symbols.Scopes.Any(scope => scope.Owner == task && state.Construction.OpenScopes.Contains(scope.Path))
+                                from port in NavigationPorts(state, task, acceptedOnly: true)
+                                where bindings.Result(new() { Kind = "output", Source = task.Id, Port = port },
+                                    commitment.Operation, target.Port) == CommitmentBindings.Evidence.Established
+                                select (task.Id, port)).Take(2).ToArray();
+                if (matching is [var exact])
+                {
+                    row["producer"] = exact.Id;
+                    row["producerPort"] = exact.port;
+                    row["evidence"] = "task:" + exact.Id;
+                }
+            }
             remaining -= System.Text.Encoding.UTF8.GetByteCount(row.ToJsonString());
             if (remaining < 0) break;
             rows.Add((JsonNode)row);
             if (rows.Count == TaskInterfacePageSize) return rows;
         }
         return rows;
+    }
+
+    private static void PresentResultInterfaces(PlanningSession state, JsonObject context, JsonArray gaps, TaskPlanSymbols symbols)
+    {
+        var remaining = ContinuedScopePreviewBytes;
+        var ids = symbols.Tasks.Keys.ToList();
+        foreach (var id in gaps.Select(row => row!["producer"]?.ToString()).OfType<string>().Distinct(StringComparer.Ordinal))
+        {
+            var offset = ids.IndexOf(id) / TaskInterfacePageSize * TaskInterfacePageSize;
+            var address = FormattableString.Invariant($"page:interfaces:{offset}");
+            if (offset == State(state).InterfaceOffset || context["evidence"]?[address] is not null) continue;
+            var page = InterfaceDirectory(state, null, offset);
+            if (!page.Any(row => row!["task"]?.ToString() == id)) continue;
+            remaining -= System.Text.Encoding.UTF8.GetByteCount(page.ToJsonString());
+            if (remaining < 0) break;
+            context["evidence"] ??= new JsonObject();
+            context["evidence"]![address] = page;
+        }
     }
 
     private static HashSet<string> ProgressEvidence(PlanningSession state, JsonObject context)

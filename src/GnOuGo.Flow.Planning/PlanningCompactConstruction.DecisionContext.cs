@@ -68,6 +68,25 @@ internal static partial class PlanningCompactConstruction
         var displayed = CompactAcceptedProgressContext(purpose == ImplementationPurpose
             ? SelectionProducerPageContext(state, context) : context);
         displayed = PageCheckpointHistory(state, displayed);
+        if (purpose == PlanningConstruction.DraftPurpose && State(state).CurrentStep is { DiscoveryComplete: true } step &&
+            step.OperationIds.Count + (step.GroupId is null ? 0 : 1) > 1)
+        {
+            var phaseBudget = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
+            var contextTokens = ModelRequestAdmission.EstimateTokens(Encoding.UTF8.GetByteCount(displayed.ToJsonString()));
+            var interfaceTokens = ModelRequestAdmission.EstimateTokens(Encoding.UTF8.GetByteCount(
+                (displayed["interfaces"]?.ToJsonString() ?? "") + (displayed["operations"]?.ToJsonString() ?? "")));
+            // Interface size is a complexity signal, never an output allocation.
+            // The complete rendered request and recursive grammar are still admitted below.
+            var split = state.Construction!.DraftCorrections > 0 || state.Diagnostics.Any(d => d.Required) ||
+                contextTokens > phaseBudget.MaxInputTokens || interfaceTokens > phaseBudget.OutputTokens;
+            displayed["contribution"] = new JsonObject
+            {
+                ["strategy"] = split ? "prerequisite" : "compose",
+                ["goal"] = split
+                    ? "Finish the smallest independently valid prerequisite. Keep its failure handling and leave dependent work open."
+                    : "Connect the selected producers, checks, consumer and required cleanup in one contribution where the exact bindings are available."
+            };
+        }
         if (purpose == DiscoveryPurpose && PlanningTokenThresholds.OptimizationAdvisory(state.Request))
             displayed = OmitDisplayedDirectoryReads(state, displayed);
         var request = Render(displayed);
@@ -160,12 +179,17 @@ internal static partial class PlanningCompactConstruction
             stalled["next"] = "Choose a remaining obligation connected to a missing result, or clarify its specific unresolved prerequisite. In a source page with clauseUtf8Lengths, each length identifies the next numbered clause in its displayed UTF-8 text.";
         else
         {
-            var addresses = last["strategy"]!["action"]!["evidenceRequests"]!.AsArray();
-            stalled["lastEvidence"] = new JsonArray(addresses.Take(3).Select(address => address?.DeepClone()).ToArray());
-            if (addresses.Count > 3) stalled["lastEvidenceCount"] = addresses.Count;
+            var consulted = attempts.TakeLast(reads.Count).SelectMany(attempt => attempt["strategy"]!["action"]!["evidenceRequests"]!.AsArray())
+                .Select(address => address!.ToString()).Distinct(StringComparer.Ordinal).ToArray();
+            stalled["consulted"] = List(consulted.TakeLast(6));
+            if (consulted.Length > 6) stalled["consultedCount"] = consulted.Length;
             if (state.Diagnostics.FirstOrDefault(d => d.Required) is { } diagnostic)
                 stalled["blocker"] = new JsonObject { ["code"] = diagnostic.Code, ["location"] = diagnostic.Location, ["message"] = diagnostic.Message };
-            stalled["next"] = state.Phase == DiscoveryPurpose
+            stalled["next"] = context["nextDecision"]?["unmetCommitments"]?[0] is JsonObject need
+                ? need["producer"] is not null ? "Use the accepted producer port in unmetCommitments to supply the disconnected return. Check its meaning before binding."
+                    : need["group"] is not null ? "Inspect the prepared group's caller inputs and compose a reachable call if it fulfills the missing obligation."
+                    : "Start with the missing committed effect and its first unresolved input. Do not repeat the same directory reads."
+                : state.Phase == DiscoveryPurpose
                 ? "Bind the inspected operations needed together for this responsibility. If a contract is missing, use its exact link or a different available source."
                 : "Use the displayed evidence together for a fragment or closure. Request only a missing fact. If blocked, identify the exact prerequisite.";
         }

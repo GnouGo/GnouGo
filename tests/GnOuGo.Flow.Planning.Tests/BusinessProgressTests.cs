@@ -132,6 +132,7 @@ public sealed class BusinessProgressTests
         PlanningCompactConstruction.AddEvidenceStall(PlannerFixture.Clone(state), context);
         if (!stalled) { Assert.Null(context["stalledEvidence"]); return; }
         var result = context["stalledEvidence"]!;
+        Assert.Equal(["page:interfaces:0", "page:interfaces:1"], result["consulted"]!.AsArray().Select(key => key!.ToString()));
         Assert.Equal(2, result["consecutiveReadCalls"]!.GetValue<int>());
         Assert.Equal("deliverable", Assert.Single(result["missingOutputs"]!.AsArray())!.ToString());
         Assert.Equal(130d, result["sinceAcceptedBehavior"]!["activeMs"]!.GetValue<double>());

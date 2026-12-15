@@ -7,6 +7,67 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class OverallProgressTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RecoveredExplicitSelectionUsesOnlyItsExactContractOrGroup(bool group)
+    {
+        var (state, _) = await BusinessSelectionCoverageContextTests.PreparedGroup();
+        var compact = state.Construction!.Compact!;
+        compact.CurrentStep = new() { Id = "selected", Scope = "/root", Kind = group ? "call" : "operation",
+            GroupId = group ? "prepared" : null, OperationIds = group ? [] : ["remote_calculation"],
+            RequirementIds = ["later"], BlockId = compact.CurrentBlockId, BaseHash = PlanningConstruction.Hash(state.Plan),
+            Objective = "Use the selected producer." };
+        var runtime = new TestRuntime();
+        var selected = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Empty(runtime.Calls);
+        Assert.Empty(selected.Diagnostics);
+        Assert.True(selected.Construction!.Compact!.CurrentStep!.DiscoveryComplete);
+        Assert.Equal(state.ModelCalls, selected.ModelCalls);
+        Assert.Equal(PlanningConstruction.Hash(state.Plan), PlanningConstruction.Hash(selected.Plan));
+        Assert.Empty(selected.Construction.Compact.CurrentStep.Inputs);
+        Assert.Null(selected.Construction.Candidate);
+        if (group) return;
+        var changed = PlannerFixture.Clone(state);
+        changed.Catalog!.Policy.DeniedCapabilityIds.Add("remote_calculation");
+        var denied = await BusinessReviewProtocolTests.Advance(changed, runtime);
+        Assert.False(denied.Construction!.Compact!.CurrentStep!.DiscoveryComplete);
+        Assert.NotEmpty(denied.Diagnostics);
+        changed = PlannerFixture.Clone(state);
+        changed.Discovery.Resolved.Single(c => c.Id == "remote_calculation").Version = "updated";
+        var stale = await BusinessReviewProtocolTests.Advance(changed, runtime);
+        Assert.False(stale.Construction!.Compact!.CurrentStep!.DiscoveryComplete);
+        Assert.NotEmpty(stale.Diagnostics);
+        Assert.Empty(runtime.Calls);
+    }
+
+    [Fact]
+    public async Task MissingPublicResultFollowsTheAcceptedCallAcrossPagesInsteadOfReinvokingItsGroup()
+    {
+        var (state, _) = await BusinessSelectionCoverageContextTests.PreparedGroup();
+        state.Requirements!.Outputs = [new() { Name = "total", Required = true, Type = new() { Kind = "number" } }];
+        state.Requirements.Outcomes[1] = state.Requirements.Outcomes[1] with
+            { Commitments = [new("remote_calculation") { Result = new("result", "total") }] };
+        for (var i = 0; i < 12; i++)
+            state.Plan!.Root.Tasks.Add(new() { Id = "other_" + i, Kind = "value", Objective = "An unrelated contribution.",
+                Outputs = [new("n", new() { Kind = "number", Number = i })] });
+        BusinessSelectionCoverageContextTests.AddCall(state, conditional: false);
+        state.Construction!.Checkpoints.Add(new() { Sequence = 3, TaskIds = ["invoke"], RequirementIds = ["later"],
+            PlanHash = PlanningConstruction.Hash(state.Plan), Step = new() { Scope = "/root", Kind = "call", GroupId = "prepared" } });
+        var context = PlanningCompactConstruction.ImplementationContext(PlannerFixture.Clone(state));
+        var need = Assert.Single(context["nextDecision"]!["unmetCommitments"]!.AsArray())!;
+        Assert.Equal("producer_connection", need["gap"]!.ToString());
+        Assert.Equal("invoke", need["producer"]?.ToString());
+        Assert.Equal("result", need["producerPort"]?.ToString());
+        Assert.Null(need["group"]);
+        Assert.Contains(context["evidence"]!.AsObject(), pair => pair.Key.StartsWith("page:interfaces:", StringComparison.Ordinal) &&
+            pair.Value!.AsArray().Any(row => row!["task"]?.ToString() == "invoke"));
+        Assert.Empty(state.Plan!.Root.Outputs);
+        state.Construction.Checkpoints[^1].InvalidatedTaskIds.Add("invoke");
+        var invalid = PlanningCompactConstruction.ImplementationContext(state);
+        Assert.Null(invalid["nextDecision"]!["unmetCommitments"]![0]!["producer"]);
+    }
+
     [Fact]
     public async Task PreparedOperationOnlyNeedsAnInvocationWhenClosingItsOwnObligation()
     {

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Expressions;
 using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
 using GnOuGo.Flow.Planning.Capabilities;
 
 namespace GnOuGo.Flow.Planning;
@@ -146,6 +147,39 @@ internal static partial class PlanningCompactConstruction
         page["descriptionsBySourceId"] = true;
         page["defaults"] = new JsonObject { ["unavailable"] = null, ["resultCount"] = 0 };
         return page;
+    }
+
+    // Read only a linked local continuation for a selected producer or a
+    // directory the decision already inspected. Recovery never re-queries a
+    // provider, promotes a descriptor to a contract or selects a business action.
+    internal static PlanningSession? PrepareDiscoveryPage(PlanningSession state, out string? address)
+    {
+        address = null;
+        if (state.PendingCall is not null || state.EditablePaths is not null || state.ApprovedHash is not null ||
+            state.Diagnostics.Any(d => d.Required) || state.Construction is not { Candidate: null,
+                Compact.CurrentStep: { PendingDiscovery: null, DiscoveryComplete: false } step } construction ||
+            step.BaseHash != PlanningConstruction.Hash(state.Plan)) return null;
+        var directory = construction.InspectedEvidenceWindow?.Any(key => key.StartsWith("page:operations:", StringComparison.Ordinal)) == true;
+        if (!directory && step.InputTaskIds.Count <= CompactContractDescriptorPageSize) return null;
+        var context = DiscoveryContext(state);
+        address = context["describedOperations"]?["next"]?.ToString() ??
+            (directory ? context["directoryEvidence"]?["operations"]?.ToString() : null);
+        if (address is not { } link || !link.StartsWith("page:operations:", StringComparison.Ordinal) ||
+            construction.Evidence?.ContainsKey(link) == true ||
+            construction.EvidenceRequests.Contains(PlanningConstruction.EvidenceBatchFingerprint(state, [link]))) return null;
+        var schema = CompactDiscoverySchema(state, context);
+        if (schema["properties"]?["evidenceRequests"]?["anyOf"] is not JsonArray alternatives ||
+            !alternatives.Any(option => option?["items"]?["enum"] is JsonArray values && values.Any(value => value?.ToString() == link)))
+            return null;
+        var probe = CloneTransitionState(state);
+        PlanningConstruction.LoadEvidence(probe, [link], purpose: DiscoveryPurpose, issuedDiscoverySchema: schema);
+        var next = DiscoveryRequest(probe);
+        var prepared = PlanningModelCalls.PrepareRequest(probe, DiscoveryPurpose, next.Prompt,
+            next.StructuredOutputSchema!.AsObject(), construction.Limits.DraftOutputTokens);
+        if (ModelRequestAdmission.EstimateTokens(prepared) > PlanningConstructionInputPolicy.EffectiveLimit(state.Request, DiscoveryPurpose))
+            return null;
+        PlanningConstruction.AdmitEvidenceFollowup(probe, prepared, DiscoveryPurpose);
+        return probe;
     }
 
     private static JsonObject? DecisionOperationPage(PlanningSession state)

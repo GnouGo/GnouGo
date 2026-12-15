@@ -140,6 +140,8 @@ internal static class HistoricalDecisionReplay
             ["originalReceipt"] = findings is null ? "missing" : "paired", ["originalResponseSchemaFindings"] = findings,
             ["originalRequestBytes"] = JsonSerializer.SerializeToUtf8Bytes(call.Request, PlanningJsonContext.Default.LLMRequest).Length,
             ["regeneratedRequestBytes"] = JsonSerializer.SerializeToUtf8Bytes(generated, PlanningJsonContext.Default.LLMRequest).Length,
+            ["originalEstimatedInputTokens"] = ModelRequestAdmission.EstimateTokens(call.Request),
+            ["regeneratedEstimatedInputTokens"] = ModelRequestAdmission.EstimateTokens(generated),
             ["regeneratedRequestHash"] = PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(generated, PlanningJsonContext.Default.LLMRequest)),
             ["original"] = Metrics(call.Request), ["regenerated"] = Metrics(generated),
             ["regenerationMs"] = elapsed, ["regenerationThreadAllocatedBytes"] = allocated,

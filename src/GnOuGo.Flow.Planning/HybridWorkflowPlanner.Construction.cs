@@ -418,7 +418,7 @@ public sealed partial class HybridWorkflowPlanner
             correctionAttempt.Reserve();
             correctionAttempt.Received();
             PlanningInspection.Record(state, "technical_validation", "correction",
-                "Resolved a nullable assertion beside its original Boolean condition at " + guardPaths[0]);
+                "Resolved nullable assertions beside their original Boolean conditions at " + string.Join(", ", guardPaths));
             await ApplyCorrectionAsync(mechanical, PlanningConstruction.Hash(mechanical));
             return;
         }

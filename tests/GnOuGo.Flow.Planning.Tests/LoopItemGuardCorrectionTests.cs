@@ -162,6 +162,32 @@ public sealed class LoopItemGuardCorrectionTests
     }
 
     [Fact]
+    public async Task IndependentDiagnosedConjunctionsAreRecompiledTogetherWithoutDispatch()
+    {
+        var (state, runtime) = await Fixture();
+        var candidate = state.Construction!.Candidate!;
+        var body = candidate.Plan.Root.Tasks.Single(t => t.Id == "loop").Body!;
+        body.Tasks.Single().Requires = new() { Kind = "predicate", Predicate = "and", Items = [Field("reference"), Field("allowed")] };
+        body.Tasks.Add(new() { Id = "again", Kind = "value", Objective = "Validate the same item before reuse.",
+            Requires = new() { Kind = "predicate", Predicate = "and", Items = [Field("reference"), Field("allowed")] },
+            Outputs = [new("result", new() { Kind = "number", Number = 1 })] });
+        candidate.TaskIds.Add("again");
+        candidate.Hash = PlanningConstruction.Hash(candidate.Plan);
+        candidate.Diagnostics = TaskPlanCompiler.ValidateConstruction(candidate.Plan, state.Catalog!, state.Request,
+            candidate.OpenScopes.ToHashSet(StringComparer.Ordinal)).Diagnostics.ToList();
+        state.Diagnostics = [.. candidate.Diagnostics];
+        Assert.Equal(2, candidate.Diagnostics.Select(d => d.Location).Distinct().Count());
+        var next = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Empty(runtime.Calls);
+        Assert.Empty(next.Diagnostics);
+        var corrected = next.Construction!.Candidate!.Plan;
+        Assert.All(corrected.Root.Tasks.Single(t => t.Id == "loop").Body!.Tasks,
+            t => Assert.True(TaskPlanRevisions.Same(Conjunction(Field("allowed")), t.Requires!)));
+        Assert.Empty(new TaskPlanCompiler().Compile(corrected, next.Catalog!, next.Request).Diagnostics);
+        Assert.Null(next.ApprovedHash);
+    }
+
+    [Fact]
     public async Task NonnullableItemFieldsDoNotGainAnInferredBusinessCondition()
     {
         var (state, runtime) = await Fixture(nullable: false);

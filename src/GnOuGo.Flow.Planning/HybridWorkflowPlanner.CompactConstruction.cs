@@ -75,9 +75,13 @@ public sealed partial class HybridWorkflowPlanner
                     if (seen.Count == 0) await CorrectConstructionAsync(state, runtime, ct);
                     return;
                 }
+                // Publish a received contribution as its own revision. Its receipt,
+                // claims and progress must precede any derived consumer handoff.
+                var authored = seen.Count == 0 && !candidate.Reviews.Any(row =>
+                    row["purpose"]?.ToString() == "construction_transition" || row["transition"] is not null);
                 Observe();
                 await AcceptConstructionAsync(state, runtime, ct);
-                if (construction.Complete || state.Status != PlanningStatus.Generating) return;
+                if (authored || construction.Complete || state.Status != PlanningStatus.Generating) return;
                 continue;
             }
             if (PlanningOptimizationThresholds.Exceeded(state, "construction", "checkpoints", construction.Checkpoints.Count + 1L, construction.Limits.MaxCheckpoints))
@@ -97,6 +101,28 @@ public sealed partial class HybridWorkflowPlanner
                 throw new PlanningConflictException("The selected step has a stale baseline.");
             if (state.PendingCall is null)
             {
+                if (step is { DiscoveryComplete: false, Kind: not null } &&
+                    (step.OperationIds.Count > 0 || step is { Kind: "call", GroupId: not null }) &&
+                    !state.Diagnostics.Any(d => d.Required) && state.EditablePaths is null)
+                {
+                    Observe();
+                    await BindConstructionStepAsync(state, runtime, step, step.Kind, step.OperationIds.ToArray(),
+                        step.GroupId, step.CloseScopes, admit: true, ct);
+                    PlanningCompactConstruction.RetainPrerequisiteEvidence(state);
+                    PlanningInspection.Record(state, PlanningCompactConstruction.DiscoveryPurpose, "skipped",
+                        "Recovered the explicit selection against its exact operation or group interface.");
+                    await runtime.CheckpointAsync(state, ct);
+                    continue;
+                }
+                if (step is { DiscoveryComplete: false } && PlanningCompactConstruction.PrepareDiscoveryPage(state, out var address) is { } page)
+                {
+                    Observe(address);
+                    state.Construction = page.Construction;
+                    PlanningInspection.Record(state, PlanningCompactConstruction.DiscoveryPurpose, "skipped",
+                        "Resolved the exact continuation of the selected directory: " + address);
+                    await runtime.CheckpointAsync(state, ct);
+                    continue;
+                }
                 var phase = step is not null ? PlanningConstruction.DraftPurpose :
                     compact.CurrentBlockId is null ? PlanningCompactConstruction.SelectPurpose : PlanningCompactConstruction.ImplementationPurpose;
                 var transition = PlanningCompactConstruction.PrepareAcceptedTransition(state, out var resolution);
@@ -137,9 +163,9 @@ public sealed partial class HybridWorkflowPlanner
             return;
         }
 
-        void Observe()
+        void Observe(string? address = null)
         {
-            if (seen.Count >= 4096 || !seen.Add(PlanningCompactConstruction.DecisionBasis(state)!))
+            if (seen.Count >= 4096 || !seen.Add(PlanningCompactConstruction.DecisionBasis(state) + "/" + address))
                 throw new WorkflowRuntimeException("CONSTRUCTION_TRANSITION_CYCLE", "Automatic construction repeated a decision state or exhausted its technical transition bound.");
         }
     }

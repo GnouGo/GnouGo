@@ -57,6 +57,23 @@ keeps its original phase and evidence. The coordinator yields before the next
 business decision or review. A repeated decision state or 4,096 automatic
 transitions in one advance stops construction independently of model limits.
 The transient set of visited states grants no binding or closure authority.
+The host publishes a model-authored contribution as a separate revision before
+deriving handoffs. A selected group or exact operation still needs ordinary
+contract, policy and draft admission. Ordering dependencies never supply inputs.
+
+When a required return is disconnected, selection follows the compiler's
+lineage through accepted exports. A single reachable, unconditional invocation
+and an unambiguous root port can bring its interface page into the decision.
+The model still decides whether that producer supplies the intended value.
+During discovery the engine can read linked local operation pages for explicit
+producers or a directory already being inspected. Each page must fit with the
+complete next request. Original metadata remains available by version and hash.
+
+For several selected contracts the draft can compose one connected contribution.
+An earlier correction or pressure from the interfaces and context favors a
+smaller prerequisite. This guidance leaves the recursive limits and validation
+unchanged. Multiple diagnosed nullable conjunctions can be corrected atomically
+when each preserves its source and Boolean tests and the whole candidate recompiles.
 
 A block can fulfill an output obligation by returning a value computed in an earlier block. Its local review, the exact public binding and the surviving producer can establish eligibility for global review. The global reviewer still assesses the whole workflow. When an empty completion claim has insufficient evidence, advisory runs retain the rejection in the next repair request so the generator can reconsider its selection.
 

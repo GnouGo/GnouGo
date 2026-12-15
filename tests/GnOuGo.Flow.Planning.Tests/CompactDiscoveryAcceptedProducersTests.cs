@@ -8,6 +8,32 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed partial class CompactDiscoveryProtocolTests
 {
     [Fact]
+    public async Task ResolveLaterProducerMetadataBeforeAskingForABusinessBinding()
+    {
+        var (state, _) = await AcceptedDiscovery(true, 7);
+        var runtime = new TestRuntime();
+        var page = PlanningCompactConstruction.DescribedOperationChoices(state)!["next"]!.ToString();
+        Assert.StartsWith("page:operations:", page, StringComparison.Ordinal);
+        var before = state.ModelCalls;
+        var technical = await Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Empty(runtime.Calls);
+        Assert.Empty(technical.Diagnostics);
+        Assert.Equal(before, technical.ModelCalls);
+        Assert.NotNull(technical.Construction!.Evidence?[page]);
+        var cursor = technical.Construction.Compact!.CurrentStep!;
+        Assert.Empty(cursor.OperationIds);
+        Assert.Empty(cursor.Inputs);
+        Assert.False(cursor.DiscoveryComplete);
+        var recovered = PlannerFixture.Clone(technical);
+        runtime.Respond = (request, _) => Wire(request, CachedBinding());
+        var selected = await Advance(recovered, runtime);
+        Assert.Single(runtime.Calls);
+        Assert.Empty(selected.Diagnostics);
+        Assert.Equal(["operation_0"], selected.Construction!.Compact!.CurrentStep!.OperationIds);
+        Assert.Empty(selected.Construction.Compact.CurrentStep.Inputs);
+    }
+
+    [Fact]
     public async Task ActiveDiscoveryResolvesOnlyExplicitVisibleProducersAcrossRecovery()
     {
         var (state, runtime) = await AcceptedDiscovery(true, 2);
@@ -52,6 +78,13 @@ public sealed partial class CompactDiscoveryProtocolTests
         Assert.Empty(state.Diagnostics);
         Assert.Equal(new[] { "operation_0", "operation_1", "operation_2" }, state.Construction!.Compact!.CurrentStep!.OperationIds);
         Assert.True(state.Construction.Compact.CurrentStep.DiscoveryComplete);
+        var draft = PlanningConstruction.DraftRequest(PlannerFixture.Clone(state), repair: false);
+        Assert.Equal("compose", Context(draft)["contribution"]?["strategy"]?.ToString());
+        var constrained = PlannerFixture.Clone(state);
+        constrained.Construction!.DraftCorrections = 1;
+        var retry = PlanningConstruction.DraftRequest(constrained, repair: false);
+        Assert.Equal("prerequisite", Context(retry)["contribution"]?["strategy"]?.ToString());
+        Assert.Equal(draft.StructuredOutputSchema!.ToJsonString(), retry.StructuredOutputSchema!.ToJsonString());
         Assert.Equal(0, provider.ListCalls);
         Assert.Equal(plan, PlanningConstruction.Hash(state.Plan));
     }

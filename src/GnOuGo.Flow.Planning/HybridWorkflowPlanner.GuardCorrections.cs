@@ -84,18 +84,25 @@ public sealed partial class HybridWorkflowPlanner
     private static TaskPlan? CorrectGuardConjunction(PlanningSession state, PlanningConstructionCandidate draft, string[] paths)
     {
         if (state.PendingCall is not null || state.EditablePaths is not null || draft.AuthorizedPaths is not null ||
-            paths.Length != 1 || draft.Diagnostics.Any(d => d.Code != "TASK_CONDITION_TYPE" || d.Location != paths[0]))
+            paths.Length == 0 || draft.Diagnostics.Any(d => d.Code != "TASK_CONDITION_TYPE" || !paths.Contains(d.Location, StringComparer.Ordinal)))
             return null;
-        var path = paths[0];
-        var original = new TaskPlanSymbols(draft.Plan).Values[path].Value;
-        if (original is not { Kind: "predicate", Predicate: "and", Items.Count: 2 }) return null;
-        var sources = GuardSources(draft.Plan, state.Catalog!, request: state.Request).GetValueOrDefault(path) ?? [];
+        var originals = new TaskPlanSymbols(draft.Plan);
+        var byPath = GuardSources(draft.Plan, state.Catalog!, request: state.Request);
         var revised = PlanningConstruction.Clone(draft.Plan);
-        var guard = new TaskPlanSymbols(revised).Values[path].Value;
-        TaskValue? reference = null;
-        if (!ReplaceOperand(guard) || reference is null || !NullableGuardReplacement(reference, guard, sources) ||
-            !PreservesNullableGuard(original, guard, sources) ||
-            PlanningConstruction.PreviouslyRejected(state, draft, PlanningConstruction.Hash(revised))) return null;
+        var proposed = new TaskPlanSymbols(revised);
+        // One atomic fragment repair. Every diagnosed path must independently
+        // preserve its original guard in its own lexical scope.
+        foreach (var path in paths)
+        {
+            var original = originals.Values[path].Value;
+            if (original is not { Kind: "predicate", Predicate: "and", Items.Count: 2 }) return null;
+            var guard = proposed.Values[path].Value;
+            var sources = byPath.GetValueOrDefault(path) ?? [];
+            TaskValue? reference = null;
+            if (!ReplaceOperand(guard, sources, ref reference) || reference is null ||
+                !NullableGuardReplacement(reference, guard, sources) || !PreservesNullableGuard(original, guard, sources)) return null;
+        }
+        if (PlanningConstruction.PreviouslyRejected(state, draft, PlanningConstruction.Hash(revised))) return null;
         PlanningConstruction.PreserveAccepted(state, revised);
         var validation = TaskPlanCompiler.ValidateConstruction(revised, state.Catalog!, state.Request,
             draft.OpenScopes.ToHashSet(StringComparer.Ordinal), declaredOutputs: state.Requirements?.Outputs);
@@ -103,14 +110,14 @@ public sealed partial class HybridWorkflowPlanner
 
         // The wire grammar balances long ordered conjunctions. Walk only AND
         // edges, preserving the original grouping and short-circuit order.
-        bool ReplaceOperand(TaskValue conjunction)
+        static bool ReplaceOperand(TaskValue conjunction, List<TaskPlanCompiler.RepairSource> sources, ref TaskValue? reference)
         {
             for (var i = 0; i < conjunction.Items.Count; i++)
             {
                 var operand = conjunction.Items[i];
                 if (operand is { Kind: "predicate", Predicate: "and", Items.Count: 2 })
                 {
-                    if (!ReplaceOperand(operand)) return false;
+                    if (!ReplaceOperand(operand, sources, ref reference)) return false;
                 }
                 else if (NullableGuardReference(operand, sources))
                 {

@@ -70,6 +70,7 @@ public sealed class SameBlockBoundaryTransitionTests
         }
         PlanningCompactConstruction.ValidateExtension(state, construction.Candidate);
         state = await BusinessReviewProtocolTests.Advance(state, runtime);
+        state = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
         Assert.Empty(state.Diagnostics);
         var result = Assert.Single(state.Plan!.Root.Outputs);
         Assert.Equal(("doubled", producer.Id, port), (result.Name, result.Value.Source, result.Value.Port));

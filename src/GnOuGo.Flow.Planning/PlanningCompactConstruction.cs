@@ -727,6 +727,7 @@ internal static partial class PlanningCompactConstruction
         context["knownOperations"] = operationPages.FirstOrDefault().Page?.DeepClone();
         ShowListedOperationsForDiscovery(state, context);
         var gaps = UnmetCommitments(state, progress, directory.Symbols);
+        if (gaps.Count > 0) PresentResultInterfaces(state, context, gaps, directory.Symbols);
         foreach (var suggested in SuggestedOperationPages(state, operationPages, context["rebuild"], gaps))
         {
             context["evidence"] ??= new JsonObject();
