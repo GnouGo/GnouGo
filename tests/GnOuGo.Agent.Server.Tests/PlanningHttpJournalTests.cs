@@ -19,8 +19,31 @@ public sealed class PlanningHttpJournalTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public void ReplaySeparatesExplorationFromAcceptedWorkAndIndependentVerification()
+    {
+        var state = new PlanningSession { Request = new(), ModelCalls = 4,
+            Construction = new() { Compact = new(), Checkpoints =
+            [
+                new() { Sequence = 1, Progress = new(3, 0, null, null, 2, 0, 0) },
+                new() { Sequence = 2, Progress = new(4, 0, null, null, 0, 1, 1) }
+            ] }, RequestMeasurements = [] };
+        foreach (var (index, signal) in new[] { "evidence_consultation", "new_selected_contract", "prerequisite_bound", "effective_correction" }.Index())
+            state.RequestMeasurements.Add(new() { RequestId = "r" + index, Phase = "construction_discovery", Admission = "admitted",
+                Result = "complete", Transitions = [new(index, index == 0 ? "administrative" : "new_evidence",
+                    index == 0 ? 0 : 1, 0, 0, 0) { Signals = [signal] }] });
+        var report = HistoricalDecisionReplay.MeasureProgress(state);
+        foreach (var key in new[] { "administrativeReads", "selectedContractCalls", "prerequisiteBindingCalls",
+            "acceptedExecutableContributions", "publicBindingChanges", "closedObligations", "effectiveCorrections" })
+            Assert.Equal(1, report[key]?.GetValue<int>());
+        Assert.Null(report["deliverableVerified"]);
+        Assert.Equal("[1]", report["milestones"]!["betweenAcceptedContributions"]!.ToJsonString());
+    }
+
     [Theory]
     [InlineData("ABABAB", true)]
+    [InlineData("ABAABA", true)]
+    [InlineData("ABBABB", true)]
     [InlineData("ABCABC", true)]
     [InlineData("ABCDEF", false)]
     [InlineData("ABABAB", false, "pending")]
@@ -52,6 +75,36 @@ public sealed class PlanningHttpJournalTests
         Assert.Equal(stop, policy.ShouldCancel(state));
         Assert.Equal(stop, policy.Reproduction is not null);
         Assert.Equal(PlanningStatus.Generating, state.Status);
+    }
+
+    [Fact]
+    public void DeckCraftReads58Through61LeaveTheUsefulBindingAt62Available()
+    {
+        var state = new PlanningSession { Request = new() { TenantId = "benchmark", Name = "run", SessionId = "retained" },
+            Status = PlanningStatus.Generating, Construction = new() { Compact = new() { Progress = new() },
+                Limits = new() { MaxNonProductiveModelCalls = 6 } }, StrategyAttempts = [], RequestMeasurements = [] };
+        state.Request.Options["optimization_threshold_policy"] = "diagnostic-v1";
+        state.Request.Options["diagnostic_progress_policy"] = "advisory-v1";
+        var journal = new Dictionary<string, LLMJournaledAttempt>();
+        state.Usage = new() { JournaledAttempts = journal };
+        var policy = new ServerLiveDiagnostics.QualificationCancellation("run");
+        foreach (var call in Enumerable.Range(58, 5))
+        {
+            var id = "retained:" + call;
+            var binding = call == 62;
+            var response = binding ? new JsonObject { ["binding"] = new JsonObject { ["operationIds"] = new JsonArray("chosen") } }
+                : new JsonObject { ["evidenceRequests"] = new JsonArray("page:" + (call % 2)) };
+            PlanningProgress.AssessAttempt(state, "construction_discovery", response, id);
+            state.ModelCalls = call;
+            state.Construction.Compact.Progress!.NonProductiveModelCalls = binding ? 0 : call - 55;
+            state.RequestMeasurements.Add(new() { RequestId = id, Admission = "admitted", Result = "complete",
+                Transitions = [new(call, binding ? "new_evidence" : "administrative", binding ? 1 : 0, 0, 0, binding ? 0 : call - 55)] });
+            journal[id + ":attempt:1"] = new(200, 30, 0.1m, 0.12m) { VerifiedUsage = new(100, 10, 110, 0.025m, 0.03m, "receipt") };
+            if (call == 61) Assert.Equal((2, 4), PlanningProgress.RepeatedCycle(state));
+            Assert.False(policy.ShouldCancel(state));
+        }
+        Assert.Equal(default, PlanningProgress.RepeatedCycle(state));
+        Assert.Null(policy.Reproduction);
     }
 
     [Theory]

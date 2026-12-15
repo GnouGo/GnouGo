@@ -93,7 +93,7 @@ internal static class HistoricalDecisionReplay
         var validationMs = timer.Elapsed.TotalMilliseconds;
         var simulatedReads = 0;
         var context = PromptContext(proposal);
-        var offeredHistory = context?["stalledEvidence"] is not null
+        var offeredHistory = context?["retainedEvidence"] is not null
             ? PlanningCompactConstruction.OfferedHistoryChoices(state, context).ToHashSet(StringComparer.Ordinal) : null;
         if (context?["retainedEvidence"]?["items"] is JsonArray { Count: > 0 } rows &&
             rows.SelectMany(row => row!["items"]!.AsArray()).OfType<JsonObject>()
@@ -284,6 +284,8 @@ internal static class HistoricalDecisionReplay
         var measured = completed.Where(row => row.Transitions is { Count: > 0 }).ToArray();
         var repeats = measured.Where(row => Signal(row, "repeated_strategy")).ToArray();
         var discovery = measured.Where(row => row.Phase == PlanningCompactConstruction.DiscoveryPurpose).ToArray();
+        var marks = state.Construction!.Checkpoints.Select(checkpoint => checkpoint.Progress).ToArray();
+        var complete = marks.All(mark => mark is not null);
         return new()
         {
             ["progressPolicy"] = state.Request.Options["diagnostic_progress_policy"]?.DeepClone(),
@@ -291,6 +293,14 @@ internal static class HistoricalDecisionReplay
             ["completedMeasurements"] = completed.Length, ["withTransitions"] = measured.Length,
             ["discoveryCalls"] = discovery.Length,
             ["discoveryWithNewEvidence"] = discovery.Count(row => row.Transitions!.Any(change => change.NewEvidence > 0)),
+            ["selectedContractCalls"] = measured.Count(row => Signal(row, "new_selected_contract")),
+            ["prerequisiteBindingCalls"] = measured.Count(row => Signal(row, "prerequisite_bound")),
+            ["satisfiedDependencyCalls"] = measured.Count(row => Signal(row, "dependency_satisfied")),
+            ["acceptedExecutableContributions"] = complete ? marks.Count(mark => mark!.NewBehaviors > 0) : null,
+            ["publicBindingChanges"] = complete ? marks.Sum(mark => mark!.ChangedPublicBindings) : null,
+            ["closedObligations"] = complete ? marks.Sum(mark => mark!.NewlyClosedRequirements) : null,
+            // Only the separate scenario oracle can supply this observation.
+            ["deliverableVerified"] = null,
             ["administrativeReads"] = measured.Count(row => Signal(row, "evidence_consultation") &&
                 row.Transitions!.All(change => change.Kind == "administrative")),
             ["repeatedCalls"] = repeats.Length,

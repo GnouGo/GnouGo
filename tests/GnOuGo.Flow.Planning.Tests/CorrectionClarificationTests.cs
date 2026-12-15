@@ -7,6 +7,21 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class CorrectionClarificationTests
 {
+    [Fact]
+    public void InternalScopePointersStayInPlanningAndCallerSuppliedPathsRemainAvailable()
+    {
+        const string scope = "/root/tasks/selected/body";
+        var state = PlannerFixture.Session();
+        state.Construction!.OpenScopes.Add(scope);
+        var question = new PlanningQuestion("choice", $"Which transition reopens {scope}?", [], null);
+        var denied = Assert.Throws<PlanningResponseException>(() => PlanningClarifications.Suspend(state, [question]));
+        Assert.Equal("CONSTRUCTION_INTERNAL_SCOPE", Assert.Single(denied.Diagnostics).Code);
+        Assert.Null(state.Request.Options["clarification_context"]);
+        state.Request.Prompt = $"Read the folder {scope}.";
+        PlanningClarifications.Suspend(PlannerFixture.Clone(state), [new("folder", $"May I read {scope}?", [], null)]);
+        PlanningClarifications.Suspend(PlannerFixture.Clone(state), [Question]);
+    }
+
     private static readonly PlanningQuestion Question = new("subject", "Which existing subject should the requested output describe?",
         [new("first", "The first supplied subject"), new("second", "The second supplied subject")], "first");
     private static Task<PlanningSession> Advance(PlanningSession state, TestRuntime runtime) =>

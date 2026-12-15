@@ -194,7 +194,9 @@ internal static partial class PlanningCompactConstruction
     internal static IEnumerable<string> OfferedHistoryChoices(PlanningSession state, JsonObject context)
     {
         var directory = context["retainedEvidence"];
-        if (context["stalledEvidence"] is null || directory?["items"] is not JsonArray pages)
+        if (directory?["items"] is not JsonArray pages ||
+            context["stalledEvidence"] is null && (state.Construction?.RetainedEvidencePage is not { } selected ||
+                !HistoryChoices(directory).Contains(selected, StringComparer.Ordinal)))
             return HistoryChoices(directory);
         var displayed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var page in pages.OfType<JsonObject>())

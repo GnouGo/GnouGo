@@ -80,6 +80,52 @@ internal static partial class PlanningCompactConstruction
         return Request(state, ImplementationGuidance(state), context, null, ImplementationPurpose, directory);
     }
 
+    // Project only proved gaps for the active responsibility. Coverage uses
+    // invocation reachability, while the directory may also contain a prepared
+    // but as yet uncalled group. Neither fact authorizes an operation.
+    private static JsonArray UnmetCommitments(PlanningSession state, SelectionFacts facts, TaskPlanSymbols symbols)
+    {
+        var rows = new JsonArray();
+        var violations = facts.Coverage.Where(result => result.Outcome == "violation")
+            .Select(result => result.Id).ToHashSet(StringComparer.Ordinal);
+        if (violations.Count == 0) return rows;
+        var block = CurrentBlock(state);
+        var groups = ClosedGroups(state);
+        var remaining = ContinuedScopePreviewBytes;
+        foreach (var requirement in state.Requirements!.Outcomes.Where(r => facts.RequirementIds.Contains(r.Id) &&
+            (block is null || block.RequirementIds.Contains(r.Id))))
+        foreach (var (index, commitment) in (requirement.Commitments ?? []).Index())
+        {
+            var prefix = "coverage:" + Uri.EscapeDataString(requirement.Id) + ":" + index;
+            var missing = violations.Contains(prefix + ":operation");
+            if (!missing && !violations.Contains(prefix + ":result") || FindContract(state, commitment.Operation) is not { } capability) continue;
+            var row = new JsonObject { ["requirementId"] = requirement.Id, ["operation"] = commitment.Operation,
+                ["version"] = capability.Version, ["gap"] = missing ? "invocation" : "producer_connection" };
+            if (commitment.Result is { } result)
+            {
+                row["port"] = result.Port;
+                row["output"] = result.Output;
+            }
+            if (capability.ArtifactContract?.Locations?.Any(location => location.Action == "release") == true)
+                row["resourceAction"] = "release";
+            var owners = symbols.Tasks.Values.Where(site => site.Task.Operation == commitment.Operation &&
+                state.Construction!.Checkpoints.Any(checkpoint => checkpoint.TaskIds.Contains(site.Task.Id) &&
+                    !checkpoint.InvalidatedTaskIds.Contains(site.Task.Id))).Take(2).ToArray();
+            if (owners is [var owner] && owner.Scope.Group is { } group && groups.Contains(group.Id))
+            {
+                row["group"] = group.Id;
+                row["groupEvidence"] = "group:" + group.Id;
+            }
+            else if (owners is [var producer] && producer.Scope.Path == "/root")
+                row["evidence"] = "task:" + producer.Task.Id;
+            remaining -= System.Text.Encoding.UTF8.GetByteCount(row.ToJsonString());
+            if (remaining < 0) break;
+            rows.Add((JsonNode)row);
+            if (rows.Count == TaskInterfacePageSize) return rows;
+        }
+        return rows;
+    }
+
     private static HashSet<string> ProgressEvidence(PlanningSession state, JsonObject context)
     {
         var progress = context["overallProgress"];

@@ -9,6 +9,43 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class RejectedCompletionClaimTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnlyAnExplicitlyPromisedUnboundResultPreventsLocalReviewAfterRestart(bool promised)
+    {
+        var (state, runtime) = await Ready();
+        var construction = state.Construction!;
+        state.Requirements!.Outputs = [new() { Name = "total", Type = new() { Kind = "number" }, Required = true }];
+        construction.Compact!.Sources[2].Outputs = state.Requirements.Outputs;
+        var step = construction.Compact.CurrentStep!;
+        step.CloseRequirementIds.Clear();
+        construction.Candidate!.Extension.CompleteBlock = false;
+        construction.Candidate.Extension.ContinueInScope = "/root";
+        state = await Advance(Clone(state), runtime);
+        var hash = PlanningConstruction.Hash(state.Plan);
+        var compact = state.Construction!.Compact!;
+        compact.CurrentStep = new() { Kind = "close", Id = "claim", BlockId = compact.CurrentBlockId, Scope = "/root",
+            BaseHash = hash, RequirementIds = ["work"], OutputNames = promised ? ["total"] : [], DiscoveryComplete = true };
+        state.Construction.Candidate = PlanningConstruction.Apply(state, new() { Scope = "/root", RequirementIds = ["work"], CompleteBlock = true });
+        var calls = state.ModelCalls;
+        runtime.Respond = (_, purpose) =>
+        {
+            Assert.Equal(PlanningConstruction.LocalPurpose, purpose);
+            return new() { Json = Report("ok") };
+        };
+        state = await Advance(Clone(state), runtime);
+        Assert.Equal(calls + (promised ? 0 : 1), state.ModelCalls);
+        Assert.Equal(hash, PlanningConstruction.Hash(state.Plan));
+        if (!promised) return;
+        Assert.Null(state.Construction!.Candidate);
+        Assert.Null(state.Construction.Compact!.CurrentStep);
+        Assert.Single(state.Construction.Checkpoints);
+        Assert.Contains("total", Assert.Single(state.Construction.Compact.RejectedSteps)["reason"]!.ToString());
+        Assert.Contains("total", PlanningCompactConstruction.ImplementationRequest(Clone(state)).Prompt);
+        Assert.Null(state.ApprovedHash);
+    }
+
+    [Theory]
     [InlineData(true, true, true, false)]
     [InlineData(false, true, true, false)]
     [InlineData(true, false, true, false)]

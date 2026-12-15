@@ -114,6 +114,7 @@ internal static partial class PlanningCompactConstruction
         var directories = evidence.Where(item => item.Key.StartsWith("page:interfaces:", StringComparison.Ordinal))
             .Select(item => item.Value).Prepend(page["interfaces"]).OfType<JsonArray>();
         var ids = directories.SelectMany(rows => rows.OfType<JsonObject>()).Select(row => row["group"]?.ToString())
+            .Concat((page["nextDecision"]?["unmetCommitments"] as JsonArray ?? []).Select(row => row?["group"]?.ToString()))
             .Concat(evidence.Where(item => item.Key.StartsWith("group:", StringComparison.Ordinal) &&
                 item.Value?["id"]?.ToString() == item.Key[6..]).Select(item => item.Key[6..]))
             .Append(State(state).CurrentStep?.GroupId).OfType<string>();

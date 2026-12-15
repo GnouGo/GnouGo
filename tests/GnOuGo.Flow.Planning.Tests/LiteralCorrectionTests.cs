@@ -22,6 +22,7 @@ public sealed class LiteralCorrectionTests
         Assert.True(diagnostic.Required);
         Assert.Equal(PlanningRepairPatch.CurrentVersion, PlanningRepairPatch.Version(state));
         var request = RepairPatchTests.Request(state);
+        Assert.Equal("null", request.StructuredOutputSchema!["properties"]!["clarifications"]?["type"]?.ToString());
         Assert.Equal(PlanningRepairPatch.CurrentVersion, PlanningRepairPatch.RequestContext(request)["repair"]!["version"]!.GetValue<int>());
         Assert.True(PlanningRepairPatch.Verify(state, request));
         Assert.Empty(PlanningContractValidation.ValidateSchema(request.StructuredOutputSchema!, strict: true));

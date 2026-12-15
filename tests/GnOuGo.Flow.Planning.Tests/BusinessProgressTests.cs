@@ -11,6 +11,12 @@ public sealed class BusinessProgressTests
     [Theory]
     [InlineData("ABA", 2, 3)]
     [InlineData("ABAB", 2, 4)]
+    [InlineData("ABAABA", 3, 6)]
+    [InlineData("ABBABB", 3, 6)]
+    [InlineData("ABABAB", 2, 6)]
+    [InlineData("ABCABC", 3, 6)]
+    [InlineData("BAABABAB", 2, 6)]
+    [InlineData("ABABABAB", 2, 8)]
     [InlineData("ABCA", 3, 4)]
     [InlineData("ABC", 0, 0)]
     [InlineData("AA", 1, 2)]
@@ -33,19 +39,42 @@ public sealed class BusinessProgressTests
         state = PlannerFixture.Clone(state);
         Assert.Equal((period, calls), PlanningProgress.RepeatedCycle(state));
         if (period == 0) return;
+        var changed = PlannerFixture.Clone(state);
+        changed.Request.Policy.DeniedCapabilityIds.Add("denied-after-read");
+        Assert.Equal(default, PlanningProgress.RepeatedCycle(changed));
         var previous = state.RequestMeasurements![^2];
         previous.Result = null;
         Assert.Equal(default, PlanningProgress.RepeatedCycle(state));
         previous.Result = "complete";
+        previous.Transitions = [new(1, "administrative", 0, 0, 0, 0) { Signals = ["prerequisite_bound"] }];
+        Assert.Equal(default, PlanningProgress.RepeatedCycle(state));
         previous.Transitions = [new(1, "new_evidence", 1, 0, 0, 0)];
         Assert.Equal(default, PlanningProgress.RepeatedCycle(state));
+    }
+
+    [Fact]
+    public void MilestoneGapsKeepZeroCallTransitionsAndNeverBridgeUnknownCheckpoints()
+    {
+        var state = PlannerFixture.Session();
+        state.ModelCalls = 12;
+        foreach (var (calls, tasks, outputs, closed) in new[] { (2,1,0,0), (5,0,0,1), (7,1,0,0), (7,0,1,0), (11,0,0,2) })
+            state.Construction!.Checkpoints.Add(new() { Sequence = state.Construction.Checkpoints.Count + 1,
+                Progress = new(calls, 0, null, null, tasks, outputs, closed) });
+        var intervals = PlanningProgress.DeliveryIntervals(PlannerFixture.Clone(state))!;
+        Assert.Equal("[5,0]", intervals["betweenAcceptedContributions"]?.ToJsonString());
+        Assert.Equal("[6,0]", intervals["betweenClosedObligations"]?.ToJsonString());
+        state.Construction!.Checkpoints[2].Progress = null;
+        intervals = PlanningProgress.DeliveryIntervals(state)!;
+        Assert.Equal("[]", intervals["betweenAcceptedContributions"]?.ToJsonString());
+        Assert.Equal("[0]", intervals["betweenClosedObligations"]?.ToJsonString());
     }
 
     [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]
     [InlineData(false, false)]
-    public void StalledReadChoicesPreserveMissingOriginalsAndDirectoryNavigation(bool stalled, bool fullPage)
+    [InlineData(false, true, true)]
+    public void StalledReadChoicesPreserveMissingOriginalsAndDirectoryNavigation(bool stalled, bool fullPage, bool selected = false)
     {
         var state = PlannerFixture.Session();
         state.Construction!.Evidence = new() { ["first"] = new JsonArray(1), ["second"] = new JsonArray(2) };
@@ -56,10 +85,11 @@ public sealed class BusinessProgressTests
             ["values"] = new JsonObject { ["second"] = new JsonArray(fullPage ? 2 : 3) }, ["next"] = "page:next" },
             ["evidence"] = new JsonObject { ["first"] = new JsonArray(1) } };
         if (stalled) context["stalledEvidence"] = new JsonObject();
+        if (selected) state.Construction.RetainedEvidencePage = "page:both";
         var choices = PlanningCompactConstruction.OfferedHistoryChoices(PlannerFixture.Clone(state), context).ToArray();
-        Assert.Equal(!stalled, choices.Contains("page:first", StringComparer.Ordinal));
-        Assert.Equal(!stalled || !fullPage, choices.Contains("page:second", StringComparer.Ordinal));
-        Assert.Equal(!stalled || !fullPage, choices.Contains("page:both", StringComparer.Ordinal));
+        Assert.Equal(!stalled && !selected, choices.Contains("page:first", StringComparer.Ordinal));
+        Assert.Equal(!stalled && !selected || !fullPage, choices.Contains("page:second", StringComparer.Ordinal));
+        Assert.Equal(!stalled && !selected || !fullPage, choices.Contains("page:both", StringComparer.Ordinal));
         Assert.Contains("page:next", choices);
     }
 

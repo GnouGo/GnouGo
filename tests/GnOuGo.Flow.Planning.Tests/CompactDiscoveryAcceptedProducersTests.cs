@@ -8,6 +8,32 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed partial class CompactDiscoveryProtocolTests
 {
     [Fact]
+    public async Task ActiveDiscoveryResolvesOnlyExplicitVisibleProducersAcrossRecovery()
+    {
+        var (state, runtime) = await AcceptedDiscovery(true, 2);
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.DependencyTaskIds = ["producer_1"];
+        PlanningCompactConstruction.ValidateSelection(state, step);
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        var context = PlanningCompactConstruction.DiscoveryContext(PlannerFixture.Clone(state));
+        Assert.True(context["selectedProducers"] is JsonArray, context.ToJsonString());
+        var fresh = PlanningCompactConstruction.DiscoveryRequest(PlannerFixture.Clone(state));
+        var producers = Assert.IsType<JsonArray>(Context(fresh)["selectedProducers"]);
+        var producer = Assert.Single(producers)!;
+        Assert.Equal("producer_1", producer["task"]!.ToString());
+        Assert.Equal("operation_1", producer["operation"]!.ToString());
+        Assert.Equal("version_1", producer["operationVersion"]!.ToString());
+        Assert.NotNull(producer["contractHash"]);
+        Assert.Empty(step.OperationIds);
+        Assert.Equal(fresh.Prompt, PlanningCompactConstruction.DiscoveryRequest(PlannerFixture.Clone(state)).Prompt);
+        runtime.Respond = (request, _) => Wire(request, CachedBinding());
+        state = await Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Equal(["operation_0"], state.Construction!.Compact!.CurrentStep!.OperationIds);
+        Assert.Equal(baseline, PlanningConstruction.Hash(state.Plan));
+        Assert.Empty(state.Diagnostics);
+    }
+
+    [Fact]
     public async Task DiscoveryCanBindTheRequiredProducerAndCleanupWithTheirConsumerInOneDecision()
     {
         var (state, runtime) = await AcceptedDiscovery(true, 3);

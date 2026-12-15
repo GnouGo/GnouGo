@@ -155,7 +155,7 @@ internal static partial class PlanningCompactConstruction
         if (reads.All(row => row.DurationMilliseconds is >= 0))
             stalled["readRequestDurationMs"] = reads.Sum(row => row.DurationMilliseconds!.Value);
         if (ReadAttemptUsage(state, reads) is { } usage) stalled["readAttemptUsage"] = usage;
-        stalled["sinceAcceptedBehavior"] = PlanningProgress.DeliveryIntervals(state)?["sinceAcceptedBehavior"]?.DeepClone();
+        stalled["sinceAcceptedBehavior"] = PlanningProgress.DeliveryIntervals(state, includeHistory: false)?["sinceAcceptedBehavior"]?.DeepClone();
         if (state.Phase == SelectPurpose)
             stalled["next"] = "Choose a remaining obligation connected to a missing result, or clarify its specific unresolved prerequisite. In a source page with clauseUtf8Lengths, each length identifies the next numbered clause in its displayed UTF-8 text.";
         else
@@ -267,6 +267,12 @@ internal static partial class PlanningCompactConstruction
         while (ModelRequestAdmission.EstimateTokens(bytes) > phase.TargetInputTokens)
         {
             (string Identity, JsonObject Page, LLMRequest Request, long Bytes)? best = null;
+            if (page.ContainsKey("selectedProducers") && ModelRequestAdmission.EstimateTokens(bytes) > limit)
+            {
+                var probe = page.DeepClone().AsObject();
+                probe.Remove("selectedProducers");
+                Consider("selectedProducers", probe);
+            }
             if (ModelRequestAdmission.EstimateTokens(bytes) > limit && page.ContainsKey("bindByName"))
             {
                 // The exact ID selection remains available in the ordinary directory.
@@ -598,6 +604,8 @@ internal static partial class PlanningCompactConstruction
         var rows = context["interfaces"]!.AsArray().OfType<JsonObject>().ToArray();
         var accepted = new TaskPlanSymbols(state.Plan);
         var bindings = rows.SelectMany(ProducerReferences).ToArray();
+        if (discovery && State(state).CurrentStep is { DependencyTaskIds.Count: > 0 } selectedStep)
+            AddSelectedProducers(state, context, selectedStep, accepted, bindings);
         var supplied = new HashSet<string>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
@@ -669,6 +677,39 @@ internal static partial class PlanningCompactConstruction
             }
             if (producers.Count > 0) row["producers"] = producers;
         }
+    }
+
+    // Ordering dependencies are not imports. Resolve their visible interfaces
+    // at this exact frontier without adding an input or choosing an invocation.
+    private static void AddSelectedProducers(PlanningSession state, JsonObject context, PlanningConstructionStep step,
+        TaskPlanSymbols symbols, TaskValue[] imports)
+    {
+        var probes = step.DependencyTaskIds.Except(imports.Select(value => value.Source!), StringComparer.Ordinal)
+            .Where(symbols.Tasks.ContainsKey).Take(TaskInterfacePageSize)
+            .Select(id => new TaskValue { Kind = "output", Source = id }).ToList();
+        if (probes.Count == 0) return;
+        var validation = InspectImportedInterfaces(state, new() { Scope = step.Scope, Inputs = probes });
+        if (!validation.Interfaces.TryGetValue(step.Scope, out var visible)) return;
+        var ids = visible.Select(source => source.Value.Source!).Where(id =>
+            symbols.Tasks[id].Task.Operation is not { } operation || FindContract(state, operation) is not null).ToArray();
+        if (ids.Length == 0) return;
+        var rows = new JsonArray();
+        var remaining = ContinuedScopePreviewBytes;
+        foreach (var row in InterfaceDirectory(state, ids, 0).OfType<JsonObject>().Where(item => item["task"] is not null))
+        {
+            // An ordering edge is not a selected input. Show its port names,
+            // keeping schema retrieval subject to the existing import checks.
+            if (row["outputs"] is JsonArray ports && row["operation"] is not null)
+                row["outputs"] = List(ports.Select(port => port!["name"]!.ToString()));
+            row.Remove("inputDirectory");
+            row.Remove("outputDirectory");
+            if (symbols.Tasks[row["task"]!.ToString()].Task.Group is { } group && ClosedGroups(state).Contains(group))
+                row["groupEvidence"] = "group:" + group;
+            remaining -= Encoding.UTF8.GetByteCount(row.ToJsonString());
+            if (remaining < 0) break;
+            rows.Add(row.DeepClone());
+        }
+        if (rows.Count > 0) context["selectedProducers"] = rows;
     }
 
     internal static void CompactProducerSchemaMetadata(JsonObject contract, bool shareConstraints = false)

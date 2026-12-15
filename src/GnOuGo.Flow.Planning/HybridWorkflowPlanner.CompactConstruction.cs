@@ -37,6 +37,22 @@ public sealed partial class HybridWorkflowPlanner
         if (construction.Candidate is { } candidate)
         {
             if (candidate.BaseHash != PlanningConstruction.Hash(state.Plan)) throw new PlanningConflictException("The candidate baseline changed.");
+            if (state.PendingCall is null && candidate.Reviews.All(row => row["purpose"]?.ToString() != PlanningConstruction.LocalPurpose) &&
+                !candidate.BusinessReviewed && candidate.Extension is { CompleteBlock: true, Complete: false })
+            {
+                // This also covers a candidate saved by an earlier host before
+                // the first review. Never replace an already issued decision.
+                if (candidate.Diagnostics.Count == 0)
+                {
+                    candidate.Diagnostics.AddRange(PlanningCompactConstruction.BlockDeliveryFindings(state, candidate));
+                    if (candidate.Diagnostics.Count > 0) state.Diagnostics = candidate.Diagnostics.ToList();
+                }
+                if (TryWithdrawImpossibleClaim(state, candidate))
+                {
+                    await runtime.CheckpointAsync(state, ct);
+                    return;
+                }
+            }
             if (HasPendingBusinessReconsideration(state))
             { await ReviewConstructionAsync(state, runtime, candidate.Extension.Complete, ct); return; }
             if (candidate.Diagnostics.Count > 0) { await CorrectConstructionAsync(state, runtime, ct); return; }

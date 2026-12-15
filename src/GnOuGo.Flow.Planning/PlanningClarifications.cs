@@ -10,10 +10,41 @@ namespace GnOuGo.Flow.Planning;
 internal static class PlanningClarifications
 {
     private const string ContextKey = "clarification_context";
+
+    // Narrow only fresh repair menus. A business finding, missing caller fact
+    // or authorization decision still has the ordinary clarification path.
+    internal static JsonObject RepairChoices(PlanningSession state)
+    {
+        var required = state.Diagnostics.Where(d => d.Required).ToArray();
+        return required.Length > 0 && required.All(IsImplementationFinding)
+            ? PlanningSchemas.Type("null")
+            : PlanningSchemas.Nullable(PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request)));
+
+        static bool IsImplementationFinding(PlanningDiagnostic diagnostic) =>
+            diagnostic.Code.StartsWith("TASK_", StringComparison.Ordinal) &&
+                diagnostic.Code is not ("TASK_OPERATION_DENIED" or "TASK_TRANSFORM_DENIED" or "TASK_JSON_POLICY" or "TASK_OUTPUT_POLICY") ||
+            diagnostic.Code is "REQUIREMENTS_OUTPUTS_CHANGED" or "CONSTRUCTION_REQUIREMENT_OUTPUT_MISSING" or
+                "CONSTRUCTION_STEP_INPUT_INVALID" or "CONSTRUCTION_STEP_OUTPUT_INVALID" or "CONSTRUCTION_REBUILD_REMAINING" or
+                PlanningCommitments.MissingOperation or PlanningCommitments.DisconnectedResult;
+    }
+
     internal static void Suspend(PlanningSession state, List<PlanningQuestion> questions)
     {
         var diagnostic = PlanningTokenThresholds.OptimizationAdvisory(state.Request);
         ValidateQuestions(questions, diagnostic);
+        // A private control path is a planner address. Never derive edit
+        // authority or a rollback target from a model-authored question.
+        if (state.Construction is { Compact: not null } construction)
+            foreach (var scope in construction.OpenScopes)
+            {
+                if (scope == "/root" || scope.Length == 0 || state.Request.Prompt.Contains(scope, StringComparison.Ordinal) ||
+                    state.AnswerHistory?.Any(batch => batch.Answers.Any(answer => answer.Text?.Contains(scope, StringComparison.Ordinal) == true)) == true)
+                    continue;
+                if (questions.Any(question => CitesScope(question.Question, scope) ||
+                    question.Alternatives.Any(option => CitesScope(option.Description, scope))))
+                    PlanningConstruction.Fail("CONSTRUCTION_INTERNAL_SCOPE", "/clarifications",
+                        $"Resolve the internal scope {scope} in planning. Inspect its producer and exports. Use only an offered scoped revision or rollback for accepted work. Ask only for a missing business fact or permission without private plan addresses.");
+            }
         if (state.AnswerHistory?.Any(batch => batch.Questions.Any(old => questions.Any(next =>
             old.Question == next.Question && old.Recommended == next.Recommended && old.Alternatives.SequenceEqual(next.Alternatives)))) == true)
             throw new WorkflowRuntimeException("CLARIFICATION_NO_PROGRESS", "An answered question was repeated. Retain the recorded decision; no additional question or allowance was created.");
@@ -37,6 +68,20 @@ internal static class PlanningClarifications
         { ["question.ids"] = string.Join(',', questions.Select(q => q.Id)), ["question.count"] = questions.Count,
             ["diagnostic.locations"] = string.Join(',', state.Diagnostics.Where(d => d.Required).Take(8)
                 .Select(d => d.Location[..Math.Min(d.Location.Length, 192)])) }));
+    }
+
+    private static bool CitesScope(string text, string scope)
+    {
+        for (var start = 0; start < text.Length;)
+        {
+            var index = text.IndexOf(scope, start, StringComparison.Ordinal);
+            if (index < 0) return false;
+            start = index + scope.Length;
+            if ((index == 0 || !Part(text[index - 1])) && (start == text.Length || !Part(text[start]))) return true;
+        }
+        return false;
+
+        static bool Part(char c) => char.IsLetterOrDigit(c) || c is '/' or '_' or '-';
     }
 
     private static string Baseline(PlanningSession state) => PlanningGraphCompiler.Fingerprint(

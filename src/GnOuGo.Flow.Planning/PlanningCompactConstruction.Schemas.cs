@@ -210,7 +210,7 @@ internal static partial class PlanningCompactConstruction
         var schema = PlanningSchemas.Object(("requirements", PlanningSchemas.Type("null")),
             ("commitments", commitments),
             ("extension", PlanningSchemas.Nullable(extension)), ("discoveryRequests", PlanningSchemas.Type("null")),
-            ("clarifications", PlanningSchemas.Nullable(PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request)))),
+            ("clarifications", PlanningClarifications.RepairChoices(state)),
             ("evidenceRequests", PlanningSchemas.Nullable(PlanningSchemas.Array(Text(state, 2048),
                 1, PlanningOptimizationThresholds.Maximum(state, 8)))),
             ("rollbackTask", rollback ? PlanningSchemas.Nullable(PlanningSchemas.Enum(rollbackTargets)) : PlanningSchemas.Type("null")),

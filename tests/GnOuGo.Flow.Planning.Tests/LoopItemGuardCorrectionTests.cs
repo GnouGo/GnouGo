@@ -123,14 +123,22 @@ public sealed class LoopItemGuardCorrectionTests
         Assert.Null(state.ApprovedHash);
     }
 
-    [Fact]
-    public async Task ExistingBooleanConjunctPermitsMechanicalPresenceCheckWithoutNewGeneration()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExistingBooleanConjunctPermitsMechanicalPresenceCheckWithoutNewGeneration(bool nested)
     {
-        var (state, runtime) = await Fixture();
+        var (state, runtime) = await Fixture(extraFlag: nested);
         var candidate = state.Construction!.Candidate!;
         var loop = candidate.Plan.Root.Tasks.Single(t => t.Id == "loop");
         loop.Body!.Tasks.Single().Requires = new() { Kind = "predicate", Predicate = "and",
             Items = [Field("reference"), Field("allowed")] };
+        var expected = Conjunction(Field("allowed"));
+        if (nested)
+        {
+            loop.Body.Tasks.Single().Requires = WithFlag(loop.Body.Tasks.Single().Requires!);
+            expected = WithFlag(expected);
+        }
         candidate.Hash = PlanningConstruction.Hash(candidate.Plan);
         candidate.Diagnostics = TaskPlanCompiler.ValidateConstruction(candidate.Plan, state.Catalog!, state.Request,
             candidate.OpenScopes.ToHashSet(StringComparer.Ordinal)).Diagnostics.ToList();
@@ -147,8 +155,10 @@ public sealed class LoopItemGuardCorrectionTests
         Assert.Null(state.ApprovedHash);
         Assert.False(state.Construction!.Candidate!.BusinessReviewed);
         var corrected = state.Construction.Candidate.Plan;
-        Assert.True(TaskPlanRevisions.Same(Conjunction(Field("allowed")), new TaskPlanSymbols(corrected).Values[Path].Value));
+        Assert.True(TaskPlanRevisions.Same(expected, new TaskPlanSymbols(corrected).Values[Path].Value));
         Assert.Empty(new TaskPlanCompiler().Compile(corrected, state.Catalog!, state.Request).Diagnostics);
+
+        static TaskValue WithFlag(TaskValue inner) => new() { Kind = "predicate", Predicate = "and", Items = [inner, Field("enabled")] };
     }
 
     [Fact]
@@ -173,7 +183,7 @@ public sealed class LoopItemGuardCorrectionTests
         }) } }, request.StructuredOutputSchema!.AsObject(), request.StructuredOutputSchema.AsObject()) };
     }
 
-    private static async Task<(PlanningSession State, TestRuntime Runtime)> Fixture(bool nullable = true)
+    private static async Task<(PlanningSession State, TestRuntime Runtime)> Fixture(bool nullable = true, bool extraFlag = false)
     {
         var (state, runtime) = await BusinessReviewProtocolTests.Ready();
 
@@ -182,6 +192,7 @@ public sealed class LoopItemGuardCorrectionTests
             Kind = "object", Fields = [new() { Name = "reference", Type = new() { Kind = "string", Nullable = nullable } },
                 new() { Name = "allowed", Type = new() { Kind = "boolean" } }]
         }, MaxItems = 2 } };
+        if (extraFlag) input.Type.Items!.Fields.Add(new() { Name = "enabled", Type = new() { Kind = "boolean" } });
         state.Requirements!.Inputs!.Add(input); state.Plan!.Inputs.Add(input);
         state.Plan.Root.Tasks.Add(new() { Id = "independent", Kind = "value", Objective = "Retain independent accepted evidence",
             Outputs = [new("allowed", new() { Kind = "boolean", Boolean = true })] });

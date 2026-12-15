@@ -8,6 +8,56 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class OverallProgressTests
 {
     [Fact]
+    public async Task PreparedOperationOnlyNeedsAnInvocationWhenClosingItsOwnObligation()
+    {
+        var (state, _) = await BusinessSelectionCoverageContextTests.PreparedGroup();
+        var compact = state.Construction!.Compact!;
+        if (compact.CurrentBlockId is null)
+            PlanningCompactConstruction.SelectBlock(state, new JsonObject { ["objective"] = "Supply the later original result",
+                ["requirementIds"] = new JsonArray("later"), ["informationNeeds"] = new JsonArray(), ["dependencies"] = new JsonArray(),
+                ["expectedResults"] = new JsonArray("The later result"), ["successCriteria"] = new JsonArray("The later result is supplied") });
+        compact.CurrentStep = new() { Id = "claim", Kind = "close", Scope = "/root", BlockId = compact.CurrentBlockId,
+            RequirementIds = ["later"], BaseHash = PlanningConstruction.Hash(state.Plan), DiscoveryComplete = true };
+        var candidate = new PlanningConstructionCandidate { Plan = state.Plan!,
+            Extension = new() { Scope = "/root", RequirementIds = ["later"], CompleteBlock = true } };
+        Assert.Empty(PlanningCompactConstruction.BlockDeliveryFindings(state, candidate));
+        compact.CurrentStep.CloseRequirementIds.Add("later");
+        var missing = Assert.Single(PlanningCompactConstruction.BlockDeliveryFindings(state, candidate));
+        Assert.Equal(PlanningCommitments.MissingOperation, missing.Code);
+        Assert.Equal("remote_calculation", missing.Rule);
+        BusinessSelectionCoverageContextTests.AddCall(state, conditional: false);
+        compact.CurrentStep.BaseHash = PlanningConstruction.Hash(state.Plan);
+        Assert.Empty(PlanningCompactConstruction.BlockDeliveryFindings(state, candidate));
+    }
+
+    [Fact]
+    public async Task MissingReturnFindsTheExactReusableProducerAcrossPagesWithoutSelectingIt()
+    {
+        var (state, _) = await BusinessSelectionCoverageContextTests.PreparedGroup();
+        state.Requirements!.Outputs = [new() { Name = "result", Required = true, Type = new() { Kind = "number" } }];
+        state.Requirements.Outcomes[1] = state.Requirements.Outcomes[1] with
+            { Commitments = [new("remote_calculation") { Result = new("result", "result") }] };
+        for (var i = 0; i < 6; i++)
+            state.Plan!.Groups.Insert(0, new() { Id = "unrelated_" + i, Body = new() });
+        var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
+        var page = PlanningCompactConstruction.ImplementationContext(state);
+        var need = Assert.Single(page["nextDecision"]!["unmetCommitments"]!.AsArray())!;
+        Assert.Equal("later", need["requirementId"]!.ToString());
+        Assert.Equal("result", need["output"]!.ToString());
+        Assert.Equal("remote_calculation", need["operation"]!.ToString());
+        Assert.Equal("prepared", need["group"]!.ToString());
+        Assert.Contains("prepared", PlanningCompactConstruction.ImplementationDecision(state, page).Groups);
+        Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
+        var blocked = PlannerFixture.Clone(state);
+        blocked.Catalog!.Policy.DeniedCapabilityIds.Add("remote_calculation");
+        var denied = Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ImplementationContext(blocked));
+        Assert.Contains(denied.Diagnostics, diagnostic => diagnostic.Code == "CONSTRUCTION_CONTRACT_UNAVAILABLE");
+        BusinessSelectionCoverageContextTests.AddCall(state, conditional: false);
+        state.Plan!.Root.Outputs = [new("result", new() { Kind = "output", Source = "invoke", Port = "result" })];
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["nextDecision"]!["unmetCommitments"]);
+    }
+
+    [Fact]
     public async Task ImportedSelectionShowsTheMissingReturnAndRetrievesTheOtherExactClauses()
     {
         var (state, _) = await BusinessReviewProtocolTests.Ready();

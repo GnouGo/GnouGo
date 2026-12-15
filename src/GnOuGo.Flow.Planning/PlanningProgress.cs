@@ -85,7 +85,7 @@ internal static class PlanningProgress
             changes.Count(id => id.StartsWith("task:", StringComparison.Ordinal)), changes.Count(id => id.StartsWith("public:", StringComparison.Ordinal)), closed);
     }
 
-    internal static JsonObject? DeliveryIntervals(PlanningSession state)
+    internal static JsonObject? DeliveryIntervals(PlanningSession state, bool includeHistory = true)
     {
         var checkpoints = state.Construction!.Checkpoints;
         var usage = SettledUsage(state);
@@ -107,7 +107,39 @@ internal static class PlanningProgress
         }
         var behavior = Since(mark => mark.NewBehaviors > 0 || mark.ChangedPublicBindings > 0);
         var obligation = Since(mark => mark.NewlyClosedRequirements > 0);
-        return behavior is null && obligation is null ? null : new() { ["sinceAcceptedBehavior"] = behavior, ["sinceClosedObligation"] = obligation };
+        if (behavior is null && obligation is null) return null;
+        var result = new JsonObject { ["sinceAcceptedBehavior"] = behavior, ["sinceClosedObligation"] = obligation };
+        // Historical series belong in inspection, never in the bounded decision prompt.
+        if (includeHistory) AddMilestoneGaps(state, result);
+        return result;
+    }
+
+    private static void AddMilestoneGaps(PlanningSession state, JsonObject intervals)
+    {
+        int? contribution = null, closure = null;
+        var accepted = new JsonArray();
+        var closed = new JsonArray();
+        foreach (var checkpoint in state.Construction!.Checkpoints)
+        {
+            if (checkpoint.Progress is not { } mark)
+            {
+                contribution = closure = null;
+                continue;
+            }
+            if (mark.NewBehaviors > 0 || mark.ChangedPublicBindings > 0)
+                Add(accepted, ref contribution, mark.LogicalCalls);
+            // Multiple obligations can close on the same accepted call.
+            for (var i = 0; i < mark.NewlyClosedRequirements; i++)
+                Add(closed, ref closure, mark.LogicalCalls);
+        }
+        intervals["betweenAcceptedContributions"] = accepted;
+        intervals["betweenClosedObligations"] = closed;
+
+        static void Add(JsonArray gaps, ref int? previous, int current)
+        {
+            if (previous is { } last && last <= current) gaps.Add((JsonNode?)JsonValue.Create(current - last));
+            previous = current;
+        }
     }
 
     // An intermediate save can contain a new fragment before its progress is measured.
@@ -201,6 +233,10 @@ internal static class PlanningProgress
         if (state.StrategyAttempts is not { Count: >= 2 } attempts || state.RequestMeasurements is null ||
             attempts[^1]["repeated"]?.GetValue<bool>() != true ||
             attempts[^1]["usefulState"]?.ToString() is not { } basis || basis != Fingerprint(state)) return default;
+        // Keep the historical strategy identity and strict barrier intact.
+        // New cycle observations also pin permissions, scope and exact contracts.
+        var context = attempts[^1]["cycleBasis"]?.ToString();
+        if (context is not null && context != PlanningCompactConstruction.DecisionBasis(state)) return default;
         var block = state.Construction?.Compact?.CurrentBlockId;
         var identities = new List<string>();
         foreach (var row in state.RequestMeasurements.AsEnumerable().Reverse())
@@ -209,18 +245,30 @@ internal static class PlanningProgress
             if (identities.Count == attempts.Count || row.Result != "complete" || row.Transitions is not { Count: > 0 } changes ||
                 changes.Any(change => change.Kind != "administrative" || change.NewEvidence != 0 ||
                     change.ProductiveChanges != 0 || change.CompletedRequirements != 0 ||
-                    change.Signals?.Any(signal => signal is "checkpoint_accepted" or "dependency_satisfied" or "effective_correction") == true)) break;
+                    change.Signals?.Any(signal => signal is "checkpoint_accepted" or "prerequisite_bound" or "dependency_satisfied" or "effective_correction") == true)) break;
             var attempt = attempts[attempts.Count - 1 - identities.Count];
             if (attempt["requestId"]?.ToString() != row.RequestId || attempt["blockId"]?.ToString() != block ||
+                attempt["cycleBasis"]?.ToString() != context ||
                 attempt["usefulState"]?.ToString() != basis || attempt["identity"]?.ToString() is not { Length: > 0 } identity) break;
             identities.Add(identity);
         }
-        if (identities.Count < 2) return default;
-        var period = identities.IndexOf(identities[0], 1);
-        if (period < 1) return default;
-        var calls = period + 1;
-        while (calls < identities.Count && identities[calls] == identities[calls - period]) calls++;
-        return (period, calls);
+        // Z lengths on newest-first identities measure every candidate period
+        // in linear time. Preserve early recurrence hints (ABA) only when no
+        // complete repeat exists. A distant single match cannot hide two cycles.
+        var matches = new int[identities.Count];
+        (int Period, int Calls) best = default, hint = default;
+        int start = 0, end = 0;
+        for (var period = 1; period < identities.Count; period++)
+        {
+            var length = period < end ? Math.Min(end - period, matches[period - start]) : 0;
+            while (period + length < identities.Count && identities[length] == identities[period + length]) length++;
+            matches[period] = length;
+            var calls = period + length;
+            if (calls > end) (start, end) = (period, calls);
+            if (length >= period && calls > best.Calls) best = (period, calls);
+            else if (length > 0 && hint.Period == 0) hint = (period, calls);
+        }
+        return best.Period == 0 ? hint : best;
     }
 
     internal static string Strategy(PlanningSession state, string purpose, JsonNode response) => Strategy(state, purpose, response, out _);
@@ -258,6 +306,7 @@ internal static class PlanningProgress
         var previous = Previous(identity, ordinary);
         var attempted = new JsonObject { ["identity"] = identity, ["phase"] = purpose, ["requestId"] = requestId,
             ["blockId"] = state.Construction?.Compact?.CurrentBlockId, ["usefulState"] = usefulState,
+            ["cycleBasis"] = PlanningCompactConstruction.DecisionBasis(state),
             ["strategy"] = evidence, ["kind"] = kind, ["responseHash"] = responseHash, ["schemaHash"] = schemaHash,
             ["exactSchemaHash"] = exactSchemaHash, ["repeated"] = previous is not null, ["previousRequestId"] = previous?["requestId"]?.ToString() };
         attempts.Add(attempted);

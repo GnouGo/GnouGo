@@ -56,6 +56,32 @@ public sealed partial class HybridWorkflowPlanner
         RejectedUnchangedBlock(state)?["pendingRepairPaths"] is JsonArray paths &&
         candidate.AuthorizedPaths.ToHashSet(StringComparer.Ordinal).SetEquals(paths.Select(path => path!.ToString()));
 
+    private static bool TryWithdrawImpossibleClaim(PlanningSession state, PlanningConstructionCandidate candidate)
+    {
+        var construction = state.Construction!;
+        if (candidate.Diagnostics.Count == 0 || candidate.Diagnostics.Any(d => d.Location != "/step/closeRequirementIds" ||
+                d.Code is not ("CONSTRUCTION_REQUIREMENT_OUTPUT_MISSING" or PlanningCommitments.MissingOperation)) ||
+            candidate.AuthorizedPaths is not null || state.EditablePaths is not null || state.Plan is null ||
+            state.Request.Options["automatic_correction"]?.ToString() == "false" ||
+            construction.Compact is not { CurrentStep: { } step, ResumingStepId: null } compact ||
+            candidate.Extension is not { Tasks.Count: 0, Always.Count: 0, Outputs.Count: 0, Groups.Count: 0, Choices.Count: 0,
+                CloseScopes.Count: 0, ContinuationBinding: null, BoundaryTransitions: null or { Count: 0 }, ContinueInScope: null } ||
+            candidate.Extension.Scope != step.Scope || !construction.OpenScopes.Contains(step.Scope) ||
+            candidate.Hash != step.BaseHash || candidate.Hash != candidate.BaseHash || candidate.Hash != PlanningConstruction.Hash(candidate.Plan) ||
+            !PlanningModelCalls.HasRepairCapacity(state) || !PlanningModelCalls.HasDraftRepairCapacity(state, candidate.Corrections) ||
+            compact.RejectedSteps.Any(row => row["candidateHash"]?.ToString() == candidate.Hash &&
+                row["step"]?["blockId"]?.ToString() == step.BlockId && row["step"]?["scope"]?.ToString() == step.Scope)) return false;
+        using var correction = new PlanningCorrectionAttempt(state, correcting: false);
+        correction.Reselect();
+        state.Diagnostics = candidate.Diagnostics.ToList();
+        PlanningCompactConstruction.Reselect(state, new PlanningConstructionReselection
+            { Disposition = "abandon", Reason = candidate.Diagnostics[0].Message });
+        correction.Received();
+        state.Diagnostics.Clear();
+        PlanningInspection.Record(state, PlanningConstruction.LocalPurpose, "skipped", "Withdrew an empty claim with an unmet commitment.");
+        return true;
+    }
+
     internal static bool TryWithdrawUnboundReturnClaim(PlanningSession state)
     {
         var construction = state.Construction!;

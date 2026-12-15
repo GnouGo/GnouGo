@@ -123,6 +123,15 @@ reproduction. Inspect the retained decisions before any fresh attempt.
 For a single run, `decision-replay --original-receipts` includes the captured
 progress policy, completed transition counts, administrative reads, discoveries,
 repeated tokens, effective corrections and milestone intervals where available.
+The report separates selected contracts, prerequisite bindings and satisfied
+dependencies from checkpoints with new executable behavior, public binding changes
+and individual obligation closures. `betweenAcceptedContributions` counts logical
+calls between checkpoints adding behavior or a public binding. A multi-task
+checkpoint is one contribution. `betweenClosedObligations` records a zero interval
+for obligations closed together. Missing checkpoint data breaks both series.
+These are historical transitions, including work later invalidated. Only the
+independent delivery oracle can establish verification, so replay leaves
+`deliverableVerified` unknown.
 Interval estimates come from the planning session. Use the physical campaign
 ledger for cross-run costs. See the [December 15 comparison](../../docs/evidence/planner-convergence/dec15-offline.md).
 

@@ -354,7 +354,7 @@ internal static partial class PlanningCompactConstruction
         var schema = PlanningSchemas.Object(("baseHash", PlanningSchemas.Enum(decision.PlanHash)),
             ("step", requirements is { Length: 0 } || scopes is { Length: 0 } ? PlanningSchemas.Type("null") : PlanningSchemas.Nullable(step)),
             ("evidenceRequests", PlanningSchemas.Nullable(PlanningSchemas.Array(Text(state, 2048), 1, PlanningOptimizationThresholds.Maximum(state, 4)))),
-            ("clarifications", PlanningSchemas.Nullable(PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request)))));
+            ("clarifications", PlanningClarifications.RepairChoices(state)));
         if (displayed["completionRequirementIds"] is JsonArray { Count: > 0 } claims)
         {
             schema["properties"]!["completionRequirementIds"] = PlanningSchemas.Nullable(PlanningSchemas.Array(
@@ -419,12 +419,14 @@ internal static partial class PlanningCompactConstruction
     // Checked originals and replacement decisions can reference contracts on later pages.
     // Show the canonical descriptors without recording a read or selecting a capability.
     private static IEnumerable<(string Address, JsonObject Page)> SuggestedOperationPages(PlanningSession state,
-        List<(string Address, JsonObject Page)> pages, JsonNode? rebuild)
+        List<(string Address, JsonObject Page)> pages, JsonNode? rebuild, JsonArray gaps)
     {
         if (pages.Count < 2) yield break;
         var available = pages.Skip(1).Where(page => state.Construction!.Evidence?.ContainsKey(page.Address) != true).ToArray();
         var checkedIds = (rebuild?["items"] as JsonArray ?? []).SelectMany(item => item?["checkedPlacement"]?["operations"] as JsonArray ?? [])
             .Select(operation => operation!.ToString()).ToHashSet(StringComparer.Ordinal);
+        checkedIds.UnionWith(gaps.Where(row => row!["gap"]!.ToString() == "invocation" && row["group"] is null)
+            .Select(row => row!["operation"]!.ToString()));
         var remaining = ContinuedScopePreviewBytes;
         var offered = new HashSet<string>(StringComparer.Ordinal);
         // A selected, unchanged operation page already names its exact successor.
@@ -724,7 +726,8 @@ internal static partial class PlanningCompactConstruction
             };
         context["knownOperations"] = operationPages.FirstOrDefault().Page?.DeepClone();
         ShowListedOperationsForDiscovery(state, context);
-        foreach (var suggested in SuggestedOperationPages(state, operationPages, context["rebuild"]))
+        var gaps = UnmetCommitments(state, progress, directory.Symbols);
+        foreach (var suggested in SuggestedOperationPages(state, operationPages, context["rebuild"], gaps))
         {
             context["evidence"] ??= new JsonObject();
             context["evidence"]![suggested.Address] = suggested.Page.DeepClone();
@@ -732,7 +735,8 @@ internal static partial class PlanningCompactConstruction
         AddNavigationCompositions(state, context, known: true);
         {
             context["nextDecision"] = SelectionDecision(state, context["continuation"] as JsonObject);
-            var intervals = PlanningProgress.DeliveryIntervals(state);
+            if (gaps.Count > 0) context["nextDecision"]!["unmetCommitments"] = gaps;
+            var intervals = PlanningProgress.DeliveryIntervals(state, includeHistory: false);
             if (intervals?["sinceAcceptedBehavior"]?["logicalCalls"]?.GetValue<int>() is > 0 and var calls)
                 context["nextDecision"]!["callsSinceAcceptedBehavior"] = calls;
             if (state.Construction.Checkpoints.Count > 0 && intervals?["sinceClosedObligation"]?["logicalCalls"]?.GetValue<int>() is > 0 and var sinceClosure)

@@ -26,6 +26,7 @@ internal static partial class PlanningCompactConstruction
             .Concat(EvidenceRequirementIds(state, context["evidence"] as JsonObject));
         var addresses = PrerequisiteAddresses(state, requirements).Where(IsOriginalAddress).ToHashSet(StringComparer.Ordinal);
         addresses.UnionWith(ProgressEvidence(state, context));
+        addresses.UnionWith(NavigationEvidence(state, [context["nextDecision"]?["unmetCommitments"]]));
         var interfacePages = (context["evidence"] as JsonObject ?? []).Where(item => item.Key.StartsWith("page:interfaces:", StringComparison.Ordinal))
             .Select(item => item.Value).Prepend(context["interfaces"]).OfType<JsonArray>();
         addresses.UnionWith(NavigationEvidence(state, interfacePages.SelectMany(page => page.OfType<JsonObject>()).Select(row => row["extractedBy"])));
@@ -266,7 +267,7 @@ internal static partial class PlanningCompactConstruction
         var addresses = StepOriginalEvidence(state);
         {
             addresses.UnionWith(PrerequisiteAddresses(state, (context["requirements"] as JsonArray ?? []).Select(row => row!["id"]!.ToString())).Where(IsOriginalAddress));
-            addresses.UnionWith(NavigationEvidence(state, [context["interfaces"], context["continuation"]]));
+            addresses.UnionWith(NavigationEvidence(state, [context["interfaces"], context["continuation"], context["selectedProducers"]]));
             addresses.UnionWith(NavigationEvidence(state, (context["continuation"]?["acceptedCheckpoints"] as JsonArray ?? []).Cast<JsonNode?>()));
         }
         addresses.UnionWith(NavigationEvidence(state, [context["requirementsDirectory"], context["nextRequirements"]]));

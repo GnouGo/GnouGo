@@ -90,23 +90,37 @@ public sealed partial class HybridWorkflowPlanner
         var original = new TaskPlanSymbols(draft.Plan).Values[path].Value;
         if (original is not { Kind: "predicate", Predicate: "and", Items.Count: 2 }) return null;
         var sources = GuardSources(draft.Plan, state.Catalog!, request: state.Request).GetValueOrDefault(path) ?? [];
-        var index = original.Items.FindIndex(value => NullableGuardReference(value, sources));
-        if (index < 0 || !NullableGuardReplacement(original.Items[index], new TaskValue
-            {
-                Kind = "predicate", Predicate = "and", Items = [Presence(original.Items[index]), original.Items[1 - index]]
-            }, sources)) return null;
         var revised = PlanningConstruction.Clone(draft.Plan);
         var guard = new TaskPlanSymbols(revised).Values[path].Value;
-        guard.Items[index] = Presence(guard.Items[index]);
-        if (!PreservesNullableGuard(original, guard, sources) ||
+        TaskValue? reference = null;
+        if (!ReplaceOperand(guard) || reference is null || !NullableGuardReplacement(reference, guard, sources) ||
+            !PreservesNullableGuard(original, guard, sources) ||
             PlanningConstruction.PreviouslyRejected(state, draft, PlanningConstruction.Hash(revised))) return null;
         PlanningConstruction.PreserveAccepted(state, revised);
         var validation = TaskPlanCompiler.ValidateConstruction(revised, state.Catalog!, state.Request,
             draft.OpenScopes.ToHashSet(StringComparer.Ordinal), declaredOutputs: state.Requirements?.Outputs);
         return validation.Diagnostics.Count == 0 ? revised : null;
 
-        static TaskValue Presence(TaskValue reference) => new()
-            { Kind = "predicate", Predicate = "not_equal", Items = [reference, new() { Kind = "null" }] };
+        // The wire grammar balances long ordered conjunctions. Walk only AND
+        // edges, preserving the original grouping and short-circuit order.
+        bool ReplaceOperand(TaskValue conjunction)
+        {
+            for (var i = 0; i < conjunction.Items.Count; i++)
+            {
+                var operand = conjunction.Items[i];
+                if (operand is { Kind: "predicate", Predicate: "and", Items.Count: 2 })
+                {
+                    if (!ReplaceOperand(operand)) return false;
+                }
+                else if (NullableGuardReference(operand, sources))
+                {
+                    if (reference is not null) return false;
+                    reference = operand;
+                    conjunction.Items[i] = new() { Kind = "predicate", Predicate = "not_equal", Items = [operand, new() { Kind = "null" }] };
+                }
+            }
+            return true;
+        }
     }
 
     private static bool PreservesNullableGuard(TaskValue original, TaskValue replacement, List<TaskPlanCompiler.RepairSource> sources)

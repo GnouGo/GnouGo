@@ -171,15 +171,44 @@ can include its small exact successor within the existing preview budget. Two
 consecutive retained reads can share a view when both still match the same directory,
 block and useful state. Neither preview selects an operation or records a made-up read.
 
-The planner compares contiguous completed administrative decisions using their
-canonical strategy and useful state. A return to an earlier strategy can expose a
-cycle even when the immediately preceding decision was different. Evidence growth,
-changed authority, accepted work and incomplete receipts break the sequence. Normal
-planning keeps the session's captured advisory or strict policy.
+Before selection, the normal coverage pass projects violations of open commitments
+owned by the active block into `nextDecision.unmetCommitments`. Each hint identifies
+the current operation contract, the missing invocation or connection and any promised
+port and public return. A unique accepted producer can point back to a closed group
+on another page. A declared resource release remains an explicit operation. A group
+declaration alone cannot satisfy an invocation. During discovery, exact ordering
+dependencies can expose visible producer ports without adding imports. The ordinary
+issued decision still controls all legal selections. These bounded views are rebuilt
+from the current plan and discarded after use.
+
+A retained selection stops being offered once its original values are fully visible.
+Partially displayed pages and directory navigation remain available. The planner
+compares contiguous completed administrative decisions using their canonical strategy
+and useful state. New observations also capture the existing decision fingerprint.
+Evidence growth, changed authority, accepted work and incomplete receipts break the
+sequence. The longest repeating suffix wins, with the shortest period on ties.
+A partial recurrence such as ABA is an early hint only. Normal planning keeps the
+session's captured advisory or strict policy.
+
+Before local review, check the selected step's own public promises and the returns
+of clauses it closes. Use the same producer lineage proof as final validation and
+include exact validated boundary exports. Uncertain paths still need review.
+Closing a committed clause also requires a reachable invocation, including any
+explicitly committed release. An unchanged empty claim missing a promised binding
+or invocation can be withdrawn once within the normal repair allowance.
+Keep the rejected step and diagnostic, checkpoint the
+transition and reselect within the open block. Nonempty work stays available for
+scoped correction. An intermediate contribution need not deliver future results.
+When a question cites a private open control path, return it for internal correction
+before suspending. Caller-supplied paths remain available for business and permission
+decisions. A question never grants authority to invalidate a checkpoint.
 
 An unambiguous nullable reference conjoined with its producer's explicit Boolean test
 can be converted into a typed presence check inside the tentative fragment. The
-engine retains the original test, checks accepted work and recompiles before review.
+engine preserves the order of nested conjunctions, checks accepted work and recompiles
+before review. A fresh repair limited to internal compiler or binding defects cannot
+ask the caller to fix the representation. Business, input and permission questions
+remain available where relevant. Issued requests keep their captured grammar.
 A standalone nullable expression still needs a decision. Where a rejected completion
 claim permits rollback, the selection can preview the affected declarations using
 the same dependency traversal as rollback. Only the cited roots are selectable.
