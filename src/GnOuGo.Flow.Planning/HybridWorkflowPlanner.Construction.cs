@@ -542,6 +542,7 @@ public sealed partial class HybridWorkflowPlanner
         if (draft.Diagnostics.Count > 0 || NeedsBusinessReview(state, draft) && !reviewed)
             throw new PlanningConflictException("The candidate has not completed its required deterministic and advisory reviews.");
         PlanningConstruction.PreserveAccepted(state, draft.Plan);
+        var before = new PlanningProgress.CheckpointBasis(state);
         var acceptedClaimsHash = ConstructionClaimsHash(state);
         if (draft.AuthorizedPaths?.Any(TaskPlanRevisions.IsReconstructedTask) == true)
             PlanningConstruction.InvalidateRevisedCheckpoints(state);
@@ -599,6 +600,7 @@ public sealed partial class HybridWorkflowPlanner
         construction.ScopeCursor = 0;
         state.Diagnostics.Clear(); state.Graph = null; Invalidate(state);
         state.Phase = construction.Complete ? PlanningPhase.Validation : PlanningConstruction.DraftPurpose;
+        PlanningProgress.RecordCheckpoint(before, state);
         await runtime.CheckpointAsync(state, ct);
         if (construction.Complete) await CompileAsync(state, runtime, ct);
         else if (state.Request.Mode == PlanningMode.Interactive && state.Plan.Choices.Any(c => c.Selected is null)) state.Status = PlanningStatus.Clarification;

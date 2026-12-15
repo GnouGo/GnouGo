@@ -7,6 +7,52 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class CompactAcceptedClosureTests
 {
+    [Fact]
+    public async Task DrainTenExactExportsUpToReviewAndRecoverAtAnIntermediateSave()
+    {
+        var state = await State();
+        var construction = state.Construction!;
+        var owner = construction.Checkpoints.Single();
+        for (var index = 0; index < 10; index++)
+        {
+            var id = "wrapper" + index;
+            owner.TaskIds.Add(id);
+            state.Plan!.Root = new()
+            {
+                Tasks = [new() { Id = id, Kind = "sequence", Objective = "Propagate the declared result.", Body = state.Plan.Root }],
+                Outputs = [new("number", index == 0 ? Output(id) : new() { Kind = "number", Number = 7 })]
+            };
+            construction.OpenScopes.Add("/tasks/" + id + "/body");
+        }
+        owner.Step!.Scope = "/tasks/wrapper0/body";
+        owner.PlanHash = PlanningConstruction.Hash(state.Plan);
+        construction.Compact!.CurrentStep = new() { Id = "initial_close", Scope = owner.Step.Scope, Kind = "close",
+            BaseHash = owner.PlanHash, DiscoveryComplete = true, RequirementIds = ["req_0"], CloseScopes = [owner.Step.Scope] };
+        owner.Fragment["tasks"] = new JsonArray(PlanningConstruction.Node(state.Plan!.Root.Tasks.Single(), PlanningJsonContext.Default.PlanTask));
+        var runtime = new TestRuntime();
+        var ready = await Drain(state);
+        var halfway = runtime.Checkpoints.First(item => item.Construction!.Checkpoints.Count == 6);
+        var recovered = await Drain(halfway);
+        Assert.Equal(ready.Construction!.Checkpoints.Select(c => c.Step!.Scope), recovered.Construction!.Checkpoints.Select(c => c.Step!.Scope));
+        Assert.Empty(runtime.Calls);
+        Assert.Null(recovered.RequestMeasurements?.LastOrDefault());
+
+        async Task<PlanningSession> Drain(PlanningSession start)
+        {
+            var next = await new HybridWorkflowPlanner().AdvanceAsync(PlannerFixture.Clone(start),
+                new() { ExpectedRevision = start.Revision }, runtime, PlannerFixture.Ct);
+            Assert.Empty(next.Diagnostics);
+            Assert.Equal(11, next.Construction!.Checkpoints.Count);
+            Assert.Equal(Enumerable.Range(1, 11), next.Construction.Checkpoints.Select(c => c.Sequence));
+            Assert.All(next.Construction.Checkpoints.Skip(1), c => Assert.NotNull(c.Progress));
+            Assert.True(next.Construction.Candidate!.Extension.Complete);
+            Assert.False(next.Construction.Candidate.BusinessReviewed);
+            Assert.Equal(owner.PlanHash, PlanningConstruction.Hash(next.Plan));
+            Assert.Equal(0, next.ModelCalls);
+            return next;
+        }
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(5)]

@@ -189,13 +189,13 @@ public sealed class BusinessProgressTests
         state.Construction!.Checkpoints.Add(new() { Sequence = 1, Step = new(), PlanHash = PlanningConstruction.Hash(state.Plan) });
         state.ModelCalls = 3; state.ActiveMilliseconds = 20;
         state.Usage = new() { CostEstimateAvailable = true, EstimatedCost = 0.1m, EstimatedCostCurrency = "EUR" };
-        PlanningProgress.RecordCheckpoint(before, state);
+        PlanningProgress.RecordCheckpoint(new(before), state);
         Assert.Equal(1, state.Construction.Checkpoints[0].Progress!.ChangedPublicBindings);
         var discovered = PlannerFixture.Clone(state);
         discovered.Construction!.Evidence = new() { ["source:extra"] = "additional original" };
         discovered.ModelCalls += 2; discovered.ActiveMilliseconds += 30;
         discovered.Usage = discovered.Usage! with { EstimatedCost = 0.3m };
-        PlanningProgress.RecordCheckpoint(state, discovered);
+        PlanningProgress.RecordCheckpoint(new(state), discovered);
         var intervals = PlanningProgress.DeliveryIntervals(discovered)!;
         Assert.Equal(2, intervals["sinceAcceptedBehavior"]!["logicalCalls"]!.GetValue<int>());
         Assert.Equal(30, intervals["sinceAcceptedBehavior"]!["activeMs"]!.GetValue<double>());
@@ -206,7 +206,7 @@ public sealed class BusinessProgressTests
         reviewed.Construction.Checkpoints.Add(new() { Sequence = 2, Step = new(), BaseHash = PlanningConstruction.Hash(reviewed.Plan),
             PlanHash = PlanningConstruction.Hash(reviewed.Plan) });
         reviewed.ModelCalls++;
-        PlanningProgress.RecordCheckpoint(discovered, reviewed);
+        PlanningProgress.RecordCheckpoint(new(discovered), reviewed);
         Assert.Equal(0, PlanningProgress.DeliveryIntervals(reviewed)!["sinceClosedObligation"]!["logicalCalls"]!.GetValue<int>());
         Assert.Equal(3, PlanningProgress.DeliveryIntervals(reviewed)!["sinceAcceptedBehavior"]!["logicalCalls"]!.GetValue<int>());
         reviewed.Usage = reviewed.Usage! with { UncertainCalls = 1 };

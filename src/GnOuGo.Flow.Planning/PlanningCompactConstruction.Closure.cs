@@ -330,7 +330,7 @@ internal static partial class PlanningCompactConstruction
     internal static PlanningSession? PrepareAcceptedTransition(PlanningSession state, out string? resolution)
     {
         var next = AcceptedTransitions(state).FirstOrDefault();
-        resolution = next is { Kind: not "navigation" } ? next.Reason : null;
+        resolution = next?.Reason;
         return next?.State;
     }
 
@@ -340,8 +340,17 @@ internal static partial class PlanningCompactConstruction
     // derived from existing checkpoints, never a persisted queue or another plan.
     private static IEnumerable<AcceptedTransition> AcceptedTransitions(PlanningSession state)
     {
-        if (state.PendingCall is not null || state.Construction!.Candidate is not null || State(state).CurrentStep is not null ||
-            state.EditablePaths is not null || state.Diagnostics.Any(item => item.Required)) yield break;
+        if (state.PendingCall is not null || state.Construction!.Candidate is not null || state.EditablePaths is not null ||
+            state.ApprovedHash is not null) yield break;
+        if (State(state).CurrentStep is { } step)
+        {
+            if (ReconsiderBoundReturns(state) is { } returns)
+                yield return new("closure", "The selected returns already bind the accepted producers. Request global review.", null, returns);
+            else if (step.DiscoveryComplete && PrepareSelectedClosure(state) is { } selectedClosure)
+                yield return new("closure", "The selected closure has an exact host-prepared candidate.", null, selectedClosure);
+            yield break;
+        }
+        if (state.Diagnostics.Any(item => item.Required)) yield break;
         if (State(state).ReplacementScope is not null)
         {
             if (PrepareMissingRetainedChild(state) is { } prerequisite)

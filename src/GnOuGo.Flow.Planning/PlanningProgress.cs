@@ -66,20 +66,28 @@ internal static class PlanningProgress
 
     internal static void Record(PlanningSession state, PlanningSession? before = null) => Record(state, null, annotate: true, before);
 
-    internal static void RecordCheckpoint(PlanningSession before, PlanningSession state)
+    internal readonly struct CheckpointBasis(PlanningSession before)
     {
-        var construction = state.Construction;
-        if (construction?.Checkpoints.LastOrDefault() is not { Step: not null, Progress: null } checkpoint ||
-            construction.Checkpoints.Count != (before.Construction?.Checkpoints.Count ?? 0) + 1 ||
-            state.Plan is null) return;
+        internal readonly TaskPlan? Plan = before.Plan;
+        internal readonly List<string> OpenScopes = before.Construction!.OpenScopes;
+        internal readonly int Count = before.Construction!.Checkpoints.Count;
+        internal readonly HashSet<string> Closed = before.Construction!.Requirements.Where(r => r.Status == "closed")
+            .Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+    }
+
+    internal static void RecordCheckpoint(CheckpointBasis before, PlanningSession state)
+    {
+        var construction = state.Construction!;
+        if (construction.Checkpoints.Count != before.Count + 1 ||
+            construction.Checkpoints[^1] is not { Step: not null, Progress: null } checkpoint || state.Plan is null) return;
         var changes = new HashSet<string>(StringComparer.Ordinal);
-        if (checkpoint.PlanHash != checkpoint.BaseHash || !(before.Construction?.OpenScopes ?? []).SequenceEqual(construction.OpenScopes))
+        if (checkpoint.PlanHash != checkpoint.BaseHash || !before.OpenScopes.SequenceEqual(construction.OpenScopes))
         {
             changes = new Behavior(state.Plan, construction.OpenScopes).Facts();
-            if (before.Plan is not null) changes.ExceptWith(new Behavior(before.Plan, before.Construction?.OpenScopes ?? []).Facts());
+            if (before.Plan is not null) changes.ExceptWith(new Behavior(before.Plan, before.OpenScopes).Facts());
         }
         var closed = construction.Requirements.Where(requirement => requirement.Status == "closed").Select(requirement => requirement.Id)
-            .Except((before.Construction?.Requirements ?? []).Where(requirement => requirement.Status == "closed").Select(requirement => requirement.Id)).Count();
+            .Except(before.Closed).Count();
         var usage = SettledUsage(state);
         checkpoint.Progress = new(state.ModelCalls, state.ActiveMilliseconds, usage?.EstimatedCost, usage?.EstimatedCostCurrency,
             changes.Count(id => id.StartsWith("task:", StringComparison.Ordinal)), changes.Count(id => id.StartsWith("public:", StringComparison.Ordinal)), closed);

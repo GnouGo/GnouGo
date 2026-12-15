@@ -49,6 +49,15 @@ Technical validation checks types, dependencies, contract versions, visibility a
 
 ## Recovery and accounting
 
+An advance follows proven transitions through active selections, exact accepted
+consumer associations, authorized exports and technically ready boundaries.
+It saves each proposal and acceptance separately, including the checkpoint's
+progress measurement. Recovery can continue at any save. An issued model request
+keeps its original phase and evidence. The coordinator yields before the next
+business decision or review. A repeated decision state or 4,096 automatic
+transitions in one advance stops construction independently of model limits.
+The transient set of visited states grants no binding or closure authority.
+
 A block can fulfill an output obligation by returning a value computed in an earlier block. Its local review, the exact public binding and the surviving producer can establish eligibility for global review. The global reviewer still assesses the whole workflow. When an empty completion claim has insufficient evidence, advisory runs retain the rejection in the next repair request so the generator can reconsider its selection.
 
 During a scoped objective edit, the repair links the proposed wording to the draft and shows the accepted text or its first page with an exact continuation. A versioned objective remains readable from the verified baseline when the candidate omits the task.

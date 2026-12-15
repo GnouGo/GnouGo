@@ -69,7 +69,7 @@ public sealed class SameBlockBoundaryTransitionTests
             return;
         }
         PlanningCompactConstruction.ValidateExtension(state, construction.Candidate);
-        for (var i = 0; i < 3; i++) state = await BusinessReviewProtocolTests.Advance(state, runtime);
+        state = await BusinessReviewProtocolTests.Advance(state, runtime);
         Assert.Empty(state.Diagnostics);
         var result = Assert.Single(state.Plan!.Root.Outputs);
         Assert.Equal(("doubled", producer.Id, port), (result.Name, result.Value.Source, result.Value.Port));
@@ -83,11 +83,9 @@ public sealed class SameBlockBoundaryTransitionTests
     {
         var (state, runtime) = await AcceptedExports();
         var block = state.Construction!.Compact!.CurrentBlockId;
-        for (var index = 0; index < 4; index++)
-        {
-            state = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
-            Assert.Empty(state.Diagnostics);
-        }
+        state = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Empty(state.Diagnostics);
+        Assert.Contains(runtime.Checkpoints, saved => saved.Construction!.Checkpoints.Count == 2);
         Assert.Equal(["/root"], state.Construction!.OpenScopes);
         Assert.Equal(block, state.Construction.Compact!.CurrentBlockId);
         Assert.Empty(runtime.Calls);
