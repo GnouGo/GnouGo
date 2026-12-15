@@ -40,9 +40,23 @@ public sealed class NullableUnionFieldTests
             Outputs = [new("rows", new() { Kind = "field", Port = "items",
                 Items = [new() { Kind = "output", Source = "choose", Port = "record" }] })]
         } };
+        Assert.True(TaskPlanCompiler.HasFieldInterface(schema));
+        var unguarded = new TaskPlanCompiler().Compile(plan, catalog);
+        Assert.Null(unguarded.Graph);
+        Assert.Contains(unguarded.Diagnostics, d => d.Code == "TASK_FIELD_TYPE" &&
+            d.Message.Contains("Guard this exact container", StringComparison.Ordinal));
+
+        var projection = plan.Root.Outputs[0].Value;
+        plan.Root.Tasks.Add(new()
+        {
+            Id = "checked", Kind = "value", Objective = "Require a record before reading its items.",
+            Requires = new() { Kind = "predicate", Predicate = "not_equal",
+                Items = [new() { Kind = "output", Source = "choose", Port = "record" }, new() { Kind = "null" }] },
+            Outputs = [new("rows", projection)]
+        });
+        plan.Root.Outputs[0] = new("rows", new() { Kind = "output", Source = "checked", Port = "rows" });
         var compiled = new TaskPlanCompiler().Compile(plan, catalog);
         Assert.Empty(compiled.Diagnostics);
-        Assert.True(TaskPlanCompiler.HasFieldInterface(schema));
         Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph!, catalog));
         var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog);
         var workflow = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml)).Workflows["main"];
@@ -52,7 +66,7 @@ public sealed class NullableUnionFieldTests
         Assert.False((await engine.ExecuteAsync(workflow, new JsonObject { ["include"] = false }, PlannerFixture.Ct)).Success);
         observed = null;
         Assert.False((await engine.ExecuteAsync(workflow, new JsonObject { ["include"] = true }, PlannerFixture.Ct)).Success);
-        plan.Root.Outputs[0].Value.Port = "missing";
+        projection.Port = "missing";
         Assert.Contains(new TaskPlanCompiler().Compile(plan, catalog).Diagnostics, d => d.Code == "TASK_FIELD_UNKNOWN");
     }
 

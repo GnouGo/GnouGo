@@ -15,12 +15,13 @@ Direct bindings, object/array assembly and checked projections retain their nati
 A source-less input binding forwards the accepted input object intact, so confirmation
 does not materialize omitted optional inputs or turn them into nulls. It grants no artifact provenance.
 
-Field discovery and compilation treat a nullable object consistently across
-type arrays and nested `anyOf` or `oneOf` declarations. At least one object
-must remain after excluding null. Every remaining alternative must declare the
-requested field. The checked projection still reads the original container and
-fails if it is null or the field is absent. The selected field keeps its own
-type, constraints and nullability.
+Field discovery can offer a guarded projection through nested `anyOf` or
+`oneOf` declarations when the non-null alternatives expose object fields.
+For a union with a null branch, the compiler requires a non-null guard on the
+exact container before selecting a field. An unrelated guard or the wrong side
+of a short-circuit expression leaves the null branch reachable. Every reachable
+alternative must declare the field. The checked projection still reads the
+original container and preserves the field's type, constraints and nullability.
 
 Existing validation now checks complete operation requests, local-workflow arguments
 and every exported value before lowering. This includes conditional JSON Schema
