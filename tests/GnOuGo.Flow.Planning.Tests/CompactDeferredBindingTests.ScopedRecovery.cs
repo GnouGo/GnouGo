@@ -62,6 +62,7 @@ public sealed partial class CompactDeferredBindingTests
             var original = PlanningConstruction.Clone(state.Plan);
             var originalHash = PlanningConstruction.Hash(original);
             var originalBasis = PlanningCompactConstruction.DecisionBasis(state);
+            Assert.Equal(["consume", "produce"], PlanningConstruction.RollbackImpact(state.Plan, "produce"));
             PlanningConstruction.Rollback(state, "produce", "Rebuild the typed producer and its dependent in their original branch.");
             Assert.Empty(construction.Checkpoints[0].InvalidatedTaskIds);
             Assert.Equal(["produce", "consume"], construction.Checkpoints[1].InvalidatedTaskIds);

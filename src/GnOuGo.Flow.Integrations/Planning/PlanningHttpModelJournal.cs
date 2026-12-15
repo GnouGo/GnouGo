@@ -16,6 +16,16 @@ public interface IPlanningPreDispatchEvidence
     Task<bool> IsUnsentAsync(PlanningRequest owner, LLMRequest issued, CancellationToken ct);
 }
 
+/// <summary>
+/// A metered host can check its outer ledger under its dispatch lock before committing
+/// the first application hold. It must await reserve exactly once before dispatch.
+/// Physical admission and receipt recovery still use both HTTP journals.
+/// </summary>
+public interface IPlanningFirstAttemptAdmission : ILLMClient
+{
+    Task<LLMResponse> CallWithAdmissionAsync(LLMRequest request, Func<CancellationToken, Task> reserve, CancellationToken ct);
+}
+
 /// <summary>Encrypted physical attempts beneath the existing leased planning request journal.</summary>
 public sealed class PlanningHttpModelJournal(
     IKeyVaultRecordStore records, LLMUsageBudgetScope budget, PlanningRequest planning,
@@ -72,6 +82,19 @@ public sealed class PlanningHttpModelJournal(
     {
         PlanningTransportPolicies.ValidateIssued(request, planning);
         var record = await ReadAsync(ct);
+        var admission = record is null ? client as IPlanningFirstAttemptAdmission : null;
+        var committed = false;
+        var started = 0;
+        async Task CommitAsync(CancellationToken token)
+        {
+            if (Interlocked.Exchange(ref started, 1) != 0 || record is null ||
+                record["request_hash"]!.ToString() != RequestHash) throw Conflict();
+            token.ThrowIfCancellationRequested();
+            if (DateTimeOffset.UtcNow >= deadlineUtc) throw Exhausted();
+            await WriteAsync(record, token);
+            await ReserveAsync(1, token);
+            committed = true;
+        }
         if (record is null)
         {
             if (!allowInitialize) throw Unknown();
@@ -89,8 +112,7 @@ public sealed class PlanningHttpModelJournal(
                 ["output_ceiling"] = Output, ["reserved_attempts"] = 1,
                 ["transport"] = null
             };
-            await WriteAsync(record, ct);
-            await ReserveAsync(1, ct);
+            if (admission is null) await CommitAsync(ct);
         }
         else
         {
@@ -118,7 +140,9 @@ public sealed class PlanningHttpModelJournal(
         }, policy.IndependentGenerationMaxElapsedMilliseconds, maxStructuralWhitespaceRegenerations:
             request.StructuredOutputSchema is null ? null : policy.MaxStructuralWhitespaceRegenerations,
             retryInterruptedPlanning: request.StructuredOutputStrict == true && !request.DisableTransportRetries).Activate();
-        var response = await client.CallAsync(request, deadline.Token);
+        var response = admission is null ? await client.CallAsync(request, deadline.Token) :
+            await admission.CallWithAdmissionAsync(request, CommitAsync, deadline.Token);
+        if (admission is not null && !committed) throw Conflict();
         using var flush = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         record = await ReadAsync(flush.Token) ?? throw Conflict();
         var state = Transport(record);

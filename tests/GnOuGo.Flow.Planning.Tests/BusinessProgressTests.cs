@@ -9,6 +9,39 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class BusinessProgressTests
 {
     [Theory]
+    [InlineData("ABA", 2, 3)]
+    [InlineData("ABAB", 2, 4)]
+    [InlineData("ABCA", 3, 4)]
+    [InlineData("ABC", 0, 0)]
+    [InlineData("AA", 1, 2)]
+    public void CyclesRequireUnchangedUsefulStateAndConsecutiveCompletedAttempts(string actions, int period, int calls)
+    {
+        var state = PlannerFixture.Session();
+        state.Request.Options["diagnostic_progress_policy"] = "advisory-v1";
+        state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
+        state.RequestMeasurements = [];
+        foreach (var (index, action) in actions.Index())
+        {
+            var id = "issued-" + index;
+            state.RequestMeasurements.Add(new() { RequestId = id, Phase = "construction_implementation",
+                Admission = "admitted", Result = "complete", Transitions = [new(index, "administrative", 0, 0, 0, index + 1)] });
+            PlanningProgress.AssessAttempt(state, "construction_implementation", new JsonObject
+            {
+                ["evidenceRequests"] = new JsonArray("page:" + action), ["reason"] = "Cosmetic change " + index
+            }, id);
+        }
+        state = PlannerFixture.Clone(state);
+        Assert.Equal((period, calls), PlanningProgress.RepeatedCycle(state));
+        if (period == 0) return;
+        var previous = state.RequestMeasurements![^2];
+        previous.Result = null;
+        Assert.Equal(default, PlanningProgress.RepeatedCycle(state));
+        previous.Result = "complete";
+        previous.Transitions = [new(1, "new_evidence", 1, 0, 0, 0)];
+        Assert.Equal(default, PlanningProgress.RepeatedCycle(state));
+    }
+
+    [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]
     [InlineData(false, false)]

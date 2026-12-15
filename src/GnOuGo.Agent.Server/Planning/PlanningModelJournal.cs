@@ -105,10 +105,11 @@ internal sealed class PlanningModelJournal(
             await PlanningJournalObservation.PublishAsync(observer, RequestCollection, tenantId, sessionId, row.PayloadKey, saved.Value, saved.UpdatedAt.UtcTicks);
         }
         else db.Attach(row);
+        MeasuredClient measured = inner is IPlanningFirstAttemptAdmission metered
+            ? new MeasuredAdmissionClient(metered, tenantId) : new MeasuredClient(inner, tenantId);
         var response = journaled
-            ? await HttpJournal(request)
-                .CallAsync(new MeasuredClient(inner, tenantId), allowInitialize: existing is null, ct)
-            : await budget.CallAsync(new MeasuredClient(inner, tenantId), estimator, request, "workflow.plan.typed.model", ct);
+            ? await HttpJournal(request).CallAsync(measured, allowInitialize: existing is null, ct)
+            : await budget.CallAsync(measured, estimator, request, "workflow.plan.typed.model", ct);
         using var flush = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         // Publish replayable evidence only after its usage is durable. Neither flush
         // inherits a cancellation that arrived alongside the completed response.
@@ -133,12 +134,22 @@ internal sealed class PlanningModelJournal(
                 }
     }
 
-    private sealed class MeasuredClient(ILLMClient client, string tenant) : ILLMClient
+    private sealed class MeasuredAdmissionClient(IPlanningFirstAttemptAdmission metered, string tenant)
+        : MeasuredClient(metered, tenant), IPlanningFirstAttemptAdmission
     {
-        public async Task<LLMResponse> CallAsync(LLMRequest request, CancellationToken ct)
+        public Task<LLMResponse> CallWithAdmissionAsync(LLMRequest request, Func<CancellationToken, Task> reserve, CancellationToken ct)
+            => MeasureAsync(request, () => ((IPlanningFirstAttemptAdmission)Inner).CallWithAdmissionAsync(request, reserve, ct));
+    }
+
+    private class MeasuredClient(ILLMClient client, string tenant) : ILLMClient
+    {
+        protected ILLMClient Inner => client;
+        public Task<LLMResponse> CallAsync(LLMRequest request, CancellationToken ct) => MeasureAsync(request, () => client.CallAsync(request, ct));
+
+        protected async Task<LLMResponse> MeasureAsync(LLMRequest request, Func<Task<LLMResponse>> call)
         {
             var started = Stopwatch.StartNew();
-            try { return await client.CallAsync(request, ct); }
+            try { return await call(); }
             finally
             {
                 ProviderDuration.Record(started.Elapsed.TotalSeconds, new KeyValuePair<string, object?>("gen_ai.operation.name", "chat"),

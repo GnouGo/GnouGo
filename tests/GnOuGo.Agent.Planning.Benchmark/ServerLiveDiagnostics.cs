@@ -342,8 +342,10 @@ internal static partial class ServerLiveDiagnostics
                 $"--TypedWorkflowPlanning:PhasePolicy:{pair.Item1}:OutputTokens={pair.Item2.OutputTokens}",
                 $"--TypedWorkflowPlanning:PhasePolicy:{pair.Item1}:Reasoning={pair.Item2.Reasoning}" })).ToArray();
         }
+        var stall = new QualificationCancellation(run);
         await using var app = GnOuGoAgentWebHost.BuildForRunIndex(hostArgs, "http://127.0.0.1:0", Path.Combine(root, "src/GnOuGo.Agent.Server"),
             services => {
+                if (planning) services.AddSingleton<IPlanningCancellationPolicy>(stall);
                 services.AddSingleton<IPlanningDiscoveryRecoveryGuard>(new RetainedDiscoveryGuard(campaign));
                 if (diagnosticExecution)
                     services.AddSingleton<ILLMUsageBudgetScopeFactory>(sp => new ConfiguredExecutionBudgetFactory(
@@ -1256,6 +1258,8 @@ internal static partial class ServerLiveDiagnostics
                             reportedWarnings = warnings.Count;
                         }
                         if (scenario == ReviewBoundaryQualification.Scenario) report["unchanged_plan_review"] = ReviewBoundaryQualification.Evidence(state);
+                        if (state.Status == PlanningStatus.Cancelled && stall.Reproduction is { } reproduction)
+                            report["stalled_decisions"] = reproduction.DeepClone();
                         report["session"] = JsonSerializer.SerializeToNode(state, PlanningJsonContext.Default.PlanningSession);
                         report["result"] = new JsonObject { ["status"] = state.Status, ["calls"] = state.ModelCalls, ["repairs"] = state.ReplanAttempts,
                             ["execution_status"] = "not_started", ["execution_correct"] = false };
@@ -2198,20 +2202,57 @@ internal static partial class ServerLiveDiagnostics
         process.StandardInput.Write(JsonSerializer.Serialize(new { launch = launch.AbsoluteUri, url = url.TrimEnd('/'), session = id, output, agent, inputs, awaitPlanningClarification, awaitScopedRevision, fileDownloads, mode = agent is not null ? "execute" : id is null ? "readiness" : "observe" }));
         process.StandardInput.Close(); return process;
     }
+    internal sealed class QualificationCancellation(string run) : IPlanningCancellationPolicy
+    {
+        internal JsonObject? Reproduction { get; private set; }
+
+        public bool ShouldCancel(PlanningSession state)
+        {
+            if (state.Request.TenantId != "benchmark" || state.Request.Name != run ||
+                state.Status != PlanningStatus.Generating || state.PendingCall is not null ||
+                !PlanningOptimizationThresholds.RepeatsAdvisory(state) ||
+                state.Construction?.Limits.MaxNonProductiveModelCalls is not (> 0 and var target) ||
+                state.Construction.Compact?.Progress is not { } progress || progress.NonProductiveModelCalls < target ||
+                state.Usage is not { UncertainCalls: 0, JournaledAttempts: { Count: > 0 } journal } ||
+                journal.Values.Any(attempt => attempt.VerifiedUsage is null)) return false;
+            var (period, calls) = PlanningProgress.RepeatedCycle(state);
+            if (period == 0 || calls < 2 * period || calls < Math.Max(3, target)) return false;
+            var attempts = state.StrategyAttempts!.TakeLast(calls).ToArray();
+            if (attempts.Any(a => a["requestId"]?.ToString() is not { } id ||
+                !journal.ContainsKey(id + ":attempt:1"))) return false;
+            Reproduction = new JsonObject
+            {
+                ["revision"] = state.Revision, ["period"] = period, ["calls"] = calls,
+                ["planHash"] = PlanningConstruction.Hash(state.Plan), ["usefulState"] = attempts[^1]["usefulState"]!.DeepClone(),
+                ["decisions"] = new JsonArray(attempts.Select(a => (JsonNode)new JsonObject
+                {
+                    ["phase"] = a["phase"]?.DeepClone(), ["identity"] = a["identity"]!.DeepClone(),
+                    ["requestHash"] = PlanningGraphCompiler.Fingerprint(a["requestId"]!.ToString())
+                }).ToArray())
+            };
+            return true;
+        }
+    }
+
     private sealed class CampaignClient(KeyVaultBenchmarkModel model, IPlanningSessionStore sessions,
-        LlmTraceCapture capture, LLMRuntimeOptionsStore options) : ILLMClient, IPlanningPreDispatchEvidence
+        LlmTraceCapture capture, LLMRuntimeOptionsStore options) : IPlanningFirstAttemptAdmission, IPlanningPreDispatchEvidence
     {
         public Task<bool> IsUnsentAsync(PlanningRequest owner, LLMRequest issued, CancellationToken ct) =>
             model.IsUnsentAsync(owner, issued, ct);
 
-        public async Task<LLMResponse> CallAsync(LLMRequest request, CancellationToken ct)
+        public Task<LLMResponse> CallAsync(LLMRequest request, CancellationToken ct) => InvokeAsync(request, null, ct);
+
+        public Task<LLMResponse> CallWithAdmissionAsync(LLMRequest request, Func<CancellationToken, Task> reserve, CancellationToken ct)
+            => InvokeAsync(request, reserve, ct);
+
+        private async Task<LLMResponse> InvokeAsync(LLMRequest request, Func<CancellationToken, Task>? reserve, CancellationToken ct)
         {
             using var invocation = LiveStageTiming.Source.StartActivity("server_model_invocation");
             var id = request.ClientRequestId?.Split(':')[0] ?? throw new PlanningConflictException("A captured Server request identity is required.");
             PlanningSession state;
             using (LiveStageTiming.Source.StartActivity("recover_server_session"))
                 state = await sessions.LoadAsync("benchmark", id, ct) ?? throw new PlanningConflictException("No owned live Server session.");
-            return await capture.CallAsync(request, options.Current, (r, token) => model.CallServerPlanningAsync(r, state, token), ct);
+            return await capture.CallAsync(request, options.Current, (r, token) => model.CallServerPlanningAsync(r, state, token, reserve), ct);
         }
     }
     internal static string DelegatedDiscoveryPolicyHash() =>

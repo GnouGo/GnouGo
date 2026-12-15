@@ -21,7 +21,7 @@ internal static partial class PlanningCompactConstruction
         if (CurrentRepeat(state) is { } attempt)
         {
             context["repeatedDecision"] = RepeatContext(state, attempt);
-            instructions += "\nThe previous decision repeated on the same evidence and behavior. Choose an offered contribution to an open requirement or missing output, request a specific missing fact, or submit an offered completion claim.";
+            instructions += "\nThe same decisions produced no change. Use the displayed evidence together. Choose a different offered binding, contribution or completion claim. Ask only for a missing business fact or permission.";
         }
         AddEvidenceStall(state, context);
         if (state.Construction?.RevisionGuidance is { } guidance)
@@ -119,6 +119,11 @@ internal static partial class PlanningCompactConstruction
             ["openRequirements"] = List(open.Select(item => item.Id)), ["missingOutputs"] = List(outputs.Select(output => output.Name)) };
         if (State(state).SuspendedSteps?.LastOrDefault(Active) is { } consumer)
             result["missingPrerequisite"] = consumer.Prerequisite.Need;
+        if (PlanningProgress.RepeatedCycle(state) is { Period: > 0 } cycle)
+        {
+            result["cyclePeriod"] = cycle.Period;
+            result["cycleCalls"] = cycle.Calls;
+        }
         return result;
     }
 
@@ -160,7 +165,9 @@ internal static partial class PlanningCompactConstruction
             if (addresses.Count > 3) stalled["lastEvidenceCount"] = addresses.Count;
             if (state.Diagnostics.FirstOrDefault(d => d.Required) is { } diagnostic)
                 stalled["blocker"] = new JsonObject { ["code"] = diagnostic.Code, ["location"] = diagnostic.Location, ["message"] = diagnostic.Message };
-            stalled["next"] = "Use the displayed evidence in an offered fragment, group call or closure for an open obligation or missing output. Repeated reads of exact values already displayed are omitted from the choices. If a necessary fact is still unavailable, identify the exact prerequisite and request it.";
+            stalled["next"] = state.Phase == DiscoveryPurpose
+                ? "Bind the inspected operations needed together for this responsibility. If a contract is missing, use its exact link or a different available source."
+                : "Use the displayed evidence together for a fragment or closure. Request only a missing fact. If blocked, identify the exact prerequisite.";
         }
         context["stalledEvidence"] = stalled;
     }

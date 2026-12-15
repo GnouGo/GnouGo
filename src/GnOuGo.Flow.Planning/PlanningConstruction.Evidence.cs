@@ -64,7 +64,7 @@ internal static partial class PlanningConstruction
             "\n" + PlanningCompactConstruction.RecursiveTaskBudgetGuidance(state) +
             "\nRequest up to eight related exact evidence addresses as the only action. Read evidence that has yet to be supplied, or request only addresses in findingEvidence to reconsider the finding without editing the plan. The complete follow-up must fit its captured phase ceiling; evidence grants no edit authority." +
             (schema["properties"]!["reselectStep"]!["type"]?.ToString() == "null"
-                ? " If the necessary change is outside the issued slots, inspect the affected task. When its address appears in findingEvidence, request it alone to have the judge reconsider the correction targets on the unchanged plan. Otherwise identify the blocked task, binding and requirement in one clarification."
+                ? " If the change is outside the issued slots, inspect the affected task. Request its findingEvidence address alone for reconsideration. Clarify only missing business information or authority. Keep checkpoint, binding and rollback decisions internal."
                 : " If a tentative selection cannot implement the original requirement, use reselectStep alone with a concrete reason. Abandon keeps the scope. When offered, relocate selects the open sequence containing the direct dependencies. Both retain accepted work and requirements.") +
             (withdrawClaim ? " To check outputs produced by an accepted task, abandon this rejected completion claim and add its consuming check in the open block. The accepted tasks stay fixed and the finding returns to the judge." : ""),
             context, projected, "replan");

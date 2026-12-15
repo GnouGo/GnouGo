@@ -1,0 +1,600 @@
+{
+  "campaign": "pr120-agent-routing-20261126-30",
+  "baseline": "062778c67620cc115c0dad329fcaa7f076b42727",
+  "authorization": "user-pr121-convergence-20261215-30-eur-062778c6",
+  "authorizationEntries": 11,
+  "grantMatches": 1,
+  "fromEur": 320,
+  "toEur": 350,
+  "authorizationHash": "b53d11a10611d2f4aa976fb83127be462660266e750b315a7232842ac61c0194",
+  "authorizedAtUtc": "2026-12-15T15:35:01.6813193+00:00",
+  "coldWarmAccountingAgrees": true,
+  "supplementHttpExposureEur": 0,
+  "httpAttempts": 6237,
+  "knownCostEur": "264.0482425522564135834620813",
+  "uncertainCostEur": "14.660458991558468459632064888",
+  "uncertainAttempts": 22,
+  "historicalApplicationHoldsEur": "5.2429439430642875535400137945",
+  "openHoldEur": "0.3471080528175562581365073461",
+  "openRequest": {
+    "run": "deckcraft-062778c6-brief15",
+    "revision": 216,
+    "request": 83,
+    "httpAttempts": 0,
+    "requestFingerprint": "75e27a435dc9aace4ce148db6ff6a81d68ad52a6408d0c46a688439a2d36e9ee",
+    "previewSha256": "bafa4f4a87da69e3828b2ee1f3fe0114eb40c1c619291e266136c14b7f228562",
+    "retentionApplied": false
+  },
+  "protectedEur": "8.75",
+  "gate": "unretained_diagnostic_application_hold",
+  "admissibleEur": 0,
+  "newProviderAttempts": 0,
+  "newSpendEur": 0,
+  "retainedPresentations": {
+    "after.pptx": "3c3dfc32dcd9726789dae7669a7e7d208cb91f5ad2bb53d48130f7ad614ca542",
+    "before.pptx": "8927ad9825f1750196fd1a10ad800bb0cf1a0babaa6287eb3c539e86f53a4360"
+  },
+  "privateReviewIndependentChecks": {
+    "source": "7264a439d23f88418e0e78efdd85b53e8a025a0f",
+    "run": "code-7264a439-brief15",
+    "artifact": "2a9851cb14af1fef20472defa32c2c1aa1d9946f1955b5714c144d5f46e0d2c9",
+    "reportSha256": "1A65CD297DCD2B50A1F573BA10C741F8B49CC789AFB9A33CBC129B7BF933529E",
+    "size": 2844,
+    "observedChangedFiles": 8,
+    "totalReadSubjects": 20,
+    "verifiedHunkRanges": 3,
+    "checkoutRemoved": true,
+    "fullHistory": true,
+    "tests": 4,
+    "formMatches": true,
+    "trackedClean": true,
+    "toolEvents": 5
+  },
+  "baselineTotals": {
+    "amazon": {
+      "planning": {
+        "count": 108,
+        "cost": "3.9620164589920029756369722897"
+      },
+      "execution": {
+        "count": 0,
+        "cost": 0
+      },
+      "total": {
+        "count": 108,
+        "cost": "3.9620164589920029756369722897"
+      }
+    },
+    "code": {
+      "planning": {
+        "count": 31,
+        "cost": "0.6372326576157708759531337176"
+      },
+      "execution": {
+        "count": 7,
+        "cost": "0.5615724381625441696113074205"
+      },
+      "total": {
+        "count": 38,
+        "cost": "1.1988050957783150455644411381"
+      }
+    },
+    "deckcraft": {
+      "planning": {
+        "count": 138,
+        "cost": "5.2991677515343128138367119215"
+      },
+      "execution": {
+        "count": 0,
+        "cost": 0
+      },
+      "total": {
+        "count": 138,
+        "cost": "5.2991677515343128138367119215"
+      }
+    },
+    "all": {
+      "planning": {
+        "count": 277,
+        "cost": "9.8984168681420866654268179288"
+      },
+      "execution": {
+        "count": 7,
+        "cost": "0.5615724381625441696113074205"
+      },
+      "total": {
+        "count": 284,
+        "cost": "10.4599893063046308350381253493"
+      }
+    }
+  },
+  "runs": [
+    {
+      "run": "amazon-0406cf0e-brief15",
+      "source": "0406cf0e3893268f882bc169a951f7fc2b8a711c",
+      "plan_origin": "fresh",
+      "planning": "stopped",
+      "planning_revision": 78,
+      "accepted_checkpoints": 4,
+      "logical_planning_calls": 27,
+      "closed_requirements": 0,
+      "total_requirements": 9,
+      "bound_public_outputs": 0,
+      "required_public_outputs": 1,
+      "execution": "not_started",
+      "deliverable_verified": null,
+      "physical": [
+        {
+          "phase": "planning",
+          "httpAttempts": 27,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 356464,
+          "knownOutputTokens": 24355,
+          "measuredUsageTariffEstimateEur": "0.941914636414357448391296262"
+        }
+      ],
+      "operatorLogSha256": "c7e9bccb6af60fbacbb169f0c5a6f7226102d0506c9c292753ea87ee08c3ba75",
+      "totalSeconds": 1206,
+      "planningActiveMs": "1204125.3447",
+      "policy": "advisory-v1",
+      "nonproductiveTarget": 6,
+      "pairedReceipts": 27,
+      "originalSchemaFindings": 0,
+      "completedMeasurements": 27,
+      "discoveryCalls": 7,
+      "discoveryWithNewEvidence": 3,
+      "evidenceReads": 10,
+      "administrativeReads": 7,
+      "rejectedSteps": 0,
+      "replans": 0,
+      "draftCorrections": 0,
+      "invalidations": 1,
+      "effectiveCorrections": 0,
+      "repeatedCalls": [],
+      "repeatedInputTokens": 0,
+      "repeatedOutputTokens": 0,
+      "checkpointCalls": [
+        11,
+        14,
+        19,
+        22
+      ],
+      "milestones": {
+        "sinceAcceptedBehavior": {
+          "checkpoint": 4,
+          "logicalCalls": 5,
+          "activeMs": "149796.46239999984",
+          "estimatedCost": "0.0554881904407662265203645155",
+          "currency": "EUR"
+        },
+        "sinceClosedObligation": {
+          "sinceStart": true,
+          "logicalCalls": 27,
+          "activeMs": "1204125.3447",
+          "estimatedCost": "0.4447080156220941045192486516",
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "run": "amazon-53580743-brief15",
+      "source": "5358074385778d392daf470c9e85dea7cb6d5393",
+      "plan_origin": "fresh",
+      "planning": "stopped",
+      "planning_revision": 37,
+      "accepted_checkpoints": 1,
+      "logical_planning_calls": 14,
+      "closed_requirements": 0,
+      "total_requirements": 9,
+      "bound_public_outputs": 0,
+      "required_public_outputs": 1,
+      "execution": "not_started",
+      "deliverable_verified": null,
+      "physical": [
+        {
+          "phase": "planning",
+          "httpAttempts": 14,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 151534,
+          "knownOutputTokens": 7620,
+          "measuredUsageTariffEstimateEur": "0.3877022503254602938441510136"
+        }
+      ],
+      "operatorLogSha256": "d155e7a12257fcc30215efb0baf7a127a67c36ffb69a52f4d6901304a948d5e2",
+      "totalSeconds": 483,
+      "planningActiveMs": "481918.02869999997",
+      "policy": "advisory-v1",
+      "nonproductiveTarget": 6,
+      "pairedReceipts": 14,
+      "originalSchemaFindings": 0,
+      "completedMeasurements": 14,
+      "discoveryCalls": 5,
+      "discoveryWithNewEvidence": 2,
+      "evidenceReads": 3,
+      "administrativeReads": 1,
+      "rejectedSteps": 0,
+      "replans": 0,
+      "draftCorrections": 0,
+      "invalidations": 0,
+      "effectiveCorrections": 0,
+      "repeatedCalls": [],
+      "repeatedInputTokens": 0,
+      "repeatedOutputTokens": 0,
+      "checkpointCalls": [
+        10
+      ],
+      "milestones": {
+        "sinceAcceptedBehavior": {
+          "checkpoint": 1,
+          "logicalCalls": 4,
+          "activeMs": "119743.6643",
+          "estimatedCost": "0.0484628975265017667844522968",
+          "currency": "EUR"
+        },
+        "sinceClosedObligation": {
+          "sinceStart": true,
+          "logicalCalls": 14,
+          "activeMs": "481918.02869999997",
+          "estimatedCost": "0.176338106750976380881532453",
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "run": "amazon-67661946-brief15",
+      "source": "67661946e3a79eacaf32da43ba29f9e0a2667d4b",
+      "plan_origin": "fresh",
+      "planning": "cancelled",
+      "planning_revision": 165,
+      "accepted_checkpoints": 5,
+      "logical_planning_calls": 67,
+      "closed_requirements": 0,
+      "total_requirements": 11,
+      "bound_public_outputs": 0,
+      "required_public_outputs": 1,
+      "execution": "not_started",
+      "deliverable_verified": null,
+      "physical": [
+        {
+          "phase": "planning",
+          "httpAttempts": 67,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 1044195,
+          "knownOutputTokens": 44079,
+          "measuredUsageTariffEstimateEur": "2.6323995722521852334015250141"
+        }
+      ],
+      "operatorLogSha256": "be8e0a7f4e36c336887f3dade2dea77dfaadffe7aa7313adbe4d4afccc66341a",
+      "totalSeconds": 3504,
+      "planningActiveMs": "3187545.0253",
+      "policy": "advisory-v1",
+      "nonproductiveTarget": 6,
+      "pairedReceipts": 67,
+      "originalSchemaFindings": 0,
+      "completedMeasurements": 67,
+      "discoveryCalls": 12,
+      "discoveryWithNewEvidence": 4,
+      "evidenceReads": 37,
+      "administrativeReads": 29,
+      "rejectedSteps": 3,
+      "replans": 5,
+      "draftCorrections": 1,
+      "invalidations": 0,
+      "effectiveCorrections": 2,
+      "repeatedCalls": [
+        11,
+        39,
+        65,
+        66
+      ],
+      "repeatedInputTokens": 61975,
+      "repeatedOutputTokens": 1299,
+      "checkpointCalls": [
+        17,
+        22,
+        29,
+        49,
+        52
+      ],
+      "milestones": {
+        "sinceAcceptedBehavior": {
+          "checkpoint": 5,
+          "logicalCalls": 15,
+          "activeMs": "1103073.9212999996",
+          "estimatedCost": "0.2994774037567416775153431281",
+          "currency": "EUR"
+        },
+        "sinceClosedObligation": {
+          "sinceStart": true,
+          "logicalCalls": 67,
+          "activeMs": "3187545.0253",
+          "estimatedCost": "1.175925237121071229310024177",
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "run": "code-3da6a29a-brief15",
+      "source": "3da6a29af16afa98e76c76e3cba1bdc016da55a1",
+      "plan_origin": "fresh",
+      "planning": "cancelled",
+      "planning_revision": 11,
+      "accepted_checkpoints": 0,
+      "logical_planning_calls": 4,
+      "closed_requirements": 0,
+      "total_requirements": 1,
+      "bound_public_outputs": null,
+      "required_public_outputs": 1,
+      "execution": "not_started",
+      "deliverable_verified": null,
+      "physical": [
+        {
+          "phase": "planning",
+          "httpAttempts": 4,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 12773,
+          "knownOutputTokens": 3807,
+          "measuredUsageTariffEstimateEur": "0.047393992932862190812720848"
+        }
+      ],
+      "operatorLogSha256": "799fd56917aa84668aa1d650cb59f41108fc290a6a3beee230b0b374b1882eac",
+      "totalSeconds": 189,
+      "planningActiveMs": "183034.7429",
+      "policy": "advisory-v1",
+      "nonproductiveTarget": 6,
+      "pairedReceipts": 4,
+      "originalSchemaFindings": 0,
+      "completedMeasurements": 4,
+      "discoveryCalls": 1,
+      "discoveryWithNewEvidence": 0,
+      "evidenceReads": 0,
+      "administrativeReads": 0,
+      "rejectedSteps": 0,
+      "replans": 0,
+      "draftCorrections": 0,
+      "invalidations": 0,
+      "effectiveCorrections": 0,
+      "repeatedCalls": [],
+      "repeatedInputTokens": 0,
+      "repeatedOutputTokens": 0,
+      "checkpointCalls": [],
+      "milestones": {
+        "sinceAcceptedBehavior": {
+          "sinceStart": true,
+          "logicalCalls": 4,
+          "activeMs": "183034.7429",
+          "estimatedCost": "0.0295778315045564441138181141",
+          "currency": "EUR"
+        },
+        "sinceClosedObligation": {
+          "sinceStart": true,
+          "logicalCalls": 4,
+          "activeMs": "183034.7429",
+          "estimatedCost": "0.0295778315045564441138181141",
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "run": "code-7264a439-brief15",
+      "source": "7264a439d23f88418e0e78efdd85b53e8a025a0f",
+      "plan_origin": "fresh",
+      "planning": "final_review",
+      "planning_revision": 76,
+      "accepted_checkpoints": 4,
+      "logical_planning_calls": 27,
+      "closed_requirements": 5,
+      "total_requirements": 5,
+      "bound_public_outputs": 1,
+      "required_public_outputs": 1,
+      "execution": "completed",
+      "deliverable_verified": true,
+      "physical": [
+        {
+          "phase": "planning",
+          "httpAttempts": 27,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 221459,
+          "knownOutputTokens": 16133,
+          "measuredUsageTariffEstimateEur": "0.5898386646829086851404128696"
+        },
+        {
+          "phase": "execution",
+          "httpAttempts": 7,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 237440,
+          "knownOutputTokens": 2063,
+          "measuredUsageTariffEstimateEur": "0.5615724381625441696113074205"
+        }
+      ],
+      "operatorLogSha256": "372fd2089563074fe6bab0b0f57365665c1054811cf1a50abf1c1cccefebf2cd",
+      "totalSeconds": 1203,
+      "planningActiveMs": "758516.2587000001",
+      "policy": "advisory-v1",
+      "nonproductiveTarget": 6,
+      "pairedReceipts": 27,
+      "originalSchemaFindings": 0,
+      "completedMeasurements": 27,
+      "discoveryCalls": 5,
+      "discoveryWithNewEvidence": 3,
+      "evidenceReads": 12,
+      "administrativeReads": 6,
+      "rejectedSteps": 0,
+      "replans": 0,
+      "draftCorrections": 0,
+      "invalidations": 0,
+      "effectiveCorrections": 0,
+      "repeatedCalls": [],
+      "repeatedInputTokens": 0,
+      "repeatedOutputTokens": 0,
+      "checkpointCalls": [
+        14,
+        18,
+        25,
+        27
+      ],
+      "milestones": {
+        "sinceAcceptedBehavior": {
+          "checkpoint": 1,
+          "logicalCalls": 13,
+          "activeMs": "307861.2266000001",
+          "estimatedCost": "0.1133122559047796168867398179",
+          "currency": "EUR"
+        },
+        "sinceClosedObligation": {
+          "checkpoint": 4,
+          "logicalCalls": 0,
+          "activeMs": 0,
+          "estimatedCost": "0E-28",
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "run": "deckcraft-7264a439-brief15",
+      "source": "7264a439d23f88418e0e78efdd85b53e8a025a0f",
+      "plan_origin": "fresh",
+      "planning": "cancelled",
+      "planning_revision": 162,
+      "accepted_checkpoints": 5,
+      "logical_planning_calls": 56,
+      "closed_requirements": 0,
+      "total_requirements": 1,
+      "bound_public_outputs": 0,
+      "required_public_outputs": 6,
+      "execution": "not_started",
+      "deliverable_verified": null,
+      "physical": [
+        {
+          "phase": "planning",
+          "httpAttempts": 56,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 847038,
+          "knownOutputTokens": 33959,
+          "measuredUsageTariffEstimateEur": "2.1270132043890645341268365261"
+        }
+      ],
+      "operatorLogSha256": "c4bc5787e2d296728d57dc8550ff4311874f657c8703ed3c02d1cec0cbcd9b5e",
+      "totalSeconds": 1508,
+      "planningActiveMs": "1496071.5712000004",
+      "policy": "advisory-v1",
+      "nonproductiveTarget": 6,
+      "pairedReceipts": 56,
+      "originalSchemaFindings": 0,
+      "completedMeasurements": 55,
+      "discoveryCalls": 22,
+      "discoveryWithNewEvidence": 5,
+      "evidenceReads": 23,
+      "administrativeReads": 17,
+      "rejectedSteps": 8,
+      "replans": 8,
+      "draftCorrections": 5,
+      "invalidations": 0,
+      "effectiveCorrections": 0,
+      "repeatedCalls": [
+        17,
+        50
+      ],
+      "repeatedInputTokens": 31862,
+      "repeatedOutputTokens": 547,
+      "checkpointCalls": [
+        31,
+        32,
+        33,
+        34,
+        40
+      ],
+      "milestones": {
+        "sinceAcceptedBehavior": {
+          "checkpoint": 5,
+          "logicalCalls": 16,
+          "activeMs": "369307.6717000003",
+          "estimatedCost": "0.2184796354844708945508647945",
+          "currency": "EUR"
+        },
+        "sinceClosedObligation": {
+          "sinceStart": true,
+          "logicalCalls": 56,
+          "activeMs": "1496071.5712000004",
+          "estimatedCost": "0.9455393342012274502510693696",
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "run": "deckcraft-062778c6-brief15",
+      "source": "062778c67620cc115c0dad329fcaa7f076b42727",
+      "plan_origin": "fresh",
+      "planning": "stopped",
+      "planning_revision": 216,
+      "accepted_checkpoints": 7,
+      "logical_planning_calls": 83,
+      "closed_requirements": 0,
+      "total_requirements": 16,
+      "bound_public_outputs": 1,
+      "required_public_outputs": 5,
+      "execution": "not_started",
+      "deliverable_verified": null,
+      "physical": [
+        {
+          "phase": "planning",
+          "httpAttempts": 82,
+          "unresolvedAttempts": 0,
+          "knownInputTokens": 1274650,
+          "knownOutputTokens": 44942,
+          "measuredUsageTariffEstimateEur": "3.1721545471452482797098753954"
+        }
+      ],
+      "operatorLogSha256": "de48f5c224c77f310655bcf80a02f47442296a30142036b82d66a70527d0f5cc",
+      "totalSeconds": 2318,
+      "planningActiveMs": "2296204.4224000005",
+      "policy": "advisory-v1",
+      "nonproductiveTarget": 6,
+      "pairedReceipts": 82,
+      "originalSchemaFindings": 0,
+      "completedMeasurements": 82,
+      "discoveryCalls": 35,
+      "discoveryWithNewEvidence": 10,
+      "evidenceReads": 44,
+      "administrativeReads": 33,
+      "rejectedSteps": 4,
+      "replans": 6,
+      "draftCorrections": 2,
+      "invalidations": 0,
+      "effectiveCorrections": 1,
+      "repeatedCalls": [
+        60,
+        61,
+        81,
+        82
+      ],
+      "repeatedInputTokens": 70515,
+      "repeatedOutputTokens": 520,
+      "checkpointCalls": [
+        14,
+        15,
+        18,
+        34,
+        40,
+        46,
+        50
+      ],
+      "milestones": {
+        "sinceAcceptedBehavior": {
+          "checkpoint": 7,
+          "logicalCalls": 33,
+          "activeMs": "839976.7249",
+          "estimatedCost": null,
+          "currency": "EUR"
+        },
+        "sinceClosedObligation": {
+          "sinceStart": true,
+          "logicalCalls": 83,
+          "activeMs": "2296204.4224000005",
+          "estimatedCost": null,
+          "currency": null
+        }
+      }
+    }
+  ]
+}

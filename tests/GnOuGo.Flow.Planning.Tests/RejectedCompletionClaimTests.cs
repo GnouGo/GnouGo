@@ -209,6 +209,10 @@ public sealed class RejectedCompletionClaimTests
             Assert.Equal(PlanningCompactConstruction.ImplementationPurpose, purpose);
             var schema = request.StructuredOutputSchema!.AsObject();
             Assert.NotNull(schema["properties"]!["rollback"]);
+            var context = JsonNode.Parse(request.Prompt[(request.Prompt.LastIndexOf('\n') + 1)..])!;
+            var impact = Assert.Single(context["reselection"]!["rollbackImpact"]!.AsArray());
+            Assert.Equal("compute", impact!["taskId"]!.ToString());
+            Assert.Equal("compute", Assert.Single(impact["rebuildTaskIds"]!.AsArray())!.ToString());
             var answer = new JsonObject { ["baseHash"] = baseline, ["rollback"] = rollback.DeepClone() };
             return new() { Json = PlanningCorpus.Transport(answer, schema, schema) };
         };

@@ -20,6 +20,41 @@ public sealed class PlanningHttpJournalTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Theory]
+    [InlineData("ABABAB", true)]
+    [InlineData("ABCABC", true)]
+    [InlineData("ABCDEF", false)]
+    [InlineData("ABABAB", false, "pending")]
+    [InlineData("ABABAB", false, "unknown")]
+    [InlineData("ABABAB", false, "new_fact")]
+    [InlineData("ABABAB", false, "historical")]
+    public void QualificationStopsOnlyASettledCycleAtTheCapturedTarget(string actions, bool stop, string? except = null)
+    {
+        var state = new PlanningSession { Request = new() { TenantId = "benchmark", Name = "run", SessionId = "session" },
+            Status = PlanningStatus.Generating, Construction = new() { Compact = new() { Progress = new() { NonProductiveModelCalls = 6 } },
+                Limits = new() { MaxNonProductiveModelCalls = 6 } }, StrategyAttempts = [], RequestMeasurements = [] };
+        state.Request.Options["optimization_threshold_policy"] = "diagnostic-v1";
+        if (except != "historical") state.Request.Options["diagnostic_progress_policy"] = "advisory-v1";
+        var journal = new Dictionary<string, LLMJournaledAttempt>();
+        var basis = PlanningProgress.Fingerprint(state);
+        foreach (var (index, action) in actions.Index())
+        {
+            var id = "session:" + index;
+            state.StrategyAttempts.Add(new() { ["identity"] = action.ToString(), ["requestId"] = id,
+                ["usefulState"] = basis, ["repeated"] = actions[..index].Contains(action) });
+            state.RequestMeasurements.Add(new() { RequestId = id, Admission = "admitted", Result = "complete",
+                Transitions = [new(index, "administrative", except == "new_fact" && index == 4 ? 1 : 0, 0, 0, index + 1)] });
+            journal[id + ":attempt:1"] = new(200, 30, 0.1m, 0.12m)
+            { VerifiedUsage = except == "unknown" && index == 2 ? null : new(100, 10, 110, 0.025m, 0.03m, "receipt") };
+        }
+        state.Usage = new() { JournaledAttempts = journal };
+        if (except == "pending") state.PendingCall = new() { Id = "next", Purpose = "construction_implementation", Request = new() };
+        var policy = new ServerLiveDiagnostics.QualificationCancellation("run");
+        Assert.Equal(stop, policy.ShouldCancel(state));
+        Assert.Equal(stop, policy.Reproduction is not null);
+        Assert.Equal(PlanningStatus.Generating, state.Status);
+    }
+
+    [Theory]
     [InlineData(false, false)] [InlineData(true, false)]
     [InlineData(false, true)] [InlineData(true, true)]
     public async Task CapturedIndependentGenerationPreservesUnknownHoldAndColdRecoverySettlesOnlyOnce(bool workflow, bool streaming)
@@ -564,6 +599,86 @@ public sealed class PlanningHttpJournalTests
     private sealed class CampaignClient(Func<LLMRequest, CancellationToken, Task<LLMResponse>> call) : ILLMClient
     {
         public Task<LLMResponse> CallAsync(LLMRequest request, CancellationToken ct) => call(request, ct);
+    }
+
+    private sealed class MeteredClient(Func<LLMRequest, Func<CancellationToken, Task>, CancellationToken, Task<LLMResponse>> call)
+        : IPlanningFirstAttemptAdmission
+    {
+        public Task<LLMResponse> CallAsync(LLMRequest request, CancellationToken ct) =>
+            throw new InvalidOperationException("Unexpected dispatch outside first admission.");
+        public Task<LLMResponse> CallWithAdmissionAsync(LLMRequest request, Func<CancellationToken, Task> reserve, CancellationToken ct)
+            => call(request, reserve, ct);
+    }
+
+    [Theory]
+    [InlineData("supplement_spending_limit")]
+    [InlineData("execution_verification_reserve")]
+    [InlineData("campaign_spending_limit")]
+    [InlineData("interrupted")]
+    [InlineData("committed")]
+    [InlineData("duplicate")]
+    [InlineData("accepted")]
+    public async Task CampaignFirstAdmissionPrecedesApplicationJournalAndPreservesCrashBarriers(string outcome)
+    {
+        await using var host = await Host.CreateAsync(false, [200]);
+        await host.OpenAsync();
+        host.Planning.TenantId = "benchmark";
+        var campaign = new BenchmarkCampaign(host.Fixture.Records, "first-admission");
+        if (outcome == "supplement_spending_limit")
+        {
+            await campaign.ExtendBudgetAsync(50m, 60m, "new-grant", Ct);
+            await campaign.LimitToSupplementAsync("new-grant", Ct);
+        }
+        var request = host.Issue();
+        var budget = new LLMUsageBudgetScope(new() { MaxCalls = 8, MaxEstimatedCostUsd = 100m },
+            sink: new PlanningBudgetSink(host.Fixture.Records, "benchmark", host.Planning.SessionId));
+        var policy = new JsonObject { ["execution_verification_reserve_eur"] = 8.75m };
+        var journal = new BenchmarkHttpJournal(campaign, request.ClientRequestId!, 4096, 128,
+            outcome == "execution_verification_reserve" ? 42m : 2m,
+            reviewCostHeadroom: outcome == "campaign_spending_limit" ? 49m : 0m, effectiveTransportPolicy: policy);
+        var client = new MeteredClient(async (issued, commit, token) =>
+            await campaign.CallAsync(issued, async preflight =>
+            {
+                await journal.PrepareAsync(preflight);
+                await journal.VerifyFirstPlanningCostAsync(preflight);
+                if (outcome == "interrupted") throw new IOException();
+                await commit(preflight);
+                if (outcome == "duplicate") await commit(preflight);
+                if (outcome == "committed") throw new IOException();
+            }, async dispatch =>
+            {
+                Assert.Single(budget.Snapshot.JournaledAttempts!);
+                using var both = LLMHttpRetryContext.RequireAdditionalJournal(journal);
+                return await host.Client.CallAsync(issued, dispatch);
+            }, token));
+        PlanningModelJournal Open() => new(client, host.Fixture, host.Records, "benchmark", host.Planning.SessionId,
+            budget, new Estimator(), host.Planning.Generation, capabilities: host.Client, planning: host.Planning);
+        if (outcome == "accepted")
+        {
+            var result = await Open().CallAsync(request, Ct);
+            Assert.Equal(Serialize(result), Serialize(await Open().CallAsync(request, Ct)));
+            Assert.Single(host.Handler.Bodies);
+            Assert.NotNull(Assert.Single(budget.Snapshot.JournaledAttempts!).Value.VerifiedUsage);
+            return;
+        }
+        if (outcome is "interrupted" or "committed")
+            await Assert.ThrowsAsync<IOException>(() => Open().CallAsync(request, Ct));
+        else if (outcome == "duplicate")
+            await Assert.ThrowsAsync<PlanningConflictException>(() => Open().CallAsync(request, Ct));
+        else
+        {
+            var error = await Assert.ThrowsAsync<WorkflowRuntimeException>(() => Open().CallAsync(request, Ct));
+            Assert.Equal(outcome, error.Details!["reason"]!.ToString());
+            Assert.Equal("not_started", error.Details["dispatch_status"]!.ToString());
+        }
+        var held = outcome is "committed" or "duplicate";
+        var transport = await host.Fixture.Records.GetAsync(PlanningModelJournal.HttpCollection, "benchmark", request.ClientRequestId!, "test", Ct);
+        Assert.Equal(held, transport is not null);
+        Assert.Empty((await journal.LoadAsync(Ct))!.Attempts);
+        Assert.Null(await campaign.LoadAsync("planning-evaluation-requests", request.ClientRequestId!, Ct));
+        await Assert.ThrowsAsync<WorkflowRuntimeException>(() => Open().CallAsync(request, Ct));
+        Assert.Empty(host.Handler.Bodies);
+        Assert.Equal(held ? 1 : 0, budget.Snapshot.JournaledAttempts?.Count ?? 0);
     }
 
     private sealed class DispatchWitness(bool confirmed) : IPlanningPreDispatchEvidence

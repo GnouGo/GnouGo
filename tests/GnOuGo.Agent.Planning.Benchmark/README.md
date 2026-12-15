@@ -107,6 +107,25 @@ A read-only campaign census is available through `decision-replay --all-original
 
 Use `extend-budget` under the campaign lease with the fixed old and new ceilings and a stable authorization reference. Pass that reference to `--limit-to-supplement` on each live worker, including a resumed worker. Physical admission counts the full HTTP exposure of requests updated since the grant, any application reservations outside HTTP accounting, and the protected execution reserve during planning. This additional check covers execution attempts and retries across worker restarts. The campaign-wide ceiling continues to cover the full history.
 
+For a new Server planning request the metered client prepares its exact campaign
+journal and checks the first attempt under the dispatch lock before committing the
+application hold. An unstarted prepared journal is checked again after restart.
+Physical publication rechecks the balances for every attempt. Interruption after
+the application write, uncertain sends and pre-existing holds retain their usual
+recovery requirements. A failed preflight never releases an older hold.
+
+The live qualification driver can cancel a settled diagnostic session under the
+session lease. It requires a contiguous cycle of administrative decisions spanning
+at least two periods, three calls and the captured nonproductive target. Missing
+receipts, pending work or unverified usage prevent this stop. The report's
+`stalled_decisions` records the revision, plan and decision fingerprints for offline
+reproduction. Inspect the retained decisions before any fresh attempt.
+For a single run, `decision-replay --original-receipts` includes the captured
+progress policy, completed transition counts, administrative reads, discoveries,
+repeated tokens, effective corrections and milestone intervals where available.
+Interval estimates come from the planning session. Use the physical campaign
+ledger for cross-run costs. See the [December 15 comparison](../../docs/evidence/planner-convergence/dec15-offline.md).
+
 For a prepared first attempt refused against a supplement, preview
 `retain-uncertain-request --retention-kind admission-refused-after-campaign-preparation`
 with the exact run collection, run key and request ID. The preview verifies the

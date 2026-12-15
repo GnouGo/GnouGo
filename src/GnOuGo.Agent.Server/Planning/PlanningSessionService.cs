@@ -19,6 +19,12 @@ using Microsoft.Extensions.Options;
 
 namespace GnOuGo.Agent.Server.Planning;
 
+/// <summary>Optional host cancellation at a settled boundary under the session lease.</summary>
+public interface IPlanningCancellationPolicy
+{
+    bool ShouldCancel(PlanningSession state);
+}
+
 /// <summary>Owns planning lifetime independently of a browser connection.</summary>
 public sealed partial class PlanningSessionService(
     IPlanningSessionStore store,
@@ -34,7 +40,7 @@ public sealed partial class PlanningSessionService(
     PlanningHostPolicy? hostPolicy = null, IEnumerable<IPlanningDiscoveryRecoveryGuard>? discoveryRecoveryGuards = null,
     IPlanningApprovalReviewProvider? approvalReviews = null, GnOuGo.Files.Core.DurableFileStore? files = null, OwnerRetentionPolicy? ownerRetention = null,
     GnOuGo.Flow.Integrations.Planning.WorkflowPlanningRuntimeFactory? workflowOwners = null,
-    IPlanningExpiredRequestEvidence? expiredRequestEvidence = null) : BackgroundService
+    IPlanningExpiredRequestEvidence? expiredRequestEvidence = null, IPlanningCancellationPolicy? cancellationPolicy = null) : BackgroundService
 {
     private readonly Channel<string> _queue = Channel.CreateUnbounded<string>();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
@@ -410,7 +416,9 @@ public sealed partial class PlanningSessionService(
                     {
                         var state = await store.LoadAsync(Tenant, id, ct);
                         if (state is null) return;
-                        if (await IsCancellationRequestedAsync(state, ct))
+                        if (await IsCancellationRequestedAsync(state, ct) ||
+                            state.Status == PlanningStatus.Generating && state.PendingCall is null &&
+                            cancellationPolicy?.ShouldCancel(state) == true)
                         {
                             await AdvanceAsync(state, new() { Kind = "cancel", ExpectedRevision = state.Revision }, ct);
                             return;

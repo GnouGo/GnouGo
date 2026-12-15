@@ -123,7 +123,8 @@ internal static class HistoricalDecisionReplay
             // Implementation promotes a retained interface page when its exact
             // contents still describe the live producers. It is displayed once.
             if (viewed?.ContainsKey(originalKey) != true && call.Purpose == PlanningCompactConstruction.ImplementationPurpose &&
-                originalKey.StartsWith("page:interfaces:", StringComparison.Ordinal))
+                (originalKey.StartsWith("page:interfaces:", StringComparison.Ordinal) ||
+                 originalKey.StartsWith("page:operations:", StringComparison.Ordinal) || originalKey.StartsWith("group:", StringComparison.Ordinal)))
                 viewed = followupContext?["evidence"] as JsonObject;
             if (viewed is null || !viewed.TryGetPropertyValue(originalKey, out var displayed) || !JsonNode.DeepEquals(displayed, retained))
                 throw new InvalidDataException("A simulated read did not return the exact retained original.");
@@ -271,7 +272,36 @@ internal static class HistoricalDecisionReplay
                 ["originalResponseSchemaFindings"] = findings
             });
         }
-        return new() { ["run"] = runId, ["records"] = records, ["providerCalls"] = 0, ["appliedActions"] = 0 };
+        var result = new JsonObject { ["run"] = runId, ["records"] = records, ["providerCalls"] = 0, ["appliedActions"] = 0 };
+        if (session?.Construction?.Compact?.Progress is not null && session.RequestMeasurements is not null)
+            result["progress"] = MeasureProgress(session);
+        return result;
+    }
+
+    internal static JsonObject MeasureProgress(PlanningSession state)
+    {
+        var completed = state.RequestMeasurements!.Where(row => row.Admission == "admitted" && row.Result == "complete").ToArray();
+        var measured = completed.Where(row => row.Transitions is { Count: > 0 }).ToArray();
+        var repeats = measured.Where(row => Signal(row, "repeated_strategy")).ToArray();
+        var discovery = measured.Where(row => row.Phase == PlanningCompactConstruction.DiscoveryPurpose).ToArray();
+        return new()
+        {
+            ["progressPolicy"] = state.Request.Options["diagnostic_progress_policy"]?.DeepClone(),
+            ["nonproductiveTarget"] = state.Construction!.Limits.MaxNonProductiveModelCalls,
+            ["completedMeasurements"] = completed.Length, ["withTransitions"] = measured.Length,
+            ["discoveryCalls"] = discovery.Length,
+            ["discoveryWithNewEvidence"] = discovery.Count(row => row.Transitions!.Any(change => change.NewEvidence > 0)),
+            ["administrativeReads"] = measured.Count(row => Signal(row, "evidence_consultation") &&
+                row.Transitions!.All(change => change.Kind == "administrative")),
+            ["repeatedCalls"] = repeats.Length,
+            ["repeatedInputTokens"] = repeats.All(row => row.InputTokens.HasValue) ? repeats.Sum(row => row.InputTokens) : null,
+            ["repeatedOutputTokens"] = repeats.All(row => row.OutputTokens.HasValue) ? repeats.Sum(row => row.OutputTokens) : null,
+            ["effectiveCorrections"] = measured.Count(row => Signal(row, "effective_correction")),
+            ["rejectedSteps"] = state.Construction.Compact!.RejectedSteps.Count,
+            ["milestones"] = PlanningProgress.DeliveryIntervals(state)
+        };
+        static bool Signal(PlanningRequestMeasurement row, string signal) =>
+            row.Transitions!.Any(change => change.Signals?.Contains(signal, StringComparer.Ordinal) == true);
     }
 
     private static async Task<(JsonObject Run, string SessionId)> OwnerAsync(BenchmarkCampaign campaign, string runId, CancellationToken ct)

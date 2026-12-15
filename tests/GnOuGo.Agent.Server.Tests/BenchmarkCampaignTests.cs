@@ -855,6 +855,36 @@ public sealed class BenchmarkCampaignTests
     }
 
     [Fact]
+    public async Task TwoPreparedFirstAttemptsCannotSpendTheSameSupplementAfterTheFirstPhysicalReservation()
+    {
+        var records = new Records();
+        var campaign = new BenchmarkCampaign(records, "competing-plans");
+        await campaign.ExtendBudgetAsync(50m, 60m, "one-grant", Ct);
+        await campaign.LimitToSupplementAsync("one-grant", Ct);
+        var policy = new JsonObject { ["execution_verification_reserve_eur"] = 8.75m };
+        BenchmarkHttpJournal Journal(BenchmarkCampaign ledger, string id) =>
+            new(ledger, id, 100, 100, 1m, effectiveTransportPolicy: policy);
+        var first = Journal(campaign, "first:plan");
+        var second = Journal(campaign, "second:plan");
+        await first.PrepareAsync(Ct);
+        await second.PrepareAsync(Ct);
+        await first.VerifyFirstPlanningCostAsync(Ct);
+        await second.VerifyFirstPlanningCostAsync(Ct);
+        // Both workers saw sufficient funds. Physical publication is serialized
+        // under the campaign lease. The second check must use the changed ledger.
+        await first.SaveAsync(new() { Attempts = [new() { Id = "first:1" }] }, Ct);
+        var denied = await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() =>
+            second.SaveAsync(new() { Attempts = [new() { Id = "second:1" }] }, Ct));
+        Assert.Equal("supplement_spending_limit", denied.Details!["reason"]!.ToString());
+        var restart = new BenchmarkCampaign(records, campaign.Id);
+        await restart.LimitToSupplementAsync("one-grant", Ct);
+        var restored = Journal(restart, "second:plan");
+        await Assert.ThrowsAsync<GnOuGo.Flow.Core.Expressions.WorkflowRuntimeException>(() => restored.VerifyFirstPlanningCostAsync(Ct));
+        Assert.Empty((await restored.LoadAsync(Ct))!.Attempts);
+        Assert.Equal(1m, (await BenchmarkHttpJournal.AccountingAsync(restart, ct: Ct))["reserved_cost_eur"]!.GetValue<decimal>());
+    }
+
+    [Fact]
     public async Task SupplementLimitsNewPlanningAndExecutionAttemptsAcrossWorkerRestarts()
     {
         var records = new Records();

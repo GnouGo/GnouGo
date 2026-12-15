@@ -161,6 +161,30 @@ Discovery keeps the current step's prerequisites, named outputs, direct dependen
 
 ### Evidence, progress and recovery
 
+When a task belongs to a closed group beyond the four scheduled group entries, its
+`groupEvidence` address retrieves the current callable declaration. The task inside
+the group stays private. A retained group or operation page joins the selection
+directory only when its address and full contents still match the current contracts.
+Selection, scope, field and permission checks still run against the issued decision.
+Under the captured advisory progress policy an explicitly inspected operation page
+can include its small exact successor within the existing preview budget. Two
+consecutive retained reads can share a view when both still match the same directory,
+block and useful state. Neither preview selects an operation or records a made-up read.
+
+The planner compares contiguous completed administrative decisions using their
+canonical strategy and useful state. A return to an earlier strategy can expose a
+cycle even when the immediately preceding decision was different. Evidence growth,
+changed authority, accepted work and incomplete receipts break the sequence. Normal
+planning keeps the session's captured advisory or strict policy.
+
+An unambiguous nullable reference conjoined with its producer's explicit Boolean test
+can be converted into a typed presence check inside the tentative fragment. The
+engine retains the original test, checks accepted work and recompiles before review.
+A standalone nullable expression still needs a decision. Where a rejected completion
+claim permits rollback, the selection can preview the affected declarations using
+the same dependency traversal as rollback. Only the cited roots are selectable.
+Reconstruction, invalidation of dependent reviews and fresh business review still apply.
+
 When an implementation, discovery, fragment or scoped repair has more than eight inspected originals, the packed decision pins its selected requirements, direct producers, expected public outputs, current scope and outstanding prerequisite addresses. For a selected operation, its exact contract and selected schema pointers stay active. Reading more fields of that operation adds their originals to the grouped directory. The ownership fingerprint covers the same session, accepted plan, candidate, catalog, permissions and selection as the issued decision. Reading one entry or group returns the retained values in a read-only field. It does not populate the editable-path or typed-binding menus. Current judges still receive their independent review criteria.
 
 Step execution looks up retained operation contracts through one policy and identity check. Two different bodies under one operation and version remove the ambiguous choice from the menu and prevent binding, including after recovery. Intent and business-selection dispatch use the action fields from the issued schema.

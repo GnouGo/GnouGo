@@ -114,9 +114,16 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
     internal async Task VerifyFirstPlanningCostAsync(CancellationToken ct)
     {
         var hardSession = _effectiveTransportPolicy?["enforce_session_limits"]?.GetValue<bool>() == true;
-        if (!hardSession && _effectiveTransportPolicy?["execution_verification_reserve_eur"] is null) return;
+        if (!hardSession && _effectiveTransportPolicy?["execution_verification_reserve_eur"] is null &&
+            activePlanning is null && campaign.SelectedSupplement is null) return;
         var prepared = await campaign.LoadAsync(Collection, requestId, ct)
             ?? throw new InvalidOperationException("A prepared planning journal is required.");
+        if (prepared["transport"]?["Attempts"] is not JsonArray { Count: 0 } || prepared["usage"] is not null ||
+            prepared["cost_ceiling_eur"]?.GetValue<decimal>() != costCeiling ||
+            !JsonNode.DeepEquals(prepared["effective_transport_policy"], _effectiveTransportPolicy))
+            throw BenchmarkCampaign.AdmissionFailure("first_attempt_preflight_mismatch");
+        await campaign.RequireOpenSpendingAsync(ct);
+        _ = await campaign.FreshAllocationAsync(ct);
         var totals = await AccountingAsync(campaign, requestId, prepared, ct);
         if (hardSession)
             CheckPlanningCost(totals["session_cost_upper_bound_eur"]!.GetValue<decimal>(), costCeiling);
@@ -125,7 +132,17 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
             retained = await campaign.RequireRetainedApplicationHoldsAsync(retained, ct, activeState: activePlanning,
                 activeRequest: activePlanning.PendingCall is { } pending && pending.Id == requestId ? pending.Request : null);
         CheckSupplement(totals, retained, costCeiling);
-        CheckExecutionReserve(await campaign.CostCeilingAsync(ct), totals["cost_upper_bound_eur"]!.GetValue<decimal>(), retained, costCeiling);
+        var ceiling = await campaign.CostCeilingAsync(ct);
+        var exposure = totals["cost_upper_bound_eur"]!.GetValue<decimal>();
+        if (hardSession || _effectiveTransportPolicy?["execution_verification_reserve_eur"] is not null)
+            CheckExecutionReserve(ceiling, exposure, retained, costCeiling);
+        var experimental = _effectiveTransportPolicy?["financial_forecast_mode"]?.ToString() == "experimental_warning";
+        if (experimental && _effectiveTransportPolicy?["external_accounting_status"]?.ToString() == "unverified_external_holds")
+            throw BenchmarkCampaign.AdmissionFailure("external_financial_history_incomplete");
+        var reviews = experimental ? 0m : reviewCostHeadroom;
+        if (LLMUsageBudgetScope.CostSumExceeds(ceiling, exposure, retained, costCeiling, reviews))
+            throw PlanningLimit("campaign_spending_limit", ceiling,
+                LLMUsageBudgetScope.SumCostConservatively(exposure, retained, costCeiling, reviews));
     }
 
     private void CheckSupplement(JsonObject totals, decimal applicationHolds, decimal additional = 0m)

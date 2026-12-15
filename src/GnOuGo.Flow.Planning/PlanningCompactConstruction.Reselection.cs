@@ -80,6 +80,16 @@ internal static partial class PlanningCompactConstruction
         if (targets.Length > 0)
         {
             feedback["rollbackTaskIds"] = List(targets);
+            var impacts = new JsonArray();
+            foreach (var target in targets)
+            {
+                var affected = PlanningConstruction.RollbackImpact(state.Plan!, target);
+                var impact = new JsonObject { ["taskId"] = target, ["rebuildTaskIds"] = List(affected) };
+                if (System.Text.Encoding.UTF8.GetByteCount(impacts.ToJsonString()) +
+                    System.Text.Encoding.UTF8.GetByteCount(impact.ToJsonString()) > ContractDescriptionPageSize) break;
+                impacts.Add((JsonNode)impact);
+            }
+            if (impacts.Count > 0) feedback["rollbackImpact"] = impacts;
             feedback["rollbackEffect"] = "When an appended step would execute too late, select rollback with one cited task and the ordering reason. Its dependent region reopens for reconstruction. Preserve original objectives, effects, literals, cleanup and relative order; ordinary validation and business review follow.";
         }
         if (compact.CurrentStep is not { DiscoveryComplete: true, Kind: { } kind } ||

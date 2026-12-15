@@ -193,6 +193,36 @@ internal static class PlanningProgress
             ["completed"] = Strings(facts.Completed.Order(StringComparer.Ordinal)) });
     }
 
+    // A repeat may be separated from its predecessor by several other decisions.
+    // Compare canonical attempts only across contiguous completed calls. A missing
+    // receipt, changed scope, new evidence or accepted checkpoint breaks the chain.
+    internal static (int Period, int Calls) RepeatedCycle(PlanningSession state)
+    {
+        if (state.StrategyAttempts is not { Count: >= 2 } attempts || state.RequestMeasurements is null ||
+            attempts[^1]["repeated"]?.GetValue<bool>() != true ||
+            attempts[^1]["usefulState"]?.ToString() is not { } basis || basis != Fingerprint(state)) return default;
+        var block = state.Construction?.Compact?.CurrentBlockId;
+        var identities = new List<string>();
+        foreach (var row in state.RequestMeasurements.AsEnumerable().Reverse())
+        {
+            if (row.Admission != "admitted" || row.Result is null && row.RequestId == state.PendingCall?.Id) continue;
+            if (identities.Count == attempts.Count || row.Result != "complete" || row.Transitions is not { Count: > 0 } changes ||
+                changes.Any(change => change.Kind != "administrative" || change.NewEvidence != 0 ||
+                    change.ProductiveChanges != 0 || change.CompletedRequirements != 0 ||
+                    change.Signals?.Any(signal => signal is "checkpoint_accepted" or "dependency_satisfied" or "effective_correction") == true)) break;
+            var attempt = attempts[attempts.Count - 1 - identities.Count];
+            if (attempt["requestId"]?.ToString() != row.RequestId || attempt["blockId"]?.ToString() != block ||
+                attempt["usefulState"]?.ToString() != basis || attempt["identity"]?.ToString() is not { Length: > 0 } identity) break;
+            identities.Add(identity);
+        }
+        if (identities.Count < 2) return default;
+        var period = identities.IndexOf(identities[0], 1);
+        if (period < 1) return default;
+        var calls = period + 1;
+        while (calls < identities.Count && identities[calls] == identities[calls - period]) calls++;
+        return (period, calls);
+    }
+
     internal static string Strategy(PlanningSession state, string purpose, JsonNode response) => Strategy(state, purpose, response, out _);
 
     internal static string Strategy(PlanningSession state, string purpose, JsonNode response, out JsonObject evidence)

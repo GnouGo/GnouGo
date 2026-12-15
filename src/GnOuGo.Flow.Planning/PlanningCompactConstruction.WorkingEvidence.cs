@@ -94,13 +94,18 @@ internal static partial class PlanningCompactConstruction
             return HistoryPrefix + kind + ":" + offset.ToString(CultureInfo.InvariantCulture) + ":" +
                 PlanningGraphCompiler.Fingerprint(identity.ToJsonString());
         }
+        // Two consecutive exact reads often compare alternatives. Keep the
+        // preceding selection beside the current one when its original token
+        // still verifies in this directory. Never replace the requested bytes.
+        var previous = PreviousHistoryRead(state, purpose, selected);
+        var comparison = new JsonObject();
+        var requested = new JsonObject();
         var rows = new JsonArray();
         directory = new JsonObject { ["total"] = historical.Count, ["items"] = rows };
         for (var i = index; i < Math.Min(pages.Length, index + EvidenceDirectorySize); i++)
         {
             var token = Token("values", i);
             var entries = new JsonArray();
-            var values = new JsonObject();
             foreach (var (member, address) in pages[i].Index())
             {
                 var item = Token("item", i * EvidencePageSize + member);
@@ -109,10 +114,17 @@ internal static partial class PlanningCompactConstruction
                     originals[address] is JsonObject original && original["contextRole"]?.ToString() == "invalidated_original")
                     entry["status"] = "invalidated_original";
                 entries.Add((JsonNode)entry);
-                if (selected == token || selected == item) values[address] = originals[address]?.DeepClone();
+                if (selected == token || selected == item) requested[address] = originals[address]?.DeepClone();
+                else if (previous == token || previous == item) comparison[address] = originals[address]?.DeepClone();
             }
             rows.Add((JsonNode)new JsonObject { ["items"] = entries, ["evidence"] = token });
-            if (values.Count > 0) directory["values"] = values;
+        }
+        if (requested.Count > 0)
+        {
+            if (comparison.Count > 0 && ModelRequestAdmission.EstimateTokens(Encoding.UTF8.GetByteCount(comparison.ToJsonString())) <=
+                PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).TargetInputTokens / 3)
+                foreach (var (address, value) in comparison) requested[address] = value?.DeepClone();
+            directory["values"] = requested;
         }
         if (index > 0) directory["previous"] = Token("index", index - EvidenceDirectorySize);
         if (index + EvidenceDirectorySize < pages.Length) directory["next"] = Token("index", index + EvidenceDirectorySize);
@@ -126,6 +138,20 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
+    private static string? PreviousHistoryRead(PlanningSession state, string purpose, string? selected)
+    {
+        if (selected is null || !PlanningOptimizationThresholds.RepeatsAdvisory(state) ||
+            state.StrategyAttempts is not { Count: >= 2 } attempts || state.RequestMeasurements is null) return null;
+        var current = attempts[^1];
+        var previous = attempts[^2];
+        if (current["usefulState"]?.ToString() is not { } basis || previous["usefulState"]?.ToString() != basis ||
+            current["phase"]?.ToString() != purpose || previous["phase"]?.ToString() != purpose ||
+            current["blockId"]?.ToString() != State(state).CurrentBlockId || previous["blockId"]?.ToString() != State(state).CurrentBlockId ||
+            current["strategy"]?["action"]?["evidenceRequests"] is not JsonArray { Count: 1 } last || last[0]?.ToString() != selected ||
+            previous["strategy"]?["action"]?["evidenceRequests"] is not JsonArray { Count: 1 } prior) return null;
+        return prior[0]?.ToString();
+    }
+
     private static void PresentCurrentInterfacePages(PlanningSession state, JsonObject inspected, JsonObject shown)
     {
         // An archived page can describe a former producer. Only the current
@@ -133,6 +159,17 @@ internal static partial class PlanningCompactConstruction
         if (state.Plan is null || state.Construction!.Candidate is not null || State(state).CurrentStep is not null) return;
         foreach (var (address, value) in inspected.ToArray())
         {
+            // Only exact, current declarations can move from history into
+            // the existing decision contract. Archive bytes carry no authority.
+            if (address.StartsWith("group:", StringComparison.Ordinal) && value is JsonObject &&
+                JsonNode.DeepEquals(value, GroupInterface(state, address[6..])) ||
+                address.StartsWith("page:operations:", StringComparison.Ordinal) && value is JsonObject &&
+                JsonNode.DeepEquals(value, KnownOperationPages(state).FirstOrDefault(page => page.Address == address).Page))
+            {
+                inspected.Remove(address);
+                shown[address] = value;
+                continue;
+            }
             if (address.Split(':') is not ["page", "interfaces", var position] || value is not JsonArray { Count: > 0 } ||
                 !int.TryParse(position, NumberStyles.None, CultureInfo.InvariantCulture, out var offset)) continue;
             var current = InterfaceDirectory(state, null, offset);

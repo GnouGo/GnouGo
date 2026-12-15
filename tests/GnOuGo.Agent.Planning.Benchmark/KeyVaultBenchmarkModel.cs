@@ -417,11 +417,14 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
             if (existing["exchange_quote"] is not JsonObject saved ||
                 !ValidQuote(saved, saved["source_currency"]?.ToString() ?? "", fresh: false))
                 throw new InvalidOperationException("The issued request has no verified exchange quote; retain it for explicit recovery.");
-            return new(_campaign, requestId, existing["input_ceiling"]!.GetValue<long>(), existing["output_ceiling"]!.GetValue<long>(),
+            var restored = new BenchmarkHttpJournal(_campaign, requestId, existing["input_ceiling"]!.GetValue<long>(), existing["output_ceiling"]!.GetValue<long>(),
                 existing["cost_ceiling_eur"]!.GetValue<decimal>(), sessionLimit,
                 existing["construction_review_cost_headroom_eur"]?.GetValue<decimal>() ?? 0,
                 existing["construction_review_attempt_headroom"]?.GetValue<int>() ?? 0,
                 existing["effective_transport_policy"]?.AsObject(), _time, activePlanning);
+            if (activePlanning is not null && existing["transport"]?["Attempts"] is JsonArray { Count: 0 })
+                await restored.VerifyFirstPlanningCostAsync(ct);
+            return restored;
         }
         var price = AdmissionPrice(input, output);
         var quote = await FreshQuoteAsync(price.Currency, ct);
@@ -816,7 +819,8 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
 
     // Agent.Server owns recovery and per-session admission. The existing campaign
     // journal adds global financial admission to that exact HTTP context, not a second retry loop.
-    internal async Task<LLMResponse> CallServerPlanningAsync(LLMRequest request, PlanningSession state, CancellationToken ct)
+    internal async Task<LLMResponse> CallServerPlanningAsync(LLMRequest request, PlanningSession state, CancellationToken ct,
+        Func<CancellationToken, Task>? reserve = null)
     {
         if (state.Request.TenantId != "benchmark" || request.ClientRequestId is null ||
             !request.ClientRequestId.StartsWith(state.Request.SessionId + ":", StringComparison.Ordinal) || request.Tools is { Count: > 0 })
@@ -884,8 +888,14 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
             var retained = await _campaign.LoadAsync(BenchmarkHttpJournal.Collection, request.ClientRequestId, ct);
             if (retained?["effective_transport_policy"] is JsonObject prior) effective = prior.DeepClone().AsObject();
             BenchmarkHttpJournal? journal = null;
-            return await _campaign.CallAsync(request, async token => journal = await PrepareAdmissionAsync(request.ClientRequestId, input, output,
-                    state.Request.MaxModelCalls, token, reviews, reviewInput, reviewOutput, effective, activePlanning: state),
+            return await _campaign.CallAsync(request, async token =>
+                {
+                    journal = await PrepareAdmissionAsync(request.ClientRequestId, input, output,
+                        state.Request.MaxModelCalls, token, reviews, reviewInput, reviewOutput, effective, activePlanning: state);
+                    // Still under _dispatchGate and the campaign lease. The physical journal
+                    // checks the actual ledger again for every send, including retries.
+                    if (reserve is not null) await reserve(token);
+                },
                 async token => {
                     using var combined = LLMHttpRetryContext.RequireAdditionalJournal(journal!);
                     var response = await _client.CallAsync(request, token);

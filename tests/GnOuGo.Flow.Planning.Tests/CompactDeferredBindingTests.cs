@@ -75,6 +75,44 @@ public sealed partial class CompactDeferredBindingTests
     }
 
     [Fact]
+    public void AdjacentHistoryReadsStayTogetherAfterRecoveryWithoutIssuingTheSameReadAgain()
+    {
+        var (state, _) = ReadyKnown();
+        const string purpose = PlanningCompactConstruction.ImplementationPurpose;
+        state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
+        state.Request.Options["diagnostic_progress_policy"] = "advisory-v1";
+        state.RequestMeasurements = [];
+        state.StrategyAttempts = [];
+        var originals = state.Construction!.Evidence = new JsonObject();
+        for (var index = 0; index < 14; index++)
+            originals["original:1:former_" + index] = new JsonObject { ["contextRole"] = "invalidated_original",
+                ["id"] = "former_" + index, ["ports"] = new JsonArray("private") };
+        var first = OriginalContext(PlanningCompactConstruction.ImplementationRequest(state));
+        var entries = first["retainedEvidence"]!["items"]![0]!["items"]!.AsArray().Take(2).ToArray();
+        foreach (var entry in entries)
+        {
+            var address = entry!["evidence"]!.ToString();
+            var id = "issued-" + state.ModelCalls++;
+            PlanningProgress.AssessAttempt(state, purpose, new JsonObject { ["evidenceRequests"] = new JsonArray(address) }, id);
+            state.RequestMeasurements!.Add(new() { RequestId = id, Phase = purpose, Admission = "admitted", Result = "complete",
+                Transitions = [new(state.Revision, "administrative", 0, 0, 0, state.ModelCalls)] });
+            PlanningConstruction.LoadEvidence(state, [address], purpose: purpose);
+            state = PlannerFixture.Clone(state);
+        }
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        var page = OriginalContext(request);
+        foreach (var entry in entries)
+        {
+            var key = entry!["original"]!.ToString();
+            Assert.True(JsonNode.DeepEquals(originals[key], page["retainedEvidence"]!["values"]![key]));
+            Assert.DoesNotContain(entry["evidence"]!.ToString(), PlanningCompactConstruction.OfferedHistoryChoices(state, page));
+        }
+        Assert.DoesNotContain(PlanningCompactConstruction.ImplementationDecision(state, page).Bindings.Values.SelectMany(row => row.Direct),
+            binding => binding.Port == "private");
+        Assert.True(JsonNode.DeepEquals(originals, state.Construction!.Evidence));
+    }
+
+    [Fact]
     public void AShortEvidenceListCanStillExceedTheWorkingBudget()
     {
         var (state, _) = ReadyKnown();
@@ -179,9 +217,9 @@ public sealed partial class CompactDeferredBindingTests
     }
 
     [Fact]
-    public void RelatedGroupCannotDisplaceScheduledDeclarationsOrExceedPageSize()
+    public async Task RelatedGroupCannotDisplaceScheduledDeclarationsOrExceedPageSize()
     {
-        var (state, _) = ReadyKnown();
+        var (state, runtime) = ReadyKnown();
         state.Plan!.Root.Tasks = Enumerable.Range(0, 4).Select(i => new PlanTask
         {
             Id = "prior_" + i, Kind = "value", Objective = "Keep the original message.",
@@ -197,6 +235,52 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Contains(rows, item => item?["task"]?.ToString() == "inside");
         Assert.Equal(["group_4", "group_5", "group_6", "group_7"],
             rows.Select(item => item?["group"]?.ToString()).OfType<string>());
+        state.Construction!.Compact!.InterfaceOffset = 4;
+        var path = Assert.Single(rows.OfType<JsonObject>(), row => row["task"] is not null)["groupEvidence"]!.ToString();
+        Assert.Equal("group:group_0", path);
+        var issued = PlanningCompactConstruction.ImplementationRequest(state);
+        var read = SelectKnown(state, "call");
+        read["step"] = null;
+        read["evidenceRequests"] = new JsonArray(path);
+        Assert.Empty(PlanningContractValidation.ValidateInstanceFindings(read, issued.StructuredOutputSchema!));
+        runtime.Respond = (request, _) => Wire(request, read);
+        state = PlannerFixture.Clone(await Advance(state, runtime));
+        Assert.Empty(state.Diagnostics);
+        var selection = SelectKnown(state, "call");
+        selection["step"]!["groupId"] = "group_0";
+        runtime.Respond = (request, _) => Wire(request, selection);
+        state = await Advance(state, runtime);
+        Assert.Empty(state.Diagnostics);
+        Assert.Equal("group_0", state.Construction!.Compact!.CurrentStep!.GroupId);
+        var draft = Draft(state);
+        draft["extension"] = JsonSerializer.SerializeToNode(new PlanningConstructionExtension
+        {
+            Scope = "/root", CompleteBlock = true, RequirementIds = ["req_0"],
+            Tasks = [new() { Id = "invoke", Kind = "call", Group = "group_0", Objective = Objective }]
+        }, PlanningJsonContext.Default.PlanningConstructionExtension);
+        runtime.Respond = (request, purpose) =>
+        {
+            Assert.Equal(PlanningConstruction.DraftPurpose, purpose);
+            return Wire(request, draft);
+        };
+        state = await Advance(state, runtime);
+        Assert.Empty(state.Diagnostics);
+        var candidate = Assert.IsType<PlanningConstructionCandidate>(state.Construction!.Candidate);
+        Assert.Equal("group_0", candidate.Plan.Root.Tasks.Last().Group);
+        Assert.Empty(TaskPlanCompiler.ValidateConstruction(candidate.Plan, state.Catalog!, state.Request,
+            candidate.OpenScopes.ToHashSet(StringComparer.Ordinal)).Diagnostics);
+        Assert.False(candidate.BusinessReviewed);
+        Assert.Null(state.ApprovedHash);
+        Assert.Equal(PlanningConstruction.LocalPurpose, state.Phase);
+        runtime.Respond = (_, purpose) =>
+        {
+            Assert.Equal(PlanningConstruction.LocalPurpose, purpose);
+            return new() { Json = BusinessReviewProtocolTests.Report("ok") };
+        };
+        state = await Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Empty(state.Diagnostics);
+        Assert.Null(state.ApprovedHash);
+        Assert.Contains("invoke", state.Construction!.Checkpoints.Last().TaskIds);
     }
 
     [Theory]
@@ -670,6 +754,36 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Contains(error.Diagnostics, diagnostic => diagnostic.Code is "CONSTRUCTION_EVIDENCE_UNKNOWN" or "CONSTRUCTION_EVIDENCE_INVALID");
         Assert.Equal(4, SelectionOperationIds(state).Length);
         Assert.Equal(0, state.ModelCalls);
+    }
+
+    [Fact]
+    public async Task SelectedOperationPageCarriesItsSmallExactSuccessorIntoTheNextDecision()
+    {
+        var (state, runtime) = ReadyKnown();
+        state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
+        state.Request.Options["diagnostic_progress_policy"] = "advisory-v1";
+        for (var index = 0; index < 9; index++)
+        {
+            var contract = Contract();
+            contract.Id = contract.Method = "read_" + index;
+            AddContract(state, contract);
+        }
+        var next = PlanningCompactConstruction.ImplementationContext(state)["knownOperations"]!["next"]!.ToString();
+        PlanningConstruction.LoadEvidence(state, [next], purpose: PlanningCompactConstruction.ImplementationPurpose);
+        state = PlannerFixture.Clone(state);
+        var successor = state.Construction!.Evidence![next]!["next"]!.ToString();
+        var issued = PlanningCompactConstruction.ImplementationRequest(state);
+        var context = OriginalContext(issued);
+        Assert.Single(context["evidence"]![successor]!["items"]!.AsArray());
+        Assert.False(state.Construction.Evidence.ContainsKey(successor));
+        Assert.DoesNotContain(successor, Nodes(issued.StructuredOutputSchema!).OfType<JsonValue>().Select(node => node.ToString()));
+        var select = SelectKnown(state, "operation", "read_8");
+        Assert.Empty(PlanningContractValidation.ValidateInstanceFindings(select, issued.StructuredOutputSchema!));
+        runtime.Respond = (request, _) => Wire(request, select);
+        state = await Advance(state, runtime);
+        Assert.Empty(state.Diagnostics);
+        Assert.Equal(["read_8"], state.Construction!.Compact!.CurrentStep!.OperationIds);
+        Assert.Single(runtime.Calls);
     }
 
     [Fact]

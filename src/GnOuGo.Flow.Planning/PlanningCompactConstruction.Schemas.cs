@@ -202,15 +202,18 @@ internal static partial class PlanningCompactConstruction
             commitments = PlanningSchemas.Nullable(PlanningSchemas.Array(alternatives.Length == 1 ? alternatives[0] :
                 new JsonObject { ["anyOf"] = new JsonArray(alternatives.Cast<JsonNode>().ToArray()) }, 0, PlanningOptimizationThresholds.Maximum(state, 32)));
         }
-        var rollback = state.Construction.Candidate is null && state.Phase != PlanningPhase.Replanning &&
-            state.Plan is { } accepted && TaskPlanRevisions.Tasks(accepted).Any();
+        var rollbackTargets = state.Construction.Candidate is null && state.Phase != PlanningPhase.Replanning &&
+            state.ApprovedHash is null && state.EditablePaths is null && state.Plan is { } accepted
+            ? TaskPlanRevisions.Tasks(accepted).Select(task => task.Id).ToArray() : [];
+        var rollback = rollbackTargets.Length > 0 &&
+            state.Construction.RebuildTasks.All(task => rollbackTargets.Contains(task.Id, StringComparer.Ordinal));
         var schema = PlanningSchemas.Object(("requirements", PlanningSchemas.Type("null")),
             ("commitments", commitments),
             ("extension", PlanningSchemas.Nullable(extension)), ("discoveryRequests", PlanningSchemas.Type("null")),
             ("clarifications", PlanningSchemas.Nullable(PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request)))),
             ("evidenceRequests", PlanningSchemas.Nullable(PlanningSchemas.Array(Text(state, 2048),
                 1, PlanningOptimizationThresholds.Maximum(state, 8)))),
-            ("rollbackTask", rollback ? PlanningSchemas.Nullable(PlanningSchemas.String()) : PlanningSchemas.Type("null")),
+            ("rollbackTask", rollback ? PlanningSchemas.Nullable(PlanningSchemas.Enum(rollbackTargets)) : PlanningSchemas.Type("null")),
             ("rollbackReason", rollback ? PlanningSchemas.Nullable(PlanningSchemas.String()) : PlanningSchemas.Type("null")),
             ("reselectStep", CanReselectInitialDraft(state) || !EvidenceAdmissionOnly(state) && state.Construction.Candidate?.AuthorizedPaths is null &&
                 (state.Diagnostics.Any(d => d.Required) || state.Construction.Candidate?.Diagnostics.Any(d => d.Required) == true)

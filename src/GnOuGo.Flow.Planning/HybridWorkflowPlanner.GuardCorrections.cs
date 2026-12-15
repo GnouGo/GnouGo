@@ -78,6 +78,37 @@ public sealed partial class HybridWorkflowPlanner
         return sources.Any(s => SameValue(s.Value, value) && s.Schema["type"]?.ToString() == "boolean") || value.Kind == "boolean";
     }
 
+    // The Boolean business test is already explicit. Only make the nullable
+    // operand of that same producer's conjunction a typed presence assertion.
+    // A standalone reference could require another business predicate.
+    private static TaskPlan? CorrectGuardConjunction(PlanningSession state, PlanningConstructionCandidate draft, string[] paths)
+    {
+        if (state.PendingCall is not null || state.EditablePaths is not null || draft.AuthorizedPaths is not null ||
+            paths.Length != 1 || draft.Diagnostics.Any(d => d.Code != "TASK_CONDITION_TYPE" || d.Location != paths[0]))
+            return null;
+        var path = paths[0];
+        var original = new TaskPlanSymbols(draft.Plan).Values[path].Value;
+        if (original is not { Kind: "predicate", Predicate: "and", Items.Count: 2 }) return null;
+        var sources = GuardSources(draft.Plan, state.Catalog!, request: state.Request).GetValueOrDefault(path) ?? [];
+        var index = original.Items.FindIndex(value => NullableGuardReference(value, sources));
+        if (index < 0 || !NullableGuardReplacement(original.Items[index], new TaskValue
+            {
+                Kind = "predicate", Predicate = "and", Items = [Presence(original.Items[index]), original.Items[1 - index]]
+            }, sources)) return null;
+        var revised = PlanningConstruction.Clone(draft.Plan);
+        var guard = new TaskPlanSymbols(revised).Values[path].Value;
+        guard.Items[index] = Presence(guard.Items[index]);
+        if (!PreservesNullableGuard(original, guard, sources) ||
+            PlanningConstruction.PreviouslyRejected(state, draft, PlanningConstruction.Hash(revised))) return null;
+        PlanningConstruction.PreserveAccepted(state, revised);
+        var validation = TaskPlanCompiler.ValidateConstruction(revised, state.Catalog!, state.Request,
+            draft.OpenScopes.ToHashSet(StringComparer.Ordinal), declaredOutputs: state.Requirements?.Outputs);
+        return validation.Diagnostics.Count == 0 ? revised : null;
+
+        static TaskValue Presence(TaskValue reference) => new()
+            { Kind = "predicate", Predicate = "not_equal", Items = [reference, new() { Kind = "null" }] };
+    }
+
     private static bool PreservesNullableGuard(TaskValue original, TaskValue replacement, List<TaskPlanCompiler.RepairSource> sources)
     {
         if (SameValue(original, replacement)) return true;

@@ -412,6 +412,16 @@ public sealed partial class HybridWorkflowPlanner
         // Reuse typed repair whenever diagnosed slots stay inside the tentative fragment.
         var (repairState, guardPaths, unsupported) = ScopedRepairAuthority(state, draft);
         if (unsupported.Count != 0) { state.Diagnostics = unsupported; Stop(state); return; }
+        if (CorrectGuardConjunction(state, draft, guardPaths) is { } mechanical)
+        {
+            using var correctionAttempt = new PlanningCorrectionAttempt(state, correcting: true, draft: true);
+            correctionAttempt.Reserve();
+            correctionAttempt.Received();
+            PlanningInspection.Record(state, "technical_validation", "correction",
+                "Resolved a nullable assertion beside its original Boolean condition at " + guardPaths[0]);
+            await ApplyCorrectionAsync(mechanical, PlanningConstruction.Hash(mechanical));
+            return;
+        }
         if (repairState.RevisionScope.Count == 0 || state.PendingCall is { } pending && !PlanningRepairPatch.Issued(pending.Request.StructuredOutputSchema?.AsObject()))
         {
             await GenerateConstructionAsync(state, runtime, repair: true, ct);
@@ -494,16 +504,21 @@ public sealed partial class HybridWorkflowPlanner
             RememberRejection([new("REPLAN_NO_PROGRESS", "/patch", message)]);
             throw new WorkflowRuntimeException("REPLAN_NO_PROGRESS", message);
         }
-        draft.LastRejectedRepair = null;
-        draft.Plan = revised; draft.Hash = hash; draft.BusinessReviewed = false;
-        PlanningConstruction.InvalidateRevisedCheckpoints(state);
-        // Task/scope evidence describes the previous candidate. Its consumed
-        // fingerprints remain auditable and already include that candidate hash.
-        PlanningCompactConstruction.RetainPrerequisiteEvidence(state, preserveConsumedHistory: true);
-        PlanningConstruction.RefreshCandidate(state);
-        construction.PendingReviewContext = null; construction.PendingReviewHash = null;
-        await ValidateConstructionCandidateAsync(state, runtime, ct);
+        await ApplyCorrectionAsync(revised, hash);
         if (draft.Diagnostics.Count > 0) RememberRejection(draft.Diagnostics);
+
+        async Task ApplyCorrectionAsync(TaskPlan plan, string fingerprint)
+        {
+            draft.LastRejectedRepair = null;
+            draft.Plan = plan; draft.Hash = fingerprint; draft.BusinessReviewed = false;
+            PlanningConstruction.InvalidateRevisedCheckpoints(state);
+            // Task/scope evidence describes the previous candidate. Its consumed
+            // fingerprints remain auditable and already include that candidate hash.
+            PlanningCompactConstruction.RetainPrerequisiteEvidence(state, preserveConsumedHistory: true);
+            PlanningConstruction.RefreshCandidate(state);
+            construction.PendingReviewContext = null; construction.PendingReviewHash = null;
+            await ValidateConstructionCandidateAsync(state, runtime, ct);
+        }
 
         void RememberRejection(IEnumerable<PlanningDiagnostic> diagnostics)
         {

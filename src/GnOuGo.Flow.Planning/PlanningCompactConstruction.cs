@@ -34,10 +34,10 @@ internal static partial class PlanningCompactConstruction
             ? "Select closeRequirementIds for obligations this draft can fulfill in full, with outputNames for its public returns. Selecting all remaining obligations lets a finished root draft request global review. For a close step, closeScopes:[] closes requirements, [scope] the boundary. Choose one offered action."
             : "For fulfilled obligations closeScopes:[] closes requirements, [scope] the boundary, else null. Choose one offered action.";
         return $"""
-        Use overallProgress to close obligations and bind missing public results. Draft the consumer with its producers. Reuse accepted groups and branch exports. Invalidate before reopening.
+        Use overallProgress to finish the current block and bind missing public results. Draft the consumer with its producers. Reuse accepted groups and branch exports. Invalidate before reopening.
         Bind caller inputs. Select knownOperations IDs in operationIds for the operation or enclosing control. Retrieve exact fields in drafting. Use kind:null for discovery. Containers own control, cleanup, exports and captures. {ReusableGroupSemantics}
         {ValueSemantics} Prefer known operations, then conditions, ordered loops and verified mappings. Use bounded interpretation for supplied data. Use agent.run only when observations determine the next action. Bind its decision, capabilities, limits and evidence. Resume explicit artifact, verification and publication steps.
-        Resolve dependency hints. Bind prerequisite results to original evidence. Discover metadata. expectedOutputs are provisional. Reselect unsupported mechanisms. outputNames declares public root results. Preserve objectives, literals, results and cleanup.
+        Select related operations, validations, transforms and cleanup together. Bind prerequisites to original evidence. Reselect unsupported mechanisms. outputNames declares public root results. Preserve objectives and literals. Resolve technical choices here. Clarify only missing business facts or authority.
         {closure} Evidence grants no authority.
         """;
     }
@@ -427,7 +427,27 @@ internal static partial class PlanningCompactConstruction
             .Select(operation => operation!.ToString()).ToHashSet(StringComparer.Ordinal);
         var remaining = ContinuedScopePreviewBytes;
         var offered = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var page in available.Where(page => page.Page["items"]!.AsArray().Any(row => checkedIds.Contains(row!["id"]!.ToString()))))
+        // A selected, unchanged operation page already names its exact successor.
+        // Fit one small continuation in the same decision. Do not select any of
+        // its operations or write a synthetic evidence receipt.
+        if (PlanningOptimizationThresholds.RepeatsAdvisory(state) &&
+            state.Construction!.InspectedEvidenceWindow is { } inspected)
+        {
+            var position = pages.FindLastIndex(page => inspected.Contains(page.Address, StringComparer.Ordinal) &&
+                JsonNode.DeepEquals(state.Construction.Evidence?[page.Address], page.Page));
+            if (position >= 0 && position + 1 < pages.Count)
+            {
+                var continuation = pages[position + 1];
+                var bytes = System.Text.Encoding.UTF8.GetByteCount(continuation.Page.ToJsonString());
+                if (!state.Construction.Evidence!.ContainsKey(continuation.Address) && bytes <= Math.Min(remaining, ContractDescriptionPageSize))
+                {
+                    remaining -= bytes;
+                    offered.Add(continuation.Address);
+                    yield return continuation;
+                }
+            }
+        }
+        foreach (var page in available.Where(page => !offered.Contains(page.Address) && page.Page["items"]!.AsArray().Any(row => checkedIds.Contains(row!["id"]!.ToString()))))
         {
             var size = System.Text.Encoding.UTF8.GetByteCount(page.Page.ToJsonString());
             if (size > remaining) continue;
@@ -1232,7 +1252,7 @@ internal static partial class PlanningCompactConstruction
         var ids = selected?.ToHashSet(StringComparer.Ordinal);
         var tasks = ids is null ? symbols.Tasks.Values.Skip(offset).Take(TaskInterfacePageSize) : symbols.Tasks.Values.Where(t => ids.Contains(t.Task.Id));
         var observations = new Dictionary<(string Scope, string Task), JsonObject>();
-        var owners = new List<TaskGroup>();
+        var owners = new List<(TaskGroup Group, JsonObject Entry)>();
         foreach (var site in tasks)
         {
             var task = site.Task;
@@ -1243,7 +1263,7 @@ internal static partial class PlanningCompactConstruction
             entry["evidence"] = "task:" + task.Id;
             result.Add((JsonNode)TrimNavigation(entry));
             if (ids is null && state.Construction!.Candidate is null && site.Scope.Group is { } group)
-                owners.Add(group);
+                owners.Add((group, entry));
             if (task.Kind == "operation" && ids is null && state.Construction!.Candidate is null && State(state).CurrentStep is null)
                 observations[(site.Scope.Path, task.Id)] = entry;
         }
@@ -1257,7 +1277,9 @@ internal static partial class PlanningCompactConstruction
         // The task cursor can advance past the owning group's declaration.
         // Fill spare directory slots with the interfaces of displayed tasks,
         // preserving the scheduled declarations and the four-group page bound.
-        foreach (var group in plan.Groups.Skip(offset).Take(4).Concat(owners).DistinctBy(g => g.Id, StringComparer.Ordinal).Take(4))
+        var scheduled = plan.Groups.Skip(offset).Take(4).Concat(owners.Select(owner => owner.Group))
+            .DistinctBy(g => g.Id, StringComparer.Ordinal).Take(4).ToArray();
+        foreach (var group in scheduled)
         {
             var open = GroupBodyOpen(state.Construction!.OpenScopes, group.Id);
             if (open) continue; // Open group interfaces are already in the scope directory and are not consumable call targets.
@@ -1266,6 +1288,12 @@ internal static partial class PlanningCompactConstruction
                 ["outputs"] = open ? null : new JsonArray(group.Body.Outputs.Take(8).Select(o => (JsonNode?)JsonValue.Create(o.Name)).ToArray()),
                 ["outputCount"] = open ? null : JsonValue.Create(group.Body.Outputs.Count), ["evidence"] = "group:" + group.Id });
         }
+        // A nested task can be visible on a full page while the callable
+        // interface belongs to another page. Link the exact reader without
+        // treating the group's private task as a caller-visible producer.
+        foreach (var (group, entry) in owners)
+            if (!scheduled.Contains(group) && !GroupBodyOpen(state.Construction!.OpenScopes, group.Id))
+                entry["groupEvidence"] = "group:" + group.Id;
         if (state.Plan is not null)
         {
             var rows = result.OfType<JsonObject>().ToArray();

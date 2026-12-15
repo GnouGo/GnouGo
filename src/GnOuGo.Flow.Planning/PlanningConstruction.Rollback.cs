@@ -303,6 +303,11 @@ internal static partial class PlanningConstruction
         PlanningCompactConstruction.ReconcileContinuations(state);
         state.Graph = null; state.Yaml = null; state.ApprovedHash = null; state.ApprovalReview = null; state.ValidationResults.Clear(); state.Diagnostics.Clear();
     }
+    // Use the very same dependency traversal as rollback. An affected consumer
+    // needs rebuilding but does not thereby become an authorized repair target.
+    internal static string[] RollbackImpact(TaskPlan plan, string taskId) =>
+        DependentTaskRegion(plan, [taskId]).Affected.Order(StringComparer.Ordinal).ToArray();
+
     private static (HashSet<string> Affected, HashSet<string> Unavailable) DependentTaskRegion(TaskPlan plan, IEnumerable<string> seeds)
     {
         var symbols = new TaskPlanSymbols(plan);
