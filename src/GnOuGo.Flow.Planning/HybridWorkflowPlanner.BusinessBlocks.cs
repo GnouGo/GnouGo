@@ -204,6 +204,12 @@ public sealed partial class HybridWorkflowPlanner
                 if (!global) return;
             }
             var offered = TaskRepairPaths(accepted, task.Task, offerMissingGuard: pending).ToList();
+            // An assertion-only task has no output binding. The pending
+            // finding permits an additional conjunct, never a replacement.
+            if (local && pending && review["defectWitness"] is JsonObject &&
+                owners[^1].Step?.BlockId is { } block && block == construction.Compact!.CurrentBlockId &&
+                PlanningRepairPatch.IsPredicateAssertion(task.Task))
+                offered.Add("/tasks/" + target + "/requires");
             if (local && pending && task.Task.Kind == "transform")
             {
                 if (task.Task.Requires is null) offered.Add("/tasks/" + target + "/requires");

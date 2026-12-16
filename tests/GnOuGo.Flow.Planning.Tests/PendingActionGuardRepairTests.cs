@@ -7,6 +7,95 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class PendingActionGuardRepairTests
 {
+    [Theory]
+    [InlineData("pending")]
+    [InlineData("joint")]
+    [InlineData("reviewed")]
+    [InlineData("stale")]
+    [InlineData("other-block")]
+    public async Task OnlyAnExactPendingAssertionCanGainASecondCheck(string evidence)
+    {
+        var (state, runtime) = await Ready();
+        var construction = state.Construction!;
+        construction.Compact!.CurrentStep!.CloseRequirementIds.Clear();
+        var compute = Assert.Single(construction.Candidate!.Plan.Root.Tasks);
+        var first = new TaskValue { Kind = "predicate", Predicate = "greater_equal",
+            Items = [new() { Kind = "input", Source = "x" }, new() { Kind = "number", Number = 0 }] };
+        construction.Candidate = PlanningConstruction.Apply(state, new()
+        {
+            Scope = "/root", RequirementIds = ["work"], ContinueInScope = "/root",
+            Tasks = [compute, new() { Id = "check", Kind = "value", Objective = "Validate the number.", Requires = first }]
+        });
+        state = await Advance(state, runtime);
+        construction = state.Construction!;
+        var checkpoint = Assert.Single(construction.Checkpoints);
+        if (evidence == "reviewed") checkpoint.Fragment["businessReviewPending"] = false;
+        if (evidence == "stale") checkpoint.Fragment["tasks"]!.AsArray().Single(t => t!["id"]!.ToString() == "check")!["objective"] = "Changed.";
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        construction.Compact!.CurrentStep = new() { Id = "claim", BlockId = construction.Compact.CurrentBlockId,
+            Kind = "sequence", Scope = "/root", Objective = "Complete validation.", RequirementIds = ["work"],
+            BaseHash = baseline, DiscoveryComplete = true };
+        construction.Candidate = PlanningConstruction.Apply(state, new() { Scope = "/root", RequirementIds = ["work"], CompleteBlock = true });
+        PlanningCompactConstruction.StageCommitments(state, null, construction.Candidate);
+        if (evidence == "other-block") checkpoint.Step!.BlockId = "other";
+        runtime.Respond = (_, _) => new() { Json = new JsonObject { ["decision"] = new JsonObject {
+            ["verdict"] = "needs_change", ["reason"] = "The check omits the upper bound on the number.",
+            ["obligations"] = new JsonArray("work"), ["targets"] = evidence == "joint" ? new JsonArray("compute", "check") : new JsonArray("check") } } };
+        state = await Advance(Clone(state), runtime);
+        var candidate = state.Construction!.Candidate!;
+        if (evidence is "reviewed" or "stale" or "other-block")
+        {
+            Assert.Null(candidate.AuthorizedPaths);
+            return;
+        }
+        const string path = "/tasks/check/requires";
+        Assert.NotNull(candidate.AuthorizedPaths);
+        Assert.Contains(path, candidate.AuthorizedPaths);
+        if (evidence == "joint")
+        {
+            Assert.Equal(new[] { path, "/tasks/compute/outputs/result" }, candidate.AuthorizedPaths.Order());
+            return;
+        }
+        Assert.Single(candidate.AuthorizedPaths);
+        var withdrawn = Clone(state);
+        PlanningCompactConstruction.Reselect(withdrawn, new PlanningConstructionReselection
+            { Disposition = "abandon", Reason = "Additional validation is needed." });
+        Assert.Null(PlanningCompactConstruction.ImplementationRequest(withdrawn).StructuredOutputSchema!["properties"]!["rollback"]);
+        var repair = HybridWorkflowPlanner.ScopedRepairAuthority(state, candidate).State;
+        runtime.Respond = (request, purpose) =>
+        {
+            Assert.Equal("replan", purpose);
+            var slot = Assert.Single(PlanningRepairPatch.RequestContext(request)["repair"]!["slots"]!.AsArray())!;
+            Assert.Equal(path, slot["location"]!.ToString());
+            Assert.Equal("conjoin", Assert.Single(slot["actions"]!.AsArray())!.ToString());
+            var overwrite = new RepairEdit { Slot = slot["id"]!.ToString(), Action = "replace",
+                Value = new JsonObject { ["kind"] = "boolean", ["boolean"] = true } };
+            Assert.Throws<PlanningResponseException>(() => PlanningRepairPatch.Apply(repair, new() { Edits = [overwrite] }, request));
+            var edit = new JsonObject { ["slot"] = slot["id"]!.DeepClone(), ["action"] = "conjoin",
+                ["value"] = JsonNode.Parse("""{"kind":"predicate","predicate":"less","items":[{"kind":"input","source":"x"},{"kind":"number","number":100}]}""") };
+            return new() { Json = PlanningCorpus.Transport(new JsonObject { ["patch"] = new JsonObject { ["edits"] = new JsonArray(edit) } },
+                request.StructuredOutputSchema!.AsObject(), request.StructuredOutputSchema.AsObject()) };
+        };
+        state = await Advance(Clone(state), runtime);
+        candidate = state.Construction!.Candidate!;
+        Assert.Empty(candidate.Diagnostics);
+        Assert.False(candidate.BusinessReviewed);
+        Assert.Null(state.ApprovedHash);
+        Assert.Equal(baseline, PlanningConstruction.Hash(state.Plan));
+        var combined = new TaskPlanSymbols(candidate.Plan).Tasks["check"].Task.Requires!;
+        Assert.Equal("and", combined.Predicate);
+        Assert.True(TaskPlanRevisions.Same(first, combined.Items[0]));
+        Assert.Equal("less", combined.Items[1].Predicate);
+        runtime.Respond = (_, purpose) =>
+        {
+            Assert.Equal(PlanningConstruction.LocalPurpose, purpose);
+            return new() { Json = Report("ok") };
+        };
+        state = await Advance(Clone(state), runtime);
+        Assert.Null(state.Construction!.Candidate);
+        Assert.True(TaskPlanRevisions.Same(combined, new TaskPlanSymbols(state.Plan!).Tasks["check"].Task.Requires!));
+    }
+
     [Fact]
     public async Task FindingOnPendingLoopAndConsumerOffersItsExistingCollectionAndConsumerBindings()
     {

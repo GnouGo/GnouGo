@@ -38,6 +38,8 @@ internal static class PlanningRepairPatch
     internal sealed record Slot(string Id, string Location, string Kind, JsonObject ValueSchema, string[] Actions);
     internal static bool Active(PlanningSession state) => state.Plan is not null && state.RevisionScope.Count > 0 && (state.EditablePaths is not null || PlanningModelCalls.IsRepair(state));
     internal static bool Issued(JsonObject? schema) => schema?["properties"] is JsonObject properties && properties.ContainsKey("patch");
+    internal static bool IsPredicateAssertion(PlanTask task) =>
+        task is { Kind: "value", Outputs.Count: 0, Requires.Kind: "predicate" };
 
     // Display paths are resolved through unambiguous semantic identities, never
     // interpreted as model-supplied JSON pointers or arbitrary array indexes.
@@ -100,8 +102,14 @@ internal static class PlanningRepairPatch
                     };
                 if (site is not null && symbols.Values.ContainsKey(path))
                     schema = TypedValue(path) ?? schema;
-                actions.Add("replace");
-                if (version >= 14 && path.Split('/') is ["", "tasks", var owner, "requires"] &&
+                // Restrict the pending finding in both the issued schema and the
+                // recomputed authority. A separate explicit revision keeps its own scope.
+                var strengthenOnly = path.Split('/') is ["", "tasks", var assertion, "requires"] &&
+                    symbols.Tasks.TryGetValue(assertion, out var task) && IsPredicateAssertion(task.Task) &&
+                    state.Construction?.Candidate?.Reviews.Any(review => review["pendingRepairPaths"] is JsonArray granted &&
+                        granted.Any(location => location?.ToString() == path)) == true;
+                if (!strengthenOnly) actions.Add("replace");
+                if (!strengthenOnly && version >= 14 && path.Split('/') is ["", "tasks", var owner, "requires"] &&
                     site?.Node is not null && state.Diagnostics.Any(d => d.Required && d.Code == "REVISION_SCOPE_CHANGED" && d.Location == path) &&
                     state.Construction?.RebuildTasks.SingleOrDefault(task => task.Id == owner) is { Requires: null })
                     actions.Add("remove");

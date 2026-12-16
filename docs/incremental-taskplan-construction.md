@@ -91,6 +91,13 @@ the behavior on failure. The compiler checks that the value is Boolean and
 the runtime requires it to be true before executing the task. This also
 applies when a task uses a producer's Boolean output directly.
 
+For an assertion-only value task with a predicate, a local finding may
+request an additional check when the exact snapshot is pending review in
+the current block. The typed repair slot accepts only `conjoin`. The host
+keeps the existing predicate as the first operand of `and`, validates the
+complete candidate and requires another review. The slot alone grants
+no rollback, replacement or removal authority.
+
 For several selected contracts the draft can compose one connected contribution.
 An earlier correction or pressure from the interfaces and context favors a
 smaller prerequisite. This guidance leaves the recursive limits and validation

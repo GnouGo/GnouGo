@@ -154,7 +154,7 @@ internal static partial class PlanningCompactConstruction
         var symbols = new TaskPlanSymbols(state.Plan!);
         if (state.Construction.RebuildTasks.Any(task => !symbols.Tasks.ContainsKey(task.Id))) return [];
         return paths.Select(path => path?.ToString().Split('/')).OfType<string[]>()
-            .Where(parts => parts.Length >= 4 && parts[0] == "" && parts[1] == "tasks" &&
+            .Where(parts => parts.Length >= 4 && parts[0] == "" && parts[1] == "tasks" && parts[3] != "requires" &&
                 symbols.Tasks.TryGetValue(parts[2], out var task) && task.Scope.Path == compact.ReplacementScope)
             .Select(parts => parts[2]).Distinct(StringComparer.Ordinal).ToArray();
     }
