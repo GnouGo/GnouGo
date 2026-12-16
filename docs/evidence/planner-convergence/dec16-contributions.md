@@ -1,5 +1,7 @@
 # Planner convergence after 7905ea0d
 
+For the subsequent contribution-first implementation, the €380 ceiling and the current hold status, see the [matched replay and qualification update](dec16-focused.md). The figures below describe the earlier snapshot.
+
 **Scope** — PR #121, 16 December 2026. All new measurements are offline. The last real qualification still delivered one of three scenarios. No new model dispatch, effect, approval, ledger write, retention or reservation release was authorized or performed.
 
 ## Where the calls went
