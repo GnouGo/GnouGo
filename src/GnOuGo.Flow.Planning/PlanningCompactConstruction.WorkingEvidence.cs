@@ -155,20 +155,24 @@ internal static partial class PlanningCompactConstruction
     {
         if (purpose == "replan" || state.Construction is not { Candidate: null } construction ||
             state.Plan is null || state.EditablePaths is not null || state.Diagnostics.Any(item => item.Required)) return request;
+        // A visible directory and derived navigation IDs are not a request
+        // to import those tasks. Only an explicit binding or current history
+        // selection justifies adding whole declarations to the working set.
+        if (State(state).CurrentStep is not { } step ||
+            step.OperationIds.Count == 0 && step.DependencyTaskIds.Count == 0 && step.Inputs.Count == 0 &&
+            construction.RetainedEvidencePage is null) return request;
         var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
         var remaining = Math.Min(phase.TargetInputTokens / 4, phase.MaxInputTokens - ModelRequestAdmission.EstimateTokens(bytes));
         if (remaining <= 0) return request;
         var offered = PlanningModelCalls.OfferedEvidence(request.StructuredOutputSchema!);
-        var step = State(state).CurrentStep;
-        var scope = step?.Scope ?? (construction.OpenScopes.Count == 1 ? construction.OpenScopes[0] : null);
+        var scope = step.Scope;
         var symbols = new TaskPlanSymbols(state.Plan);
-        var producers = (step?.DependencyTaskIds ?? []).Concat(step?.InputTaskIds ?? [])
-            .Concat((step?.Inputs ?? []).SelectMany(TaskPlanCompiler.Values)
+        var producers = step.DependencyTaskIds
+            .Concat(step.Inputs.SelectMany(TaskPlanCompiler.Values)
                 .Where(value => value.Kind is "output" or "present").Select(value => value.Source).OfType<string>())
-            .Concat((page["interfaces"] as JsonArray ?? []).OfType<JsonObject>().Select(row => row["task"]?.ToString()).OfType<string>())
             .Distinct(StringComparer.Ordinal).ToList();
-        if (scope is not null && symbols.FindScope(scope)?.Owner is { } owner) producers.Add(owner.Id);
-        var contracts = (step?.OperationIds ?? []).Concat(producers.Where(symbols.Tasks.ContainsKey)
+        if (symbols.FindScope(scope)?.Owner is { } owner) producers.Add(owner.Id);
+        var contracts = step.OperationIds.Concat(producers.Where(symbols.Tasks.ContainsKey)
             .Select(id => symbols.Tasks[id].Task.Operation).OfType<string>()).Distinct(StringComparer.Ordinal)
             .Select(id => FindContract(state, id) is { } contract ? ContractIdentity(id, contract.Version) : null)
             .OfType<string>().ToHashSet(StringComparer.Ordinal);
