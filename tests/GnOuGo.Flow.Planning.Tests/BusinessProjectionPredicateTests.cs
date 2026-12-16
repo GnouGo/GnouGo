@@ -6,6 +6,41 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class BusinessProjectionPredicateTests
 {
+    [Fact]
+    public async Task ReviewExplainsTheRuntimeAssertionForADirectBooleanOutput()
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        var candidate = state.Construction!.Candidate!;
+        var plan = candidate.Plan;
+        plan.Inputs.Add(new() { Name = "valid", Type = new() { Kind = "boolean" } });
+        var task = Assert.Single(plan.Root.Tasks);
+        task.Requires = new() { Kind = "output", Source = "observe", Port = "valid" };
+        plan.Root.Tasks.Insert(0, new() { Id = "observe", Kind = "value", Objective = "Read the validation result.",
+            Outputs = [new("valid", LookupCompilationTests.Input("valid"))] });
+        plan.Root.Outputs = [new("result", new() { Kind = "output", Source = task.Id, Port = "result" })];
+        candidate.Hash = PlanningConstruction.Hash(plan);
+
+        var engine = new WorkflowEngine();
+        var yaml = await LookupCompilationTests.Compile(plan, engine);
+        var accepted = await LookupCompilationTests.Execute(yaml, new() { ["x"] = 3, ["valid"] = true }, engine);
+        Assert.True(accepted.Success, accepted.Error?.Message);
+        Assert.Equal("6", accepted.Outputs!["result"]!.ToString());
+        var rejected = await LookupCompilationTests.Execute(yaml, new() { ["x"] = 3, ["valid"] = false }, engine);
+        Assert.False(rejected.Success);
+        Assert.Equal("INPUT_VALIDATION", rejected.Error?.Code);
+        foreach (var global in new[] { false, true })
+        {
+            var (_, request) = HybridWorkflowPlanner.CreateConstructionReviewRequest(BusinessReviewProtocolTests.Clone(state), global);
+            var context = JsonNode.Parse(request.Prompt[(request.Prompt.LastIndexOf("\n{", StringComparison.Ordinal) + 1)..])!;
+            var action = Assert.Single(context["actions"]!.AsArray(), row => row?["requires"] is not null)!;
+            Assert.Equal("output", action["requires"]!["kind"]!.ToString());
+            Assert.Equal("valid", action["requires"]!["port"]!.ToString());
+            Assert.Contains("requires asserts true", request.Prompt, StringComparison.Ordinal);
+            Assert.DoesNotContain("validation uses predicates", request.Prompt, StringComparison.Ordinal);
+        }
+        Assert.Equal(candidate.Hash, PlanningConstruction.Hash(plan));
+    }
+
     [Theory]
     [InlineData("and", false)]
     [InlineData("and", true)]

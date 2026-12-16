@@ -85,6 +85,11 @@ needs the same verified owner for both branches. The original review remains
 available for reselection in the active scope. Neither branch becomes editable.
 The next completion still requires business review.
 
+Local and global reviewers trace the source of each `requires` value and
+the behavior on failure. The compiler checks that the value is Boolean and
+the runtime requires it to be true before executing the task. This also
+applies when a task uses a producer's Boolean output directly.
+
 For several selected contracts the draft can compose one connected contribution.
 An earlier correction or pressure from the interfaces and context favors a
 smaller prerequisite. This guidance leaves the recursive limits and validation
