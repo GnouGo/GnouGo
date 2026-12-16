@@ -1,5 +1,7 @@
 # Contribution-first planning on PR #121
 
+> The [subsequent live measurements](dec16-live.md) supersede the funding and availability status at the end of this snapshot.
+
 This comparison starts at [b7568a67](https://github.com/GnouGo/GnouGo/commit/b7568a67634a9b181f257b5761cd9746bb4dbdb5). It extends the [prior investigation](dec16-contributions.md) and its [373 physical decisions](dec16-decisions.csv). All new model measurements use offline request construction. The matching baseline here is the final branch head at the start of this work. The earlier sensitivity check used a development snapshot. The last verified live result remains **one delivery out of three**.
 
 ## Why the first version never offered a contribution
