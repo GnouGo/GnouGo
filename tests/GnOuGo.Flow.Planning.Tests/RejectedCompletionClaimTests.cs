@@ -9,13 +9,17 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class RejectedCompletionClaimTests
 {
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task RejectedReturnFromOppositeBranchWithdrawsOnlyTheUnchangedClaim(bool pending)
+    [InlineData(true, "/tasks/enclosing/otherwise")]
+    [InlineData(false, "/tasks/enclosing/otherwise")]
+    [InlineData(true, "enclosing")]
+    [InlineData(false, "enclosing")]
+    [InlineData(true, null)]
+    [InlineData(false, null)]
+    [InlineData(true, "compute")]
+    public async Task RejectedNestedReturnWithdrawsOnlyTheUnchangedClaim(bool pending, string? citation)
     {
         var (state, runtime) = await Ready();
         const string body = "/tasks/enclosing/body";
-        const string other = "/tasks/enclosing/otherwise";
         state.Requirements!.Outputs = [new() { Name = "total", Type = new() { Kind = "number" }, Required = true }];
         var construction = state.Construction!;
         var step = construction.Compact!.CurrentStep!;
@@ -43,7 +47,8 @@ public sealed class RejectedCompletionClaimTests
             return new() { Json = new JsonObject { ["decision"] = new JsonObject
             {
                 ["verdict"] = "needs_change", ["reason"] = "The alternate total must reach the caller.",
-                ["obligations"] = new JsonArray("work"), ["targets"] = new JsonArray("/root", other)
+                ["obligations"] = new JsonArray("work"),
+                ["targets"] = citation is null ? new JsonArray("/root") : new JsonArray("/root", citation)
             } } };
         };
         state = Clone(await Advance(Clone(state), runtime));
@@ -53,12 +58,13 @@ public sealed class RejectedCompletionClaimTests
         Assert.Null(state.ApprovedHash);
         Assert.Single(state.Construction!.Checkpoints);
         var compact = state.Construction.Compact!;
-        if (!pending)
+        if (!pending || citation == "compute")
         {
             Assert.Empty(compact.RejectedSteps);
             return;
         }
         Assert.Null(state.Construction.Candidate);
+        Assert.Equal(1, state.ReplanAttempts);
         Assert.Equal(body, compact.ReplacementScope);
         Assert.Equal("total", Assert.Single(Assert.Single(compact.RejectedSteps)["unboundRequiredReturns"]!.AsArray())!.ToString());
         var next = PlanningCompactConstruction.ImplementationRequest(state);

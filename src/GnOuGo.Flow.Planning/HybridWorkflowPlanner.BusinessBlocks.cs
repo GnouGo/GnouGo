@@ -127,25 +127,19 @@ public sealed partial class HybridWorkflowPlanner
         {
             if (claim.Scope != "/root" && cited.Any(target => target?.ToString() == claim.Scope)) return true;
             if (claim.BlockId != active.CurrentBlockId || finding["reviewedTaskIds"] is not JsonArray reviewed) return false;
-            if (cited.Count == 1) return claim is { Kind: "close", Scope: "/root" } && plan.Root.Tasks.Any(Pending);
             var symbols = new TaskPlanSymbols(plan);
             if (claim.Scope != "/root")
             {
-                // Both branches belong to one reviewed conditional. Keep
-                // reselection in the active branch and retain the whole finding.
-                var scope = symbols.Scopes.SingleOrDefault(site => site.Path == claim.Scope);
-                return cited.Count == 2 && scope?.Owner is { Kind: "conditional" } control && Pending(control) &&
-                    symbols.Scopes.Any(site => site != scope && site.Owner == control &&
-                        cited.Any(target => target?.ToString() == site.Path));
+                // A missing root return may also cite the enclosing task or
+                // its other branch. Require the exact reviewed owner throughout.
+                return symbols.FindScope(claim.Scope)?.Owner is { } control && Pending(control) &&
+                    cited.All(target => target?.ToString() is { } id && (id == "/root" || id == control.Id ||
+                        control.Kind == "conditional" && symbols.FindScope(id)?.Owner == control));
             }
-            var found = false;
-            foreach (var target in cited.Where(id => id?.ToString() != "/root"))
-            {
-                if (symbols.Scopes.SingleOrDefault(scope => scope.Path == target?.ToString())?.Owner is not { } owner ||
-                    !Pending(owner)) return false;
-                found = true;
-            }
-            return found;
+            if (cited.Count == 1) return claim.Kind == "close" && plan.Root.Tasks.Any(Pending);
+            return cited.Any(target => target?.ToString() != "/root") &&
+                cited.All(target => target?.ToString() is { } id && (id == "/root" ||
+                    symbols.FindScope(id)?.Owner is { } owner && Pending(owner)));
 
             bool Pending(PlanTask owner)
             {

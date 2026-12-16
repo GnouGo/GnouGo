@@ -79,9 +79,10 @@ counted once during admission of the complete request.
 
 When a local review rejects an empty completion claim and a required return is
 unbound, the coordinator can withdraw the claim without editing the plan.
-A root-only rejection needs an independently reviewed task from a pending
-checkpoint of the same block. A citation of the opposite conditional branch
-needs the same verified owner for both branches. The original review remains
+A root-only rejection needs a task examined by the reviewer from a pending
+checkpoint of the same block. For a nested claim this must be the exact
+enclosing task. Additional citations of that task or its other conditional
+branch must resolve to the same unchanged owner. The original review remains
 available for reselection in the active scope. Neither branch becomes editable.
 The next completion still requires business review.
 
