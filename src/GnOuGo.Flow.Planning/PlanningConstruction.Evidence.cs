@@ -139,15 +139,17 @@ internal static partial class PlanningConstruction
         var supplied = requests.ToHashSet(StringComparer.Ordinal);
         // The first fragment page is a preview. An explicit continuation can bring the next
         // exact pages into the same follow-up. Share the byte allowance across all requested chains.
-        var checkpointBytesRemaining = 16 * 1024;
+        var pageBytesRemaining = 16 * 1024;
         var pending = new Queue<string>(requests.Where(address => PlanningCompactConstruction.IsOriginalDescriptionAddress(address) ||
-            PlanningCompactConstruction.RequestedCheckpointChain(state, address)));
+            PlanningCompactConstruction.RequestedCheckpointChain(state, address) ||
+            purpose is DraftPurpose or PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose or "replan" &&
+                PlanningCompactConstruction.IsContractDirectory(address)));
         while (pending.TryDequeue(out var address))
         {
             // Only host-issued next links from explicitly requested chains are
             // traversed. Exact retained originals also detect stale/cyclic pages.
-            var checkpoint = address.StartsWith("page:checkpoint-fragment:", StringComparison.Ordinal);
-            if (checkpoint && checkpointBytesRemaining == 0) continue;
+            var bounded = !PlanningCompactConstruction.IsOriginalDescriptionAddress(address);
+            if (bounded && pageBytesRemaining == 0) continue;
             var next = PlanningCompactConstruction.OriginalPageContinuation(probe, address);
             if (next is null || supplied.Contains(next) || supplied.Count == 8 && !PlanningTokenThresholds.OptimizationAdvisory(state.Request)) continue;
             var key = EvidenceBatchFingerprint(probe, [next]);
@@ -167,8 +169,8 @@ internal static partial class PlanningConstruction
             LoadEvidenceCore(expanded, [next], readKey, issuedSchema, producerBasis: state);
             expanded.Construction!.InspectedEvidenceWindow?.Add(next);
             _ = PlanningCompactConstruction.OriginalPageContinuation(expanded, next);
-            var bytes = checkpoint ? System.Text.Encoding.UTF8.GetByteCount(PlanningJsonTransport.Prompt(expanded.Construction!.Evidence![next]!)) : 0;
-            if (bytes > checkpointBytesRemaining) continue;
+            var bytes = bounded ? System.Text.Encoding.UTF8.GetByteCount(PlanningJsonTransport.Prompt(expanded.Construction!.Evidence![next]!)) : 0;
+            if (bytes > pageBytesRemaining) continue;
             try { AdmitEvidenceFollowup(state, followup(expanded), purpose!); }
             catch (PlanningResponseException error) when (error.Diagnostics.Count > 0 && error.Diagnostics.All(diagnostic =>
                 diagnostic.Code is "CONSTRUCTION_EVIDENCE_LIMIT" or "CONSTRUCTION_REVIEW_ALLOWANCE"))
@@ -178,7 +180,7 @@ internal static partial class PlanningConstruction
                 continue;
             }
             probe = expanded;
-            checkpointBytesRemaining -= bytes;
+            pageBytesRemaining -= bytes;
             supplied.Add(next);
             pending.Enqueue(next);
 

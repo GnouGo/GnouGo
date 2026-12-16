@@ -26,3 +26,21 @@ The [47 evidence reads](admin-reads.csv) join the [issued calls](dec16-live-call
 * DeckCraft 60 and SlimFaas 103 used the evidence-only route. The former cited pending work and a downstream public result together. The latter concerned a returned value whose downstream checks and write were absent from the historical review projection. The planner must show relevant behavior without treating it as reviewed or expanding edit authority.
 
 Each run starts independently. A completed plan requires global review, delegated artifact approval, actual execution and the original independent checks. The cost of incomplete sessions does not establish a performance improvement.
+
+## Fresh original-prompt runs
+
+The same campaign used one existing €40 supplement and kept €8.75 protected for execution and verification. Each case uses a new Server session and a new workspace. Only test execution receives artifact-bound delegated review. No operator repair, supplied plan or behavioral answer is permitted. The original judge and independent oracle determine qualification. The comparison uses planning input and output tokens, planning plus execution calls, recorded skipped decisions, replan calls and original requirements marked closed. Costs include settled execution usage. Timing includes approval and execution within the recorded run interval.
+
+| Run | Total s | Planning s | Execution s | Planning EUR | Execution EUR | Input | Output | Calls | Automatic | Repairs | Closed | Independent result |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---|
+| SlimFaas `code-3a90fff2-fresh17` | 1680.289 | 1101.104 | 513.142 | 0.448603 | 0.444893 | 171239 | 10866 | 16 + 6 | 3 | 0 | 2/2 | Passed, private report |
+
+### SlimFaas
+
+The planner drafted the ten tasks in one contribution. Its own local and global reviews passed. The delegated test review bound revision 60 to artifact `86b4c26c7ed571a8b8d8da73cbaf7107295b1eb46300c4d0db306cf9deecbb60`. The independent check observed the pinned head, full ancestry, correct merge base and all eight changed paths before cleanup. It compared two finding ranges to the nine Git hunks and checked all eight paths against the SDK file reads. The four upstream tests passed. The checkout stayed clean and was removed. The 2,530-byte private report matches both the form response and the execution output. SHA-256 `3e7d08c3ac87f16591139f354fd56a44d73da858a376f7d6b6030a3f2adcd9da`. No feedback was published to the upstream PR.
+
+### Follow-up on evidence navigation
+
+On the historical discovery decisions, simply packing adjacent items below the strict input threshold recovered none of the requested originals. The diagnostic requests already exceeded the optimization target. Presenting exact hash-bound operation pages under the existing comparison allowance supplied the requested directory in three of the five single-page DeckCraft cases (7, 12 and 13). Other retained choices and partial pages remain accessible. This is measured coverage on historical requests. Live savings depend on subsequent choices.
+
+The fresh SlimFaas draft requested contract directories in call 12 and additional port pages in call 13. Authoring now traverses verified next links on the same contract directory using the existing continuation admission checks. Pages share the checkpoint byte allowance. A rejected page leaves its exact continuation available. The host does not select a field, infer the suitability of the operation or change the contract. The first live SlimFaas result predates this follow-up.

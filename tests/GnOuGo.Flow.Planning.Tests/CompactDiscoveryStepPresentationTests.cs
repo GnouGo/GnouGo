@@ -10,6 +10,42 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class CompactDiscoveryStepPresentationTests
 {
     [Fact]
+    public void DiscoveryPresentsSmallRetainedOperationDirectoriesWithoutRepeatingTheirReads()
+    {
+        var state = State();
+        state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
+        var evidence = state.Construction!.Evidence = new JsonObject();
+        for (var i = 0; i < 3; i++)
+        {
+            var page = new JsonObject { ["offset"] = i, ["items"] = new JsonArray(new JsonObject { ["id"] = "op_" + i }) };
+            evidence["page:operations:" + PlanningGraphCompiler.Fingerprint(page.ToJsonString()) + ":" + i] = page;
+        }
+        evidence["page:operations:stale:3"] = new JsonObject { ["offset"] = 3, ["items"] = new JsonArray() };
+        for (var i = 0; i < 7; i++) evidence["task:other_" + i] = new JsonObject { ["id"] = "other_" + i };
+        var snapshot = evidence.DeepClone();
+        var request = PlanningCompactConstruction.DiscoveryRequest(state);
+        var context = PlanningRepairPatch.RequestContext(request);
+        var offered = PlanningModelCalls.OfferedEvidence(request.StructuredOutputSchema!);
+        var retained = context["retainedEvidence"]!;
+        foreach (var item in retained["items"]!.AsArray().SelectMany(group => group!["items"]!.AsArray()))
+        {
+            var address = item!["original"]!.ToString();
+            if (evidence.Take(3).Any(entry => entry.Key == address))
+            {
+                Assert.True(JsonNode.DeepEquals(evidence[address], retained["values"]?[address]));
+                Assert.DoesNotContain(item["evidence"]!.ToString(), offered);
+            }
+            else
+            {
+                Assert.Null(retained["values"]?[address]);
+                Assert.Contains(item["evidence"]!.ToString(), offered);
+            }
+        }
+        Assert.True(JsonNode.DeepEquals(snapshot, evidence));
+        Assert.Null(state.Construction.RetainedEvidencePage);
+    }
+
+    [Fact]
     public void OnlyTheNamedCheckpointPrerequisiteReceivesAutomaticContinuation()
     {
         const string first = "page:checkpoint-fragment:0:0";

@@ -102,9 +102,20 @@ internal static partial class PlanningCompactConstruction
          (state.Construction!.Evidence ?? []).Any(pair => pair.Value is JsonObject page && page["next"]?.ToString() == address &&
             pair.Key.StartsWith("page:checkpoint-fragment:", StringComparison.Ordinal) && OriginalPageContinuation(state, pair.Key) == address));
 
+    internal static bool IsContractDirectory(string address) =>
+        address.StartsWith("port-page:", StringComparison.Ordinal) || address.StartsWith("schema-page:", StringComparison.Ordinal);
+
     internal static string? OriginalPageContinuation(PlanningSession state, string address)
     {
         if (IsOriginalDescriptionAddress(address)) return OriginalDescriptionContinuation(state, address);
+        if (IsContractDirectory(address))
+        {
+            // Only page the requested directory. A child schema, port or
+            // operation still requires its own selection and authority.
+            var page = state.Construction!.Evidence?[address];
+            return page is JsonObject && JsonNode.DeepEquals(page, LoadContractEvidence(state, address, recordSchemaSelection: false))
+                ? page["next"]?.ToString() : null;
+        }
         if (address.Split(':') is not ["page", "checkpoint-fragment", var index, var offset] ||
             !int.TryParse(index, out var i) || !int.TryParse(offset, out var start) ||
             state.Construction!.Evidence?[address] is not JsonObject retained ||
