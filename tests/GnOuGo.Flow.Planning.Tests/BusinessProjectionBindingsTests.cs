@@ -7,6 +7,46 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class BusinessProjectionBindingsTests
 {
     [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task RootReviewShowsConnectedConsumersOfAnAcceptedReturnWithoutReopeningThem(bool exported, bool stale)
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        var construction = state.Construction!;
+        var candidate = construction.Candidate!;
+        var plan = candidate.Plan;
+        static PlanTask Consumer(string id, string source) => new()
+        {
+            Id = id, Kind = "value", Objective = "Validate the result.", DependsOn = [source],
+            Outputs = [new("result", Output(source, "result"))]
+        };
+        plan.Root.Tasks.Add(Consumer("validate", "compute"));
+        plan.Root.Tasks.Add(Consumer("record", "validate"));
+        plan.Root.Tasks.Add(Consumer("confirm", "record"));
+        plan.Root.Tasks.Add(Consumer("other", "compute"));
+        plan.Root.Tasks.Add(new() { Id = "independent", Kind = "value", Objective = "A separate result.",
+            Outputs = [new("amount", new() { Kind = "number", Number = 1 })] });
+        if (exported) plan.Root.Outputs = [new("answer", Output("compute", "result"))];
+        candidate.TaskIds = [];
+        state.Plan = plan;
+        candidate.Hash = candidate.BaseHash = PlanningConstruction.Hash(plan);
+        construction.Checkpoints.Add(new() { Sequence = 1, TaskIds = ["compute", "validate", "record", "confirm", "independent"],
+            InvalidatedTaskIds = stale ? ["validate"] : [], Fragment = new() { ["businessReviewPending"] = false } });
+        construction.Checkpoints.Add(new() { Sequence = 2, TaskIds = stale ? ["validate", "other"] : ["other"] });
+        var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
+        var actions = PlanningBusinessProjection.Build(state, global: false)["actions"]!.AsArray()
+            .Select(action => action!["id"]!.ToString()).ToHashSet();
+        Assert.Equal(exported, actions.Contains("compute"));
+        foreach (var id in new[] { "validate", "record", "confirm" })
+            Assert.Equal(exported && !stale, actions.Contains(id));
+        Assert.DoesNotContain("independent", actions);
+        Assert.DoesNotContain("other", actions);
+        Assert.Empty(PlanningBusinessProjection.ReviewedTaskIds(state, global: false));
+        Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
+    }
+
+    [Theory]
     [InlineData(true, true)]
     [InlineData(true, false)]
     [InlineData(false, true)]

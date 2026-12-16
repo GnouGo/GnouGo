@@ -380,7 +380,7 @@ internal static partial class PlanningCompactConstruction
         return CoversDependencyInputs(state, sources, contributions) ? contributions : [];
     }
 
-    private static PlanningConstructionCheckpoint? CurrentProducerOwner(IEnumerable<PlanningConstructionCheckpoint> history, string id)
+    internal static PlanningConstructionCheckpoint? CurrentProducerOwner(IEnumerable<PlanningConstructionCheckpoint> history, string id)
     {
         var owner = history.LastOrDefault(checkpoint => checkpoint.TaskIds.Contains(id));
         return owner is null || owner.InvalidatedTaskIds.Contains(id) ? null : owner;

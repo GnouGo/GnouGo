@@ -30,6 +30,32 @@ internal static class PlanningBusinessProjection
         foreach (var value in exportScopes.SelectMany(scope => scope.Source.Outputs)
             .SelectMany(output => TaskPlanCompiler.Values(output.Value)).Concat(claimedValues))
             if (value.Kind is "output" or "present" && value.Source is { } producer) Include(producer);
+        // A public result can also be validated, written and checked by
+        // downstream tasks in its accepted fragment. Show this behavior to a
+        // local reviewer without expanding ReviewedTaskIds or any edit paths.
+        if (!global && candidate.Extension.Scope == "/root" && candidate.Hash == candidate.BaseHash)
+        {
+            foreach (var producer in plan.Root.Outputs.SelectMany(output => TaskPlanCompiler.Values(output.Value))
+                .Where(value => value.Kind is "output" or "present").Select(value => value.Source).OfType<string>()
+                .Distinct(StringComparer.Ordinal))
+            {
+                if (PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, producer) is not { } checkpoint) continue;
+                var consumers = plan.Root.Tasks.Where(task => checkpoint.TaskIds.Contains(task.Id) &&
+                        PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, task.Id) == checkpoint)
+                    .SelectMany(task => Dependencies(task).Select(source => (source, task.Id)))
+                    .ToLookup(edge => edge.source, edge => edge.Id, StringComparer.Ordinal);
+                var connected = new HashSet<string>(StringComparer.Ordinal) { producer };
+                var frontier = new Queue<string>();
+                frontier.Enqueue(producer);
+                while (frontier.TryDequeue(out var source))
+                    foreach (var consumer in consumers[source])
+                        if (connected.Add(consumer))
+                        {
+                            Include(consumer);
+                            frontier.Enqueue(consumer);
+                        }
+            }
+        }
         while (pending.TryDequeue(out var id))
         {
             if (!symbols.Tasks.TryGetValue(id, out var entry)) continue;
@@ -41,8 +67,7 @@ internal static class PlanningBusinessProjection
                 foreach (var value in scope.Source.Outputs.SelectMany(output => TaskPlanCompiler.Values(output.Value)))
                     if (value.Kind is "output" or "present" && value.Source is { } producer) Include(producer);
             }
-            foreach (var dependency in entry.Task.DependsOn.Concat(TaskPlanCompiler.Values(entry.Task)
-                .Where(value => value.Kind is "output" or "present").Select(value => value.Source).OfType<string>()))
+            foreach (var dependency in Dependencies(entry.Task))
                 Include(dependency);
             for (var scope = entry.Scope; scope is not null; scope = scope.Parent)
             {
@@ -199,6 +224,8 @@ internal static class PlanningBusinessProjection
             context["evidence"] = new JsonObject(evidence.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Evidence(pair.Value))));
         return context;
 
+        static IEnumerable<string> Dependencies(PlanTask task) => task.DependsOn.Concat(TaskPlanCompiler.Values(task)
+            .Where(value => value.Kind is "output" or "present").Select(value => value.Source).OfType<string>());
         void Include(string id) { if (selected.Add(id)) pending.Enqueue(id); }
         static bool InGroup(TaskPlanSymbols.Scope scope)
         {
