@@ -121,7 +121,10 @@ internal static partial class PlanningModelCalls
             var beforeInputGuidance = request.Prompt;
             if (PlanningPromptPresentation.OffersRuntimePrerequisite(request.StructuredOutputSchema!))
                 request.Prompt = PlanningPromptPresentation.PresentRuntimePrerequisiteGuidance(request.Prompt);
-            if (purpose != PlanningCompactConstruction.DiscoveryPurpose)
+            if (purpose != PlanningCompactConstruction.DiscoveryPurpose &&
+                (schema["properties"]?["step"] is null && schema["properties"]?["binding"] is null ||
+                 PlanningSchemaReferences.Walk(schema, "", 0).Any(item =>
+                     item.Schema["properties"]?["kind"]?["enum"]?[0]?.ToString() == "transform")))
                 request.Prompt = PlanningPromptPresentation.PresentInferenceInputGuidance(request.Prompt, state.Catalog?.MaxLoopIterations);
             if (!PlanningTokenThresholds.OptimizationAdvisory(state.Request) &&
                 ModelRequestAdmission.EstimateTokens(request) > PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).TargetInputTokens)

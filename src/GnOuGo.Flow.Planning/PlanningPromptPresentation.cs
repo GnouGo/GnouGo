@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Planning;
 
 namespace GnOuGo.Flow.Planning;
 
@@ -263,6 +264,14 @@ public static class PlanningPromptPresentation
             foreach (var row in requirements.OfType<JsonObject>())
             {
                 if (row["original"] is null || row["evidence"] is null || row["sources"] is not JsonArray) continue;
+                // The exact single clause already determines its content hash.
+                // Keep its request-bound source link and identity. Split or
+                // differently worded sources keep their explicit versions.
+                if (requirements.Count >= 4 && row["sources"] is JsonArray { Count: 1 } origins &&
+                    origins[0] is JsonObject source && source["evidence"]?.ToString() == "source:" + source["id"] &&
+                    source["text"] is null && row["original"] is JsonValue original &&
+                    source["version"]?.ToString() == PlanningGraphCompiler.Fingerprint(original.ToString()))
+                    sharedProgress |= source.Remove("version");
                 if (row["commitments"] is JsonArray { Count: 0 } || row["commitments"] is null)
                     sharedProgress |= row.Remove("commitments");
                 if (row["acceptedProgress"] is JsonObject progress &&
@@ -281,6 +290,29 @@ public static class PlanningPromptPresentation
         var sharedOperationView = operations.Count > 1 && operations.All(row => row is JsonObject) &&
             ShareViewInstruction(context, "viewForAllOperations", operations.Cast<JsonObject>().ToArray());
         var evidence = context["evidence"] as JsonObject ?? [];
+        // Inspection and generation can present the same contract twice.
+        // Leave exact differences (including optional branches) on the evidence
+        // row. No schema or description is borrowed across contract versions.
+        foreach (var (address, entry) in evidence)
+        {
+            if (!address.StartsWith("contract:", StringComparison.Ordinal) || entry is not JsonObject inspected ||
+                !Identity(inspected, out var operationId, out var revision, out var digest)) continue;
+            for (var index = 0; index < operations.Count; index++)
+            {
+                if (operations[index] is not JsonObject contract || !Identity(contract, out var id, out var version, out var hash) ||
+                    id != operationId || version != revision || hash != digest) continue;
+                var identical = inspected.Where(pair => pair.Key is not ("id" or "version" or "hash") &&
+                    pair.Value is not null && pair.Value.ToJsonString() == contract[pair.Key]?.ToJsonString()).ToArray();
+                if (identical.Sum(pair => pair.Value!.ToJsonString().Length) > 160)
+                {
+                    foreach (var pair in identical) inspected.Remove(pair.Key);
+                    inspected["sameFieldsFrom"] = "/operations/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    inspected["fields"] = new JsonArray(identical.Select(pair => (JsonNode?)JsonValue.Create(pair.Key)).ToArray());
+                    sharedProgress = true;
+                }
+                break;
+            }
+        }
         var schemaPages = evidence.Select(pair => pair.Value).OfType<JsonObject>()
             .Where(page => page["pointer"] is JsonValue && (page["schema"] is JsonObject || page["schemaPresentedAt"] is JsonValue) &&
                 Identity(page, out _, out _, out _)).ToArray();

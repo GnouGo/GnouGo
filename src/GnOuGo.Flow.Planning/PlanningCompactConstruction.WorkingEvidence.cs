@@ -148,6 +148,75 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
+    // Only fill spare space after the complete mandatory decision is packed.
+    // These are read-only views. They grant no selection, cursor or edit rights.
+    private static LLMRequest PresentSupportingEvidence(PlanningSession state, LLMRequest request, JsonObject page,
+        string purpose, long bytes, Func<LLMRequest, long> measure)
+    {
+        if (purpose == "replan" || state.Construction is not { Candidate: null } construction ||
+            state.Plan is null || state.EditablePaths is not null || state.Diagnostics.Any(item => item.Required)) return request;
+        var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
+        var remaining = Math.Min(phase.TargetInputTokens / 4, phase.MaxInputTokens - ModelRequestAdmission.EstimateTokens(bytes));
+        if (remaining <= 0) return request;
+        var offered = PlanningModelCalls.OfferedEvidence(request.StructuredOutputSchema!);
+        var step = State(state).CurrentStep;
+        var scope = step?.Scope ?? (construction.OpenScopes.Count == 1 ? construction.OpenScopes[0] : null);
+        var symbols = new TaskPlanSymbols(state.Plan);
+        var producers = (step?.DependencyTaskIds ?? []).Concat(step?.InputTaskIds ?? [])
+            .Concat((step?.Inputs ?? []).SelectMany(TaskPlanCompiler.Values)
+                .Where(value => value.Kind is "output" or "present").Select(value => value.Source).OfType<string>())
+            .Concat((page["interfaces"] as JsonArray ?? []).OfType<JsonObject>().Select(row => row["task"]?.ToString()).OfType<string>())
+            .Distinct(StringComparer.Ordinal).ToList();
+        if (scope is not null && symbols.FindScope(scope)?.Owner is { } owner) producers.Add(owner.Id);
+        var contracts = (step?.OperationIds ?? []).Concat(producers.Where(symbols.Tasks.ContainsKey)
+            .Select(id => symbols.Tasks[id].Task.Operation).OfType<string>()).Distinct(StringComparer.Ordinal)
+            .Select(id => FindContract(state, id) is { } contract ? ContractIdentity(id, contract.Version) : null)
+            .OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var retained = (page["retainedEvidence"]?["items"] as JsonArray ?? []).OfType<JsonObject>()
+            .SelectMany(row => row["items"]!.AsArray().OfType<JsonObject>().Where(item => item["status"] is null &&
+                (offered.Contains(row["evidence"]!.ToString()) || offered.Contains(item["evidence"]!.ToString()))))
+            .Select(item => item["original"]!.ToString()).ToHashSet(StringComparer.Ordinal);
+        var supporting = new JsonObject();
+        var candidates = producers.Select(id => "task:" + id).Append("scope:" + scope)
+            .Concat(retained).Concat(offered.Order(StringComparer.Ordinal)).Distinct(StringComparer.Ordinal);
+        foreach (var address in candidates)
+        {
+            if (supporting.Count >= EvidencePageSize || remaining <= 0) break;
+            if (!offered.Contains(address) && !retained.Contains(address) || page["evidence"]?[address] is not null ||
+                page["retainedEvidence"]?["values"]?[address] is not null) continue;
+            JsonNode? value;
+            try
+            {
+                value = address.Split(':', 3) switch
+                {
+                    ["task", var id] when producers.Contains(id) && symbols.Tasks.ContainsKey(id) =>
+                        PlanningConstruction.LocatedTaskNode(symbols, id),
+                    ["scope", var path] when path == scope && page["scopeContext"] is null =>
+                        PlanningConstruction.ScopeEvidence(state, path),
+                    ["schema" or "port-page" or "schema-page" or "description", var identity, ..] when contracts.Contains(identity) =>
+                        LoadContractEvidence(state, address, recordSchemaSelection: false),
+                    _ => null
+                };
+            }
+            catch (PlanningResponseException) { continue; }
+            if (value is null || retained.Contains(address) && !JsonNode.DeepEquals(construction.Evidence?[address], value)) continue;
+            var cost = ModelRequestAdmission.EstimateTokens(Encoding.UTF8.GetByteCount(address) + Encoding.UTF8.GetByteCount(value.ToJsonString()))
+                - ModelRequestAdmission.EstimateTokens(0);
+            if (cost > remaining) continue;
+            supporting[address] = value;
+            remaining -= cost;
+        }
+        if (supporting.Count == 0) return request;
+        var context = page.DeepClone().AsObject();
+        context["supportingEvidence"] = supporting;
+        var trial = new LLMRequest
+        {
+            Prompt = request.Prompt[..request.Prompt.LastIndexOf('\n')] + "\n" + PlanningJsonTransport.Prompt(context),
+            StructuredOutputSchema = request.StructuredOutputSchema!.DeepClone()
+        };
+        return ModelRequestAdmission.EstimateTokens(measure(trial)) <= phase.MaxInputTokens ? trial : request;
+    }
+
     private static IEnumerable<string> PreviousHistoryReads(PlanningSession state, string purpose, string selected)
     {
         if (!PlanningOptimizationThresholds.RepeatsAdvisory(state) || state.RequestMeasurements is null ||
@@ -195,8 +264,8 @@ internal static partial class PlanningCompactConstruction
 
     private static IEnumerable<string> HistoryChoices(JsonNode? directory)
     {
-        if (directory is null) yield break;
-        foreach (var row in directory["items"]!.AsArray().OfType<JsonObject>())
+        if (directory?["items"] is not JsonArray pages) yield break;
+        foreach (var row in pages.OfType<JsonObject>())
         {
             yield return row["evidence"]!.GetValue<string>();
             foreach (var entry in row["items"]!.AsArray()) yield return entry!["evidence"]!.GetValue<string>();

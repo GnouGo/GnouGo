@@ -226,7 +226,7 @@ internal static partial class PlanningModelCalls
                 if (dependency["resultId"] is JsonValue resultId) dependency["resultId"] = replace(resultId.GetValue<string>());
         foreach (var pair in context.ToArray())
         {
-            if (pair.Key == "evidence" && pair.Value is JsonObject evidence)
+            if (pair.Key is "evidence" or "supportingEvidence" && pair.Value is JsonObject evidence)
             {
                 foreach (var item in evidence.ToArray())
                 {
@@ -275,6 +275,14 @@ internal static partial class PlanningModelCalls
                     Metadata(pair.Value);
             }
         }
+    }
+
+    internal static HashSet<string> OfferedEvidence(JsonNode schema)
+    {
+        var addresses = new HashSet<string>(StringComparer.Ordinal);
+        // The visitor expands shared definitions when specializing references.
+        VisitSchema(schema.DeepClone(), value => { addresses.Add(value); return value; });
+        return addresses;
     }
 
     private static void VisitSchema(JsonNode? root, Func<string, string> replace)

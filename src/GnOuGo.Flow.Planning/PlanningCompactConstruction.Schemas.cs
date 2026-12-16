@@ -40,7 +40,7 @@ internal static partial class PlanningCompactConstruction
 
     internal static JsonObject DraftSchema(PlanningSession state) => DraftSchema(state, out _);
 
-    internal static JsonObject DraftSchema(PlanningSession state, out string controlGuidance, bool direct = false)
+    internal static JsonObject DraftSchema(PlanningSession state, out string controlGuidance, bool direct = false, bool bindingOnly = false)
     {
         var step = state.Construction!.Compact!.CurrentStep!;
         var kind = step.Kind ?? throw new PlanningConflictException("Bind the immediate step implementation before issuing TaskPlan grammar.");
@@ -51,6 +51,19 @@ internal static partial class PlanningCompactConstruction
         // The contribution chooses its anchor by declaring it. The resulting
         // concrete step still goes through ordinary anchor validation.
         if (direct) kinds.UnionWith(NestedControlKinds);
+        if (bindingOnly)
+        {
+            // A smaller self-contained fragment still uses the shared typed
+            // values, exact operation arguments and nested Boolean grammar.
+            // Exclude computation branches before constructing port bindings.
+            kinds.Remove("transform");
+            foreach (var domain in new[] { "value", "guard" })
+                if (definitions[domain]?["anyOf"] is JsonArray values)
+                    for (var index = values.Count - 1; index >= 0; index--)
+                        if (values[index]?["properties"]?["kind"]?["enum"]?[0]?.ToString() is
+                            "lookup" or "arithmetic" or "string_operation" or "json" or "array_length" or "at_index")
+                            values.RemoveAt(index);
+        }
         foreach (var allowed in kinds.Where(allowed => allowed != "operation"))
             foreach (var shape in PlanningSchemas.TaskShapes(state, allowed, compactDraft: true)) tasks.Add(shape);
         if (step.OperationIds.Count > 0)
@@ -256,15 +269,28 @@ internal static partial class PlanningCompactConstruction
         JsonObject OperationTask(PlanningCapability capability)
         {
             var operation = PlanningCapabilityArguments.Editable(capability);
-            var ports = SelectedInputPorts(state, capability).Select(port =>
-                PlanningSchemas.Object(("name", PlanningSchemas.Enum(port.Name)),
-                    ("value", PlanningBindingSchemas.ForOperation(capability, port, definitions)))).ToArray();
+            // An argument name remains tied to its exact binding domain. Group
+            // identical domains within this operation only, after permissions,
+            // artifact provenance and literal restrictions have been applied.
+            var ports = SelectedInputPorts(state, capability)
+                .Select(port => (port.Name, Binding: PlanningBindingSchemas.ForOperation(capability, port, definitions)))
+                .GroupBy(port => port.Binding.ToJsonString(), StringComparer.Ordinal)
+                .Select(group => PlanningSchemas.Object(("name", PlanningSchemas.Enum(group.Select(port => port.Name).ToArray())),
+                    ("value", group.First().Binding))).ToArray();
             var inputs = ports.Length switch
             {
                 0 => EmptyArray(),
                 1 => PlanningSchemas.Array(ports[0]),
                 _ => PlanningSchemas.Array(new JsonObject { ["anyOf"] = new JsonArray(ports.Cast<JsonNode>().ToArray()) })
             };
+            // Deep argument unions start a separate schema definition. The
+            // operation still owns exactly this typed argument domain.
+            if (direct && ports.Length > 0)
+            {
+                var name = "arguments_" + definitions.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                definitions.Add(name, inputs);
+                inputs = PlanningSchemas.Ref(name);
+            }
             return PlanningSchemas.Object(("id", PlanningSchemas.Ref("id")), ("kind", PlanningSchemas.Enum("operation")),
                 ("objective", PlanningSchemas.Ref("goal")), ("dependsOn", PlanningSchemas.Ref("identities")),
                 ("requires", PlanningSchemas.Nullable(PlanningSchemas.Ref("guard"))),

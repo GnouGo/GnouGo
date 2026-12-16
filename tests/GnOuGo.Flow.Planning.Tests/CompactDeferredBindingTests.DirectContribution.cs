@@ -6,6 +6,179 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed partial class CompactDeferredBindingTests
 {
+    [Fact]
+    public async Task DirectedContributionPacksInspectedContractAndNestedWorkBeforeLargeCatalog()
+    {
+        var (state, runtime) = Ready(true);
+        var contract = Contract();
+        AddContract(state, contract);
+        state.Catalog!.AllowedStepTypes.AddRange(["set", "switch", "workflow.call"]);
+        for (var index = 0; index < 40; index++)
+        {
+            var unrelated = Contract();
+            unrelated.Id = unrelated.Method = "elsewhere_" + index;
+            unrelated.OutputSchema!["description"] = new string('z', 3000);
+            AddContract(state, unrelated);
+        }
+        state.Plan!.Inputs = [new() { Name = "enabled", Type = new() { Kind = "boolean" }, Required = true },
+            new() { Name = "authorized", Type = new() { Kind = "boolean" }, Required = true }];
+        state.Requirements!.Inputs = state.Plan.Inputs;
+        var evidence = state.Construction!.Evidence = new JsonObject();
+        evidence["contract:read@v1"] = PlanningCompactConstruction.LoadContractEvidence(state, "contract:read@v1", false);
+        state.Construction.Compact!.CurrentStep = null;
+        var before = PlanningConstruction.Hash(state.Plan);
+        var trace = new PlanningCompactConstruction.ContributionTrace();
+        var primary = PlanningCompactConstruction.OfferContribution(state, () => throw new InvalidOperationException("Unexpected navigation."),
+            PlanningCompactConstruction.ImplementationPurpose, trace);
+        Assert.Equal(1, trace.Contracts);
+        Assert.InRange(trace.MinimumTokens, 1, 16_000);
+        Assert.DoesNotContain("elsewhere_", primary.Prompt, StringComparison.Ordinal);
+        Assert.Equal(before, PlanningConstruction.Hash(state.Plan));
+        Assert.Null(state.Construction.Compact!.CurrentStep);
+        runtime.Respond = (request, _) =>
+        {
+            Assert.Empty(PlanningContractValidation.ValidateSchema(request.StructuredOutputSchema!.AsObject(), strict: true));
+            var extension = new PlanningConstructionExtension
+            {
+                RequirementIds = ["req_0"], CompleteBlock = false,
+                Tasks = [new() { Id = "enabled_check", Kind = "conditional", Objective = "Check access.",
+                    Condition = new() { Kind = "input", Source = "enabled" }, Otherwise = new(),
+                    Body = new() { Tasks = [new() { Id = "authorized_check", Kind = "conditional", Objective = Objective,
+                        Condition = new() { Kind = "input", Source = "authorized" }, Otherwise = new(),
+                        Body = new() { Tasks = [Read("first"), Read("second"), Read("last", "first", "second")] } }] } }]
+            };
+            return Wire(request, new() { ["baseHash"] = before, ["step"] = new JsonObject { ["kind"] = "contribute",
+                ["closeRequirementIds"] = new JsonArray(),
+                ["extension"] = PlanningConstruction.Node(extension, PlanningJsonContext.Default.PlanningConstructionExtension) } });
+        };
+        var accepted = await Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Empty(accepted.Diagnostics);
+        Assert.Single(runtime.Calls);
+        var tasks = accepted.Construction!.Candidate!.Plan.Root.Tasks.Single().Body!.Tasks.Single().Body!.Tasks;
+        Assert.Equal(["first", "second"], tasks.Last().DependsOn);
+        Assert.False(accepted.Construction.Candidate.BusinessReviewed);
+        Assert.Equal(before, PlanningConstruction.Hash(accepted.Plan));
+
+        static PlanTask Read(string id, params string[] dependencies) => new()
+        {
+            Id = id, Kind = "operation", Operation = "read", Objective = Objective, DependsOn = [.. dependencies],
+            Inputs = [new("target", new() { Kind = "string", Text = id })]
+        };
+    }
+
+    [Fact]
+    public async Task DirectedNavigationSurvivesRecoveryWithoutSelectingAnything()
+    {
+        var (state, runtime) = Ready(true);
+        AddContract(state, Contract());
+        for (var i = 0; i < 10; i++)
+        {
+            var other = Contract();
+            other.Id = other.Method = "other_" + i;
+            AddContract(state, other);
+        }
+        state.Construction!.Evidence = new() { ["contract:read@v1"] =
+            PlanningCompactConstruction.LoadContractEvidence(state, "contract:read@v1", false) };
+        state.Construction.Compact!.CurrentStep = null;
+        var before = PlanningConstruction.Hash(state.Plan);
+        runtime.Respond = (request, _) => Wire(request, new() { ["baseHash"] = before,
+            ["step"] = new JsonObject { ["kind"] = "navigate", ["need"] = "producer" } });
+        state = PlannerFixture.Clone(await Advance(state, runtime));
+        Assert.Single(runtime.Calls);
+        Assert.Empty(state.Diagnostics);
+        Assert.Null(state.Construction!.Candidate);
+        Assert.Null(state.Construction.Compact!.CurrentStep);
+        Assert.Equal(before, PlanningConstruction.Hash(state.Plan));
+        var trace = new PlanningCompactConstruction.ContributionTrace();
+        var request = PlanningCompactConstruction.OfferContribution(state, () => PlanningCompactConstruction.ImplementationRequest(state),
+            PlanningCompactConstruction.ImplementationPurpose, trace);
+        Assert.Equal("requested_navigation", trace.Reason);
+        Assert.Null(OriginalContext(request)["contributionScope"]);
+        Assert.NotNull(request.StructuredOutputSchema!["properties"]?["step"]);
+    }
+
+    [Fact]
+    public void DirectedDraftPreparesExactReferencesWithoutRecordingModelReads()
+    {
+        var (state, _) = Ready();
+        var operation = Contract();
+        AddContract(state, operation);
+        state.Plan!.Root.Tasks.Add(new() { Id = "producer", Kind = "operation", Operation = operation.Id, Objective = Objective,
+            Inputs = [new("target", new() { Kind = "string", Text = "prior" })] });
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.DependencyTaskIds = ["producer"];
+        step.BaseHash = PlanningConstruction.Hash(state.Plan);
+        step.Kind = "operation";
+        step.OperationIds = [operation.Id];
+        step.DiscoveryComplete = true;
+        PlanningCompactConstruction.ValidateSelection(state, step);
+        var original = System.Text.Json.JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
+        var request = PlanningConstruction.DraftRequest(state, repair: false);
+        var page = OriginalContext(request);
+        var prepared = Assert.IsType<JsonObject>(page["supportingEvidence"]);
+        var offered = PlanningModelCalls.OfferedEvidence(request.StructuredOutputSchema!);
+        Assert.NotEmpty(prepared);
+        foreach (var (address, value) in prepared)
+        {
+            Assert.Contains(address, offered);
+            var copy = PlannerFixture.Clone(state);
+            PlanningConstruction.LoadEvidence(copy, [address], purpose: PlanningConstruction.DraftPurpose);
+            Assert.True(JsonNode.DeepEquals(copy.Construction!.Evidence![address], value), address);
+        }
+        Assert.Equal(original, System.Text.Json.JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
+        var wire = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.DraftPurpose, request.Prompt,
+            request.StructuredOutputSchema!.AsObject(), state.Construction.Limits.DraftOutputTokens);
+        Assert.InRange(ModelRequestAdmission.EstimateTokens(wire), 1, 16_000);
+    }
+
+    [Fact]
+    public void DirectedContributionDropsOversizedInterfaceAsAWhole()
+    {
+        var (state, _) = Ready(false);
+        var oversized = Contract();
+        oversized.Id = oversized.Method = "too_large";
+        oversized.OutputSchema!["description"] = new string('z', 60_000);
+        AddContract(state, oversized);
+        AddContract(state, Contract());
+        var trace = new PlanningCompactConstruction.ContributionTrace();
+        var issued = PlanningCompactConstruction.OfferContribution(state, () => PlanningCompactConstruction.ImplementationRequest(state),
+            PlanningCompactConstruction.ImplementationPurpose, trace);
+        Assert.Equal("partial", trace.Reason);
+        Assert.Equal(2, trace.Candidates);
+        Assert.Equal(1, trace.Contracts);
+        Assert.InRange(trace.MinimumTokens, 1, 16_000);
+        var retained = Assert.Single(OriginalContext(issued)["operations"]!.AsArray());
+        Assert.Equal("read", retained!["id"]!.ToString());
+        Assert.DoesNotContain(new string('z', 500), issued.Prompt, StringComparison.Ordinal);
+        Assert.Empty(PlanningContractValidation.ValidateSchema(issued.StructuredOutputSchema!.AsObject(), strict: true));
+    }
+
+    [Theory]
+    [InlineData("denied", "unavailable_contract")]
+    [InlineData("ambiguous", "unavailable_contract")]
+    [InlineData("scopes", "scope")]
+    [InlineData("repair", "repair")]
+    public void DirectedContributionRequiresOneAuthorizedCurrentInterface(string scenario, string reason)
+    {
+        var (state, _) = Ready(false);
+        AddContract(state, Contract());
+        if (scenario == "denied") state.Catalog!.Policy.DeniedCapabilityIds.Add("read");
+        if (scenario == "ambiguous")
+        {
+            var other = Contract();
+            other.Version = "v2";
+            AddContract(state, other);
+        }
+        if (scenario == "scopes") state.Construction!.OpenScopes.Add("/tasks/other/body");
+        if (scenario == "repair") state.EditablePaths = ["/root"];
+        var trace = new PlanningCompactConstruction.ContributionTrace();
+        var staged = new LLMRequest();
+        Assert.Same(staged, PlanningCompactConstruction.OfferContribution(state, () => staged,
+            PlanningCompactConstruction.ImplementationPurpose, trace));
+        Assert.Equal(reason, trace.Reason);
+        Assert.Null(state.Construction!.Compact!.CurrentStep);
+    }
+
     [Theory]
     [InlineData("contract")]
     [InlineData("permission")]
@@ -14,7 +187,7 @@ public sealed partial class CompactDeferredBindingTests
     {
         var (state, _) = Ready(false);
         AddContract(state, Contract());
-        var issued = PlanningCompactConstruction.OfferContribution(state, PlanningCompactConstruction.ImplementationRequest(state),
+        var issued = PlanningCompactConstruction.OfferContribution(state, () => PlanningCompactConstruction.ImplementationRequest(state),
             PlanningCompactConstruction.ImplementationPurpose);
         Assert.NotNull(OriginalContext(issued)["contributionScope"]);
         state = PlannerFixture.Clone(state);
@@ -44,7 +217,7 @@ public sealed partial class CompactDeferredBindingTests
         contract.OutputSchema!["description"] = new string('z', 500000);
         AddContract(state, contract);
         var navigation = PlanningCompactConstruction.ImplementationRequest(state);
-        var request = PlanningCompactConstruction.OfferContribution(state, navigation, PlanningCompactConstruction.ImplementationPurpose);
+        var request = PlanningCompactConstruction.OfferContribution(state, () => navigation, PlanningCompactConstruction.ImplementationPurpose);
         Assert.Null(OriginalContext(request)["contributionScope"]);
         Assert.NotNull(request.StructuredOutputSchema!["properties"]?["step"]);
         Assert.DoesNotContain(new string('z', 10000), request.Prompt);

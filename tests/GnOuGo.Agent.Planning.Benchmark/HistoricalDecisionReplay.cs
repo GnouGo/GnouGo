@@ -77,7 +77,8 @@ internal static class HistoricalDecisionReplay
         if (!JsonNode.DeepEquals(original, issued)) throw new InvalidDataException("The logical request journal and session disagree.");
         if (call.Request.StructuredOutputSchema is not JsonObject originalSchema)
             throw new InvalidDataException("This issued request has no structured decision schema.");
-        var findings = await OriginalFindingsAsync(campaign, call.Id, call.Request, ct);
+        JsonNode? receipt = null;
+        var findings = await OriginalFindingsAsync(campaign, call.Id, call.Request, ct, node => receipt = node);
         var originalValidation = Stopwatch.StartNew();
         var originalSchemaFindings = PlanningContractValidation.ValidateSchema(originalSchema, strict: true).Count;
         originalValidation.Stop();
@@ -90,7 +91,8 @@ internal static class HistoricalDecisionReplay
             ? originalSchema["properties"]?["step"] is not null ? PlanningCompactConstruction.ImplementationPurpose
             : originalSchema["properties"]?["binding"] is not null ? PlanningCompactConstruction.DiscoveryPurpose
             : call.Purpose : call.Purpose;
-        var proposal = PlanningCompactConstruction.OfferContribution(state, Proposal(state), navigation);
+        var trace = new PlanningCompactConstruction.ContributionTrace();
+        var proposal = PlanningCompactConstruction.OfferContribution(state, () => Proposal(state), navigation, trace);
         var phase = navigation is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose
             ? proposal.StructuredOutputSchema!["title"]!.ToString() : call.Purpose;
         var generated = PlanningModelCalls.PrepareRequest(state, phase, proposal.Prompt, proposal.StructuredOutputSchema!.AsObject(), call.Request.MaxTokens, null, out var aliases);
@@ -101,7 +103,8 @@ internal static class HistoricalDecisionReplay
         var validationMs = timer.Elapsed.TotalMilliseconds;
         var simulatedReads = 0;
         var context = PromptContext(proposal);
-        var offeredHistory = context?["retainedEvidence"] is not null
+        var reads = CompareReads(state, call, findings == 0 ? receipt : null, context);
+        var offeredHistory = context?["retainedEvidence"]?["items"] is JsonArray
             ? PlanningCompactConstruction.OfferedHistoryChoices(state, context).ToHashSet(StringComparer.Ordinal) : null;
         if (context?["retainedEvidence"]?["items"] is JsonArray { Count: > 0 } rows &&
             rows.SelectMany(row => row!["items"]!.AsArray()).OfType<JsonObject>()
@@ -153,6 +156,11 @@ internal static class HistoricalDecisionReplay
             ["regeneratedRequestHash"] = PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(generated, PlanningJsonContext.Default.LLMRequest)),
             ["original"] = Metrics(call.Request), ["regenerated"] = Metrics(generated),
             ["regeneratedPhase"] = phase, ["directContributionOffered"] = context?["contributionScope"] is not null,
+            ["contributionReason"] = trace.Reason, ["eligibleContracts"] = trace.Candidates, ["preparedContracts"] = trace.Contracts,
+            ["invalidContributionSchemas"] = trace.InvalidSchemas,
+            ["requestedReads"] = reads.Requested, ["resolvedReads"] = reads.Resolved,
+            ["originalDisplayedReads"] = reads.Before, ["regeneratedDisplayedReads"] = reads.After,
+            ["contributionTokens"] = trace.MinimumTokens, ["schemaTokens"] = trace.SchemaTokens, ["draftLimit"] = trace.Limit,
             ["regenerationMs"] = elapsed, ["regenerationThreadAllocatedBytes"] = allocated,
             ["originalSchemaValidationMs"] = originalValidation.Elapsed.TotalMilliseconds, ["originalSchemaFindings"] = originalSchemaFindings,
             ["schemaValidationMs"] = validationMs, ["regeneratedSchemaFindings"] = schemaFindings,
@@ -215,6 +223,61 @@ internal static class HistoricalDecisionReplay
                 ["estimatedInputTokens"] = measurement.EstimatedInputTokens
             };
         }
+    }
+
+    // Look at a receipt only after building the proposal. This is coverage of
+    // the old request's complete reads, never an input to the new planner.
+    private static (int Requested, int Resolved, int Before, int After) CompareReads(
+        PlanningSession state, PlanningModelCall call, JsonNode? receipt, JsonObject? projected)
+    {
+        if (receipt is not JsonObject body || (body["action"] ?? body)["evidenceRequests"] is null) return default;
+        var canonical = PlanningModelCalls.CanonicalEvidenceRequest(call);
+        var original = PlanningRepairPatch.RequestContext(canonical);
+        var normalized = PlanningModelCalls.NormalizeEvidenceResponse(
+            PlanningEvidenceSelectionWire.CanonicalResponse(body, call.Request.StructuredOutputSchema!), call.EvidenceAddresses);
+        if ((normalized["action"] ?? normalized)["evidenceRequests"] is not JsonArray { Count: > 0 } batch) return default;
+        var addresses = batch.Select(item => item!.ToString()).ToList();
+        var resolved = 0;
+        var before = 0;
+        var after = 0;
+        var history = original["retainedEvidence"]?["items"] as JsonArray ?? [];
+        if (addresses.Count == 1 && addresses[0].StartsWith("page:retained-", StringComparison.Ordinal))
+        {
+            foreach (var row in history.OfType<JsonObject>())
+            {
+                var entries = row["items"]!.AsArray().OfType<JsonObject>()
+                    .Where(item => row["evidence"]?.ToString() == addresses[0] || item["evidence"]?.ToString() == addresses[0])
+                    .Select(item => item["original"]!.ToString()).ToArray();
+                if (entries.Length == 0) continue;
+                Score(entries, state.Construction!.Evidence);
+                break;
+            }
+        }
+        else if (state.Construction is not null && call.Purpose != PlanningCompactConstruction.SelectPurpose)
+        {
+            var probe = PlanningCompactConstruction.CloneTransitionState(state);
+            try
+            {
+                PlanningConstruction.LoadEvidence(probe, addresses, purpose: call.Purpose, issuedDiscoverySchema:
+                    call.Purpose == PlanningCompactConstruction.DiscoveryPurpose ? canonical.StructuredOutputSchema : null);
+                foreach (var address in addresses) Score([address], probe.Construction!.Evidence);
+            }
+            catch (PlanningResponseException) { /* Stale or ineligible reads get no credit. */ }
+        }
+        return (addresses.Count, resolved, before, after);
+
+        void Score(string[] keys, JsonObject? values)
+        {
+            if (values is null || keys.Any(key => values[key] is null)) return;
+            resolved++;
+            if (keys.All(key => Displayed(original, key, values[key]!))) before++;
+            if (keys.All(key => Displayed(projected, key, values[key]!))) after++;
+        }
+
+        static bool Displayed(JsonObject? page, string key, JsonNode value) =>
+            JsonNode.DeepEquals(page?["evidence"]?[key], value) ||
+            JsonNode.DeepEquals(page?["retainedEvidence"]?["values"]?[key], value) ||
+            JsonNode.DeepEquals(page?["supportingEvidence"]?[key], value);
     }
 
     internal static async Task<JsonObject> ReadCampaignReceiptsAsync(BenchmarkCampaign campaign, CancellationToken ct)
@@ -335,12 +398,13 @@ internal static class HistoricalDecisionReplay
         return (run, sessionId);
     }
 
-    private static async Task<int?> OriginalFindingsAsync(BenchmarkCampaign campaign, string id, LLMRequest request, CancellationToken ct)
+    private static async Task<int?> OriginalFindingsAsync(BenchmarkCampaign campaign, string id, LLMRequest request, CancellationToken ct, Action<JsonNode>? observed = null)
     {
         var receipt = await campaign.LoadAsync("planning-evaluation-receipts", id, ct);
         if (receipt is null) return null;
         var body = receipt["json"] ?? (receipt["text"] is JsonValue text && text.TryGetValue<string>(out var stored)
             ? JsonNode.Parse(stored) : throw new InvalidDataException("A retained receipt has no original response body."));
+        if (body is not null) observed?.Invoke(body);
         return PlanningModelCalls.ValidateResponseFindings(body, request.StructuredOutputSchema!).Count;
     }
 }

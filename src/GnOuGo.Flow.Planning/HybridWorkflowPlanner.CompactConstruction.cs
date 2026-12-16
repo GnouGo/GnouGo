@@ -205,7 +205,20 @@ public sealed partial class HybridWorkflowPlanner
                 throw new WorkflowRuntimeException("CONSTRUCTION_CORRECTION_ALLOWANCE", "The captured correction allowance cannot retry this rejected navigation action.");
             if (!correction.Enabled) state.ReplanAttempts++;
         }
-        var request = state.PendingCall?.Request ?? PlanningCompactConstruction.OfferContribution(state, create(), purpose);
+        var request = state.PendingCall?.Request;
+        if (request is null)
+        {
+            using var offer = PlanningModelCalls.Timing.StartActivity("prepare_contribution");
+            var trace = new PlanningCompactConstruction.ContributionTrace();
+            request = PlanningCompactConstruction.OfferContribution(state, create, purpose, trace);
+            offer?.SetTag("planning.contribution.reason", trace.Reason);
+            offer?.SetTag("planning.contribution.candidates", trace.Candidates);
+            offer?.SetTag("planning.contribution.contracts", trace.Contracts);
+            offer?.SetTag("planning.contribution.tokens", trace.MinimumTokens);
+            offer?.SetTag("planning.contribution.schema_tokens", trace.SchemaTokens);
+            offer?.SetTag("planning.contribution.limit", trace.Limit);
+            offer?.SetTag("planning.contribution.invalid_schemas", trace.InvalidSchemas);
+        }
         var dispatch = request.StructuredOutputSchema!["title"]?.ToString() == PlanningConstruction.DraftPurpose
             ? PlanningConstruction.DraftPurpose : purpose;
         if (dispatch == PlanningConstruction.DraftPurpose) await ReserveConstructionReviewAsync(state, runtime, ct);
@@ -293,6 +306,7 @@ public sealed partial class HybridWorkflowPlanner
         if (response["baseHash"]!.ToString() != PlanningConstruction.Hash(state.Plan))
             throw new PlanningConflictException("The step selection identifies a stale accepted checkpoint.");
         var action = ConstructionDecisionActions.Selected(exactRequest!.StructuredOutputSchema!, response);
+        if (response["step"]?["kind"]?.ToString() == "navigate") return;
         if (response["step"]?["kind"]?.ToString() == "contribute")
         {
             await ApplyDirectContributionAsync(state, runtime, exactRequest, response["step"]!, ct);
@@ -366,6 +380,7 @@ public sealed partial class HybridWorkflowPlanner
         var response = await CompactCallAsync(state, runtime, PlanningCompactConstruction.DiscoveryPurpose, () =>
             exactRequest = PlanningCompactConstruction.DiscoveryRequest(state), ct, correction, request => exactRequest = request);
         var action = ConstructionDecisionActions.Selected(exactRequest!.StructuredOutputSchema!, response);
+        if (response["binding"]?["kind"]?.ToString() == "navigate") return;
         if (response["binding"]?["kind"]?.ToString() == "contribute")
         {
             await ApplyDirectContributionAsync(state, runtime, exactRequest, response["binding"]!, ct);
