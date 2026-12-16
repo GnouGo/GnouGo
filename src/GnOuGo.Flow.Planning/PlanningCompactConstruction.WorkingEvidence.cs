@@ -94,39 +94,46 @@ internal static partial class PlanningCompactConstruction
             return HistoryPrefix + kind + ":" + offset.ToString(CultureInfo.InvariantCulture) + ":" +
                 PlanningGraphCompiler.Fingerprint(identity.ToJsonString());
         }
-        // Two consecutive exact reads often compare alternatives. Keep the
-        // preceding selection beside the current one when its original token
-        // still verifies in this directory. Never replace the requested bytes.
-        var previous = PreviousHistoryRead(state, purpose, selected);
-        var comparison = new JsonObject();
+        // Only this directory can resolve a historical selection. A cursor
+        // from another version or decision must never address a new original.
+        var choices = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var requested = new JsonObject();
         var rows = new JsonArray();
         directory = new JsonObject { ["total"] = historical.Count, ["items"] = rows };
         for (var i = index; i < Math.Min(pages.Length, index + EvidenceDirectorySize); i++)
         {
             var token = Token("values", i);
+            choices[token] = pages[i];
             var entries = new JsonArray();
             foreach (var (member, address) in pages[i].Index())
             {
                 var item = Token("item", i * EvidencePageSize + member);
+                choices[item] = [address];
                 var entry = new JsonObject { ["original"] = address, ["evidence"] = item };
                 if (address.StartsWith("original:", StringComparison.Ordinal) || address.StartsWith("originalScope:", StringComparison.Ordinal) ||
                     originals[address] is JsonObject original && original["contextRole"]?.ToString() == "invalidated_original")
                     entry["status"] = "invalidated_original";
                 entries.Add((JsonNode)entry);
                 if (selected == token || selected == item) requested[address] = originals[address]?.DeepClone();
-                else if (previous == token || previous == item) comparison[address] = originals[address]?.DeepClone();
             }
             rows.Add((JsonNode)new JsonObject { ["items"] = entries, ["evidence"] = token });
         }
         if (requested.Count > 0)
         {
-            // This page joins the current request. Count its incremental bytes
-            // without charging the fixed request overhead a second time.
-            if (comparison.Count > 0 &&
-                ModelRequestAdmission.EstimateTokens(Encoding.UTF8.GetByteCount(comparison.ToJsonString())) - ModelRequestAdmission.EstimateTokens(0) <=
-                PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).TargetInputTokens / 3)
-                foreach (var (address, value) in comparison) requested[address] = value?.DeepClone();
+            // Compare whole pages, newest first. Charge the fixed overhead
+            // once on the final request. All earlier reads share one allowance.
+            var comparison = new JsonObject();
+            foreach (var prior in PreviousHistoryReads(state, purpose, selected!))
+            {
+                if (!choices.TryGetValue(prior, out var keys)) break;
+                var additions = keys.Where(key => !requested.ContainsKey(key)).ToArray();
+                if (additions.Length == 0) continue;
+                foreach (var key in additions) comparison[key] = originals[key]?.DeepClone();
+                var bytes = Encoding.UTF8.GetByteCount(comparison.ToJsonString());
+                if (ModelRequestAdmission.EstimateTokens(bytes) - ModelRequestAdmission.EstimateTokens(0) >
+                    PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).TargetInputTokens / 3) break;
+                foreach (var key in additions) requested[key] = originals[key]?.DeepClone();
+            }
             directory["values"] = requested;
         }
         if (index > 0) directory["previous"] = Token("index", index - EvidenceDirectorySize);
@@ -141,18 +148,22 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
-    private static string? PreviousHistoryRead(PlanningSession state, string purpose, string? selected)
+    private static IEnumerable<string> PreviousHistoryReads(PlanningSession state, string purpose, string selected)
     {
-        if (selected is null || !PlanningOptimizationThresholds.RepeatsAdvisory(state) ||
-            state.StrategyAttempts is not { Count: >= 2 } attempts || state.RequestMeasurements is null) return null;
-        var current = attempts[^1];
-        var previous = attempts[^2];
-        if (current["usefulState"]?.ToString() is not { } basis || previous["usefulState"]?.ToString() != basis ||
-            current["phase"]?.ToString() != purpose || previous["phase"]?.ToString() != purpose ||
-            current["blockId"]?.ToString() != State(state).CurrentBlockId || previous["blockId"]?.ToString() != State(state).CurrentBlockId ||
-            current["strategy"]?["action"]?["evidenceRequests"] is not JsonArray { Count: 1 } last || last[0]?.ToString() != selected ||
-            previous["strategy"]?["action"]?["evidenceRequests"] is not JsonArray { Count: 1 } prior) return null;
-        return prior[0]?.ToString();
+        if (!PlanningOptimizationThresholds.RepeatsAdvisory(state) || state.RequestMeasurements is null ||
+            state.StrategyAttempts is not { Count: >= 2 } attempts || attempts[^1]["usefulState"]?.ToString() is not { } basis)
+            yield break;
+        var block = State(state).CurrentBlockId;
+        for (var i = attempts.Count - 1; i >= 0; i--)
+        {
+            var attempt = attempts[i];
+            if (attempt["usefulState"]?.ToString() != basis || attempt["phase"]?.ToString() != purpose ||
+                attempt["blockId"]?.ToString() != block ||
+                attempt["strategy"]?["action"]?["evidenceRequests"] is not JsonArray { Count: 1 } read ||
+                read[0]?.ToString() is not { } token) yield break;
+            if (i < attempts.Count - 1) yield return token;
+            else if (token != selected) yield break;
+        }
     }
 
     private static void PresentCurrentInterfacePages(PlanningSession state, JsonObject inspected, JsonObject shown)

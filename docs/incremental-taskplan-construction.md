@@ -71,8 +71,10 @@ complete next request. Original metadata remains available by version and hash.
 
 An embedded contract view can cite its own reference closure at the identical
 input or output path when the schema bytes match. The closure stays intact.
-Comparing two consecutive history pages charges the incremental bytes of the
-earlier page against its share of the context. The fixed request overhead is
+Consecutive history reads in the same decision can be compared together.
+Earlier whole pages share one comparison allowance, newest first. A changed
+decision, stale page token or page that would exceed the allowance ends the
+comparison. These reads grant no new bindings. The fixed request overhead is
 counted once during admission of the complete request.
 
 When a local review rejects an empty completion claim and a required return is

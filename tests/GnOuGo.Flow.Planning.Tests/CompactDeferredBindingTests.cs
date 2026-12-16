@@ -75,10 +75,14 @@ public sealed partial class CompactDeferredBindingTests
     }
 
     [Theory]
-    [InlineData(0, true)]
-    [InlineData(-300, true)]
-    [InlineData(300, false)]
-    public void AdjacentHistoryReadsStayTogetherAfterRecoveryWithinTheComparisonBudget(int offset, bool fits)
+    [InlineData(2, 0, true)]
+    [InlineData(2, -300, true)]
+    [InlineData(2, 300, false)]
+    [InlineData(3, 0, true)]
+    [InlineData(3, 300, false)]
+    [InlineData(3, 0, false, true)]
+    public void AdjacentHistoryReadsStayTogetherAfterRecoveryWithinTheComparisonBudget(
+        int count, int offset, bool fits, bool changedBasis = false)
     {
         var (state, _) = ReadyKnown();
         const string purpose = PlanningCompactConstruction.ImplementationPurpose;
@@ -97,7 +101,7 @@ public sealed partial class CompactDeferredBindingTests
             originals["original:1:former_0"]!["payload"] = new string('x', target + offset);
         }
         var first = OriginalContext(PlanningCompactConstruction.ImplementationRequest(state));
-        var entries = first["retainedEvidence"]!["items"]![0]!["items"]!.AsArray().Take(2).ToArray();
+        var entries = first["retainedEvidence"]!["items"]![0]!["items"]!.AsArray().Take(count).ToArray();
         foreach (var entry in entries)
         {
             var address = entry!["evidence"]!.ToString();
@@ -108,6 +112,7 @@ public sealed partial class CompactDeferredBindingTests
             PlanningConstruction.LoadEvidence(state, [address], purpose: purpose);
             state = PlannerFixture.Clone(state);
         }
+        if (changedBasis) state.StrategyAttempts![0]["usefulState"] = "earlier decision";
         var request = PlanningCompactConstruction.ImplementationRequest(state);
         var page = OriginalContext(request);
         foreach (var entry in entries)
