@@ -63,7 +63,7 @@ flowchart LR
 
 The optional `contribute` branch reuses the ordinary extension, commitment, recursive task and binding definitions. The tasks select their operations. A partial response retains the ordinary continuation and review rules. C# derives the concrete step, checks the issued plan, scope, contract hashes, permission and closure claims, then uses the same assembler, validation and review machinery. A request can still select a smaller staged step. `inspect` starts the existing focused discovery batch directly from the block. The ordinary source, cursor and focus constraints apply. A search result alone never becomes an executable contract. Issued requests remain pinned.
 
-The fast path needs one unambiguous scope and a bounded set of exact operations. It prioritizes named commitments and inspected contracts, uses at most the existing descriptor page and recursive task allowance, and removes whole contracts until the prepared request fits. Large untargeted catalogs, replacements, repair and ambiguous selections keep their existing routes. No model is asked to copy a list of operations already specified by executable tasks. This does not infer a business relationship from compatible types. There is no second plan, compiler or execution path.
+The fast path needs one unambiguous scope and a bounded set of exact operations. It prioritizes named commitments and inspected contracts, uses at most the existing descriptor page and recursive task allowance, and removes whole contracts until the prepared request fits. The existing input projection can defer optional branches to a staged request. Every offered output schema is complete. Large untargeted catalogs, replacements, repair and ambiguous selections keep their existing routes. No model is asked to copy a list of operations already specified by executable tasks. This does not infer a business relationship from compatible types. There is no second plan, compiler or execution path.
 
 Backward planning starts at explicit unmet commitments. It distinguishes missing contracts and invocations, disconnected producers, existing group bodies, conditional paths, release operations and unique established result lineage. An explicit producer or prepared group is preferred within the bounded view. An ambiguous guard or cleanup decision remains open. Scope exports, progress and current owners come from the actual plan and checkpoint journal. A local repair keeps independent accepted work. The original predicate remains the left operand, and a proposed extra check must inspect data. The compiler and business judge run again. A verified rejection can restore the same diagnostic after recovery, with the same candidate, sources, contracts, policy, evidence, claims, request and receipt. Explicit reconsiderations remain possible. A rejection cannot become an approval.
 
@@ -106,10 +106,61 @@ A second, overlapping field inventory isolates 777,460 bytes of retained history
 
 ## Validation and counterfactuals
 
-- In the original staged fixtures, selecting an implementation and drafting its extension took two calls after the business choice. With the known contracts the two-operation read and verification reach an unreviewed candidate in **one** call. The targeted inspection and authoring path uses **two**. The first call can select the exact missing interface directly from a business block.
+- In the staged fixtures, selecting an implementation and drafting its extension took two calls after the business choice. With the known contracts the two-operation read and verification reach an unreviewed candidate in **one** call. The targeted inspection and authoring path uses **two**. The first call can select the exact missing interface directly from a business block.
 - Arithmetic fixtures execute the compiled workflow against three layouts of the same capabilities and inputs −3, 0 and 8. The complete case uses three calls including selection and the independent judge, versus four for the previous one-fragment protocol. Deliberately splitting into single tasks uses six or eight. Each execution verifies the returned value and cleanup order. The extra review never disappears into generation.
 - The ten-scope fixture executes with two signed dynamic inputs. The inner operation doubles the argument, then each parent and the public export adds the argument to the exact child port. The result is 13 times the input. Recovery starts from the persisted sixth checkpoint and reaches the same ordered hashes with zero model calls. Invalid ports, cycles and wrong ownership fail closed. The fixture uses the existing captured diagnostic policy for a long sequence. Strict-session claim and task bounds are unchanged.
 - The repair regression rejects replacement of an owned assertion and a constant-only addition, then recompiles the strengthened predicate and requires renewed review. The previous checkpoint remains untouched until acceptance. The diagnostic recovery fixture restores the original adverse result with no extra review call. New operator evidence still allows a fresh review.
+
+### Matched fixture measurements
+
+The same Release build ran all nine variants of `FunctionalResponsibilityVariationTests` with the same original goal, effects, output, judge and execution oracle. Each cell gives counted physical fixture calls and the admission estimator's cumulative input across the entire interaction. The single-fragment cases allow the same recursive task count. The staged script chooses the staged alternative in the new request. These are measurements of two routes in the same build, so the staged request includes the cost of offering the direct branch.
+
+| Capability layout | Single task fragments | Staged single fragment | Direct single fragment |
+|---|---:|---:|---:|
+| Coarse | 6 / 56,809 | 4 / 31,836 | 3 / 19,031 |
+| Fine | 8 / 87,843 | 4 / 34,139 | 3 / 20,499 |
+| Repacked | 8 / 87,843 | 4 / 34,139 | 3 / 20,499 |
+| Total | 22 / 232,495 | 12 / 100,114 | 9 / 60,029 |
+
+At equal fragmentation the direct route saved three of twelve scripted calls (25%) and 40,085 estimated input tokens (40.0%). It delivered the same task behavior, including the reset. A prompt that offers both choices can cost more if the model still selects the staged route. Neither the probability of choosing the direct route nor live latency or billing was measured.
+
+### Historical request comparison
+
+The final implementation was also checked at each run's first implementation decision using `decision-replay --run <owner> --revision <issued-revision>`. The original positions and requirement sets are fixed. Estimates include the prepared request, schema and envelope. All eight regenerated schemas validated. No follow-on model behavior was simulated.
+
+| Run | Issued revision | Archived input estimate | Regenerated input estimate |
+|---|---:|---:|---:|
+| amazon-cc3ec104 | 5 | 10,231 | 10,134 |
+| deckcraft-deb3b4c9 | 5 | 9,958 | 9,900 |
+| code-e101d701 | 5 | 7,051 | 6,984 |
+| amazon-1e726685 | 5 | 10,224 | 10,127 |
+| deckcraft-7f42a6a6 | 5 | 9,924 | 9,857 |
+| code-30d8714d | 9 | 8,782 | 8,753 |
+| amazon-30d8714d | 5 | 10,216 | 10,119 |
+| deckcraft-7905ea0d | 5 | 10,443 | 10,365 |
+| Total | | 76,829 | 76,239 |
+
+These first decisions have no retained contracts. The 590-token estimated decrease (0.77%) measures presentation changes. The large archived diagnostic envelopes still leave little space for additional choices. Across all eight runs 54 implementation attempts had a visible retained operation, one scope and no replacement scope. A further 45 discovery attempts outside replacement had a contract evidence entry. These inventories overlap paths and say nothing about exact relevance, permission, current version or fit. They cannot be counted as avoided decisions. The live goals of 70% fewer administrative decisions, threefold fewer planning calls and 50% lower cumulative input remain unverified.
+
+Across all runs the baseline recorded 32 accepted executable contributions, €12.974354 in known planning charges and 158,422 known input tokens per accepted executable contribution (€0.405449). No new paid estimate is added to the ledger.
+
+### All-revision sensitivity check
+
+An earlier development build regenerated every available pending decision across the eight owned journals before the final inspection option, review text and focused input changes. This is a separate sensitivity check. It measures the cost of issuing the same decisions again at the same checkpoints. It cannot predict how a fresh conversation would proceed. The revision-34 and revision-35 copies of the final DeckCraft request share the same request hash and count once. The request comparison includes its known envelope and imputes no provider usage.
+
+| Run | Matched requests | Original estimate | Regenerated estimate | Simulated exact reads |
+|---|---:|---:|---:|---:|
+| amazon-cc3ec104 | 98 | 2,929,569 | 2,930,037 | 32 |
+| deckcraft-deb3b4c9 | 29 | 448,883 | 449,689 | 23 |
+| code-e101d701 | 62 | 1,067,043 | 1,064,749 | 9 |
+| amazon-1e726685 | 17 | 414,257 | 413,168 | 3 |
+| deckcraft-7f42a6a6 | 48 | 1,126,394 | 1,124,251 | 19 |
+| code-30d8714d | 53 | 1,019,278 | 1,017,133 | 14 |
+| amazon-30d8714d | 48 | 1,513,067 | 1,509,937 | 10 |
+| deckcraft-7905ea0d | 13 | 256,218 | 255,580 | 6 |
+| Total | 368 | 8,774,709 | 8,764,544 | 116 |
+
+Five repairs had no safe editable scope for regeneration. They are excluded from both columns. The 367 paired responses and all regenerated schemas had zero validation findings. The sum of decreases was 21,910 estimated tokens and increases totaled 11,745. This leaves a 0.116% estimated net reduction. None of the matched historical requests admitted the combined grammar in this pass. Most candidate requests already approached or exceeded the captured draft ceiling before adding the combined schema. These were diagnostic runs. Existing permission and budget checks remain in force. The next performance experiment should measure a smaller presentation of the same original obligations and exact interfaces on these checkpoints before spending money on fresh runs.
 
 ### Financial hold and resumption
 

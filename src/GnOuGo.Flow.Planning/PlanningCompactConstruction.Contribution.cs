@@ -17,15 +17,23 @@ internal static partial class PlanningCompactConstruction
             state.Diagnostics.Any(d => d.Required) || CurrentBlock(state) is not { } block ||
             construction.RebuildTasks.Count != 0 || CompletionOnly(state)) return navigation;
         var discovery = purpose == DiscoveryPurpose;
-        var context = PlanningRepairPatch.RequestContext(navigation);
         var field = discovery ? "binding" : "step";
         if (navigation.StructuredOutputSchema?["properties"]?[field]?["anyOf"] is null) return navigation;
+        var budget = PlanningConstructionPhasePolicies.Resolve(state.Request, PlanningConstruction.DraftPurpose);
+        var inspectionBudget = PlanningConstructionPhasePolicies.Resolve(state.Request, ImplementationPurpose);
+        // Diagnostic captures can already have a full navigation envelope.
+        // Avoid cloning and repeatedly compacting extensions with no headroom.
+        var requestSize = ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state, purpose,
+            navigation.Prompt, navigation.StructuredOutputSchema.AsObject(), construction.Limits.DraftOutputTokens));
+        if (requestSize >= budget.MaxInputTokens && (discovery || requestSize >= inspectionBudget.MaxInputTokens)) return navigation;
+        var context = PlanningRepairPatch.RequestContext(navigation);
         var selected = compact.CurrentStep;
         var decision = discovery ? null : ImplementationDecision(state, context);
         if (discovery ? selected is not { Kind: null, GroupId: null } || selected.BlockId != block.Id :
             decision!.Scopes.Length != 1 || decision.Requirements.IsEmpty) return navigation;
         var scope = selected?.Scope ?? decision!.Scopes[0];
-        if (decision is not null && state.Discovery.Sources.Count > 0 && construction.Evidence is not { Count: > 0 })
+        if (decision is not null && requestSize < inspectionBudget.MaxInputTokens &&
+            state.Discovery.Sources.Count > 0 && construction.Evidence is not { Count: > 0 })
         {
             navigation = OfferInspection(state, navigation, decision, scope);
             context = PlanningRepairPatch.RequestContext(navigation);
@@ -55,13 +63,18 @@ internal static partial class PlanningCompactConstruction
             .OrderByDescending(focus.Contains).ThenByDescending(inspected.Contains)
             .Take(Math.Min(CompactContractDescriptorPageSize, limit)).ToList();
         if (operations.Count == 0) return navigation;
-        var budget = PlanningConstructionPhasePolicies.Resolve(state.Request, PlanningConstruction.DraftPurpose);
         var probe = CloneTransitionState(state);
         var step = State(probe).CurrentStep ??= BlockStep(probe, scope);
         if (decision is not null)
         {
             step.CloseRequirementIds = [.. decision.ClosingRequirements];
             step.OutputNames = [.. decision.Outputs];
+        }
+        else if (step.Inputs.Count > 0 && context["interfaces"] is null)
+        {
+            // The inspected metadata names an operation. The selected imports
+            // still need their compiler-verified value and schema in this scope.
+            context["interfaces"] = ImportedInterfaces(probe, step);
         }
         step.Kind = "operation";
         step.DiscoveryComplete = true;

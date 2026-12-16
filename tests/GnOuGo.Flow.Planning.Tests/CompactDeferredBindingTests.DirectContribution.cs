@@ -69,7 +69,11 @@ public sealed partial class CompactDeferredBindingTests
         {
             if (selected)
             {
-                state.Construction!.Compact!.CurrentStep!.OutputNames = ["answer"];
+                state.Plan!.Inputs = [new() { Name = "recordId", Type = new() { Kind = "string" }, Required = true }];
+                state.Requirements.Inputs = state.Plan.Inputs;
+                state.Construction!.Compact!.CurrentStep!.BaseHash = PlanningConstruction.Hash(state.Plan);
+                state.Construction.Compact.CurrentStep.Inputs = [new() { Kind = "input", Source = "recordId" }];
+                state.Construction.Compact.CurrentStep.OutputNames = ["answer"];
                 state.Construction.Compact.CurrentStep.CloseRequirementIds = ["req_0"];
             }
             state.Discovery.Pages.Add(new("source", null, [new(first.Id, "source", first.Method!, first.Description,
@@ -101,12 +105,19 @@ public sealed partial class CompactDeferredBindingTests
         else AddContract(state, second);
         runtime.Respond = (request, _) =>
         {
+            if (selected)
+            {
+                var imported = Assert.Single(OriginalContext(request)["interfaces"]!.AsArray())!;
+                Assert.Equal("recordId", imported["value"]!["source"]!.ToString());
+                Assert.Equal("string", imported["schema"]!["type"]!.ToString());
+            }
             var extension = new PlanningConstructionExtension
             {
                 RequirementIds = ["req_0"], CompleteBlock = true, Complete = true, CloseScopes = ["/root"],
                 Tasks = [
                     new() { Id = "obtain", Kind = "operation", Operation = first.Id, Objective = "Read the authorized record.",
-                        Inputs = [new("target", new() { Kind = "string", Text = "authorized" })] },
+                        Inputs = [new("target", selected ? new() { Kind = "input", Source = "recordId" }
+                            : new() { Kind = "string", Text = "authorized" })] },
                     new() { Id = "verify_record", Kind = "operation", Operation = second.Id, Objective = "Check that exact record.",
                         Inputs = [new("target", new() { Kind = "output", Source = "obtain", Port = "record" })], DependsOn = ["obtain"] }],
                 Outputs = [new("answer", new() { Kind = "output", Source = "verify_record", Port = "record" })]
