@@ -408,15 +408,21 @@ internal static partial class PlanningCompactConstruction
             var before = values.Count;
             var advisory = PlanningTokenThresholds.OptimizationAdvisory(state.Request);
             var baseline = ModelRequestAdmission.EstimateTokens(bytes);
-            foreach (var item in pages.OfType<JsonObject>().SelectMany(row => row["items"]!.AsArray()).OfType<JsonObject>())
+            // The history cursor sorts by content hash. For automatic
+            // presentation, prefer the pages whose descriptions the model
+            // just inspected, then the most recently inspected originals.
+            var directories = pages.OfType<JsonObject>().SelectMany(row => row["items"]!.AsArray()).OfType<JsonObject>()
+                .Where(item => item["status"] is null).Select(item => item["original"]!.ToString())
+                .Where(address => address.StartsWith("page:operations:", StringComparison.Ordinal) && !values.ContainsKey(address) &&
+                    originals[address] is JsonObject directory && directory["items"] is JsonArray &&
+                    directory["offset"] is JsonValue position && position.TryGetValue<int>(out var offset) &&
+                    offset >= 0 && OperationPageAddress(directory) == address)
+                .OrderByDescending(address => originals[address]!["items"]!.AsArray().OfType<JsonObject>()
+                    .Select(entry => originals.IndexOf(entry["descriptionEvidence"]?.ToString() ?? "")).DefaultIfEmpty(-1).Max());
+            foreach (var address in directories)
             {
                 if (values.Count - before == EvidencePageSize) break;
-                if (item["status"] is not null || item["original"]?.ToString() is not { } address ||
-                    !address.StartsWith("page:operations:", StringComparison.Ordinal) || values.ContainsKey(address) ||
-                    originals[address] is not JsonObject directory || directory["items"] is not JsonArray ||
-                    directory["offset"] is not JsonValue position || !position.TryGetValue<int>(out var offset) ||
-                    offset < 0 || OperationPageAddress(directory) != address) continue;
-                values[address] = directory.DeepClone();
+                values[address] = originals[address]!.DeepClone();
                 var proposed = Render(trial);
                 var measured = Measure(proposed);
                 var estimate = ModelRequestAdmission.EstimateTokens(measured);

@@ -6,6 +6,36 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed partial class CompactDeferredBindingTests
 {
+    [Theory]
+    [InlineData("pending", false)]
+    [InlineData("drifted", false)]
+    [InlineData("restored", true)]
+    public void DirectContributionResumesWhenAllRetainedWorkIsPresentAndValid(string scenario, bool offered)
+    {
+        var (state, _) = Ready(false);
+        AddContract(state, Contract());
+        state.Plan!.Root.Tasks.Add(new() { Id = "prior", Kind = "operation", Operation = "read", Objective = Objective,
+            Inputs = [new("target", new() { Kind = "string", Text = "one" })] });
+        var saved = PlanningConstruction.Clone(state.Plan);
+        PlanningConstruction.Rollback(state, "prior", "Rebuild the producer.");
+        if (scenario != "pending") state.Plan = saved;
+        if (scenario == "drifted") state.Plan.Root.Tasks.Single().Inputs[0].Value.Text = "another";
+        var before = PlanningConstruction.Hash(state.Plan);
+        var trace = new PlanningCompactConstruction.ContributionTrace();
+        var staged = new LLMRequest();
+        var request = PlanningCompactConstruction.OfferContribution(state, () => staged,
+            PlanningCompactConstruction.ImplementationPurpose, trace);
+        if (offered) Assert.Contains("contribute", request.StructuredOutputSchema!.ToJsonString());
+        else
+        {
+            Assert.Same(staged, request);
+            Assert.Equal("reconstruction", trace.Reason);
+        }
+        Assert.Equal(before, PlanningConstruction.Hash(state.Plan));
+        Assert.Single(state.Construction!.RebuildTasks);
+        Assert.Null(state.Construction.Compact!.CurrentStep);
+    }
+
     [Fact]
     public async Task DirectedContributionPacksInspectedContractAndNestedWorkBeforeLargeCatalog()
     {

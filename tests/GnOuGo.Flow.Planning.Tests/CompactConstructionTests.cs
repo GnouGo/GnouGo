@@ -623,7 +623,7 @@ public sealed class CompactConstructionTests
         var rebuilt = PlanningConstruction.Clone(plan);
         PlanningConstruction.Rollback(state, "consumer", "Require a check before the consumer.");
         var check = new PlanTask { Id = "check", Kind = variant == "effect" ? "operation" : "value", Objective = "Check the selected value.",
-            Requires = new() { Kind = "predicate", Predicate = "notEqual", Items = [
+            Requires = new() { Kind = "predicate", Predicate = "not_equal", Items = [
                 new() { Kind = "output", Source = variant == "unrelated" ? "unrelated" : producer.Id, Port = producer.Outputs[0].Name },
                 new() { Kind = "string", Text = "" }] } };
         rebuilt.Root.Tasks.Insert(rebuilt.Root.Tasks.Count - 1, check);
@@ -632,8 +632,27 @@ public sealed class CompactConstructionTests
         restored.DependsOn.Add("check");
         if (variant == "duplicate") restored.DependsOn.Add("check");
         var diagnostics = PlanningConstruction.RebuildFindings(state, rebuilt, complete: false).ToList();
-        if (variant == "check") Assert.Empty(diagnostics);
-        else Assert.Contains(diagnostics, item => item.Code == "REVISION_SCOPE_CHANGED");
+        state.Plan = rebuilt;
+        if (variant == "check")
+        {
+            Assert.Empty(diagnostics);
+            Assert.Empty(TaskPlanCompiler.ValidateConstruction(rebuilt, state.Catalog!, state.Request,
+                state.Construction!.OpenScopes.ToHashSet(StringComparer.Ordinal)).Diagnostics);
+            PlanningConstruction.Rollback(state, "consumer", "Reopen the consumer after another local finding.");
+            Assert.Equal(["greet", "check"], state.Construction!.RebuildTasks.Single().DependsOn);
+            Assert.Equal(["greet"], state.Construction.Invalidations.First().Tasks.Single().DependsOn);
+            Assert.Equal(["greet", "check"], state.Construction.Invalidations.Last().Tasks.Single().DependsOn);
+            Assert.Empty(PlanningConstruction.RebuildFindings(state, rebuilt, complete: true));
+            restored.DependsOn.Remove("check");
+            Assert.Contains(PlanningConstruction.RebuildFindings(state, rebuilt, complete: true), item => item.Code == "REVISION_SCOPE_CHANGED");
+        }
+        else
+        {
+            Assert.Contains(diagnostics, item => item.Code == "REVISION_SCOPE_CHANGED");
+            var error = Assert.Throws<PlanningResponseException>(() => PlanningConstruction.Rollback(state, "consumer", "Try to replace an invalid baseline."));
+            Assert.Contains(error.Diagnostics, item => item.Code == "CONSTRUCTION_ROLLBACK_UNPROVEN");
+            Assert.Single(state.Construction!.Invalidations);
+        }
     }
 
     [Theory]

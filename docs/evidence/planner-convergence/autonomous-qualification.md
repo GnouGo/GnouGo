@@ -34,6 +34,7 @@ The same campaign used one existing €40 supplement and kept €8.75 protected 
 | Run | Total s | Planning s | Execution s | Planning EUR | Execution EUR | Input | Output | Calls | Automatic | Repairs | Closed | Independent result |
 |---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---|
 | SlimFaas `code-3a90fff2-fresh17` | 1680.289 | 1101.104 | 513.142 | 0.448603 | 0.444893 | 171239 | 10866 | 16 + 6 | 3 | 0 | 2/2 | Passed, private report |
+| DeckCraft `deckcraft-07c865db-fresh17` | 4604.567 | 4604.567 | none | 3.721439 | 0 | 1498734 | 51040 | 112 + 0 | 29 | 3 | 0/7 | Stopped during planning, no presentation |
 
 ### SlimFaas
 
@@ -44,3 +45,17 @@ The planner drafted the ten tasks in one contribution. Its own local and global 
 On the historical discovery decisions, simply packing adjacent items below the strict input threshold recovered none of the requested originals. The diagnostic requests already exceeded the optimization target. Presenting exact hash-bound operation pages under the existing comparison allowance supplied the requested directory in three of the five single-page DeckCraft cases (7, 12 and 13). Other retained choices and partial pages remain accessible. This is measured coverage on historical requests. Live savings depend on subsequent choices.
 
 The fresh SlimFaas draft requested contract directories in call 12 and additional port pages in call 13. Authoring now traverses verified next links on the same contract directory using the existing continuation admission checks. Pages share the checkpoint byte allowance. A rejected page leaves its exact continuation available. The host does not select a field, infer the suitability of the operation or change the contract. The first live SlimFaas result predates this follow-up.
+
+### Repeated rollback and discovery evidence
+
+Before qualification the tool catalogue is planning evidence. A review can now see an exact discovery match only for a descriptor from a successful page whose original source, identity and version still agree with an allowed resolved contract. The projection makes no claim that the workflow invoked it. Offline examination of the previous review checkpoints found matches for 15 of 15 DeckCraft contracts and five of five SlimFaas contracts.
+
+Ordering retained directory pages by the most recently inspected descriptions supplied four of five single-directory requests in each DeckCraft sample. These were calls 7, 9, 12 and 13 in the earlier run and 8, 10, 11 and 14 in the fresh run. The available comparison budget did not change. Mixed requests are excluded from this figure.
+
+The first local rejection concerned the difference between describing checks and using a rendered result. A rollback to introduce the missing producers invalidated fourteen operations. The rebuilt target added a validation dependency. The business judge correctly remained free to reject the unchanged content. The prior finding was no longer displayed after the baseline changed. Reopening the same region also kept the older task declaration, losing the exact reuse option for the newly validated prerequisite. At revision 205 the replacement had the same objective and arguments as the retained operation, with a different ID and an omitted dependency. All fourteen obligations to reconstruct original tasks remained outstanding.
+
+The active block now keeps its source-checked historical finding in view as guidance. A fresh ID cannot repeat the same outstanding operation in the same scope and phase. A repeated rollback requires a valid reconstruction and retains the latest accepted prerequisites alongside immutable history. An unfinished reconstruction still limits contributions. Once it is complete, the normal multi-operation contribution is available again.
+
+An offline read of revision 102 prepared eight unchanged ordering dependents in one draft. Every task matched its retained original. The accepted plan stayed unchanged, with review and completion still pending. Revision 103 already had an issued decision and no automatic draft was prepared. At revision 205 the original finding was visible and the repeated effect failed before acceptance. None of these checks dispatched a model call or qualified the scenario.
+
+The operator stopped the diagnostic run through the Server at revision 290 after 112 settled model calls. Four operations repeated the same objective and the original was still outstanding. Revision 291 confirms cancellation. The outcome records zero unresolved attempts, zero execution calls and no deliverable. This was an unsuccessful run.

@@ -36,7 +36,7 @@ internal static partial class PlanningCompactConstruction
         if (state.Construction is not { Compact: { } compact } construction) return Skip("no_construction");
         if (construction.Candidate is not null || state.EditablePaths is not null) return Skip("repair");
         if (state.ApprovedHash is not null) return Skip("approved");
-        if (compact.ReplacementScope is not null || construction.RebuildTasks.Count != 0) return Skip("reconstruction");
+        if (compact.ReplacementScope is not null || HasUnfinishedRebuild(state)) return Skip("reconstruction");
         if (state.Diagnostics.Any(d => d.Required)) return Skip("correction");
         if (CurrentBlock(state) is not { } block) return Skip("no_block");
         if (CompletionOnly(state)) return Skip("completion_only");

@@ -194,6 +194,26 @@ internal static class PlanningBusinessProjection
             ["claims"] = new JsonObject { ["completedRequirements"] = Strings(PlanningCompactConstruction.CandidateCompletionClaims(state)),
                 ["workflowComplete"] = candidate.Extension.Complete }
         };
+        // Planning-time discovery is observable without a runtime lookup
+        // task. Only link successful source pages to the exact resolved
+        // contracts used by actions visible in this review.
+        if (state.Discovery.Resolved.Count > 0 && state.Discovery.Pages.Count > 0)
+        {
+            var visible = actions.Select(action => action!["contract"]?.ToString()).OfType<string>().ToHashSet(StringComparer.Ordinal);
+            var pages = state.Discovery.Pages.Where(page => page.UnavailableReason is null && page.FailureId is null &&
+                state.Discovery.Sources.Any(source => source.Id == page.SourceId));
+            var contracts = PlanningCompactConstruction.DescriptorCandidates(state, pages)
+                .Where(summary => summary.SourceId != "runtime" && state.Discovery.Resolved.Any(capability =>
+                    PlanningDiscoveryContext.MatchesDescriptor(capability, summary)))
+                .Select(summary => "contract:" + PlanningCompactConstruction.ContractIdentity(summary.Operation!.Id, summary.Operation.Version))
+                .Where(visible.Contains).Order(StringComparer.Ordinal).ToArray();
+            if (contracts.Length > 0)
+                context["planningDiscovery"] = new JsonObject
+                {
+                    ["listedAndResolved"] = Strings(contracts),
+                    ["meaning"] = "The planner discovered these exact contracts before execution. Distinguish tool discovery from any required runtime lookup, invocation or result."
+                };
+        }
         if (!global && context["businessBlock"] is not null && PlanningCompactConstruction.CandidateCompletesBlock(candidate))
         {
             context["claims"]!["completeBlock"] = true;
@@ -277,7 +297,7 @@ internal static class PlanningBusinessProjection
             result["meaning"] = operation.Description;
             if (capability.InputSchema["description"] is { } inputMeaning) result["inputMeaning"] = inputMeaning.DeepClone();
             if (capability.OutputSchema["description"] is { } outputMeaning) result["outputMeaning"] = outputMeaning.DeepClone();
-            var identity = Uri.EscapeDataString(operation.Id) + "@" + Uri.EscapeDataString(operation.Version);
+            var identity = PlanningCompactConstruction.ContractIdentity(operation.Id, operation.Version);
             result["contract"] = "contract:" + identity;
             result["outputDirectory"] = "port-page:" + identity + ":/output:0";
             if (capability.FixedInput.Count > 0) result["fixedArguments"] = capability.FixedInput.DeepClone();

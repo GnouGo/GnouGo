@@ -10,6 +10,32 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class CompactDiscoveryStepPresentationTests
 {
     [Fact]
+    public void DiscoveryPrioritizesDirectoriesForTheMostRecentDescriptionsWithinTheSamePageAllowance()
+    {
+        var state = State();
+        state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
+        var evidence = state.Construction!.Evidence = new JsonObject();
+        var pages = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        for (var i = 0; i < 6; i++)
+        {
+            var description = $"description:op_{i}@v1:0";
+            var page = new JsonObject { ["offset"] = i, ["items"] = new JsonArray(new JsonObject
+                { ["id"] = "op_" + i, ["version"] = "v1", ["descriptionEvidence"] = description }) };
+            var key = "page:operations:" + PlanningGraphCompiler.Fingerprint(page.ToJsonString()) + ":" + i;
+            evidence[key] = page;
+            pages.Add(key, description);
+        }
+        foreach (var description in pages.Values) evidence[description] = new JsonObject { ["text"] = "Inspected" };
+        evidence["task:recent"] = new JsonObject { ["id"] = "recent" };
+        var snapshot = evidence.DeepClone();
+        var context = PlanningRepairPatch.RequestContext(PlanningCompactConstruction.DiscoveryRequest(state));
+        var shown = context["retainedEvidence"]!["values"]!.AsObject();
+        Assert.Equal(pages.Keys.Reverse().Take(4), shown.Select(entry => entry.Key));
+        Assert.True(JsonNode.DeepEquals(snapshot, evidence));
+        Assert.Null(state.Construction.RetainedEvidencePage);
+    }
+
+    [Fact]
     public void DiscoveryPresentsSmallRetainedOperationDirectoriesWithoutRepeatingTheirReads()
     {
         var state = State();

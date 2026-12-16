@@ -7,6 +7,161 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class BusinessProjectionBindingsTests
 {
     [Theory]
+    [InlineData("renamed", true)]
+    [InlineData("dropped_dependency", true)]
+    [InlineData("restored", false)]
+    [InlineData("other_input", false)]
+    [InlineData("other_objective", false)]
+    [InlineData("other_phase", false)]
+    [InlineData("survivor", false)]
+    public async Task RebuildCannotAppendTheMissingOperationUnderAFreshIdentity(string scenario, bool duplicate)
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        var construction = state.Construction!;
+        var contract = Contract(state);
+        state.Plan = construction.Candidate!.Plan;
+        var original = Operation(contract.Id);
+        original.DependsOn = ["compute"];
+        state.Plan.Root.Tasks.Add(original);
+        construction.Candidate = null;
+        PlanningConstruction.Rollback(state, original.Id, "Preserve the accepted operation and its dependencies.");
+        var candidate = PlanningConstruction.Clone(state.Plan);
+        var task = Operation(contract.Id);
+        if (scenario != "restored") task.Id = "fresh";
+        if (scenario != "dropped_dependency") task.DependsOn = ["compute"];
+        if (scenario == "other_input") task.Inputs[0].Value.Text = "doc/8";
+        if (scenario == "other_objective") task.Objective = "Recheck the contents after changes.";
+        (scenario == "other_phase" ? candidate.Root.Always : candidate.Root.Tasks).Add(task);
+        var hash = PlanningConstruction.Hash(state.Plan);
+        void Apply() => PlanningConstruction.RestoreRebuildPositions(state, candidate,
+            scenario == "survivor" ? new HashSet<string>() : new HashSet<string> { task.Id });
+        if (duplicate)
+        {
+            var failure = Assert.Throws<PlanningResponseException>(Apply);
+            Assert.Contains(failure.Diagnostics, d => d.Code == "TASK_IDENTITY_INVALID" && d.Message.Contains(original.Id, StringComparison.Ordinal));
+        }
+        else Apply();
+        Assert.Equal(hash, PlanningConstruction.Hash(state.Plan));
+    }
+
+    [Theory]
+    [InlineData("exact", 2)]
+    [InlineData("limited", 1)]
+    [InlineData("unchanged", 0)]
+    [InlineData("targeted", 0)]
+    [InlineData("value_consumer", 0)]
+    [InlineData("other_block", 0)]
+    [InlineData("stale", 0)]
+    [InlineData("missing_contract", 0)]
+    [InlineData("disabled", 0)]
+    [InlineData("stale_sources", 0)]
+    public async Task RepairedProducerRestoresOnlyExactOrderingDependentsInItsPendingBlock(string scenario, int count)
+    {
+        var (state, runtime) = await BusinessReviewProtocolTests.Ready();
+        if (scenario == "disabled") state.Request.Options["automatic_correction"] = false;
+        var construction = state.Construction!;
+        var compact = construction.Compact!;
+        var contract = Contract(state);
+        state.Plan = construction.Candidate!.Plan;
+        var first = Operation(contract.Id);
+        first.DependsOn = ["compute"];
+        var second = Operation(contract.Id);
+        second.Id = "follow";
+        second.DependsOn = [first.Id];
+        if (scenario == "value_consumer")
+            first.Requires = new() { Kind = "present", Source = "compute" };
+        state.Plan.Root.Tasks.AddRange([first, second]);
+        construction.Candidate = null;
+        var originalHash = PlanningConstruction.Hash(state.Plan);
+        var original = PlanningConstruction.Clone(state.Plan);
+        var block = compact.CurrentBlockId!;
+        construction.Checkpoints.Add(new() { Sequence = 1, PlanHash = originalHash,
+            TaskIds = ["compute", first.Id, second.Id], Step = new() { BlockId = block,
+                Scope = "/root", OperationIds = [contract.Id] }, Fragment = new() { ["businessReviewPending"] = true } });
+        var reviewState = BusinessReviewProtocolTests.Clone(state);
+        var reviewConstruction = reviewState.Construction!;
+        reviewConstruction.Compact!.CurrentStep = new() { Id = "claim", BlockId = block, Kind = "close",
+            Scope = "/root", RequirementIds = ["work"], BaseHash = originalHash, Objective = "Complete the calculation.", DiscoveryComplete = true };
+        reviewConstruction.Candidate = PlanningConstruction.Apply(reviewState, new() { Scope = "/root", RequirementIds = ["work"], CompleteBlock = true });
+        PlanningCompactConstruction.StageCommitments(reviewState, null, reviewConstruction.Candidate);
+        runtime.Respond = (_, _) => new() { Json = new JsonObject { ["decision"] = new JsonObject {
+            ["verdict"] = "needs_change", ["reason"] = "Check the multiplication against the original number.",
+            ["obligations"] = new JsonArray("work"),
+            ["targets"] = scenario == "targeted" ? new JsonArray("compute", first.Id) : new JsonArray("compute") } } };
+        reviewState = await BusinessReviewProtocolTests.Advance(reviewState, runtime);
+        var review = reviewState.Construction!.Candidate!.Reviews.Last().DeepClone();
+        if (scenario == "stale_sources") review["intentHash"] = "stale";
+        compact.RejectedSteps.Add(new JsonObject { ["candidateHash"] = originalHash,
+            ["step"] = new JsonObject { ["blockId"] = block }, ["reviews"] = new JsonArray(review) });
+        if (scenario == "other_block") construction.Checkpoints.Single().Step!.BlockId = "another";
+        PlanningConstruction.Rollback(state, "compute", "Repair the calculation.");
+        var evidence = PlanningCompactConstruction.ImplementationContext(state)["rebuild"]?["priorReviewFinding"];
+        if (scenario == "stale_sources") Assert.Null(evidence);
+        else Assert.True(JsonNode.DeepEquals(review["response"]!["decision"], evidence));
+        var replacement = original.Root.Tasks.First();
+        if (scenario != "unchanged") replacement.Outputs[0].Value.Items[1] = new() { Kind = "number", Number = 7 };
+        state.Plan.Root.Tasks.Add(replacement);
+        construction.Checkpoints.Add(new() { Sequence = 2, BaseHash = construction.Invalidations.Single().AfterHash,
+            PlanHash = scenario == "stale" ? "stale" : PlanningConstruction.Hash(state.Plan), TaskIds = ["compute"],
+            Step = new() { BlockId = block }, Fragment = new() { ["businessReviewPending"] = true } });
+        if (scenario == "missing_contract") state.Catalog!.Capabilities.Clear();
+        if (scenario == "limited") construction.Limits.MaxTasksPerDraft = 1;
+        var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
+        var next = PlanningCompactConstruction.PrepareAcceptedTransition(BusinessReviewProtocolTests.Clone(state), out var reason);
+        Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
+        if (count == 0) { Assert.NotEqual("restore_unchanged_ordered_dependents", reason); return; }
+        Assert.Equal("restore_unchanged_ordered_dependents", reason);
+        var candidate = next!.Construction!.Candidate!;
+        Assert.Equal(count, candidate.TaskIds.Count);
+        Assert.Equal(PlanningConstruction.Hash(state.Plan), candidate.BaseHash);
+        Assert.False(candidate.BusinessReviewed);
+        Assert.False(candidate.Extension.CompleteBlock);
+        Assert.Null(candidate.AuthorizedPaths);
+        Assert.Equal(PlanningConstruction.Hash(state.Plan), PlanningConstruction.Hash(next.Plan));
+        foreach (var task in candidate.Plan.Root.Tasks.Skip(1))
+            Assert.True(JsonNode.DeepEquals(PlanningConstruction.TaskNode(original.Root.Tasks.Single(saved => saved.Id == task.Id)),
+                PlanningConstruction.TaskNode(task)));
+    }
+
+    [Theory]
+    [InlineData("matched", true)]
+    [InlineData("stale", false)]
+    [InlineData("unresolved", false)]
+    [InlineData("changed", false)]
+    [InlineData("unavailable", false)]
+    [InlineData("other_source", false)]
+    [InlineData("denied", false)]
+    public async Task ReviewReportsOnlyExactPlanningDiscoveryWithoutInventingRuntimeWork(string evidence, bool visible)
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        var capability = Contract(state);
+        var candidate = state.Construction!.Candidate!;
+        candidate.Plan.Root.Tasks.Add(Operation(capability.Id));
+        candidate.TaskIds.Add("record");
+        candidate.Hash = PlanningConstruction.Hash(candidate.Plan);
+        state.Discovery.Sources.Add(new("store", "Document operations"));
+        var summary = new CapabilitySummary(capability.Id, evidence == "other_source" ? "another" : "store", "read",
+            capability.Description, capability.StepType, capability.EffectKind, evidence == "stale" ? "v0" : capability.Version,
+            Operation: TaskOperations.Describe(capability));
+        if (evidence == "changed") summary.Operation!.Description = "A different operation on the same ID";
+        state.Discovery.Pages.Add(new("store", null, [summary], null, evidence == "unavailable" ? "offline" : null));
+        if (evidence != "unresolved") state.Discovery.Resolved.Add(capability);
+        if (evidence == "denied") state.Catalog!.Policy.DeniedCapabilityIds.Add(capability.Id);
+        var recovered = BusinessReviewProtocolTests.Clone(state);
+        foreach (var global in new[] { false, true })
+        {
+            var projection = PlanningBusinessProjection.Build(recovered, global);
+            var record = Assert.Single(projection["actions"]!.AsArray(), row => row!["id"]!.ToString() == "record")!;
+            if (visible)
+                Assert.Equal(record["contract"]!.ToString(), Assert.Single(projection["planningDiscovery"]!["listedAndResolved"]!.AsArray())!.ToString());
+            else Assert.Null(projection["planningDiscovery"]);
+            Assert.Equal(2, projection["actions"]!.AsArray().Count);
+            Assert.Equal(candidate.Hash, PlanningConstruction.Hash(recovered.Construction!.Candidate!.Plan));
+            Assert.False(recovered.Construction.Candidate.BusinessReviewed);
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task ReturnedValueShowsChecksInAnotherImportingFragmentOfTheSameBlock(bool related)

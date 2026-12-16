@@ -1112,6 +1112,25 @@ internal static partial class PlanningCompactConstruction
             }).ToArray());
     }
 
+    // Rollback changes the plan hash, ending reselection. Keep the original
+    // local finding visible while its own block is rebuilding. This is
+    // historical feedback only, never a new edit grant or a completion claim.
+    private static JsonObject? RebuildFinding(PlanningSession state)
+    {
+        if (state.Construction is not { RebuildTasks.Count: > 0, Compact: { } compact } construction ||
+            construction.Invalidations.LastOrDefault() is not { } history ||
+            CurrentBlock(state) is not { CompletionCheckpoint: null } block) return null;
+        var rejection = compact.RejectedSteps.LastOrDefault(row => row["candidateHash"]?.ToString() == history.BeforeHash &&
+            row["step"]?["blockId"]?.ToString() == block.Id);
+        var review = (rejection?["reviews"] as JsonArray)?.OfType<JsonObject>()
+            .LastOrDefault(row => row["purpose"]?.ToString() == PlanningConstruction.LocalPurpose);
+        return review?["outcome"]?.ToString() == "needs_change" && review["defectWitness"] is JsonObject &&
+            review["candidateHash"]?.ToString() == history.BeforeHash && review["baselineHash"]?.ToString() == history.BeforeHash &&
+            review["response"]?["decision"] is JsonObject finding && finding["targets"] is JsonArray targets &&
+            targets.Any(id => history.Tasks.Any(task => task.Id == id?.ToString())) &&
+            HybridWorkflowPlanner.BusinessSourcesAndContractsValid(state, review) ? finding : null;
+    }
+
     private static JsonObject RebuildDirectory(PlanningSession state, bool selection = false)
     {
         var construction = state.Construction!;
@@ -1176,6 +1195,11 @@ internal static partial class PlanningCompactConstruction
             var roots = construction.RebuildTasks.Where(t => symbols.Tasks.TryGetValue(t.Id, out var current) && current.Scope.Path == "/root");
             result["acceptedContribution"] = new JsonObject { ["checkpoint"] = contribution.Sequence, ["rootTaskExamples"] = AcceptedOriginalLocations(roots),
                 ["next"] = "The original tasks, placement and exports passed restoration checks. If accepted work fulfills the active block, select kind:close with closeScopes:[] and closeRequirementIds:[] to request fresh business review. Other business blocks and public results remain open." };
+        }
+        if (RebuildFinding(state) is { } finding)
+        {
+            result["priorReviewFinding"] = finding.DeepClone();
+            result["reviewGuidance"] = "This finding predates rollback. Restoring IDs, order and assertions alone does not establish missing behavior. Check the actual data and actions against the original requirement before requesting review.";
         }
         if (remaining.Length > 0) result["semantics"] = RollbackSemantics;
         return result;

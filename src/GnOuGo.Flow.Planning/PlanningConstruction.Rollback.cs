@@ -226,6 +226,23 @@ internal static partial class PlanningConstruction
         }
         void Restore(List<PlanTask> tasks, List<string> order)
         {
+            // A fresh step prefix must not turn a retained operation into an
+            // additional effect while leaving the original outstanding.
+            foreach (var task in tasks.Where(item => item.Kind == "operation" && added.Contains(item.Id) && !order.Contains(item.Id)))
+            {
+                foreach (var original in construction.RebuildTasks.Where(item => item.Kind == "operation" &&
+                    item.Operation == task.Operation && item.Objective == task.Objective &&
+                    order.Contains(item.Id) && !symbols.Tasks.ContainsKey(item.Id)))
+                {
+                    var proposed = Node(task, PlanningJsonContext.Default.PlanTask)!;
+                    var retained = Node(original, PlanningJsonContext.Default.PlanTask)!;
+                    proposed["id"] = original.Id;
+                    proposed["dependsOn"] = retained["dependsOn"]?.DeepClone();
+                    if (JsonNode.DeepEquals(proposed, retained))
+                        Fail("TASK_IDENTITY_INVALID", "/tasks/" + task.Id + "/id",
+                            $"This repeats the outstanding original {original.Id}. Restore its exact ID and dependencies in this scope. Use reuseOriginal when offered. Add any distinct missing behavior separately.");
+                }
+            }
             foreach (var id in order.Where(added.Contains))
             {
                 var task = tasks.SingleOrDefault(t => t.Id == id); if (task is null) continue;
@@ -263,7 +280,7 @@ internal static partial class PlanningConstruction
             Fail("CONSTRUCTION_ROLLBACK_SCOPE", "/rollbackTask", "Rollback requires an unapproved accepted plan, a concrete reason and no pending candidate or model request.");
         var originalSnapshot = new TaskPlanSymbols(Clone(state.Plan!));
         var plan = Clone(state.Plan!); var symbols = new TaskPlanSymbols(plan);
-        if (construction.RebuildTasks.Any(t => !symbols.Tasks.ContainsKey(t.Id)))
+        if (construction.RebuildTasks.Count != 0 && RebuildFindings(state, plan, complete: true).Any(finding => finding.Required))
             Fail("CONSTRUCTION_ROLLBACK_UNPROVEN", "/rollbackTask", "Complete the retained original rebuild obligations before requesting another rollback region.");
         if (!symbols.Tasks.ContainsKey(taskId)) Fail("CONSTRUCTION_ROLLBACK_SCOPE", "/rollbackTask", "Choose an existing accepted task identity.");
         var open = construction.OpenScopes.ToHashSet(StringComparer.Ordinal);
@@ -317,8 +334,11 @@ internal static partial class PlanningConstruction
             foreach (var checkpoint in construction.Checkpoints.Where(c => c.ClosedRequirementIds?.Any(reopened.Contains) == true))
                 checkpoint.InvalidatedTaskIds = checkpoint.InvalidatedTaskIds.Concat(invalid).Distinct(StringComparer.Ordinal).ToList();
         }
-        foreach (var id in invalid)
-            if (!construction.RebuildTasks.Any(t => t.Id == id)) construction.RebuildTasks.Add(originalSnapshot.Tasks[id].Task);
+        // The current accepted version may include a new validated prerequisite.
+        // Retaining the older declaration would hide exact reuse and allow that
+        // prerequisite to disappear on a second rollback. Keep both histories.
+        construction.RebuildTasks.RemoveAll(task => invalid.Contains(task.Id));
+        construction.RebuildTasks.AddRange(invalid.Select(id => originalSnapshot.Tasks[id].Task));
         state.Plan = plan; construction.OpenScopes = OrderOpenScopes(after, open);
         construction.Complete = false;
         construction.Evidence = null; construction.EvidenceRequests.Clear();
