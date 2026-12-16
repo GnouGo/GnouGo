@@ -127,7 +127,11 @@ internal static partial class PlanningCompactConstruction
         {
             if (!address.StartsWith("page:operations:", StringComparison.Ordinal) || retained.ContainsKey(address) ||
                 value is not JsonObject page || page["offset"] is not JsonValue position || !position.TryGetValue<int>(out var offset) || offset < 0) continue;
-            var current = ContractDescriptorPage(state, offset);
+            // A retained directory may span several queries. Its optional
+            // preview can be outside the much smaller current step directory.
+            JsonObject current;
+            try { current = ContractDescriptorPage(state, offset); }
+            catch (PlanningResponseException) { continue; }
             if (OperationPageAddress(current) != address || !JsonNode.DeepEquals(current, value)) continue;
             retained[address] = current;
             if (Encoding.UTF8.GetByteCount(retained.ToJsonString()) > ContinuedScopePreviewBytes) retained.Remove(address);

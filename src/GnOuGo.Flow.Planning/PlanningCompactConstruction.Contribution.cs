@@ -66,7 +66,7 @@ internal static partial class PlanningCompactConstruction
         LLMRequest InspectOrStage(string reason)
         {
             var navigation = Skip(reason);
-            if (decision is null || state.Discovery.Sources.Count == 0 || construction.Evidence is { Count: > 0 } ||
+            if (decision is null || state.Discovery.Sources.Count == 0 ||
                 navigation.StructuredOutputSchema?["properties"]?["step"]?["anyOf"] is null) return navigation;
             return OfferInspection(state, navigation, decision, scope);
         }
@@ -92,6 +92,20 @@ internal static partial class PlanningCompactConstruction
             inspected.IntersectWith(current);
             known = known.Where(pair => current.Contains(pair.Key)).ToDictionary(StringComparer.Ordinal);
         }
+        // A requested field or port can outlive the compact contract page. Re-resolve
+        // the exact address against the currently allowed version without selecting it.
+        var identities = known.ToDictionary(pair => ContractIdentity(pair.Key, pair.Value.Version), pair => pair.Key, StringComparer.Ordinal);
+        foreach (var address in construction.InspectedEvidenceWindow ?? [])
+        {
+            if (address.Split(':', 3) is not ["schema" or "schema-page" or "port-page", var identity, _] ||
+                !identities.TryGetValue(identity, out var operation) || construction.Evidence?[address] is not { } original) continue;
+            try
+            {
+                if (JsonNode.DeepEquals(original, LoadContractEvidence(state, address, recordSchemaSelection: false)))
+                    inspected.Add(operation);
+            }
+            catch (PlanningResponseException) { /* Stale navigation cannot focus a contract. */ }
+        }
         var explicitIds = known.Keys.Where(id => focus.Contains(id) || inspected.Contains(id)).ToArray();
         if (known.Count > CompactContractDescriptorPageSize && explicitIds.Length == 0)
             return InspectOrStage("unfocused_catalog");
@@ -111,6 +125,7 @@ internal static partial class PlanningCompactConstruction
         step.Kind = "operation";
         step.DiscoveryComplete = true;
         step.OperationIds = operations;
+        var superseded = discovery ? SupersededDescriptions(state, known, inspected) : [];
         var primary = ContributionContext(state, probe, page, purpose);
         var views = primary["operations"]!.AsArray().OfType<JsonObject>().ToDictionary(row => row["id"]!.ToString(), StringComparer.Ordinal);
         foreach (var (id, view) in views)
@@ -192,6 +207,8 @@ internal static partial class PlanningCompactConstruction
 
             LLMRequest? Admitted(JsonObject schema, JsonObject context, string guidance)
             {
+                if (context["evidence"] is JsonObject evidence)
+                    foreach (var address in superseded) evidence.Remove(address);
                 schema["$defs"] ??= new JsonObject();
                 foreach (var (name, definition) in draft["$defs"]!.AsObject())
                     schema["$defs"]!.AsObject().Add(name, definition!.DeepClone());
@@ -214,6 +231,38 @@ internal static partial class PlanningCompactConstruction
         return InspectOrStage(trace.MinimumTokens <= trace.Limit && trace.InvalidSchemas > 0 ? "schema_profile" :
             trace.SchemaTokens >= trace.Limit ? "schema_budget" :
             trace.MinimumTokens - trace.SchemaTokens + 256 >= trace.Limit ? "mandatory_budget" : "combined_budget");
+    }
+
+    // A provider inspection is a new metadata batch. The older description
+    // window still belongs to staged navigation. In the direct projection,
+    // retire only exact pages superseded by that specific contract read.
+    private static List<string> SupersededDescriptions(PlanningSession state,
+        Dictionary<string, PlanningCapability> known, HashSet<string> inspected)
+    {
+        var result = new List<string>();
+        var construction = state.Construction!;
+        if (construction.InspectedEvidenceWindow is not { Count: > 0 } window ||
+            state.StrategyAttempts?.LastOrDefault() is not { } last || last["phase"]?.ToString() != DiscoveryPurpose ||
+            last["blockId"]?.ToString() != State(state).CurrentBlockId ||
+            last["strategy"]?["action"]?["discoveryRequests"] is not JsonArray requests) return result;
+        var selected = requests.SelectMany(row => row?["operationIds"] as JsonArray ?? [])
+            .Select(node => node?.ToString()).OfType<string>().Where(inspected.Contains).ToHashSet(StringComparer.Ordinal);
+        var required = CurrentPrerequisiteAddresses(state);
+        foreach (var address in window)
+        {
+            if (!address.StartsWith("description:", StringComparison.Ordinal) || required.Contains(address) ||
+                construction.Evidence?[address] is not JsonObject page || page["id"]?.ToString() is not { } id ||
+                !selected.Contains(id) || !known.TryGetValue(id, out var contract) ||
+                page["version"]?.ToString() != contract.Version || page["text"]?.ToString() is not { } text ||
+                !contract.Description.Contains(text, StringComparison.Ordinal)) continue;
+            try
+            {
+                if (JsonNode.DeepEquals(page, LoadContractEvidence(state, address, recordSchemaSelection: false)))
+                    result.Add(address);
+            }
+            catch (PlanningResponseException) { /* Keep original evidence when the address no longer resolves. */ }
+        }
+        return result;
     }
 
     private static JsonObject ContributionContext(PlanningSession state, PlanningSession probe, JsonObject? page, string purpose)

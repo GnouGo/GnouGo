@@ -281,6 +281,23 @@ internal static partial class PlanningCompactConstruction
             step.CloseScopes.Any(path => path != step.Scope) ||
             step.CloseScopes.Count == 1 && !ClosurePresentation(state, step).CloseScope)
             PlanningConstruction.Fail("CONSTRUCTION_STEP_INVALID", "/step/closeScopes", "Choose requirement-only closure or the selected scope when its existing closure conditions permit it.");
+
+        // A selected caller input can accompany accepted results, but it does
+        // not itself prove a new contribution. Check an empty root claim before
+        // asking for a draft that could only repeat an existing public binding.
+        if (State(state).CurrentStep is null && state.EditablePaths is null && state.Plan is { } plan &&
+            step is { Scope: "/root", BlockId: not null, CloseScopes.Count: 0, CloseRequirementIds.Count: 0, Inputs.Count: > 0 } &&
+            step.Inputs.Any(input => input.Kind == "input") && plan.Root.Outputs.Count > 0 &&
+            state.Requirements?.Outputs is { Count: > 0 } outputs && outputs.All(output => plan.Root.Outputs.Any(binding => binding.Name == output.Name)))
+        {
+            var probe = CloneTransitionState(state);
+            var proposed = State(probe).CurrentStep = CloneStep(step);
+            proposed.DiscoveryComplete = true;
+            State(probe).PendingCommitments.Clear();
+            if (!HasAcceptedCompletionBasis(probe))
+                PlanningConstruction.Fail("CONSTRUCTION_STEP_INVALID", "/step/closeRequirementIds",
+                    "All public results are already bound. This empty claim lacks an eligible contribution. Select an open requirement, cite exact accepted dependency results without unrelated inputs, or address the remaining work.");
+        }
     }
 
     internal static PlanningSession? PrepareReviewedClosure(PlanningSession state)

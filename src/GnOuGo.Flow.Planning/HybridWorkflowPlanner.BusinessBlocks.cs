@@ -53,8 +53,42 @@ public sealed partial class HybridWorkflowPlanner
     internal static bool CanWithdrawRejectedClaim(PlanningSession state) =>
         state.Construction?.Candidate is { AuthorizedPaths.Count: > 0 } candidate &&
         candidate.Diagnostics.Any(d => d.Required && d.Code == "CONSTRUCTION_BUSINESS_REVIEW" && d.ValidationStage == PlanningConstruction.LocalPurpose) &&
-        RejectedUnchangedBlock(state)?["pendingRepairPaths"] is JsonArray paths &&
+        (RejectedUnchangedBlock(state) ?? RejectedTentativeReturn(state))?["pendingRepairPaths"] is JsonArray paths &&
         candidate.AuthorizedPaths.ToHashSet(StringComparer.Ordinal).SetEquals(paths.Select(path => path!.ToString()));
+
+    // A cited missing return cannot be added through an export or condition slot.
+    // Permit discarding only a wholly tentative fragment, never an accepted edit.
+    internal static JsonObject? RejectedTentativeReturn(PlanningSession state)
+    {
+        if (state.EditablePaths is not null || state.Plan is null || state.ApprovedHash is not null ||
+            state.Request.Options["automatic_correction"]?.ToString() == "false" ||
+            state.Construction is not { Compact: { CurrentStep: { Scope: "/root", BlockId: not null } step,
+                ReplacementScope: null, ResumingStepId: null } compact, RebuildTasks.Count: 0,
+                Candidate: { BusinessReviewed: false, BeforeInvalidation: null, TaskIds.Count: > 0, AuthorizedPaths.Count: > 0 } candidate } construction ||
+            step.BlockId != compact.CurrentBlockId || !construction.OpenScopes.Contains(step.Scope) ||
+            candidate.Extension is not { Scope: "/root", CompleteBlock: true, Complete: false, Outputs.Count: 0,
+                ContinuationBinding: null, BoundaryTransitions: null or { Count: 0 } } ||
+            candidate.BaseHash != step.BaseHash || candidate.BaseHash != PlanningConstruction.Hash(state.Plan) ||
+            candidate.Hash != PlanningConstruction.Hash(candidate.Plan)) return null;
+        var review = candidate.Reviews.LastOrDefault(row => row["purpose"]?.ToString() == PlanningConstruction.LocalPurpose);
+        if (review?["outcome"]?.ToString() != "needs_change" || review["defectWitness"] is not JsonObject ||
+            review["baselineHash"]?.ToString() != candidate.BaseHash || review["candidateHash"]?.ToString() != candidate.Hash ||
+            review["claimsHash"]?.ToString() != ConstructionClaimsHash(state) ||
+            review["context"]?["claims"]?["unboundRequiredReturns"] is not JsonArray { Count: > 0 } ||
+            review["response"]?["decision"]?["targets"] is not JsonArray targets ||
+            !targets.Any(target => target?.ToString() == "/root") || !BusinessSourcesAndContractsValid(state, review)) return null;
+        var accepted = new TaskPlanSymbols(state.Plan);
+        var tentative = candidate.TaskIds.ToHashSet(StringComparer.Ordinal);
+        if (tentative.Overlaps(accepted.Tasks.Keys) || candidate.AuthorizedPaths.Any(path =>
+            path.Split('/', 4) is not ["", "tasks", var id, _] || !tentative.Contains(id))) return null;
+        var current = new TaskPlanSymbols(candidate.Plan);
+        // Closed child bodies of the new controls belong to the same tentative
+        // fragment. No previously open boundary may be discarded here.
+        if (candidate.Extension.CloseScopes.Any(path => current.FindScope(path)?.Owner is not { } control ||
+            !tentative.Contains(control.Id))) return null;
+        return targets.All(target => target?.ToString() is { } id && (id == "/root" || tentative.Contains(id) ||
+            current.FindScope(id)?.Owner is { } owner && tentative.Contains(owner.Id))) ? review : null;
+    }
 
     private static bool TryWithdrawImpossibleClaim(PlanningSession state, PlanningConstructionCandidate candidate)
     {

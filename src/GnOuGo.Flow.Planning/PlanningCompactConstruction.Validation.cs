@@ -19,7 +19,9 @@ internal static partial class PlanningCompactConstruction
         if (step is null || construction.Candidate?.AuthorizedPaths is not null && !HybridWorkflowPlanner.CanWithdrawRejectedClaim(state) || state.EditablePaths is not null ||
             state.PendingCall is not null || string.IsNullOrWhiteSpace(reason) || !state.Diagnostics.Any(d => d.Required))
             PlanningConstruction.Fail("CONSTRUCTION_RESELECTION_INVALID", "/reselectStep", "Reselection requires a diagnosed tentative step and cannot expand explicit correction authority.");
+        var missing = HybridWorkflowPlanner.RejectedTentativeReturn(state)?["context"]?["claims"]?["unboundRequiredReturns"];
         ArchiveTentativeStep(state, step!, reason);
+        if (missing is not null) compact.RejectedSteps[^1]["unboundRequiredReturns"] = missing.DeepClone();
         compact.ReplacementScope = step!.Scope; compact.ReplacementRequirements = step.RequirementIds.ToList();
     }
 

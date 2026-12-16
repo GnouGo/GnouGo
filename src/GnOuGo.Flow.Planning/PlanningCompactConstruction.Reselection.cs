@@ -68,14 +68,17 @@ internal static partial class PlanningCompactConstruction
         var review = (rejected["reviews"] as JsonArray)?.OfType<JsonObject>().LastOrDefault(row =>
             row["purpose"]?.ToString() == PlanningConstruction.LocalPurpose);
         var baseline = previous["baseHash"]!.ToString();
-        if (review?["outcome"]?.ToString() != "needs_change" || review["candidateHash"]?.ToString() != baseline ||
+        var reviewed = review?["candidateHash"]?.ToString();
+        if (review?["outcome"]?.ToString() != "needs_change" || reviewed is null ||
             review["baselineHash"]?.ToString() != baseline || review["defectWitness"] is not JsonObject ||
             !HybridWorkflowPlanner.BusinessSourcesAndContractsValid(state, review)) review = null;
-        // A missing caller binding can be only one part of the rejection.
-        // Keep the full finding visible without inferring any editable paths.
+        // A withdrawn fragment's finding is guidance for its replacement. Its
+        // unaccepted tasks must never become rollback targets on the baseline.
         if (rejected["unboundRequiredReturns"] is JsonArray { Count: > 0 } &&
+            (reviewed == baseline || reviewed == rejected["candidateHash"]?.ToString()) &&
             review?["response"]?["decision"] is JsonObject finding)
             feedback["reviewFinding"] = finding.DeepClone();
+        if (reviewed != baseline) review = null;
         var targets = ReplacementRollbackTargets(state, compact, rejected, review);
         if (targets.Length > 0)
         {

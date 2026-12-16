@@ -495,7 +495,7 @@ internal static partial class PlanningCompactConstruction
         }
         // Ordinary admission records any still-oversized mandatory core. No
         // cursor/evidence mutation or extra semantic call is introduced here.
-        return request;
+        return PresentSupportingEvidence(state, request, page, ImplementationPurpose, bytes, Measure);
 
         LLMRequest Render(JsonObject displayed) => Request(instructions, displayed, ImplementationSchema(state, displayed, authority), ImplementationPurpose);
         long Measure(LLMRequest candidate) => RequestBytes(PlanningModelCalls.PrepareRequest(state, ImplementationPurpose,
