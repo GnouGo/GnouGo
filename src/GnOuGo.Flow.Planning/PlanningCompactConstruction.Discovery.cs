@@ -564,18 +564,23 @@ internal static partial class PlanningCompactConstruction
         if (displayed.Count == 0) return null;
         var candidates = InspectionCandidates(state).Where(c => displayed.Contains((c.Operation!.Id, c.Version)))
             .ToDictionary(c => (c.Operation!.Id, c.Version));
-        var focus = PlanningDiscoveryFocus.Enabled(state) ? PlanningDiscoveryFocus.Choices(state)[0].Id : null;
         var matches = new JsonArray();
         foreach (var contract in KnownOperationContracts(state))
         {
             var id = TaskOperations.Describe(contract).Id;
-            if (!candidates.TryGetValue((id, contract.Version), out var candidate) || !PlanningDiscoveryContext.MatchesDescriptor(contract, candidate) ||
-                PlanningDiscoveryFocus.Failure(state, candidate.SourceId, PlanningDiscoveryFocus.Query(state, focus), focus) is not null) continue;
+            if (!candidates.TryGetValue((id, contract.Version), out var candidate) || !CanBindDescriptor(state, contract, candidate)) continue;
             var address = "contract:" + ContractIdentity(id, contract.Version);
             if (state.Construction!.Evidence?.ContainsKey(address) == true) continue;
             matches.Add((JsonNode)new JsonObject { ["id"] = id, ["version"] = contract.Version, ["hash"] = ContractHash(contract), ["evidence"] = address });
         }
         return matches.Count > 0 ? new JsonObject { ["items"] = matches } : null;
+    }
+
+    private static bool CanBindDescriptor(PlanningSession state, PlanningCapability contract, CapabilitySummary candidate)
+    {
+        var focus = PlanningDiscoveryFocus.Enabled(state) ? PlanningDiscoveryFocus.Choices(state)[0].Id : null;
+        return contract.Version == candidate.Version && PlanningDiscoveryContext.MatchesDescriptor(contract, candidate) &&
+            PlanningDiscoveryFocus.Failure(state, candidate.SourceId, PlanningDiscoveryFocus.Query(state, focus), focus) is null;
     }
 
     private static JsonArray ContractInspectionOptions(PlanningSession state, JsonObject? known, JsonObject? describedOperations)
@@ -603,7 +608,7 @@ internal static partial class PlanningCompactConstruction
             }).ToArray());
     }
 
-    private static JsonObject CompactDiscoverySchema(PlanningSession state, JsonObject context)
+    private static JsonObject? DiscoveryReads(PlanningSession state, JsonObject context)
     {
         var requests = PresentedProviderRequests(state)?["items"]?.AsArray() ?? [];
         IEnumerable<JsonNode?> visible = requests;
@@ -648,6 +653,13 @@ internal static partial class PlanningCompactConstruction
             }
             alternatives.Add((JsonNode)branch);
         }
+        return alternatives.Count == 0 ? null : PlanningSchemas.Array(alternatives.Count == 1
+            ? alternatives[0]!.DeepClone().AsObject() : new JsonObject { ["anyOf"] = alternatives },
+            1, PlanningOptimizationThresholds.Maximum(state, 2));
+    }
+
+    private static JsonObject CompactDiscoverySchema(PlanningSession state, JsonObject context)
+    {
         var groups = PresentedGroups(state, context);
         var maximum = PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft);
         var localKinds = TaskKinds.Where(kind => kind is not ("operation" or "call" or "close")).ToArray();
@@ -663,8 +675,7 @@ internal static partial class PlanningCompactConstruction
                 ? PlanningSchemas.Array(PlanningSchemas.Enum(State(state).CurrentStep!.Scope), 0, 1) : EmptyArray());
 
         var schema = PlanningSchemas.Object(
-            ("discoveryRequests", alternatives.Count == 0 ? PlanningSchemas.Type("null") : PlanningSchemas.Nullable(
-                PlanningSchemas.Array(alternatives.Count == 1 ? alternatives[0]!.DeepClone().AsObject() : new JsonObject { ["anyOf"] = alternatives }, 1, PlanningOptimizationThresholds.Maximum(state, 2)))),
+            ("discoveryRequests", DiscoveryReads(state, context) is { } reads ? PlanningSchemas.Nullable(reads) : PlanningSchemas.Type("null")),
             ("evidenceRequests", PlanningSchemas.Nullable(PlanningSchemas.Array(Text(state, 2048), 1, 8))),
             ("reselectStep", CanReselectDiscovery(state) ? PlanningSchemas.Nullable(new JsonObject { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 512 }) : PlanningSchemas.Type("null")),
             ("clarifications", PlanningSchemas.Nullable(PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request)))),

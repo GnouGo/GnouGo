@@ -45,7 +45,9 @@ public sealed class BusinessBlockPrefixPresentationTests
                     ["dependencies"] = new JsonArray(), ["successCriteria"] = new JsonArray("Read exact indices zero through nine from their requested sources")
                 } } });
             }
-            if (purpose == PlanningCompactConstruction.ImplementationPurpose)
+            // Deliberately select the staged alternative to reserve both
+            // contracts across a checkpoint, even when a direct draft fits.
+            if (request.StructuredOutputSchema!["properties"]?["step"] is not null)
             {
                 return Wire(request, new()
                 {

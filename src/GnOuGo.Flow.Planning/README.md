@@ -1,5 +1,7 @@
 # GnOuGo.Flow.Planning
 
+A [business contribution](../../docs/incremental-taskplan-construction.md#authoring-from-an-active-business-block) can select operations and supply a typed extension in one decision. The host checks offered contracts and the accepted checkpoint again, reconstructs the ordinary construction step and uses the existing compiler and review gates. Focused metadata requests and partial drafts remain available when information is missing.
+
 A provider-neutral .NET package for progressive TaskPlan construction, semantic validation, scoped repair, review and workflow compilation.
 
 - Inject `HybridWorkflowPlanner` as `IWorkflowPlanner`. Supply an `IPlanningRuntime` for authorized capability discovery, model calls, checkpoint persistence and runtime validation.

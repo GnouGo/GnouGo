@@ -121,8 +121,9 @@ public sealed class RejectedCompletionClaimTests
     [InlineData(true, true, true, false, true)]
     [InlineData(true, false, true, false, true)]
     [InlineData(true, true, false, false, true)]
+    [InlineData(true, true, true, false, false, true)]
     public async Task RejectedRootClaimKeepsTheCitedPendingControlAndReturnsToImplementation(
-        bool citeRoot, bool required, bool automaticCorrection, bool continued, bool rootOnly = false)
+        bool citeRoot, bool required, bool automaticCorrection, bool continued, bool rootOnly = false, bool citeOwner = false)
     {
         var (state, runtime) = await Ready();
         const string body = "/tasks/calculation/body";
@@ -156,7 +157,8 @@ public sealed class RejectedCompletionClaimTests
             return new() { Json = new JsonObject { ["decision"] = new JsonObject
             {
                 ["verdict"] = "needs_change", ["reason"] = "The exported total needs checking and delivery to the caller.",
-                ["obligations"] = new JsonArray("work"), ["targets"] = rootOnly ? new JsonArray("/root") : citeRoot ? new JsonArray(body, "/root") : new JsonArray(body)
+                ["obligations"] = new JsonArray("work"), ["targets"] = rootOnly ? new JsonArray("/root") :
+                    citeRoot ? new JsonArray(citeOwner ? "calculation" : body, "/root") : new JsonArray(body)
             } } };
         };
         var beforeReview = state.ModelCalls;

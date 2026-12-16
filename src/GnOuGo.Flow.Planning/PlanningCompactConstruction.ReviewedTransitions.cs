@@ -199,7 +199,7 @@ internal static partial class PlanningCompactConstruction
                 PlanningJsonContext.Default.TaskValue)!)).ToList(), CloseScopes = claim.CloseScope ? [claim.Scope] : []
     };
 
-    private static PlanningSession CloneTransitionState(PlanningSession state) => JsonSerializer.Deserialize(
+    internal static PlanningSession CloneTransitionState(PlanningSession state) => JsonSerializer.Deserialize(
         JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
 
     private static PlanningSession? PrepareReviewedBoundaryTransition(PlanningSession state, PlanningConstructionCheckpoint checkpoint)

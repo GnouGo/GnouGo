@@ -5,6 +5,40 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class PlanningPromptPresentationTests
 {
+    [Fact]
+    public void NavigationKeepsOriginalTextAndLinksOnceWithoutRepeatingEmptyCheckpointHistory()
+    {
+        var (state, _) = CompactDeferredBindingTests.Ready(false);
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        var before = PlanningRepairPatch.RequestContext(request);
+        var compact = PlanningPromptPresentation.ShareDuplicateContractSchemas(request.Prompt);
+        var after = JsonNode.Parse(compact[(compact.LastIndexOf('\n') + 1)..])!;
+        var row = Assert.Single(after["requirements"]!.AsArray())!;
+        Assert.Equal(state.Request.Prompt, row["original"]!.ToString());
+        Assert.True(JsonNode.DeepEquals(before["requirements"]![0]!["sources"], row["sources"]));
+        Assert.Null(row["acceptedProgress"]);
+        Assert.Null(row["commitments"]);
+        Assert.Equal(compact, PlanningPromptPresentation.ShareDuplicateContractSchemas(compact));
+    }
+
+    [Fact]
+    public void DirectOperationSharesItsExactOutputWithRetrievedSchemaEvidence()
+    {
+        var schema = new JsonObject { ["type"] = "object", ["description"] = new string('z', 1400) };
+        var contract = new JsonObject { ["id"] = "read", ["version"] = "v1", ["hash"] = new string('a', 64) };
+        var page = contract.DeepClone();
+        page["pointer"] = "/output";
+        page["schema"] = schema.DeepClone();
+        contract["outputSchema"] = schema;
+        var prompt = "Draft.\n" + new JsonObject { ["operations"] = new JsonArray(contract),
+            ["evidence"] = new JsonObject { ["requested"] = page } }.ToJsonString();
+        var compact = PlanningPromptPresentation.ShareDuplicateContractSchemas(prompt);
+        var context = JsonNode.Parse(compact[(compact.LastIndexOf('\n') + 1)..])!;
+        Assert.Equal("/operations/0/outputSchema", context["evidence"]!["requested"]!["schemaPresentedAt"]?.ToString());
+        Assert.True(JsonNode.DeepEquals(schema, context["operations"]![0]!["outputSchema"]));
+        Assert.Equal(compact, PlanningPromptPresentation.ShareDuplicateContractSchemas(compact));
+    }
+
     [Theory]
     [InlineData("selectedOutputs", "/output", true)]
     [InlineData("selectedInputs", "/input", true)]

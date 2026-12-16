@@ -40,7 +40,7 @@ internal static partial class PlanningCompactConstruction
 
     internal static JsonObject DraftSchema(PlanningSession state) => DraftSchema(state, out _);
 
-    internal static JsonObject DraftSchema(PlanningSession state, out string controlGuidance)
+    internal static JsonObject DraftSchema(PlanningSession state, out string controlGuidance, bool direct = false)
     {
         var step = state.Construction!.Compact!.CurrentStep!;
         var kind = step.Kind ?? throw new PlanningConflictException("Bind the immediate step implementation before issuing TaskPlan grammar.");
@@ -48,6 +48,9 @@ internal static partial class PlanningCompactConstruction
         var tasks = definitions["task"]!["anyOf"]!.AsArray();
         tasks.Clear();
         var kinds = BusinessFragmentKinds(state);
+        // The contribution chooses its anchor by declaring it. The resulting
+        // concrete step still goes through ordinary anchor validation.
+        if (direct) kinds.UnionWith(NestedControlKinds);
         foreach (var allowed in kinds.Where(allowed => allowed != "operation"))
             foreach (var shape in PlanningSchemas.TaskShapes(state, allowed, compactDraft: true)) tasks.Add(shape);
         if (step.OperationIds.Count > 0)
@@ -221,6 +224,11 @@ internal static partial class PlanningCompactConstruction
         schema["$defs"] = definitions;
         ConstrainReselectionSchema(state, schema);
         OmitHostFixedDraftFields(schema, extension);
+        if (direct)
+        {
+            ProjectIssuedBlockContinuation(schema);
+            return schema;
+        }
         var reselection = schema["properties"]!["reselectStep"] is JsonObject reselectionSchema &&
             reselectionSchema["type"]?.ToString() != "null" ? reselectionSchema.DeepClone().AsObject() : null;
         var projected = PlanningContractValidation.ProjectStructuredOutputSchema(PlanningSchemas.Compact(schema));

@@ -43,6 +43,24 @@ public sealed class BusinessReviewProtocolTests
     }
 
     [Fact]
+    public async Task RecoveredIdenticalRejectionDoesNotBuyAnotherVerdict()
+    {
+        var (state, runtime) = await Ready();
+        runtime.Respond = (_, _) => new() { Json = Change() };
+        state = await Advance(state, runtime);
+        var candidate = state.Construction!.Candidate!;
+        Assert.Single(candidate.Reviews);
+        // Simulate recovery of the candidate and receipt before routing its diagnostic.
+        candidate.Diagnostics.Clear();
+        state.Diagnostics.Clear();
+        state = await Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Single(runtime.Calls);
+        Assert.Single(state.Construction!.Candidate!.Reviews);
+        Assert.Contains(state.Diagnostics, d => d.Code == "CONSTRUCTION_BUSINESS_REVIEW");
+        Assert.False(state.Construction.Candidate.BusinessReviewed);
+    }
+
+    [Fact]
     public async Task RejectedCandidateWithNewOperatorGuidanceReceivesOneFreshReview()
     {
         var (state, runtime) = await Ready(advisoryOptimization: true);

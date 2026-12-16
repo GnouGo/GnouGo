@@ -239,6 +239,14 @@ public sealed partial class HybridWorkflowPlanner
             PlanningConstruction.Rollback(state, task, proposal.RollbackReason);
             return;
         }
+        await ApplyContributionAsync(state, runtime, proposal, repair, ct);
+    }
+
+    private static async Task ApplyContributionAsync(PlanningSession state, IPlanningRuntime runtime,
+        PlanningConstructionResponse proposal, bool repair, CancellationToken ct)
+    {
+        var construction = state.Construction!;
+        var previous = construction.Candidate;
         ValidateRequirements(state, proposal.Requirements);
         var requirements = state.Requirements ?? proposal.Requirements;
         if (requirements?.Inputs is null || requirements.Outputs is null)

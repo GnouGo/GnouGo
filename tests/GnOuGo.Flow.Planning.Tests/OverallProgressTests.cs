@@ -7,6 +7,24 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class OverallProgressTests
 {
+    [Fact]
+    public async Task MissingContractRetainsItsObligationWithoutGrantingAnOperationOrATypedSubstitute()
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        state.Construction!.Candidate = null;
+        state.Construction.Compact!.CurrentStep = null;
+        state.Requirements!.Outputs = [new() { Name = "total", Required = true, Type = new() { Kind = "number" } }];
+        state.Requirements.Outcomes[0] = state.Requirements.Outcomes[0] with
+            { Commitments = [new("missing") { Result = new("amount", "total") }] };
+        var page = PlanningCompactConstruction.ImplementationContext(state);
+        var gap = Assert.Single(page["nextDecision"]!["unmetCommitments"]!.AsArray())!;
+        Assert.Equal("contract", gap["gap"]!.ToString());
+        Assert.Equal("total", gap["output"]!.ToString());
+        Assert.Equal("work", gap["requirementId"]!.ToString());
+        Assert.Null(gap["producer"]);
+        Assert.DoesNotContain(PlanningCompactConstruction.ImplementationDecision(state, page).Operations, row => row.Id == "missing");
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -39,6 +57,22 @@ public sealed class OverallProgressTests
         Assert.False(stale.Construction!.Compact!.CurrentStep!.DiscoveryComplete);
         Assert.NotEmpty(stale.Diagnostics);
         Assert.Empty(runtime.Calls);
+    }
+
+    [Fact]
+    public async Task UnverifiedPathNeedsBranchEvidenceWithoutInventingACommonProducer()
+    {
+        var (state, _) = await BusinessSelectionCoverageContextTests.PreparedGroup();
+        state.Requirements!.Outputs = [new() { Name = "total", Required = true, Type = new() { Kind = "number" } }];
+        state.Requirements.Outcomes[1] = state.Requirements.Outcomes[1] with
+            { Commitments = [new("remote_calculation") { Result = new("result", "total") }] };
+        BusinessSelectionCoverageContextTests.AddCall(state, conditional: true);
+        var page = PlanningCompactConstruction.ImplementationContext(state);
+        var need = Assert.Single(page["nextDecision"]!["unmetCommitments"]!.AsArray())!;
+        Assert.Equal("producer_connection", need["gap"]!.ToString());
+        Assert.Equal("conditional", need["path"]!.ToString());
+        Assert.Null(need["producer"]);
+        Assert.Empty(state.Plan!.Root.Outputs);
     }
 
     [Fact]

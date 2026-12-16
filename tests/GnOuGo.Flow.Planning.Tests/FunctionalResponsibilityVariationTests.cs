@@ -83,7 +83,9 @@ public sealed class FunctionalResponsibilityVariationTests
                     ["successCriteria"] = new JsonArray("The only public result equals twice the input, with temporary work reset")
                 } } });
             }
-            if (purpose == PlanningCompactConstruction.ImplementationPurpose)
+            // Exercise the fallback for a deliberately fragmented contribution.
+            // The complete variant must be able to author all operations here.
+            if (fragmentSize == 1 && request.StructuredOutputSchema!["properties"]?["step"] is not null)
             {
                 Assert.NotNull(context["overallProgress"]);
                 Assert.Contains(constraints, request.Prompt, StringComparison.Ordinal);
@@ -109,6 +111,15 @@ public sealed class FunctionalResponsibilityVariationTests
                     CloseScopes = last ? ["/root"] : [],
                     Outputs = last ? [new("result", Output("finish", "result"))] : [],
                     Always = last ? [Operation("release", "reset", [])] : [] };
+                if (fragmentSize > 1)
+                {
+                    Assert.NotNull(context["contributionScope"]);
+                    Assert.Equal(steps.Concat(extension.Always).Select(task => task.Operation).OfType<string>().Order(),
+                        context["operations"]!.AsArray().Select(op => op!["id"]!.ToString()).Order());
+                    return Wire(request, new() { ["baseHash"] = context["baseHash"]!.DeepClone(),
+                        ["step"] = new JsonObject { ["kind"] = "contribute", ["closeRequirementIds"] = new JsonArray("work"),
+                            ["extension"] = PlanningConstruction.Node(extension, PlanningJsonContext.Default.PlanningConstructionExtension) } });
+                }
                 return Wire(request, new() { ["baseHash"] = context["baseHash"]!.ToString(),
                     ["requirements"] = null, ["commitments"] = null,
                     ["extension"] = JsonSerializer.SerializeToNode(extension, PlanningJsonContext.Default.PlanningConstructionExtension),
@@ -136,6 +147,7 @@ public sealed class FunctionalResponsibilityVariationTests
         }
         Assert.Equal(PlanningStatus.FinalReview, state.Status);
         Assert.Equal(1, selections); Assert.Equal(1, reviews); Assert.Equal(fragments.Length, fragment);
+        Assert.Equal(2 + (fragmentSize == 1 ? 2 * fragments.Length : 1), runtime.Calls.Count);
         Assert.All(state.Construction!.Checkpoints, checkpoint => Assert.Equal("block_1", checkpoint.Step!.BlockId));
         Assert.Equal(new[] { "work" }, Assert.Single(state.Construction.Compact!.Blocks!).RequirementIds);
         PlanningArtifactApproval.Verify(state);

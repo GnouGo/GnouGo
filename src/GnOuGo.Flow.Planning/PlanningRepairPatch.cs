@@ -399,9 +399,12 @@ internal static class PlanningRepairPatch
                 var existing = symbols.Values[slot.Location].Value;
                 var additional = value!.Deserialize(PlanningJsonContext.Default.TaskValue)!;
                 var retained = Conjuncts(existing).ToArray();
+                var pendingAssertion = slot.Location.Split('/') is ["", "tasks", var owner, "requires"] &&
+                    IsPredicateAssertion(symbols.Tasks[owner].Task) && !slot.Actions.Contains("replace");
                 if (Conjuncts(additional).All(check => check is { Kind: "boolean", Boolean: true } ||
-                    retained.Any(current => TaskPlanRevisions.Same(current, check))))
-                    throw new WorkflowRuntimeException("REPLAN_NO_PROGRESS", "The additional guard is already satisfied by the issued predicate.");
+                    retained.Any(current => TaskPlanRevisions.Same(current, check)) ||
+                    pendingAssertion && !TaskPlanCompiler.Values(check).Any(value => value.Source is not null)))
+                    throw new WorkflowRuntimeException("REPLAN_NO_PROGRESS", "Add a distinct check on the actual data while retaining the issued predicate.");
                 site!.Set(JsonSerializer.SerializeToNode(new TaskValue { Kind = "predicate", Predicate = "and", Items = [existing, additional] },
                     PlanningJsonContext.Default.TaskValue));
             }

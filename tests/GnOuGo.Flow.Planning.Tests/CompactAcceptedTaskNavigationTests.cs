@@ -1632,7 +1632,8 @@ public sealed class CompactAcceptedTaskNavigationTests
         Assert.True(JsonNode.DeepEquals(structured["properties"]!["pages"], Assert.Single(projection.Interfaces["/root"]).Schema));
         var runtime = new TestRuntime { Respond = (request, purpose) =>
         {
-            Assert.Equal(PlanningCompactConstruction.ImplementationPurpose, purpose);
+            Assert.Equal(PlanningConstruction.DraftPurpose, purpose);
+            Assert.NotNull(request.StructuredOutputSchema!["properties"]?["step"]);
             var response = new JsonObject
             {
                 ["baseHash"] = baseline, ["evidenceRequests"] = null, ["clarifications"] = null,

@@ -112,9 +112,9 @@ internal static class PlanningSchemas
             Question(0, 0, Type("null")), Question(2, diagnostic ? null : 3, Nonblank())) }, 1, diagnostic ? null : 3);
     }
 
-    private static void CompactDefinitionNames(JsonObject root, JsonObject definitions)
+    internal static void CompactDefinitionNames(JsonObject root, JsonObject definitions, string prefix = "")
     {
-        var names = definitions.Select((p, i) => (p.Key, Name: i.ToString("x", System.Globalization.CultureInfo.InvariantCulture)))
+        var names = definitions.Select((p, i) => (p.Key, Name: prefix + i.ToString("x", System.Globalization.CultureInfo.InvariantCulture)))
             .ToDictionary(p => p.Key, p => p.Name, StringComparer.Ordinal);
         void Visit(JsonNode? node)
         {

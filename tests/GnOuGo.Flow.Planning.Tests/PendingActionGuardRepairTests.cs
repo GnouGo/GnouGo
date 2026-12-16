@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Expressions;
 using GnOuGo.Planning.Examples;
 using static GnOuGo.Flow.Planning.Tests.BusinessReviewProtocolTests;
 
@@ -71,6 +72,10 @@ public sealed class PendingActionGuardRepairTests
             var overwrite = new RepairEdit { Slot = slot["id"]!.ToString(), Action = "replace",
                 Value = new JsonObject { ["kind"] = "boolean", ["boolean"] = true } };
             Assert.Throws<PlanningResponseException>(() => PlanningRepairPatch.Apply(repair, new() { Edits = [overwrite] }, request));
+            var constant = new RepairEdit { Slot = slot["id"]!.ToString(), Action = "conjoin",
+                Value = JsonNode.Parse("""{"kind":"predicate","predicate":"less","items":[{"kind":"number","number":0},{"kind":"number","number":1}]}""") };
+            var failure = Assert.Throws<WorkflowRuntimeException>(() => PlanningRepairPatch.Apply(repair, new() { Edits = [constant] }, request));
+            Assert.Equal("REPLAN_NO_PROGRESS", failure.Code);
             var edit = new JsonObject { ["slot"] = slot["id"]!.DeepClone(), ["action"] = "conjoin",
                 ["value"] = JsonNode.Parse("""{"kind":"predicate","predicate":"less","items":[{"kind":"input","source":"x"},{"kind":"number","number":100}]}""") };
             return new() { Json = PlanningCorpus.Transport(new JsonObject { ["patch"] = new JsonObject { ["edits"] = new JsonArray(edit) } },
@@ -94,6 +99,7 @@ public sealed class PendingActionGuardRepairTests
         state = await Advance(Clone(state), runtime);
         Assert.Null(state.Construction!.Candidate);
         Assert.True(TaskPlanRevisions.Same(combined, new TaskPlanSymbols(state.Plan!).Tasks["check"].Task.Requires!));
+        Assert.Equal(3, runtime.Calls.Count);
     }
 
     [Fact]

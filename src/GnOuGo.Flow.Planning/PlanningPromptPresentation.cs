@@ -258,6 +258,19 @@ public static class PlanningPromptPresentation
         var sharedTasks = ShareRepeatedTaskViews(context);
         var sharedTaskPages = ShareRepeatedTaskPages(context);
         var sharedProgress = ShareAcceptedProgressLists(context);
+        if (context["requirements"] is JsonArray requirements)
+        {
+            foreach (var row in requirements.OfType<JsonObject>())
+            {
+                if (row["original"] is null || row["evidence"] is null || row["sources"] is not JsonArray) continue;
+                if (row["commitments"] is JsonArray { Count: 0 } || row["commitments"] is null)
+                    sharedProgress |= row.Remove("commitments");
+                if (row["acceptedProgress"] is JsonObject progress &&
+                    progress["checkpointCount"]?.ToString() == "0" && progress["items"] is JsonArray { Count: 0 } &&
+                    progress["completionClaimPendingReview"]?.ToString() == "false" && progress["directory"] is null)
+                    sharedProgress |= row.Remove("acceptedProgress");
+            }
+        }
         var sharedReviewContracts = ShareReviewedOperationDetails(context);
         var sharedReviewSnapshots = ShareUnchangedReviewSnapshots(context);
         var sharedRepairSnapshots = ShareUnchangedRepairSnapshots(context);
@@ -279,6 +292,7 @@ public static class PlanningPromptPresentation
         {
             if (operations[i] is not JsonObject operation || !Identity(operation, out var id, out var version, out var hash)) continue;
             Add(id, version, hash, operation["inputSchema"] as JsonObject, "/input", $"/operations/{i}/inputSchema");
+            Add(id, version, hash, operation["outputSchema"] as JsonObject, "/output", $"/operations/{i}/outputSchema");
             foreach (var name in new[] { "selectedInputs", "selectedOutputs" })
             {
                 if (operation[name] is not JsonArray selected) continue;

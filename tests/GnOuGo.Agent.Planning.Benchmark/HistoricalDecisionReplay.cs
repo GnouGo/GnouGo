@@ -84,8 +84,16 @@ internal static class HistoricalDecisionReplay
         var before = PlanningConstruction.Hash(state.Plan);
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var timer = Stopwatch.StartNew();
-        var proposal = Proposal(state);
-        var generated = PlanningModelCalls.PrepareRequest(state, call.Purpose, proposal.Prompt, proposal.StructuredOutputSchema!.AsObject(), call.Request.MaxTokens, null, out var aliases);
+        // A combined draft still owns its original navigation alternatives.
+        // Recreate the decision from that frontier, never from a later step.
+        var navigation = call.Purpose == PlanningConstruction.DraftPurpose
+            ? originalSchema["properties"]?["step"] is not null ? PlanningCompactConstruction.ImplementationPurpose
+            : originalSchema["properties"]?["binding"] is not null ? PlanningCompactConstruction.DiscoveryPurpose
+            : call.Purpose : call.Purpose;
+        var proposal = PlanningCompactConstruction.OfferContribution(state, Proposal(state), navigation);
+        var phase = navigation is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose
+            ? proposal.StructuredOutputSchema!["title"]!.ToString() : call.Purpose;
+        var generated = PlanningModelCalls.PrepareRequest(state, phase, proposal.Prompt, proposal.StructuredOutputSchema!.AsObject(), call.Request.MaxTokens, null, out var aliases);
         var elapsed = timer.Elapsed.TotalMilliseconds;
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
         timer.Restart();
@@ -117,12 +125,12 @@ internal static class HistoricalDecisionReplay
             {
                 var followup = Proposal(next);
                 followupContext = PromptContext(followup);
-                return PlanningModelCalls.PrepareRequest(next, call.Purpose, followup.Prompt, followup.StructuredOutputSchema!.AsObject(), call.Request.MaxTokens);
-            }, purpose: call.Purpose);
+                return PlanningModelCalls.PrepareRequest(next, navigation, followup.Prompt, followup.StructuredOutputSchema!.AsObject(), call.Request.MaxTokens);
+            }, purpose: navigation);
             var viewed = followupContext?["retainedEvidence"]?["values"] as JsonObject;
             // Implementation promotes a retained interface page when its exact
             // contents still describe the live producers. It is displayed once.
-            if (viewed?.ContainsKey(originalKey) != true && call.Purpose == PlanningCompactConstruction.ImplementationPurpose &&
+            if (viewed?.ContainsKey(originalKey) != true && navigation == PlanningCompactConstruction.ImplementationPurpose &&
                 (originalKey.StartsWith("page:interfaces:", StringComparison.Ordinal) ||
                  originalKey.StartsWith("page:operations:", StringComparison.Ordinal) || originalKey.StartsWith("group:", StringComparison.Ordinal)))
                 viewed = followupContext?["evidence"] as JsonObject;
@@ -144,6 +152,7 @@ internal static class HistoricalDecisionReplay
             ["regeneratedEstimatedInputTokens"] = ModelRequestAdmission.EstimateTokens(generated),
             ["regeneratedRequestHash"] = PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(generated, PlanningJsonContext.Default.LLMRequest)),
             ["original"] = Metrics(call.Request), ["regenerated"] = Metrics(generated),
+            ["regeneratedPhase"] = phase, ["directContributionOffered"] = context?["contributionScope"] is not null,
             ["regenerationMs"] = elapsed, ["regenerationThreadAllocatedBytes"] = allocated,
             ["originalSchemaValidationMs"] = originalValidation.Elapsed.TotalMilliseconds, ["originalSchemaFindings"] = originalSchemaFindings,
             ["schemaValidationMs"] = validationMs, ["regeneratedSchemaFindings"] = schemaFindings,
@@ -159,7 +168,7 @@ internal static class HistoricalDecisionReplay
             ["providerCalls"] = 0, ["simulatedEvidenceReads"] = simulatedReads, ["appliedActions"] = simulatedReads
         };
 
-        LLMRequest Proposal(PlanningSession snapshot) => call.Purpose switch
+        LLMRequest Proposal(PlanningSession snapshot) => navigation switch
         {
             PlanningCompactConstruction.IntentPurpose when snapshot.Construction?.Compact?.Sources.FirstOrDefault(source =>
                 source.Kind is "page" or "answer_page" or "revision_page" && !source.Indexed) is { } source =>
@@ -193,7 +202,8 @@ internal static class HistoricalDecisionReplay
         {
             var start = request.Prompt.LastIndexOf("\n{", StringComparison.Ordinal);
             var context = start < 0 ? null : JsonNode.Parse(request.Prompt[(start + 1)..])?.AsObject();
-            var measurement = PlanningRequestMeasurements.Measure(request, call.Purpose, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, call.Purpose));
+            var measuredPhase = request.StructuredOutputSchema?["title"]?.ToString() ?? call.Purpose;
+            var measurement = PlanningRequestMeasurements.Measure(request, measuredPhase, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, measuredPhase));
             return new JsonObject
             {
                 ["contextUtf8Bytes"] = start < 0 ? null : System.Text.Encoding.UTF8.GetByteCount(request.Prompt.AsSpan(start + 1)),

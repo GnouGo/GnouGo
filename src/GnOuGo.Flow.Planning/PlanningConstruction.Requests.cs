@@ -32,6 +32,32 @@ internal static partial class PlanningConstruction
             state.Phase == PlanningPhase.Replanning ? "replan" : DraftPurpose);
     }
 
+    // Only task declarations from the validated wire response are visited.
+    // Previously issued declarations keep their explicit output for validation.
+    internal static void RestoreTaskDeclarations(JsonObject scope)
+    {
+        foreach (var group in (scope["groups"] as JsonArray ?? []).OfType<JsonObject>())
+            if (group["body"] is JsonObject groupBody) RestoreTaskDeclarations(groupBody);
+        foreach (var task in (scope["tasks"] as JsonArray ?? []).Concat(scope["always"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            PlanningConditionGroups.NormalizeField(task, "requires");
+            PlanningConditionGroups.NormalizeField(task, "condition");
+            if (task["kind"]?.ToString() == "foreach" && task["itemLimit"] is { } limit)
+            {
+                if (task.ContainsKey("maxItems")) throw new PlanningConflictException("The loop contains two iteration limits.");
+                task.Remove("itemLimit");
+                task["maxItems"] = limit;
+            }
+            if (task["kind"]?.ToString() == "transform" && task["mode"]?.ToString() == "extract" &&
+                task["each"] is JsonObject each && !each.ContainsKey("output") &&
+                task["resultType"]?["fields"] is JsonArray { Count: 1 } fields && fields[0]?["name"] is JsonValue name)
+                each["output"] = name.DeepClone();
+            if (task["body"] is JsonObject body) RestoreTaskDeclarations(body);
+            if (task["otherwise"] is JsonObject otherwise) RestoreTaskDeclarations(otherwise);
+            foreach (var branch in (task["branches"] as JsonArray ?? []).OfType<JsonObject>()) RestoreTaskDeclarations(branch);
+        }
+    }
+
     internal static JsonNode NormalizeDraftResponse(PlanningSession state, JsonNode response, LLMRequest issuedRequest)
     {
         var normalized = response.DeepClone();
@@ -60,38 +86,9 @@ internal static partial class PlanningConstruction
                 throw new PlanningConflictException("The response supplied a host-owned draft scope.");
             extension["scope"] = issuedScope;
         }
-        if (normalized["extension"] is JsonObject contribution)
-        {
-            RestoreTaskDeclarations(contribution);
-            foreach (var group in (contribution["groups"] as JsonArray ?? []).OfType<JsonObject>())
-                if (group["body"] is JsonObject body) RestoreTaskDeclarations(body);
-        }
+        if (normalized["extension"] is JsonObject contribution) RestoreTaskDeclarations(contribution);
         ExpandOriginalSubtree(state, normalized.AsObject(), issuedContext!, properties);
         return normalized;
-
-        // Only task declarations from the validated wire response are visited.
-        // Previously issued declarations keep their explicit output for validation.
-        static void RestoreTaskDeclarations(JsonObject scope)
-        {
-            foreach (var task in (scope["tasks"] as JsonArray ?? []).Concat(scope["always"] as JsonArray ?? []).OfType<JsonObject>())
-            {
-                PlanningConditionGroups.NormalizeField(task, "requires");
-                PlanningConditionGroups.NormalizeField(task, "condition");
-                if (task["kind"]?.ToString() == "foreach" && task["itemLimit"] is { } limit)
-                {
-                    if (task.ContainsKey("maxItems")) throw new PlanningConflictException("The loop contains two iteration limits.");
-                    task.Remove("itemLimit");
-                    task["maxItems"] = limit;
-                }
-                if (task["kind"]?.ToString() == "transform" && task["mode"]?.ToString() == "extract" &&
-                    task["each"] is JsonObject each && !each.ContainsKey("output") &&
-                    task["resultType"]?["fields"] is JsonArray { Count: 1 } fields && fields[0]?["name"] is JsonValue name)
-                    each["output"] = name.DeepClone();
-                if (task["body"] is JsonObject body) RestoreTaskDeclarations(body);
-                if (task["otherwise"] is JsonObject otherwise) RestoreTaskDeclarations(otherwise);
-                foreach (var branch in (task["branches"] as JsonArray ?? []).OfType<JsonObject>()) RestoreTaskDeclarations(branch);
-            }
-        }
 
         JsonObject? ObjectShape(JsonNode? node, int depth = 0)
         {

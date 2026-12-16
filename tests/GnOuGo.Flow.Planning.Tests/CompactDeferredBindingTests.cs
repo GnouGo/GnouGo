@@ -417,7 +417,8 @@ public sealed partial class CompactDeferredBindingTests
         var pages = new Pages(); runtime.Capabilities = pages;
         runtime.Respond = (request, purpose) =>
         {
-            Assert.Equal(PlanningCompactConstruction.ImplementationPurpose, purpose);
+            Assert.Equal(PlanningConstruction.DraftPurpose, purpose);
+            Assert.NotNull(request.StructuredOutputSchema!["properties"]?["step"]);
             var response = SelectKnown(state, "call", "read");
             response["step"]!["groupId"] = "worker";
             return Wire(request, response);
@@ -447,7 +448,8 @@ public sealed partial class CompactDeferredBindingTests
         var baseline = PlanningConstruction.Hash(state.Plan);
         runtime.Respond = (request, purpose) =>
         {
-            Assert.Equal(PlanningCompactConstruction.ImplementationPurpose, purpose);
+            Assert.Equal(PlanningConstruction.DraftPurpose, purpose);
+            Assert.NotNull(request.StructuredOutputSchema!["properties"]?["step"]);
             var descriptor = Assert.Single(OriginalContext(request)["knownOperations"]!["items"]!.AsArray())!;
             Assert.Equal("read", descriptor["id"]!.ToString());
             var composed = Assert.Single(OriginalContext(request)["operationCompositions"]!.AsArray())!;

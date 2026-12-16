@@ -139,16 +139,16 @@ public sealed partial class HybridWorkflowPlanner
             if (cited.Count == 1) return claim.Kind == "close" && plan.Root.Tasks.Any(Pending);
             return cited.Any(target => target?.ToString() != "/root") &&
                 cited.All(target => target?.ToString() is { } id && (id == "/root" ||
-                    symbols.FindScope(id)?.Owner is { } owner && Pending(owner)));
+                    symbols.FindScope(id)?.Owner is { } owner && Pending(owner) ||
+                    symbols.Tasks.TryGetValue(id, out var site) && site.Scope.Path == "/root" &&
+                    symbols.Scopes.Any(scope => scope.Owner == site.Task) && Pending(site.Task)));
 
             bool Pending(PlanTask owner)
             {
                 if (!reviewed.Any(id => id?.ToString() == owner.Id)) return false;
-                var checkpoint = construction.Checkpoints.LastOrDefault(cp => cp.TaskIds.Contains(owner.Id));
+                var checkpoint = PlanningCompactConstruction.RepairTargetOwner(state, symbols, owner, allowPendingClosure: true);
                 return checkpoint is not null && checkpoint.Step?.BlockId == claim.BlockId &&
-                    !checkpoint.InvalidatedTaskIds.Contains(owner.Id) && checkpoint.Fragment["businessReviewPending"]?.GetValue<bool>() == true &&
-                    checkpoint.Fragment["tasks"] is JsonArray snapshots && snapshots.Any(snapshot => snapshot?["id"]?.ToString() == owner.Id &&
-                        JsonNode.DeepEquals(snapshot, PlanningConstruction.Node(owner, PlanningJsonContext.Default.PlanTask)));
+                    checkpoint.Fragment["businessReviewPending"]?.GetValue<bool>() == true;
             }
         }
     }
