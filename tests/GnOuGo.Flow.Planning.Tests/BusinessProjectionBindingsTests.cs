@@ -7,6 +7,31 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class BusinessProjectionBindingsTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReturnedValueShowsChecksInAnotherImportingFragmentOfTheSameBlock(bool related)
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        var construction = state.Construction!;
+        var candidate = construction.Candidate!;
+        var plan = candidate.Plan;
+        plan.Root.Outputs = [new("answer", Output("compute", "result"))];
+        plan.Root.Tasks.Add(new() { Id = "check", Kind = "value", Objective = "Validate the result.",
+            Outputs = [new("verified", Output("compute", "result"))] });
+        state.Plan = plan;
+        candidate.TaskIds = [];
+        candidate.Hash = candidate.BaseHash = PlanningConstruction.Hash(plan);
+        construction.Checkpoints.Add(new() { Sequence = 1, TaskIds = ["compute"], Step = new() { BlockId = "earlier" } });
+        construction.Checkpoints.Add(new() { Sequence = 2, TaskIds = ["check"], ImportedTaskIds = ["compute"],
+            Step = new() { BlockId = related ? "earlier" : "unrelated" } });
+        var prior = PlanningBusinessProjection.ReviewedTaskIds(state, false);
+        var context = PlanningBusinessProjection.Build(state, false);
+        Assert.Equal(related, context["actions"]!.AsArray().Any(action => action!["id"]!.ToString() == "check"));
+        Assert.Equal(prior, PlanningBusinessProjection.ReviewedTaskIds(state, false));
+        Assert.Null(candidate.AuthorizedPaths);
+    }
+
+    [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]
     [InlineData(false, false)]

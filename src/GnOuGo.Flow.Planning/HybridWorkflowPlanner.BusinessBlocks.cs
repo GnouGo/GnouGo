@@ -202,11 +202,17 @@ public sealed partial class HybridWorkflowPlanner
         var paths = new List<string>(); var tasks = new List<string>();
         var readOnlyTargets = new List<string>();
         var citedScopes = new List<TaskPlanSymbols.Scope>();
+        var citedReturns = new List<string>();
         var tentativeScope = false;
         foreach (var target in targets.Where(target => !candidate.TaskIds.Contains(target, StringComparer.Ordinal)))
         {
             if (target == candidate.Extension.Scope || target.StartsWith("output:", StringComparison.Ordinal) &&
                 candidate.Extension.Outputs.Any(output => "output:" + output.Name == target)) continue;
+            if (local && review["defectWitness"] is JsonObject && target.StartsWith("output:", StringComparison.Ordinal))
+            {
+                citedReturns.Add(target);
+                continue;
+            }
             // Check the relationship after all cited tasks have independently
             // qualified. A scope can explain an export without being editable.
             if (local && accepted.Scopes.SingleOrDefault(scope => scope.Path == target) is { Owner: not null } branch)
@@ -252,6 +258,24 @@ public sealed partial class HybridWorkflowPlanner
             }
             if (offered.Count == 0) return;
             paths.AddRange(offered); tasks.Add(target);
+        }
+        // The return documents the effect of a pending repair. It grants no
+        // edit to the binding itself or to any reviewed upstream producer.
+        if (citedReturns.Count > 0)
+        {
+            var seeds = tasks.Concat(candidate.TaskIds.Where(id => targets.Contains(id, StringComparer.Ordinal))).ToArray();
+            if (seeds.Length == 0 || seeds.Any(id => !current.Tasks.ContainsKey(id))) return;
+            var affected = PlanningConstruction.DependentTaskRegion(candidate.Plan, seeds).Unavailable;
+            foreach (var target in citedReturns)
+            {
+                var name = target[7..];
+                var before = state.Plan?.Root.Outputs.SingleOrDefault(output => output.Name == name);
+                var after = candidate.Plan.Root.Outputs.SingleOrDefault(output => output.Name == name);
+                if (before is null || after is null || !TaskPlanRevisions.Same(before.Value, after.Value) ||
+                    !TaskPlanCompiler.Values(after.Value).Any(value => value.Kind is "output" or "present" &&
+                        value.Source is { } source && affected.Contains(source))) return;
+                readOnlyTargets.Add(target);
+            }
         }
         foreach (var branch in citedScopes)
         {

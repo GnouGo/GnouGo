@@ -395,6 +395,31 @@ internal static partial class PlanningCompactConstruction
             if (best is not { } chosen) break;
             page = chosen.Page; request = chosen.Request; bytes = chosen.Bytes;
         }
+        // Once a retained discovery page is selected, include its same-family
+        // neighbours when the complete request fits. Re-render the choices so
+        // already visible originals cannot send the model back to that page.
+        if (purpose == DiscoveryPurpose && page["retainedEvidence"]?["values"] is JsonObject { Count: > 0 } selectedHistory &&
+            page["retainedEvidence"]?["items"] is JsonArray pages && state.Construction!.Evidence is { } originals &&
+            state.Construction.RetainedEvidencePage is not null && ModelRequestAdmission.EstimateTokens(bytes) < limit)
+        {
+            var families = selectedHistory.Select(entry => entry.Key.Split(':', 2)[0]).ToHashSet(StringComparer.Ordinal);
+            var neighbours = pages.OfType<JsonObject>().SelectMany(row => row["items"]!.AsArray()).OfType<JsonObject>()
+                .Where(item => item["status"] is null).Select(item => item["original"]!.ToString())
+                .Where(key => !selectedHistory.ContainsKey(key) && families.Contains(key.Split(':', 2)[0]) &&
+                    originals[key] is not null).Take(EvidencePageSize);
+            var trial = page.DeepClone().AsObject();
+            var values = trial["retainedEvidence"]!["values"]!.AsObject();
+            foreach (var key in neighbours)
+            {
+                values[key] = originals[key]!.DeepClone();
+                var proposed = Render(trial);
+                var measured = Measure(proposed);
+                if (ModelRequestAdmission.EstimateTokens(measured) > limit) { values.Remove(key); continue; }
+                request = proposed;
+                bytes = measured;
+            }
+            if (values.Count > selectedHistory.Count) page = trial;
+        }
         // Remaining mandatory evidence is never clipped. Ordinary admission
         // rejects it without changing saved evidence, cursors or settings.
         return PresentSupportingEvidence(state, request, page, purpose, bytes, Measure);

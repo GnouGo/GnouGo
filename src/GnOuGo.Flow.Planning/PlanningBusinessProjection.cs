@@ -33,16 +33,26 @@ internal static class PlanningBusinessProjection
         // A public result can also be validated, written and checked by
         // downstream tasks in its accepted fragment. Show this behavior to a
         // local reviewer without expanding ReviewedTaskIds or any edit paths.
-        if (!global && candidate.Extension.Scope == "/root" && candidate.Hash == candidate.BaseHash)
+        if (!global && candidate.Extension.Scope == "/root")
         {
             foreach (var producer in plan.Root.Outputs.SelectMany(output => TaskPlanCompiler.Values(output.Value))
                 .Where(value => value.Kind is "output" or "present").Select(value => value.Source).OfType<string>()
                 .Distinct(StringComparer.Ordinal))
             {
-                if (PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, producer) is not { } checkpoint) continue;
-                var consumers = plan.Root.Tasks.Where(task => checkpoint.TaskIds.Contains(task.Id) &&
-                        PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, task.Id) == checkpoint)
-                    .SelectMany(task => Dependencies(task).Select(source => (source, task.Id)))
+                var checkpoint = PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, producer);
+                if (checkpoint is null && !candidate.TaskIds.Contains(producer)) continue;
+                var consumers = plan.Root.Tasks.Where(task => candidate.TaskIds.Contains(task.Id) ||
+                        PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, task.Id) is { } owner &&
+                        (owner == checkpoint || owner.Step?.BlockId is { } block &&
+                            (block == checkpoint?.Step?.BlockId || block == construction.Compact?.CurrentBlockId)))
+                    .SelectMany(task =>
+                    {
+                        var owner = PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, task.Id);
+                        return Dependencies(task).Where(source => candidate.TaskIds.Contains(task.Id) ||
+                            owner?.ImportedTaskIds.Contains(source) == true ||
+                            PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, source) == owner)
+                            .Select(source => (source, task.Id));
+                    })
                     .ToLookup(edge => edge.source, edge => edge.Id, StringComparer.Ordinal);
                 var connected = new HashSet<string>(StringComparer.Ordinal) { producer };
                 var frontier = new Queue<string>();

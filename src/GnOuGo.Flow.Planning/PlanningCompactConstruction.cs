@@ -1136,6 +1136,19 @@ internal static partial class PlanningCompactConstruction
                     var declaration = PlanningConstruction.TaskNode(t);
                     var scopes = PlanningConstruction.OriginalScopeLinks(original.Sequence, declaration);
                     if (scopes.Count > 0) item["scopes"] = scopes;
+                    if (PlanningTokenThresholds.OptimizationAdvisory(state.Request) &&
+                        original.Tasks.Single(task => task.Id == t.Id) is { } archived &&
+                        JsonNode.DeepEquals(declaration, PlanningConstruction.TaskNode(archived)))
+                    {
+                        var exact = PlanningConstruction.OriginalTaskEvidence(original, archived);
+                        var size = System.Text.Encoding.UTF8.GetByteCount(exact.ToJsonString());
+                        if (size <= remainingInputBytes)
+                        {
+                            item["originalTask"] = exact;
+                            remainingInputBytes -= size;
+                            return (JsonNode)item;
+                        }
+                    }
                     var inputs = declaration["inputs"]?.DeepClone() ?? new JsonArray();
                     var bytes = System.Text.Encoding.UTF8.GetByteCount(inputs.ToJsonString());
                     if (bytes <= remainingInputBytes) { item["originalInputs"] = inputs; remainingInputBytes -= bytes; }

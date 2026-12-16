@@ -121,7 +121,7 @@ internal static partial class PlanningConstruction
             var preserved = restored.Objective == original.Objective && restored.Kind == original.Kind && restored.Operation == original.Operation &&
                 restored.Mode == original.Mode && Equals(restored.Each, original.Each) && restored.Group == original.Group && restored.Parallel == original.Parallel &&
                 restored.MaxItems == original.MaxItems && restored.MaxConcurrency == original.MaxConcurrency &&
-                original.DependsOn.SequenceEqual(restored.DependsOn, StringComparer.Ordinal) &&
+                PreservesDependencies(original, restored) &&
                 JsonNode.DeepEquals(Node(original.Items, PlanningJsonContext.Default.TaskValue), Node(restored.Items, PlanningJsonContext.Default.TaskValue)) &&
                 JsonNode.DeepEquals(Node(original.Condition, PlanningJsonContext.Default.TaskValue), Node(restored.Condition, PlanningJsonContext.Default.TaskValue)) &&
                 original.Inputs.Select(i => i.Name).SequenceEqual(restored.Inputs.Select(i => i.Name)) &&
@@ -164,6 +164,31 @@ internal static partial class PlanningConstruction
             if ((complete || state.Construction.Candidate?.OpenScopes.Contains(original.Path, StringComparer.Ordinal) == false) &&
                 !original.Outputs.Select(o => o.Name).SequenceEqual(scope.Source.Outputs.Take(original.Outputs.Count).Select(o => o.Name), StringComparer.Ordinal))
                 yield return new("REVISION_SCOPE_CHANGED", original.Path + "/outputs", "Rebuilt scopes must retain their original exported interface names and order.");
+        }
+
+        // A rebuild can order an existing consumer after a new assertion on
+        // its original inputs. Never replace an edge or import another effect.
+        bool PreservesDependencies(PlanTask original, PlanTask restored)
+        {
+            if (original.DependsOn.SequenceEqual(restored.DependsOn, StringComparer.Ordinal)) return true;
+            if (original.DependsOn.Count == 0 || !restored.DependsOn.Where(original.DependsOn.Contains).SequenceEqual(original.DependsOn) ||
+                restored.DependsOn.Distinct(StringComparer.Ordinal).Count() != restored.DependsOn.Count ||
+                symbols.Phase(restored.Id) != "tasks") return false;
+            var scope = symbols.Tasks[restored.Id].Scope;
+            var placement = state.Construction!.RebuildScopes.SingleOrDefault(item => item.Path == scope.Path);
+            if (placement is null) return false;
+            foreach (var id in restored.DependsOn.Except(original.DependsOn, StringComparer.Ordinal))
+            {
+                if (placement.Tasks.Contains(id) || placement.Always.Contains(id) || !symbols.Tasks.TryGetValue(id, out var check) ||
+                    check.Scope.Path != scope.Path || symbols.Phase(id) != "tasks") return false;
+                var region = TaskPlanRevisions.Tasks(new TaskScope { Tasks = [check.Task] }).ToList();
+                if (region.Any(task => task.Kind is not ("value" or "sequence" or "foreach") ||
+                        task.Operation is not null || task.Group is not null || task.Body?.Always.Count > 0) ||
+                    !region.Any(PlanningRepairPatch.IsPredicateAssertion) ||
+                    !region.SelectMany(TaskPlanCompiler.Values).Any(value => value.Kind is "output" or "present" &&
+                        value.Source is { } source && original.DependsOn.Contains(source))) return false;
+            }
+            return true;
         }
 
         static bool PreservesOrder(List<string> order, List<PlanTask> tasks) => order.Where(id => tasks.Any(t => t.Id == id))
@@ -308,7 +333,7 @@ internal static partial class PlanningConstruction
     internal static string[] RollbackImpact(TaskPlan plan, string taskId) =>
         DependentTaskRegion(plan, [taskId]).Affected.Order(StringComparer.Ordinal).ToArray();
 
-    private static (HashSet<string> Affected, HashSet<string> Unavailable) DependentTaskRegion(TaskPlan plan, IEnumerable<string> seeds)
+    internal static (HashSet<string> Affected, HashSet<string> Unavailable) DependentTaskRegion(TaskPlan plan, IEnumerable<string> seeds)
     {
         var symbols = new TaskPlanSymbols(plan);
         var affected = new HashSet<string>(StringComparer.Ordinal); var unavailable = new HashSet<string>(StringComparer.Ordinal);

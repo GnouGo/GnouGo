@@ -285,8 +285,9 @@ internal static partial class PlanningConstruction
     private static bool DefectDependencyChanged(PlanningConstructionCandidate candidate, JsonObject witness,
         JsonArray? selector, JsonObject current)
     {
-        if (selector?.FirstOrDefault()?.ToString() != "actions" || selector.ElementAtOrDefault(1) is not JsonObject subject ||
-            subject["key"]?.ToString() != "id" || subject["value"]?.ToString() is not { } consumer) return false;
+        if (selector?.ElementAtOrDefault(1) is not JsonObject subject || subject["value"]?.ToString() is not { } consumer) return false;
+        var output = selector[0]?.ToString() == "publicOutputs" && subject["key"]?.ToString() == "name";
+        if (!output && (selector[0]?.ToString() != "actions" || subject["key"]?.ToString() != "id")) return false;
         // Use the exact retained review, not the accepted baseline: a second
         // ineffective patch cannot reuse progress made before the latest finding.
         var prior = candidate.Reviews.Select(review => review["context"]).OfType<JsonObject>()
@@ -305,7 +306,12 @@ internal static partial class PlanningConstruction
         // The existing invalidation closure tracks transitive values, captures,
         // exports, controls and called groups. This permits renewed review only;
         // neither changed dependencies nor changed bytes resolve a finding.
-        return changed.Length > 0 && DependentTaskRegion(candidate.Plan, changed).Affected.Contains(consumer);
+        if (changed.Length == 0) return false;
+        var region = DependentTaskRegion(candidate.Plan, changed);
+        if (!output) return region.Affected.Contains(consumer);
+        return candidate.Plan.Root.Outputs.SingleOrDefault(item => item.Name == consumer) is { } binding &&
+            TaskPlanCompiler.Values(binding.Value).Any(value => value.Kind is "output" or "present" &&
+                value.Source is { } source && region.Unavailable.Contains(source));
     }
 
     internal static JsonObject? PriorRepairObservations(PlanningSession state)

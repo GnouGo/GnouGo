@@ -348,6 +348,51 @@ public sealed class BusinessReviewProtocolTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LocalReviewCanCiteAnExistingReturnDownstreamOfThePendingProducer(bool connected)
+    {
+        var (state, runtime) = await Ready();
+        var construction = state.Construction!;
+        var draft = construction.Candidate!;
+        state.Requirements!.Outputs = [new() { Name = "answer", Type = new() { Kind = "number" } }];
+        construction.Compact!.CurrentStep!.CloseRequirementIds.Clear();
+        construction.Compact.CurrentStep.OutputNames = ["answer"];
+        draft.Extension.CompleteBlock = false;
+        draft.Extension.ContinueInScope = "/root";
+        draft.Plan.Root.Outputs = [new("answer", connected ? new() { Kind = "output", Source = "compute", Port = "result" }
+            : new() { Kind = "number", Number = 1 })];
+        draft.Extension.Outputs = draft.Plan.Root.Outputs;
+        draft.Hash = PlanningConstruction.Hash(draft.Plan);
+        state = await Advance(state, runtime);
+        construction = state.Construction!;
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        construction.Compact!.CurrentStep = new() { Id = "claim", BlockId = construction.Compact.CurrentBlockId, Kind = "close",
+            Scope = "/root", RequirementIds = ["work"], BaseHash = baseline, Objective = "Complete the calculation.", DiscoveryComplete = true };
+        construction.Candidate = PlanningConstruction.Apply(state, new() { Scope = "/root", RequirementIds = ["work"], CompleteBlock = true });
+        PlanningCompactConstruction.StageCommitments(state, null, construction.Candidate);
+        runtime.Respond = (_, _) =>
+        {
+            var change = Change();
+            change["decision"]!["targets"] = new JsonArray("compute", "output:answer");
+            return new() { Json = change };
+        };
+        state = await Advance(Clone(state), runtime);
+        var candidate = state.Construction!.Candidate!;
+        Assert.Equal(baseline, PlanningConstruction.Hash(state.Plan));
+        Assert.False(candidate.BusinessReviewed);
+        if (!connected)
+        {
+            Assert.Null(candidate.AuthorizedPaths);
+            Assert.Contains(state.Diagnostics, d => d.Code == "BUSINESS_REVIEW_REQUIRED");
+            return;
+        }
+        Assert.Equal(["/tasks/compute/outputs/result"], candidate.AuthorizedPaths);
+        Assert.Equal("output:answer", Assert.Single(candidate.Reviews.Last()["readOnlyTargets"]!.AsArray())!.ToString());
+        Assert.Contains(state.Diagnostics, d => d.Code == "CONSTRUCTION_BUSINESS_REVIEW");
+    }
+
+    [Theory]
     [InlineData("reviewed")]
     [InlineData("stale")]
     public async Task PendingRepairDoesNotGrantAuthorityOverReviewedOrChangedCheckpointEvidence(string change)

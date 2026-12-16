@@ -132,6 +132,16 @@ internal static partial class PlanningCompactConstruction
         {
             view["outputSchema"] = known[id].OutputSchema?.DeepClone();
             view.Remove("view");
+            // Direct authoring has no port-page action. The full output schema
+            // and every port alias are present. Keep the staged links in navigation.
+            view.Remove("outputDirectory");
+            view.Remove("outputSchemaDirectory");
+            view.Remove("inputDirectory");
+            if (view["omittedOptionalInputCount"]?.GetValue<int>() == 0)
+            {
+                view.Remove("omittedOptionalInputCount");
+                view.Remove("omittedOptionalInputs");
+            }
         }
         var bindingOnly = false;
         // Pack whole interfaces. Dropping the largest unprioritized member
@@ -160,7 +170,7 @@ internal static partial class PlanningCompactConstruction
                 branch["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("closeRequirementIds"));
             }
             var instructions = $"Prefer {field}.kind=contribute for the largest connected, executable fragment in contributionScope. " +
-                "Use only shown operations, exact producer bindings, one top-level control kind, nested controls and failure cleanup. Preserve the observed reason and common result on every branch. " +
+                "Chain compatible shown operations in one extension. Bind later tasks to earlier outputs directly. Preserve explicit ordering, nested controls and cleanup. Preserve the observed reason and common result on every branch. " +
                 "completeBlock:false leaves partial work open. completeBlock:true requests review with continueInScope:null. Claim complete only with all original obligations and public results. " +
                 ValueSemantics + " " + RecursiveTaskBudgetGuidance(state) + " " + PlanningConditionGroups.Guidance + controls;
             // Keep the staged choices on a small single-obligation decision.
@@ -184,7 +194,7 @@ internal static partial class PlanningCompactConstruction
             }
 
             if (bindingOnly)
-                instructions = $"Use {field}.kind=contribute for the connected typed prefix. Reuse accepted inputs and only the shown operations. " +
+                instructions = $"Use {field}.kind=contribute for the connected typed prefix. Chain compatible shown operations in one extension using exact earlier outputs and accepted inputs. " +
                     "Preserve exact guards, branch results and failure cleanup. Use completeBlock:false while work remains. " +
                     "Choose navigate if you need a transform, computed value or different control. " +
                     RecursiveTaskBudgetGuidance(state) + " " + PlanningConditionGroups.Guidance;

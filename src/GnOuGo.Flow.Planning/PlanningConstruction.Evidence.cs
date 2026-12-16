@@ -13,6 +13,16 @@ internal static partial class PlanningConstruction
         (declaration["scopes"] as JsonArray ?? []).Select(path => (JsonNode?)JsonValue.Create(
             FormattableString.Invariant($"originalScope:{sequence}:{path}"))).ToArray());
 
+    internal static JsonNode OriginalTaskEvidence(PlanningConstructionInvalidation recorded, PlanTask original)
+    {
+        var value = TaskNode(original);
+        var placement = recorded.Scopes.Single(s => s.Tasks.Contains(original.Id, StringComparer.Ordinal) || s.Always.Contains(original.Id, StringComparer.Ordinal));
+        value["scope"] = placement.Path;
+        value["phase"] = placement.Always.Contains(original.Id, StringComparer.Ordinal) ? "always" : "tasks";
+        value["contextRole"] = "invalidated_original";
+        return value;
+    }
+
     private static PlanningConstructionRebuildScope? FindOriginalScope(PlanningConstructionInvalidation history, string path)
     {
         if (history.Scopes.SingleOrDefault(scope => scope.Path == path) is { } recorded) return recorded;
@@ -327,10 +337,7 @@ internal static partial class PlanningConstruction
                     if (address.Length == 2 && int.TryParse(address[0], out var eventId) &&
                         construction.Invalidations.SingleOrDefault(i => i.Sequence == eventId) is { } recorded && recorded.Tasks.SingleOrDefault(t => t.Id == address[1]) is { } original)
                     {
-                        value = TaskNode(original);
-                        var placement = recorded.Scopes.Single(s => s.Tasks.Contains(original.Id, StringComparer.Ordinal) || s.Always.Contains(original.Id, StringComparer.Ordinal));
-                        value["scope"] = placement.Path; value["phase"] = placement.Always.Contains(original.Id, StringComparer.Ordinal) ? "always" : "tasks";
-                        value["contextRole"] = "invalidated_original";
+                        value = OriginalTaskEvidence(recorded, original);
                     }
                     break;
                 case "originalScope":

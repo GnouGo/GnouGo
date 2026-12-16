@@ -607,6 +607,36 @@ public sealed class CompactConstructionTests
     }
 
     [Theory]
+    [InlineData("check")]
+    [InlineData("missing")]
+    [InlineData("effect")]
+    [InlineData("unrelated")]
+    [InlineData("duplicate")]
+    public async Task RestoredConsumerCanRetainItsInputsAndWaitForAPureCheck(string variant)
+    {
+        var state = await PlannerFixture.RunAsync(new TestRuntime { Respond = Simple }, Fresh());
+        var plan = state.Plan!;
+        var producer = plan.Root.Tasks.First(task => task.Id == "greet");
+        var consumer = Value("consumer");
+        consumer.DependsOn = [producer.Id];
+        plan.Root.Tasks.Add(consumer);
+        var rebuilt = PlanningConstruction.Clone(plan);
+        PlanningConstruction.Rollback(state, "consumer", "Require a check before the consumer.");
+        var check = new PlanTask { Id = "check", Kind = variant == "effect" ? "operation" : "value", Objective = "Check the selected value.",
+            Requires = new() { Kind = "predicate", Predicate = "notEqual", Items = [
+                new() { Kind = "output", Source = variant == "unrelated" ? "unrelated" : producer.Id, Port = producer.Outputs[0].Name },
+                new() { Kind = "string", Text = "" }] } };
+        rebuilt.Root.Tasks.Insert(rebuilt.Root.Tasks.Count - 1, check);
+        var restored = rebuilt.Root.Tasks[^1];
+        if (variant == "missing") restored.DependsOn.Clear();
+        restored.DependsOn.Add("check");
+        if (variant == "duplicate") restored.DependsOn.Add("check");
+        var diagnostics = PlanningConstruction.RebuildFindings(state, rebuilt, complete: false).ToList();
+        if (variant == "check") Assert.Empty(diagnostics);
+        else Assert.Contains(diagnostics, item => item.Code == "REVISION_SCOPE_CHANGED");
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task RebuildChecksTheFirstOriginalSubtreeAgainstTheCurrentPlan(bool available)

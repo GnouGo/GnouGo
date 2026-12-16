@@ -127,6 +127,9 @@ internal static partial class PlanningCompactConstruction
         // Apply the same branch access check as the reader before issuing its link.
         addresses.UnionWith(InspectedHistoryLinks(state, context));
         addresses.RemoveWhere(address => address.StartsWith("schema:", StringComparison.Ordinal) && !CanOfferContractEvidence(state, address));
+        foreach (var item in (context["rebuild"]?["items"] as JsonArray ?? []).OfType<JsonObject>())
+            if (item["originalTask"]?["contextRole"]?.ToString() == "invalidated_original" && item["evidence"]?.ToString() is { } address)
+                addresses.Remove(address);
         var visibleTaskLinks = NavigationEvidence(state, [context["taskEvidence"]]);
         if (context["scopeContext"] is JsonObject scope && scope["path"]?.ToString() is { } path &&
             context["scopeEvidence"]?.ToString() == "scope:" + path && scope["taskCount"]?.GetValue<int>() > 0)
