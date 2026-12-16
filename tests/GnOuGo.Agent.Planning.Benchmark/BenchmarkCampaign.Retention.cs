@@ -396,7 +396,7 @@ internal sealed partial class BenchmarkCampaign
         closure["operator"] = operatorIdentity; closure["authorization"] = authorization;
         closure["authorization_hash"] = authorizationHash;
         closure["retained_at"] = DateTimeOffset.UtcNow.ToString("O");
-        if (retentionKind is FinalizedSdkRetention or UnreceivedExecutionRetention or RefusedAfterCampaignPreparationRetention) ValidatePermanentClosure(closure, requestId);
+        if (retentionKind is FinalizedSdkRetention or UnreceivedExecutionRetention or RefusedAfterCampaignPreparationRetention or ExhaustedPlanningRetriesRetention) ValidatePermanentClosure(closure, requestId);
         await SaveAsync("planning-evaluation-closures", requestId, closure, ct);
         return closure;
     }
@@ -439,7 +439,9 @@ internal sealed partial class BenchmarkCampaign
                  evidence["application_reservation_in_campaign_http"]?.GetValue<bool>() != true ||
                  !JsonNode.DeepEquals(evidence["failure_hash"], evidence["cancellation_failure_hash"])) ||
             evidence["retention_kind"]?.ToString() == ExhaustedPlanningRetriesRetention && evidence.ContainsKey("retained_application_reservation_eur") &&
-                (!ValidInterruptedServerEvidence(evidence) || evidence["outcome_evidence"]?.ToString() != "native_stream_timed_out_without_completion" ||
+                (!(evidence["outcome_evidence"]?.ToString() == "terminal_rejection_without_completion"
+                    ? ValidRejectedAttemptEvidence(evidence)
+                    : ValidInterruptedServerEvidence(evidence) && evidence["outcome_evidence"]?.ToString() == "native_stream_timed_out_without_completion") ||
                  evidence["application_reservation_in_campaign_http"]?.GetValue<bool>() != true ||
                  !JsonNode.DeepEquals(evidence["failure_hash"], evidence["cancellation_failure_hash"])) ||
             evidence["retention_kind"]?.ToString() == UnstartedServerCostRetention &&
@@ -551,7 +553,7 @@ internal sealed partial class BenchmarkCampaign
             MatchesInterruptedPlanning(state, policy, journal, attempts, allowCancelledAttempt: true);
 
     private static bool MatchesCapturedPlanningFailure(PlanningSession state, JsonObject policy, JsonObject journal, JsonArray attempts, JsonObject? failure, JsonObject accounting,
-        bool unstarted = false, bool unfundedRetry = false, decimal? campaignCeiling = null, bool billingRejection = false)
+        bool unstarted = false, bool unfundedRetry = false, decimal? campaignCeiling = null, bool billingRejection = false, bool serverRejection = false)
     {
         var captured = PlanningTransportPolicies.Read(state.Request);
         var effective = journal["effective_transport_policy"] as JsonObject;
@@ -569,7 +571,7 @@ internal sealed partial class BenchmarkCampaign
                 terminal["ProtocolComplete"]?.GetValue<bool>() != true && terminal["UsageKnown"]?.GetValue<bool>() != true,
             _ => false
         };
-        if ((billingRejection || rejected) && !matchedRejection) return false;
+        if (!serverRejection && (billingRejection || rejected) && !matchedRejection) return false;
         if (captured is null || effective?["version"]?.GetValue<int>() != 2 ||
             !JsonNode.DeepEquals(policy[PlanningTransportPolicies.OptionName], state.Request.Options[PlanningTransportPolicies.OptionName]) ||
             !JsonNode.DeepEquals(effective["planning_transport_policy"], policy[PlanningTransportPolicies.OptionName]) ||
@@ -588,6 +590,8 @@ internal sealed partial class BenchmarkCampaign
             failure?["stage"]?.ToString() != "dispatch" || !unstarted && !unfundedRetry && !timedOutProgressCancellation && failure["attempt_count"]?.GetValue<int>() != attempts.Count ||
             attempts.Select(a => a?["Id"]?.ToString()).Distinct(StringComparer.Ordinal).Count() != attempts.Count ||
             attempts.Any(a => a?["Id"]?.ToString() is not { Length: > 0 } id || !id.StartsWith(state.PendingCall.Id + ":", StringComparison.Ordinal))) return false;
+        if (serverRejection)
+            return rejected && MatchesReceiptlessRejection(state, captured, journal, attempts, failure);
         if (unstarted)
         {
             // AI.Core reserves an attempt before sending generation HTTP. Authentication

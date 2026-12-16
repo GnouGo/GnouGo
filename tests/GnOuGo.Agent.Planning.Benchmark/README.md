@@ -42,6 +42,16 @@ When a run uses a supplement, pass the same `--limit-to-supplement <reference>`
 to `financial-audit`. The report includes the authorized allowance and the
 HTTP exposure charged to it alongside campaign totals and application holds.
 
+For a stopped diagnostic Server generation ending in an error-only HTTP rejection,
+use the same preview with `--retention-kind exhausted-planning-retries`. Both
+transport journals must agree. Each earlier attempt must be a captured transient
+rejection or a recorded structured whitespace regeneration. A complete response,
+usage, recovered receipt or unverifiable attempt blocks this disposition.
+For every physical attempt the HTTP ledger retains its full reservation and
+the application ledger contributes only the positive difference for that
+same attempt. Review the ordered holds and authorize the exact evidence hash
+before applying. The outcome stays inconclusive and cannot be replayed or resumed.
+
 An owner can have both a reissued generation and a later terminal reservation.
 When inspecting that later reservation, the campaign verifies the earlier
 generation's matching journals and existing reissue closure. The earlier request
