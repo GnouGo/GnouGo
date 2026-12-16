@@ -112,6 +112,84 @@ public sealed class TentativeScopeBusinessRepairTests
     }
 
     [Theory]
+    [InlineData("current")]
+    [InlineData("stale")]
+    [InlineData("other-block")]
+    [InlineData("invalidated")]
+    [InlineData("unrelated")]
+    [InlineData("changed-opening")]
+    [InlineData("ambiguous")]
+    [InlineData("changed-claims")]
+    public async Task PendingControlUsesTheExactSnapshotFromClosingItsChild(string evidence)
+    {
+        var (state, runtime) = await BusinessReviewProtocolTests.Ready();
+        const string body = "/tasks/choose/body";
+        var construction = state.Construction!;
+        var step = construction.Compact!.CurrentStep!;
+        step.Kind = "conditional";
+        step.CloseRequirementIds.Clear();
+        var compute = Assert.Single(construction.Candidate!.Plan.Root.Tasks);
+        construction.Candidate = PlanningConstruction.Apply(state, new()
+        {
+            Scope = "/root", RequirementIds = ["work"], CompleteBlock = false, ContinueInScope = body,
+            Tasks = [new() { Id = "choose", Objective = "Choose whether to calculate.", Kind = "conditional",
+                Condition = new() { Kind = "boolean", Boolean = true }, Body = new(),
+                Otherwise = new() { Outputs = [new("result", new() { Kind = "number", Number = 0 })] } }]
+        });
+        state = await BusinessReviewProtocolTests.Advance(state, runtime);
+        construction = state.Construction!;
+        Assert.Contains(body, construction.OpenScopes);
+        construction.Compact!.CurrentStep = new() { BlockId = construction.Compact.CurrentBlockId, Id = "calculate",
+            Kind = "value", Scope = body, Objective = "Calculate the result.", RequirementIds = ["work"], OutputNames = ["result"],
+            CloseScopes = [body], DiscoveryComplete = true, BaseHash = PlanningConstruction.Hash(state.Plan) };
+        construction.Candidate = PlanningConstruction.Apply(state, new() { Scope = body, RequirementIds = ["work"],
+            CompleteBlock = false, Tasks = [compute], CloseScopes = [body],
+            Outputs = [new("result", new() { Kind = "output", Source = "compute", Port = "result" })] });
+        state = await BusinessReviewProtocolTests.Advance(state, runtime);
+        construction = state.Construction!;
+        Assert.DoesNotContain(body, construction.OpenScopes);
+        Assert.Equal(2, construction.Checkpoints.Count);
+        var closing = construction.Checkpoints[1];
+        Assert.DoesNotContain("choose", closing.TaskIds);
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        construction.Compact!.CurrentStep = new() { Id = "claim", BlockId = construction.Compact.CurrentBlockId,
+            Kind = "sequence", Scope = "/root", Objective = "Complete the calculation.", RequirementIds = ["work"],
+            BaseHash = baseline, DiscoveryComplete = true };
+        construction.Candidate = PlanningConstruction.Apply(state, new() { Scope = "/root", RequirementIds = ["work"], CompleteBlock = true });
+        PlanningCompactConstruction.StageCommitments(state, null, construction.Candidate);
+        if (evidence == "stale") closing.Fragment["tasks"]!.AsArray().Single(t => t!["id"]!.ToString() == "choose")!["objective"] = "Stale.";
+        if (evidence == "other-block") closing.Step!.BlockId = "other";
+        if (evidence == "invalidated") closing.InvalidatedTaskIds.Add("choose");
+        if (evidence == "unrelated") closing.ClosedScopes.Clear();
+        if (evidence == "changed-opening") construction.Checkpoints[0].Fragment["tasks"]![0]!["condition"]!["boolean"] = false;
+        if (evidence == "ambiguous")
+        {
+            var snapshots = closing.Fragment["tasks"]!.AsArray();
+            snapshots.Add(snapshots.Single(t => t!["id"]!.ToString() == "choose")!.DeepClone());
+        }
+        if (evidence == "changed-claims") closing.Fragment["acceptedClaimsHash"] = "stale";
+        runtime.Respond = (_, _) => new() { Json = new JsonObject { ["decision"] = new JsonObject
+        {
+            ["verdict"] = "needs_change", ["reason"] = "The constant predicate always selects the calculation.",
+            ["obligations"] = new JsonArray("work"), ["targets"] = new JsonArray("choose", body, "/tasks/choose/otherwise")
+        } } };
+        state = await BusinessReviewProtocolTests.Advance(BusinessReviewProtocolTests.Clone(state), runtime);
+        var candidate = state.Construction!.Candidate!;
+        Assert.Equal(baseline, PlanningConstruction.Hash(state.Plan));
+        Assert.Null(state.EditablePaths);
+        Assert.Null(state.ApprovedHash);
+        if (evidence != "current")
+        {
+            Assert.Null(candidate.AuthorizedPaths);
+            Assert.Contains(state.Diagnostics, d => d.Code == "BUSINESS_REVIEW_REQUIRED");
+            return;
+        }
+        Assert.Equal(new[] { "/tasks/choose/condition" }, candidate.AuthorizedPaths);
+        Assert.Equal(2, candidate.Reviews.Last()["readOnlyTargets"]!.AsArray().Count);
+        Assert.Contains(state.Diagnostics, d => d.Code == "CONSTRUCTION_BUSINESS_REVIEW");
+    }
+
+    [Theory]
     [InlineData("choose", false)]
     [InlineData("choose", true)]
     [InlineData("project", false)]

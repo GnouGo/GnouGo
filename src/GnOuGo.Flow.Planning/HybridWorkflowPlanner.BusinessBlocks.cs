@@ -190,14 +190,12 @@ public sealed partial class HybridWorkflowPlanner
             if (!accepted.Tasks.TryGetValue(target, out var task) || !current.Tasks.TryGetValue(target, out var next) ||
                 task.Scope.Path != next.Scope.Path || accepted.Phase(target) != current.Phase(target) ||
                 !JsonNode.DeepEquals(PlanningConstruction.TaskNode(task.Task), PlanningConstruction.TaskNode(next.Task))) return;
-            var owners = construction.Checkpoints.Where(checkpoint => checkpoint.TaskIds.Contains(target, StringComparer.Ordinal) &&
-                !checkpoint.InvalidatedTaskIds.Contains(target, StringComparer.Ordinal)).ToArray();
-            if (owners.Length == 0 || owners[^1].Fragment["tasks"] is not JsonArray original || !original.Any(node => node?["id"]?.ToString() == target &&
-                    JsonNode.DeepEquals(node, PlanningConstruction.Node(task.Task, PlanningJsonContext.Default.PlanTask)))) return;
-            var pending = owners[^1].Fragment["businessReviewPending"]?.GetValue<bool>() == true;
+            var owner = PlanningCompactConstruction.RepairTargetOwner(state, accepted, task.Task, local && review["defectWitness"] is JsonObject);
+            if (owner is null) return;
+            var pending = owner.Fragment["businessReviewPending"]?.GetValue<bool>() == true;
             if (!pending)
             {
-                if (!ReviewedTarget(owners[^1], target)) return;
+                if (!ReviewedTarget(owner, target)) return;
                 // A local finding can cite the earlier reviewed producer as evidence
                 // for a repair at its pending consumer. Only the consumer is editable.
                 if (local) { readOnlyTargets.Add(target); continue; }
@@ -207,7 +205,7 @@ public sealed partial class HybridWorkflowPlanner
             // An assertion-only task has no output binding. The pending
             // finding permits an additional conjunct, never a replacement.
             if (local && pending && review["defectWitness"] is JsonObject &&
-                owners[^1].Step?.BlockId is { } block && block == construction.Compact!.CurrentBlockId &&
+                owner.Step?.BlockId is { } block && block == construction.Compact!.CurrentBlockId &&
                 PlanningRepairPatch.IsPredicateAssertion(task.Task))
                 offered.Add("/tasks/" + target + "/requires");
             if (local && pending && task.Task.Kind == "transform")

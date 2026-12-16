@@ -98,6 +98,13 @@ keeps the existing predicate as the first operand of `and`, validates the
 complete candidate and requires another review. The slot alone grants
 no rollback, replacement or removal authority.
 
+For a control built over several checkpoints, opening the control records
+its task ID. Closing a child records the full control with the new body.
+A local repair may use that later snapshot only within the same pending
+block, with unchanged control fields, intact checkpoint claims, an exact
+current control and verified producer dependencies. Ambiguous snapshots
+grant no edits. A closure snapshot grants no consumer resumption authority.
+
 For several selected contracts the draft can compose one connected contribution.
 An earlier correction or pressure from the interfaces and context favors a
 smaller prerequisite. This guidance leaves the recursive limits and validation
