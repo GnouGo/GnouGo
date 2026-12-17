@@ -16,6 +16,37 @@ public sealed partial class BenchmarkPermanentRetentionTests
     private const string InterruptedServerRun = "interrupted-server-run";
 
     [Fact]
+    public void TerminalStallRequiresTheExactIssuedRepairFindingAndOneFinalTransportDiagnosis()
+    {
+        var finding = new PlanningDiagnostic("CONSTRUCTION_STEP_INVALID", "/tasks/next", "Bind an export.");
+        var failure = new PlanningDiagnostic("MODEL_OUTPUT_STALLED", "/", new StructuredOutputStalledException().Message);
+        var prompt = new JsonObject { ["diagnostics"] = PlanningJsonTransport.Diagnostics([finding]) };
+        var state = new PlanningSession
+        {
+            Phase = PlanningPhase.Replanning, Diagnostics = [finding, failure],
+            PendingCall = new() { Id = RequestId, Purpose = "replan", Request = new() { ClientRequestId = RequestId, Prompt = "Repair\n" + prompt.ToJsonString() } }
+        };
+        Assert.True(BenchmarkCampaign.MatchesTerminalStall(state));
+        foreach (var other in new[]
+        {
+            finding with { Message = "Different" }, finding with { Location = "/tasks/other" },
+            finding with { Code = "MODEL_REQUEST_REJECTED" }, finding with { Required = false },
+            finding with { BudgetFailure = new("request", null, null, null, null, null, null) }
+        })
+        {
+            state.Diagnostics = [other, failure];
+            Assert.False(BenchmarkCampaign.MatchesTerminalStall(state));
+        }
+        state.Diagnostics = [failure, finding];
+        Assert.False(BenchmarkCampaign.MatchesTerminalStall(state));
+        state.Diagnostics = [finding, finding, failure];
+        Assert.False(BenchmarkCampaign.MatchesTerminalStall(state));
+        state.Diagnostics = [finding, failure];
+        state.PendingCall.Purpose = "construction_draft";
+        Assert.False(BenchmarkCampaign.MatchesTerminalStall(state));
+    }
+
+    [Fact]
     public async Task CampaignOriginalCensusCountsOrphansMissingReceiptsAndExactSchemaFailures()
     {
         var records = new Records();

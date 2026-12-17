@@ -571,7 +571,7 @@ internal sealed partial class BenchmarkCampaign
                 terminal["ProtocolComplete"]?.GetValue<bool>() != true && terminal["UsageKnown"]?.GetValue<bool>() != true,
             _ => false
         };
-        var stalled = serverTerminalFailure && state.Diagnostics is [{ Code: "MODEL_OUTPUT_STALLED" }];
+        var stalled = serverTerminalFailure && MatchesTerminalStall(state);
         if (!serverTerminalFailure && (billingRejection || rejected) && !matchedRejection) return false;
         if (captured is null || effective?["version"]?.GetValue<int>() != 2 ||
             !JsonNode.DeepEquals(policy[PlanningTransportPolicies.OptionName], state.Request.Options[PlanningTransportPolicies.OptionName]) ||

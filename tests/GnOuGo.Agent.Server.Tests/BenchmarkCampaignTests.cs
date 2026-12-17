@@ -73,6 +73,8 @@ public sealed class BenchmarkCampaignTests
         var report = await LiveCampaignEvidence.ScenarioOutcomeAsync(campaign, "case-form-2", Ct);
         Assert.Equal(1L, report["planning_http_attempts"]!.GetValue<long>());
         Assert.Equal(2L, report["execution_http_attempts"]!.GetValue<long>());
+        Assert.Equal(10L, report["execution_known_input_tokens"]!.GetValue<long>());
+        Assert.Equal(2L, report["execution_known_output_tokens"]!.GetValue<long>());
         Assert.Equal(1L, report["execution_unresolved_attempts"]!.GetValue<long>());
         Assert.Equal(.1m, report["execution_known_eur"]!.GetValue<decimal>());
         Assert.Equal(1m, report["execution_reserved_eur"]!.GetValue<decimal>());

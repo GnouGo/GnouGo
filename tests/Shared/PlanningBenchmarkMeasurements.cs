@@ -1011,6 +1011,8 @@ public static class PlanningBenchmarkMeasurements
                 .GroupBy(m => m["phase"]!.ToString()).Select(group => KeyValuePair.Create<string, JsonNode?>(group.Key, JsonValue.Create(group.Count())))),
             ["planning_known_input_tokens"] = accounting?["planning"]?["known_input_tokens"]?.DeepClone(),
             ["planning_known_output_tokens"] = accounting?["planning"]?["known_output_tokens"]?.DeepClone(),
+            ["execution_known_input_tokens"] = accounting?["execution"]?["known_input_tokens"]?.DeepClone(),
+            ["execution_known_output_tokens"] = accounting?["execution"]?["known_output_tokens"]?.DeepClone(),
             ["planning_http_attempts"] = fixture ? 0 : (accounting?["planning"]?["physical_attempts"] ?? row["physical_attempts"])?.DeepClone() ?? JsonValue.Create(attempts),
             ["execution_http_attempts"] = fixture ? 0 : (accounting?["execution"]?["physical_attempts"] ?? business?["physical_attempts"])?.DeepClone(),
             ["elapsed_seconds"] = elapsed, ["planning_elapsed_seconds"] = Seconds(start, planningFinish), ["execution_elapsed_seconds"] = executionElapsed,

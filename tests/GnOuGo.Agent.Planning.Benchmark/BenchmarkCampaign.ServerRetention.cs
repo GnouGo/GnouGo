@@ -39,6 +39,20 @@ internal sealed partial class BenchmarkCampaign
         return new(store, contexts, lease, session, Path.GetDirectoryName(database)!);
     }
 
+    // A repair already has a finding before dispatch. Prove that finding against
+    // the issued request, independently of the final transport diagnosis.
+    internal static bool MatchesTerminalStall(PlanningSession state)
+    {
+        if (state.Diagnostics.LastOrDefault() != new PlanningDiagnostic("MODEL_OUTPUT_STALLED", "/", new StructuredOutputStalledException().Message))
+            return false;
+        if (state.Diagnostics.Count == 1) return true;
+        if (state is not { Phase: PlanningPhase.Replanning, PendingCall: { Purpose: "replan" } call } ||
+            state.Diagnostics is not [{ Required: true, BudgetFailure: null } prior, _] ||
+            !prior.Code.StartsWith("CONSTRUCTION_", StringComparison.Ordinal)) return false;
+        var issued = PlanningRepairPatch.RequestContext(PlanningModelCalls.CanonicalEvidenceRequest(call));
+        return JsonNode.DeepEquals(issued["diagnostics"], PlanningJsonTransport.Diagnostics([prior]));
+    }
+
     private async Task<JsonObject> InspectInterruptedServerAsync(JsonObject run, string collection, string runKey, string requestId,
         ServerRetentionScope scope, CancellationToken ct, string retentionKind)
     {
@@ -50,8 +64,7 @@ internal sealed partial class BenchmarkCampaign
         var planningCost = retentionKind == UnstartedServerCostRetention;
         var exhausted = retentionKind == ExhaustedPlanningRetriesRetention && PlanningApplicationBudget.DiagnosticFunding(state.Request) is not null;
         var rejection = exhausted && state.Diagnostics is [{ Required: true, Code: "MODEL_REQUEST_REJECTED" }];
-        var stalled = exhausted && state.Diagnostics is [{ Required: true, Code: "MODEL_OUTPUT_STALLED", BudgetFailure: null } diagnostic] &&
-            diagnostic.Message == new StructuredOutputStalledException().Message;
+        var stalled = exhausted && MatchesTerminalStall(state);
         var terminalFailure = rejection || stalled;
         var terminalTimeout = exhausted && !terminalFailure;
         var expired = retentionKind == ExpiredPlanningAttemptRetention;
