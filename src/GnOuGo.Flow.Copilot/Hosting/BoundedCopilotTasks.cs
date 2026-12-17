@@ -245,7 +245,7 @@ internal sealed class BoundedCopilotTasks(CopilotSessionManager sessions, Copilo
             if (!uncertain && bounds.AdaptiveActions is not null)
             {
                 await bounds.StopAsync(deadline.Token);
-                uncertain = bounds.HasUnresolvedActions || !bounds.ToolAdmissionsObserved(sent.ToolExecutions.Count);
+                uncertain = bounds.HasUnresolvedActions || !bounds.ToolAdmissionsObserved(sent.ToolExecutions);
             }
             if (uncertain) result = Unknown(null, "The observed tool events do not establish that all dispatched work has stopped.");
             else
@@ -293,7 +293,7 @@ internal sealed class BoundedCopilotTasks(CopilotSessionManager sessions, Copilo
                     InferenceFailure: { Status: 400, Phase: "provider_rejection", Classification: "InvalidRequest", Attempts: 1 } } &&
                     bounds.ModelCalls == 1 && bounds.Actions == 0 && !bounds.HasUnresolvedActions;
                 if (handle is not null && (admissionObserved || firstRequestRejected) && observed is not null &&
-                    bounds.ToolAdmissionsObserved(observed.ToolExecutions.Count) && CessationObserved(observed, tools))
+                    bounds.ToolAdmissionsObserved(observed.ToolExecutions) && CessationObserved(observed, tools))
                 {
                     try
                     {

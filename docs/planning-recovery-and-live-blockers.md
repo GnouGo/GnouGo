@@ -127,3 +127,17 @@ model found no product URLs in a truncated page response. Execution completed an
 cleanup ran, but independent workbook validation failed. That remains a failure;
 successful compilation or truthful missing-data reporting does not satisfy the
 requested spreadsheet oracle.
+
+## Pre-dispatch read refusals
+
+In a bounded adaptive invocation, a filesystem policy refusal for a read
+uses one action and records `denied_before_dispatch` under the invocation
+scope. It has no dispatch claim, host result or successful read evidence.
+The SDK must independently report a failed denial for the same session,
+call, tool and canonical arguments with an ordered start and completion.
+The journal and SDK identity sets must agree. A missing record, contradictory
+completion, duplicate event or persistence failure keeps reconciliation open.
+
+This rule applies only to newly journaled refusals. An older invocation with
+a missing admission still requires reconciliation. Never repeat an effect or
+clean up a retained workspace to manufacture a successful result.
