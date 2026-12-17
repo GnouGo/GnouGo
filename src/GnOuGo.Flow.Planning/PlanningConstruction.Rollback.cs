@@ -108,16 +108,17 @@ internal static partial class PlanningConstruction
     internal static IEnumerable<PlanningDiagnostic> RebuildFindings(PlanningSession state, TaskPlan candidate, bool complete,
         IReadOnlyDictionary<string, PlanTask>? revisedFields = null)
     {
+        if (state.Construction!.RebuildTasks.Count == 0 && state.Construction.RebuildScopes.Count == 0) yield break;
         var symbols = new TaskPlanSymbols(candidate);
-        var tasks = symbols.Tasks.ToDictionary(t => t.Key, t => t.Value.Task, StringComparer.Ordinal);
         foreach (var retained in state.Construction!.RebuildTasks)
         {
             var original = revisedFields?.GetValueOrDefault(retained.Id) ?? retained;
-            if (!tasks.TryGetValue(original.Id, out var restored))
+            if (!symbols.Tasks.TryGetValue(original.Id, out var site))
             {
                 if (complete) yield return new("CONSTRUCTION_REBUILD_REMAINING", "/tasks/" + original.Id, "Reconstruct this invalidated task before completing the workflow.");
                 continue;
             }
+            var restored = site.Task;
             var preserved = restored.Objective == original.Objective && restored.Kind == original.Kind && restored.Operation == original.Operation &&
                 restored.Mode == original.Mode && Equals(restored.Each, original.Each) && restored.Group == original.Group && restored.Parallel == original.Parallel &&
                 restored.MaxItems == original.MaxItems && restored.MaxConcurrency == original.MaxConcurrency &&
@@ -157,7 +158,7 @@ internal static partial class PlanningConstruction
         }
         foreach (var original in state.Construction.RebuildScopes)
         {
-            var scope = symbols.Scopes.SingleOrDefault(s => s.Path == original.Path);
+            var scope = symbols.FindScope(original.Path);
             if (scope is null) continue;
             if (!PreservesOrder(original.Tasks, scope.Source.Tasks) || !PreservesOrder(original.Always, scope.Source.Always))
                 yield return new("REVISION_SCOPE_CHANGED", original.Path, "Rebuilt work must retain its original order relative to independent work.");
@@ -206,6 +207,7 @@ internal static partial class PlanningConstruction
     internal static void RestoreRebuildPositions(PlanningSession state, TaskPlan plan, IReadOnlySet<string> added)
     {
         var construction = state.Construction!;
+        if (construction.RebuildScopes.Count == 0 && construction.RebuildTasks.Count == 0) return;
         var symbols = new TaskPlanSymbols(plan);
         foreach (var id in construction.RebuildTasks.Select(t => t.Id).Where(added.Contains))
         {
@@ -216,7 +218,7 @@ internal static partial class PlanningConstruction
         }
         foreach (var placement in construction.RebuildScopes)
         {
-            var scope = symbols.Scopes.SingleOrDefault(s => s.Path == placement.Path)?.Source;
+            var scope = symbols.FindScope(placement.Path)?.Source;
             if (scope is null) continue;
             Restore(scope.Tasks, placement.Tasks); Restore(scope.Always, placement.Always);
             // Rollback removes exports that consume invalidated producers. Once
@@ -231,14 +233,10 @@ internal static partial class PlanningConstruction
             foreach (var task in tasks.Where(item => item.Kind == "operation" && added.Contains(item.Id) && !order.Contains(item.Id)))
             {
                 foreach (var original in construction.RebuildTasks.Where(item => item.Kind == "operation" &&
-                    item.Operation == task.Operation && item.Objective == task.Objective &&
+                    item.Operation == task.Operation &&
                     order.Contains(item.Id) && !symbols.Tasks.ContainsKey(item.Id)))
                 {
-                    var proposed = Node(task, PlanningJsonContext.Default.PlanTask)!;
-                    var retained = Node(original, PlanningJsonContext.Default.PlanTask)!;
-                    proposed["id"] = original.Id;
-                    proposed["dependsOn"] = retained["dependsOn"]?.DeepClone();
-                    if (JsonNode.DeepEquals(proposed, retained))
+                    if (SameOperation(task, original))
                         Fail("TASK_IDENTITY_INVALID", "/tasks/" + task.Id + "/id",
                             $"This repeats the outstanding original {original.Id}. Restore its exact ID and dependencies in this scope. Use reuseOriginal when offered. Add any distinct missing behavior separately.");
                 }
@@ -256,6 +254,24 @@ internal static partial class PlanningConstruction
                 }
             }
         }
+    }
+
+    // The caller has already matched scope, phase and the operation in the
+    // same frozen catalog. Rewording a label or dropping an ordering edge
+    // cannot satisfy an outstanding effect. Keep guards and input values exact.
+    private static bool SameOperation(PlanTask left, PlanTask right)
+    {
+        static JsonObject Behavior(PlanTask task)
+        {
+            var node = Node(task, PlanningJsonContext.Default.PlanTask)!.AsObject();
+            node.Remove("id");
+            node.Remove("objective");
+            node.Remove("dependsOn");
+            node["inputs"] = Node(task.Inputs.OrderBy(input => input.Name, StringComparer.Ordinal).ToList(),
+                PlanningJsonContext.Default.ListTaskOutput);
+            return node;
+        }
+        return JsonNode.DeepEquals(Behavior(left), Behavior(right));
     }
 
     private static List<TaskOutput> RebuildScopeOutputs(List<TaskOutput> existing, PlanningConstructionRebuildScope placement, TaskPlanSymbols symbols)
@@ -284,7 +300,7 @@ internal static partial class PlanningConstruction
             Fail("CONSTRUCTION_ROLLBACK_UNPROVEN", "/rollbackTask", "Complete the retained original rebuild obligations before requesting another rollback region.");
         if (!symbols.Tasks.ContainsKey(taskId)) Fail("CONSTRUCTION_ROLLBACK_SCOPE", "/rollbackTask", "Choose an existing accepted task identity.");
         var open = construction.OpenScopes.ToHashSet(StringComparer.Ordinal);
-        var (invalid, unavailable) = DependentTaskRegion(plan, [taskId]);
+        var (invalid, unavailable) = new TaskPlanDependencies(symbols, state.Catalog).Impact([taskId]);
         foreach (var id in invalid)
             for (var scope = symbols.Tasks[id].Scope; scope is not null; scope = scope.Parent) open.Add(scope.Path);
         var placements = symbols.Scopes.Where(s => s.Source.Tasks.Concat(s.Source.Always).Any(t => invalid.Contains(t.Id)))
@@ -348,41 +364,8 @@ internal static partial class PlanningConstruction
         PlanningCompactConstruction.ReconcileContinuations(state);
         state.Graph = null; state.Yaml = null; state.ApprovedHash = null; state.ApprovalReview = null; state.ValidationResults.Clear(); state.Diagnostics.Clear();
     }
-    // Use the very same dependency traversal as rollback. An affected consumer
-    // needs rebuilding but does not thereby become an authorized repair target.
     internal static string[] RollbackImpact(TaskPlan plan, string taskId) =>
-        DependentTaskRegion(plan, [taskId]).Affected.Order(StringComparer.Ordinal).ToArray();
-
-    internal static (HashSet<string> Affected, HashSet<string> Unavailable) DependentTaskRegion(TaskPlan plan, IEnumerable<string> seeds)
-    {
-        var symbols = new TaskPlanSymbols(plan);
-        var affected = new HashSet<string>(StringComparer.Ordinal); var unavailable = new HashSet<string>(StringComparer.Ordinal);
-        void Include(string id)
-        {
-            foreach (var nested in TaskPlanRevisions.Tasks(new TaskScope { Tasks = [symbols.Tasks[id].Task] }))
-            { affected.Add(nested.Id); unavailable.Add(nested.Id); }
-            for (var scope = symbols.Tasks[id].Scope; scope is not null; scope = scope.Parent)
-                if (scope.Owner is not null) unavailable.Add(scope.Owner.Id);
-        }
-        foreach (var id in seeds) Include(id);
-        bool changed;
-        do
-        {
-            var count = affected.Count + unavailable.Count;
-            foreach (var scope in symbols.Scopes)
-                if (scope.Owner is not null && scope.Source.Outputs.SelectMany(output => TaskPlanCompiler.Values(output.Value))
-                    .Any(value => value.Kind is "output" or "present" && value.Source is not null && unavailable.Contains(value.Source)))
-                    unavailable.Add(scope.Owner.Id);
-            foreach (var (task, _) in symbols.Tasks.Values.Where(site => !affected.Contains(site.Task.Id)))
-            {
-                var group = task.Kind == "call" ? plan.Groups.SingleOrDefault(group => group.Id == task.Group) : null;
-                if (References(task).Any(unavailable.Contains) || group is not null && TaskPlanRevisions.Tasks(group.Body).Any(child => affected.Contains(child.Id)))
-                    Include(task.Id);
-            }
-            changed = count != affected.Count + unavailable.Count;
-        } while (changed);
-        return (affected, unavailable);
-    }
+        new TaskPlanDependencies(new TaskPlanSymbols(plan)).Impact([taskId]).Affected.Order(StringComparer.Ordinal).ToArray();
 
     internal static void DiscardCandidateInvalidations(PlanningSession state)
     {
@@ -413,7 +396,7 @@ internal static partial class PlanningConstruction
             revised.Tasks.TryGetValue(pair.Key, out var next) &&
             !JsonNode.DeepEquals(TaskNode(pair.Value.Task), TaskNode(next.Task))).Select(pair => pair.Key).ToArray();
         if (changed.Length == 0) return;
-        var (affected, _) = DependentTaskRegion(state.Plan, changed);
+        var (affected, _) = new TaskPlanDependencies(previous, state.Catalog).Impact(changed);
         foreach (var checkpoint in state.Construction.Checkpoints)
         {
             var dependent = checkpoint.TaskIds.Concat(checkpoint.ImportedTaskIds).Where(affected.Contains).ToArray();

@@ -506,7 +506,7 @@ public sealed partial class HybridWorkflowPlanner
         }
         PlanningConstruction.PreserveAccepted(state, revised);
         var hash = PlanningConstruction.Hash(revised);
-        if (hash == draft.Hash || PlanningConstruction.PreviouslyRejected(state, draft, hash))
+        if (hash == draft.Hash || PlanningConstruction.PreviouslyRejected(state, draft, hash, revised))
         {
             const string message = "The correction repeated a rejected candidate or made no semantic change.";
             RememberRejection([new("REPLAN_NO_PROGRESS", "/patch", message)]);

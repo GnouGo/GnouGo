@@ -35,15 +35,7 @@ internal static partial class PlanningCompactConstruction
         IntentDeclarationsComplete(State(state)) &&
         State(state).SuspendedSteps?.Any(step => step.Status is "waiting" or "resuming") != true &&
         (state.Requirements?.Outputs ?? []).Where(output => output.Required).All(output => plan.Root.Outputs.Any(binding => binding.Name == output.Name)) &&
-        RebuildTasksPresent(state, plan);
-
-    private static bool RebuildTasksPresent(PlanningSession state, TaskPlan plan)
-    {
-        var required = state.Construction!.RebuildTasks;
-        if (required.Count == 0) return true;
-        var symbols = new TaskPlanSymbols(plan);
-        return required.All(task => symbols.Tasks.ContainsKey(task.Id));
-    }
+        !HasUnfinishedRebuild(state);
 
     // A user answer may introduce a new obligation while the unchanged graph is
     // under final review. An input patch to that old closure cannot add its work.
@@ -370,8 +362,8 @@ internal static partial class PlanningCompactConstruction
         if (state.Diagnostics.Any(item => item.Required)) yield break;
         if (State(state).ReplacementScope is not null)
         {
-            if (PrepareMissingRetainedChild(state) is { } prerequisite)
-                yield return new("reconstruction", "missing_original_inside_replacement_scope", null, prerequisite);
+            if (PrepareReconstruction(state) is { } prerequisite)
+                yield return new("reconstruction", "restore_accepted_definitions", null, prerequisite);
             yield break;
         }
         if (State(state).SuspendedSteps?.Any(item => Active(item) || item.Status == "implemented") == true)
@@ -393,9 +385,9 @@ internal static partial class PlanningCompactConstruction
                 yield break;
             }
         }
-        if (PrepareOrderedDependents(state) is { } restored)
+        if (PrepareReconstruction(state) is { } restored)
         {
-            yield return new("reconstruction", "restore_unchanged_ordered_dependents", null, restored);
+            yield return new("reconstruction", "restore_accepted_definitions", null, restored);
             yield break;
         }
         // A retained consumer has precedence; do not close its boundary while its
@@ -403,11 +395,6 @@ internal static partial class PlanningCompactConstruction
         foreach (var checkpoint in state.Construction.Checkpoints.AsEnumerable().Reverse())
             if (PrepareReviewedBoundaryTransition(state, checkpoint) is { } boundary)
                 yield return new("boundary", "exact_reviewed_boundary_claim", checkpoint.Sequence, boundary);
-        if (PrepareMissingRetainedChild(state) is { } restoration)
-        {
-            yield return new("reconstruction", "missing_original_in_closed_business_scope", null, restoration);
-            yield break;
-        }
         if (PrepareReviewedClosure(state) is { } closure)
             yield return new("closure", "all_original_obligations_claimed", null, closure);
         else if (ReviewedCompletionClaims(state) is { Length: > 0 } claims)
@@ -418,139 +405,110 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
-    // Rollback invalidates ordering edges as well as value consumers. Once
-    // the cited task has actually been repaired, a chain of unchanged
-    // operations ordered after it can return as a single pending fragment.
-    // Never choose a new input, restore a rejected target or close a claim.
-    private static PlanningSession? PrepareOrderedDependents(PlanningSession state)
+    // Only the definitions are reused. The coordinator still validates the
+    // complete candidate before publishing a checkpoint or requesting review.
+    private static PlanningSession? PrepareReconstruction(PlanningSession state)
     {
         if (state.Plan is not { } plan || state.Catalog is null ||
             state.Construction is not { RebuildTasks.Count: > 0, Compact: { ResumingStepId: null } compact } construction ||
-            compact.SuspendedSteps?.Any(item => Active(item) || item.Status == "implemented") == true || CurrentBlock(state) is not { CompletionCheckpoint: null } block ||
-            construction.Invalidations.LastOrDefault() is not { } history ||
-            construction.Checkpoints.LastOrDefault() is not { Step.BlockId: { } active } current ||
-            active != block.Id || current.PlanHash != PlanningConstruction.Hash(plan)) return null;
-        if (state.Request.Options["automatic_correction"]?.ToString() == "false" ||
-            RebuildFinding(state)?["targets"] is not JsonArray { Count: 1 } targets ||
-            targets[0]?.ToString() is not { } target || history.Tasks.SingleOrDefault(task => task.Id == target) is not { } rejected ||
-            history.Scopes.SingleOrDefault(scope => scope.Tasks.Contains(target)) is not { } placement ||
-            !construction.OpenScopes.Contains(placement.Path)) return null;
-        var symbols = new TaskPlanSymbols(plan);
-        var restored = construction.Checkpoints.SkipWhile(cp => cp.BaseHash != history.AfterHash).ToArray();
-        if (!symbols.Tasks.TryGetValue(target, out var replacement) || replacement.Scope.Path != placement.Path ||
-            JsonNode.DeepEquals(PlanningConstruction.TaskNode(rejected), PlanningConstruction.TaskNode(replacement.Task)) ||
-            !restored.Any(cp => cp.TaskIds.Contains(target)) ||
-            restored.Any(cp => cp.Step?.BlockId != active || cp.Fragment["businessReviewPending"]?.GetValue<bool>() != true)) return null;
-
-        var tasks = new List<PlanTask>();
-        var previous = target;
-        foreach (var id in placement.Tasks.SkipWhile(id => id != target).Skip(1))
-        {
-            if (history.Tasks.SingleOrDefault(task => task.Id == id) is not { Kind: "operation", Operation: { } operation } task ||
-                task.DependsOn is not [var dependency] || dependency != previous ||
-                TaskPlanCompiler.Values(task).Any(value => value.Source is not null) ||
-                construction.RebuildTasks.SingleOrDefault(item => item.Id == id) is not { } original ||
-                !JsonNode.DeepEquals(PlanningConstruction.TaskNode(task), PlanningConstruction.TaskNode(original)) ||
-                !construction.Checkpoints.Any(cp => cp.InvalidatedTaskIds.Contains(id) && cp.TaskIds.Contains(id) &&
-                    cp.Step?.BlockId == active && cp.Step.Scope == placement.Path && cp.Step.OperationIds.Contains(operation) &&
-                    cp.Fragment["businessReviewPending"]?.GetValue<bool>() == true) || FindContract(state, operation) is null) break;
-            if (symbols.Tasks.TryGetValue(id, out var existing))
-            {
-                if (tasks.Count > 0 || existing.Scope.Path != placement.Path ||
-                    !JsonNode.DeepEquals(PlanningConstruction.TaskNode(task), PlanningConstruction.TaskNode(existing.Task))) break;
-            }
-            else tasks.Add(task);
-            if (tasks.Count == construction.Limits.MaxTasksPerDraft) break;
-            previous = id;
-        }
-        if (tasks.Count == 0) return null;
-        var probe = CloneTransitionState(state);
-        var step = BlockStep(probe, placement.Path);
-        step.Kind = "operation";
-        step.OperationIds = tasks.Select(task => task.Operation!).Distinct(StringComparer.Ordinal).ToList();
-        step.DependencyTaskIds = [tasks[0].DependsOn.Single()];
-        step.DiscoveryComplete = true;
-        try
-        {
-            ValidateSelection(probe, step);
-            State(probe).NextStep++;
-            State(probe).CurrentStep = step;
-            var fragment = new PlanningConstructionExtension { Scope = step.Scope, RequirementIds = [.. step.RequirementIds],
-                Tasks = tasks, CompleteBlock = false };
-            var candidate = PlanningConstruction.Apply(probe, fragment);
-            PlanningConstruction.PreserveAccepted(probe, candidate.Plan);
-            ValidateExtension(probe, candidate);
-            if (PlanningConstruction.PreviouslyRejected(probe, candidate) ||
-                PlanningConstruction.RebuildFindings(probe, candidate.Plan, complete: false).Any(finding => finding.Required) ||
-                TaskPlanCompiler.ValidateConstruction(candidate.Plan, state.Catalog, state.Request, candidate.OpenScopes.ToHashSet(StringComparer.Ordinal),
-                    declaredOutputs: state.Requirements?.Outputs).Diagnostics.Any(finding => finding.Required)) return null;
-            StageCommitments(probe, null, candidate);
-            probe.Construction!.Candidate = candidate;
-            return probe;
-        }
-        catch (PlanningResponseException) { return null; }
-    }
-
-    // Older checkpoints could close a rebuilt scope before all its original
-    // children returned. Reconstruct only an immutable, effect-free child of
-    // this block's accepted owner. The scoped candidate needs a new review.
-    internal static PlanningSession? PrepareMissingRetainedChild(PlanningSession state)
-    {
-        if (state.Plan is not { } plan || state.Catalog is null || state.EditablePaths is not null ||
-            state.PendingCall is not null || state.ApprovedHash is not null || state.Diagnostics.Any(d => d.Required) ||
-            state.Construction is not { Candidate: null, RebuildTasks.Count: > 0,
-                Compact: { CurrentStep: null, ResumingStepId: null } compact } construction ||
-            compact.SuspendedSteps?.Any(Active) == true || CurrentBlock(state) is not { CompletionCheckpoint: null } block) return null;
+            state.Request.Options["automatic_correction"]?.ToString() == "false" ||
+            compact.SuspendedSteps?.Any(item => Active(item) || item.Status == "implemented") == true ||
+            CurrentBlock(state) is not { CompletionCheckpoint: null } block ||
+            construction.Invalidations.LastOrDefault() is not { } history) return null;
         var replacement = compact.ReplacementScope;
         if (replacement is not null && (MatchingRejectedStep(state) is null || !construction.OpenScopes.Contains(replacement) ||
             compact.ReplacementRequirements is not { } requirements ||
             !requirements.ToHashSet(StringComparer.Ordinal).SetEquals(block.RequirementIds))) return null;
+
         var symbols = new TaskPlanSymbols(plan);
-        foreach (var placement in construction.RebuildScopes.Where(scope => !construction.OpenScopes.Contains(scope.Path)))
+        var retained = construction.RebuildTasks.ToDictionary(task => task.Id, StringComparer.Ordinal);
+        var originals = history.Tasks.ToDictionary(task => task.Id, StringComparer.Ordinal);
+        var targets = (RebuildFinding(state)?["targets"] as JsonArray ?? []).Select(id => id!.ToString())
+            .Where(originals.ContainsKey).ToHashSet(StringComparer.Ordinal);
+        var restored = construction.Checkpoints.SkipWhile(cp => cp.BaseHash != history.AfterHash).ToArray();
+        var repaired = replacement is null && targets.Count > 0 && restored.Length > 0 &&
+            restored[^1].PlanHash == PlanningConstruction.Hash(plan) &&
+            restored.All(cp => cp.Step?.BlockId == block.Id && Pending(cp)) &&
+            targets.All(id => symbols.Tasks.TryGetValue(id, out var current) && restored.Any(cp => cp.TaskIds.Contains(id)) &&
+                !JsonNode.DeepEquals(PlanningConstruction.TaskNode(originals[id]), PlanningConstruction.TaskNode(current.Task)));
+        var owners = construction.Checkpoints.Where(cp => cp.Step?.BlockId == block.Id && Pending(cp))
+            .SelectMany(cp => cp.TaskIds.Where(cp.InvalidatedTaskIds.Contains).Select(id => (id, cp)))
+            .ToLookup(pair => pair.id, pair => pair.cp.Step!, StringComparer.Ordinal);
+
+        foreach (var placement in history.Scopes)
         {
-            if (replacement is not null && !ScopeWithin(plan, placement.Path, replacement) ||
-                symbols.Scopes.FirstOrDefault(scope => scope.Path == placement.Path)?.Owner is not { } owner ||
-                !construction.Checkpoints.Any(checkpoint => checkpoint.Step?.BlockId == block.Id && checkpoint.InvalidatedTaskIds.Count == 0 &&
-                    checkpoint.TaskIds.Contains(owner.Id) && checkpoint.ClosedScopes.Contains(placement.Path))) continue;
-            foreach (var id in placement.Tasks.Concat(placement.Always).Where(id => !symbols.Tasks.ContainsKey(id)))
+            if (symbols.FindScope(placement.Path) is not { } scope) continue;
+            var closed = !construction.OpenScopes.Contains(scope.Path);
+            if (closed)
             {
-                if (construction.RebuildTasks.SingleOrDefault(task => task.Id == id) is not { } original ||
-                    construction.Invalidations.LastOrDefault(item => item.Tasks.Any(task => task.Id == id)) is not { } history ||
-                    !history.Scopes.Any(scope => scope.Path == placement.Path &&
-                        (placement.Always.Contains(id) ? scope.Always : scope.Tasks).Contains(id)) ||
-                    !JsonNode.DeepEquals(PlanningConstruction.Node(original, PlanningJsonContext.Default.PlanTask),
-                        PlanningConstruction.Node(history.Tasks.Single(task => task.Id == id), PlanningJsonContext.Default.PlanTask))) continue;
-                var tasks = TaskPlanRevisions.Tasks(new TaskScope { Tasks = [original] }).ToArray();
-                if (tasks.Any(task => symbols.Tasks.ContainsKey(task.Id) || task.Kind is not ("value" or "sequence" or "conditional" or "foreach" or "parallel") ||
-                    task.Operation is not null || task.Group is not null)) continue;
+                if (scope.Owner is not { } owner || replacement is not null && !ScopeWithin(plan, scope.Path, replacement) ||
+                    !construction.Checkpoints.Any(cp => cp.Step?.BlockId == block.Id && cp.InvalidatedTaskIds.Count == 0 &&
+                        cp.TaskIds.Contains(owner.Id) && cp.ClosedScopes.Contains(scope.Path))) continue;
+            }
+            else if (!repaired) continue;
+
+            foreach (var cleanup in new[] { false, true })
+            {
+                var ready = new List<PlanTask>();
+                var available = symbols.Tasks.Keys.ToHashSet(StringComparer.Ordinal);
+                var count = 0;
+                foreach (var id in cleanup ? placement.Always : placement.Tasks)
+                {
+                    if (available.Contains(id) || !originals.TryGetValue(id, out var task)) continue;
+                    var region = TaskPlanRevisions.Tasks(new TaskScope { Tasks = [task] }).ToArray();
+                    var ids = region.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+                    if (count + region.Length > construction.Limits.MaxTasksPerDraft || ids.Overlaps(targets) ||
+                        ids.Overlaps(available) || region.Any(item => !retained.TryGetValue(item.Id, out var saved) ||
+                            TaskHash(item) != TaskHash(saved) || item.Group is not null ||
+                            item.Operation is { } operation && (closed || FindContract(state, operation) is null)) ||
+                        region.SelectMany(PlanningConstruction.References).Any(source => !available.Contains(source) && !ids.Contains(source))) continue;
+                    if (closed ? region.Any(item => item.Kind is not ("value" or "sequence" or "conditional" or "foreach" or "parallel")) :
+                        !owners[id].Any(step => step.Scope == scope.Path && region.All(item =>
+                            item.Operation is null || step.OperationIds.Contains(item.Operation)))) continue;
+                    ready.Add(task);
+                    available.UnionWith(ids);
+                    count += region.Length;
+                    if (closed || count == construction.Limits.MaxTasksPerDraft) break;
+                }
+                if (ready.Count == 0) continue;
                 var probe = CloneTransitionState(state);
-                var cloned = State(probe);
-                cloned.CurrentStep = new() { Id = "step_" + ++cloned.NextStep, Kind = original.Kind, Scope = placement.Path,
-                    Objective = block.Objective, RequirementIds = block.RequirementIds.ToList(), ExpectedOutputs = block.ExpectedResults.ToList(),
-                    BlockId = block.Id, DiscoveryComplete = true, BaseHash = PlanningConstruction.Hash(plan) };
-                var extension = new PlanningConstructionExtension { Scope = placement.Path, CompleteBlock = false };
-                (placement.Always.Contains(id) ? extension.Always : extension.Tasks).Add(original);
+                var step = BlockStep(probe, scope.Path);
+                var tasks = TaskPlanRevisions.Tasks(new TaskScope { Tasks = ready }).ToArray();
+                step.Kind = ready.FirstOrDefault(task => NestedControlKinds.Contains(task.Kind))?.Kind ?? ready[0].Kind;
+                step.OperationIds = tasks.Select(task => task.Operation).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+                step.DependencyTaskIds = tasks.SelectMany(task => task.DependsOn).Where(symbols.Tasks.ContainsKey)
+                    .Distinct(StringComparer.Ordinal).ToList();
+                step.DiscoveryComplete = true;
                 try
                 {
-                    var candidate = PlanningConstruction.Apply(probe, extension);
+                    if (!closed) ValidateSelection(probe, step);
+                    State(probe).NextStep++;
+                    State(probe).CurrentStep = step;
+                    var fragment = new PlanningConstructionExtension { Scope = step.Scope, CompleteBlock = false,
+                        RequirementIds = closed ? [] : [.. step.RequirementIds] };
+                    (cleanup ? fragment.Always : fragment.Tasks).AddRange(ready);
+                    var candidate = PlanningConstruction.Apply(probe, fragment);
                     PlanningConstruction.PreserveAccepted(probe, candidate.Plan);
                     ValidateExtension(probe, candidate);
-                    if (PlanningConstruction.PreviouslyRejected(probe, candidate) ||
-                        PlanningConstruction.RebuildFindings(probe, candidate.Plan, complete: false).Any(finding => finding.Required) ||
-                        TaskPlanCompiler.ValidateConstruction(candidate.Plan, state.Catalog, state.Request, candidate.OpenScopes.ToHashSet(StringComparer.Ordinal),
-                            declaredOutputs: state.Requirements?.Outputs).Diagnostics.Any(finding => finding.Required)) continue;
-                    candidate.AuthorizedPaths = ["/tasks/" + owner.Id];
-                    if (replacement is not null)
-                        candidate.Reviews.Add(new JsonObject { ["purpose"] = "retained_prerequisite", ["taskId"] = id,
-                            ["replacementScope"] = replacement, ["baseline"] = candidate.BaseHash });
+                    if (PlanningConstruction.PreviouslyRejected(probe, candidate)) continue;
+                    if (closed)
+                    {
+                        candidate.AuthorizedPaths = ["/tasks/" + scope.Owner!.Id];
+                        if (replacement is not null)
+                            candidate.Reviews.Add(new JsonObject { ["purpose"] = "retained_prerequisite", ["taskId"] = ready[0].Id,
+                                ["replacementScope"] = replacement, ["baseline"] = candidate.BaseHash });
+                    }
+                    else StageCommitments(probe, null, candidate);
                     probe.Construction!.Candidate = candidate;
-                    PlanningConstruction.PreserveAccepted(probe, candidate.Plan);
+                    if (closed) PlanningConstruction.PreserveAccepted(probe, candidate.Plan);
                     return probe;
                 }
-                catch (PlanningResponseException) { /* Another remaining obligation can still be selected normally. */ }
+                catch (PlanningResponseException) { /* Leave the obligation available to ordinary selection. */ }
             }
         }
         return null;
+
+        static bool Pending(PlanningConstructionCheckpoint cp) => cp.Fragment["businessReviewPending"]?.GetValue<bool>() == true;
     }
 
     internal static JsonObject SelectionDecision(PlanningSession state, JsonObject? continuation = null)

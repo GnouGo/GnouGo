@@ -284,6 +284,23 @@ claim permits rollback, the selection can preview the affected declarations usin
 the same dependency traversal as rollback. Only the cited roots are selectable.
 Reconstruction, invalidation of dependent reviews and fresh business review still apply.
 
+The transient dependency index distinguishes data, explicit order, control
+conditions and iteration, lexical containment, declared artifact consumption
+and ordering of effects. A changed child can invalidate its enclosing result
+without deleting a sibling. A scoped patch keeps consumer definitions and
+reopens their validation. An order-only predecessor change does not establish
+that a rejected data binding changed.
+
+When rollback is necessary, the active block can restore a batch of exact
+originals with their guards, placement, phase and imports. All cited targets
+in the region must have changed first. A closed owner has narrower authority
+to recover a missing original pure child. An issued decision takes precedence.
+The same coordinator validates the candidate and journals the transition.
+Neither reuse nor the read-only review projection grants execution authority.
+Rejected proposals also retain an identity based on the position of fresh
+tasks and their actual bindings. Operation labels are descriptive. Transform
+instructions, accepted identities and original reconstruction IDs stay exact.
+
 When an implementation, discovery, fragment or scoped repair has more than eight inspected originals, the packed decision pins its selected requirements, direct producers, expected public outputs, current scope and outstanding prerequisite addresses. For a selected operation, its exact contract and selected schema pointers stay active. Reading more fields of that operation adds their originals to the grouped directory. The ownership fingerprint covers the same session, accepted plan, candidate, catalog, permissions and selection as the issued decision. Reading one entry or group returns the retained values in a read-only field. It does not populate the editable-path or typed-binding menus. Current judges still receive their independent review criteria.
 
 Step execution looks up retained operation contracts through one policy and identity check. Two different bodies under one operation and version remove the ambiguous choice from the menu and prevent binding, including after recovery. Intent and business-selection dispatch use the action fields from the issued schema.

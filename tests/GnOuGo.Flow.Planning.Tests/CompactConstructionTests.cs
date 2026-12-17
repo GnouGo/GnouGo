@@ -827,7 +827,7 @@ public sealed class CompactConstructionTests
             TaskIds = ["container", "first"], ClosedScopes = ["/tasks/container/body"],
             Step = new() { BlockId = scenario == "different-block" ? "unrelated" : "active" } });
         var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
-        var result = PlanningCompactConstruction.PrepareMissingRetainedChild(state);
+        var result = PlanningCompactConstruction.PrepareAcceptedTransition(state);
         if (scenario is "exact" or "matching-reselection")
         {
             var candidate = result!.Construction!.Candidate!;

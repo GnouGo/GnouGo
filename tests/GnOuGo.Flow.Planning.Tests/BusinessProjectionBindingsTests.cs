@@ -11,7 +11,7 @@ public sealed class BusinessProjectionBindingsTests
     [InlineData("dropped_dependency", true)]
     [InlineData("restored", false)]
     [InlineData("other_input", false)]
-    [InlineData("other_objective", false)]
+    [InlineData("other_objective", true)]
     [InlineData("other_phase", false)]
     [InlineData("survivor", false)]
     public async Task RebuildCannotAppendTheMissingOperationUnderAFreshIdentity(string scenario, bool duplicate)
@@ -49,13 +49,15 @@ public sealed class BusinessProjectionBindingsTests
     [InlineData("limited", 1)]
     [InlineData("unchanged", 0)]
     [InlineData("targeted", 0)]
-    [InlineData("value_consumer", 0)]
+    [InlineData("value_consumer", 2)]
+    [InlineData("diamond", 3)]
+    [InlineData("fanout", 2)]
     [InlineData("other_block", 0)]
     [InlineData("stale", 0)]
     [InlineData("missing_contract", 0)]
     [InlineData("disabled", 0)]
     [InlineData("stale_sources", 0)]
-    public async Task RepairedProducerRestoresOnlyExactOrderingDependentsInItsPendingBlock(string scenario, int count)
+    public async Task RepairedProducerReusesCompatibleDependentsInItsPendingBlock(string scenario, int count)
     {
         var (state, runtime) = await BusinessReviewProtocolTests.Ready();
         if (scenario == "disabled") state.Request.Options["automatic_correction"] = false;
@@ -70,13 +72,21 @@ public sealed class BusinessProjectionBindingsTests
         second.DependsOn = [first.Id];
         if (scenario == "value_consumer")
             first.Requires = new() { Kind = "present", Source = "compute" };
+        if (scenario is "diamond" or "fanout") second.DependsOn = ["compute"];
         state.Plan.Root.Tasks.AddRange([first, second]);
+        if (scenario == "diamond")
+        {
+            var join = Operation(contract.Id);
+            join.Id = "join";
+            join.DependsOn = [first.Id, second.Id];
+            state.Plan.Root.Tasks.Add(join);
+        }
         construction.Candidate = null;
         var originalHash = PlanningConstruction.Hash(state.Plan);
         var original = PlanningConstruction.Clone(state.Plan);
         var block = compact.CurrentBlockId!;
         construction.Checkpoints.Add(new() { Sequence = 1, PlanHash = originalHash,
-            TaskIds = ["compute", first.Id, second.Id], Step = new() { BlockId = block,
+            TaskIds = state.Plan.Root.Tasks.Select(task => task.Id).ToList(), Step = new() { BlockId = block,
                 Scope = "/root", OperationIds = [contract.Id] }, Fragment = new() { ["businessReviewPending"] = true } });
         var reviewState = BusinessReviewProtocolTests.Clone(state);
         var reviewConstruction = reviewState.Construction!;
@@ -109,8 +119,8 @@ public sealed class BusinessProjectionBindingsTests
         var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
         var next = PlanningCompactConstruction.PrepareAcceptedTransition(BusinessReviewProtocolTests.Clone(state), out var reason);
         Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
-        if (count == 0) { Assert.NotEqual("restore_unchanged_ordered_dependents", reason); return; }
-        Assert.Equal("restore_unchanged_ordered_dependents", reason);
+        if (count == 0) { Assert.NotEqual("restore_accepted_definitions", reason); return; }
+        Assert.Equal("restore_accepted_definitions", reason);
         var candidate = next!.Construction!.Candidate!;
         Assert.Equal(count, candidate.TaskIds.Count);
         Assert.Equal(PlanningConstruction.Hash(state.Plan), candidate.BaseHash);

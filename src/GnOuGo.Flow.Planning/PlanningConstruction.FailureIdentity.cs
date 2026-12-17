@@ -43,22 +43,65 @@ internal static partial class PlanningConstruction
             new(values.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
     }
 
-    internal static bool PreviouslyRejected(PlanningSession state, PlanningConstructionCandidate candidate, string? planHash = null)
+    // Normalize only fresh identities. Accepted IDs and reconstruction
+    // obligations are addresses, even if an operation happens to look alike.
+    private static string? EquivalentFailure(PlanningSession state, PlanningConstructionCandidate candidate, TaskPlan plan)
+    {
+        if (candidate.AuthorizedPaths is not null || candidate.TaskIds.Count == 0) return null;
+        var added = candidate.TaskIds.Except(state.Construction!.RebuildTasks.Select(task => task.Id), StringComparer.Ordinal)
+            .Except(state.Plan is null ? [] : new TaskPlanSymbols(state.Plan).Tasks.Keys, StringComparer.Ordinal)
+            .ToHashSet(StringComparer.Ordinal);
+        if (added.Count == 0) return null;
+        var normalized = Clone(plan);
+        var symbols = new TaskPlanSymbols(normalized);
+        if (symbols.InvalidIds.Count != 0 || !added.IsSubsetOf(symbols.Tasks.Keys)) return null;
+        var names = symbols.Tasks.Keys.Where(added.Contains).Select((id, index) => (id, index))
+            .ToDictionary(pair => pair.id, pair => "/new/" + pair.index.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparer.Ordinal);
+        foreach (var (task, _) in symbols.Tasks.Values)
+        {
+            if (names.TryGetValue(task.Id, out var name))
+            {
+                task.Id = name;
+                if (task.Kind == "operation")
+                {
+                    task.Objective = "";
+                    task.Inputs = task.Inputs.OrderBy(input => input.Name, StringComparer.Ordinal).ToList();
+                }
+            }
+            task.DependsOn = task.DependsOn.Select(id => names.GetValueOrDefault(id, id)).ToList();
+        }
+        foreach (var value in symbols.Values.Values.SelectMany(site => TaskPlanCompiler.Values(site.Value)))
+            if (value.Kind is "output" or "present" && value.Source is { } source && names.TryGetValue(source, out var name))
+                value.Source = name;
+        return "structural:" + FailureIdentity(state, candidate, Hash(normalized));
+    }
+
+    internal static bool PreviouslyRejected(PlanningSession state, PlanningConstructionCandidate candidate, string? planHash = null, TaskPlan? proposed = null)
     {
         var rejected = state.Construction!.FailedCandidates;
-        var identity = FailureIdentity(state, candidate, planHash);
-        return rejected.Contains(identity, StringComparer.Ordinal) ||
+        if (rejected.Count == 0) return false;
+        return Matches(FailureIdentity(state, candidate, planHash)) ||
+            rejected.Any(key => key.StartsWith("structural:", StringComparison.Ordinal)) &&
+            (proposed is not null || planHash is null) &&
+            EquivalentFailure(state, candidate, proposed ?? candidate.Plan) is { } equivalent && Matches(equivalent);
+
+        bool Matches(string identity) => rejected.Contains(identity, StringComparer.Ordinal) ||
             rejected.Contains(SelectionFailureIdentity(state, identity), StringComparer.Ordinal);
     }
 
     internal static void RecordRejection(PlanningSession state, PlanningConstructionCandidate candidate)
     {
-        var identity = FailureIdentity(state, candidate);
-        if (candidate.Diagnostics.Count > 0 && candidate.Diagnostics.All(finding =>
-            finding.Code == PlanningCommitments.MissingOperation && finding.Rule == SelectedOperationRule))
-            identity = SelectionFailureIdentity(state, identity);
-        if (!state.Construction!.FailedCandidates.Contains(identity, StringComparer.Ordinal))
-            state.Construction.FailedCandidates.Add(identity);
+        var selected = candidate.Diagnostics.Count > 0 && candidate.Diagnostics.All(finding =>
+            finding.Code == PlanningCommitments.MissingOperation && finding.Rule == SelectedOperationRule);
+        Record(FailureIdentity(state, candidate));
+        if (EquivalentFailure(state, candidate, candidate.Plan) is { } equivalent) Record(equivalent);
+
+        void Record(string identity)
+        {
+            if (selected) identity = SelectionFailureIdentity(state, identity);
+            if (!state.Construction!.FailedCandidates.Contains(identity, StringComparer.Ordinal))
+                state.Construction.FailedCandidates.Add(identity);
+        }
     }
 
     private static string SelectionFailureIdentity(PlanningSession state, string identity)

@@ -209,7 +209,7 @@ internal static partial class PlanningCompactConstruction
             state.Diagnostics.Any(diagnostic => diagnostic.Required) ||
             checkpoint.Step?.BoundaryTransitions is not { Count: > 0 } claims || checkpoint.InvalidatedTaskIds.Count != 0 ||
             state.Plan is null || state.Plan.Choices.Any(choice => choice.Selected is null) ||
-            !RebuildTasksPresent(state, state.Plan)) return null;
+            HasUnfinishedRebuild(state)) return null;
         var baseline = PlanningConstruction.Hash(state.Plan);
         var review = HybridWorkflowPlanner.ReviewedCheckpoint(state, checkpoint);
         if (review is null && !AcceptedBlockCheckpointAuthority(state, checkpoint) ||

@@ -84,9 +84,10 @@ internal static partial class PlanningCompactConstruction
         {
             feedback["rollbackTaskIds"] = List(targets);
             var impacts = new JsonArray();
+            var graph = new TaskPlanDependencies(new TaskPlanSymbols(state.Plan!), state.Catalog);
             foreach (var target in targets)
             {
-                var affected = PlanningConstruction.RollbackImpact(state.Plan!, target);
+                var affected = graph.Impact([target]).Affected.Order(StringComparer.Ordinal).ToArray();
                 var impact = new JsonObject { ["taskId"] = target, ["rebuildTaskIds"] = List(affected) };
                 if (System.Text.Encoding.UTF8.GetByteCount(impacts.ToJsonString()) +
                     System.Text.Encoding.UTF8.GetByteCount(impact.ToJsonString()) > ContractDescriptionPageSize) break;
@@ -154,8 +155,8 @@ internal static partial class PlanningCompactConstruction
 
         if (review?["pendingRepairPaths"] is not JsonArray paths) return [];
 
+        if (HasUnfinishedRebuild(state)) return [];
         var symbols = new TaskPlanSymbols(state.Plan!);
-        if (state.Construction.RebuildTasks.Any(task => !symbols.Tasks.ContainsKey(task.Id))) return [];
         return paths.Select(path => path?.ToString().Split('/')).OfType<string[]>()
             .Where(parts => parts.Length >= 4 && parts[0] == "" && parts[1] == "tasks" && parts[3] != "requires" &&
                 symbols.Tasks.TryGetValue(parts[2], out var task) && task.Scope.Path == compact.ReplacementScope)

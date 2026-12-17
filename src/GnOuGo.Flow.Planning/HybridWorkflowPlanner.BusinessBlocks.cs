@@ -265,7 +265,7 @@ public sealed partial class HybridWorkflowPlanner
         {
             var seeds = tasks.Concat(candidate.TaskIds.Where(id => targets.Contains(id, StringComparer.Ordinal))).ToArray();
             if (seeds.Length == 0 || seeds.Any(id => !current.Tasks.ContainsKey(id))) return;
-            var affected = PlanningConstruction.DependentTaskRegion(candidate.Plan, seeds).Unavailable;
+            var affected = new TaskPlanDependencies(current).Impact(seeds, includeOrder: false).Unavailable;
             foreach (var target in citedReturns)
             {
                 var name = target[7..];

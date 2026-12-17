@@ -102,7 +102,7 @@ public sealed partial class HybridWorkflowPlanner
             if (!ReplaceOperand(guard, sources, ref reference) || reference is null ||
                 !NullableGuardReplacement(reference, guard, sources) || !PreservesNullableGuard(original, guard, sources)) return null;
         }
-        if (PlanningConstruction.PreviouslyRejected(state, draft, PlanningConstruction.Hash(revised))) return null;
+        if (PlanningConstruction.PreviouslyRejected(state, draft, PlanningConstruction.Hash(revised), revised)) return null;
         PlanningConstruction.PreserveAccepted(state, revised);
         var validation = TaskPlanCompiler.ValidateConstruction(revised, state.Catalog!, state.Request,
             draft.OpenScopes.ToHashSet(StringComparer.Ordinal), declaredOutputs: state.Requirements?.Outputs);

@@ -14,7 +14,7 @@ internal static class PlanningBusinessProjection
         var candidate = construction.Candidate!;
         var plan = candidate.Plan;
         var symbols = new TaskPlanSymbols(plan);
-        var selected = ReviewedTaskIds(state, global);
+        var selected = ReviewedTaskIds(state, global, symbols);
         var groups = new HashSet<string>(StringComparer.Ordinal);
         var invokedGroups = new HashSet<string>(StringComparer.Ordinal);
         var pending = new Queue<string>(selected);
@@ -33,37 +33,33 @@ internal static class PlanningBusinessProjection
         // A public result can also be validated, written and checked by
         // downstream tasks in its accepted fragment. Show this behavior to a
         // local reviewer without expanding ReviewedTaskIds or any edit paths.
-        if (!global && candidate.Extension.Scope == "/root")
+        if (!global && candidate.Extension.Scope == "/root" && plan.Root.Outputs.Count > 0)
         {
+            var graph = new TaskPlanDependencies(symbols, state.Catalog);
             foreach (var producer in plan.Root.Outputs.SelectMany(output => TaskPlanCompiler.Values(output.Value))
                 .Where(value => value.Kind is "output" or "present").Select(value => value.Source).OfType<string>()
                 .Distinct(StringComparer.Ordinal))
             {
                 var checkpoint = PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, producer);
                 if (checkpoint is null && !candidate.TaskIds.Contains(producer)) continue;
-                var consumers = plan.Root.Tasks.Where(task => candidate.TaskIds.Contains(task.Id) ||
-                        PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, task.Id) is { } owner &&
-                        (owner == checkpoint || owner.Step?.BlockId is { } block &&
-                            (block == checkpoint?.Step?.BlockId || block == construction.Compact?.CurrentBlockId)))
-                    .SelectMany(task =>
-                    {
-                        var owner = PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, task.Id);
-                        return Dependencies(task).Where(source => candidate.TaskIds.Contains(task.Id) ||
-                            owner?.ImportedTaskIds.Contains(source) == true ||
-                            PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, source) == owner)
-                            .Select(source => (source, task.Id));
-                    })
-                    .ToLookup(edge => edge.source, edge => edge.Id, StringComparer.Ordinal);
                 var connected = new HashSet<string>(StringComparer.Ordinal) { producer };
                 var frontier = new Queue<string>();
                 frontier.Enqueue(producer);
                 while (frontier.TryDequeue(out var source))
-                    foreach (var consumer in consumers[source])
-                        if (connected.Add(consumer))
-                        {
-                            Include(consumer);
-                            frontier.Enqueue(consumer);
-                        }
+                    foreach (var (consumer, kind) in graph.Consumers(source))
+                    {
+                        if (kind == TaskDependency.Scope || connected.Contains(consumer) ||
+                            symbols.Tasks[consumer].Scope.Path != "/root" || symbols.Phase(consumer) != "tasks") continue;
+                        var owner = PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, consumer);
+                        if (!candidate.TaskIds.Contains(consumer) && (owner is null ||
+                            owner != checkpoint && (owner.Step?.BlockId is not { } block ||
+                                block != checkpoint?.Step?.BlockId && block != construction.Compact?.CurrentBlockId) ||
+                            !owner.ImportedTaskIds.Contains(source) &&
+                            PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, source) != owner)) continue;
+                        connected.Add(consumer);
+                        Include(consumer);
+                        frontier.Enqueue(consumer);
+                    }
             }
         }
         while (pending.TryDequeue(out var id))
@@ -77,7 +73,7 @@ internal static class PlanningBusinessProjection
                 foreach (var value in scope.Source.Outputs.SelectMany(output => TaskPlanCompiler.Values(output.Value)))
                     if (value.Kind is "output" or "present" && value.Source is { } producer) Include(producer);
             }
-            foreach (var dependency in Dependencies(entry.Task))
+            foreach (var dependency in PlanningConstruction.References(entry.Task))
                 Include(dependency);
             for (var scope = entry.Scope; scope is not null; scope = scope.Parent)
             {
@@ -254,8 +250,6 @@ internal static class PlanningBusinessProjection
             context["evidence"] = new JsonObject(evidence.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Evidence(pair.Value))));
         return context;
 
-        static IEnumerable<string> Dependencies(PlanTask task) => task.DependsOn.Concat(TaskPlanCompiler.Values(task)
-            .Where(value => value.Kind is "output" or "present").Select(value => value.Source).OfType<string>());
         void Include(string id) { if (selected.Add(id)) pending.Enqueue(id); }
         static bool InGroup(TaskPlanSymbols.Scope scope)
         {
@@ -319,11 +313,11 @@ internal static class PlanningBusinessProjection
         return result;
     }
 
-    internal static HashSet<string> ReviewedTaskIds(PlanningSession state, bool global)
+    internal static HashSet<string> ReviewedTaskIds(PlanningSession state, bool global, TaskPlanSymbols? symbols = null)
     {
         var construction = state.Construction!;
         var candidate = construction.Candidate!;
-        var symbols = new TaskPlanSymbols(candidate.Plan);
+        symbols ??= new TaskPlanSymbols(candidate.Plan);
         var selected = global ? symbols.Tasks.Keys.ToHashSet(StringComparer.Ordinal)
             : candidate.TaskIds.ToHashSet(StringComparer.Ordinal);
         if (!global)

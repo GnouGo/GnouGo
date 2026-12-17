@@ -132,7 +132,7 @@ internal static partial class PlanningConstruction
             var snapshot = found ? DefectSnapshot(DefectProjection(current)) : null;
             var status = !sameBasis || !sameSource ? "basis_changed" : !sameClaims ? "claims_changed" : !found ? "unverified" :
                 entry["before"]?["hash"]?.ToString() == snapshot!["hash"]!.ToString() ? "unchanged" : "changed";
-            if (status == "unchanged" && DefectDependencyChanged(candidate, witness, selector, currentContext)) status = "dependency_changed";
+            if (status == "unchanged" && DefectDependencyChanged(candidate, witness, selector, priorContext, currentContext)) status = "dependency_changed";
             if (status == "unchanged" && DefectCompositionChanged(state, witness, entry, priorContext, currentContext)) status = "composition_changed";
             var progress = new JsonObject
             {
@@ -283,15 +283,13 @@ internal static partial class PlanningConstruction
     }
 
     private static bool DefectDependencyChanged(PlanningConstructionCandidate candidate, JsonObject witness,
-        JsonArray? selector, JsonObject current)
+        JsonArray? selector, JsonObject? prior, JsonObject current)
     {
         if (selector?.ElementAtOrDefault(1) is not JsonObject subject || subject["value"]?.ToString() is not { } consumer) return false;
         var output = selector[0]?.ToString() == "publicOutputs" && subject["key"]?.ToString() == "name";
         if (!output && (selector[0]?.ToString() != "actions" || subject["key"]?.ToString() != "id")) return false;
         // Use the exact retained review, not the accepted baseline: a second
         // ineffective patch cannot reuse progress made before the latest finding.
-        var prior = candidate.Reviews.Select(review => review["context"]).OfType<JsonObject>()
-            .FirstOrDefault(context => DefectHash(context) == witness["contextHash"]?.ToString());
         if (prior?["actions"] is not JsonArray originals || current["actions"] is not JsonArray actions) return false;
         var symbols = new TaskPlanSymbols(candidate.Plan);
         var cited = (witness["findings"] as JsonArray ?? []).OfType<JsonObject>()
@@ -307,7 +305,7 @@ internal static partial class PlanningConstruction
         // exports, controls and called groups. This permits renewed review only;
         // neither changed dependencies nor changed bytes resolve a finding.
         if (changed.Length == 0) return false;
-        var region = DependentTaskRegion(candidate.Plan, changed);
+        var region = new TaskPlanDependencies(symbols).Impact(changed, includeOrder: false);
         if (!output) return region.Affected.Contains(consumer);
         return candidate.Plan.Root.Outputs.SingleOrDefault(item => item.Name == consumer) is { } binding &&
             TaskPlanCompiler.Values(binding.Value).Any(value => value.Kind is "output" or "present" &&
