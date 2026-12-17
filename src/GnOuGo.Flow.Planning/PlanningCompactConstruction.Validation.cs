@@ -127,20 +127,16 @@ internal static partial class PlanningCompactConstruction
                 .SelectMany(id => TaskPlanRevisions.Tasks(new TaskScope { Tasks = [symbols.Tasks[id].Task] }))
                 .Where(accepted => accepted.Kind == "foreach").Select(accepted => OutputSelection(accepted.Items))
                 .OfType<string>().ToHashSet(StringComparer.Ordinal);
-            // A checked value may forward a control result through several ports. Follow
-            // only the binding of that output; a guard or sibling output is not its data.
             var accepted = BlockCheckpoints(state).SelectMany(checkpoint => checkpoint.TaskIds).ToHashSet(StringComparer.Ordinal);
             var scope = symbols.Scopes.Single(scope => scope.Path == step.Scope).Source;
-            foreach (var producer in scope.Tasks.Where(task => task.Kind == "value" && accepted.Contains(task.Id)))
-                AddForwardedExports(producer);
             foreach (var task in candidate.Extension.Tasks.Concat(candidate.Extension.Always))
             {
-                if (task.Kind == "value") AddForwardedExports(task);
+                if (task.Kind == "value") AddForwardedExports(controlExports, task);
                 if (!NestedControlKinds.Contains(task.Kind, StringComparer.Ordinal) || task.Kind == step.Kind) continue;
                 if (task.Kind == "foreach" && OutputSelection(task.Items) is { } collection &&
                     (iteratedCollections.Contains(collection) || ReusesSelectedTransformInput(task.Items!, collection))) continue;
                 var contribution = new TaskPlanSymbols(new TaskPlan { Root = new() { Tasks = [task] } });
-                if (!contribution.Values.Values.Any(site => ReadsControlExport(site.Value)))
+                if (!contribution.Values.Values.Any(site => ReadsControlExport(controlExports, site.Value)))
                     PlanningConstruction.Fail("CONSTRUCTION_STEP_INVALID", "/tasks/" + task.Id,
                         "Bind a control export from this implementation step. A separate loop may reuse its original iteration source or a selected control export already consumed by a transform in this step.");
             }
@@ -159,15 +155,6 @@ internal static partial class PlanningCompactConstruction
                 var boundaries = symbols.Scopes.Where(boundary => boundary.Owner == producer.Task).ToArray();
                 return boundaries.All(boundary => !state.Construction!.OpenScopes.Contains(boundary.Path, StringComparer.Ordinal)) &&
                     boundaries.Any(boundary => boundary.Source.Outputs.Any(output => output.Name == port));
-            }
-
-            bool ReadsControlExport(TaskValue binding) => TaskPlanCompiler.Values(binding).Any(value =>
-                value is { Kind: "output", Source: { } source, Port: { } port } && controlExports.Contains((source, port)));
-
-            void AddForwardedExports(PlanTask producer)
-            {
-                foreach (var output in producer.Outputs)
-                    if (ReadsControlExport(output.Value)) controlExports.Add((producer.Id, output.Name));
             }
 
             static string? OutputSelection(TaskValue? items)

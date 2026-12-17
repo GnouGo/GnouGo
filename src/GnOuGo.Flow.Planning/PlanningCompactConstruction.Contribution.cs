@@ -49,9 +49,9 @@ internal static partial class PlanningCompactConstruction
         if (block.RequirementIds.Count == 0) return Skip("no_obligation");
         if (discovery ? !construction.OpenScopes.Contains(selected!.Scope) : construction.OpenScopes.Count != 1)
             return Skip("scope");
-        if (state.StrategyAttempts?.LastOrDefault() is { } last && last["phase"]?.ToString() == purpose &&
-            last["strategy"]?["action"]?[field] is JsonObject previous && previous["kind"]?.ToString() == "navigate" &&
-            last["cycleBasis"]?.ToString() == DecisionBasis(state))
+        // Reading an archived page only changes the viewport. Keep the requested
+        // binding choices until a substantive decision or new evidence intervenes.
+        if (NavigationRequested(state, purpose, field))
             return Skip("requested_navigation");
 
         var budget = PlanningConstructionPhasePolicies.Resolve(state.Request, PlanningConstruction.DraftPurpose);

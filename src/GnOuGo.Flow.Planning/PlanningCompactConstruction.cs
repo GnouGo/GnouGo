@@ -853,6 +853,14 @@ internal static partial class PlanningCompactConstruction
             ["diagnostics"] = PlanningJsonTransport.Diagnostics(diagnostics),
             ["rebuild"] = RebuildDirectory(state)
         };
+        if (NestedControlKinds.Contains(step.Kind, StringComparer.Ordinal) && BlockCheckpoints(state).Any())
+        {
+            BusinessFragmentKinds(state, out var exports, out _);
+            if (exports.Count > 0)
+                context["controlExports"] = new JsonArray(exports.OrderBy(pair => pair.Id, StringComparer.Ordinal)
+                    .ThenBy(pair => pair.Port, StringComparer.Ordinal).Select(pair =>
+                        (JsonNode)new JsonObject { ["source"] = pair.Id, ["port"] = pair.Port }).ToArray());
+        }
         // Before a draft exists, binding synthesizes every selected operation for
         // every requirement. Those are block goals, not per-fragment obligations.
         // Keep explicitly authored result bindings and actual candidate commitments;

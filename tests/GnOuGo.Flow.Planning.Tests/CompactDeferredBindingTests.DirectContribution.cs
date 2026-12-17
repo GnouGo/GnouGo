@@ -127,6 +127,47 @@ public sealed partial class CompactDeferredBindingTests
         Assert.NotNull(request.StructuredOutputSchema!["properties"]?["step"]);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RequestedNavigationSurvivesHistoryPagingButEndsAtANewDecision(bool discovery)
+    {
+        var (state, _) = Ready();
+        var contract = Contract();
+        AddContract(state, contract);
+        if (discovery)
+            state.Discovery.Pages.Add(new("source", null, [new(contract.Id, "source", contract.Method!, contract.Description,
+                contract.StepType, contract.EffectKind, contract.Version, Operation: TaskOperations.Describe(contract))], null, Query: Objective));
+        var purpose = discovery ? PlanningCompactConstruction.DiscoveryPurpose : PlanningCompactConstruction.ImplementationPurpose;
+        var originals = state.Construction!.Evidence = new JsonObject();
+        for (var index = 0; index < 12; index++)
+            originals["task:prior_" + index] = new JsonObject { ["id"] = "prior_" + index };
+        originals["contract:read@v1"] = PlanningCompactConstruction.LoadContractEvidence(state, "contract:read@v1", false);
+        if (!discovery) state.Construction.Compact!.CurrentStep = null;
+        var initial = PlanningConstruction.Hash(state.Plan);
+        LLMRequest Menu() => discovery ? PlanningCompactConstruction.DiscoveryRequest(state) : PlanningCompactConstruction.ImplementationRequest(state);
+        LLMRequest Offer() => PlanningCompactConstruction.OfferContribution(state, Menu, purpose);
+        Assert.NotNull(OriginalContext(Offer())["contributionScope"]);
+        PlanningProgress.AssessAttempt(state, purpose, new JsonObject
+        {
+            [discovery ? "binding" : "step"] = new JsonObject { ["kind"] = "navigate", ["need"] = "contract" }
+        }, "navigate");
+        for (var index = 0; index < 3; index++)
+        {
+            var page = OriginalContext(Offer());
+            Assert.Null(page["contributionScope"]);
+            var address = page["retainedEvidence"]!["items"]![0]!["items"]![index]!["evidence"]!.ToString();
+            PlanningProgress.AssessAttempt(state, purpose, new JsonObject { ["evidenceRequests"] = new JsonArray(address) }, "read-" + index);
+            PlanningConstruction.LoadEvidence(state, [address], purpose: purpose);
+            state = PlannerFixture.Clone(state);
+            Assert.Null(OriginalContext(Offer())["contributionScope"]);
+            Assert.Equal(initial, PlanningConstruction.Hash(state.Plan));
+            Assert.Null(state.Construction!.Candidate);
+        }
+        state.Catalog!.AllowedStepTypes.Add("value");
+        Assert.NotNull(OriginalContext(Offer())["contributionScope"]);
+    }
+
     [Fact]
     public void DirectedDraftPreparesExactReferencesWithoutRecordingModelReads()
     {

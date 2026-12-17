@@ -47,7 +47,8 @@ internal static partial class PlanningCompactConstruction
         var definitions = PlanningSchemas.ConstructionDefinitions(state, kind);
         var tasks = definitions["task"]!["anyOf"]!.AsArray();
         tasks.Clear();
-        var kinds = BusinessFragmentKinds(state);
+        var kinds = BusinessFragmentKinds(state, out var controlExports, out var sequenceGuardSources);
+        var semantics = DraftSemantics(state, step, kinds, controlExports, sequenceGuardSources);
         // The contribution chooses its anchor by declaring it. The resulting
         // concrete step still goes through ordinary anchor validation.
         if (direct) kinds.UnionWith(NestedControlKinds);
@@ -257,7 +258,7 @@ internal static partial class PlanningCompactConstruction
         }
         // Compact removes presentation annotations from the shared grammar. Put
         // back only the semantics needed by this selected kind and scope.
-        projected["description"] = DraftSemantics(state, step) + " " + PlanningConditionGroups.Guidance;
+        projected["description"] = semantics + " " + PlanningConditionGroups.Guidance;
         if (eligible.Length > 0 && State(state).SuspendedSteps?.LastOrDefault(Active) is { Status: "waiting" })
             projected["description"] += " Associate the retained prerequisite with its exact producer output or field in continuationBinding. Review confirms its meaning. wholeResultMismatch names a required field outside that consumer's type. For partial work, keep the producer, use a null binding and continue in scope.";
         if (eligible.Length > 0 && ResumedConsumerParent(state) is not null)
@@ -350,8 +351,14 @@ internal static partial class PlanningCompactConstruction
 
     internal static string DraftSemantics(PlanningSession state, PlanningConstructionStep step)
     {
-        var scope = new TaskPlanSymbols(state.Plan ?? new TaskPlan()).Scopes.SingleOrDefault(s => s.Path == step.Scope);
         var kinds = BusinessFragmentKinds(state, out var controlExports, out var sequenceGuardSources);
+        return DraftSemantics(state, step, kinds, controlExports, sequenceGuardSources);
+    }
+
+    private static string DraftSemantics(PlanningSession state, PlanningConstructionStep step, HashSet<string> kinds,
+        HashSet<(string Id, string Port)> controlExports, HashSet<string> sequenceGuardSources)
+    {
+        var scope = new TaskPlanSymbols(state.Plan ?? new TaskPlan()).Scopes.SingleOrDefault(s => s.Path == step.Scope);
         // The issued fragment can compose nested controls even when its selected
         // anchor is a different control or a reusable group. Its semantics must
         // cover those reachable shapes, just like its strict grammar does.
@@ -363,7 +370,7 @@ internal static partial class PlanningCompactConstruction
         var hints = new List<string> { ReusableGroupSemantics,
             step.ExpectedOutputs.Count > 0 ? SelectedExpectationsSemantics : "Preserve original outcomes, cleanup, task objectives and literals." };
         if (controlExports.Count > 0)
-            hints.Add("At this scope bind an export of a control accepted in this implementation step. A separate loop may reuse its original iteration source or a selected export from a closed control in this block already read by a transform in this step.");
+            hints.Add("Each new top-level control of a different kind in this scope must read an output from controlExports, directly or via a forwarded value. Ordering alone is insufficient. A separate loop may reuse its original iteration source or a selected export from a closed control in this block already read by a transform in this step.");
         if (sequenceGuardSources.Count > 0)
             hints.Add("Place a conditional directly in this scope when its condition reads an output of the preceding accepted fragment. That dependency orders the work. A separate sequence can supply its own export or cleanup boundary.");
         if (SupportsBusinessFragment(step.Kind))

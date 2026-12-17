@@ -347,3 +347,19 @@ The read streak also reports measured request duration when available. It counts
 During a read streak, the next response schema omits retained item and page reads whose complete original values are already visible. A compacted value, a partially visible page and a directory continuation remain available. Historical response validation still uses the schema issued for that request.
 
 If business selection has read an entire authenticated source page, it can reuse the clauses already present in that page. It exposes ordered UTF-8 byte lengths when the indexed clause sequence reconstructs the complete original. A different page version or incomplete sequence keeps the individual reads available.
+
+### Navigation and control exports
+
+A direct contribution can request staged navigation. Reading a retained page
+keeps those choices visible across checkpoints of the same decision. A new
+selection, substantive evidence, an updated step or a changed contract ends
+that browsing sequence. Page comparison and navigation use the same phase,
+block, useful state and decision identity. An issued call keeps its original
+request after a restart.
+
+When a continuation can introduce another kind of control at the selected
+scope, the draft exposes `controlExports`. Each source and port comes from
+a closed control of this implementation or a value that forwards its data.
+Guards, ordering edges and unrelated sibling outputs cannot justify a data
+binding. The existing loop rules, ordinary visibility checks, compiler and
+business review still apply.

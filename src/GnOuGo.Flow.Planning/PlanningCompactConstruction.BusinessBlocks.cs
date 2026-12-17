@@ -59,7 +59,13 @@ internal static partial class PlanningCompactConstruction
                                     anchorHasExports |= site.Task.Kind == step.Kind;
                                 }
                         }
-                    if (anchorHasExports) kinds.UnionWith(NestedControlKinds.Where(kind => kind != step.Kind));
+                    if (anchorHasExports)
+                    {
+                        kinds.UnionWith(NestedControlKinds.Where(kind => kind != step.Kind));
+                        var accepted = checkpoints.SelectMany(checkpoint => checkpoint.TaskIds).ToHashSet(StringComparer.Ordinal);
+                        foreach (var task in symbols.Scopes.Single(site => site.Path == step.Scope).Source.Tasks)
+                            if (task.Kind == "value" && accepted.Contains(task.Id)) AddForwardedExports(controlExports, task);
+                    }
                     else controlExports.Clear();
                     if (!anchorConstructed && step.Kind == "sequence" &&
                         ContinuedCheckpoint(state, step) is { InvalidatedTaskIds.Count: 0 } prior &&
@@ -73,6 +79,17 @@ internal static partial class PlanningCompactConstruction
             }
         }
         return kinds;
+    }
+
+    // Trace only the value of the named output. Neither a sibling port nor a guard forwards data.
+    private static bool ReadsControlExport(HashSet<(string Id, string Port)> exports, TaskValue binding) =>
+        TaskPlanCompiler.Values(binding).Any(value => value is { Kind: "output", Source: { } source, Port: { } port } &&
+            exports.Contains((source, port)));
+
+    private static void AddForwardedExports(HashSet<(string Id, string Port)> exports, PlanTask producer)
+    {
+        foreach (var output in producer.Outputs)
+            if (ReadsControlExport(exports, output.Value)) exports.Add((producer.Id, output.Name));
     }
 
     internal static bool CanFinishContinuedBlock(PlanningSession state, PlanningConstructionExtension extension) =>

@@ -599,6 +599,12 @@ public sealed class CoherentBusinessFragmentTests
             }
             accepted = new() { Kind = "output", Source = "forward", Port = "quantity" };
         }
+        var ports = PlanningCompactConstruction.Context(state)["controlExports"]!.AsArray()
+            .Select(port => (port!["source"]!.ToString(), port["port"]!.ToString())).ToArray();
+        Assert.Contains(("choose", "result"), ports);
+        Assert.Equal(forwardThroughValues && !sameFragment, ports.Contains(("forward", "quantity")));
+        Assert.DoesNotContain(("forward", "other"), ports);
+        Assert.DoesNotContain(("verify", "unrelated"), ports);
         if (predicateOperand)
             consumer.Requires = new() { Kind = "predicate", Predicate = "not_equal",
                 Items = [accepted, new() { Kind = "number", Number = -1 }] };
@@ -621,6 +627,7 @@ public sealed class CoherentBusinessFragmentTests
             PlanningCompactConstruction.ValidateExtension(state, PlanningConstruction.Apply(state, extension))).Diagnostics,
             diagnostic => diagnostic.Code == "CONSTRUCTION_STEP_INVALID");
         state.Construction!.OpenScopes.Add("/tasks/choose/body");
+        Assert.Null(PlanningCompactConstruction.Context(state)["controlExports"]);
         Assert.DoesNotContain("sequence", PlanningCompactConstruction.BusinessFragmentKinds(state));
     }
 

@@ -239,21 +239,38 @@ internal static partial class PlanningCompactConstruction
         return ModelRequestAdmission.EstimateTokens(measure(trial)) <= phase.MaxInputTokens ? trial : request;
     }
 
-    private static IEnumerable<string> PreviousHistoryReads(PlanningSession state, string purpose, string selected)
+    private static IEnumerable<JsonObject> RecentDecisions(PlanningSession state, string purpose)
     {
-        if (!PlanningOptimizationThresholds.RepeatsAdvisory(state) || state.RequestMeasurements is null ||
-            state.StrategyAttempts is not { Count: >= 2 } attempts || attempts[^1]["usefulState"]?.ToString() is not { } basis)
-            yield break;
+        if (state.StrategyAttempts is not { Count: > 0 } attempts || attempts[^1]["usefulState"]?.ToString() is not { } useful) yield break;
         var block = State(state).CurrentBlockId;
+        var basis = attempts[^1]["cycleBasis"]?.ToString();
         for (var i = attempts.Count - 1; i >= 0; i--)
         {
             var attempt = attempts[i];
-            if (attempt["usefulState"]?.ToString() != basis || attempt["phase"]?.ToString() != purpose ||
-                attempt["blockId"]?.ToString() != block ||
-                attempt["strategy"]?["action"]?["evidenceRequests"] is not JsonArray { Count: 1 } read ||
-                read[0]?.ToString() is not { } token) yield break;
-            if (i < attempts.Count - 1) yield return token;
-            else if (token != selected) yield break;
+            if (attempt["usefulState"]?.ToString() != useful || attempt["phase"]?.ToString() != purpose ||
+                attempt["blockId"]?.ToString() != block || attempt["cycleBasis"]?.ToString() != basis ||
+                attempt["strategy"]?["action"] is not JsonObject action) yield break;
+            yield return action;
+        }
+    }
+
+    private static string? HistoryRead(JsonObject action) =>
+        action["evidenceRequests"] is JsonArray { Count: 1 } read && read[0]?.ToString() is { } token &&
+        token.StartsWith(HistoryPrefix, StringComparison.Ordinal) ? token : null;
+
+    private static bool NavigationRequested(PlanningSession state, string purpose, string field) =>
+        RecentDecisions(state, purpose).FirstOrDefault(action => HistoryRead(action) is null)?[field] is JsonObject choice &&
+        choice["kind"]?.ToString() == "navigate" && state.StrategyAttempts![^1]["cycleBasis"]?.ToString() == DecisionBasis(state);
+
+    private static IEnumerable<string> PreviousHistoryReads(PlanningSession state, string purpose, string selected)
+    {
+        if (!PlanningOptimizationThresholds.RepeatsAdvisory(state) || state.RequestMeasurements is null) yield break;
+        var first = true;
+        foreach (var action in RecentDecisions(state, purpose))
+        {
+            if (HistoryRead(action) is not { } token || first && token != selected) yield break;
+            if (!first) yield return token;
+            first = false;
         }
     }
 
