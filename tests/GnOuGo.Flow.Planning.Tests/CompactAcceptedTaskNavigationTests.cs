@@ -2198,6 +2198,49 @@ public sealed class CompactAcceptedTaskNavigationTests
     }
 
 
+    [Fact]
+    public async Task MandatoryDraftPagesSeveralOutputDirectoriesInOneMeasuredPass()
+    {
+        var state = await ArtifactProducerState();
+        state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.OperationIds = ["allocate", "inspect"];
+        state.Catalog!.Capabilities.Single(c => c.Id == "inspect").OutputSchema =
+            new JsonObject { ["type"] = "object", ["properties"] = new JsonObject() };
+        step.Inputs = [TaskArtifactBindingTests.Reference("make", "handle")];
+        foreach (var capability in state.Catalog!.Capabilities.Where(c => step.OperationIds.Contains(c.Id)))
+            for (var index = 0; index < 17; index++)
+                capability.OutputSchema!["properties"]!["extra_" + index] = new JsonObject { ["type"] = "string" };
+        AuthorAllowance(state, 8000);
+        state.Construction.Evidence = new JsonObject { ["task:make"] = new JsonObject { ["objective"] = new string('a', 28000) } };
+        var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
+        var measured = 0;
+        using var root = new System.Diagnostics.Activity("multiple-directories").Start();
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = source => source == PlanningModelCalls.Timing,
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) => System.Diagnostics.ActivitySamplingResult.AllData,
+            ActivityStarted = activity =>
+            {
+                if (activity.OperationName == "prepare_model_request" && activity.TraceId == root.TraceId) measured++;
+            }
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+        var request = PlanningConstruction.DraftRequest(state, repair: false);
+        var context = PlanningRepairPatch.RequestContext(request);
+        var operations = context["operations"]!.AsArray();
+        Assert.Equal(2, operations.Count);
+        foreach (var contract in operations)
+        {
+            Assert.True(contract!["outputsOmitted"]!.GetValue<int>() >= 17);
+            Assert.StartsWith("port-page:" + contract["id"] + "@v1:/output:", contract["nextPorts"]!.ToString());
+        }
+        Assert.Contains(operations, op => op!["id"]!.ToString() == "allocate" &&
+            op["outputs"]!.AsArray().Any(row => row!["name"]!.ToString() == "handle"));
+        Assert.InRange(measured, 1, 10);
+        Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
+    }
+
     private static async Task<PlanningSession> ArtifactProducerState()
     {
         var state = Ready("/root");

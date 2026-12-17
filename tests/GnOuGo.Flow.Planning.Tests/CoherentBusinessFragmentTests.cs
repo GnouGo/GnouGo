@@ -917,6 +917,45 @@ public sealed class CoherentBusinessFragmentTests
     }
 
     [Fact]
+    public async Task BranchExportsAcceptOrderedBooleanGroupsAsCanonicalValues()
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        state.Construction!.Candidate = null;
+        state.Construction.Compact!.CurrentStep!.Kind = "conditional";
+        TaskScope Result(bool value) => new() { Outputs = [new("eligible", new() { Kind = "boolean", Boolean = value })] };
+        var extension = new PlanningConstructionExtension
+        {
+            Scope = "/root", RequirementIds = ["work"], CompleteBlock = false,
+            Tasks = [new() { Id = "choose", Kind = "conditional", Objective = "Check eligibility.",
+                Condition = new() { Kind = "boolean", Boolean = true }, Body = Result(true), Otherwise = Result(false) }]
+        };
+        var schema = PlanningCompactConstruction.DraftSchema(state);
+        var response = new JsonObject { ["extension"] = PlanningConstruction.Node(extension, PlanningJsonContext.Default.PlanningConstructionExtension) };
+        var wire = PlanningCorpus.Transport(response, schema, schema)!;
+        Assert.Empty(PlanningContractValidation.ValidateInstance(wire, schema));
+        var task = wire["extension"]!["tasks"]![0]!;
+        var output = task["body"]!["outputs"]![0]!;
+        output["value"] = JsonNode.Parse("""
+            {"all":[{"kind":"boolean","boolean":true},
+                {"any":[{"kind":"boolean","boolean":false},{"kind":"boolean","boolean":true}]},
+                {"kind":"boolean","boolean":false}]}
+            """);
+        Assert.Empty(PlanningContractValidation.ValidateInstance(wire, schema));
+        var original = output["value"]!.DeepClone();
+        output["value"]!["all"]![1] = JsonNode.Parse("""{"kind":"number","number":1}""");
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(wire, schema));
+        output["value"] = original;
+        PlanningConstruction.RestoreTaskDeclarations(wire["extension"]!.AsObject());
+        var canonical = output["value"]!;
+        Assert.Equal("and", canonical["predicate"]!.ToString());
+        Assert.True(canonical["items"]![0]!["boolean"]!.GetValue<bool>());
+        Assert.Equal("or", canonical["items"]![1]!["items"]![0]!["predicate"]!.ToString());
+        Assert.False(canonical["items"]![1]!["items"]![1]!["boolean"]!.GetValue<bool>());
+        Assert.False(task["otherwise"]!["outputs"]![0]!["value"]!["boolean"]!.GetValue<bool>());
+        Assert.Empty(PlanningContractValidation.ValidateInstance(wire, schema));
+    }
+
+    [Fact]
     public async Task RecursiveChildrenCannotExceedTheExistingFragmentAllowance()
     {
         var (state, _) = await BusinessReviewProtocolTests.Ready();

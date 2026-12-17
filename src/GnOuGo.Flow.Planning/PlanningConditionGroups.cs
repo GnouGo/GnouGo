@@ -6,14 +6,19 @@ namespace GnOuGo.Flow.Planning;
 internal static class PlanningConditionGroups
 {
     internal const string Definition = "conditionGroup";
-    internal const string Guidance = "Group Boolean clauses with all or any. Nested groups preserve logic. Array order controls short-circuiting.";
+    internal const string Guidance = "Guards and scope outputs accept nested all or any. Clauses short-circuit in order.";
 
     internal static void AddDefinition(JsonObject definitions)
     {
         if (definitions.ContainsKey(Definition)) return;
+        definitions[Definition] = WithGroups("guard");
+    }
+
+    internal static JsonObject WithGroups(string leaf)
+    {
         var clauses = PlanningSchemas.Array(PlanningSchemas.Ref(Definition), 2);
-        definitions[Definition] = new JsonObject { ["anyOf"] = new JsonArray(
-            (JsonNode)PlanningSchemas.Ref("guard"), PlanningSchemas.Object(("all", clauses)),
+        return new JsonObject { ["anyOf"] = new JsonArray(
+            (JsonNode)PlanningSchemas.Ref(leaf), PlanningSchemas.Object(("all", clauses)),
             PlanningSchemas.Object(("any", clauses.DeepClone().AsObject()))) };
     }
 

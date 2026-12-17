@@ -10,6 +10,30 @@ public sealed partial class CompactDeferredBindingTests
 {
     private const string Objective = "Produce the requested exact record without external changes.";
 
+    [Theory]
+    [InlineData("Use mcp.call to retrieve the record.", true)]
+    [InlineData("The reference is other_mcp.call.", false)]
+    [InlineData("Read the record.", false)]
+    public void CompactSelectionKeepsAnExplicitlyNamedCapabilityWithItsDistinctMethod(string prompt, bool named)
+    {
+        var (state, _) = Ready(false);
+        var contract = Contract();
+        AddContract(state, contract);
+        state.Request.Prompt = prompt;
+        state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
+        state.Request.Options["construction_limits"]!["phasePolicy"]!["navigation"]!["targetInputTokens"] = 1000;
+        var before = PlanningConstruction.Hash(state.Plan);
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        var page = PlanningRepairPatch.RequestContext(request);
+        var row = Assert.Single(page["knownOperations"]!["items"]!.AsArray())!;
+        Assert.Equal("read", row["name"]!.ToString());
+        Assert.Null(row["description"]);
+        Assert.Equal(named ? contract.StepType : null, row["stepType"]?.ToString());
+        PlanningCompactConstruction.ValidateKnownSelection(state, [contract.Id], request);
+        Assert.Null(state.Construction!.Compact!.CurrentStep);
+        Assert.Equal(before, PlanningConstruction.Hash(state.Plan));
+    }
+
     [Fact]
     public void RepeatedDecisionGuidanceExpiresWhenUsefulStateChanges()
     {

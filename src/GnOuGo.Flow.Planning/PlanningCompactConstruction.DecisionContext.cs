@@ -288,6 +288,7 @@ internal static partial class PlanningCompactConstruction
         var limit = phase.MaxInputTokens;
         var reviewHeadroom = RequiredReviewCalls(state);
         var bytes = prepared is null ? Measure(request) : RequestBytes(prepared);
+        var tryAllPorts = purpose == PlanningConstruction.DraftPurpose && PlanningTokenThresholds.OptimizationAdvisory(state.Request);
         while (ModelRequestAdmission.EstimateTokens(bytes) > phase.TargetInputTokens)
         {
             (string Identity, JsonObject Page, LLMRequest Request, long Bytes)? best = null;
@@ -340,6 +341,12 @@ internal static partial class PlanningCompactConstruction
                 for (var producer = 0; producer < producers.Count; producer++)
                     if (producers[producer]?["contract"] is JsonObject contract) locations.Add((contract, -1, row, producer));
             }
+            // When the mandatory draft alone is already large, measure a
+            // single layout with all optional port rows behind their links.
+            // If that could overshoot the target, keep the incremental fit.
+            var together = tryAllPorts && locations.Count(location => location.Contract["outputs"] is JsonArray { Count: > 1 }) > 1
+                ? page.DeepClone().AsObject() : null;
+            tryAllPorts = false;
             foreach (var location in locations)
             {
                 var operation = location.Contract;
@@ -359,8 +366,9 @@ internal static partial class PlanningCompactConstruction
                 var original = CompletePortDirectory(TaskOperations.Describe(ExactContract(state,
                     operation["id"]!.ToString(), operation["version"]!.ToString())).Outputs, identity, "/output");
                 if (outputs.Any(row => !original.Any(port => JsonNode.DeepEquals(port, row)))) continue;
-                var retained = outputs.Where((row, position) => operation["outputsOmitted"] is null && outputs.Count > ContractDirectoryPageSize
-                    ? position < ContractDirectoryPageSize || selected.Contains(row?["schema"]?.ToString() ?? "") : true).ToList();
+                var retained = outputs.Where((row, position) => selected.Contains(row?["schema"]?.ToString() ?? "") ||
+                    together is null && (operation["outputsOmitted"] is not null || position < ContractDirectoryPageSize)).ToList();
+                if (together is not null && outputs.Count - retained.Count < 2) continue;
                 if (retained.Count == outputs.Count)
                 {
                     var optional = retained.FindLastIndex(row => !selected.Contains(row?["schema"]?.ToString() ?? ""));
@@ -369,7 +377,7 @@ internal static partial class PlanningCompactConstruction
                 }
                 var omitted = Enumerable.Range(0, original.Count).First(position =>
                     retained.All(row => !JsonNode.DeepEquals(row, original[position])));
-                var probe = page.DeepClone().AsObject();
+                var probe = together ?? page.DeepClone().AsObject();
                 var target = location.Operation >= 0 ? probe["operations"]![location.Operation]! :
                     probe["interfaces"]![location.Row]!["producers"]![location.Producer]!["contract"]!;
                 target["outputs"] = new JsonArray(retained.Select(row => row!.DeepClone()).ToArray());
@@ -382,8 +390,19 @@ internal static partial class PlanningCompactConstruction
                     original.Count <= ContractDirectoryPageSize && State(state).CurrentStep?.OutputNames is { Count: > 0 } &&
                     (PlanningTokenThresholds.OptimizationAdvisory(state.Request) || ModelRequestAdmission.EstimateTokens(bytes) <= limit))
                     target["outputNames"] = List(original.Select(row => row!["name"]!.ToString()));
-                identity += $":{location.Operation}:{location.Row}:{location.Producer}";
-                Consider(identity, probe);
+                if (together is null) Consider($"{identity}:{location.Operation}:{location.Row}:{location.Producer}", probe);
+            }
+            if (together is not null)
+            {
+                var proposed = Render(together);
+                var measured = Measure(proposed);
+                if (measured < bytes && ModelRequestAdmission.EstimateTokens(measured) >= phase.TargetInputTokens)
+                {
+                    page = together;
+                    request = proposed;
+                    bytes = measured;
+                }
+                continue;
             }
             void Consider(string identity, JsonObject probe)
             {

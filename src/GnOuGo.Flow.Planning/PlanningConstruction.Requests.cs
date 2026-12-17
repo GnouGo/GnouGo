@@ -32,10 +32,13 @@ internal static partial class PlanningConstruction
             state.Phase == PlanningPhase.Replanning ? "replan" : DraftPurpose);
     }
 
-    // Only task declarations from the validated wire response are visited.
+    // Only declarations from the validated wire response are visited.
     // Previously issued declarations keep their explicit output for validation.
     internal static void RestoreTaskDeclarations(JsonObject scope)
     {
+        foreach (var owner in (scope["boundaryTransitions"] as JsonArray ?? []).OfType<JsonObject>().Prepend(scope))
+            foreach (var output in (owner["outputs"] as JsonArray ?? []).OfType<JsonObject>())
+                PlanningConditionGroups.NormalizeField(output, "value");
         foreach (var group in (scope["groups"] as JsonArray ?? []).OfType<JsonObject>())
             if (group["body"] is JsonObject groupBody) RestoreTaskDeclarations(groupBody);
         foreach (var task in (scope["tasks"] as JsonArray ?? []).Concat(scope["always"] as JsonArray ?? []).OfType<JsonObject>())

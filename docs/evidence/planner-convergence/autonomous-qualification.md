@@ -35,6 +35,18 @@ The same campaign used one existing €40 supplement and kept €8.75 protected 
 |---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---|
 | SlimFaas `code-3a90fff2-fresh17` | 1680.289 | 1101.104 | 513.142 | 0.448603 | 0.444893 | 171239 | 10866 | 16 + 6 | 3 | 0 | 2/2 | Passed, private report |
 | DeckCraft `deckcraft-07c865db-fresh17` | 4604.567 | 4604.567 | none | 3.721439 | 0 | 1498734 | 51040 | 112 + 0 | 29 | 3 | 0/7 | Stopped during planning, no presentation |
+| Amazon `amazon-27dd8f3b-fresh17` | 2121.549 | 2121.549 | none | 1.388244 | 0 | 544769 | 26199 | 42 issued, 41 settled | 3 | 1 | 0/9 | Stopped on a structural whitespace stall |
+
+### Evidence consultations in the fresh runs
+
+The same historical measure counts a completed admitted call with the `evidence_consultation` signal only if every transition is administrative. Call time includes receipt recovery. For these 42 calls the phase and token counts on each final Server measurement match the settled HTTP usage at the same ordinal. No partial stream is counted. Two unfinished runs and differences in delivered work preclude a like-for-like savings claim.
+
+| Run | Implementation | Discovery | Draft | Repair | Reads | Seconds | Input | Output | EUR |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| SlimFaas | 0 | 2 | 0 | 0 | 2 | 63.002 | 22876 | 282 | 0.054491 |
+| DeckCraft | 11 | 10 | 6 | 0 | 27 | 1000.296 | 352392 | 6363 | 0.848796 |
+| Amazon | 6 | 5 | 2 | 0 | 13 | 508.901 | 170979 | 4838 | 0.419972 |
+| Total | 17 | 17 | 8 | 0 | 42 | 1572.199 | 546247 | 11483 | 1.323259 |
 
 ### SlimFaas
 
@@ -59,3 +71,28 @@ The active block now keeps its source-checked historical finding in view as guid
 An offline read of revision 102 prepared eight unchanged ordering dependents in one draft. Every task matched its retained original. The accepted plan stayed unchanged, with review and completion still pending. Revision 103 already had an issued decision and no automatic draft was prepared. At revision 205 the original finding was visible and the repeated effect failed before acceptance. None of these checks dispatched a model call or qualified the scenario.
 
 The operator stopped the diagnostic run through the Server at revision 290 after 112 settled model calls. Four operations repeated the same objective and the original was still outstanding. Revision 291 confirms cancellation. The outcome records zero unresolved attempts, zero execution calls and no deliverable. This was an unsuccessful run.
+
+### Amazon
+
+The new session used the original first-products query, frozen planning profile, adaptive tools and workbook verification requirements. The provider returned one incomplete HTTP 200 on draft call 42. The structural whitespace monitor stopped the stream. Regeneration after a stall was disabled. The two journals match. No receipt, execution, workbook or replay followed. The completed calls account for €1.388244. The open request contributes €0.3663032360052073647015064162 to HTTP exposure plus €0.0011131503924010060010346899 in additional application liability. The combined reservation is €0.3674163863976083707025411061.
+
+The exact inconclusive retention preview at revision 108 is `bef29f6080daf5a365af3b3227824b3214efa8adf0c59072cdc34b6a488eb9c7`. The earlier approval at revision 47 only covered the earlier session. The audit refused paid dispatch with the new hold open. This preview alone grants no permission to close or resume the run.
+
+### Offline draft preparation
+
+In the Amazon session the implementation directory showed an operation under the provider method name while omitting its description. A capability named explicitly in the request was visible in the selection schema, yet the method alone did not identify that capability to the model. In offline reconstructions of revisions 59 and 85 the entry now shows both `observe` and `agent.run`. The first directory now preserves the requested step type beside its distinct method, from the exact allowed contract. This changes neither the original page address nor the selection authority.
+
+Two measured advisory draft preparations repeatedly tried one output port at a time even though the required content alone exceeded the optimization target. One combined trial can now page the optional rows of several directories. Selected ports, artifact contracts and exact links remain available. When the combined trial would go below the target, incremental fitting still chooses the layout. The complete request is measured in both cases.
+
+| Original revision | Serialized bytes | Original seconds | Updated seconds | Byte comparison |
+|---|---:|---:|---:|---|
+| 52 | 146874 | 26.388 | 4.794 | Same SHA-256 |
+| 60 | 121404 | 18.088 | 3.743 | Same SHA-256 |
+
+The comparison isolates directory fitting before the export syntax change below. These are single offline timings under variable host load. A separate trial to include neighboring retained contracts passed its focused tests but could not serve the actual read within the existing comparison allowance. It was excluded. No savings in paid calls or delivered workflows are inferred.
+
+### Boolean results from control branches
+
+The last saved stream ended midway through a Boolean scope output, with 1,287 characters of structured content followed by 4,206 whitespace characters. A grouped condition in the same response had already used the ordered `all` form. Its result had to use nested binary operations. A regression test reproduces this difference on a branch with three clauses. The provider's reason for stalling remains unknown.
+
+An exported value can now use the same validated `all` and `any` groups as conditions. The engine converts them to ordinary balanced binary predicates in source order. The exact wire schema rejects non-Boolean literals inside these groups. Existing compiler, short-circuit and review checks still apply. The change leaves the contracts for operation arguments, object members and persisted TaskPlan values intact. It does not complete or regenerate interrupted content.

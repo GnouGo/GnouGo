@@ -85,6 +85,10 @@ internal static partial class PlanningCompactConstruction
             nestedTask = "nestedTask";
         }
         PlanningConditionGroups.AddDefinition(definitions);
+        // The ordinary output grammar also describes object members and call
+        // arguments. Keep group syntax specific to exported scope values.
+        definitions["exportValue"] = PlanningConditionGroups.WithGroups("value");
+        definitions["scopeOutput"] = PlanningSchemas.Object(("name", PlanningSchemas.String()), ("value", PlanningSchemas.Ref("exportValue")));
         foreach (var task in tasks.Concat(definitions["nestedTask"]?["anyOf"] as JsonArray ?? []).OfType<JsonObject>())
         {
             if (task["properties"] is not JsonObject fields) continue;
@@ -94,17 +98,17 @@ internal static partial class PlanningCompactConstruction
         // Related technical work shares one bounded recursive TaskPlan fragment.
         // Apply counts descendants, so nesting cannot evade the task allowance.
         definitions["scope"] = PlanningSchemas.Object(("tasks", PlanningSchemas.Array(PlanningSchemas.Ref(nestedTask), 0, maximum)),
-            ("outputs", PlanningSchemas.Array(PlanningSchemas.Ref("output"), 0, maximum)),
+            ("outputs", PlanningSchemas.Array(PlanningSchemas.Ref("scopeOutput"), 0, maximum)),
             ("always", PlanningSchemas.Array(PlanningSchemas.Ref(nestedTask), 0, maximum)));
         var taskArray = tasks.Count == 0 ? EmptyArray() : PlanningSchemas.Array(PlanningSchemas.Ref("task"), 0, maximum);
-        var outputs = PlanningSchemas.Array(PlanningSchemas.Ref("output"), 0, maximum);
+        var outputs = PlanningSchemas.Array(PlanningSchemas.Ref("scopeOutput"), 0, maximum);
         var boundPublicOutputs = state.Plan?.Root.Outputs.Select(output => output.Name).ToHashSet(StringComparer.Ordinal) ?? [];
         if (step.Scope == "/root")
         {
             var unbound = step.OutputNames.Where(name => !boundPublicOutputs.Contains(name)).ToArray();
             if (unbound.Length == 0) outputs = EmptyArray();
             else outputs = PlanningSchemas.Array(PlanningSchemas.Object(("name", PlanningSchemas.Enum(unbound)),
-                ("value", PlanningSchemas.Ref("value"))), 0, maximum);
+                ("value", PlanningSchemas.Ref("exportValue"))), 0, maximum);
         }
         var closure = ClosurePresentation(state);
         var childTaskLists = NestedControlKinds.Where(kinds.Contains).Select(kind => kind switch
@@ -195,8 +199,8 @@ internal static partial class PlanningCompactConstruction
                 ("requirementIds", PlanningSchemas.Array(PlanningSchemas.Enum(step.RequirementIds.ToArray()), 1, step.RequirementIds.Count)),
                 ("outputs", boundary == "/root"
                     ? PlanningSchemas.Array(PlanningSchemas.Object(("name", PlanningSchemas.Enum(unbound)),
-                        ("value", PlanningSchemas.Ref("value"))), 1, maximum)
-                    : PlanningSchemas.Array(PlanningSchemas.Ref("output"), 0, maximum)),
+                        ("value", PlanningSchemas.Ref("exportValue"))), 1, maximum)
+                    : PlanningSchemas.Array(PlanningSchemas.Ref("scopeOutput"), 0, maximum)),
                 ("closeScope", boundary == "/root" ? new JsonObject { ["type"] = "boolean", ["enum"] = new JsonArray(false) } : PlanningSchemas.Type("boolean")))).ToArray();
             hasBoundaryTransitions = transitions.Length > 0;
             extension["properties"]!["boundaryTransitions"] = transitions.Length == 0 ? PlanningSchemas.Type("null") :

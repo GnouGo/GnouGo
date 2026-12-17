@@ -725,6 +725,15 @@ internal static partial class PlanningCompactConstruction
                 ["selection"] = "Start with the least certain required effect, including verification or cleanup. Select discovery to inspect the available sources and their compositions. Clarify a missing caller fact."
             };
         context["knownOperations"] = operationPages.FirstOrDefault().Page?.DeepClone();
+        // The first directory may lose its descriptions while fitting the
+        // request. Keep an explicitly named capability beside its provider
+        // method on that display copy, without changing original page hashes.
+        foreach (var row in (context["knownOperations"]?["items"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            if (FindContract(state, row["id"]!.ToString(), row["version"]!.ToString()) is { StepType.Length: > 0 } contract &&
+                contract.StepType != row["name"]?.ToString() && MentionsOperation(state.Request.Prompt, contract.StepType))
+                row["stepType"] = contract.StepType;
+        }
         ShowListedOperationsForDiscovery(state, context);
         var gaps = UnmetCommitments(state, progress, directory.Symbols);
         if (gaps.Count > 0) PresentResultInterfaces(state, context, gaps, directory.Symbols);
