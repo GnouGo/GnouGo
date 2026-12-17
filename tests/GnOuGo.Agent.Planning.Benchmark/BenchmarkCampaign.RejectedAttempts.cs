@@ -7,11 +7,20 @@ using GnOuGo.Flow.Core.Runtime;
 internal sealed partial class BenchmarkCampaign
 {
     // Prove the whole historical chain, without granting another attempt or treating a partial stream as a receipt.
-    private static bool MatchesReceiptlessRejection(PlanningSession state, PlanningTransportPolicy captured, JsonObject journal,
-        JsonArray attempts, JsonObject failure)
+    private static bool MatchesReceiptlessTerminal(PlanningSession state, PlanningTransportPolicy captured, JsonObject journal,
+        JsonArray attempts, JsonObject failure, bool stalled)
     {
-        if (attempts.Count == 0 || failure["exception_type"]?.ToString() != "LLMClientException" ||
-            failure["previous_failures"] is not null || failure["failure_phase"]?.ToString() != "provider_rejection" ||
+        if (attempts.Count == 0 || failure["previous_failures"] is not null) return false;
+        if (stalled)
+        {
+            // The streaming monitor raises a runtime exception without a
+            // provider rejection envelope. Both journals still own every send.
+            if (failure["exception_type"]?.ToString() != "WorkflowRuntimeException" ||
+                new[] { "kind", "status_code", "safe_provider_code", "retryable", "attempt_count", "retry_exhausted", "retry_after_ms",
+                    "failure_phase", "physical_request_id", "provider_request_id_sha256" }.Any(key => failure[key] is not null))
+                return false;
+        }
+        else if (failure["exception_type"]?.ToString() != "LLMClientException" || failure["failure_phase"]?.ToString() != "provider_rejection" ||
             failure["physical_request_id"]?.ToString() != attempts[^1]?["Id"]?.ToString() ||
             !JsonNode.DeepEquals(failure["provider_request_id_sha256"], attempts[^1]?["ProviderRequestIdHash"]) ||
             failure["retryable"]?.GetValue<bool>() != false || failure["retry_exhausted"]?.GetValue<bool>() != false ||
@@ -30,8 +39,16 @@ internal sealed partial class BenchmarkCampaign
             previous = end;
             if (attempt["Status"] is null)
             {
-                if (attempt == attempts[^1] || ++regenerations > (captured.MaxStructuralWhitespaceRegenerations ?? 0) ||
-                    state.PendingCall!.Request.StructuredOutputSchema is null || attempt["FailurePhase"]?.ToString() != "response_body" ||
+                if (state.PendingCall!.Request.StructuredOutputSchema is null || attempt["FailurePhase"]?.ToString() != "response_body" ||
+                    attempt["Body"] is not null) return false;
+                if (attempt == attempts[^1])
+                    return stalled && captured.MaxStructuralWhitespaceRegenerations is { } allowed &&
+                        (allowed == regenerations || attempts.Count == captured.MaxAttempts) &&
+                        end <= state.UpdatedAtUtc && attempt["TerminationStatus"]?.ToString() == StructuredOutputStalledException.Failure &&
+                        attempt["StreamFailure"]?.ToString() == StructuredOutputStalledException.Failure &&
+                        MatchesNativePartial(journal, attempt, StructuredOutputStalledException.Failure,
+                            "blocked; structural whitespace regeneration exhausted");
+                if (++regenerations > (captured.MaxStructuralWhitespaceRegenerations ?? 0) ||
                     !StructuredOutputStalledException.IsRecordedRegeneration(attempt.Deserialize(LLMHttpRetryJsonContext.Default.LLMHttpAttempt)) ||
                     !MatchesNativePartial(journal, attempt, StructuredOutputStalledException.Failure, StructuredOutputStalledException.Regenerate))
                     return false;
@@ -47,14 +64,14 @@ internal sealed partial class BenchmarkCampaign
                     status >= 500 && attempt["ContentType"]?.ToString().Split(';')[0].Trim() == "text/plain" &&
                     body.Trim() == FormattableString.Invariant($"error code: {status}"))) return false;
             if (attempt == attempts[^1])
-                return failure["status_code"]?.GetValue<int>() == status && attempt["RetryDecision"]?.ToString() == "blocked; nonretryable outcome";
+                return !stalled && failure["status_code"]?.GetValue<int>() == status && attempt["RetryDecision"]?.ToString() == "blocked; nonretryable outcome";
             if (status is not (429 or 500 or 502 or 503 or 504) || attempt["RetryDecision"]?.ToString() != "retry; captured transient-response policy")
                 return false;
         }
         return false;
     }
 
-    private static JsonArray RejectedAttemptHolds(string requestId, JsonArray attempts, JsonObject budget, int input, int output, JsonObject journal)
+    private static JsonArray ReceiptlessAttemptHolds(string requestId, JsonArray attempts, JsonObject budget, int input, int output, JsonObject journal)
     {
         if (budget["journaledAttempts"] is not JsonObject holds ||
             holds.Count(h => h.Key.StartsWith(requestId + ":attempt:", StringComparison.Ordinal)) != attempts.Count ||
@@ -78,7 +95,7 @@ internal sealed partial class BenchmarkCampaign
     private static decimal SumHolds(JsonArray holds, string name) =>
         LLMUsageBudgetScope.SumCostConservatively(holds.Select(h => h![name]!.GetValue<decimal>()).ToArray());
 
-    private static bool ValidRejectedAttemptEvidence(JsonObject evidence)
+    private static bool ValidReceiptlessAttemptEvidence(JsonObject evidence)
     {
         if (evidence["source_evidence"]?.ToString() != "server_session_and_frozen_configuration" ||
             evidence["dispatch_certainty"]?.ToString() != "started" ||
@@ -95,6 +112,9 @@ internal sealed partial class BenchmarkCampaign
                 row["application_eur"]?.GetValue<decimal>() is not (> 0 and var app) || row["http_eur"]?.GetValue<decimal>() is not (> 0 and var http) ||
                 row["uncovered_eur"]?.GetValue<decimal>() != UncoveredApplicationReservation(app, http)) return false;
         }
+        var terminal = holds[^1]!["observed_status"]?.GetValue<int>();
+        if (evidence["outcome_evidence"]?.ToString() == "terminal_structural_whitespace_without_completion"
+            ? terminal is not (>= 200 and < 300) : terminal is not (>= 400 and <= 599)) return false;
         return evidence["retained_application_reservation_eur"]?.GetValue<decimal>() == SumHolds(holds, "application_eur") &&
             evidence["uncovered_application_reservation_eur"]?.GetValue<decimal>() == SumHolds(holds, "uncovered_eur") &&
             evidence["exact_http_reservation_eur"]?.GetValue<decimal>() == SumHolds(holds, "http_eur");

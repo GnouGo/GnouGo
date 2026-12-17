@@ -50,20 +50,23 @@ internal sealed partial class BenchmarkCampaign
         var planningCost = retentionKind == UnstartedServerCostRetention;
         var exhausted = retentionKind == ExhaustedPlanningRetriesRetention && PlanningApplicationBudget.DiagnosticFunding(state.Request) is not null;
         var rejection = exhausted && state.Diagnostics is [{ Required: true, Code: "MODEL_REQUEST_REJECTED" }];
-        var terminalTimeout = exhausted && !rejection;
+        var stalled = exhausted && state.Diagnostics is [{ Required: true, Code: "MODEL_OUTPUT_STALLED", BudgetFailure: null } diagnostic] &&
+            diagnostic.Message == new StructuredOutputStalledException().Message;
+        var terminalFailure = rejection || stalled;
+        var terminalTimeout = exhausted && !terminalFailure;
         var expired = retentionKind == ExpiredPlanningAttemptRetention;
         var billingRejected = retentionKind == ProviderBillingRetention;
         var stopped = refused || storageFailure || planningCost || exhausted || expired || billingRejected;
         var expectedStatus = stopped ? PlanningStatus.Stopped : cancelled ? PlanningStatus.Cancelled : PlanningStatus.Generating;
         if (stopped)
         {
-            var matches = billingRejected || rejection ? state.Diagnostics is [{ Required: true, Code: "MODEL_REQUEST_REJECTED" }] :
+            var matches = terminalFailure || (billingRejected ? state.Diagnostics is [{ Required: true, Code: "MODEL_REQUEST_REJECTED" }] :
                 expired ? state.Diagnostics is [{ Required: true, Code: ErrorCodes.LlmBudgetExceeded,
                 Message: "The captured planning deadline is exhausted.", BudgetFailure: null }] :
                 terminalTimeout ? state.Diagnostics.Any(d => d.Required && d.Code == "MODEL_DISPATCH_UNVERIFIABLE") : storageFailure || planningCost
                 ? state.Diagnostics is [{ Required: true, Code: "MODEL_DISPATCH_UNVERIFIABLE" }]
                 : state.Diagnostics.Any(d => d.Required && d.Code is (ErrorCodes.LlmBudgetUnverifiable or ErrorCodes.LlmBudgetExceeded)
-                    && d.BudgetFailure?.DispatchStatus == "not_started");
+                    && d.BudgetFailure?.DispatchStatus == "not_started"));
             if (!matches || run["session"]?["revision"]?.GetValue<int>() != state.Revision ||
                 run["session"]?["pendingCall"]?["id"]?.ToString() != requestId ||
                 !JsonNode.DeepEquals(run["session"]?["diagnostics"], JsonSerializer.SerializeToNode(state.Diagnostics, PlanningJsonContext.Default.ListPlanningDiagnostic)))
@@ -119,12 +122,12 @@ internal sealed partial class BenchmarkCampaign
         if (expired && (!MatchesExpiredPlanningAttempt(state, serverHttp, journal, policy) ||
             await LoadAsync("planning-evaluation-retrieved-chat", requestId, ct) is not null))
             throw new InvalidOperationException("The captured deadline and single unanswered physical reservation must match.");
-        if ((billingRejected || rejection) && (serverHttp?["transport"] is not JsonObject wire || !JsonNode.DeepEquals(wire, journal?["transport"]) ||
+        if ((billingRejected || terminalFailure) && (serverHttp?["transport"] is not JsonObject wire || !JsonNode.DeepEquals(wire, journal?["transport"]) ||
             !MatchesToolFreePlanningPost(wire, pending.Request.Model) ||
             await LoadAsync("planning-evaluation-retrieved-chat", requestId, ct) is not null))
-            throw new InvalidOperationException("The provider rejection requires identical owned transport and no recovered completion.");
-        var hasPhysicalReservation = cancelledAttempt || timedOutAfterNativeProgress || expired || billingRejected || rejection;
-        var reservationCount = rejection ? serverHttp?["reserved_attempts"]?.GetValue<int>() ?? 0 : 1;
+            throw new InvalidOperationException("The terminal failure requires identical owned transport and no recovered completion.");
+        var hasPhysicalReservation = cancelledAttempt || timedOutAfterNativeProgress || expired || billingRejected || terminalFailure;
+        var reservationCount = terminalFailure ? serverHttp?["reserved_attempts"]?.GetValue<int>() ?? 0 : 1;
         var retainUncovered = diagnosticCancellation || exhausted || expired || billingRejected;
         if (await LoadAsync("planning-evaluation-receipts", requestId, ct) is not null ||
             await ServerRecord("agent-planning-model-receipts-v11", key) is not null || journal?["usage"] is not null ||
@@ -138,13 +141,13 @@ internal sealed partial class BenchmarkCampaign
         var capture = PlanningTransportPolicies.Read(state.Request);
         var attemptKey = requestId + ":attempt:1";
         var applicationHold = budget?["journaledAttempts"]?[attemptKey];
-        var accounting = (billingRejected || rejection) && journal is not null ? LiveCampaignEvidence.Summarize([journal]) :
+        var accounting = (billingRejected || terminalFailure) && journal is not null ? LiveCampaignEvidence.Summarize([journal]) :
             terminalTimeout ? await BenchmarkHttpJournal.AccountingAsync(this, requestId, ct: ct) : null;
         if (failure is null || request is null || !JsonNode.DeepEquals(request, exactRequest) || !JsonNode.DeepEquals(serverRequest, exactRequest) ||
             policy is null || retry is null || capture is null ||
             journal?["transport"]?["Attempts"] is not JsonArray attempts || reservationCount < 1 || attempts.Count != (hasPhysicalReservation ? reservationCount : 0) ||
             journal["effective_transport_policy"] is not JsonObject effective || journal["effective_transport_policy_hash"]?.ToString() != Hash(effective) ||
-            !(exhausted || billingRejected ? MatchesCapturedPlanningFailure(state, policy, journal, attempts, failure, accounting!, billingRejection: billingRejected, serverRejection: rejection) :
+            !(exhausted || billingRejected ? MatchesCapturedPlanningFailure(state, policy, journal, attempts, failure, accounting!, billingRejection: billingRejected, serverTerminalFailure: terminalFailure) :
                 MatchesInterruptedPlanning(state, policy, journal, attempts, allowEmptyTransport: true, allowCancelledAttempt: cancelledAttempt)) ||
             !MatchesCapturedTokenAuthority(state.Request, journal["effective_transport_policy"] as JsonObject) ||
             policy["planning_format"]?.GetValue<int>() != 11 || policy["construction_review_headroom"]?.GetValue<int>() is not > 0 ||
@@ -190,10 +193,11 @@ internal sealed partial class BenchmarkCampaign
             ["run_hash"] = Hash(run), ["request_hash"] = Hash(request), ["http_journal_hash"] = Hash(journal),
             ["session_policy_hash"] = Hash(policy), ["campaign_retry_policy_hash"] = Hash(retry), ["configuration_hash"] = Hash(configuration),
             ["retention_kind"] = retentionKind, ["source_evidence"] = "server_session_and_frozen_configuration",
-            ["outcome_evidence"] = rejection ? "terminal_rejection_without_completion" : billingRejected ? "provider_billing_rejection_without_usage" :
+            ["outcome_evidence"] = stalled ? "terminal_structural_whitespace_without_completion" :
+                rejection ? "terminal_rejection_without_completion" : billingRejected ? "provider_billing_rejection_without_usage" :
                 expired ? "deadline_elapsed_without_attempt_outcome" : terminalTimeout ? "native_stream_timed_out_without_completion" :
                 cancelled ? "cancelled_reserved_attempt_without_persisted_outcome" : "reserved_attempt_without_persisted_outcome",
-            ["dispatch_certainty"] = billingRejected || rejection ? "started" : "unknown",
+            ["dispatch_certainty"] = billingRejected || terminalFailure ? "started" : "unknown",
             ["server_session_hash"] = Hash(JsonSerializer.SerializeToNode(state, PlanningJsonContext.Default.PlanningSession)!.AsObject()),
             ["server_http_hash"] = Hash(serverHttp), ["server_budget_hash"] = Hash(budget), ["cancellation_failure_hash"] = Hash(failure),
             ["retained_application_reservation_eur"] = applicationHold["reservedEstimatedCost"]!.DeepClone(),
@@ -238,9 +242,9 @@ internal sealed partial class BenchmarkCampaign
                 throw new InvalidOperationException("The interrupted HTTP attempt does not cover the complete application reservation.");
             evidence["application_reservation_in_campaign_http"] = true;
             evidence["exact_http_reservation_eur"] = reserved;
-            if (rejection)
+            if (terminalFailure)
             {
-                var holds = RejectedAttemptHolds(requestId, attempts, budget, input, pending.Request.MaxTokens!.Value, journal);
+                var holds = ReceiptlessAttemptHolds(requestId, attempts, budget, input, pending.Request.MaxTokens!.Value, journal);
                 evidence["attempt_reservations"] = holds;
                 evidence["retained_application_reservation_eur"] = SumHolds(holds, "application_eur");
                 evidence["uncovered_application_reservation_eur"] = SumHolds(holds, "uncovered_eur");

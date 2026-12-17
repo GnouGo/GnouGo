@@ -864,16 +864,29 @@ public sealed partial class BenchmarkPermanentRetentionTests
     [InlineData("unknown_body")]
     [InlineData("wrong_bytes")]
     [InlineData("uncaptured_retry")]
-    public async Task TerminalRejectionRetainsEachPhysicalLiabilityOnce(string variant)
+    [InlineData("terminal_stall")]
+    [InlineData("terminal_stall_twice")]
+    [InlineData("terminal_stall_at_attempt_limit")]
+    [InlineData("terminal_stall_unused_retry")]
+    [InlineData("terminal_stall_unconfirmed")]
+    [InlineData("terminal_stall_wrong_failure")]
+    [InlineData("terminal_stall_wrong_bytes")]
+    [InlineData("terminal_stall_receipt")]
+    [InlineData("terminal_stall_complete")]
+    [InlineData("terminal_stall_wrong_diagnosis")]
+    public async Task ReceiptlessTerminalRetainsEachPhysicalLiabilityOnce(string variant)
     {
         const string kind = BenchmarkCampaign.ExhaustedPlanningRetriesRetention;
         const string collection = "planning-evaluation-runs";
         var workspace = Path.Combine(Path.GetTempPath(), "GnOuGo.ServerRetention", Guid.NewGuid().ToString("N"));
         await using var fixture = await PlanningPersistenceTests.StoreFixture.CreateAsync(Path.Combine(workspace, ".GnOuGo/data/live-server", InterruptedServerRun));
-        var campaign = await SeedInterruptedServerAsync(fixture, diagnostic: true, stall: true);
+        var stalled = variant.StartsWith("terminal_stall", StringComparison.Ordinal);
+        var retry = !stalled || variant is "terminal_stall_twice" or "terminal_stall_at_attempt_limit" or "terminal_stall_unused_retry";
+        var campaign = await SeedInterruptedServerAsync(fixture, diagnostic: true, stall: true, regenerations: retry ? 1 : 0);
         var state = (await fixture.Store.LoadAsync("benchmark", Session, Ct))!;
         state.Status = PlanningStatus.Stopped;
-        state.Diagnostics.Add(new("MODEL_REQUEST_REJECTED", "/", "Terminal rejection."));
+        state.Diagnostics.Add(stalled ? new("MODEL_OUTPUT_STALLED", "/", variant == "terminal_stall_wrong_diagnosis"
+            ? "Not a structural stall." : new StructuredOutputStalledException().Message) : new("MODEL_REQUEST_REJECTED", "/", "Terminal rejection."));
         state.Revision++;
         Assert.True(await fixture.Store.TrySaveAsync(state, state.Revision - 1, Ct));
         var run = (await campaign.LoadAsync(collection, InterruptedServerRun, Ct))!;
@@ -884,9 +897,10 @@ public sealed partial class BenchmarkPermanentRetentionTests
         var attempts = new JsonArray();
         JsonObject Attempt(string suffix) => new() { ["Id"] = RequestId + suffix, ["StartedAtUtc"] = state.UpdatedAtUtc,
             ["SendInvokedAtUtc"] = state.UpdatedAtUtc, ["CompletedAtUtc"] = state.UpdatedAtUtc };
-        if (variant == "three")
+        var transients = variant switch { "three" => 1, "terminal_stall_at_attempt_limit" => 2, _ => 0 };
+        for (var index = 0; index < transients; index++)
         {
-            var transient = Attempt(":transient");
+            var transient = Attempt(":transient" + index);
             transient["Status"] = 503;
             transient["ObservedStatus"] = 503;
             transient["FailurePhase"] = "provider_rejection";
@@ -917,7 +931,20 @@ public sealed partial class BenchmarkPermanentRetentionTests
         last["ContentType"] = "text/plain; charset=UTF-8";
         last["Body"] = variant == "unknown_body" ? "unknown" : "error code: 520\n";
         last["RetryDecision"] = "blocked; nonretryable outcome";
-        attempts.Add(last);
+        if (stalled)
+        {
+            if (variant == "terminal_stall_twice")
+            {
+                first = first.DeepClone().AsObject();
+                first["Id"] = RequestId + ":final";
+                attempts.Add(first);
+            }
+            first["RetryDecision"] = "blocked; structural whitespace regeneration exhausted";
+            if (variant == "terminal_stall_unconfirmed") first.Remove("TerminationStatus");
+            if (variant == "terminal_stall_wrong_bytes") first["PartialBodyBase64"] = "Yg==";
+            if (variant == "terminal_stall_complete") first["ProtocolComplete"] = true;
+        }
+        else attempts.Add(last);
 
         const string endpoint = "https://example.test/chat/completions";
         var payload = new JsonObject { ["model"] = state.PendingCall!.Request.Model, ["stream"] = true }.ToJsonString();
@@ -947,9 +974,13 @@ public sealed partial class BenchmarkPermanentRetentionTests
             ["kind"] = "InvalidRequest", ["status_code"] = 520, ["retryable"] = false, ["attempt_count"] = attempts.Count,
             ["retry_exhausted"] = false, ["failure_phase"] = "provider_rejection",
             ["physical_request_id"] = variant == "wrong_terminal" ? "unknown" : last["Id"]!.ToString() }, Ct);
+        if (stalled)
+            await campaign.SaveAsync("planning-evaluation-failures", RequestId, new() { ["stage"] = "dispatch",
+                ["exception_type"] = variant == "terminal_stall_wrong_failure" ? "TaskCanceledException" : "WorkflowRuntimeException" }, Ct);
+        if (variant == "terminal_stall_receipt") await campaign.SaveAsync("planning-evaluation-receipts", RequestId, new(), Ct);
         if (variant == "retrieved") await campaign.SaveAsync("planning-evaluation-retrieved-chat", RequestId, new(), Ct);
         Task<JsonObject> Preview() => campaign.InspectPermanentRetentionAsync(collection, InterruptedServerRun, RequestId, Ct, kind, workspace);
-        if (variant is not ("stall" or "three"))
+        if (variant is not ("stall" or "three" or "terminal_stall" or "terminal_stall_twice" or "terminal_stall_at_attempt_limit"))
         {
             await Assert.ThrowsAsync<InvalidOperationException>(Preview);
             return;
@@ -971,7 +1002,7 @@ public sealed partial class BenchmarkPermanentRetentionTests
         Assert.True(JsonNode.DeepEquals(prior, await BenchmarkHttpJournal.AccountingAsync(cold, ct: Ct)));
     }
 
-    private static async Task<BenchmarkCampaign> SeedInterruptedServerAsync(PlanningPersistenceTests.StoreFixture fixture, bool diagnostic = false, bool stall = false)
+    private static async Task<BenchmarkCampaign> SeedInterruptedServerAsync(PlanningPersistenceTests.StoreFixture fixture, bool diagnostic = false, bool stall = false, int regenerations = 1)
     {
         var campaign = await SeedCancelledServerAsync(fixture.Records);
         var run = (await campaign.LoadAsync("planning-evaluation-runs", CancelledRun, Ct))!;
@@ -980,7 +1011,7 @@ public sealed partial class BenchmarkPermanentRetentionTests
         {
             var policy = (await campaign.LoadAsync("planning-evaluation-session-policy", Session, Ct))!;
             var captured = state.Request.Options[PlanningTransportPolicies.OptionName]!;
-            captured["maxStructuralWhitespaceRegenerations"] = 1;
+            captured["maxStructuralWhitespaceRegenerations"] = regenerations;
             policy[PlanningTransportPolicies.OptionName] = captured.DeepClone();
             await campaign.SaveAsync("planning-evaluation-session-policy", Session, policy, Ct);
             var original = (await campaign.LoadAsync(BenchmarkHttpJournal.Collection, RequestId, Ct))!;

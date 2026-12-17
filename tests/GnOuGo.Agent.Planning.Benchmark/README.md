@@ -49,7 +49,14 @@ rejection or a recorded structured whitespace regeneration. A complete response,
 usage, recovered receipt or unverifiable attempt blocks this disposition.
 For every physical attempt the HTTP ledger retains its full reservation and
 the application ledger contributes only the positive difference for that
-same attempt. Review the ordered holds and authorize the exact evidence hash
+same attempt.
+
+The same command covers a terminal structured-output whitespace stall.
+The stopped diagnostic must match the captured monitor failure, incomplete
+native stream and separate Server and campaign records. Either the recorded
+regeneration policy or the physical attempt limit must be exhausted.
+This check never grants a retry and never turns partial
+bytes into usage. Review the ordered holds and authorize the exact evidence hash
 before applying. The outcome stays inconclusive and cannot be replayed or resumed.
 
 An owner can have both a reissued generation and a later terminal reservation.
