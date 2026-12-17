@@ -56,7 +56,14 @@ internal static partial class PlanningCompactConstruction
         if (purpose != DiscoveryPurpose && state.Construction!.Evidence is { Count: > 1 } originals &&
             context["evidence"] is JsonObject shown && WorkingEvidence(state, purpose, out var history) is { } working && history is not null)
         {
-            foreach (var address in shown.Select(pair => pair.Key).Where(key => originals.ContainsKey(key) && !working.ContainsKey(key)).ToArray())
+            // The first page carries the exact address of its successor. Keep
+            // a small, already inspected final page when the directory fits in
+            // two pages. No other suggested operation page competes for space.
+            var tail = purpose == ImplementationPurpose && PlanningOptimizationThresholds.RepeatsAdvisory(state) &&
+                directory!.Operations is [_, var last] && context["knownOperations"]?["next"]?.ToString() == last.Address &&
+                JsonNode.DeepEquals(originals[last.Address], last.Page) &&
+                Encoding.UTF8.GetByteCount(last.Page.ToJsonString()) <= ContractDescriptionPageSize ? last.Address : null;
+            foreach (var address in shown.Select(pair => pair.Key).Where(key => key != tail && originals.ContainsKey(key) && !working.ContainsKey(key)).ToArray())
                 shown.Remove(address);
             if (purpose == ImplementationPurpose && history["values"] is JsonObject inspected)
                 PresentCurrentInterfacePages(state, inspected, shown);
