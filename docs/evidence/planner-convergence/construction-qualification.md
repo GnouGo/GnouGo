@@ -5,6 +5,12 @@ The baseline is the [incremental comparison](incremental-qualification.md) at
 the starting checkout `ecf1795b`. This follow-up uses the same TaskPlan v11
 planner, compiler, business reviews and execution gates.
 
+**Live result improved to 1/3 at the common comparison commit, previously 0/3.**
+Only SlimFaas completed approval, execution and independent verification.
+There was no second verified run. Neither retry series produced a second
+verified deliverable. See the [final accounting](#final-accounting) for
+the dispatch refusal and the distinction between issued and paid calls.
+
 ## Opening evidence and financial boundary
 
 At revision 264 of `amazon-3159dd53-fresh18`, both transport journals still
@@ -339,6 +345,7 @@ original 7,319 attempts and €4.548850 available for planning.
 | DeckCraft `aafaf97a` | 704.960 / — | 1/3/1/9/4/0/1/0 | 19 + 0 | 4 | 0 | 2 | 33 | 2/2 | 222421/17556 | 0/0 | 0.598691 / 0 | 0/0 | 0/8 | No |
 | DeckCraft `4a14927b` | 1879.089 / — | 1/2/19/23/19/0/1/0 | 65 + 0 | 24 | 4 | 2 | 38 | 2/2 | 835328/33366 | 0/0 | 2.097034 / 0 | 0/0 | 0/7 | No |
 | Amazon `96f879e6` | 905.716 / — | 1/1/6/4/9/2/3/0 | 26 + 0 | 4 | 3 | 3 | 14 | 2/1 | 288966/25658 | 0/0 | 0.791059 / 0 | 2/0 | 0/7 | No |
+| Amazon `7aa9dc34` | 756.815 / — | 1/1/4/8/9/0/0/0 | 23 + 0 | 5 | 2 | 2 | 10 | 2/1 | 285786/17444 | 0/0 | 0.745476 / 0 | 0/0 | 0/10 | No |
 
 ### Opaque producer regression
 
@@ -431,3 +438,71 @@ excluding line comments, 396 methods and 3,672 decisions.
 
 Cold and warm audit reads agreed on 7,429 attempts and 27 unknowns. The
 remaining planning balance above the protected €8.75 was €1.062066.
+
+### Last Amazon attempt and offline navigation correction
+
+Both Release builds at `7aa9dc34` had zero warnings and errors.
+All 4,385 affected tests passed (3,904 planner, 190 Copilot core,
+13 Flow Copilot and 278 Copilot MCP). Before dispatch the measured audit
+confirmed the preceding balance. `amazon-7aa9dc34-fresh19` accepted two
+contributions of five tasks each. One used distinct operations. Five
+administrative reads accounted for €0.164027, 155.227 s and 63,494/3,532
+tokens. No public output was bound, no judge approved the plan and
+execution never started.
+
+At revision 32 the direct offer contained only `document_read`.
+Request 7 chose navigation. Request 8 read two new operation descriptions.
+The evidence fingerprint changed, but the available contracts, permissions,
+original request, scope and accepted behavior stayed the same. Revision 36
+offered only `document_read` again and request 9 repeated the navigation.
+This is the first reproduced avoidable return to the same selection.
+The following three administrative reads covered source, provider and history
+pages. They added no accepted tasks. They are counted separately from the
+description read.
+
+The offline correction uses the existing decision identity to retain the
+menu across evidence reads. A substantive choice or a changed basis ends it.
+History grouping and repeat detection still compare useful evidence.
+At revision 36 the offline offer now has two names, matching the menu at
+revision 38. The serialized context grew from 25,860 to 30,418 characters.
+The previous Amazon case still offers both operations. All five DeckCraft
+projections retained the choices reported above. The focused run passed 317
+tests including reload, newly retrieved originals and catalog changes.
+The first test fixture tried to inspect an operation without selecting a
+step. The ordinary permission check rejected it. The implementation test
+now reads an original requirement and the discovery test reads the exact
+description. No access check was changed. This fix has no live result.
+
+### Final accounting
+
+At revision 69 the worker stopped with `LLM_BUDGET_EXCEEDED`.
+The last row counts 23 admitted logical requests. The ninth draft would
+have brought the required supplement reservation to €40.022807 against
+€40. Its dispatch status was `not_started`. All 22 actual HTTP calls
+settled. This is a financial stop before review, with zero unresolved
+requests. The €0.316589 available for planning, rounded down, cannot
+cover even that draft's €0.339397 reservation. No further attempt ran.
+
+The final cold and warm reads (329.993 s and 1.785 s) agreed on 7,451
+attempts, €310.609959 settled, €16.540899 still held for the same 27
+unknowns, and an HTTP upper bound of €327.150858. The €420 ceiling
+remained unchanged. Only the existing supplement was used. Its €40 less
+€25.339069 HTTP exposure and €5.594341 external application holds left
+€9.066590 including the full protected €8.75. No new request was retained,
+replayed or left unresolved.
+
+| All seven fresh sessions | HTTP attempts | Input tokens | Output tokens | Settled € |
+| --- | ---: | ---: | ---: | ---: |
+| Planning | 294 | 4287706 | 207114 | 10.930663 |
+| Execution | 6 | 226212 | 1497 | 0.532839 |
+| Total | 300 | 4513918 | 208611 | 11.463502 |
+
+The cumulative production delta from `ecf1795b` is 167 lines added and
+118 removed across 15 planner files. The final set has 9,245 physical lines
+(+49), 8,298 nonblank lines excluding line comments (+32), 396 methods
+(+3) and 3,671 decision nodes (+27). The largest method is Preflight at
+212 decisions (+1). Removing the redundant evidence fingerprint comparison
+from navigation saves one decision relative to `7aa9dc34`. The overall
+planner grew. No new production execution path was added. None of the live
+sessions triggered rollback. The reconstruction measurements above are
+entirely offline.

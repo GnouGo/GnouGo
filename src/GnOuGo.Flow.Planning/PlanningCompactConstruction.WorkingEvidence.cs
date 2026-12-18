@@ -247,7 +247,7 @@ internal static partial class PlanningCompactConstruction
         return ModelRequestAdmission.EstimateTokens(measure(trial)) <= phase.MaxInputTokens ? trial : request;
     }
 
-    private static IEnumerable<JsonObject> RecentDecisions(PlanningSession state, string purpose)
+    private static IEnumerable<JsonObject> RecentDecisions(PlanningSession state, string purpose, bool sameEvidence = true)
     {
         if (state.StrategyAttempts is not { Count: > 0 } attempts || attempts[^1]["usefulState"]?.ToString() is not { } useful) yield break;
         var block = State(state).CurrentBlockId;
@@ -255,7 +255,7 @@ internal static partial class PlanningCompactConstruction
         for (var i = attempts.Count - 1; i >= 0; i--)
         {
             var attempt = attempts[i];
-            if (attempt["usefulState"]?.ToString() != useful || attempt["phase"]?.ToString() != purpose ||
+            if (sameEvidence && attempt["usefulState"]?.ToString() != useful || attempt["phase"]?.ToString() != purpose ||
                 attempt["blockId"]?.ToString() != block || attempt["cycleBasis"]?.ToString() != basis ||
                 attempt["strategy"]?["action"] is not JsonObject action) yield break;
             yield return action;
@@ -267,9 +267,9 @@ internal static partial class PlanningCompactConstruction
         token.StartsWith(HistoryPrefix, StringComparison.Ordinal) ? token : null;
 
     private static bool NavigationRequested(PlanningSession state, string purpose, string field) =>
-        RecentDecisions(state, purpose).FirstOrDefault(action => action["evidenceRequests"] is not JsonArray { Count: > 0 })?[field] is JsonObject choice &&
-        choice["kind"]?.ToString() == "navigate" && state.StrategyAttempts![^1] is { } last &&
-        last["cycleBasis"]?.ToString() == DecisionBasis(state) && last["usefulState"]?.ToString() == PlanningProgress.Fingerprint(state);
+        RecentDecisions(state, purpose, sameEvidence: false)
+            .FirstOrDefault(action => action["evidenceRequests"] is not JsonArray { Count: > 0 })?[field] is JsonObject choice &&
+        choice["kind"]?.ToString() == "navigate" && state.StrategyAttempts![^1]["cycleBasis"]?.ToString() == DecisionBasis(state);
 
     private static IEnumerable<string> PreviousHistoryReads(PlanningSession state, string purpose, string selected)
     {

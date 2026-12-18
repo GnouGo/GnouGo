@@ -175,7 +175,7 @@ public sealed partial class CompactDeferredBindingTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void RequestedNavigationSurvivesAdministrativePagingButEndsAtANewDecision(bool discovery)
+    public void RequestedNavigationSurvivesPagingAndDescriptionsButEndsAtANewDecision(bool discovery)
     {
         var (state, _) = Ready();
         var contract = Contract();
@@ -216,6 +216,19 @@ public sealed partial class CompactDeferredBindingTests
             ["evidenceRequests"] = new JsonArray("page:operations:" + PlanningGraphCompiler.Fingerprint("catalog") + ":8")
         }, "read-operations");
         state = PlannerFixture.Clone(state);
+        Assert.Null(OriginalContext(Offer())["contributionScope"]);
+        // A newly retrieved original changes the evidence fingerprint but
+        // grants no new contract and does not undo the navigation decision.
+        var original = discovery ? "description:read@v1:0" : "requirement:req_0";
+        var before = PlanningProgress.Fingerprint(state);
+        var basis = PlanningCompactConstruction.DecisionBasis(state);
+        PlanningProgress.AssessAttempt(state, purpose, new JsonObject { ["evidenceRequests"] = new JsonArray(original) }, "original");
+        PlanningConstruction.LoadEvidence(state, [original], purpose: purpose);
+        state = PlannerFixture.Clone(state);
+        Assert.NotEqual(before, PlanningProgress.Fingerprint(state));
+        Assert.Equal(basis, PlanningCompactConstruction.DecisionBasis(state));
+        Assert.Null(OriginalContext(Offer())["contributionScope"]);
+        PlanningProgress.AssessAttempt(state, purpose, new JsonObject { ["evidenceRequests"] = new JsonArray("page:sources:0") }, "sources");
         Assert.Null(OriginalContext(Offer())["contributionScope"]);
         state.Catalog!.AllowedStepTypes.Add("value");
         Assert.NotNull(OriginalContext(Offer())["contributionScope"]);
