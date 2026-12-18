@@ -325,3 +325,30 @@ decision nodes. Execution production code is unchanged in these rounds.
 | ecf1795b | 9196 | 8266 | 393 | 3644 |
 | 69ee178e | 9218 | 8279 | 394 | 3661 |
 | Retry changes | 9239 | 8295 | 396 | 3667 |
+
+## Fresh attempts after the comparison
+
+The first follow-up source `aafaf97a` built the Release solution and
+benchmark with zero warnings and errors. The full affected suites passed
+3,902 + 190 + 13 + 278 tests including the explicit alternative-reason
+rule caught on the first pass. Another measured audit agreed on the
+original 7,319 attempts and €4.548850 available for planning.
+
+| Run | Plan / execution seconds | Phases | Calls | Admin | Auto | Checkpoints | Tasks | Multi-task / multi-operation | Plan in/out | Run in/out | Plan / run € | Replans / rollbacks | Obligations | Verified |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | ---: | ---: | --- |
+| DeckCraft `aafaf97a` | 704.960 / — | 1/3/1/9/4/0/1/0 | 19 + 0 | 4 | 0 | 2 | 33 | 2/2 | 222421/17556 | 0/0 | 0.598691 / 0 | 0/0 | 0/8 | No |
+
+### Opaque producer regression
+
+`deckcraft-aafaf97a-fresh19` accepted two multi-operation contributions.
+All 19 requests settled, including four administrative reads costing
+€0.150944 for 121.107 s and 61,204/1,863 tokens. No public return was bound.
+At revision 47 the host stopped before issuing the next request.
+Reconstructing the exact implementation offer from revision 46 reproduced
+an invalid Boolean conversion in `PresentedProducers`. The new guidance
+text reused the existing `wholeResult` flag on an accepted operation.
+The fix preserves the Boolean and names the text `opaqueResultBinding`.
+The regression test checks all three accepted producers in the next
+decision, including compiler verification of the whole-result binding
+and exclusion of a nonexistent named field. No additional production
+line or branch is needed.

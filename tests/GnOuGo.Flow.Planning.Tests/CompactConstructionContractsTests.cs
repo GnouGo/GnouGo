@@ -37,9 +37,9 @@ public sealed class CompactConstructionContractsTests
         var hash = PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(original, PlanningJsonContext.Default.PlanningCapability));
         var request = PlanningConstruction.DraftRequest(state, repair: false);
         var view = Assert.Single(PlanningRepairPatch.RequestContext(request)["operations"]!.AsArray())!;
-        Assert.NotNull(view["wholeResult"]);
-        Assert.Contains("port=null", view["wholeResult"]!.ToString(), StringComparison.Ordinal);
-        Assert.Contains("transform extract", view["wholeResult"]!.ToString(), StringComparison.Ordinal);
+        Assert.NotNull(view["opaqueResultBinding"]);
+        Assert.Contains("port=null", view["opaqueResultBinding"]!.ToString(), StringComparison.Ordinal);
+        Assert.Contains("transform extract", view["opaqueResultBinding"]!.ToString(), StringComparison.Ordinal);
         Assert.Equal(hash, view["hash"]!.ToString());
         Assert.Null(view["outputDirectory"]);
         Assert.Null(view["outputSchemaDirectory"]);
@@ -47,7 +47,7 @@ public sealed class CompactConstructionContractsTests
         Assert.Empty(TaskOperations.Describe(original).Outputs);
 
         var typed = Assert.Single(PlanningCompactConstruction.ContractViews(State()))!;
-        Assert.Null(typed["wholeResult"]);
+        Assert.Null(typed["opaqueResultBinding"]);
         Assert.NotNull(typed["outputDirectory"]);
         Assert.NotNull(typed["outputSchemaDirectory"]);
         Assert.Equal("result", Assert.Single(typed["outputs"]!.AsArray())!["name"]!.ToString());

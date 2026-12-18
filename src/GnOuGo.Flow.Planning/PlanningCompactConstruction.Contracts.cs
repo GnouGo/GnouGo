@@ -619,7 +619,7 @@ internal static partial class PlanningCompactConstruction
     {
         if (capability is { StepType: "mcp.call", OutputSchema.Count: 0 } && operation.Outputs.Count == 0)
         {
-            view["wholeResult"] = "Opaque MCP result. Bind kind=output, source=task ID, port=null. For observed fields use transform extract when available.";
+            view["opaqueResultBinding"] = "Opaque MCP result. Bind kind=output, source=task ID, port=null. For observed fields use transform extract when available.";
             return;
         }
         view["outputs"] = CompletePortDirectory(operation.Outputs, identity, "/output");

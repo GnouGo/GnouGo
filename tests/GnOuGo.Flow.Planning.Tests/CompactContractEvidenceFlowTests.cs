@@ -1195,6 +1195,25 @@ public sealed class CompactContractEvidenceFlowTests
         Assert.NotNull(resumed.Construction!.Evidence!["schema:read@v1:/input/properties/target"]);
     }
 
+    [Fact]
+    public async Task OpaqueResultGuidancePreservesTheAcceptedProducersBooleanAndVerifiedBinding()
+    {
+        var state = await ThreeProducerState();
+        state.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        state.Construction!.Compact!.CurrentStep = null;
+        state.Discovery.Resolved[0].OutputSchema.Clear();
+        var context = PlanningCompactConstruction.ImplementationContext(state);
+        var choices = PlanningCompactConstruction.ImplementationDecision(state, context).Bindings[("/root", 0)].Direct;
+        foreach (var task in state.Plan!.Root.Tasks)
+        {
+            var row = Assert.Single(context["interfaces"]!.AsArray(), item => item?["task"]?.ToString() == task.Id)!;
+            Assert.True(row["wholeResult"]!.GetValue<bool>());
+            Assert.Contains("port=null", row["opaqueResultBinding"]!.ToString(), StringComparison.Ordinal);
+            Assert.Contains(new PlanningCompactConstruction.BindingChoice("output", task.Id, null), choices);
+            Assert.DoesNotContain(new PlanningCompactConstruction.BindingChoice("output", task.Id, "result0"), choices);
+        }
+    }
+
     private static async Task<PlanningSession> ThreeProducerState(string? difference = null)
     {
         var (state, _) = await Ready();
