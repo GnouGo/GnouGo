@@ -130,7 +130,7 @@ public sealed partial class CompactDeferredBindingTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void RequestedNavigationSurvivesHistoryPagingButEndsAtANewDecision(bool discovery)
+    public void RequestedNavigationSurvivesAdministrativePagingButEndsAtANewDecision(bool discovery)
     {
         var (state, _) = Ready();
         var contract = Contract();
@@ -164,6 +164,14 @@ public sealed partial class CompactDeferredBindingTests
             Assert.Equal(initial, PlanningConstruction.Hash(state.Plan));
             Assert.Null(state.Construction!.Candidate);
         }
+        // A directory read may follow a history read without changing any
+        // useful evidence. The next offer must still be the requested menu.
+        PlanningProgress.AssessAttempt(state, purpose, new JsonObject
+        {
+            ["evidenceRequests"] = new JsonArray("page:operations:" + PlanningGraphCompiler.Fingerprint("catalog") + ":8")
+        }, "read-operations");
+        state = PlannerFixture.Clone(state);
+        Assert.Null(OriginalContext(Offer())["contributionScope"]);
         state.Catalog!.AllowedStepTypes.Add("value");
         Assert.NotNull(OriginalContext(Offer())["contributionScope"]);
     }

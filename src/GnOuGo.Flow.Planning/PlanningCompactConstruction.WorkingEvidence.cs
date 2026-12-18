@@ -267,8 +267,9 @@ internal static partial class PlanningCompactConstruction
         token.StartsWith(HistoryPrefix, StringComparison.Ordinal) ? token : null;
 
     private static bool NavigationRequested(PlanningSession state, string purpose, string field) =>
-        RecentDecisions(state, purpose).FirstOrDefault(action => HistoryRead(action) is null)?[field] is JsonObject choice &&
-        choice["kind"]?.ToString() == "navigate" && state.StrategyAttempts![^1]["cycleBasis"]?.ToString() == DecisionBasis(state);
+        RecentDecisions(state, purpose).FirstOrDefault(action => action["evidenceRequests"] is not JsonArray { Count: > 0 })?[field] is JsonObject choice &&
+        choice["kind"]?.ToString() == "navigate" && state.StrategyAttempts![^1] is { } last &&
+        last["cycleBasis"]?.ToString() == DecisionBasis(state) && last["usefulState"]?.ToString() == PlanningProgress.Fingerprint(state);
 
     private static IEnumerable<string> PreviousHistoryReads(PlanningSession state, string purpose, string selected)
     {

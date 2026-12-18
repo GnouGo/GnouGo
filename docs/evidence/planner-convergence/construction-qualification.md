@@ -337,6 +337,7 @@ original 7,319 attempts and €4.548850 available for planning.
 | Run | Plan / execution seconds | Phases | Calls | Admin | Auto | Checkpoints | Tasks | Multi-task / multi-operation | Plan in/out | Run in/out | Plan / run € | Replans / rollbacks | Obligations | Verified |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | ---: | ---: | --- |
 | DeckCraft `aafaf97a` | 704.960 / — | 1/3/1/9/4/0/1/0 | 19 + 0 | 4 | 0 | 2 | 33 | 2/2 | 222421/17556 | 0/0 | 0.598691 / 0 | 0/0 | 0/8 | No |
+| DeckCraft `4a14927b` | 1879.089 / — | 1/2/19/23/19/0/1/0 | 65 + 0 | 24 | 4 | 2 | 38 | 2/2 | 835328/33366 | 0/0 | 2.097034 / 0 | 0/0 | 0/7 | No |
 
 ### Opaque producer regression
 
@@ -352,3 +353,37 @@ The regression test checks all three accepted producers in the next
 decision, including compiler verification of the whole-result binding
 and exclusion of a nonexistent named field. No additional production
 line or branch is needed.
+
+### Discovery after the producer fix
+
+The Release solution and benchmark had zero warnings and errors.
+All 4,384 tests passed, including 3,903 planner tests. Before the run the
+measured audit agreed on 7,338 attempts and €3.950158 available for planning.
+
+`deckcraft-4a14927b-fresh19` moved beyond the producer failure. It accepted
+31 tasks together and then seven more. Administrative reads cost €0.738328,
+537.478 s and 306,933/5,333 tokens. Requests 60 and 64 abandoned two choices
+that still lacked the operations needed to review and save together. The
+accepted plan did not change after request 56. Requests 59–65 were all
+administrative transitions without new useful evidence or accepted behavior.
+I stopped the worker through the revision-checked command after receipt 65.
+Revision 176 had zero unresolved attempts, zero of six public outputs bound,
+no approval and no deliverable. This was an operator budget decision.
+
+The first avoidable loop appeared earlier. Reading an operation directory
+after choosing navigation lost the choice. At revisions 67 and 71 the host
+reoffered the same four draft operations. The fix treats evidence-only reads
+as navigation while the useful state, exact decision basis and current block
+still agree. The regression covers both discovery and implementation, a
+reload and a catalog change. The two retained states now keep 12 names
+available. Context grew from 20,232 to 27,848 and from 19,308 to 27,086
+serialized characters. This is a tradeoff for exposing the requested menu.
+The original five DeckCraft cases still offer three direct contracts at 55
+and 12 names at 59, 63, 67 and 71. The focused run passed 237 tests.
+The cumulative planner diff is 154 added and 110 removed lines across the
+same 15 files, 9,240 lines, 8,296 nonblank non-comment lines, 396 methods
+and 3,669 decision nodes.
+
+Both audit reads agreed on 7,403 attempts, 27 unknowns and €1.853125 free
+for planning. This is below the cost of the first Amazon attempt. The
+next fresh attempt uses the same supplement gate and protected reserve.
