@@ -7,6 +7,8 @@ on:
       - 'src/GnOuGo.Files.*/**'
       - 'tests/GnOuGo.Files.Server.Tests/**'
       - 'scripts/test-published-owner-retention.py'
+      - 'scripts/prepare-planner-qualification.py'
+      - 'scripts/test-planner-qualification.py'
       - 'src/GnOuGo.Browser.Mcp/**'
       - 'src/GnOuGo.Document.Mcp/**'
       - 'src/GnOuGo.Mcp.Core/**'
@@ -84,6 +86,7 @@ jobs:
           dotnet test tests/GnOuGo.GithubCopilot.Core.Tests -m:1 -warnaserror
           dotnet test tests/GnOuGo.GithubCopilot.Mcp.Tests -m:1 -warnaserror
           dotnet test tests/GnOuGo.Flow.Tests/GnOuGo.Flow.Tests.csproj -m:1 -warnaserror
+          python3 scripts/test-planner-qualification.py
           python3 -m unittest discover -s .github/scripts -p 'test_server_partitions_test.py'
           python3 .github/scripts/test_server_partitions.py
       - name: Retain Server test progress and hang diagnostics

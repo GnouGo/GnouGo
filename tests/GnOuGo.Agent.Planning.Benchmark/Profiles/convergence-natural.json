@@ -1,0 +1,57 @@
+[
+  {
+    "case": "amazon",
+    "request": "Given a shopping query, I want an Excel workbook with the first ten products on Amazon.fr in order. Include the name, description and price from each product page. Tell me if the list is incomplete or a value is missing. I need a checked file I can download.",
+    "environment": "Use the approved browser session and run workspace. Close the session on every exit. Keep the existing observation and public file delivery policies. Never infer missing data.",
+    "interface": "One required string input query. Save {run}/products.xlsx with columns Nom, Description, Prix. Deliver the verified workbook. Return finalOutcome as JSON text containing verified, workbookPath and downloadPath on success or verified=false with the observed reason and missing evidence on failure.",
+    "technical": [],
+    "historical": "LiveWorkflowEvaluation.cs",
+    "sources": [
+      "AmazonFirstProductsPolicy.cs",
+      "LiveWorkflowOracles.cs",
+      "ServerFileDelivery.cs"
+    ],
+    "verification": [
+      "Independently match ten ordered unique products to the complete observed search prefix and detail visits.",
+      "Check saved bytes, readback, header, row order, missing values and public delivery against observations.",
+      "Require cleanup on failure. Reject fabricated data, wrong query, incomplete provenance or hidden failure."
+    ]
+  },
+  {
+    "case": "deckcraft",
+    "request": "I need an editable eight-slide French presentation for a team evaluating GnOuGo. Start with « GnOuGo en équipe ». Show planning, validation and execution as three shapes, then compare them in a table. Chart regional volumes, illustrate tenant ownership with the supplied picture, explain visual review with an accented example, diagram the release decision and finish with the decision and sources. Use readable, varied layouts with a source in each slide’s notes. Keep the first version and a revised one titled « GnOuGo en équipe — édition révisée » with Centre at 20 and the original table unchanged. I want the checked final file and an honest visual quality report.",
+    "environment": "Use the authorized editable presentation provider, supplied PNG, configured vision reviewer and approved file delivery within this run. Keep both versions and inspection evidence. Allow up to two rounds of fixes. Clean up temporary resources on all exits.",
+    "interface": "Deliver {run}/before.pptx and {run}/after.pptx. Return presentationPath for the revised file, beforeDownload and afterDownload for the two files, and the findings and resolutions with their slide numbers and image digests. Report insufficient quality explicitly.",
+    "data": "GnOuGo.Flow.Planning compiles a TaskPlan into a workflow. GnOuGo.Agent.Server persists review and approval. GnOuGo.Flow.Core executes approved workflows. GnOuGo.Flow.Integrations calls configured MCP tools. GnOuGo.Flow.Persistence stores tenant-owned execution records. Synthetic native table Étape, Dossiers, Vérifiés with Planification 12/10, Validation 18/16, Exécution 24/21. Native column chart « Données de test synthétiques » with Dossiers for Nord, Centre, Sud initially 12, 18, 24.",
+    "technical": [],
+    "historical": "DeckCraft/scenario.md",
+    "sources": [
+      "DeckCraft/DeckCraftQualification.cs",
+      "DeckCraft/verify-chart.py",
+      "DeckCraft/verify-deck.py",
+      "DeckCraft/verify-powerpoint.ps1"
+    ],
+    "verification": [
+      "Check both reopened packages, editable objects, notes, image, original table and chart data including the revision independently.",
+      "Match every reviewed render to its actual digest, region, severity, uncertainty and disposition. Require evidence for corrections.",
+      "Verify published bytes and cleanup. Reject unsupported quality claims and missing final inspections."
+    ]
+  },
+  {
+    "case": "code-local",
+    "request": "Please review the changes in the pull request I supply, following my review instructions. Check the annotation cleanup behavior. Give me a private report of verified findings tied to changed lines, the files you examined and any limits on your review. Keep it local and clean up the temporary checkout even if the review fails.",
+    "environment": "The only target is https://github.com/SlimPlanet/SlimFaas/pull/519 at the separately approved base and head. One disposable checkout under {run}/repository. Preserve source files. Use the existing local review permissions and limits. No external publication.",
+    "interface": "Required strings pullRequestUrl and reviewText. Return the verified report object saved at {run}/review.json under the existing local-sdk-review-v2 report schema. Include base, head, reviewed_files, limitations and findings. Each finding includes path, side, severity, category, explanation, evidence, startLine, endLine and confidence.",
+    "technical": [],
+    "historical": "LocalReviewQualification.cs",
+    "sources": [
+      "PublishedReviewQualification.cs",
+      "ServerBusinessExecution.cs"
+    ],
+    "verification": [
+      "Compare the full pinned diff and observed file reads with coverage and changed-line anchors. Allow empty supported findings.",
+      "Require the actual annotation cleanup check, structured report contract and byte-consistent local file.",
+      "Verify removal of the run checkout after partial or successful work and absence of external publication."
+    ]
+  }
+]
