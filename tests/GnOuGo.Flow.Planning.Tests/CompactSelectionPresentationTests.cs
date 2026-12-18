@@ -205,8 +205,11 @@ public sealed class CompactSelectionPresentationTests(ITestOutputHelper output)
         Assert.Equal(["req_0"], state.Construction!.Compact!.CurrentStep!.RequirementIds);
     }
 
-    [Fact]
-    public async Task SelectionAdmissionReducesOptionalNavigationWithoutChangingItsChoicesOrOriginals()
+    [Theory]
+    [InlineData(10)]
+    [InlineData(25)]
+    [InlineData(45)]
+    public async Task SelectionAdmissionReducesOptionalNavigationWithoutChangingItsChoicesOrOriginals(int reduction)
     {
         var state = await Ready();
 
@@ -239,7 +242,7 @@ public sealed class CompactSelectionPresentationTests(ITestOutputHelper output)
         var nativeControls = PlanningPromptPresentation.PresentNativeControlGuidance("", navigationCore.StructuredOutputSchema!);
         if (nativeControls.Length > 0) navigationCore.Prompt = navigationCore.Prompt.Replace(nativeControls, "", StringComparison.Ordinal);
         navigationCore.Prompt = navigationCore.Prompt.Replace(PlanningPromptPresentation.PresentCompactJsonGuidance(""), "", StringComparison.Ordinal);
-        state.Request.Generation.MaxInputTokensPerRequest = checked((int)ModelRequestAdmission.EstimateTokens(navigationCore) - 25);
+        state.Request.Generation.MaxInputTokensPerRequest = checked((int)ModelRequestAdmission.EstimateTokens(navigationCore) - reduction);
         var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
         var fitted = Request();
         var measured = Complete(fitted);

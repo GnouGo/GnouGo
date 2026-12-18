@@ -4,8 +4,8 @@ The branch starts at PR #121 head `f3a02901`. The project and CI pin SDK 11.0.10
 
 | Production | Before files / lines / source / methods / branches | After |
 | --- | --- | --- |
-| Flow.Planning | 126 / 32,520 / 29,474 / 1,320 / 14,797 | 126 / 32,407 / 29,360 / 1,333 / 14,751 |
-| PlanningCompactConstruction | 26 / 11,585 / 10,351 / 460 / 4,789 | 26 / 11,561 / 10,329 / 467 / 4,785 |
+| Flow.Planning | 126 / 32,520 / 29,474 / 1,320 / 14,797 | 126 / 32,410 / 29,362 / 1,332 / 14,752 |
+| PlanningCompactConstruction | 26 / 11,585 / 10,351 / 460 / 4,789 | 26 / 11,564 / 10,331 / 466 / 4,786 |
 | Flow.Core/Planning | 23 / 2,113 / 1,806 / 93 / 269 | 23 / 2,113 / 1,806 / 93 / 269 |
 
 ### Historical provider results
@@ -63,7 +63,7 @@ The repair code adds six net lines. Of 489 tests in the combined intermediate ru
 
 ### Production changes
 
-The final code count is down 113 physical lines, 114 non-comment source lines and 46 branch nodes. There are 13 more methods. ValidateCore remains the largest at 336 branches. These are small assembly-wide reductions. Individual methods still warrant attention and the number of compact partials did not decrease.
+The final code count is down 110 physical lines, 112 non-comment source lines and 45 branch nodes. There are 12 more methods. ValidateCore remains the largest at 336 branches. These are small assembly-wide reductions. Individual methods still warrant attention and the number of compact partials did not decrease.
 
 ### Qualification inputs
 
@@ -75,4 +75,8 @@ Before any future live dispatch obtain explicit funding authorization, allocate 
 
 ### Validation
 
-The corrected Release slice passed 116 of 116 tests. The client production build and offline qualification checks passed. The first Windows x64 Native AOT publish and executable passed before the final guidance and inspection changes. One overlapping planner build hit a locked PDB. The subsequent clean Release run uses a separate artifacts directory inside this checkout. See the draft PR checks and description for the complete validation results against the submitted source.
+The corrected guidance passed 116 focused Release tests. The client production build and two offline qualification tests passed. The first Windows x64 Native AOT publish and executable passed before the final guidance and inspection changes. One overlapping planner build hit a locked PDB. The subsequent clean Release runs use separate artifacts directories in this checkout.
+
+At aa4c085c the solution built in Release with zero warnings and errors. Eight of eight deterministic benchmark fixture executions were verified. Both local Release and Linux CI found the same single failure in 3,918 planner tests. Restoring optional guidance after a successful trim made a smaller context look less efficient than a larger one. Admission still uses the entire request. Where both complete requests fit, the planner compares their underlying views. In the regression case this removes the longest duplicate preview and keeps the other producers visible. The unchanged assertion and two additional input limits now pass in a 112-test focused Release run. All twelve paired measurements were unchanged by this correction.
+
+The draft PR description and checks carry the full verification status for the submitted source.

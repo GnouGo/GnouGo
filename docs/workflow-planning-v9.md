@@ -61,3 +61,5 @@ An intervening prerequisite may belong to another block. Reuse requires a contin
 The action schema determines applicable guidance. A single walker resolves action alternatives and references. Nested payloads never authorize actions. Fresh requests insert guidance before the canonical JSON and compute identity after any size fallback. Input readiness shares traversal and byte measurement for authored and lowered locations. It cannot authorize dispatch.
 
 Inspection reports the last accepted task separately from a public binding. A checkpoint that only binds a result or closes an obligation leaves the task clock running. This adds no persisted fields or model context.
+
+When comparing optional navigation trims, measure every complete issued envelope for admission. Once two alternatives fit, rank the underlying request sizes so the amount of newly affordable guidance cannot reverse the choice.

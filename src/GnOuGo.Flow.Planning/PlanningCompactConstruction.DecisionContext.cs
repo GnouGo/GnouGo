@@ -334,7 +334,15 @@ internal static partial class PlanningCompactConstruction
             {
                 var proposed = render(probe);
                 var measured = Measure(proposed);
-                if (!SmallerNavigation(bytes, measured, identity, best)) return;
+                if (measured >= bytes) return;
+                if (best is { } prior)
+                {
+                    // Optional guidance can reappear when a trial fits. Compare
+                    // the underlying views when both complete requests fit.
+                    var order = ModelRequestAdmission.EstimateTokens(Math.Max(measured, prior.Bytes)) <= phase.TargetInputTokens
+                        ? RequestBytes(proposed).CompareTo(RequestBytes(prior.Request)) : measured.CompareTo(prior.Bytes);
+                    if (order > 0 || order == 0 && string.CompareOrdinal(identity, prior.Identity) >= 0) return;
+                }
                 best = (identity, probe, proposed, measured);
             }
             if (best is not { } chosen) break;
@@ -546,11 +554,6 @@ internal static partial class PlanningCompactConstruction
     // component accounting and hashing belong to the actually prepared request.
     private static long RequestBytes(LLMRequest prepared) =>
         JsonSerializer.SerializeToUtf8Bytes(prepared, PlanningJsonContext.Default.LLMRequest).LongLength;
-
-    private static bool SmallerNavigation(long current, long proposed, string identity,
-        (string Identity, JsonObject Page, LLMRequest Request, long Bytes)? best) =>
-        proposed < current && (best is not { } prior || proposed < prior.Bytes ||
-            proposed == prior.Bytes && string.CompareOrdinal(identity, prior.Identity) < 0);
 
     internal static JsonObject CompactAcceptedProgressContext(JsonObject context)
     {
