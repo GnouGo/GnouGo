@@ -102,6 +102,9 @@ internal static partial class PlanningModelCalls
         if (purpose == PlanningCompactConstruction.SelectPurpose)
             request.Prompt = PlanningPromptPresentation.PresentBusinessDependencyFields(request.Prompt);
         var compactPrompt = request.Prompt;
+        var strict = !PlanningTokenThresholds.OptimizationAdvisory(state.Request);
+        var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
+        bool OverTarget() => strict && ModelRequestAdmission.EstimateTokens(request) > phase.TargetInputTokens;
         var groupComposition = purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose &&
             ConstructionDecisionActions.OffersGroup(request.StructuredOutputSchema!);
         if (groupComposition)
@@ -119,16 +122,14 @@ internal static partial class PlanningModelCalls
         if (purpose is PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan")
         {
             var beforeInputGuidance = request.Prompt;
-            if (PlanningPromptPresentation.OffersRuntimePrerequisite(request.StructuredOutputSchema!))
+            if (ConstructionDecisionActions.OffersRuntimePrerequisite(request.StructuredOutputSchema!))
                 request.Prompt = PlanningPromptPresentation.PresentRuntimePrerequisiteGuidance(request.Prompt);
             if (purpose != PlanningCompactConstruction.DiscoveryPurpose &&
                 (schema["properties"]?["step"] is null && schema["properties"]?["binding"] is null ||
                  PlanningSchemaReferences.Walk(schema, "", 0).Any(item =>
                      item.Schema["properties"]?["kind"]?["enum"]?[0]?.ToString() == "transform")))
                 request.Prompt = PlanningPromptPresentation.PresentInferenceInputGuidance(request.Prompt, state.Catalog?.MaxLoopIterations);
-            if (!PlanningTokenThresholds.OptimizationAdvisory(state.Request) &&
-                ModelRequestAdmission.EstimateTokens(request) > PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).TargetInputTokens)
-                request.Prompt = beforeInputGuidance;
+            if (OverTarget()) request.Prompt = beforeInputGuidance;
         }
         if (purpose is PlanningCompactConstruction.SelectPurpose or PlanningCompactConstruction.ImplementationPurpose or
             PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or
@@ -136,12 +137,10 @@ internal static partial class PlanningModelCalls
         {
             var beforeFailureGuidance = request.Prompt;
             request.Prompt = PlanningPromptPresentation.PresentFailureObligationGuidance(request.Prompt);
-            if (!PlanningTokenThresholds.OptimizationAdvisory(state.Request) &&
-                ModelRequestAdmission.EstimateTokens(request) > PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).TargetInputTokens)
-                request.Prompt = beforeFailureGuidance;
+            if (OverTarget()) request.Prompt = beforeFailureGuidance;
         }
         string? beforeLifecycleGuidance = null;
-        if (purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose)
+        if (compactJson)
         {
             beforeLifecycleGuidance = request.Prompt;
             request.Prompt = PlanningPromptPresentation.PresentLifecycleScopeGuidance(request.Prompt,
@@ -149,28 +148,17 @@ internal static partial class PlanningModelCalls
         }
         // Bind the evidence basis after fresh field presentation; issued recovery
         // keeps its exact captured prompt/schema instead of preparing another one.
-        var hash = IssuedIdentityHash(request, null);
-        request.ClientRequestId = state.Request.SessionId + ":" + (state.ModelCalls + 1) + ":" +
-            (evidenceAddresses is null ? "" : evidenceAddresses.MapHash + ":") + hash;
-        if (beforeLifecycleGuidance is not null && !PlanningTokenThresholds.OptimizationAdvisory(state.Request) &&
-            ModelRequestAdmission.EstimateTokens(request) > PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).TargetInputTokens)
+        var prefix = state.Request.SessionId + ":" + (state.ModelCalls + 1) + ":" +
+            (evidenceAddresses is null ? "" : evidenceAddresses.MapHash + ":");
+        void BindIdentity(string content)
         {
-            // Measure the complete issued identity as well as prompt and schema.
-            request.Prompt = beforeLifecycleGuidance;
-            hash = IssuedIdentityHash(request, null);
-            request.ClientRequestId = state.Request.SessionId + ":" + (state.ModelCalls + 1) + ":" +
-                (evidenceAddresses is null ? "" : evidenceAddresses.MapHash + ":") + hash;
+            request.Prompt = content;
+            request.ClientRequestId = prefix + IssuedIdentityHash(request, null);
         }
-        if ((compactJson || groupComposition || materialization) && !PlanningTokenThresholds.OptimizationAdvisory(state.Request) &&
-            ModelRequestAdmission.EstimateTokens(request) > PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).MaxInputTokens)
-        {
-            // Optional guidance never displaces mandatory context or makes an
-            // otherwise admissible strict follow-up fail its captured ceiling.
-            request.Prompt = compactPrompt;
-            hash = IssuedIdentityHash(request, null);
-            request.ClientRequestId = state.Request.SessionId + ":" + (state.ModelCalls + 1) + ":" +
-                (evidenceAddresses is null ? "" : evidenceAddresses.MapHash + ":") + hash;
-        }
+        BindIdentity(request.Prompt);
+        if (beforeLifecycleGuidance is not null && OverTarget()) BindIdentity(beforeLifecycleGuidance);
+        if (compactJson && strict && ModelRequestAdmission.EstimateTokens(request) > phase.MaxInputTokens)
+            BindIdentity(compactPrompt);
         if (evidenceAddresses is not null)
         {
             _ = IssuedIdentityHash(request, evidenceAddresses);

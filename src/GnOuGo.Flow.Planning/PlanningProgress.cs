@@ -119,7 +119,11 @@ internal static class PlanningProgress
         var result = new JsonObject { ["sinceAcceptedBehavior"] = behavior, ["sinceClosedObligation"] = obligation,
             ["sincePublicBinding"] = Since(mark => mark.ChangedPublicBindings > 0) };
         // Historical series belong in inspection, never in the bounded decision prompt.
-        if (includeHistory) AddMilestoneGaps(state, result);
+        if (includeHistory)
+        {
+            result["sinceAcceptedTask"] = Since(mark => mark.NewBehaviors > 0);
+            AddMilestoneGaps(state, result);
+        }
         return result;
     }
 
@@ -506,8 +510,8 @@ internal static class PlanningProgress
                 if (selectedOperations.Contains(group.Key) && PlanningCompactConstruction.UniqueAllowedContract(state, group) is { } capability)
                     evidence.Add("contract:" + Hash(JsonSerializer.SerializeToNode(capability, PlanningJsonContext.Default.PlanningCapability)!));
         }
-        // New catalog rows alone are exploration. Only exact selected contracts
-        // or deliberately retrieved missing originals can reset productive work.
+        // Track deliberately retrieved originals separately from newly selected
+        // contracts. Catalog rows by themselves are exploration.
         foreach (var entry in state.Construction?.Evidence ?? [])
             if (entry.Key.StartsWith("schema", StringComparison.Ordinal) || entry.Key.StartsWith("description:", StringComparison.Ordinal) ||
                 entry.Key.StartsWith("requirement:", StringComparison.Ordinal) || entry.Key.StartsWith("source:", StringComparison.Ordinal))

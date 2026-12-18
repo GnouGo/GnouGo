@@ -79,7 +79,14 @@ public sealed class BusinessProgressTests
         Assert.Equal(window - 1, intervals["sincePublicBinding"]!["logicalCalls"]!.GetValue<int>());
         Assert.Equal(window * 100, intervals["sinceClosedObligation"]!["activeMs"]!.GetValue<double>());
         Assert.Equal(window * 0.1m, intervals["sinceClosedObligation"]!["estimatedCost"]!.GetValue<decimal>());
-        state.Construction!.Checkpoints[^1].Progress = state.Construction.Checkpoints[^1].Progress! with { NewlyClosedRequirements = 1 };
+        state.Construction!.Checkpoints[^1].Progress = state.Construction.Checkpoints[^1].Progress! with
+            { NewBehaviors = 0, ChangedPublicBindings = 1, NewlyClosedRequirements = 1 };
+        intervals = PlanningProgress.DeliveryIntervals(state)!;
+        Assert.Equal(1, intervals["sinceAcceptedTask"]!["logicalCalls"]!.GetValue<int>());
+        Assert.Equal(100d, intervals["sinceAcceptedTask"]!["activeMs"]!.GetValue<double>());
+        Assert.Equal(0.1m, intervals["sinceAcceptedTask"]!["estimatedCost"]!.GetValue<decimal>());
+        Assert.Equal(0, intervals["sincePublicBinding"]!["logicalCalls"]!.GetValue<int>());
+        Assert.Equal(0, intervals["sinceClosedObligation"]!["logicalCalls"]!.GetValue<int>());
         context.Clear();
         PlanningCompactConstruction.AddEvidenceStall(state, context);
         Assert.Null(context["businessStall"]);

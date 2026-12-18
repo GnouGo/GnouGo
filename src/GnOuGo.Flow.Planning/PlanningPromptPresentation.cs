@@ -11,82 +11,33 @@ public static class PlanningPromptPresentation
 
     internal const string FinalizationSemantics = "always cleans up on completion or failure. Preserve payloads before nested cleanup. present tests preceding local or lexical-ancestor task completion. Choose the control before drafting its consumers. If an absent value must reach a later result, select a conditional and put the consumer, including a foreach over a nullable collection, inside its true body. Export the returned status or reason from otherwise. A sequence with a false foreach.requires would stop before that result. When failure must stop, combine the mandatory checks in one consumer requires. In either guard, short-circuit and(not_equal(exact input/output/field,null),field test). Bind the guarded value directly.";
 
+    private static string InsertGuidance(string prompt, string guidance)
+    {
+        var contextOffset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
+        return contextOffset < 0 ? prompt + guidance : prompt.Insert(contextOffset, guidance);
+    }
+
     internal static string PresentLifecycleScopeGuidance(string prompt, JsonNode? bindingSchema = null)
     {
         var guidance = "\n" + LifecycleScopeSemantics + "\n";
-        var contextOffset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        var result = contextOffset < 0 ? prompt + guidance : prompt.Insert(contextOffset, guidance);
+        var result = InsertGuidance(prompt, guidance);
         return bindingSchema is null ? result : PresentNativeControlGuidance(result, bindingSchema);
     }
 
     /// <summary>Distinguish offered local control forms from external operation contracts.</summary>
     public static string PresentNativeControlGuidance(string prompt, JsonNode schema)
     {
-        if (!Find(schema["properties"]?["binding"], 0) && !Find(schema["properties"]?["step"], 0)) return prompt;
-        var guidance = "\nNative TaskPlan controls have no MCP operation contract. Select a local control only when offered by the current binding schema; its scoped draft supplies the authoritative task/value grammar. always is a TaskScope finalization list, and present is a TaskValue completion test, not an external operation. Do not suspend for a runtime producer of these planning rules. " + PlanningCompactConstruction.IterationCapacityGuidance + " " + FinalizationSemantics + "\n";
-        var contextOffset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        return contextOffset < 0 ? prompt + guidance : prompt.Insert(contextOffset, guidance);
-
-        bool Find(JsonNode? node, int depth)
-        {
-            if (depth > 32 || node is not JsonObject value) return false;
-            if (value["$ref"] is JsonValue reference && reference.TryGetValue<string>(out var pointer))
-                return pointer.StartsWith("#/", StringComparison.Ordinal) && Find(PlanningSchemaReferences.Read(schema, pointer[1..]), depth + 1);
-            if (value["properties"]?["kind"] is JsonObject kind && FindKind(kind, depth + 1)) return true;
-            return new[] { "anyOf", "oneOf" }.Any(key => value[key] is JsonArray branches && branches.Any(branch => Find(branch, depth + 1)));
-        }
-
-        bool FindKind(JsonNode? node, int depth)
-        {
-            if (depth > 32 || node is not JsonObject value) return false;
-            if (value["$ref"] is JsonValue reference && reference.TryGetValue<string>(out var pointer))
-                return pointer.StartsWith("#/", StringComparison.Ordinal) && FindKind(PlanningSchemaReferences.Read(schema, pointer[1..]), depth + 1);
-            if (value["enum"] is JsonArray kinds && kinds.Any(kind => kind?.ToString() is "sequence" or "conditional" or "foreach" or "parallel")) return true;
-            return new[] { "anyOf", "oneOf" }.Any(key => value[key] is JsonArray branches && branches.Any(branch => FindKind(branch, depth + 1)));
-        }
+        if (!ConstructionDecisionActions.OffersControl(schema)) return prompt;
+        var guidance = "\nLocal controls have no MCP operation contract. Select only when offered by the current binding schema. always is a TaskScope finalization list. present is a TaskValue completion test. Do not suspend for these rules. " + PlanningCompactConstruction.IterationCapacityGuidance + " " + FinalizationSemantics + "\n";
+        return InsertGuidance(prompt, guidance);
     }
 
-    internal static string PresentFailureObligationGuidance(string prompt)
-    {
-        var guidance = "\n" + PlanningPrompt.FailureObligationSemantics + "\n";
-        var contextOffset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        return contextOffset < 0 ? prompt + guidance : prompt.Insert(contextOffset, guidance);
-    }
-
-    internal static bool OffersRuntimePrerequisite(JsonNode schema)
-    {
-        return Find(schema["properties"]?["reselectStep"], 0);
-
-        bool Find(JsonNode? node, int depth)
-        {
-            if (depth > 32) return false;
-            node = Resolve(node);
-            if (node is not JsonObject) return false;
-            if (Resolve(node["properties"]?["disposition"]) is JsonObject disposition && disposition["enum"] is JsonArray choices &&
-                choices.Any(choice => choice?.ToString() == "suspend")) return true;
-            return new[] { "anyOf", "oneOf" }.Any(key => node?[key] is JsonArray branches && branches.Any(branch => Find(branch, depth + 1)));
-        }
-
-        JsonNode? Resolve(JsonNode? node)
-        {
-            for (var depth = 0; depth < 32; depth++)
-            {
-                if (node is not JsonObject value || value["$ref"] is null) return node;
-                var reference = value["$ref"]!.ToString();
-                if (!reference.StartsWith("#/", StringComparison.Ordinal)) return null;
-                node = PlanningSchemaReferences.Read(schema, reference[1..]);
-            }
-            return null;
-        }
-    }
+    internal static string PresentFailureObligationGuidance(string prompt) =>
+        InsertGuidance(prompt, "\n" + PlanningPrompt.FailureObligationSemantics + "\n");
 
     /// <summary>Distinguish contract acquisition from a typed runtime-data prerequisite.</summary>
-    public static string PresentRuntimePrerequisiteGuidance(string prompt)
-    {
-        const string guidance = "\nOperation contracts, capability descriptions and catalogue availability are planning evidence, not missing runtime values. Keep their discovery in the offered evidence/reselection path. Do not suspend a consumer merely to emit that metadata as a value or transform task. Use suspend only when an executable producer must supply runtime data needed by the retained consumer. If a selected operation lacks another required operation or its cleanup contract, use reselectStep with disposition:abandon, then discover/select the connected operations together. This preserves the business block and accepted work; no side effect executes during planning.\n";
-        var contextOffset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        return contextOffset < 0 ? prompt + guidance : prompt.Insert(contextOffset, guidance);
-    }
+    public static string PresentRuntimePrerequisiteGuidance(string prompt) =>
+        InsertGuidance(prompt, "\nOperation contracts, capability descriptions and catalogue availability are planning evidence, not missing runtime values. Keep their discovery in the offered evidence/reselection path. Do not suspend a consumer merely to emit that metadata as a value or transform task. Use suspend only when an executable producer must supply runtime data needed by the retained consumer. If a selected operation lacks another required operation or its cleanup contract, use reselectStep with disposition:abandon, then discover/select the connected operations together. This preserves the business block and accepted work; no side effect executes during planning.\n");
 
     /// <summary>Present a singleton evidence view as an object without changing the selectable evidence or batch bounds.</summary>
     public static JsonNode PresentEvidenceSelectionObjects(JsonNode schema) => PlanningEvidenceSelectionWire.Project(schema);
@@ -127,20 +78,12 @@ public static class PlanningPromptPresentation
     }
 
     /// <summary>Explain the existing transition from inspected operation descriptions to exact contract retrieval.</summary>
-    public static string PresentContractMaterializationGuidance(string prompt)
-    {
-        const string guidance = "\nInspect interfaces through offered contractInspection: discoveryRequests with sourceId, operationIds, cursor:null and query:null retrieves metadata without a task binding. Source exploration returns descriptions; repetition does not retrieve schemas. Alternatively, naming discovered operationIds in binding asks the coordinator to retrieve its exact owned contract before drafting. Selection does not assert known parameter values, successful execution or business completion. Compare constraints and lifecycle dependencies, reuse loaded evidence, then select connected operations and draft or reselect against the actual contract.\n";
-        var contextOffset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        return contextOffset < 0 ? prompt + guidance : prompt.Insert(contextOffset, guidance);
-    }
+    public static string PresentContractMaterializationGuidance(string prompt) =>
+        InsertGuidance(prompt, "\nInspect interfaces through offered contractInspection: discoveryRequests with sourceId, operationIds, cursor:null and query:null retrieves metadata without a task binding. Source exploration returns descriptions; repetition does not retrieve schemas. Alternatively, naming discovered operationIds in binding asks the coordinator to retrieve its exact owned contract before drafting. Selection does not assert known parameter values, successful execution or business completion. Compare constraints and lifecycle dependencies, reuse loaded evidence, then select connected operations and draft or reselect against the actual contract.\n");
 
     /// <summary>Explain the existing explicit reusable-group dependency for a composed control fragment.</summary>
-    public static string PresentGroupCompositionGuidance(string prompt)
-    {
-        const string guidance = "\nWhen a control fragment must invoke an already closed reusable group, select both the control kind and that existing group's groupId. groupId selects a callable dependency; it neither declares a new group nor executes it. A control selected with groupId:null has no selected reusable-call dependency. Inspect and reuse the existing group's exact interface, and bind each call's values in its own scope. Available local controls and group calls require no external tool discovery.\n";
-        var contextOffset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        return contextOffset < 0 ? prompt + guidance : prompt.Insert(contextOffset, guidance);
-    }
+    public static string PresentGroupCompositionGuidance(string prompt) =>
+        InsertGuidance(prompt, "\nTo call a closed group select both the control kind and that existing group's groupId. It neither declares a new group nor executes it. A null groupId selects none. Bind each call in its own scope using the exact group interface.\n");
 
     /// <summary>Guide consumers to reuse typed evidence without duplicating full observations.</summary>
     internal static string PresentInferenceInputGuidance(string prompt, int? maxLoopIterations)
@@ -149,25 +92,16 @@ public static class PlanningPromptPresentation
             ? FormattableString.Invariant($" On the captured host, each extraction accepts at most {limit} items per invocation. Preserve source groups when the flattened collection exceeds that limit.")
             : "";
         var guidance = "\n" + PlanningCompactConstruction.TransformInputSemantics + " " + PlanningCompactConstruction.IterationCapacityGuidance + extractionLimit + "\n";
-        var contextOffset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        return contextOffset < 0 ? prompt + guidance : prompt.Insert(contextOffset, guidance);
+        return InsertGuidance(prompt, guidance);
     }
 
     /// <summary>Request compact JSON syntax without selecting any business value or branch.</summary>
-    public static string PresentCompactJsonGuidance(string prompt)
-    {
-        const string guidance = "\nEmit compact JSON without formatting whitespace outside strings. Close each array and object as soon as its selected contents are complete; do not pad the response.\n";
-        var contextOffset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        return contextOffset < 0 ? prompt + guidance : prompt.Insert(contextOffset, guidance);
-    }
+    public static string PresentCompactJsonGuidance(string prompt) =>
+        InsertGuidance(prompt, "\nEmit compact JSON without formatting whitespace outside strings. Close completed arrays and objects immediately.\n");
 
     /// <summary>Keep the original delivery channel distinct from an additional caller-return contract.</summary>
-    public static string PresentDeliveryChannelGuidance(string prompt)
-    {
-        const string guidance = "\nFor a missing-result concern, establish the delivery channel required by the original obligation: a caller return, file or external action. Trace the file content or external action's actual arguments to the requested information. Internal preparation alone does not deliver it. A specifically requested caller return remains mandatory alongside any other requested delivery. Assess each requested channel and its actual provenance independently.\n";
-        var contextOffset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        return contextOffset < 0 ? prompt + guidance : prompt.Insert(contextOffset, guidance);
-    }
+    public static string PresentDeliveryChannelGuidance(string prompt) =>
+        InsertGuidance(prompt, "\nFor a missing-result concern, establish the delivery channel required by the original obligation: a caller return, file or external action. Trace the file content or external action's actual arguments to the requested information. Internal preparation alone does not deliver it. A specifically requested caller return remains mandatory alongside any other requested delivery. Assess each requested channel and its actual provenance independently.\n");
 
     /// <summary>Expose required discovery wire fields without copying the response grammar or its value directories.</summary>
     public static string PresentDiscoveryResponseFields(string prompt, JsonNode schema)
@@ -178,8 +112,7 @@ public static class PlanningPromptPresentation
         if (guide.Length == 0) return prompt;
         var presentation = "\nDiscovery response field guide (required keys per object branch): " + guide +
             ". Emit the selected branch's required keys, including null-valued fields. Use only this request's issued choices. The complete response schema remains authoritative.\n";
-        var contextOffset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        return contextOffset < 0 ? prompt + presentation : prompt.Insert(contextOffset, presentation);
+        return InsertGuidance(prompt, presentation);
 
         void Add(string path, string value)
         {
@@ -211,28 +144,16 @@ public static class PlanningPromptPresentation
     }
 
     /// <summary>Present the exact response grammar without changing the final context object.</summary>
-    public static string PresentResponseSchema(string prompt, JsonNode schema)
-    {
-        var presentation = "\nReturn an object matching this exact JSON response schema. Emit every required key in the selected branch, including null-valued fields. No prose or workflow execution.\n" + schema.ToJsonString();
-        var contextOffset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        return contextOffset < 0 ? prompt + presentation : prompt.Insert(contextOffset, presentation);
-    }
+    public static string PresentResponseSchema(string prompt, JsonNode schema) =>
+        InsertGuidance(prompt, "\nReturn an object matching this exact JSON response schema. Emit every required key in the selected branch, including null-valued fields. No prose or workflow execution.\n" + schema.ToJsonString());
 
     /// <summary>Distinguish result dependencies from prose prerequisites in business selection.</summary>
-    public static string PresentBusinessDependencyFields(string prompt)
-    {
-        const string presentation = "\nBlock dependencies contain only objects with resultId (an availableResults id) and reason. When availableResults is empty, dependencies is []. Keep prerequisites and global constraints out of that array.\n";
-        var contextOffset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        return contextOffset < 0 ? prompt + presentation : prompt.Insert(contextOffset, presentation);
-    }
+    public static string PresentBusinessDependencyFields(string prompt) =>
+        InsertGuidance(prompt, "\nBlock dependencies contain only objects with resultId (an availableResults id) and reason. When availableResults is empty, dependencies is []. Keep prerequisites and global constraints out of that array.\n");
 
     /// <summary>Make caller-interface wire keys explicit without duplicating the recursive response schema.</summary>
-    public static string PresentIntentDeclarationFields(string prompt)
-    {
-        const string presentation = "\nEach input includes the keys name, type, required, default; each top-level public output includes name, type, required. Members of an object type use the input shape even inside outputs, with default set to null when absent. Each type includes kind and nullable. String types also include enum; arrays include items, minItems, maxItems; objects include fields. Literal defaults include kind and the matching text, number, boolean, items or members field; members include name and value. Each clarification includes id, question, alternatives, recommended; alternatives include id and description.\n";
-        var contextOffset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        return contextOffset < 0 ? prompt + presentation : prompt.Insert(contextOffset, presentation);
-    }
+    public static string PresentIntentDeclarationFields(string prompt) =>
+        InsertGuidance(prompt, "\nEach input includes the keys name, type, required, default; each top-level public output includes name, type, required. Members of an object type use the input shape even inside outputs, with default set to null when absent. Each type includes kind and nullable. String types also include enum; arrays include items, minItems, maxItems; objects include fields. Literal defaults include kind and the matching text, number, boolean, items or members field; members include name and value. Each clarification includes id, question, alternatives, recommended; alternatives include id and description.\n");
 
     /// <summary>
     /// Replaces a repeated evidence schema with a pointer to its byte-identical schema

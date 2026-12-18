@@ -4,9 +4,9 @@ The branch starts at PR #121 head `f3a02901`. The project and CI pin SDK 11.0.10
 
 | Production | Before files / lines / source / methods / branches | After |
 | --- | --- | --- |
-| Flow.Planning | 126 / 32,520 / 29,474 / 1,320 / 14,797 | Pending |
-| PlanningCompactConstruction | 26 / 11,585 / 10,351 / 460 / 4,789 | Pending |
-| Flow.Core/Planning | 23 / 2,113 / 1,806 / 93 / 269 | Pending |
+| Flow.Planning | 126 / 32,520 / 29,474 / 1,320 / 14,797 | 126 / 32,407 / 29,360 / 1,333 / 14,751 |
+| PlanningCompactConstruction | 26 / 11,585 / 10,351 / 460 / 4,789 | 26 / 11,561 / 10,329 / 467 / 4,785 |
+| Flow.Core/Planning | 23 / 2,113 / 1,806 / 93 / 269 | 23 / 2,113 / 1,806 / 93 / 269 |
 
 ### Historical provider results
 
@@ -39,27 +39,31 @@ The fresh Release run passed 185 focused cases including both previously failing
 
 ### Request preparation and execution
 
-One packing loop replaces the separate selection and draft loops. Compact and staged decisions share issued-request handling. This stage removes 75 net production lines. A selected block can reuse a content-identified directory without advancing the cursor, exposing a stale page or altering a restored prompt.
+One packing loop replaces the separate selection and draft loops. Compact and staged decisions share issued-request handling. This stage removes 75 net production lines. The maximum measured input still depends on the phase and the complete issued schema. A selected block can reuse a content-identified directory without advancing the cursor, exposing a stale page or altering a restored prompt.
 
-The 12-case Release slice passed. Eight new runtime cases use frozen semantic choices, in-memory MCP discovery, production compilation and workflow execution. Three change name, ordering, schema size, provider layout or granularity and check numeric results. Two also remove a required capability and check compilation failure. Three exercise a conditional second page with its observed cursor and check single cleanup on success, failure and the short path. Two verify document content despite an identical write receipt. This tests deterministic execution. It provides no evidence of model choice or of real external artifact delivery.
+Eight new runtime cases use frozen semantic choices, in-memory MCP discovery, production compilation and workflow execution. Three change name, ordering, schema size, provider layout or granularity and check numeric results. Two also remove a required capability and check compilation failure. Three exercise a conditional second page with its observed cursor and check single cleanup on success, failure and the short path. Two verify document content despite an identical write receipt. This tests deterministic execution. It provides no evidence of model choice or of real external artifact delivery.
 
-The wider intermediate run passed 758 of 760 cases. A historical hash alone removed the archived read option in two selection cases. After requiring a current catalog match and preserving strict mode the corrected slice passed 39 of 39, including a third page. The earlier synthetic page test was replaced by the real contract-directory case.
+The wider intermediate run passed 758 of 760 cases. A historical hash alone removed the archived read option in two selection cases. After requiring a current catalog match and preserving strict mode the corrected slice passed 39 of 39, including a third page. The final regression test loads a real contract directory through the planner.
 
 A paired in-process probe used the f3a02901 Release assembly and the same CompactDeferredBindingTests.ReadyKnown inputs on both sides. Register read_00 onwards, inspect all successor pages, append nine older task entries and leave the last task as the sole inspected window entry. Issue ImplementationRequest and PrepareRequest for sizes 2, 6, 10, 14, 18 and 22 under strict and diagnostic advisory settings. Check the last operation with ValidateKnownSelection. All inputs are synthetic. Bytes count UTF-8 prompt text and serialized response schema before transport.
 
-| Offline measurement | Base | Shared packing |
-| --- | ---: | ---: |
-| Target immediately selectable, strict | 1/6 | 1/6 |
-| Target immediately selectable, advisory | 2/6 | 6/6 |
-| Total prompt / schema bytes | 82,345 / 55,516 | 84,744 / 55,548 |
+| Offline measurement | Base | Shared packing | With shorter guidance |
+| --- | ---: | ---: | ---: |
+| Target immediately selectable, strict | 1/6 | 1/6 | 1/6 |
+| Target immediately selectable, advisory | 2/6 | 6/6 | 6/6 |
+| Total prompt / schema bytes | 82,345 / 55,516 | 84,744 / 55,548 | 83,208 / 55,548 |
 
-The larger set of immediately available choices cost 2,431 extra bytes. The probe records neither a model decision nor a saved call. Across the historical exports, consultations consumed 804,682 input and 15,453 output tokens. Their 184 requested addresses included 35 tasks, 22 export pages, 18 schemas, 17 interface pages and 13 rejection records. Multiple addresses can belong to one decision.
+The larger set of immediately available choices cost 2,431 extra bytes before prompt simplification, then 895 bytes above baseline (+0.65%). The probe records neither a model decision nor a saved call. Across the historical exports, consultations consumed 804,682 input and 15,453 output tokens. Their 184 requested addresses included 35 tasks, 22 export pages, 18 schemas, 17 interface pages and 13 rejection records. Multiple addresses can belong to one decision.
 
 ### Incremental repair
 
 All six IncrementalRepairTests passed, including a separate prerequisite checkpoint from another block between rollback and repair, two consecutive corrections, restart, and refusal on broken history or foreign target ownership. The original diamond test retained one definition and restored six, then retained four and restored three. The second correction also adds the requested check. Restoration leaves business review outstanding. The new nested revision case checks surviving siblings, reopened imports and closure, unchanged editable paths and exact discard after restart. The runtime catalog tests also reject a rediscovered incompatible input at the same endpoint.
 
-The repair code adds six net lines. Of 489 tests in the combined intermediate run, 487 passed. The two failures concern the separately staged shorter native control guidance.
+The repair code adds six net lines. Of 489 tests in the combined intermediate run, 487 passed. Two caught the missing explicit distinction between native controls and MCP contracts. The guidance now states it explicitly again. The original assertions remain.
+
+### Production changes
+
+The final code count is down 113 physical lines, 114 non-comment source lines and 46 branch nodes. There are 13 more methods. ValidateCore remains the largest at 336 branches. These are small assembly-wide reductions. Individual methods still warrant attention and the number of compact partials did not decrease.
 
 ### Qualification inputs
 
@@ -68,3 +72,7 @@ Historical prompts remain byte-for-byte unchanged. The product prompt gives the 
 Run `python scripts/test-planner-qualification.py` and `python scripts/prepare-planner-qualification.py` locally. Both preparation tests passed. The script outputs only a manifest, with frozen source and template hashes. Templates for products, presentations and private review have 733, 1,704 and 925 UTF-8 bytes. Changing the checks leaves the template unchanged. No historical request, ledger, reservation or campaign is opened by either command.
 
 Before any future live dispatch obtain explicit funding authorization, allocate fresh run identities under the existing controls and resolve the run path, permissions, exact catalog, review pins and output contracts through the host. The manifest is offline input, without a dispatch option. Feed only the natural template with the approved environment information into the authorized runner. Keep verification and recipes outside that input. Match model, host, per-phase settings, trials, independent oracles and catalog within each baseline/candidate pair. Retain all failed and partial runs. Compare calls, cost, delays, public bindings, delivery, false successes and cleanup separately for each arm. The historical procedural checks may reject a valid alternative strategy. Report such mismatches separately and keep the original oracle verdict.
+
+### Validation
+
+The corrected Release slice passed 116 of 116 tests. The client production build and offline qualification checks passed. The first Windows x64 Native AOT publish and executable passed before the final guidance and inspection changes. One overlapping planner build hit a locked PDB. The subsequent clean Release run uses a separate artifacts directory inside this checkout. See the draft PR checks and description for the complete validation results against the submitted source.

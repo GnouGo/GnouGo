@@ -92,9 +92,18 @@ internal static class ConstructionDecisionActions
         return selected!.Kind;
     }
 
+    private static IEnumerable<JsonNode> Selections(JsonNode schema) =>
+        new[] { "binding", "step" }.SelectMany(field => Alternatives(schema, schema["properties"]?[field]));
+
     internal static bool OffersGroup(JsonNode schema) =>
-        new[] { "binding", "step" }.SelectMany(field => Alternatives(schema, schema["properties"]?[field]))
-            .Any(branch => Alternatives(schema, branch["properties"]?["groupId"]).Any());
+        Selections(schema).Any(branch => Alternatives(schema, branch["properties"]?["groupId"]).Any());
+
+    internal static bool OffersControl(JsonNode schema) =>
+        Selections(schema).Any(branch => Alternatives(schema, branch["properties"]?["kind"]).Any(shape =>
+            shape["enum"] is JsonArray values && values.Any(item => item?.ToString() is "sequence" or "conditional" or "foreach" or "parallel")));
+
+    internal static bool OffersRuntimePrerequisite(JsonNode schema) =>
+        Alternatives(schema, schema["properties"]?["reselectStep"]).Any(branch => HasChoice(branch, "disposition", "suspend"));
 
     internal static bool OffersRootClose(JsonNode schema) =>
         Alternatives(schema, schema["properties"]?["step"]).Any(branch =>
@@ -114,7 +123,7 @@ internal static class ConstructionDecisionActions
         {
             foreach (var target in Alternatives(root, PlanningSchemaReferences.Read(root, reference[1..]), depth + 1)) yield return target;
         }
-        else if (shape["anyOf"] is JsonArray branches)
+        else if ((shape["anyOf"] ?? shape["oneOf"]) is JsonArray branches)
         {
             foreach (var branch in branches)
                 foreach (var target in Alternatives(root, branch, depth + 1)) yield return target;

@@ -20,7 +20,7 @@ public sealed class RuntimePrerequisiteGuidanceTests
         if (mode == "cyclic_reference") schema["$defs"]!["choice"] = new JsonObject { ["$ref"] = "#/$defs/choice" };
         if (mode == "boolean") schema["properties"]!["reselectStep"] = false;
         var before = schema.ToJsonString();
-        Assert.Equal(expected, PlanningPromptPresentation.OffersRuntimePrerequisite(schema));
+        Assert.Equal(expected, ConstructionDecisionActions.OffersRuntimePrerequisite(schema));
         Assert.Equal(before, schema.ToJsonString());
     }
 
