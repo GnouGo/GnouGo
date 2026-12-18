@@ -422,12 +422,10 @@ internal static partial class PlanningCompactConstruction
             var operation = PlanningCapabilityArguments.Editable(capability);
             entry["operationVersion"] = operation.Version;
             entry["contractHash"] = ContractHash(capability);
-            entry["outputDirectory"] = "port-page:" + ContractIdentity(operation.Id, operation.Version) + ":/output:0";
-            entry["descriptionEvidence"] = "description:" + ContractIdentity(operation.Id, operation.Version) + ":0";
-            {
-                entry["inputDirectory"] = "schema-page:" + ContractIdentity(operation.Id, operation.Version) + ":/input:0";
-                entry["outputs"] = CompletePortDirectory(operation.Outputs, ContractIdentity(operation.Id, operation.Version), "/output");
-            }
+            var identity = ContractIdentity(operation.Id, operation.Version);
+            entry["descriptionEvidence"] = "description:" + identity + ":0";
+            entry["inputDirectory"] = "schema-page:" + identity + ":/input:0";
+            AddResultContract(entry, capability, operation, identity);
             AddProducedArtifactPorts(entry, capability, ref bytes);
         }
     }
@@ -613,7 +611,19 @@ internal static partial class PlanningCompactConstruction
         var identity = ContractIdentity(operation.Id, operation.Version);
         var view = useCandidate ? CandidateContractView(state, capability, operation, identity) :
             DraftContractView(state, capability, operation, identity);
+        AddResultContract(view, capability, operation, identity);
         return WithCatalogBindings(view, capability);
+    }
+
+    private static void AddResultContract(JsonObject view, PlanningCapability capability, PlanningOperation operation, string identity)
+    {
+        if (capability is { StepType: "mcp.call", OutputSchema.Count: 0 } && operation.Outputs.Count == 0)
+        {
+            view["wholeResult"] = "Opaque MCP result. Bind kind=output, source=task ID, port=null. For observed fields use transform extract when available.";
+            return;
+        }
+        view["outputs"] = CompletePortDirectory(operation.Outputs, identity, "/output");
+        view["outputDirectory"] = "port-page:" + identity + ":/output:0";
     }
 
     private static JsonObject WithCatalogBindings(JsonObject view, PlanningCapability capability)
@@ -646,21 +656,16 @@ internal static partial class PlanningCompactConstruction
             ["omittedOptionalInputs"] = new JsonArray(omitted.Take(ContractDirectoryPageSize).Select(p => (JsonNode)new JsonObject
                 { ["pointer"] = p, ["evidence"] = "schema:" + identity + ":" + p }).ToArray()),
             ["inputDirectory"] = "schema-page:" + identity + ":/input:0",
-            ["outputs"] = PortDirectory(operation.Outputs, identity, "/output"),
-            ["outputCount"] = operation.Outputs.Count,
-            ["outputDirectory"] = "port-page:" + identity + ":/output:" + (operation.Outputs.Count > ContractDirectoryPageSize ? ContractDirectoryPageSize : 0).ToString(CultureInfo.InvariantCulture),
-            ["outputSchemaDirectory"] = "schema-page:" + identity + ":/output:0",
             ["artifacts"] = TaskOperations.ArtifactPorts(capability),
             ["view"] = "Editable input branches retain their original constraints. For a needed omittedOptionalInputs pointer, submit its evidence ID in this draft's evidenceRequests to expand the binding grammar. Output schemas are also retrievable."
         };
         var outputViews = selected.Where(p => p.StartsWith("/output", StringComparison.Ordinal)).ToArray();
         if (outputViews.Length > 0)
             node["selectedOutputs"] = new JsonArray(outputViews.Select(p => (JsonNode)ExactSchemaView(capability, p)).ToArray());
+        if (capability.OutputSchema.Count > 0)
         {
-            // Output navigation is retrieved when needed; selected schemas stay
-            // in the view. The directory retains every producer port alias.
-            node["outputs"] = CompletePortDirectory(operation.Outputs, identity, "/output");
-            node["outputDirectory"] = "port-page:" + identity + ":/output:0";
+            node["outputCount"] = operation.Outputs.Count;
+            node["outputSchemaDirectory"] = "schema-page:" + identity + ":/output:0";
         }
         return node;
     }
@@ -707,8 +712,6 @@ internal static partial class PlanningCompactConstruction
                 input.Remove("description");
                 input.Remove("descriptionComplete");
             }
-            view["outputs"] = CompletePortDirectory(operation.Outputs, identity, "/output");
-            view["outputDirectory"] = "port-page:" + identity + ":/output:0";
         }
         return view;
     }

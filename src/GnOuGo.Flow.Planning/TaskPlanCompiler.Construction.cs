@@ -34,7 +34,7 @@ public sealed partial class TaskPlanCompiler
             _plan = plan, _symbols = new(plan), _catalog = catalog,
             _advisoryOptimization = PlanningTokenThresholds.OptimizationAdvisory(request),
             _constructionUnavailable = new(StringComparer.Ordinal),
-            _constructionAllowsUnboundChoices = openScopes.Count > 0
+            _constructionOpenScopes = openScopes
         };
         var findings = new List<PlanningDiagnostic>();
         var interfaces = new Dictionary<string, IReadOnlyList<RepairSource>>(StringComparer.Ordinal);

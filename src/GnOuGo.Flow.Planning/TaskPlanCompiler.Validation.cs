@@ -94,7 +94,7 @@ public sealed partial class TaskPlanCompiler
             var before = findings.Count;
             Check("/choices/" + choice.Id, () => ValidateChoice(choice));
             var uses = symbols.Values.Values.SelectMany(s => Values(s.Value)).Count(v => v.Kind == "choice" && v.Source == choice.Id);
-            if (uses != 1 && !(uses == 0 && _constructionAllowsUnboundChoices))
+            if (uses != 1 && !(uses == 0 && _constructionOpenScopes is { Count: > 0 }))
                 findings.Add(new("CHOICE_SLOT_INVALID", "/choices/" + choice.Id, "A choice must target exactly one business value slot."));
             if (findings.Count != before) invalidChoices.Add(choice.Id);
         }
@@ -480,11 +480,11 @@ public sealed partial class TaskPlanCompiler
                     var yes = Child(task.Body, "body"); var no = Child(task.Otherwise, "otherwise");
                     var yesNames = task.Body?.Outputs.Select(o => o.Name).ToArray() ?? [];
                     var noNames = task.Otherwise?.Outputs.Select(o => o.Name).ToArray() ?? [];
-                    if (_constructionUnavailable?.Contains(task.Id) != true)
-                    {
+                    // Only the branch missing an export can still supply it.
+                    if (_constructionOpenScopes?.Contains(path + "/otherwise") != true)
                         foreach (var name in yesNames.Except(noNames)) findings.Add(new("TASK_BRANCH_OUTPUTS", path + "/otherwise/outputs/" + name, "Declare the matching business output explicitly in this alternative."));
+                    if (_constructionOpenScopes?.Contains(path + "/body") != true)
                         foreach (var name in noNames.Except(yesNames)) findings.Add(new("TASK_BRANCH_OUTPUTS", path + "/body/outputs/" + name, "Declare the matching business output explicitly in this alternative."));
-                    }
                     declared.AddRange(yesNames.Union(noNames));
                     if (yes is not null && no is not null)
                     {

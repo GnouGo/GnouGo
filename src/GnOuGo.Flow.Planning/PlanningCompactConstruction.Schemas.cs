@@ -101,16 +101,25 @@ internal static partial class PlanningCompactConstruction
             ("outputs", PlanningSchemas.Array(PlanningSchemas.Ref("scopeOutput"), 0, maximum)),
             ("always", PlanningSchemas.Array(PlanningSchemas.Ref(nestedTask), 0, maximum)));
         var taskArray = tasks.Count == 0 ? EmptyArray() : PlanningSchemas.Array(PlanningSchemas.Ref("task"), 0, maximum);
-        var outputs = PlanningSchemas.Array(PlanningSchemas.Ref("scopeOutput"), 0, maximum);
+        var symbols = new TaskPlanSymbols(state.Plan ?? new());
         var boundPublicOutputs = state.Plan?.Root.Outputs.Select(output => output.Name).ToHashSet(StringComparer.Ordinal) ?? [];
-        if (step.Scope == "/root")
+        var outputs = ScopeOutputs(step.Scope);
+        JsonObject ScopeOutputs(string path)
         {
-            var unbound = step.OutputNames.Where(name => !boundPublicOutputs.Contains(name)).ToArray();
-            if (unbound.Length == 0) outputs = EmptyArray();
-            else outputs = PlanningSchemas.Array(PlanningSchemas.Object(("name", PlanningSchemas.Enum(unbound)),
-                ("value", PlanningSchemas.Ref("exportValue"))), 0, maximum);
+            IEnumerable<string> names;
+            if (path == "/root")
+                names = step.OutputNames.Except(boundPublicOutputs);
+            else if (symbols.FindScope(path) is { Owner: { Kind: "conditional" } owner } scope &&
+                symbols.FindScope("/tasks/" + owner.Id + (scope.Source == owner.Body ? "/otherwise" : "/body")) is { } sibling &&
+                !state.Construction.OpenScopes.Contains(sibling.Path, StringComparer.Ordinal))
+                names = sibling.Source.Outputs.Select(output => output.Name).Except(scope.Source.Outputs.Select(output => output.Name));
+            else
+                return PlanningSchemas.Array(PlanningSchemas.Ref("scopeOutput"), 0, maximum);
+            var unbound = names.ToArray();
+            return unbound.Length == 0 ? EmptyArray() : PlanningSchemas.Array(PlanningSchemas.Object(
+                ("name", PlanningSchemas.Enum(unbound)), ("value", PlanningSchemas.Ref("exportValue"))), 0, maximum);
         }
-        var closure = ClosurePresentation(state);
+        var closure = ClosurePresentation(state, symbols: symbols);
         var childTaskLists = NestedControlKinds.Where(kinds.Contains).Select(kind => kind switch
         {
             "parallel" => "parallel.branches[].tasks",
@@ -200,7 +209,7 @@ internal static partial class PlanningCompactConstruction
                 ("outputs", boundary == "/root"
                     ? PlanningSchemas.Array(PlanningSchemas.Object(("name", PlanningSchemas.Enum(unbound)),
                         ("value", PlanningSchemas.Ref("exportValue"))), 1, maximum)
-                    : PlanningSchemas.Array(PlanningSchemas.Ref("scopeOutput"), 0, maximum)),
+                    : ScopeOutputs(boundary)),
                 ("closeScope", boundary == "/root" ? new JsonObject { ["type"] = "boolean", ["enum"] = new JsonArray(false) } : PlanningSchemas.Type("boolean")))).ToArray();
             hasBoundaryTransitions = transitions.Length > 0;
             extension["properties"]!["boundaryTransitions"] = transitions.Length == 0 ? PlanningSchemas.Type("null") :

@@ -726,14 +726,13 @@ internal static partial class PlanningCompactConstruction
                         ["descriptionEvidence"] = "description:" + identity + ":0",
                         ["selectedInputs"] = new JsonArray(contract.Inputs.Where(port => site.Task.Inputs.Any(input => input.Name == port.Name))
                             .Select(port => (JsonNode)ExactSchemaView(capability, PortPointer("/input", port.Path))).ToArray()),
-                        ["outputs"] = CompletePortDirectory(contract.Outputs, identity, "/output"),
                         ["inputDirectory"] = "schema-page:" + identity + ":/input:0",
-                        ["outputDirectory"] = "port-page:" + identity + ":/output:0",
                         ["selectedOutputs"] = new JsonArray(selected.Select(pointer => (JsonNode)(discovery
                             ? new JsonObject { ["pointer"] = pointer, ["schemaEvidence"] = "schema:" + identity + ":" + pointer }
                             : ExactSchemaView(capability, pointer))).ToArray()),
                         ["artifacts"] = TaskOperations.ArtifactPorts(capability)
                     };
+                    AddResultContract(producer["contract"]!.AsObject(), capability, contract, identity);
                     CompactProducerSchemaMetadata(producer["contract"]!.AsObject(), true);
                     if (discovery)
                     {

@@ -201,14 +201,17 @@ internal static partial class PlanningCompactConstruction
         var outputPage = OutputPage(state);
         var shownOutputs = outputPage.Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
         var missing = outputs.Where(output => output.Required && state.Plan?.Root.Outputs.Any(binding => binding.Name == output.Name) != true);
+        // Index only explicit links in the indexed originals. A workflow-wide
+        // missing return does not make the active block responsible for it.
+        var links = (from source in compact.Sources
+                     where source.Indexed && source.Outputs is { Count: > 0 }
+                     join origin in compact.RequirementSources.SelectMany(pair => pair.Value.Select(id => (id, pair.Key)))
+                         on source.Id equals origin.id
+                     from output in source.Outputs!
+                     select (Requirement: origin.Key, output.Name)).Distinct().ToArray();
+        var declarations = links.ToLookup(link => link.Name, link => link.Requirement, StringComparer.Ordinal);
         if (CurrentBlock(state) is { } block)
-        {
-            var sourceIds = block.RequirementIds.SelectMany(id => compact.RequirementSources.GetValueOrDefault(id) ?? [])
-                .ToHashSet(StringComparer.Ordinal);
-            var focused = compact.Sources.Where(source => sourceIds.Contains(source.Id))
-                .SelectMany(source => source.Outputs ?? []).Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
-            missing = missing.OrderByDescending(output => focused.Contains(output.Name));
-        }
+            missing = missing.OrderByDescending(output => declarations[output.Name].Any(block.RequirementIds.Contains));
         var missingOutputs = missing.ToArray();
         var declared = new JsonArray(outputPage.Select(output =>
         {
@@ -245,9 +248,7 @@ internal static partial class PlanningCompactConstruction
             ["expectedResults"] = new JsonArray(shown.Select(requirement => (JsonNode)new JsonObject
             {
                 ["requirementId"] = requirement.Id, ["evidence"] = "requirement:" + requirement.Id,
-                ["publicOutputs"] = List(compact.Sources.Where(source =>
-                        (compact.RequirementSources.GetValueOrDefault(requirement.Id) ?? []).Contains(source.Id, StringComparer.Ordinal))
-                    .SelectMany(source => source.Outputs ?? []).Select(output => output.Name).Where(shownOutputs.Contains).Distinct(StringComparer.Ordinal))
+                ["publicOutputs"] = List(links.Where(link => link.Requirement == requirement.Id).Select(link => link.Name).Where(shownOutputs.Contains))
             }).ToArray()),
             ["requirementsDirectory"] = originals.Count > shown.Length ? "page:requirements:0" : null,
             ["globalConstraints"] = List(compact.GlobalSourceIds.Select(id => "source:" + id)),
@@ -259,9 +260,13 @@ internal static partial class PlanningCompactConstruction
             ["declaredResultCount"] = outputs.Count,
             ["nextDeclaredResults"] = compact.OutputOffset + 8 < outputs.Count ? "page:outputs:" + (compact.OutputOffset + 8) : null,
             ["missingDeliverableBindingCount"] = missingOutputs.Length,
-            ["missingDeliverableBindings"] = new JsonArray(missingOutputs.Take(8).Select(output => (JsonNode)new JsonObject
-                { ["name"] = output.Name, ["evidence"] = "output:" + output.Name,
-                    ["directory"] = shownOutputs.Contains(output.Name) ? null : "page:outputs:" + (outputs.IndexOf(output) / 8 * 8) }).ToArray()),
+            ["missingDeliverableBindings"] = new JsonArray(missingOutputs.Take(8).Select(output =>
+            {
+                var item = new JsonObject { ["name"] = output.Name, ["evidence"] = "output:" + output.Name,
+                    ["directory"] = shownOutputs.Contains(output.Name) ? null : "page:outputs:" + (outputs.IndexOf(output) / 8 * 8) };
+                if (declarations.Contains(output.Name)) item["declaredBy"] = List(declarations[output.Name]);
+                return (JsonNode)item;
+            }).ToArray()),
             ["completionAvailable"] = facts.CompletionIds.Length > 0,
             ["technicalValidation"] = facts.TechnicalValidation,
             ["technicalNeed"] = facts.TechnicalValidation == "blocked"

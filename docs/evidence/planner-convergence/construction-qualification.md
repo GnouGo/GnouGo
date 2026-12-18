@@ -167,3 +167,161 @@ files only. The largest method remained DraftSchema at 104 decisions.
 | --- | ---: | ---: | ---: | ---: |
 | ecf1795b | 3196 | 2842 | 122 | 1199 |
 | Initial comparison | 3218 | 2855 | 123 | 1216 |
+
+## Live comparison at `69ee178e`
+
+Each worker started from the original request on a fresh session. The source,
+Release binaries, `gpt-6.1-terra`, phase policies, independent judges and
+verification criteria were pinned. The order was SlimFaas, DeckCraft, Amazon.
+The planning forecasts (€2, €2.25 and €2.85) are advisory in the original
+diagnostic profile. The campaign and supplement accounting, protected €8.75,
+real transport limits and existing holds remain binding. Times are elapsed
+seconds. Total also includes waiting and transitions. Costs exclude unresolved
+reservations and round to six decimals. A dash means execution never started.
+
+| Scenario and source | Plan s | Run s | Total s | Plan in/out | Run in/out | Plan € | Run € | Settled € | Outcome |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| SlimFaas `3159dd53` | 612.805 | 410.117 | 1103.279 | 192006/11302 | 306510/1834 | 0.498907 | 0.721076 | 1.219983 | Reconciliation required |
+| SlimFaas `69ee178e` | 473.118 | 272.018 | 821.495 | 132073/9767 | 226212/1497 | 0.352443 | 0.532839 | 0.885282 | Verified |
+| DeckCraft `3159dd53` | 676.041 | — | 676.041 | 167519/6763 | 0/0 | 0.420878 | 0 | 0.420878 | Discovery stopped |
+| DeckCraft `69ee178e` | 3418.930 | — | 3418.930 | 1657433/55390 | 0/0 | 4.110594 | 0 | 4.110594 | Cancelled after receipt 89 |
+| Amazon `3159dd53` | 4794.949 | — | 4794.949 | 2105878/101877 | 0/0 | 5.369239 | 0 | 5.369239 | Inconclusive |
+| Amazon `69ee178e` | 2403.272 | — | 2403.272 | 865699/47933 | 0/0 | 2.235366 | 0 | 2.235366 | Local business rejection |
+
+Phase order is intent, selection, implementation, discovery, draft, replan,
+local judge and global judge. Automatic transitions count explicit skipped
+decisions. Administrative cost is included in planning cost. Obligations are
+the closed and total requirements of each session. The decomposition varies
+even when the request stays fixed.
+
+| Scenario and source | Phases | Plan + run calls | Auto | Admin | Admin s | Admin in/out | Admin € | Obligations |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| SlimFaas `3159dd53` | 1/1/1/7/4/0/1/1 | 16 + 7 | 3 | 3 | 76.126 | 42327/549 | 0.100951 | 2/2 |
+| SlimFaas `69ee178e` | 1/2/1/4/3/0/1/1 | 13 + 6 | 3 | 1 | 30.226 | 26492/331 | 0.063125 | 2/2 |
+| DeckCraft `3159dd53` | 1/0/1/11/5/0/0/0 | 18 + 0 | 0 | 5 | 124.774 | 57457/722 | 0.136928 | 0/1 |
+| DeckCraft `69ee178e` | 1/2/21/33/22/7/3/0 | 89 + 0 | 5 | 38 | 1181.934 | 608685/10037 | 1.461686 | 0/6 |
+| Amazon `3159dd53` | 1/1/25/10/55/14/1/0 | 107 + 0 | 10 | 43 | 1418.222 | 867014/17397 | 2.096448 | 0/11 |
+| Amazon `69ee178e` | 1/2/18/11/24/1/3/0 | 60 + 0 | 9 | 14 | 390.334 | 169505/5085 | 0.417693 | 0/9 |
+
+Multi-operation counts accepted contributions with at least two operation
+tasks. Distinct also requires different operation IDs. A technical replan
+can occur without invalidating previously accepted work. The separate
+deterministic fixture above measures actual reconstruction.
+
+| Scenario and source | Checkpoints | Tasks | Multi-task | Multi-operation | Distinct | Replans | Rollbacks | Restored / regenerated |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| SlimFaas `3159dd53` | 2 | 9 | 1 | 1 | 1 | 0 | 0 | 0/0 |
+| SlimFaas `69ee178e` | 2 | 9 | 1 | 1 | 1 | 0 | 0 | 0/0 |
+| DeckCraft `3159dd53` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0/0 |
+| DeckCraft `69ee178e` | 7 | 41 | 5 | 5 | 5 | 7 | 0 | 0/0 |
+| Amazon `3159dd53` | 18 | 38 | 11 | 1 | 0 | 14 | 0 | 0/0 |
+| Amazon `69ee178e` | 10 | 34 | 8 | 2 | 2 | 1 | 0 | 0/0 |
+
+### SlimFaas
+
+`code-69ee178e-fresh19` passed both judges and the authorized test-only
+review at revision 43. The nine-task plan executed. Independent verification
+matched the pinned SlimFaas PR 519 head and ancestry, all eight changed
+paths and nine hunks. The SDK read all eight files. All four policy tests
+passed. The two findings matched changed ranges, the local report matched
+the execution and form, the tracked files were clean and the disposable
+checkout was removed. No public comment was sent to SlimFaas. The local
+report is the verified deliverable. There were no unresolved attempts.
+This single success does not establish a repeated success rate.
+
+### DeckCraft
+
+`deckcraft-69ee178e-fresh19` passed the earlier menu obstacle. Request 15
+selected 14 operations together. At revision 63 the selected contracts
+presented empty port lists and links, although the original MCP result
+could be consumed whole. Request 18 abandoned the selection specifically
+because inspection, lookup and saving appeared to have no usable results.
+
+The local judge later rejected claims that supplied a fixed path and flag
+without forwarding the actual inspection and save evidence. Request 62
+added four inspection exports to a branch whose closed alternative had
+only the four original exports. The engine accepted the extra names and
+offered to reuse the incompatible interface. Matching failed only on
+closure. At revision 202 the discovery request also linked to an accepted
+checkpoint which could be read only in implementation. Reselection varied
+the requested evidence and tentative step without changing the accepted plan.
+Calls 63–89 used €1.047038 and 1158.105 s, including 17 administrative reads.
+All 27 were nonproductive. The exact cycle detector did not stop this
+variable sequence. I cancelled through the standard revision-checked command
+at revision 243 after settlement and persistence of receipt 89 to protect
+the Amazon attempt. Revision 244 has zero unresolved attempts, zero of five
+public returns bound and no approval, execution or presentation.
+
+The measured audit after SlimFaas found 7,170 attempts and €10.894809 of
+planning room. After DeckCraft both reads agreed on 7,259 attempts, 27
+unknowns and €6.784215 of planning room after all holds and the reserve.
+
+### Amazon
+
+`amazon-69ee178e-fresh19` reduced administrative reads from 43 to 14 and
+reached the local judge. All 60 requests settled. No whitespace stall was
+observed. That does not establish that the earlier transport failure is
+eliminated. The first selection lacked the bounded navigation capability.
+The planner found it after reselecting. The more consequential mismatch
+was visible at revision 43. The current responsibility covered acquisition
+(`req_0` and `req_1`). Its instructions prioritized binding the missing
+workflow result, even though its declaring clause was linked to `req_6`.
+The progress summary exposed the name without its declaring requirement.
+
+The first block went on to implement delivery and bind the sole public return.
+The second block reviewed the capture assessment (`req_2`). The judge found
+that success and downstream failures lost the assessment and reason. Presence
+flags did not distinguish null views. Capture clarity was conflated with
+selection eligibility. The new claim had no editable tasks. Reconsideration
+with retained evidence confirmed the defect at revision 161. Earlier reviewed
+work stayed read-only. No execution or workbook.
+
+**First campaign result was 1/3 verified**, up from 0/3. Release builds of the
+solution and benchmark had zero warnings and errors. The test suites passed
+3,897 planner, 190 Copilot Core, 13 Flow.Copilot and 278 Copilot MCP tests.
+The measured post-campaign ledger agreed on 7,319 attempts and the unchanged
+27 unknowns. Known campaign cost was €306.377699, HTTP reservations €16.540899,
+supplement HTTP exposure €21.106809 and retained application holds €5.594341.
+The supplement left €13.298850 including €8.75 protected, or €4.548850 for
+further planning. Campaign headroom outside the supplement is unavailable.
+
+## Offline changes following the comparison
+
+- An empty MCP output schema now advertises a whole-result reference with
+  a null port. It cannot grant an invented field or a new operation. The
+  same helper supplies result metadata for drafts, producers and review.
+  At DeckCraft revision 63 all 14 empty directories disappear. The prepared
+  context falls from 68,566 to 59,053 serialized characters.
+- A closed alternative fixes its export names. At revision 184 both
+  extension choices omit the incompatible additions. On the unchanged
+  revision 186 snapshot the compiler now reports all four missing names.
+  An open alternative can still supply an export. No value is fabricated.
+- A checkpoint offered during implementation stays readable during discovery
+  only under the current ownership and validity checks. The revision 202 link
+  now resolves. Invalidation removes it.
+- A missing workflow return carries its original declaration links. The
+  implementation instructions distinguish those obligations from intermediate
+  task ports. The selection can group obligations sharing one public result.
+  The judge, approvals and scoped repair authority are unchanged.
+
+At Amazon revision 43 the prepared missing-return entry now identifies
+`req_6` explicitly. The original request contained no such link in that
+entry. The earlier DeckCraft navigation cases still expose three direct
+contracts at revision 55 and 12 exact names at revisions 59, 63, 67 and 71.
+These projections make no paid request and establish no live success.
+
+### Production changes across both rounds
+
+The same Roslyn measure over the union of 15 changed production files gives
+the counts below. The base-to-retry diff adds 149 and removes 106 physical
+lines. The result is a net increase of 43 lines and 23 decision nodes.
+The shared operation view removes an overwritten port-page projection,
+and one open-scope set now governs both choice deferral and branch matching.
+The largest method in this wider set is Preflight, up from 211 to 212
+decision nodes. Execution production code is unchanged in these rounds.
+
+| Planner version | Lines | Nonblank excluding line comments | Methods | Decision nodes |
+| --- | ---: | ---: | ---: | ---: |
+| ecf1795b | 9196 | 8266 | 393 | 3644 |
+| 69ee178e | 9218 | 8279 | 394 | 3661 |
+| Retry changes | 9239 | 8295 | 396 | 3667 |

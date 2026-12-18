@@ -96,7 +96,7 @@ public sealed partial class TaskPlanCompiler
     internal const int MaximumIterationItems = 10_000;
     private bool _advisoryOptimization;
     private HashSet<string>? _constructionUnavailable;
-    private bool _constructionAllowsUnboundChoices;
+    private IReadOnlySet<string>? _constructionOpenScopes;
     private string _location = "/tasks";
 
     public TaskCompilation Compile(TaskPlan plan, PlanningCatalog catalog) => Compile(plan, catalog, false);
@@ -123,7 +123,7 @@ public sealed partial class TaskPlanCompiler
     {
         _advisoryOptimization = advisoryOptimization;
         _constructionUnavailable = null;
-        _constructionAllowsUnboundChoices = false;
+        _constructionOpenScopes = null;
         _plan = plan; _symbols = new(plan); _catalog = catalog; _location = "/"; _graph = new(); _sources.Clear(); _groups.Clear(); _compilingGroups.Clear();
 
         try

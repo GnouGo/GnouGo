@@ -29,6 +29,23 @@ public sealed class ConstructionValidationTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData("body", "otherwise")]
+    [InlineData("otherwise", "body")]
+    public void OpenBranchCannotCommitAnExportMissingFromItsClosedAlternative(string open, string closed)
+    {
+        var plan = Alternatives();
+        var decision = plan.Root.Tasks.Single();
+        if (open == "otherwise")
+            (decision.Body, decision.Otherwise) = (decision.Otherwise, decision.Body);
+        var current = "/tasks/decision/" + open;
+        var sibling = "/tasks/decision/" + closed;
+        Assert.Empty(TaskPlanCompiler.ValidateConstruction(plan, new(), Request(), Open("/root", current, sibling)).Diagnostics);
+        var finding = Assert.Single(TaskPlanCompiler.ValidateConstruction(plan, new(), Request(), Open("/root", current)).Diagnostics,
+            item => item.Code == "TASK_BRANCH_OUTPUTS");
+        Assert.Equal(sibling + "/outputs/result", finding.Location);
+    }
+
+    [Theory]
     [InlineData("output")]
     [InlineData("present")]
     [InlineData("dependency")]

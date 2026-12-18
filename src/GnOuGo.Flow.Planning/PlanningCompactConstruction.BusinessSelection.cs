@@ -8,7 +8,7 @@ internal static partial class PlanningCompactConstruction
 {
     internal const string BusinessSelectionContract = "business_selection_contract";
     internal const string SelectGuidance = """
-        Choose one offered action. Use overallProgress, the originals and availableResults to select a coherent remaining business responsibility. Preserve ordering, privacy, reuse, delivery and all original criteria. Keep unrelated responsibilities distinct. Helpers, fragments and implementation choices belong to implementation.
+        Choose one offered action. Use overallProgress, the originals and availableResults to select a coherent remaining business responsibility. Preserve ordering, privacy, reuse, delivery and all original criteria. Group obligations that jointly determine one caller result. Keep unrelated responsibilities distinct.
         Give the block's objective, information needs, expected results, offered dependencies and observable success criteria. When the caller independently verifies delivery, describe the returned evidence and the caller's checks separately. Declarations and reachability describe planned behavior. Consult its review status.
         Compare reviewed blocks and bound caller returns with the remaining obligations. Prioritize a missing required return or its unresolved prerequisite when the earlier responsibilities have already been reviewed. Findings and unresolved needs explain earlier attempts without adding obligations. If accepted work covers the request, use the offered completionRequirementIds for global review. Clarify only missing business facts.
         """;

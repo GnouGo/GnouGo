@@ -561,6 +561,9 @@ public sealed class CompactContractEvidenceFlowTests
         Assert.NotEqual("closed", Assert.Single(claim.Construction.Requirements).Status);
         Assert.Null(claim.ApprovedHash);
 
+        state.Phase = PlanningCompactConstruction.DiscoveryPurpose;
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var selected));
+        Assert.True(JsonNode.DeepEquals(page, selected));
         checkpoint.InvalidatedTaskIds.Add(task.Id);
         Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var stale));
         Assert.Null(stale);

@@ -145,8 +145,13 @@ internal static partial class PlanningCompactConstruction
         };
     }
 
+    // A selected implementation can enter discovery with an already offered
+    // checkpoint link. Resolve it against the same current plan in either phase.
+    private static bool CanInspectCheckpoints(PlanningSession state) =>
+        state.Phase is ImplementationPurpose or DiscoveryPurpose && state.Plan is not null && state.Construction!.Candidate is null;
+
     private static bool AcceptedCheckpointPageAvailable(PlanningSession state, int index) =>
-        state.Phase == ImplementationPurpose && state.Plan is not null && state.Construction!.Candidate is null &&
+        CanInspectCheckpoints(state) &&
         (IsCurrentBlockCheckpoint(state, index) || SelectedCheckpointResult(state, index) is not null || IsLatestReviewedReconstruction(state, index));
 
     private static bool IsLatestReviewedReconstruction(PlanningSession state, int index)
@@ -235,7 +240,7 @@ internal static partial class PlanningCompactConstruction
 
     private static string CheckpointEvidenceAddress(PlanningSession state, int index, bool fromRequirementProgress = false)
     {
-        if (state.Phase == ImplementationPurpose && state.Plan is not null && state.Construction!.Candidate is null && CurrentBlock(state) is not null)
+        if (CanInspectCheckpoints(state) && CurrentBlock(state) is not null)
         {
             if (AcceptedCheckpointPageAvailable(state, index))
                 return $"page:checkpoint-contribution:{index}:0";
@@ -269,13 +274,13 @@ internal static partial class PlanningCompactConstruction
     // through their original address. Neither view grants completion authority.
     private static JsonObject? AcceptedCheckpointPage(PlanningSession state, int index, int offset)
     {
-        if (state.Phase != ImplementationPurpose || state.Plan is null || state.Construction!.Candidate is not null || index < 0 || index >= state.Construction.Checkpoints.Count || offset < 0) return null;
+        if (!CanInspectCheckpoints(state) || index < 0 || index >= state.Construction!.Checkpoints.Count || offset < 0) return null;
         var checkpoint = state.Construction.Checkpoints[index];
         var current = IsCurrentBlockCheckpoint(state, index);
         var result = SelectedCheckpointResult(state, index);
         var reconstruction = IsLatestReviewedReconstruction(state, index);
         if (!current && result is null && !reconstruction) return null;
-        var symbols = new TaskPlanSymbols(state.Plan);
+        var symbols = new TaskPlanSymbols(state.Plan!);
         var roots = reconstruction ? checkpoint.Fragment["reconstructedTasks"]!.AsArray()
             .Select(path => path!.ToString()).Where(path => path.StartsWith("/tasks/", StringComparison.Ordinal))
             .Select(path => path["/tasks/".Length..]) : [];

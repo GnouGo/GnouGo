@@ -32,6 +32,7 @@ public sealed class CompactRequirementPageTests
         Assert.Equal(id, context["overallProgress"]!["expectedResults"]![0]!["requirementId"]!.ToString());
         var first = context["overallProgress"]!["missingDeliverableBindings"]![0]!;
         Assert.Equal(output, first["name"]!.ToString());
+        Assert.Equal(id, Assert.Single(first["declaredBy"]!.AsArray())!.ToString());
         Assert.Equal("page:outputs:" + focus / 8 * 8, first["directory"]!.ToString());
         var selection = Selection(state);
         selection["step"]!["outputNames"] = new JsonArray(output);
@@ -41,6 +42,26 @@ public sealed class CompactRequirementPageTests
         Assert.Contains(inspection["originalObligations"]!.AsArray(), row => row!["id"]!.ToString() == id &&
             row["sources"]![0]!.ToString() == "source:" + compact.RequirementSources[id].Single());
         Assert.False(inspection["executionObserved"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task WorkflowReturnRetainsItsDeclaringObligationOutsideTheCurrentBlock()
+    {
+        var (state, runtime) = await Ready(["Acquire the observation. "], selectBlock: false);
+        foreach (var clause in new[] { "Assess the observation. ", "Check eligibility separately. ", "Return a summary. " })
+            AppendPage(state, clause);
+        var summary = new TaskInput { Name = "summary", Required = true, Type = new() { Kind = "string" } };
+        state.Requirements!.Outputs = [summary, new() { Name = "other", Required = true, Type = new() { Kind = "string" } }];
+        var compact = state.Construction!.Compact!;
+        compact.Sources.Single(source => source.Id == compact.RequirementSources["req_3"].Single()).Outputs = [summary];
+        runtime.Respond = (request, _) => new() { Json = Wire(runtime, request, BusinessSelection(state, "req_0")) };
+        state = await Advance(state, runtime);
+        var context = Context(PlanningCompactConstruction.ImplementationRequest(PlannerFixture.Clone(state)));
+        var missing = context["overallProgress"]!["missingDeliverableBindings"]!.AsArray();
+        Assert.Equal("req_3", Assert.Single(missing[0]!["declaredBy"]!.AsArray())!.ToString());
+        Assert.Null(missing[1]!["declaredBy"]);
+        Assert.Equal("req_0", Assert.Single(PlanningCompactConstruction.CurrentBlock(state)!.RequirementIds));
+        Assert.Empty(state.Plan?.Root.Outputs ?? []);
     }
 
     [Fact]
