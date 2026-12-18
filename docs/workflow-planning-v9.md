@@ -36,3 +36,10 @@ The unit of work is an original obligation and its observable results. A busines
 
 The [qualification record](evidence/planner-convergence/refactor-qualification.md) separates historical provider outcomes, offline measurements and verification.
 
+### Progress and composition
+
+A new schema or description is recorded once. It preserves any existing nonproductive call count. Repeated administrative actions still consume that allowance. The strategy fingerprint, explicit new original, selected version, exact prerequisite and technical behavior retain their independent roles.
+
+Checkpoint accounting reports elapsed active time, logical calls and settled cost since accepted behavior, changed public binding and reviewed closure separately. Missing historical checkpoints break the observation window. Unpriced or uncertain use has no cost delta. The existing captured window triggers a business focus when obligations remain open, even across intervening reads and accepted tasks. It prioritizes missing public results in the original directory, preserving the selected block. This is guidance for an offered decision. The captured call, correction, checkpoint, repeat and financial rules still determine admissibility.
+
+A newly appended public return occupies its name. Check all explicit producer commitments for it immediately, including those from other obligations. An intermediate may instead export locally. Only an explicit closure owes all its declared required returns and reachable invocations. Indexed source links describe ownership. A proven disconnection is actionable and uncertain paths retain review.

@@ -326,6 +326,7 @@ internal static partial class PlanningCompactConstruction
         context.Remove("companionOperations");
         context.Remove("interfacesDirectory");
         context.Remove("reusableInterfaces");
+        FocusOpenWork(state, context);
         context = CompactAcceptedProgressContext(context);
         CompactAuthoringNavigation(context, compactCheckpoints: true);
         return TrimNavigation(context);

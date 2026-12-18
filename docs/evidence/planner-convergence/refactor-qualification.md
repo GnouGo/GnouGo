@@ -30,3 +30,7 @@ The last local three-case set with a common build is `69ee178e-fresh19`. These a
 Amazon's bound return preceded validation of any obligation. DeckCraft accumulated 41 definitions and seven checkpoints without any bound return. SlimFaas passed independent verification with two checkpoints. A fixed task ceiling would penalize legitimate composition and would not distinguish any of these outcomes.
 
 No live authorization, dispatch, recovery, release or change to a campaign is part of this comparison. The target of 70% fewer administrative calls requires a separately funded, matched live comparison with the same or better verified outcomes.
+
+### Convergence and public results
+
+The baseline test process was stopped after 3,728 tests to eliminate competing compiler and test processes. Its partial summary is excluded. On the first progress-only assembly both new cross-obligation cases failed (no diagnostic). Independent strict and advisory cases cover information, prerequisite binding, tentative behavior, acceptance, review and elapsed accounting. The initial convergence changes added 46 physical lines and six branch nodes across the assembly.

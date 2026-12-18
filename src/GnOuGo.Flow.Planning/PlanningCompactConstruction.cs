@@ -588,15 +588,12 @@ internal static partial class PlanningCompactConstruction
             if (remaining.Count == 0) remaining.UnionWith(block.RequirementIds);
         }
         var first = -1;
-        if (ImportedBaseline(state) is not null && state.Plan is { } plan)
+        if (state.Plan is not null && (ImportedBaseline(state) is not null || PlanningProgress.DeliveryDelay(state) is not null))
         {
-            var missing = (state.Requirements.Outputs ?? []).Where(output => output.Required &&
-                plan.Root.Outputs.All(binding => binding.Name != output.Name)).Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
-            var deliverySources = State(state).Sources.Where(source => source.Indexed &&
-                source.Outputs?.Any(output => missing.Contains(output.Name)) == true).Select(source => source.Id).ToHashSet(StringComparer.Ordinal);
+            var missing = MissingOutputs(state).Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
+            var owners = DeclaredOutputs(state).Where(link => missing.Contains(link.Name)).Select(link => link.Requirement).ToHashSet(StringComparer.Ordinal);
             first = originals.FindIndex(requirement => remaining.Contains(requirement.Id) &&
-                (requirement.Commitments?.Any(commitment => commitment.Result?.Output is { } name && missing.Contains(name)) == true ||
-                 State(state).RequirementSources.GetValueOrDefault(requirement.Id)?.Any(deliverySources.Contains) == true));
+                (owners.Contains(requirement.Id) || requirement.Commitments?.Any(c => c.Result is { } result && missing.Contains(result.Output)) == true));
         }
         if (first < 0) first = originals.FindIndex(requirement => remaining.Contains(requirement.Id));
         return first < 0 ? originals.Take(1).ToArray() :

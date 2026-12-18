@@ -134,17 +134,23 @@ internal static partial class PlanningCompactConstruction
         last["blockId"]?.ToString() == State(state).CurrentBlockId &&
         last["usefulState"]?.ToString() == PlanningProgress.Fingerprint(state) ? last : null;
 
-    internal static JsonObject RepeatContext(PlanningSession state, JsonObject attempt)
+    private static JsonObject OpenWork(PlanningSession state)
     {
         var owner = State(state).CurrentStep?.RequirementIds ?? CurrentBlock(state)?.RequirementIds;
         var open = state.Construction!.Requirements.Where(item => item.Status != "closed" && (owner is null || owner.Contains(item.Id)));
-        var outputs = (state.Requirements?.Outputs ?? []).Where(output => output.Required &&
-            state.Plan?.Root.Outputs.Any(binding => binding.Name == output.Name) != true);
-        var result = new JsonObject { ["phase"] = attempt["phase"]?.DeepClone(),
-            ["previousRequest"] = attempt["previousRequestId"]?.DeepClone(),
-            ["openRequirements"] = List(open.Select(item => item.Id)), ["missingOutputs"] = List(outputs.Select(output => output.Name)) };
+        var outputs = MissingOutputs(state);
+        var result = new JsonObject { ["openRequirements"] = List(open.Select(item => item.Id)),
+            ["missingOutputs"] = List(outputs.Select(output => output.Name)) };
         if (State(state).SuspendedSteps?.LastOrDefault(Active) is { } consumer)
             result["missingPrerequisite"] = consumer.Prerequisite.Need;
+        return result;
+    }
+
+    internal static JsonObject RepeatContext(PlanningSession state, JsonObject attempt)
+    {
+        var result = OpenWork(state);
+        result["phase"] = attempt["phase"]?.DeepClone();
+        result["previousRequest"] = attempt["previousRequestId"]?.DeepClone();
         if (PlanningProgress.RepeatedCycle(state) is { Period: > 0 } cycle)
         {
             result["cyclePeriod"] = cycle.Period;
@@ -153,8 +159,25 @@ internal static partial class PlanningCompactConstruction
         return result;
     }
 
+    private static void FocusOpenWork(PlanningSession state, JsonObject context)
+    {
+        // The captured window prompts a change of focus. A long legitimate
+        // dependency chain is never rejected for taking this many decisions.
+        if (PlanningProgress.DeliveryDelay(state) is not { } calls) return;
+        var focus = OpenWork(state);
+        focus["callsWithoutClosure"] = calls;
+        focus["next"] = state.Diagnostics.FirstOrDefault(d => d.Required) is { } defect
+            ? $"Resolve {defect.Code} at {defect.Location} before adding unrelated work."
+            : focus["missingPrerequisite"] is not null ? "Supply the waiting consumer from an accepted result or resolve its missing prerequisite."
+            : context["nextDecision"]?["unmetCommitments"]?[0] is not null ? "Connect the first unmet commitment to its result using existing producers."
+            : context["overallProgress"]?["completionAvailable"]?.GetValue<bool>() == true ? "Check the accepted results and request final review if satisfied."
+            : "Finish one open obligation with existing work. Request review if covered, otherwise contribute its missing behavior or revise a demonstrated defect.";
+        context["businessStall"] = focus;
+    }
+
     internal static void AddEvidenceStall(PlanningSession state, JsonObject context)
     {
+        FocusOpenWork(state, context);
         var attempts = state.StrategyAttempts;
         if (attempts is not { Count: >= 2 } || state.RequestMeasurements is null) return;
         var block = State(state).CurrentBlockId;

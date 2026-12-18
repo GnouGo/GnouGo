@@ -116,10 +116,21 @@ internal static class PlanningProgress
         var behavior = Since(mark => mark.NewBehaviors > 0 || mark.ChangedPublicBindings > 0);
         var obligation = Since(mark => mark.NewlyClosedRequirements > 0);
         if (behavior is null && obligation is null) return null;
-        var result = new JsonObject { ["sinceAcceptedBehavior"] = behavior, ["sinceClosedObligation"] = obligation };
+        var result = new JsonObject { ["sinceAcceptedBehavior"] = behavior, ["sinceClosedObligation"] = obligation,
+            ["sincePublicBinding"] = Since(mark => mark.ChangedPublicBindings > 0) };
         // Historical series belong in inspection, never in the bounded decision prompt.
         if (includeHistory) AddMilestoneGaps(state, result);
         return result;
+    }
+
+    internal static int? DeliveryDelay(PlanningSession state)
+    {
+        if (state.Construction is not { Limits.MaxNonProductiveModelCalls: { } window } construction ||
+            state.ModelCalls < window || !construction.Requirements.Any(item => item.Status != "closed")) return null;
+        var last = construction.Checkpoints.LastOrDefault(cp => cp.Progress is null or { NewlyClosedRequirements: > 0 });
+        if (last is { Progress: null }) return null;
+        var calls = state.ModelCalls - (last?.Progress?.LogicalCalls ?? 0);
+        return calls >= window ? calls : null;
     }
 
     private static void AddMilestoneGaps(PlanningSession state, JsonObject intervals)
@@ -189,7 +200,11 @@ internal static class PlanningProgress
         var kind = completed.Length > 0 ? "business_completion" : behaviors.Length > 0 ? "executable_behavior" :
             boundPrerequisite ? "prerequisite_binding" :
             evidence.Length > 0 ? "new_evidence" : "administrative";
-        progress.NonProductiveModelCalls = kind == "administrative" ? progress.NonProductiveModelCalls + calls : 0;
+        // Newly inspected metadata is useful information. Keep the existing
+        // exploration debt until an original, binding or behavior actually changes.
+        if (kind == "administrative") progress.NonProductiveModelCalls += calls;
+        else if (kind != "new_evidence" || evidence.Any(id => !id.StartsWith("retrieved:", StringComparison.Ordinal)))
+            progress.NonProductiveModelCalls = 0;
         progress.CountedModelCalls = state.ModelCalls;
         progress.Evidence.AddRange(evidence.Order(StringComparer.Ordinal));
         progress.Behaviors.AddRange(behaviors.Order(StringComparer.Ordinal));

@@ -7,6 +7,35 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class OverallProgressTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EarlierResponsibilityCannotPublishADisconnectedLaterResult(bool finishBlock)
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        var compact = state.Construction!.Compact!;
+        var step = compact.CurrentStep!;
+        state.Requirements!.Outputs = [new() { Name = "total", Required = true, Type = new() { Kind = "number" } }];
+        state.Requirements.Outcomes[1] = state.Requirements.Outcomes[1] with
+            { Commitments = [new("compute") { Result = new("amount", "total") }] };
+        step.OutputNames = ["total"];
+        step.CloseRequirementIds.Clear();
+        var plan = new TaskPlan();
+        var candidate = new PlanningConstructionCandidate { Plan = plan, Extension = new()
+            { Scope = "/root", RequirementIds = step.RequirementIds, CompleteBlock = finishBlock } };
+        TaskOutput disconnected = new("total", new() { Kind = "number", Number = 0 });
+        candidate.Extension.Outputs = plan.Root.Outputs = [disconnected];
+        var violation = Assert.Single(PlanningCompactConstruction.BlockDeliveryFindings(state, candidate));
+        Assert.Equal(PlanningCommitments.DisconnectedResult, violation.Code);
+        Assert.Equal("compute", violation.Rule);
+        Assert.Contains("later", violation.Message);
+
+        plan.Root.Tasks.Add(new() { Id = "producer", Kind = "operation", Operation = "compute" });
+        candidate.Extension.Outputs = plan.Root.Outputs = [new("total", new() { Kind = "output", Source = "producer", Port = "amount" })];
+        Assert.Empty(PlanningCompactConstruction.BlockDeliveryFindings(state, candidate));
+        Assert.DoesNotContain("later", step.CloseRequirementIds);
+    }
+
     [Fact]
     public async Task MissingContractRetainsItsObligationWithoutGrantingAnOperationOrATypedSubstitute()
     {

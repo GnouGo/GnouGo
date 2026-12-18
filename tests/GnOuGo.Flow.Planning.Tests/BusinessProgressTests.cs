@@ -53,6 +53,52 @@ public sealed class BusinessProgressTests
     }
 
     [Fact]
+    public void MixedReadsAndContributionsDoNotHideUnreviewedResults()
+    {
+        var state = PlannerFixture.Session();
+        state.Construction!.Requirements.Add(new() { Id = "obligation", Status = "in_progress" });
+        var window = state.Construction.Limits.MaxNonProductiveModelCalls!.Value;
+        state.Usage = new() { EstimatedCostCurrency = "EUR", CostEstimateAvailable = true };
+        for (var i = 1; i <= window; i++)
+        {
+            state.ModelCalls++;
+            state.ActiveMilliseconds += 100;
+            state.Usage = state.Usage with { EstimatedCost = i * 0.1m };
+            state.Construction.Checkpoints.Add(new() { Sequence = i,
+                Progress = new(i, state.ActiveMilliseconds, state.Usage.EstimatedCost, "EUR", 1, i == 1 ? 1 : 0, 0) });
+            state.Construction.Evidence = new() { ["schema:field" + i] = new JsonObject() };
+        }
+        state = PlannerFixture.Clone(state);
+        var context = new JsonObject();
+        PlanningCompactConstruction.AddEvidenceStall(state, context);
+        var stalled = Assert.IsType<JsonObject>(context["businessStall"]);
+        Assert.Equal(window, stalled["callsWithoutClosure"]!.GetValue<int>());
+        Assert.Contains("obligation", stalled["openRequirements"]!.ToJsonString());
+        var intervals = PlanningProgress.DeliveryIntervals(state)!;
+        Assert.Equal(0, intervals["sinceAcceptedBehavior"]!["logicalCalls"]!.GetValue<int>());
+        Assert.Equal(window - 1, intervals["sincePublicBinding"]!["logicalCalls"]!.GetValue<int>());
+        Assert.Equal(window * 100, intervals["sinceClosedObligation"]!["activeMs"]!.GetValue<double>());
+        Assert.Equal(window * 0.1m, intervals["sinceClosedObligation"]!["estimatedCost"]!.GetValue<decimal>());
+        state.Construction!.Checkpoints[^1].Progress = state.Construction.Checkpoints[^1].Progress! with { NewlyClosedRequirements = 1 };
+        context.Clear();
+        PlanningCompactConstruction.AddEvidenceStall(state, context);
+        Assert.Null(context["businessStall"]);
+    }
+
+    [Fact]
+    public void FreshMetadataCannotErasePriorUnproductiveCalls()
+    {
+        var state = PlannerFixture.Session();
+        PlanningProgress.Initialize(state);
+        state.Construction!.Compact!.Progress!.NonProductiveModelCalls = 3;
+        state.Construction.Evidence = new() { ["schema:new"] = new JsonObject() };
+        state.ModelCalls++;
+        PlanningProgress.Record(state);
+        Assert.Equal(3, state.Construction.Compact.Progress.NonProductiveModelCalls);
+        Assert.Contains(state.Construction.Compact.Progress.Evidence, key => key.StartsWith("retrieved:schema:new:"));
+    }
+
+    [Fact]
     public void MilestoneGapsKeepZeroCallTransitionsAndNeverBridgeUnknownCheckpoints()
     {
         var state = PlannerFixture.Session();
