@@ -157,6 +157,42 @@ public sealed partial class CompactDeferredBindingTests
     }
 
     [Fact]
+    public void GroupedProofFollowsTheDraftDecisionThroughUnproductiveRepairAndRestart()
+    {
+        var (state, _) = Ready();
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.Kind = "value";
+        step.DiscoveryComplete = true;
+        state.Phase = PlanningPhase.Replanning;
+        state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
+        state.Request.Options["diagnostic_progress_policy"] = "advisory-v1";
+        state.RequestMeasurements = [];
+        state.StrategyAttempts = [];
+        var originals = state.Construction.Evidence = new JsonObject();
+        for (var index = 0; index < 12; index++)
+            originals["task:prior_" + index] = new JsonObject { ["id"] = "prior_" + index };
+        JsonObject Page() => OriginalContext(PlanningConstruction.DraftRequest(state, repair: true));
+        var tokens = Page()["retainedEvidence"]!["items"]!.AsArray().Take(2).Select(row => row!["evidence"]!.ToString()).ToArray();
+        foreach (var token in tokens)
+        {
+            var id = "issued-" + state.ModelCalls++;
+            PlanningProgress.AssessAttempt(state, PlanningConstruction.DraftPurpose,
+                new JsonObject { ["evidenceRequests"] = new JsonArray(token) }, id);
+            PlanningConstruction.LoadEvidence(state, [token], purpose: "replan");
+            state = PlannerFixture.Clone(state);
+            PlanningProgress.AssessAttempt(state, PlanningConstruction.DraftPurpose,
+                new JsonObject { ["extension"] = new JsonObject { ["tasks"] = new JsonArray() } }, "failed-" + state.ModelCalls++);
+        }
+        var page = Page();
+        var values = page["retainedEvidence"]!["values"]!.AsObject();
+        Assert.Equal(8, values.Count);
+        foreach (var (key, value) in values) Assert.True(JsonNode.DeepEquals(originals[key], value));
+        Assert.Empty(tokens.Intersect(PlanningCompactConstruction.OfferedHistoryChoices(state, page)));
+        Assert.Empty(state.Construction!.Checkpoints);
+        Assert.Null(state.Construction.Candidate);
+    }
+
+    [Fact]
     public void AShortEvidenceListCanStillExceedTheWorkingBudget()
     {
         var (state, _) = ReadyKnown();
@@ -710,8 +746,6 @@ public sealed partial class CompactDeferredBindingTests
                 var guidance = request.StructuredOutputSchema!["description"]!.ToString();
                 Assert.Contains("When failure must stop, combine the mandatory checks in one consumer requires", guidance, StringComparison.Ordinal);
                 Assert.Contains("a foreach over a nullable collection, inside its true body", guidance, StringComparison.Ordinal);
-                static TaskValue And(TaskValue left, TaskValue right) => new() { Kind = "predicate", Predicate = "and", Items = [left, right] };
-                guard = And(guard, And(Field("ready"), And(Field("complete"), Field("retained"))));
             }
             var extension = new PlanningConstructionExtension { RequirementIds = ["req_0"], CompleteBlock = false, Tasks =
             [
@@ -723,6 +757,14 @@ public sealed partial class CompactDeferredBindingTests
             var response = Draft(state);
             response["extension"] = PlanningConstruction.Node(extension, PlanningJsonContext.Default.PlanningConstructionExtension);
             var wire = Wire(request, response);
+            if (readFields)
+            {
+                var guarded = wire.Json!["extension"]!["tasks"]![1]!;
+                JsonObject Flag(string port) => new() { ["kind"] = "field", ["port"] = port,
+                    ["items"] = new JsonArray(new JsonObject { ["kind"] = "output", ["source"] = "capture", ["port"] = "reference" }) };
+                guarded["requires"] = new JsonObject { ["all"] = new JsonArray(guarded["requires"]!.DeepClone(),
+                    Flag("ready"), Flag("complete"), Flag("retained")) };
+            }
             Assert.Empty(PlanningContractValidation.ValidateInstance(wire.Json, request.StructuredOutputSchema!));
             var invalid = wire.Json!.DeepClone();
             var task = invalid["extension"]!["tasks"]!.AsArray().Single(t => t!["id"]!.ToString() == "read_exact")!;

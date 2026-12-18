@@ -104,6 +104,15 @@ public sealed class TentativeReturnTests
             Assert.True(JsonNode.DeepEquals(copy.Construction!.Evidence![address], value));
         }
         else Assert.Null(value);
+        const string checkpoint = "page:checkpoint-contribution:0:0";
+        if (current)
+        {
+            Assert.Contains(checkpoint, PlanningModelCalls.OfferedEvidence(request.StructuredOutputSchema!));
+            var copy = Clone(state);
+            PlanningConstruction.LoadEvidence(copy, [checkpoint], purpose: state.Phase);
+            Assert.True(JsonNode.DeepEquals(copy.Construction!.Evidence![checkpoint], page["supportingEvidence"]?[checkpoint]));
+        }
+        else Assert.Null(page["supportingEvidence"]?[checkpoint]);
         Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
     }
 }

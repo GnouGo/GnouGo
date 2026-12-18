@@ -959,7 +959,12 @@ public sealed class CoherentBusinessFragmentTests
         Assert.Equal("or", canonical["items"]![1]!["items"]![0]!["predicate"]!.ToString());
         Assert.False(canonical["items"]![1]!["items"]![1]!["boolean"]!.GetValue<bool>());
         Assert.False(task["otherwise"]!["outputs"]![0]!["value"]!["boolean"]!.GetValue<bool>());
-        Assert.Empty(PlanningContractValidation.ValidateInstance(wire, schema));
+        // New requests have one join syntax. Stored TaskPlan expressions remain binary.
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(wire, schema));
+        var grammar = PlanningSchemas.TaskPlanGrammar(state);
+        var value = PlanningSchemas.Ref("value");
+        value["$defs"] = grammar["$defs"]!.DeepClone();
+        Assert.Empty(PlanningContractValidation.ValidateInstance(canonical, value));
     }
 
     [Fact]

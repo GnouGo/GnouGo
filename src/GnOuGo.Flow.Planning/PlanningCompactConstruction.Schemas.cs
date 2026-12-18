@@ -44,9 +44,8 @@ internal static partial class PlanningCompactConstruction
     {
         var step = state.Construction!.Compact!.CurrentStep!;
         var kind = step.Kind ?? throw new PlanningConflictException("Bind the immediate step implementation before issuing TaskPlan grammar.");
-        var definitions = PlanningSchemas.ConstructionDefinitions(state, kind);
+        var definitions = PlanningSchemas.ConstructionDefinitions(state);
         var tasks = definitions["task"]!["anyOf"]!.AsArray();
-        tasks.Clear();
         var kinds = BusinessFragmentKinds(state, out var controlExports, out var sequenceGuardSources);
         var semantics = DraftSemantics(state, step, kinds, controlExports, sequenceGuardSources);
         // The contribution chooses its anchor by declaring it. The resulting
@@ -85,10 +84,10 @@ internal static partial class PlanningCompactConstruction
             definitions["nestedTask"] = new JsonObject { ["anyOf"] = nested };
             nestedTask = "nestedTask";
         }
-        PlanningConditionGroups.AddDefinition(definitions);
+        definitions[PlanningConditionGroups.Definition] = PlanningConditionGroups.WithGroups(definitions["guard"]!);
         // The ordinary output grammar also describes object members and call
         // arguments. Keep group syntax specific to exported scope values.
-        definitions["exportValue"] = PlanningConditionGroups.WithGroups("value");
+        definitions["exportValue"] = PlanningConditionGroups.WithGroups(definitions["value"]!);
         definitions["scopeOutput"] = PlanningSchemas.Object(("name", PlanningSchemas.String()), ("value", PlanningSchemas.Ref("exportValue")));
         foreach (var task in tasks.Concat(definitions["nestedTask"]?["anyOf"] as JsonArray ?? []).OfType<JsonObject>())
         {
@@ -347,7 +346,7 @@ internal static partial class PlanningCompactConstruction
             if (required[i]?.ToString() == name) required.RemoveAt(i);
     }
 
-    private const string SelectedExpectationsSemantics = "Technical setup, handle and result-shape assumptions in selected expectedOutputs are provisional, not additional original obligations. Resolve them against exact contracts and reselect unsupported mechanisms. Preserve original business results and cleanup, and concrete task objectives and literals.";
+    private const string SelectedExpectationsSemantics = "Check provisional expectedOutputs against exact contracts. Reselect unsupported mechanisms. Preserve original outcomes, cleanup, task objectives and literals.";
 
     internal static string DraftSemantics(PlanningSession state, PlanningConstructionStep step)
     {
@@ -367,14 +366,15 @@ internal static partial class PlanningCompactConstruction
              step.Kind == "group" && !BlockAnchorConstructed(state));
         var controls = new HashSet<string>(kinds.Where(kind => NestedControlKinds.Contains(kind, StringComparer.Ordinal)), StringComparer.Ordinal);
         if (nestedControls) controls.UnionWith(NestedControlKinds);
-        var hints = new List<string> { ReusableGroupSemantics,
+        var hints = new List<string> {
             step.ExpectedOutputs.Count > 0 ? SelectedExpectationsSemantics : "Preserve original outcomes, cleanup, task objectives and literals." };
+        if (step.Kind is "group" or "call" || step.GroupId is not null || state.Plan?.Groups.Count > 0) hints.Add(ReusableGroupSemantics);
         if (controlExports.Count > 0)
             hints.Add("Each new top-level control of a different kind in this scope must read an output from controlExports, directly or via a forwarded value. Ordering alone is insufficient. A separate loop may reuse its original iteration source or a selected export from a closed control in this block already read by a transform in this step.");
         if (sequenceGuardSources.Count > 0)
             hints.Add("Place a conditional directly in this scope when its condition reads an output of the preceding accepted fragment. That dependency orders the work. A separate sequence can supply its own export or cleanup boundary.");
         if (SupportsBusinessFragment(step.Kind))
-            hints.Add("Contribute related typed tasks within one maxTasksPerDraft. Complete new control/group bodies close automatically, including empty optional branches. A prerequisite opened with evidence stays open. continueInScope retains its original or block-owned scope and ancestors; null finishes only this cursor. completeBlock explicitly claims the business objective, results and criteria across accepted fragments. Keep it false for prerequisites and partial work, even after closing a technical scope. Completion requires null continueInScope. Continuation preserves requirements and pending consumers. Close existing boundaries explicitly; unfinished containers expose no usable result.");
+            hints.Add("Combine related tasks. Complete new bodies close automatically unless opened for a prerequisite. continueInScope retains that scope and ancestors, null finishes only this cursor. completeBlock explicitly claims all block results and criteria across fragments and requires null continuation. Keep it false for partial work. Close existing scopes explicitly as unfinished containers expose no usable result.");
         if (SupportsBusinessFragment(step.Kind) && step.Scope == "/root" && step.OutputNames.Count == 0 &&
             state.Requirements?.Outputs is { Count: 0 } && CanClaimCurrentBlockCompletion(state))
             hints.Add("This workflow declares zero public outputs. Later blocks can consume accepted root task results directly. When this contribution supplies the block result and covers its cleanup, claim completeBlock:true and continueInScope:null in this extension for ordinary review.");
@@ -389,15 +389,15 @@ internal static partial class PlanningCompactConstruction
             hints.Add("For newly supplied child scopes, declare their output port names in body.outputs or branch outputs. The compiler derives each enclosing task's output contract from those declarations; a future task has no accepted interface to retrieve before it is declared. A later consumer binds that task's declared output port. Do not invent an implicit collection port or bypass the scope boundary.");
         if (kinds.Contains("value")) hints.Add(ValueSemantics);
         if (kinds.Contains("transform"))
-            hints.Add("For independent extraction, each.input names the bound source collection. Declare the sole array output name once in resultType.fields; the host binds each.output to that field. Extract related fields together in one mapping over all items. Preserve order, repetitions and nested arrays. Mapping examples are bounded and the runtime checks every item. Use foreach for per-item actions and a separate comparison for cross-item decisions.");
+            hints.Add("Set each.input to the collection. Declare one array in resultType.fields for each.output. Map related fields together across all items in order, preserving repetitions and nested arrays. The runtime checks every item. Use foreach for actions and compare across items separately.");
         if (step.Kind == "transform")
             hints.Add("transform resultType is an object of named output ports; output.port selects that field's type, not the whole result object. extract preserves observed facts; interpret uses its objective as the runtime LLM instruction, inputs as data and resultType as the output contract, without a separate expression. Neither executes external effects.");
         if (step.OperationIds.Count > 0)
-            hints.Add("For a needed operation input absent from editableInputs, use this draft's evidenceRequests with the evidence IDs beside its omittedOptionalInputs pointers. This keeps the selected operation, imports and enclosing control while expanding the binding grammar. " +
+            hints.Add("Request missing editableInputs via omittedOptionalInputs evidence IDs in evidenceRequests to expand this binding. " +
                 EvidenceBatchGuidance(state) + (PlanningTokenThresholds.Advisory(state.Request)
                     ? " Project input targets only produce host warnings; actual provider limits still apply."
                     : " The complete follow-up must fit its captured input ceiling.") +
-                " Retrieval expands binding grammar. [] does not mean no arguments are needed.");
+                " [] does not mean no arguments are needed.");
         if (controls.Contains("foreach"))
         {
             hints.Add("foreach.itemLimit is the TOTAL input-item ceiling; excess fails, it never samples or truncates. maxConcurrency limits simultaneous workers, not total items. Neither bound guarantees a nonempty collection.");

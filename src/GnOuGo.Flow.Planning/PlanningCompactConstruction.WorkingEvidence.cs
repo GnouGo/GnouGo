@@ -171,10 +171,7 @@ internal static partial class PlanningCompactConstruction
             .Distinct(StringComparer.Ordinal).ToList();
         if (scope is not null && (producers.Count > 0 || step!.OperationIds.Count > 0 || step.Inputs.Count > 0 ||
             construction.RetainedEvidencePage is not null) && symbols.FindScope(scope)?.Owner is { } owner) producers.Add(owner.Id);
-        var contracts = (step?.OperationIds ?? []).Concat(producers.Where(symbols.Tasks.ContainsKey)
-            .Select(id => symbols.Tasks[id].Task.Operation).OfType<string>()).Distinct(StringComparer.Ordinal)
-            .Select(id => FindContract(state, id) is { } contract ? ContractIdentity(id, contract.Version) : null)
-            .OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var checkpoints = new Dictionary<string, int>(StringComparer.Ordinal);
         // The selected block and its explicit result dependencies identify relevant
         // producers before a technical binding exists. A directory entry alone
         // grants no such relevance. Only exact, currently offered tasks qualify.
@@ -184,6 +181,7 @@ internal static partial class PlanningCompactConstruction
             {
                 if (!IsCurrentBlockCheckpoint(state, index) && SelectedCheckpointResult(state, index) is null) continue;
                 var checkpoint = construction.Checkpoints[index];
+                checkpoints.Add($"page:checkpoint-contribution:{index}:0", index);
                 foreach (var id in checkpoint.TaskIds)
                 {
                     if (!offered.Contains("task:" + id) || producers.Contains(id) ||
@@ -193,13 +191,20 @@ internal static partial class PlanningCompactConstruction
                 }
             }
         }
-        if (producers.Count == 0 && contracts.Count == 0 && construction.RetainedEvidencePage is null) return request;
+        var contracts = (step?.OperationIds ?? []).Concat(producers.Where(symbols.Tasks.ContainsKey)
+            .Select(id => symbols.Tasks[id].Task.Operation).OfType<string>()).Distinct(StringComparer.Ordinal)
+            .Select(id => FindContract(state, id) is { } contract ? ContractIdentity(id, contract.Version) : null)
+            .OfType<string>().ToHashSet(StringComparer.Ordinal);
+        if (producers.Count == 0 && contracts.Count == 0 && checkpoints.Count == 0 && construction.RetainedEvidencePage is null) return request;
+        var exports = symbols.Scopes.Where(site => site.Source.Outputs.Count > 0 &&
+            (site.Path == scope || site.Owner is { } control && producers.Contains(control.Id)))
+            .Select(site => ScopeInterfaceAddress(site.Path, false, ScopeInterfaceVersion(state.Plan, construction.OpenScopes, site.Path), 0)).ToArray();
         var retained = (page["retainedEvidence"]?["items"] as JsonArray ?? []).OfType<JsonObject>()
             .SelectMany(row => row["items"]!.AsArray().OfType<JsonObject>().Where(item => item["status"] is null &&
                 (offered.Contains(row["evidence"]!.ToString()) || offered.Contains(item["evidence"]!.ToString()))))
             .Select(item => item["original"]!.ToString()).ToHashSet(StringComparer.Ordinal);
         var supporting = new JsonObject();
-        var candidates = producers.Select(id => "task:" + id).Append("scope:" + scope)
+        var candidates = exports.Concat(producers.Select(id => "task:" + id)).Append("scope:" + scope).Concat(checkpoints.Keys)
             .Concat(retained).Concat(offered.Order(StringComparer.Ordinal)).Distinct(StringComparer.Ordinal);
         foreach (var address in candidates)
         {
@@ -211,6 +216,9 @@ internal static partial class PlanningCompactConstruction
             {
                 value = address.Split(':', 3) switch
                 {
+                    ["scope-exports", ..] when exports.Contains(address) && LoadScopeInterfaceEvidence(state, address, out var fields) => fields,
+                    ["page", "checkpoint-contribution", _] when checkpoints.TryGetValue(address, out var index) =>
+                        AcceptedCheckpointPage(state, index, 0),
                     ["task", var id] when producers.Contains(id) && symbols.Tasks.ContainsKey(id) =>
                         PlanningConstruction.LocatedTaskNode(symbols, id),
                     ["scope", var path] when path == scope && page["scopeContext"] is null =>
@@ -265,13 +273,14 @@ internal static partial class PlanningCompactConstruction
     private static IEnumerable<string> PreviousHistoryReads(PlanningSession state, string purpose, string selected)
     {
         if (!PlanningOptimizationThresholds.RepeatsAdvisory(state) || state.RequestMeasurements is null) yield break;
-        var first = true;
-        foreach (var action in RecentDecisions(state, purpose))
-        {
-            if (HistoryRead(action) is not { } token || first && token != selected) yield break;
-            if (!first) yield return token;
-            first = false;
-        }
+        // A replacement draft is billed as replan but recorded against the
+        // original draft decision. A rejected extension changed no bindings.
+        var decision = purpose == "replan" ? PlanningConstruction.DraftPurpose : purpose;
+        var reads = RecentDecisions(state, decision)
+            .TakeWhile(action => HistoryRead(action) is not null || purpose == "replan" && action["extension"] is not null)
+            .Select(HistoryRead).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+        if (reads.Length < 2 || reads[0] != selected || state.StrategyAttempts![^1]["cycleBasis"]?.ToString() != DecisionBasis(state)) yield break;
+        foreach (var token in reads.Skip(1)) yield return token;
     }
 
     private static void PresentCurrentInterfacePages(PlanningSession state, JsonObject inspected, JsonObject shown)

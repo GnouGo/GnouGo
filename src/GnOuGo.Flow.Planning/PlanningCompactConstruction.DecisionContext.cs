@@ -305,7 +305,8 @@ internal static partial class PlanningCompactConstruction
                 probe.Remove("selectedProducers");
                 Consider("selectedProducers", probe);
             }
-            if (ModelRequestAdmission.EstimateTokens(bytes) > limit && page.ContainsKey("bindByName"))
+            if (ModelRequestAdmission.EstimateTokens(bytes) > limit && page.ContainsKey("bindByName") &&
+                !PlanningTokenThresholds.OptimizationAdvisory(state.Request))
             {
                 // The exact ID selection remains available in the ordinary directory.
                 var probe = page.DeepClone().AsObject(); probe.Remove("bindByName");

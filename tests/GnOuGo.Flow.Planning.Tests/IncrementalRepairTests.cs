@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
 
 namespace GnOuGo.Flow.Planning.Tests;
@@ -91,6 +92,101 @@ public sealed class IncrementalRepairTests
         Assert.False(PlanningConstruction.PreviouslyRejected(restored, Candidate("c", "three")));
         Assert.False(PlanningConstruction.PreviouslyRejected(restored, Candidate("c", "one", cleanup: true)));
         Assert.Equal(before, JsonSerializer.Serialize(restored, PlanningJsonContext.Default.PlanningSession));
+    }
+
+    [Fact]
+    public async Task TwoLocalCorrectionsRestoreTheDiamondAndBothBranchesAfterInterruption()
+    {
+        var (state, runtime) = await BusinessReviewProtocolTests.Ready();
+        var construction = state.Construction!;
+        var block = construction.Compact!.CurrentBlockId!;
+        state.Plan = construction.Candidate!.Plan;
+        construction.Candidate = null;
+        static TaskScope Branch(string id) => new()
+        {
+            Tasks = [new() { Id = id, Kind = "value", Objective = "Retain the selected result.", Outputs = [new("result", Output("join"))] }],
+            Outputs = [new("result", Output(id))]
+        };
+        var independent = Value("independent");
+        independent.Objective = "Keep the separate text.";
+        state.Plan.Root.Tasks.AddRange([
+            new() { Id = "left", Kind = "value", Objective = "Retain the first copy.", Outputs = [new("result", Output("compute"))] },
+            new() { Id = "right", Kind = "value", Objective = "Retain the second copy.", Outputs = [new("result", Output("compute"))] },
+            new() { Id = "join", Kind = "value", Objective = "Check both results together.", DependsOn = ["left", "right"],
+                Outputs = [new("result", new() { Kind = "predicate", Predicate = "equal", Items = [Output("left"), Output("right")] })] },
+            new() { Id = "choose", Kind = "conditional", Objective = "Return the observed comparison.", Condition = Output("join"),
+                Body = Branch("matched"), Otherwise = Branch("different") }, independent]);
+        var compute = state.Plan.Root.Tasks[0];
+        compute.Outputs[0].Value.Items[1] = new() { Kind = "number", Number = 3 };
+        Checkpoint(state, "", new TaskPlanSymbols(state.Plan).Tasks.Keys);
+        AssertValid(state.Plan);
+        await Correct("compute", "Use the requested factor.", kept: 1, reused: 6);
+        await Correct("join", "Require a check of the first copy before comparing.", kept: 4, reused: 3);
+        Assert.Equal(2, state.Construction!.Invalidations.Count);
+        Assert.Equal(["left", "right", "check"], state.Plan!.Root.Tasks.Single(task => task.Id == "join").DependsOn);
+        Assert.Equal(2, state.Plan.Root.Tasks[0].Outputs[0].Value.Items[1].Number);
+        Assert.Equal(9, new TaskPlanSymbols(state.Plan).Tasks.Count);
+
+        async Task Correct(string target, string reason, int kept, int reused)
+        {
+            var original = PlanningConstruction.Clone(state.Plan!);
+            var baseline = PlanningConstruction.Hash(original);
+            var before = new TaskPlanSymbols(original);
+            var review = BusinessReviewProtocolTests.Clone(state);
+            var pending = review.Construction!;
+            pending.Compact!.CurrentStep = new() { Id = "claim", BlockId = block, Kind = "close", Scope = "/root",
+                RequirementIds = ["work"], BaseHash = baseline, Objective = reason, DiscoveryComplete = true };
+            pending.Candidate = PlanningConstruction.Apply(review, new() { Scope = "/root", RequirementIds = ["work"], CompleteBlock = true });
+            PlanningCompactConstruction.StageCommitments(review, null, pending.Candidate);
+            runtime.Respond = (_, _) => new() { Json = new JsonObject { ["decision"] = new JsonObject {
+                ["verdict"] = "needs_change", ["reason"] = reason, ["obligations"] = new JsonArray("work"), ["targets"] = new JsonArray(target) } } };
+            review = await BusinessReviewProtocolTests.Advance(review, runtime);
+            var finding = review.Construction!.Candidate!.Reviews.Last().DeepClone();
+            state.Construction!.Compact!.RejectedSteps.Add(new JsonObject { ["candidateHash"] = baseline,
+                ["step"] = new JsonObject { ["blockId"] = block }, ["reviews"] = new JsonArray(finding) });
+            PlanningConstruction.Rollback(state, target, reason);
+            state = BusinessReviewProtocolTests.Clone(state);
+            var invalidation = state.Construction!.Invalidations.Last();
+            Assert.Equal(kept, new TaskPlanSymbols(state.Plan!).Tasks.Count);
+            Assert.Equal(reused + 1, invalidation.Tasks.Count);
+            Assert.True(new TaskPlanDependencies(before).Impact([target]).Affected.SetEquals(invalidation.Tasks.Select(t => t.Id)));
+            var changed = PlanningConstruction.Clone(original).Root.Tasks.Single(task => task.Id == target);
+            if (target == "compute") changed.Outputs[0].Value.Items[1] = new() { Kind = "number", Number = 2 };
+            else
+            {
+                state.Plan!.Root.Tasks.Add(new() { Id = "check", Kind = "value", Objective = reason, Requires = new()
+                    { Kind = "predicate", Predicate = "equal", Items = [Output("left"), Output("compute")] } });
+                changed.DependsOn.Add("check");
+            }
+            state.Plan!.Root.Tasks.Add(changed);
+            PlanningConstruction.RestoreRebuildPositions(state, state.Plan, new HashSet<string> { target });
+            Checkpoint(state, invalidation.AfterHash, target == "compute" ? [target] : ["check", target]);
+            state = BusinessReviewProtocolTests.Clone(state);
+            var restored = PlanningCompactConstruction.PrepareAcceptedTransition(state, out var resolution);
+            Assert.Equal("restore_accepted_definitions", resolution);
+            var candidate = BusinessReviewProtocolTests.Clone(restored!).Construction!.Candidate!;
+            Assert.False(candidate.BusinessReviewed);
+            Assert.Equal(reused, candidate.TaskIds.Count);
+            Assert.Equal(PlanningConstruction.Hash(state.Plan), candidate.BaseHash);
+            Assert.Empty(PlanningConstruction.RebuildFindings(state, candidate.Plan, complete: true));
+            AssertValid(candidate.Plan);
+            var after = new TaskPlanSymbols(candidate.Plan);
+            Assert.Equal([target], before.Tasks.Keys.Where(id => !JsonNode.DeepEquals(PlanningConstruction.TaskNode(before.Tasks[id].Task),
+                PlanningConstruction.TaskNode(after.Tasks[id].Task))));
+            Assert.Equal(invalidation.Tasks.Select(task => task.Id).Except([target]).Order(), candidate.TaskIds.Order());
+            state.Plan = candidate.Plan;
+            Checkpoint(state, candidate.BaseHash, candidate.TaskIds);
+        }
+
+        void Checkpoint(PlanningSession session, string baseline, IEnumerable<string> ids)
+        {
+            var history = session.Construction!.Checkpoints;
+            history.Add(new() { Sequence = history.Count + 1, PlanHash = PlanningConstruction.Hash(session.Plan), BaseHash = baseline,
+                TaskIds = [.. ids], Step = new() { BlockId = block, Scope = "/root" }, Fragment = new() { ["businessReviewPending"] = true } });
+        }
+
+        void AssertValid(TaskPlan plan) => Assert.Empty(TaskPlanCompiler.ValidateConstruction(plan, state.Catalog!, state.Request,
+            state.Construction!.OpenScopes.ToHashSet(StringComparer.Ordinal)).Diagnostics);
     }
 
     private static TaskValue Output(string id) => new() { Kind = "output", Source = id, Port = "result" };

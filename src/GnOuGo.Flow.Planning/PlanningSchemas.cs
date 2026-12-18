@@ -5,8 +5,6 @@ namespace GnOuGo.Flow.Planning;
 /// <summary>The model sees business tasks and ports, never executor graph plumbing.</summary>
 internal static class PlanningSchemas
 {
-    internal const string BinaryGuardGuidance = "Each and/or predicate takes exactly two Boolean operands. For three checks use and(a,and(b,c)), nesting the next pair as the second operand. A nonnullable Boolean binding can serve directly as a guard.";
-
     internal static JsonObject RepairSchema(PlanningSession state)
     {
         if (!PlanningRepairPatch.Active(state))
@@ -19,8 +17,6 @@ internal static class PlanningSchemas
     internal static JsonObject TaskPlanGrammar(PlanningSession state)
     {
         var definitions = SemanticDefinitions(PlanningTokenThresholds.OptimizationAdvisory(state.Request));
-        definitions["value"]!["anyOf"]!.AsArray().Add((JsonNode)Described(Object(("kind", Enum("lookup")), ("port", Ref("goal")),
-            ("items", Array(Ref("value"), 2, 2))), "items=[records,IDs]; port=key. Preserve order/repeats; reject missing/ambiguous IDs."));
         definitions["task"] = Tasks(state, definitions);
         var grammar = definitions["plan"]!.DeepClone().AsObject();
         grammar["$defs"] = definitions;
@@ -29,13 +25,11 @@ internal static class PlanningSchemas
 
     // Shared semantic grammar only: no discovery actions, requirement capture,
     // operation catalog traversal or unrelated task alternatives.
-    internal static JsonObject ConstructionDefinitions(PlanningSession state, string kind)
+    internal static JsonObject ConstructionDefinitions(PlanningSession state)
     {
         var definitions = SemanticDefinitions(PlanningTokenThresholds.OptimizationAdvisory(state.Request));
         definitions.Remove("plan");
-        definitions["value"]!["anyOf"]!.AsArray().Add((JsonNode)Described(Object(("kind", Enum("lookup")), ("port", Ref("goal")),
-            ("items", Array(Ref("value"), 2, 2))), "items=[records,IDs]; port=key. Preserve order/repeats; reject missing/ambiguous IDs."));
-        definitions["task"] = new JsonObject { ["anyOf"] = new JsonArray(TaskShapes(state, kind).ToArray()) };
+        definitions["task"] = new JsonObject { ["anyOf"] = new JsonArray() };
         return definitions;
     }
 
@@ -54,6 +48,8 @@ internal static class PlanningSchemas
                 Described(Object(("kind", Enum("array_length")), ("items", Array(Ref("value"), 1, 1))), "Count the actual elements of one nonnullable array, including repeated values. Use in exact-count guards."),
                 Described(Object(("kind", Enum("at_index")), ("items", Array(Ref("value"), 2, 2))), "Select one typed array element by zero-based integer position. A missing position fails."),
                 Described(Object(("kind", Enum("field")), ("items", Array(Ref("value"), 1, 1)), ("port", Ref("goal"))), "Select one literal declared field from a typed object/item; nest for nested fields."),
+                Described(Object(("kind", Enum("lookup")), ("port", Ref("goal")), ("items", Array(Ref("value"), 2, 2))),
+                    "items=[records,IDs]; port=key. Preserve order/repeats; reject missing/ambiguous IDs."),
                 Object(("kind", Enum("input")), ("source", String())),
                 Object(("kind", Enum("choice", "present")), ("source", Ref("id"))),
                 Object(("kind", Enum("output")), ("source", Ref("id")), ("port", Nullable(String()))),
@@ -63,7 +59,7 @@ internal static class PlanningSchemas
                 Described(Object(("kind", Enum("string_operation")), ("text", Enum("concat")), ("items", Array(Ref("value"), 2, 16))), "Concatenate established nonnullable strings in order, without coercion or interpolation."),
                 Described(Object(("kind", Enum("string_operation")), ("text", Enum("uri_component")), ("items", Array(Ref("value"), 1, 1))), "Encode one nonnullable string as a URI component using encodeURIComponent; this does not validate or authorize a URL."),
                 Object(("kind", Enum("predicate")), ("predicate", Enum("not")), ("items", Array(Ref("guard"), 1, 1))),
-                Described(Object(("kind", Enum("predicate")), ("predicate", Enum("and", "or")), ("items", Array(Ref("guard"), 2, 2))), BinaryGuardGuidance),
+                Object(("kind", Enum("predicate")), ("predicate", Enum("and", "or")), ("items", Array(Ref("guard"), 2, 2))),
                 Object(("kind", Enum("predicate")), ("predicate", Enum("equal", "not_equal", "less", "less_equal", "greater", "greater_equal")), ("items", Array(Ref("value"), 2, 2)))) },
             ["literal"] = new JsonObject { ["anyOf"] = new JsonArray(
                 Object(("kind", Enum("null"))), Object(("kind", Enum("string")), ("text", String())),

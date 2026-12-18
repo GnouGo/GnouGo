@@ -169,6 +169,52 @@ public sealed partial class CompactDeferredBindingTests
     }
 
     [Fact]
+    public void BulkInspectionRanksRelevantContractsAheadOfOpaqueIdsWithoutSelectingThem()
+    {
+        var (state, _) = Ready();
+        var evidence = state.Construction!.Evidence = new JsonObject();
+        var descriptors = new List<CapabilitySummary>();
+        for (var index = 0; index < 8; index++)
+        {
+            var operation = Contract();
+            operation.Id = "opaque_" + index;
+            operation.Method = index == 7 ? "produceExactRecord" : "other_" + index;
+            if (index != 7) operation.Description = "List unrelated folders.";
+            AddContract(state, operation);
+            descriptors.Add(new(operation.Id, "source", operation.Method, operation.Description, operation.StepType,
+                operation.EffectKind, operation.Version, Operation: TaskOperations.Describe(operation)));
+        }
+        state.Discovery.Pages.Add(new("source", null, descriptors, null, Query: Objective));
+        foreach (var descriptor in descriptors)
+        {
+            var key = "contract:" + descriptor.Id + "@v1";
+            evidence[key] = PlanningCompactConstruction.LoadContractEvidence(state, key, false);
+        }
+        var original = PlanningConstruction.Hash(state.Plan);
+        string[] Offer(PlanningSession session)
+        {
+            var request = PlanningCompactConstruction.OfferContribution(session,
+                () => PlanningCompactConstruction.DiscoveryRequest(session), PlanningCompactConstruction.DiscoveryPurpose);
+            return OriginalContext(request)["operations"]!.AsArray().Select(row => row!["id"]!.ToString()).ToArray();
+        }
+        var offered = Offer(state);
+        Assert.Equal("opaque_7", offered[0]);
+        Assert.InRange(offered.Length, 1, 4);
+        Assert.Equal(offered, Offer(PlannerFixture.Clone(state)));
+        var page = state.Discovery.Pages.Single();
+        state.Discovery.Pages[0] = page with { Query = "exact record" };
+        state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
+        var menu = PlanningCompactConstruction.DiscoveryRequest(state);
+        Assert.Equal(["opaque_7"], PlanningCompactConstruction.ResolveDiscoveryNames(state, menu.Prompt, ["produceExactRecord"]));
+        Assert.Empty(state.Construction.Compact!.CurrentStep!.OperationIds);
+        Assert.Equal(original, PlanningConstruction.Hash(state.Plan));
+        state.Catalog!.Policy.DeniedCapabilityIds.Add("opaque_7");
+        Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ResolveDiscoveryNames(state, menu.Prompt, ["produceExactRecord"]));
+        state.Discovery.Pages[0] = page;
+        Assert.DoesNotContain("opaque_7", Offer(state));
+    }
+
+    [Fact]
     public void DirectedDraftPreparesExactReferencesWithoutRecordingModelReads()
     {
         var (state, _) = Ready();

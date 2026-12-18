@@ -6,20 +6,27 @@ namespace GnOuGo.Flow.Planning;
 internal static class PlanningConditionGroups
 {
     internal const string Definition = "conditionGroup";
-    internal const string Guidance = "Guards and scope outputs accept nested all or any. Clauses short-circuit in order.";
+    internal const string Guidance = "Guards and scope outputs use ordered all or any arrays. Use nonnullable Boolean bindings directly.";
 
     internal static void AddDefinition(JsonObject definitions)
     {
         if (definitions.ContainsKey(Definition)) return;
-        definitions[Definition] = WithGroups("guard");
+        // Scoped edits can replace a stored binary predicate verbatim.
+        definitions[Definition] = WithGroups(PlanningSchemas.Ref("guard"));
     }
 
-    internal static JsonObject WithGroups(string leaf)
+    // A logical join has one wire shape here. Do not offer both recursively
+    // nested binary joins and ordered groups for the same guard or export.
+    internal static JsonObject WithGroups(JsonNode leaf)
     {
         var clauses = PlanningSchemas.Array(PlanningSchemas.Ref(Definition), 2);
-        return new JsonObject { ["anyOf"] = new JsonArray(
-            (JsonNode)PlanningSchemas.Ref(leaf), PlanningSchemas.Object(("all", clauses)),
-            PlanningSchemas.Object(("any", clauses.DeepClone().AsObject()))) };
+        var alternatives = leaf["anyOf"] is JsonArray bindings ? new JsonArray(bindings
+            .Where(item => item?["properties"]?["predicate"]?["enum"] is not JsonArray operators ||
+                !operators.Any(op => op?.ToString() is "and" or "or"))
+            .Select(item => item!.DeepClone()).ToArray()) : new JsonArray(leaf);
+        alternatives.Add((JsonNode)PlanningSchemas.Object(("all", clauses)));
+        alternatives.Add((JsonNode)PlanningSchemas.Object(("any", clauses.DeepClone().AsObject())));
+        return new() { ["anyOf"] = alternatives };
     }
 
     internal static void NormalizeField(JsonObject task, string field)

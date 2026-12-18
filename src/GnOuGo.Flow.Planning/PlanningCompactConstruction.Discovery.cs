@@ -193,12 +193,22 @@ internal static partial class PlanningCompactConstruction
     // Names summarize a bounded selection from the current provider response.
     // The menu fingerprint binds every offered name to its original source and
     // version. An ambiguous name remains available only by exact operation ID.
+    private static IEnumerable<CapabilitySummary> BindableDescriptors(PlanningSession state, Dictionary<string, PlanningCapability> known) =>
+        InspectionCandidates(state).Where(candidate =>
+            known.TryGetValue(candidate.Operation!.Id, out var contract) && CanBindDescriptor(state, contract, candidate));
+
     private static JsonObject? DiscoveryNameMenu(PlanningSession state, out Dictionary<string, string> operations)
     {
         operations = new(StringComparer.Ordinal);
         var step = State(state).CurrentStep!;
         var candidates = DescriptorCandidates(state, PlanningDiscoveryFocus.VisiblePages(state)
             .Where(page => page.Query == step.Objective && page.ProducedArtifactKind is null)).ToArray();
+        // Focused provider queries can differ from the block objective. Reuse
+        // only exact, already resolved interfaces when no literal menu exists.
+        var resolved = candidates.All(candidate => candidate.SourceId == "runtime");
+        if (resolved)
+            candidates = BindableDescriptors(state, KnownOperationContracts(state)
+                .ToDictionary(contract => TaskOperations.Describe(contract).Id, StringComparer.Ordinal)).ToArray();
         if (candidates.Length == 0) return null;
         var retained = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
             .ToLookup(contract => TaskOperations.Describe(contract).Id, StringComparer.Ordinal);
@@ -212,7 +222,7 @@ internal static partial class PlanningCompactConstruction
         foreach (var candidate in CapabilityRelevance.Rank(unique, CapabilityRelevance.Query(step.Objective)).Take(12))
         {
             var operation = candidate.Operation!;
-            descriptions[candidate.Name] = BoundedDescription(operation.Description, 96);
+            descriptions[candidate.Name] = resolved ? operation.Id : BoundedDescription(operation.Description, 96);
             if (System.Text.Encoding.UTF8.GetByteCount(descriptions.ToJsonString()) > 1536)
             { descriptions.Remove(candidate.Name); continue; }
             operations.Add(candidate.Name, operation.Id);

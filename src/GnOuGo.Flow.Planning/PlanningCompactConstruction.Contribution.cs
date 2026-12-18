@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
 using GnOuGo.Flow.Core.Runtime;
+using GnOuGo.Flow.Planning.Capabilities;
 
 namespace GnOuGo.Flow.Planning;
 
@@ -83,14 +84,15 @@ internal static partial class PlanningCompactConstruction
         {
             // The inspected evidence page may have moved into history. Resolve
             // against the current source, exact descriptor, focus and policy.
-            var current = InspectionCandidates(state).Where(candidate =>
-                known.TryGetValue(candidate.Operation!.Id, out var contract) && CanBindDescriptor(state, contract, candidate))
-                .Select(candidate => candidate.Operation!.Id).ToHashSet(StringComparer.Ordinal);
-            if (current.Count == 0) return Skip("no_current_descriptor");
+            var current = BindableDescriptors(state, known);
+            // Rank only the eligible contracts. Provider order and opaque IDs
+            // convey no relevance when an entire catalogue was inspected.
+            known = CapabilityRelevance.Rank(current, selected!.Objective).Select(candidate => candidate.Operation!.Id)
+                .ToDictionary(id => id, id => known[id], StringComparer.Ordinal);
+            if (known.Count == 0) return Skip("no_current_descriptor");
             focus.UnionWith(state.Requirements!.Outcomes.Where(row => selected!.RequirementIds.Contains(row.Id))
                 .SelectMany(row => row.Commitments ?? []).Select(item => item.Operation));
-            inspected.IntersectWith(current);
-            known = known.Where(pair => current.Contains(pair.Key)).ToDictionary(StringComparer.Ordinal);
+            inspected.IntersectWith(known.Keys);
         }
         // A requested field or port can outlive the compact contract page. Re-resolve
         // the exact address against the currently allowed version without selecting it.
@@ -106,15 +108,12 @@ internal static partial class PlanningCompactConstruction
             }
             catch (PlanningResponseException) { /* Stale navigation cannot focus a contract. */ }
         }
-        var explicitIds = known.Keys.Where(id => focus.Contains(id) || inspected.Contains(id)).ToArray();
-        if (known.Count > CompactContractDescriptorPageSize && explicitIds.Length == 0)
-            return InspectOrStage("unfocused_catalog");
         var limit = PlanningOptimizationThresholds.Maximum(state, construction.Limits.MaxTasksPerDraft) ?? CompactContractDescriptorPageSize;
-        var operations = (known.Count > CompactContractDescriptorPageSize ? explicitIds : known.Keys.ToArray())
+        var operations = known.Keys.Where(id => known.Count <= CompactContractDescriptorPageSize || focus.Contains(id) || inspected.Contains(id))
             .OrderByDescending(focus.Contains).ThenByDescending(inspected.Contains)
             .Take(Math.Min(CompactContractDescriptorPageSize, limit)).ToList();
         trace.Candidates = operations.Count;
-        if (operations.Count == 0) return InspectOrStage("no_action");
+        if (operations.Count == 0) return InspectOrStage("unfocused_catalog");
         var probe = CloneTransitionState(state);
         var step = State(probe).CurrentStep ??= BlockStep(probe, scope);
         if (decision is not null)
