@@ -313,16 +313,8 @@ internal static partial class PlanningCompactConstruction
             var consumed = state.Construction.EvidenceRequests.ToHashSet(StringComparer.Ordinal);
             addresses.RemoveWhere(address => consumed.Contains(PlanningConstruction.EvidenceBatchFingerprint(basis, [address])));
         }
-        var maximum = state.Diagnostics.Any(diagnostic =>
-            diagnostic.Required && diagnostic.Code == "CONSTRUCTION_EVIDENCE_LIMIT" && diagnostic.Location == "/evidenceRequests") ? 1 : 8;
-        var alternatives = new JsonArray();
-        if (addresses.Count > 0)
-            alternatives.Add((JsonNode)PlanningSchemas.Array(PlanningSchemas.Enum(addresses.Order(StringComparer.Ordinal).ToArray()), 1, PlanningOptimizationThresholds.Maximum(state, maximum)));
-        if (rereads.Length > 0)
-            alternatives.Add((JsonNode)PlanningSchemas.Array(PlanningSchemas.Enum(rereads), 1, 1));
-        alternatives.Add((JsonNode)PlanningSchemas.Type("null"));
-        schema["properties"]!["evidenceRequests"] = alternatives.Count == 1 ? PlanningSchemas.Type("null") :
-            new JsonObject { ["anyOf"] = alternatives };
+        var maximum = HasEvidenceAdmissionLimit(state) ? 1 : 8;
+        SetReadChoices(schema, addresses, PlanningOptimizationThresholds.Maximum(state, maximum), rereads);
 
     }
 
@@ -363,31 +355,25 @@ internal static partial class PlanningCompactConstruction
         }
         // Retained evidence is already supplied, never a new request or progress.
         addresses.ExceptWith((state.Construction!.Evidence ?? []).Select(item => item.Key));
-        var history = OfferedHistoryChoices(state, context).ToArray();
         var rereads = supportedRereads?.ToArray() ?? [];
-        if (distinguishReconsideration && addresses.Count > 0 && rereads.Any(address => !addresses.Contains(address)))
-        {
-            schema["properties"]!["evidenceRequests"] = new JsonObject
-            {
-                ["anyOf"] = new JsonArray(EvidenceBatch(addresses), EvidenceBatch(rereads), PlanningSchemas.Type("null"))
-            };
-        }
-        else
-        {
-            addresses.UnionWith(rereads);
-            schema["properties"]!["evidenceRequests"] = addresses.Count == 0 ? PlanningSchemas.Type("null") :
-                PlanningSchemas.Nullable(EvidenceBatch(addresses));
-        }
-        if (history.Length != 0)
-        {
-            var choices = schema["properties"]!["evidenceRequests"]!;
-            var alternatives = choices["anyOf"] as JsonArray ?? new JsonArray(choices.DeepClone());
-            alternatives.Insert(0, PlanningSchemas.Array(PlanningSchemas.Enum(history), 1, 1));
-            if (choices["anyOf"] is null) schema["properties"]!["evidenceRequests"] = new JsonObject { ["anyOf"] = alternatives };
-        }
+        var separate = distinguishReconsideration && addresses.Count > 0 && rereads.Any(address => !addresses.Contains(address));
+        if (!separate) addresses.UnionWith(rereads);
+        SetReadChoices(schema, addresses, PlanningOptimizationThresholds.Maximum(state, maximum),
+            OfferedHistoryChoices(state, context).ToArray(), separate ? rereads : []);
+    }
 
-        JsonObject EvidenceBatch(IEnumerable<string> choices) =>
-            PlanningSchemas.Array(PlanningSchemas.Enum(choices.Order(StringComparer.Ordinal).ToArray()), 1, PlanningOptimizationThresholds.Maximum(state, maximum));
+    private static void SetReadChoices(JsonObject schema, HashSet<string> addresses, int? maximum,
+        string[] singletons, string[]? separate = null)
+    {
+        var choices = new JsonArray();
+        if (singletons.Length > 0) choices.Add((JsonNode)PlanningSchemas.Array(PlanningSchemas.Enum(singletons), 1, 1));
+        if (addresses.Count > 0) choices.Add((JsonNode)Batch(addresses));
+        if (separate is { Length: > 0 }) choices.Add((JsonNode)Batch(separate));
+        choices.Add((JsonNode)PlanningSchemas.Type("null"));
+        schema["properties"]!["evidenceRequests"] = choices.Count == 1 ? PlanningSchemas.Type("null") :
+            new JsonObject { ["anyOf"] = choices };
+
+        JsonObject Batch(IEnumerable<string> items) => PlanningSchemas.Array(PlanningSchemas.Enum(items.Order(StringComparer.Ordinal).ToArray()), 1, maximum);
     }
 
     private static HashSet<string> NavigationEvidence(PlanningSession state, IEnumerable<JsonNode?> nodes) =>

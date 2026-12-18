@@ -256,8 +256,7 @@ public sealed partial class HybridWorkflowPlanner
         if (!repair && PlanningCompactConstruction.TryEnterAcceptedChildScope(state, proposal)) return;
         // Stage the complete transition on a clone. Invalid envelopes must not
         // replace commitments or continuation claims of a retained candidate.
-        var admission = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession),
-            PlanningJsonContext.Default.PlanningSession)!;
+        var admission = PlanningCompactConstruction.CloneTransitionState(state);
         admission.Requirements ??= requirements;
         if (admission.Construction!.Requirements.Count == 0)
             admission.Construction.Requirements = admission.Requirements!.Outcomes.Select(r => new PlanningConstructionRequirement { Id = r.Id }).ToList();
@@ -368,7 +367,7 @@ public sealed partial class HybridWorkflowPlanner
     internal static (PlanningSession State, string[] GuardPaths, List<PlanningDiagnostic> Unsupported) ScopedRepairAuthority(
         PlanningSession state, PlanningConstructionCandidate draft)
     {
-        var repairState = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
+        var repairState = PlanningCompactConstruction.CloneTransitionState(state);
         repairState.Plan = draft.Plan;
         repairState.EditablePaths = draft.AuthorizedPaths;
         repairState.RevisionScope = draft.AuthorizedPaths ?? TaskPlanRevisions.Scope(draft.Plan, draft.Diagnostics).Where(p => PlanningConstruction.Owns(draft, p)).ToList();

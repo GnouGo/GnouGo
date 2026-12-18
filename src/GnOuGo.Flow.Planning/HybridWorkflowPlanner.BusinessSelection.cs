@@ -13,9 +13,8 @@ public sealed partial class HybridWorkflowPlanner
         if (state.PendingCall is null) construction.IssuedBaseHash = PlanningConstruction.Hash(state.Plan);
         else if (construction.IssuedBaseHash != PlanningConstruction.Hash(state.Plan))
             throw new PlanningConflictException("The issued business selection no longer matches its retained accepted work.");
-        LLMRequest? issued = null;
-        var response = await CompactCallAsync(state, runtime, PlanningCompactConstruction.SelectPurpose, () =>
-            PlanningCompactConstruction.SelectionRequest(state), ct, completedRequest: request => issued = request);
+        var (response, issued) = await CompactCallAsync(state, runtime, PlanningCompactConstruction.SelectPurpose,
+            () => PlanningCompactConstruction.SelectionRequest(state), ct);
         if (construction.IssuedBaseHash != PlanningConstruction.Hash(state.Plan))
             throw new PlanningConflictException("The completed business selection no longer matches its accepted baseline.");
         var selected = ConstructionDecisionActions.Selected(issued!.StructuredOutputSchema!, response);

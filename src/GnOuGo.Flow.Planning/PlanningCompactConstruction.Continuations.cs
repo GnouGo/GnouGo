@@ -182,7 +182,7 @@ internal static partial class PlanningCompactConstruction
         // The exact need remains on the continuation for the consumer's review.
         // Duplicating it as a note can overflow the restored consumer's four slots.
         // Validate on an isolated session because exact cached evidence may have left the current presentation.
-        var probe = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
+        var probe = CloneTransitionState(state);
         var retained = compact.RejectedSteps[item.RejectedStepIndex]["evidence"] as JsonObject;
         probe.Construction!.Evidence = retained?.DeepClone().AsObject();
         ValidateSelection(probe, resumed);
@@ -286,7 +286,7 @@ internal static partial class PlanningCompactConstruction
         if (!symbols.Tasks.ContainsKey(leaf.Source!) || !candidate.TaskIds.Contains(leaf.Source!, StringComparer.Ordinal) &&
             !candidate.Extension.CloseScopes.Any(path => symbols.Scopes.Any(scope => scope.Path == path && scope.Owner?.Id == leaf.Source)))
             PlanningConstruction.Fail("CONSTRUCTION_CONTINUATION_INVALID", "/extension/continuationBinding/binding", "The fragment must produce this output or complete its enclosing producer; existing outputs remain selectable through resumeStep.");
-        var probe = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
+        var probe = CloneTransitionState(state);
         probe.Plan = candidate.Plan; probe.Construction!.OpenScopes = candidate.OpenScopes;
         PlanningConstruction.AdmitResolvedOperations(probe, candidate.Plan);
         var consumer = CloneStep(item!.Consumer); consumer.Inputs = [association.Binding];
@@ -355,7 +355,7 @@ internal static partial class PlanningCompactConstruction
         // exact ownership and the original business review must all remain current.
         // Validate on a clone so failed visibility or stale evidence simply returns
         // to bounded semantic selection without partially restoring a consumer.
-        var probe = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
+        var probe = CloneTransitionState(state);
         var selected = matches[0];
         try { ResumeStep(probe, item.Id, selected.Sequence, selected.Step!.ContinuationBinding!.Binding); }
         catch (PlanningResponseException) { return false; }

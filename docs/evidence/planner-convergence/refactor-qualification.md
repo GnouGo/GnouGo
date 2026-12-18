@@ -34,3 +34,23 @@ No live authorization, dispatch, recovery, release or change to a campaign is pa
 ### Convergence and public results
 
 The baseline test process was stopped after 3,728 tests to eliminate competing compiler and test processes. Its partial summary is excluded. On the first progress-only assembly both new cross-obligation cases failed (no diagnostic). Independent strict and advisory cases cover information, prerequisite binding, tentative behavior, acceptance, review and elapsed accounting. The initial convergence changes added 46 physical lines and six branch nodes across the assembly.
+
+The fresh Release run passed 185 focused cases including both previously failing cases.
+
+### Request preparation and execution
+
+One packing loop replaces the separate selection and draft loops. Compact and staged decisions share issued-request handling. This stage removes 75 net production lines. A selected block can reuse a content-identified directory without advancing the cursor, exposing a stale page or altering a restored prompt.
+
+The 12-case Release slice passed. Eight new runtime cases use frozen semantic choices, in-memory MCP discovery, production compilation and workflow execution. Three change name, ordering, schema size, provider layout or granularity and check numeric results. Two also remove a required capability and check compilation failure. Three exercise a conditional second page with its observed cursor and check single cleanup on success, failure and the short path. Two verify document content despite an identical write receipt. This tests deterministic execution. It provides no evidence of model choice or of real external artifact delivery.
+
+The wider intermediate run passed 758 of 760 cases. A historical hash alone removed the archived read option in two selection cases. After requiring a current catalog match and preserving strict mode the corrected slice passed 39 of 39, including a third page. The earlier synthetic page test was replaced by the real contract-directory case.
+
+A paired in-process probe used the f3a02901 Release assembly and the same CompactDeferredBindingTests.ReadyKnown inputs on both sides. Register read_00 onwards, inspect all successor pages, append nine older task entries and leave the last task as the sole inspected window entry. Issue ImplementationRequest and PrepareRequest for sizes 2, 6, 10, 14, 18 and 22 under strict and diagnostic advisory settings. Check the last operation with ValidateKnownSelection. All inputs are synthetic. Bytes count UTF-8 prompt text and serialized response schema before transport.
+
+| Offline measurement | Base | Shared packing |
+| --- | ---: | ---: |
+| Target immediately selectable, strict | 1/6 | 1/6 |
+| Target immediately selectable, advisory | 2/6 | 6/6 |
+| Total prompt / schema bytes | 82,345 / 55,516 | 84,744 / 55,548 |
+
+The larger set of immediately available choices cost 2,431 extra bytes. The probe records neither a model decision nor a saved call. Across the historical exports, consultations consumed 804,682 input and 15,453 output tokens. Their 184 requested addresses included 35 tasks, 22 export pages, 18 schemas, 17 interface pages and 13 rejection records. Multiple addresses can belong to one decision.

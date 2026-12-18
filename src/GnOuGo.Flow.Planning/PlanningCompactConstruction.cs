@@ -381,9 +381,9 @@ internal static partial class PlanningCompactConstruction
             .Select(group => UniqueAllowedContract(state, group)).OfType<PlanningCapability>()
             .OrderBy(capability => TaskOperations.Describe(capability).Id, StringComparer.Ordinal);
 
-    private static List<(string Address, JsonObject Page)> KnownOperationPages(PlanningSession state)
+    private static List<(string Address, JsonObject Page)> KnownOperationPages(PlanningSession state, PlanningCapability[]? contracts = null)
     {
-        var rows = KnownOperationContracts(state).ToArray();
+        var rows = contracts ?? KnownOperationContracts(state).ToArray();
         var pages = new List<(string Address, JsonObject Page)>();
         string? next = null;
         for (var offset = (rows.Length - 1) / CompactContractDescriptorPageSize * CompactContractDescriptorPageSize;

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
 
@@ -97,8 +96,7 @@ internal static partial class PlanningCompactConstruction
         if (HasUnfinishedRebuild(state)) return null;
         ValidateSelectedCloseScopes(state, step);
         if (step.CloseScopes.Count == 0 && !step.CloseRequirementIds.Any(id => CanClaimRequirementCompletion(state, id))) return null;
-        var probe = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession),
-            PlanningJsonContext.Default.PlanningSession)!;
+        var probe = CloneTransitionState(state);
         // Ordinary application also owns initial TaskPlan/interface construction.
         // Preparing a selected claim must not require a model to initialize it again.
         probe.Construction!.Candidate = PlanningConstruction.Apply(probe, new()
@@ -308,8 +306,7 @@ internal static partial class PlanningCompactConstruction
         // Mechanical closure must not substitute an unrelated first obligation
         // or silently omit a wider original set to fit the existing step bound.
         if (requirements.Length < 1) return null;
-        var probe = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession),
-            PlanningJsonContext.Default.PlanningSession)!;
+        var probe = CloneTransitionState(state);
         var next = probe.Construction!.Compact!;
         next.CurrentStep = new()
         {

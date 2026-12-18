@@ -171,7 +171,7 @@ internal static partial class PlanningCompactConstruction
             .Distinct(StringComparer.Ordinal).ToList();
         if (scope is not null && (producers.Count > 0 || step!.OperationIds.Count > 0 || step.Inputs.Count > 0 ||
             construction.RetainedEvidencePage is not null) && symbols.FindScope(scope)?.Owner is { } owner) producers.Add(owner.Id);
-        var checkpoints = new Dictionary<string, int>(StringComparer.Ordinal);
+        var checkpoints = new HashSet<string>(StringComparer.Ordinal);
         // The selected block and its explicit result dependencies identify relevant
         // producers before a technical binding exists. A directory entry alone
         // grants no such relevance. Only exact, currently offered tasks qualify.
@@ -181,7 +181,9 @@ internal static partial class PlanningCompactConstruction
             {
                 if (!IsCurrentBlockCheckpoint(state, index) && SelectedCheckpointResult(state, index) is null) continue;
                 var checkpoint = construction.Checkpoints[index];
-                checkpoints.Add($"page:checkpoint-contribution:{index}:0", index);
+                checkpoints.Add($"page:checkpoint-contribution:{index}:0");
+                checkpoints.Add($"page:checkpoint:{index}");
+                checkpoints.Add($"page:checkpoint-fragment:{index}:0");
                 foreach (var id in checkpoint.TaskIds)
                 {
                     if (!offered.Contains("task:" + id) || producers.Contains(id) ||
@@ -195,7 +197,8 @@ internal static partial class PlanningCompactConstruction
             .Select(id => symbols.Tasks[id].Task.Operation).OfType<string>()).Distinct(StringComparer.Ordinal)
             .Select(id => FindContract(state, id) is { } contract ? ContractIdentity(id, contract.Version) : null)
             .OfType<string>().ToHashSet(StringComparer.Ordinal);
-        if (producers.Count == 0 && contracts.Count == 0 && checkpoints.Count == 0 && construction.RetainedEvidencePage is null) return request;
+        var delayed = PlanningProgress.DeliveryDelay(state) is not null;
+        if (!delayed && producers.Count == 0 && contracts.Count == 0 && checkpoints.Count == 0 && construction.RetainedEvidencePage is null) return request;
         var exports = symbols.Scopes.Where(site => site.Source.Outputs.Count > 0 &&
             (site.Path == scope || site.Owner is { } control && producers.Contains(control.Id)))
             .Select(site => ScopeInterfaceAddress(site.Path, false, ScopeInterfaceVersion(state.Plan, construction.OpenScopes, site.Path), 0)).ToArray();
@@ -204,8 +207,12 @@ internal static partial class PlanningCompactConstruction
                 (offered.Contains(row["evidence"]!.ToString()) || offered.Contains(item["evidence"]!.ToString()))))
             .Select(item => item["original"]!.ToString()).ToHashSet(StringComparer.Ordinal);
         var supporting = new JsonObject();
-        var candidates = exports.Concat(producers.Select(id => "task:" + id)).Append("scope:" + scope).Concat(checkpoints.Keys)
-            .Concat(retained).Concat(offered.Order(StringComparer.Ordinal)).Distinct(StringComparer.Ordinal);
+        // Once delivery falls behind, resolve the offered rejection and producer
+        // directory together. Reading either by hand cannot repair the defect.
+        var linked = delayed ? offered.Where(address => address.StartsWith("rejected:", StringComparison.Ordinal) ||
+            address.StartsWith("page:producer-index:", StringComparison.Ordinal)) : [];
+        var candidates = linked.Concat(exports).Concat(producers.Select(id => "task:" + id)).Append("scope:" + scope)
+            .Concat(checkpoints).Concat(retained).Concat(offered.Order(StringComparer.Ordinal)).Distinct(StringComparer.Ordinal);
         foreach (var address in candidates)
         {
             if (supporting.Count >= EvidencePageSize || remaining <= 0) break;
@@ -217,8 +224,10 @@ internal static partial class PlanningCompactConstruction
                 value = address.Split(':', 3) switch
                 {
                     ["scope-exports", ..] when exports.Contains(address) && LoadScopeInterfaceEvidence(state, address, out var fields) => fields,
-                    ["page", "checkpoint-contribution", _] when checkpoints.TryGetValue(address, out var index) =>
-                        AcceptedCheckpointPage(state, index, 0),
+                    ["page", "checkpoint-contribution" or "checkpoint" or "checkpoint-fragment", _] when checkpoints.Contains(address) =>
+                        LoadEvidence(state, address, out var checkpoint) ? checkpoint : null,
+                    ["rejected", _] or ["page", "producer-index", _] when delayed =>
+                        LoadEvidence(state, address, out var original) ? original : null,
                     ["task", var id] when producers.Contains(id) && symbols.Tasks.ContainsKey(id) =>
                         PlanningConstruction.LocatedTaskNode(symbols, id),
                     ["scope", var path] when path == scope && page["scopeContext"] is null =>

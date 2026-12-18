@@ -825,7 +825,8 @@ public sealed partial class CompactDeferredBindingTests
     [InlineData(false, false, false, false)]
     [InlineData(true, true, false, false)]
     [InlineData(true, false, true, false)]
-    public void SelectionKeepsOnlyTheExactSmallArchivedSuccessor(bool advisory, bool changed, bool damaged, bool expected)
+    [InlineData(true, false, false, true, 10)]
+    public void SelectionKeepsOnlyTheExactSmallArchivedSuccessor(bool advisory, bool changed, bool damaged, bool expected, int count = 6)
     {
         var (state, _) = ReadyKnown();
         if (advisory)
@@ -833,7 +834,7 @@ public sealed partial class CompactDeferredBindingTests
             state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
             state.Request.Options["diagnostic_progress_policy"] = "advisory-v1";
         }
-        for (var index = 0; index < 6; index++)
+        for (var index = 0; index < count; index++)
         {
             var contract = Contract();
             contract.Id = contract.Method = "read_" + index;
@@ -841,6 +842,11 @@ public sealed partial class CompactDeferredBindingTests
         }
         var next = PlanningCompactConstruction.ImplementationContext(state)["knownOperations"]!["next"]!.ToString();
         PlanningConstruction.LoadEvidence(state, [next], purpose: PlanningCompactConstruction.ImplementationPurpose);
+        while (state.Construction!.Evidence![next]!["next"] is { } successor)
+        {
+            next = successor.ToString();
+            PlanningConstruction.LoadEvidence(state, [next], purpose: PlanningCompactConstruction.ImplementationPurpose);
+        }
         var evidence = state.Construction!.Evidence!;
         for (var index = 0; index < 9; index++) evidence["task:previous_" + index] = new JsonObject { ["id"] = "previous_" + index };
         state.Construction.InspectedEvidenceWindow = ["task:previous_8"];
@@ -853,8 +859,8 @@ public sealed partial class CompactDeferredBindingTests
             .Single(item => item!["original"]!.ToString() == next)!;
         Assert.Equal(expected, JsonNode.DeepEquals(evidence[next], context["evidence"]?[next]));
         Assert.Equal(!expected, PlanningModelCalls.OfferedEvidence(request.StructuredOutputSchema!).Contains(entry["evidence"]!.ToString()));
-        if (expected) PlanningCompactConstruction.ValidateKnownSelection(state, ["read_5"], request);
-        else Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ValidateKnownSelection(state, ["read_5"], request));
+        if (expected) PlanningCompactConstruction.ValidateKnownSelection(state, ["read_" + (count - 1)], request);
+        else Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ValidateKnownSelection(state, ["read_" + (count - 1)], request));
         Assert.True(JsonNode.DeepEquals(snapshot, evidence));
         Assert.Equal(["task:previous_8"], state.Construction.InspectedEvidenceWindow);
         Assert.Null(state.Construction.Compact!.CurrentStep);

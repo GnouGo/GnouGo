@@ -88,8 +88,7 @@ internal static partial class PlanningConstruction
         {
             // Resolve and admit on a clone: a rejected batch must not retain a
             // schema selection, page cursor or successful-read fingerprint.
-            var probe = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession),
-                PlanningJsonContext.Default.PlanningSession)!;
+            var probe = PlanningCompactConstruction.CloneTransitionState(state);
             // First reads in a coherent batch retain the same issued knowledge
             // identity as singleton discovery reads. Later rereads still need
             // the existing singleton-only growth proof.
@@ -153,8 +152,7 @@ internal static partial class PlanningConstruction
             var next = PlanningCompactConstruction.OriginalPageContinuation(probe, address);
             if (next is null || supplied.Contains(next) || supplied.Count == 8 && !PlanningTokenThresholds.OptimizationAdvisory(state.Request)) continue;
             var key = EvidenceBatchFingerprint(probe, [next]);
-            var expanded = JsonSerializer.Deserialize(JsonSerializer.Serialize(probe, PlanningJsonContext.Default.PlanningSession),
-                PlanningJsonContext.Default.PlanningSession)!;
+            var expanded = PlanningCompactConstruction.CloneTransitionState(probe);
             var readKey = DescriptionKey();
             if (probe.Construction!.EvidenceRequests.Contains(key, StringComparer.Ordinal) && readKey is null ||
                 readKey is not null && (probe.Construction.EvidenceRequests.Contains(readKey, StringComparer.Ordinal) ||

@@ -186,7 +186,7 @@ internal static class PlanningStructuralRepair
                 Trace(task.Inputs.Single(i => i.Name == port.Name).Value, TaskArtifactBindings.Decode(consumed.Pointer).Skip(port.Path.Count).ToArray(), consumed.Kind);
         }
         if (!added.SetEquals(reached)) Reject("/patch/edits");
-        var validated = JsonSerializer.Deserialize(JsonSerializer.Serialize(candidate, PlanningJsonContext.Default.TaskPlan), PlanningJsonContext.Default.TaskPlan)!;
+        var validated = PlanningConstruction.Clone(candidate);
         foreach (var choice in validated.Choices.Where(c => c.Selected is null)) choice.Selected = choice.Recommended;
         var findings = new TaskPlanCompiler().Compile(validated, catalog, state.Request).Diagnostics;
         if (findings.Count > 0) throw new PlanningResponseException(findings.ToList());
