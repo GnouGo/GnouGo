@@ -95,7 +95,8 @@ internal static partial class PlanningCompactConstruction
             inspected.IntersectWith(known.Keys);
         }
         // A requested field or port can outlive the compact contract page. Re-resolve
-        // the exact address against the currently allowed version without selecting it.
+        // the exact address against the allowed version and prioritize that interface
+        // over other inspected contracts without selecting it.
         var identities = known.ToDictionary(pair => ContractIdentity(pair.Key, pair.Value.Version), pair => pair.Key, StringComparer.Ordinal);
         foreach (var address in construction.InspectedEvidenceWindow ?? [])
         {
@@ -104,7 +105,7 @@ internal static partial class PlanningCompactConstruction
             try
             {
                 if (JsonNode.DeepEquals(original, LoadContractEvidence(state, address, recordSchemaSelection: false)))
-                    inspected.Add(operation);
+                    focus.Add(operation);
             }
             catch (PlanningResponseException) { /* Stale navigation cannot focus a contract. */ }
         }
@@ -169,8 +170,8 @@ internal static partial class PlanningCompactConstruction
                 branch["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("closeRequirementIds"));
             }
             var instructions = $"Prefer {field}.kind=contribute for the largest connected, executable fragment in contributionScope. " +
-                "Chain compatible shown operations in one extension. Bind later tasks to earlier outputs directly. Preserve explicit ordering, nested controls and cleanup. Preserve the observed reason and common result on every branch. " +
-                "completeBlock:false leaves partial work open. completeBlock:true requests review with continueInScope:null. Claim complete only with all original obligations and public results. " +
+                "Chain compatible shown operations in one extension. Bind later tasks to earlier outputs directly. Preserve explicit ordering, nested controls and cleanup. Check assessments before exporting them. Route required results and failure reasons to the caller on every path. " +
+                "Use completeBlock:false for partial work. Use continueInScope:null for more root work or review with completeBlock:true. Claim complete only with all original obligations and public results. " +
                 ValueSemantics + " " + RecursiveTaskBudgetGuidance(state) + " " + PlanningConditionGroups.Guidance + controls;
             // Keep the staged choices on a small single-obligation decision.
             // A catalogue, evidence history or large original must never consume

@@ -6,6 +6,51 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed partial class CompactDeferredBindingTests
 {
+    [Fact]
+    public async Task DirectRootCleanupKeepsTheBlockOpenForOtherInspectedOperations()
+    {
+        var (state, runtime) = Ready(false);
+        var cleanup = Contract();
+        cleanup.Id = cleanup.Method = "release";
+        AddContract(state, Contract());
+        AddContract(state, cleanup);
+        var block = state.Construction!.Compact!.CurrentBlockId;
+        runtime.Respond = (request, _) =>
+        {
+            var extension = new PlanningConstructionExtension
+            {
+                RequirementIds = ["req_0"], CompleteBlock = false,
+                Always = [new() { Id = "release_record", Kind = "operation", Operation = cleanup.Id, Objective = Objective,
+                    Inputs = [new("target", new() { Kind = "string", Text = "authorized" })] }]
+            };
+            var wire = Wire(request, new JsonObject { ["baseHash"] = PlanningConstruction.Hash(state.Plan),
+                ["step"] = new JsonObject { ["kind"] = "contribute", ["closeRequirementIds"] = new JsonArray(),
+                    ["extension"] = PlanningConstruction.Node(extension, PlanningJsonContext.Default.PlanningConstructionExtension) } });
+            var schema = request.StructuredOutputSchema!;
+            var body = wire.Json!["step"]!["extension"]!;
+            body["continueInScope"] = "/root";
+            Assert.NotEmpty(PlanningContractValidation.ValidateInstance(wire.Json, schema));
+            body["continueInScope"] = "/tasks/next/body";
+            Assert.Empty(PlanningContractValidation.ValidateInstance(wire.Json, schema));
+            body["continueInScope"] = null;
+            Assert.Empty(PlanningContractValidation.ValidateInstance(wire.Json, schema));
+            return wire;
+        };
+
+        state = PlannerFixture.Clone(await Advance(state, runtime));
+        Assert.Empty(state.Diagnostics);
+        Assert.NotNull(state.Construction!.Candidate);
+        state = await Advance(state, runtime);
+        Assert.Empty(state.Diagnostics);
+        Assert.Equal("release", Assert.Single(state.Plan!.Root.Always).Operation);
+        Assert.Equal(block, state.Construction!.Compact!.CurrentBlockId);
+        Assert.Null(state.Construction.Compact.CurrentStep);
+        var next = PlanningCompactConstruction.OfferContribution(state, () => PlanningCompactConstruction.ImplementationRequest(state),
+            PlanningCompactConstruction.ImplementationPurpose);
+        Assert.Contains(OriginalContext(next)["operations"]!.AsArray(), operation => operation!["id"]!.ToString() == "read");
+        Assert.Single(runtime.Calls);
+    }
+
     [Theory]
     [InlineData("pending", false)]
     [InlineData("drifted", false)]
@@ -276,6 +321,18 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Equal("read", retained!["id"]!.ToString());
         Assert.DoesNotContain(new string('z', 500), issued.Prompt, StringComparison.Ordinal);
         Assert.Empty(PlanningContractValidation.ValidateSchema(issued.StructuredOutputSchema!.AsObject(), strict: true));
+
+        // A current, explicitly requested field outranks an unrelated small operation.
+        const string address = "schema:too_large@v1:/input/properties/target";
+        state.Construction!.InspectedEvidenceWindow = [address];
+        state.Construction.Evidence = new JsonObject { [address] = PlanningCompactConstruction.LoadContractEvidence(state, address, false) };
+        var staged = PlanningCompactConstruction.OfferContribution(PlannerFixture.Clone(state),
+            () => PlanningCompactConstruction.ImplementationRequest(state), PlanningCompactConstruction.ImplementationPurpose);
+        Assert.Null(OriginalContext(staged)["contributionScope"]);
+        state.Construction.Evidence[address]!["hash"] = "stale";
+        var fallback = PlanningCompactConstruction.OfferContribution(state, () => PlanningCompactConstruction.ImplementationRequest(state),
+            PlanningCompactConstruction.ImplementationPurpose);
+        Assert.Equal("read", Assert.Single(OriginalContext(fallback)["operations"]!.AsArray())!["id"]!.ToString());
     }
 
     [Theory]

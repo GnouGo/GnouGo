@@ -338,6 +338,7 @@ original 7,319 attempts and €4.548850 available for planning.
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | ---: | ---: | --- |
 | DeckCraft `aafaf97a` | 704.960 / — | 1/3/1/9/4/0/1/0 | 19 + 0 | 4 | 0 | 2 | 33 | 2/2 | 222421/17556 | 0/0 | 0.598691 / 0 | 0/0 | 0/8 | No |
 | DeckCraft `4a14927b` | 1879.089 / — | 1/2/19/23/19/0/1/0 | 65 + 0 | 24 | 4 | 2 | 38 | 2/2 | 835328/33366 | 0/0 | 2.097034 / 0 | 0/0 | 0/7 | No |
+| Amazon `96f879e6` | 905.716 / — | 1/1/6/4/9/2/3/0 | 26 + 0 | 4 | 3 | 3 | 14 | 2/1 | 288966/25658 | 0/0 | 0.791059 / 0 | 2/0 | 0/7 | No |
 
 ### Opaque producer regression
 
@@ -387,3 +388,46 @@ and 3,669 decision nodes.
 Both audit reads agreed on 7,403 attempts, 27 unknowns and €1.853125 free
 for planning. This is below the cost of the first Amazon attempt. The
 next fresh attempt uses the same supplement gate and protected reserve.
+
+### Amazon after the navigation fix
+
+The solution and benchmark Release builds at `96f879e6` completed without
+warnings or errors. All 4,384 tests passed. `amazon-96f879e6-fresh19` stopped
+at revision 65 with `BUSINESS_REVIEW_REQUIRED`. All 26 attempts settled.
+The four administrative reads accounted for €0.119830, 94.089 s and
+48,718/1,414 tokens. The one multi-operation contribution reused the same
+operation. No public result was bound. There was no execution.
+
+At revision 24 two contracts were known. The requested operation had a
+14,273-character output schema. The direct authoring offer dropped it while
+packing the two contracts, even though the last inspection named two of its
+input fields. Request 9 added only cleanup in an always clause and asked to
+continue at the root. This pinned cleanup as the only operation. Request 10
+discarded the selection to recover the other contract. The first reviewer
+later rejected a missing path from early failure to the caller. The final
+review and reconsideration also identified an exported assessment that
+could be positive before checking completeness and matching observations.
+A subsequent gate could prevent publication but could not repair the
+assessment already returned.
+
+Current, exact field selections now take priority over other inspected
+contracts. A contract that still cannot fit can be bound through the
+ordinary selection menu. New direct root contributions leave the block
+open with a null continuation and `completeBlock:false`. They may still
+enter an owned child. Staged root continuations and already issued requests
+retain their original grammar. Authoring guidance asks for checks before
+export and caller results on early exits. The judge remains independent.
+
+Offline at revision 24 the menu now contains both exact authorized IDs
+and names. Serialized context grew from 26,325 to 37,305 characters.
+The new tests distinguish current from stale evidence and verify that
+technical acceptance and reload preserve cleanup, keep the same block
+open and offer the other inspected operation without another model call.
+All 335 focused tests passed. DeckCraft revision 55 still offered three
+contracts and 59, 63, 67 and 71 still showed 12 names each. The cumulative
+change from `ecf1795b` adds 166 lines and removes 117 over 15 production
+files. The same Roslyn measure gives 9,245 lines, 8,298 nonblank lines
+excluding line comments, 396 methods and 3,672 decisions.
+
+Cold and warm audit reads agreed on 7,429 attempts and 27 unknowns. The
+remaining planning balance above the protected €8.75 was €1.062066.

@@ -165,8 +165,12 @@ internal static partial class PlanningCompactConstruction
         if (SupportsBusinessFragment(step.Kind))
         {
             var cursor = Text(state, 192);
-            cursor["pattern"] = "^/(root|tasks/[^/]+/(body|otherwise|branches/(0|[1-9][0-9]*))|groups/[^/]+/body)$";
-            cursor["description"] = "Use /root, /tasks/<taskId>/body, /tasks/<taskId>/otherwise, /tasks/<taskId>/branches/<index>, or /groups/<groupId>/body for an owned open scope.";
+            // A direct fragment selects only the operations it uses. Repeating the
+            // root would pin that subset instead of reopening the block's choices.
+            var directRoot = direct && step.Scope == "/root";
+            cursor["pattern"] = "^/(" + (directRoot ? "" : "root|") + "tasks/[^/]+/(body|otherwise|branches/(0|[1-9][0-9]*))|groups/[^/]+/body)$";
+            cursor["description"] = (directRoot ? "Use null for more root work, " : "Use /root, ") +
+                "/tasks/<taskId>/body, /tasks/<taskId>/otherwise, /tasks/<taskId>/branches/<index>, or /groups/<groupId>/body for an owned open scope.";
             extension["properties"]!["continueInScope"] = PlanningSchemas.Nullable(cursor);
             extension["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("continueInScope"));
         }
