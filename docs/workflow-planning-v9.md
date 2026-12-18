@@ -51,3 +51,9 @@ A requested action, the selected block and the current contract identities estab
 Selection, discovery and drafting render their own admissible schemas through one measured packing loop. It can drop optional views and offer their exact addresses. It cannot change the approved capabilities, selected step or original history. Recently inspected operation pages are included only after checking their content identity. Available room can also carry the current producer, checkpoint and selected contracts. Relevant rejection and producer directories take priority during a delivery delay. Supplemental views grant no authority.
 
 Both direct entry points use the original issued request for decoding. A durable request resumes before new request construction. A technical transition works on an isolated session snapshot, then uses normal validation and review.
+
+### Revision and recovery
+
+The dependency index has two consequences. Affected definitions are candidates for removal or revalidation. A larger set includes enclosing controls that can no longer vouch for a result. Both rollback and authorized revision withdraw reviews of those results and their imports, including separate closure checkpoints. Independent branches keep their task definitions. The editable paths remain those explicitly granted. The existing pre-revision journal restores checkpoint and requirement state if the proposal is discarded.
+
+An intervening prerequisite may belong to another block. Reuse requires a continuous sequence of pending checkpoints from the recorded rollback hash to the current plan. The latest correction of every diagnosed target must belong to the responsible block. Original operations still require the local review's pinned contract evidence, a unique current capability and the original selection. Neither a restored definition nor a prior verdict bypasses validation or approval.

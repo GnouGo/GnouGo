@@ -54,3 +54,9 @@ A paired in-process probe used the f3a02901 Release assembly and the same Compac
 | Total prompt / schema bytes | 82,345 / 55,516 | 84,744 / 55,548 |
 
 The larger set of immediately available choices cost 2,431 extra bytes. The probe records neither a model decision nor a saved call. Across the historical exports, consultations consumed 804,682 input and 15,453 output tokens. Their 184 requested addresses included 35 tasks, 22 export pages, 18 schemas, 17 interface pages and 13 rejection records. Multiple addresses can belong to one decision.
+
+### Incremental repair
+
+All six IncrementalRepairTests passed, including a separate prerequisite checkpoint from another block between rollback and repair, two consecutive corrections, restart, and refusal on broken history or foreign target ownership. The original diamond test retained one definition and restored six, then retained four and restored three. The second correction also adds the requested check. Restoration leaves business review outstanding. The new nested revision case checks surviving siblings, reopened imports and closure, unchanged editable paths and exact discard after restart. The runtime catalog tests also reject a rediscovered incompatible input at the same endpoint.
+
+The repair code adds six net lines. Of 489 tests in the combined intermediate run, 487 passed. The two failures concern the separately staged shorter native control guidance.

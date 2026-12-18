@@ -82,6 +82,14 @@ public sealed class ObservableWorkflowTests
         Assert.True(result.Success, result.Error?.Code);
         Assert.Equal(reading * 2, NumericValue(result.Outputs!["result"]!));
         if (combined) return;
+
+        // A retained TaskPlan cannot be used with an incompatible replacement,
+        // even at the same endpoint. Re-discover the live test catalog.
+        var endpoint = split ? "controls" : "observations";
+        _servers[endpoint].Tools.RemoveAll(tool => tool.Name == check);
+        Tool(endpoint, check, Textual, Numeric, _ => throw new InvalidOperationException("Stale binding executed"));
+        var changed = await Discover();
+        Assert.NotEmpty(new TaskPlanCompiler().Compile(plan, changed).Diagnostics);
         catalog.Capabilities.RemoveAll(c => c.Method == check);
         Assert.NotEmpty(new TaskPlanCompiler().Compile(plan, catalog).Diagnostics);
 

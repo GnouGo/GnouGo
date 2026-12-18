@@ -422,11 +422,15 @@ internal static partial class PlanningCompactConstruction
         var originals = history.Tasks.ToDictionary(task => task.Id, StringComparer.Ordinal);
         var targets = (RebuildFinding(state)?["targets"] as JsonArray ?? []).Select(id => id!.ToString())
             .Where(originals.ContainsKey).ToHashSet(StringComparer.Ordinal);
+        // Intervening prerequisites may belong to another block. Require an
+        // unbroken history and local ownership of each actual correction.
         var restored = construction.Checkpoints.SkipWhile(cp => cp.BaseHash != history.AfterHash).ToArray();
         var repaired = replacement is null && targets.Count > 0 && restored.Length > 0 &&
             restored[^1].PlanHash == PlanningConstruction.Hash(plan) &&
-            restored.All(cp => cp.Step?.BlockId == block.Id && Pending(cp)) &&
-            targets.All(id => symbols.Tasks.TryGetValue(id, out var current) && restored.Any(cp => cp.TaskIds.Contains(id)) &&
+            restored.Zip(restored.Skip(1)).All(pair => pair.First.PlanHash == pair.Second.BaseHash) &&
+            restored.All(cp => cp.Step is not null && cp.InvalidatedTaskIds.Count == 0 && Pending(cp)) &&
+            targets.All(id => symbols.Tasks.TryGetValue(id, out var current) &&
+                restored.LastOrDefault(cp => cp.TaskIds.Contains(id))?.Step?.BlockId == block.Id &&
                 !JsonNode.DeepEquals(PlanningConstruction.TaskNode(originals[id]), PlanningConstruction.TaskNode(current.Task)));
         var owners = construction.Checkpoints.Where(cp => cp.Step?.BlockId == block.Id && Pending(cp))
             .SelectMany(cp => cp.TaskIds.Where(cp.InvalidatedTaskIds.Contains).Select(id => (id, cp)))

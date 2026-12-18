@@ -338,18 +338,7 @@ internal static partial class PlanningConstruction
             construction.RebuildScopes.RemoveAll(s => s.Path == placement.Path);
             construction.RebuildScopes.Add(placement);
         }
-        foreach (var checkpoint in construction.Checkpoints)
-        {
-            var removed = (checkpoint.TaskIds.Concat(checkpoint.ImportedTaskIds)).Where(invalid.Contains).ToArray();
-            if (removed.Length == 0) continue;
-            checkpoint.InvalidatedTaskIds = checkpoint.InvalidatedTaskIds.Concat(removed).Distinct(StringComparer.Ordinal).ToList();
-            foreach (var requirement in construction.Requirements.Where(r => checkpoint.RequirementIds.Contains(r.Id, StringComparer.Ordinal))) requirement.Status = "remaining";
-        }
-        {
-            var reopened = construction.Requirements.Where(r => r.Status == "remaining").Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
-            foreach (var checkpoint in construction.Checkpoints.Where(c => c.ClosedRequirementIds?.Any(reopened.Contains) == true))
-                checkpoint.InvalidatedTaskIds = checkpoint.InvalidatedTaskIds.Concat(invalid).Distinct(StringComparer.Ordinal).ToList();
-        }
+        InvalidateReviews(construction, invalid, unavailable);
         // The current accepted version may include a new validated prerequisite.
         // Retaining the older declaration would hide exact reuse and allow that
         // prerequisite to disappear on a second rollback. Keep both histories.
@@ -396,23 +385,36 @@ internal static partial class PlanningConstruction
             revised.Tasks.TryGetValue(pair.Key, out var next) &&
             !JsonNode.DeepEquals(TaskNode(pair.Value.Task), TaskNode(next.Task))).Select(pair => pair.Key).ToArray();
         if (changed.Length == 0) return;
-        var (affected, _) = new TaskPlanDependencies(previous, state.Catalog).Impact(changed);
-        foreach (var checkpoint in state.Construction.Checkpoints)
-        {
-            var dependent = checkpoint.TaskIds.Concat(checkpoint.ImportedTaskIds).Where(affected.Contains).ToArray();
-            if (dependent.Length == 0) continue;
-            var before = candidate.BeforeInvalidation ??= new();
-            before.Checkpoints.TryAdd(checkpoint.Sequence, new(checkpoint.InvalidatedTaskIds, checkpoint.Fragment["businessReviewPending"]?.GetValue<bool>()));
-            checkpoint.InvalidatedTaskIds = checkpoint.InvalidatedTaskIds.Concat(dependent).Distinct(StringComparer.Ordinal).ToList();
-            checkpoint.Fragment["businessReviewPending"] = true;
-            foreach (var requirement in state.Construction.Requirements.Where(requirement => checkpoint.RequirementIds.Contains(requirement.Id)))
-            {
-                before.RequirementStatuses.TryAdd(requirement.Id, requirement.Status);
-                requirement.Status = "in_progress";
-            }
-        }
+        var (affected, unavailable) = new TaskPlanDependencies(previous, state.Catalog).Impact(changed);
+        InvalidateReviews(state.Construction, affected, unavailable, candidate);
         candidate.TaskIds = candidate.TaskIds.Concat(affected.Where(revised.Tasks.ContainsKey)).Distinct(StringComparer.Ordinal).ToList();
         candidate.Extension.ContinuationBinding = null; candidate.Extension.BoundaryTransitions = null;
         state.ApprovedHash = null; state.ApprovalReview = null;
+    }
+
+    // A surviving control can expose an invalid child. Withdraw its review,
+    // keeping ownership of the control and the other branches intact.
+    private static void InvalidateReviews(PlanningConstructionState construction, HashSet<string> affected,
+        HashSet<string> unavailable, PlanningConstructionCandidate? candidate = null)
+    {
+        var impacted = construction.Checkpoints.Where(cp => cp.TaskIds.Any(unavailable.Contains) ||
+            cp.ImportedTaskIds.Any(unavailable.Contains)).ToHashSet();
+        var reopened = impacted.SelectMany(cp => cp.RequirementIds).ToHashSet(StringComparer.Ordinal);
+        impacted.UnionWith(construction.Checkpoints.Where(cp => cp.ClosedRequirementIds?.Any(reopened.Contains) == true));
+        if (impacted.Count == 0) return;
+        var before = candidate is null ? null : candidate.BeforeInvalidation = new PlanningRevisionCheckpointState();
+        foreach (var cp in impacted)
+        {
+            before?.Checkpoints.Add(cp.Sequence, new(cp.InvalidatedTaskIds, cp.Fragment["businessReviewPending"]?.GetValue<bool>()));
+            var removed = cp.TaskIds.Concat(cp.ImportedTaskIds).Where(affected.Contains).ToArray();
+            cp.InvalidatedTaskIds = cp.InvalidatedTaskIds.Union(removed.Length > 0 ? removed : affected, StringComparer.Ordinal).ToList();
+            if (before is not null) cp.Fragment["businessReviewPending"] = true;
+            if (cp.ClosedRequirementIds is { } closed) reopened.UnionWith(closed);
+        }
+        foreach (var requirement in construction.Requirements.Where(r => reopened.Contains(r.Id)))
+        {
+            before?.RequirementStatuses.Add(requirement.Id, requirement.Status);
+            requirement.Status = candidate is null ? "remaining" : "in_progress";
+        }
     }
 }
