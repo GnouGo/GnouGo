@@ -355,7 +355,7 @@ public sealed class CompactRequestMeasurementTests
             receipts.Add(request.ClientRequestId!, receipt);
             return receipt;
         } };
-        await PlanningModelCalls.CallAsync(state, runtime, phase, "Select one step.", PlanningSchemas.Object((property, PlanningSchemas.String())), PlannerFixture.Ct, 8192);
+        await PlanningModelCalls.CallAsync(state, runtime, phase, "Select one step.\n{}", PlanningSchemas.Object((property, PlanningSchemas.String())), PlannerFixture.Ct, 8192);
         state = PlannerFixture.Clone(Assert.Single(runtime.Checkpoints));
         var issued = JsonSerializer.Serialize(state.PendingCall!.Request, PlanningJsonContext.Default.LLMRequest);
         var measurement = JsonSerializer.Serialize(Assert.Single(state.RequestMeasurements!), PlanningJsonContext.Default.PlanningRequestMeasurement);

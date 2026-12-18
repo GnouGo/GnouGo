@@ -341,6 +341,48 @@ public sealed partial class BoundedCopilotTasksTests
         Assert.Equal(1, fixture.Host.Sends); Assert.Equal(1, inspected.Usage.ModelCalls);
     }
 
+    [Theory]
+    [InlineData("matched", "completed")]
+    [InlineData("missing", "needs_reconciliation")]
+    [InlineData("duplicate", "needs_reconciliation")]
+    [InlineData("interrupted", "needs_reconciliation")]
+    public async Task DeniedReadSurvivesRestartWithoutSatisfyingFileVerification(string mode, string expected)
+    {
+        await using var fixture = new Fixture();
+        var ct = TestContext.Current.CancellationToken;
+        var context = fixture.Context with { Task = fixture.Context.Task with { Budget = new() { MaxActions = 2 },
+            Verification = [new("read", "file.read", "input.txt", new() { ["type"] = "object" })] } };
+        fixture.Host.OnSend = async (configuration, handle, _, _) =>
+        {
+            var bounds = configuration.Request.Configuration.ExecutionBounds!;
+            const string arguments = """{"path":"input.txt"}""";
+            await bounds.AdaptiveActions!.RecordDeniedReadAsync(bounds, "sdk", "r", "project_read", JsonNode.Parse(arguments));
+            fixture.Records.FailReceipt = mode == "interrupted";
+            var refusal = new CopilotToolExecutionObservation("r", null, "project_read", arguments, true, false, false, [], "denied")
+                { CopilotSessionId = "sdk", StartedSequence = 1, CompletedSequence = 2 };
+            return new(handle, "sdk", "{}", "fixture", []) { ToolExecutions = mode switch
+                { "missing" => [], "duplicate" => [refusal, refusal], _ => [refusal] } };
+        };
+        if (mode == "interrupted")
+            await Assert.ThrowsAsync<IOException>(() => fixture.Tasks.RunAsync(context, ct));
+        else Assert.Equal(expected, (await fixture.Tasks.RunAsync(context, ct)).Status);
+        fixture.Records.FailReceipt = false;
+        var restarted = fixture.Restart();
+        var saved = await restarted.InspectAsync(context, ct);
+        Assert.Equal(expected, saved.Status);
+        Assert.Equal(1, saved.Usage.Actions);
+        Assert.DoesNotContain(saved.Evidence, item => item.Kind == "file.read");
+        Assert.False(Assert.Single(await new EvidenceAgentTaskVerifier().VerifyAsync(context, saved, ct)).Passed);
+        if (expected == "needs_reconciliation")
+        {
+            var receipt = Assert.Single(saved.Evidence, item => item.Kind == "action.receipt");
+            Assert.Equal("denied_before_dispatch", receipt.Facts["state"]!.ToString());
+            Assert.Null(receipt.Facts["host_result"]);
+        }
+        Assert.Equal(expected, (await restarted.RunAsync(context, ct)).Status);
+        Assert.Equal(1, fixture.Host.Sends);
+    }
+
     [Fact]
     public async Task RecordedActionIntentRemainsInspectableWhenTheSessionEndsWithoutAReceipt()
     {
@@ -375,6 +417,7 @@ public sealed partial class BoundedCopilotTasksTests
         public BoundedCopilotTasks Tasks { get; }
         public AgentTaskContext Context { get; }
         private readonly IDisposable _tenant;
+        public Func<BoundedCopilotTasks> Restart { get; }
         public Fixture()
         {
             Directory.CreateDirectory(Root);
@@ -384,7 +427,8 @@ public sealed partial class BoundedCopilotTasksTests
             var trace = new CodeMcpTraceContextAccessor();
             _tenant = trace.Push(CodeMcpTraceContext.FromMcpMeta(new JsonObject { ["gnougo"] = new JsonObject { ["tenantId"] = "tenant" } }));
             var options = Options.Create(settings);
-            Tasks = new(Host.Manager, new(policy, options, trace), new LocalProjectSessionFsFactory(policy, options, NullLoggerFactory.Instance), Records, new(trace), policy) { LockDirectory = Path.Combine(Root, "locks") };
+            Restart = () => new(Host.Manager, new(policy, options, trace), new LocalProjectSessionFsFactory(policy, options, NullLoggerFactory.Instance), Records, new(trace), policy) { LockDirectory = Path.Combine(Root, "locks") };
+            Tasks = Restart();
             Context = new("tenant", "run", "invocation", new()
             {
                 Runner = "coding", Objective = "Edit result.txt", Workspace = Root, Capabilities = ["project.read", "project.write"],

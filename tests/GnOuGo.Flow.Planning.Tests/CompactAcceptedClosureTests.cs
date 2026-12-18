@@ -1,12 +1,137 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Compilation;
+using GnOuGo.Flow.Core.Parsing;
 using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
 using GnOuGo.Planning.Examples;
 
 namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class CompactAcceptedClosureTests
 {
+    [Theory]
+    [InlineData(3, null)]
+    [InlineData(-14, null)]
+    [InlineData(1, "bad_port")]
+    [InlineData(1, "wrong_origin")]
+    [InlineData(1, "cycle")]
+    public async Task DrainTenExactDynamicBindingsAcrossColdRecovery(int input, string? defect)
+    {
+        var (state, runtime) = await BusinessReviewProtocolTests.Ready(advisoryOptimization: true);
+        var construction = state.Construction!;
+        var extension = construction.Candidate!.Extension;
+        construction.Candidate = null;
+        state.Requirements!.Outputs = [new() { Name = "result", Required = true, Type = new() { Kind = "number" } }];
+        for (var index = 0; index < 10; index++)
+        {
+            var id = "wrapper" + index;
+            state.Plan!.Root = new() { Tasks = [new() { Id = id, Kind = "sequence", Objective = "Forward the transformed input.", Body = state.Plan.Root }] };
+            construction.OpenScopes.Add("/tasks/" + id + "/body");
+        }
+        var step = construction.Compact!.CurrentStep!;
+        step.Scope = extension.Scope = "/tasks/wrapper0/body";
+        step.BaseHash = PlanningConstruction.Hash(state.Plan);
+        step.CloseRequirementIds.Clear();
+        extension.CompleteBlock = false;
+        extension.BoundaryTransitions = Enumerable.Range(0, 11).Select(index => new PlanningConstructionBoundaryTransition
+        {
+            Scope = index == 10 ? "/root" : "/tasks/wrapper" + index + "/body",
+            RequirementIds = ["work"], CloseScope = index != 10,
+            Outputs = [new("result", new() { Kind = "arithmetic", Text = "add", Items = [
+                new() { Kind = "output", Source = index == 0 ? "compute" : "wrapper" + (index - 1), Port = "result" },
+                new() { Kind = "input", Source = "x" }] })]
+        }).ToList();
+        var reference = extension.BoundaryTransitions[5].Outputs[0].Value.Items[0];
+        if (defect == "bad_port") reference.Port = "missing";
+        if (defect == "cycle") reference.Source = "wrapper5";
+        construction.Candidate = PlanningConstruction.Apply(state, extension);
+        if (defect is "bad_port" or "cycle")
+        {
+            Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ValidateExtension(state, construction.Candidate));
+            Assert.Empty(runtime.Calls);
+            Assert.Empty(construction.Checkpoints);
+            return;
+        }
+        PlanningCompactConstruction.ValidateExtension(state, construction.Candidate);
+        state = await BusinessReviewProtocolTests.Advance(state, runtime);
+        Assert.Empty(state.Diagnostics);
+        var complete = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Empty(complete.Diagnostics);
+        Assert.Empty(runtime.Calls);
+        var halfway = PlannerFixture.Clone(runtime.Checkpoints.First(item => item.Construction!.Checkpoints.Count == 6 &&
+            item.Construction.Candidate is null));
+        if (defect == "wrong_origin")
+        {
+            halfway.Construction!.Checkpoints[0].Step!.BlockId = "other";
+            Assert.Null(PlanningCompactConstruction.PrepareAcceptedTransition(halfway));
+            return;
+        }
+        var cold = new TestRuntime();
+        var recovered = await BusinessReviewProtocolTests.Advance(halfway, cold);
+        Assert.Empty(recovered.Diagnostics);
+        Assert.Empty(cold.Calls);
+        Assert.Equal(0, recovered.ModelCalls);
+        Assert.Equal(Enumerable.Range(1, 12), recovered.Construction!.Checkpoints.Select(c => c.Sequence));
+        Assert.Equal(complete.Construction!.Checkpoints.Select(c => c.PlanHash), recovered.Construction.Checkpoints.Select(c => c.PlanHash));
+        Assert.Equal(["/root"], recovered.Construction.OpenScopes);
+        Assert.All(recovered.Construction.Checkpoints, c => Assert.True(c.Fragment["businessReviewPending"]!.GetValue<bool>()));
+        var compiled = new TaskPlanCompiler().Compile(recovered.Plan!, recovered.Catalog!);
+        Assert.Empty(compiled.Diagnostics);
+        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, recovered.Catalog!);
+        var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(yaml));
+        var result = await new WorkflowEngine().ExecuteAsync(document.Workflows[document.Entrypoint!],
+            new JsonObject { ["x"] = input }, PlannerFixture.Ct);
+        Assert.True(result.Success, result.Error?.Message);
+        Assert.Equal(input * 13, result.Outputs!["result"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task DrainTenExactExportsUpToReviewAndRecoverAtAnIntermediateSave()
+    {
+        var state = await State();
+        var construction = state.Construction!;
+        var owner = construction.Checkpoints.Single();
+        for (var index = 0; index < 10; index++)
+        {
+            var id = "wrapper" + index;
+            owner.TaskIds.Add(id);
+            state.Plan!.Root = new()
+            {
+                Tasks = [new() { Id = id, Kind = "sequence", Objective = "Propagate the declared result.", Body = state.Plan.Root }],
+                Outputs = [new("number", index == 0 ? Output(id) : new() { Kind = "number", Number = 7 })]
+            };
+            construction.OpenScopes.Add("/tasks/" + id + "/body");
+        }
+        owner.Step!.Scope = "/tasks/wrapper0/body";
+        owner.PlanHash = PlanningConstruction.Hash(state.Plan);
+        construction.Compact!.CurrentStep = new() { Id = "initial_close", Scope = owner.Step.Scope, Kind = "close",
+            BaseHash = owner.PlanHash, DiscoveryComplete = true, RequirementIds = ["req_0"], CloseScopes = [owner.Step.Scope] };
+        owner.Fragment["tasks"] = new JsonArray(PlanningConstruction.Node(state.Plan!.Root.Tasks.Single(), PlanningJsonContext.Default.PlanTask));
+        var runtime = new TestRuntime();
+        var ready = await Drain(state);
+        var halfway = runtime.Checkpoints.First(item => item.Construction!.Checkpoints.Count == 6);
+        var recovered = await Drain(halfway);
+        Assert.Equal(ready.Construction!.Checkpoints.Select(c => c.Step!.Scope), recovered.Construction!.Checkpoints.Select(c => c.Step!.Scope));
+        Assert.Empty(runtime.Calls);
+        Assert.Null(recovered.RequestMeasurements?.LastOrDefault());
+
+        async Task<PlanningSession> Drain(PlanningSession start)
+        {
+            var next = await new HybridWorkflowPlanner().AdvanceAsync(PlannerFixture.Clone(start),
+                new() { ExpectedRevision = start.Revision }, runtime, PlannerFixture.Ct);
+            Assert.Empty(next.Diagnostics);
+            Assert.Equal(11, next.Construction!.Checkpoints.Count);
+            Assert.Equal(Enumerable.Range(1, 11), next.Construction.Checkpoints.Select(c => c.Sequence));
+            Assert.All(next.Construction.Checkpoints.Skip(1), c => Assert.NotNull(c.Progress));
+            Assert.True(next.Construction.Candidate!.Extension.Complete);
+            Assert.False(next.Construction.Candidate.BusinessReviewed);
+            Assert.Equal(owner.PlanHash, PlanningConstruction.Hash(next.Plan));
+            Assert.Equal(0, next.ModelCalls);
+            return next;
+        }
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(5)]
@@ -29,6 +154,7 @@ public sealed class CompactAcceptedClosureTests
             state = await new HybridWorkflowPlanner().AdvanceAsync(PlannerFixture.Clone(state), new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
         Assert.Equal(PlanningStatus.FinalReview, state.Status);
         Assert.Single(runtime.Calls);
+        Assert.Single(state.InspectionEvents!, item => item.State == "skipped" && item.Reason == "all_original_obligations_claimed");
         Assert.Equal(original, PlanningConstruction.Hash(state.Plan));
         Assert.True(HybridWorkflowPlanner.ConstructionArtifactReviewValid(state));
         PlanningArtifactApproval.Verify(state);

@@ -14,6 +14,32 @@ public sealed class DynamicMappingProgramDiagnosticTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private const string Concatenation = "({reference:source.reference + '.suffix'})";
 
+    [Theory]
+    [InlineData("[left,right]", "ArrayPattern")]
+    [InlineData("{privateKey}", "ObjectPattern")]
+    [InlineData("m", "Identifier")]
+    [InlineData("item=[]", "AssignmentPattern")]
+    public void RejectedCallbackParametersReportTheExactRangeWithoutCopyingValues(string parameter, string kind)
+    {
+        const string prefix = "source.rows.map((";
+        var error = Assert.Throws<WorkflowRuntimeException>(() => JintSandbox.ValidateMapping(prefix + parameter + ")=>[])"));
+        Assert.Equal("invalid_callback_parameter", error.Details!["mapping_failure_reason"]!.ToString());
+        Assert.Equal(kind, error.Details["mapping_node_kind"]!.ToString());
+        Assert.Equal(prefix.Length, error.Details["script_start"]!.GetValue<int>());
+        Assert.Equal(parameter.Length, error.Details["script_length"]!.GetValue<int>());
+        Assert.DoesNotContain("privateKey", error.Details.ToJsonString());
+    }
+
+    [Fact]
+    public void EncodedReceiptsProjectBothMembersInOrderWithPlainParameters()
+    {
+        const string script = "(rows=>({ids:rows.map(r=>r[0]),values:rows.map(r=>r[1])}))(source.rows.map(r=>m.parse(r).result))";
+        JintSandbox.ValidateMapping(script);
+        var input = new JsonObject { ["rows"] = new JsonArray("""{"result":["A",3]}""", """{"result":["A",7]}""") };
+        var result = new JintSandbox().ExecuteMapping(script, input, Ct);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"ids":["A","A"],"values":[3,7]}"""), result));
+    }
+
     [Fact]
     public void ShapeIdentityComparisonIdentifiesTheTypedDecisionNeededByTheWorkflow()
     {

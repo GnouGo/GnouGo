@@ -38,6 +38,8 @@ internal static class PlanningRepairPatch
     internal sealed record Slot(string Id, string Location, string Kind, JsonObject ValueSchema, string[] Actions);
     internal static bool Active(PlanningSession state) => state.Plan is not null && state.RevisionScope.Count > 0 && (state.EditablePaths is not null || PlanningModelCalls.IsRepair(state));
     internal static bool Issued(JsonObject? schema) => schema?["properties"] is JsonObject properties && properties.ContainsKey("patch");
+    internal static bool IsPredicateAssertion(PlanTask task) =>
+        task is { Kind: "value", Outputs.Count: 0, Requires.Kind: "predicate" };
 
     // Display paths are resolved through unambiguous semantic identities, never
     // interpreted as model-supplied JSON pointers or arbitrary array indexes.
@@ -100,8 +102,14 @@ internal static class PlanningRepairPatch
                     };
                 if (site is not null && symbols.Values.ContainsKey(path))
                     schema = TypedValue(path) ?? schema;
-                actions.Add("replace");
-                if (version >= 14 && path.Split('/') is ["", "tasks", var owner, "requires"] &&
+                // Restrict the pending finding in both the issued schema and the
+                // recomputed authority. A separate explicit revision keeps its own scope.
+                var strengthenOnly = path.Split('/') is ["", "tasks", var assertion, "requires"] &&
+                    symbols.Tasks.TryGetValue(assertion, out var task) && IsPredicateAssertion(task.Task) &&
+                    state.Construction?.Candidate?.Reviews.Any(review => review["pendingRepairPaths"] is JsonArray granted &&
+                        granted.Any(location => location?.ToString() == path)) == true;
+                if (!strengthenOnly) actions.Add("replace");
+                if (!strengthenOnly && version >= 14 && path.Split('/') is ["", "tasks", var owner, "requires"] &&
                     site?.Node is not null && state.Diagnostics.Any(d => d.Required && d.Code == "REVISION_SCOPE_CHANGED" && d.Location == path) &&
                     state.Construction?.RebuildTasks.SingleOrDefault(task => task.Id == owner) is { Requires: null })
                     actions.Add("remove");
@@ -262,7 +270,7 @@ internal static class PlanningRepairPatch
                     : PlanningSchemas.Object(("slot", PlanningSchemas.Enum(slot.Id)), ("action", PlanningSchemas.Enum(action)), ("value", slot.ValueSchema.DeepClone().AsObject()))));
         var schema = PlanningSchemas.Object(("discoveryRequests", PlanningSchemas.Type("null")),
             ("patch", PlanningSchemas.Nullable(PlanningSchemas.Object(("edits", PlanningSchemas.Array(new JsonObject { ["anyOf"] = edits }, 0, slots.Count))))),
-            ("clarifications", PlanningSchemas.Nullable(PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request)))));
+            ("clarifications", PlanningClarifications.RepairChoices(state)));
         schema["$defs"] = definitions;
         // Unreachable task/plan definitions must not leak back into repair responses.
         var used = new HashSet<string>(StringComparer.Ordinal);
@@ -391,9 +399,12 @@ internal static class PlanningRepairPatch
                 var existing = symbols.Values[slot.Location].Value;
                 var additional = value!.Deserialize(PlanningJsonContext.Default.TaskValue)!;
                 var retained = Conjuncts(existing).ToArray();
+                var pendingAssertion = slot.Location.Split('/') is ["", "tasks", var owner, "requires"] &&
+                    IsPredicateAssertion(symbols.Tasks[owner].Task) && !slot.Actions.Contains("replace");
                 if (Conjuncts(additional).All(check => check is { Kind: "boolean", Boolean: true } ||
-                    retained.Any(current => TaskPlanRevisions.Same(current, check))))
-                    throw new WorkflowRuntimeException("REPLAN_NO_PROGRESS", "The additional guard is already satisfied by the issued predicate.");
+                    retained.Any(current => TaskPlanRevisions.Same(current, check)) ||
+                    pendingAssertion && !TaskPlanCompiler.Values(check).Any(value => value.Source is not null)))
+                    throw new WorkflowRuntimeException("REPLAN_NO_PROGRESS", "Add a distinct check on the actual data while retaining the issued predicate.");
                 site!.Set(JsonSerializer.SerializeToNode(new TaskValue { Kind = "predicate", Predicate = "and", Items = [existing, additional] },
                     PlanningJsonContext.Default.TaskValue));
             }

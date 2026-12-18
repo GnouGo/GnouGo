@@ -13,7 +13,8 @@ public sealed record FileUploadResponse(
     DateTimeOffset CreatedUtc,
     DateTimeOffset ExpiresUtc,
     long TtlSeconds,
-    string DownloadUrl);
+    string DownloadUrl,
+    string Sha256);
 
 public sealed record FileListItemResponse(
     string Id,

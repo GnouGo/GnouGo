@@ -313,7 +313,12 @@ internal sealed class GitHubCopilotSdkClient : ICopilotSdkClient
                 logger.LogDebug("Copilot hook pre-tool-use: {ToolName}", input.ToolName);
                 if (logical is { AdmitsTools: false })
                     return new() { PermissionDecision = "deny", PermissionDecisionReason = "The logical operation is stopped or its deadline elapsed." };
-                if (ValidateFileTool(input, filePolicy, state, bounds) is { } rejection) return rejection;
+                if (ValidateFileTool(input, filePolicy, state, bounds) is { } rejection)
+                {
+                    if (bounds?.AdaptiveActions is { } journal)
+                        await journal.RecordDeniedReadAsync(bounds, invocation.SessionId, input.ToolCallId, input.ToolName, input.ToolArgs);
+                    return rejection;
+                }
                 if (bounds?.AdaptiveActions is { } actions)
                 {
                     var finding = await actions.AdmitAsync(bounds, invocation.SessionId, input.ToolCallId, input.ToolName, input.ToolArgs, input.WorkingDirectory);

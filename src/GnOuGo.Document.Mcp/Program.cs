@@ -80,6 +80,8 @@ var mcp = builder.Services
     .WithTools<DocumentTools>(DocumentMcpJson.SerializerOptions);
 if (bool.TryParse(builder.Configuration["Document:EnablePublication"], out var publish) && publish)
     mcp.WithTools<DocumentPublicationTools>(DocumentMcpJson.SerializerOptions);
+if (bool.TryParse(builder.Configuration["Document:EnableTemporaryRelease"], out var release) && release)
+    mcp.WithTools<DocumentTemporaryFileTools>(DocumentMcpJson.SerializerOptions);
 
 var host = builder.Build();
 var startupLogger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("GnOuGo.Document.Mcp.Startup");

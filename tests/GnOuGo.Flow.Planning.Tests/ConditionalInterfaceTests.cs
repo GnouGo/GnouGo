@@ -9,6 +9,56 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class ConditionalInterfaceTests
 {
+    [Theory]
+    [InlineData("boolean")]
+    [InlineData("null")]
+    [InlineData("string")]
+    [InlineData("opaque")]
+    public async Task LogicalGuardsPreserveBooleanExportsAcrossBranches(string alternative)
+    {
+        var observed = false;
+        var factory = new InMemoryMcpClientFactory();
+        factory.RegisterServer("flags", new()
+        {
+            Tools = [new() { Name = "read_flag", EffectKind = "none", InputSchema = PlanningSchemas.Object(),
+                OutputSchema = PlanningSchemas.Object(("flag", new JsonObject { ["type"] = "boolean", ["description"] = "The observed flag." }),
+                    ("fallback", alternative == "opaque" ? new JsonObject() : PlanningSchemas.Type(alternative))) }],
+            ToolHandlers = new() { ["read_flag"] = _ => new() { Content = new JsonObject { ["flag"] = observed, ["fallback"] = false } } }
+        });
+        var engine = new WorkflowEngine { McpClientFactory = factory };
+        var catalog = await TaskPlanCompilerTests.Catalog(new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask));
+        var plan = new TaskPlan { Inputs = [new() { Name = "useObserved", Type = new() { Kind = "boolean" } }], Root = new()
+        {
+            Tasks = [new() { Id = "observation", Kind = "operation", Objective = "Read the flag.", Operation = catalog.Capabilities.Single(c => c.Server == "flags").Id },
+                new() { Id = "choose", Kind = "conditional", Objective = "Choose the observed value or its fallback.",
+                    Condition = new() { Kind = "input", Source = "useObserved" },
+                    Body = new() { Outputs = [new("flag", new() { Kind = "output", Source = "observation", Port = "flag" })] },
+                    Otherwise = new() { Outputs = [new("flag", new() { Kind = "output", Source = "observation", Port = "fallback" })] } },
+                new() { Id = "gate", Kind = "conditional", Objective = "Return the inverse of the observed flag.",
+                    Condition = new() { Kind = "predicate", Predicate = "not", Items = [new() { Kind = "output", Source = "choose", Port = "flag" }] },
+                    Body = new() { Outputs = [new("result", new() { Kind = "boolean", Boolean = true })] },
+                    Otherwise = new() { Outputs = [new("result", new() { Kind = "boolean", Boolean = false })] } }],
+            Outputs = [new("result", new() { Kind = "output", Source = "gate", Port = "result" })]
+        } };
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog);
+        if (alternative != "boolean")
+        {
+            Assert.Contains(compiled.Diagnostics, d => d.Code == "TASK_CONDITION_TYPE" && d.Message.Contains("flag", StringComparison.Ordinal));
+            Assert.Null(compiled.Graph);
+            return;
+        }
+        Assert.Empty(compiled.Diagnostics);
+        Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph!, catalog));
+        var workflow = new WorkflowCompiler().Compile(WorkflowParser.Parse(new PlanningGraphCompiler().Compile(compiled.Graph!, catalog))).Workflows["main"];
+        foreach (var (select, flag) in new[] { (true, false), (true, true), (false, true) })
+        {
+            observed = flag;
+            var result = await engine.ExecuteAsync(workflow, new JsonObject { ["useObserved"] = select }, PlannerFixture.Ct);
+            Assert.True(result.Success, result.Error?.Message);
+            Assert.Equal(!(select && flag), result.Outputs!["result"]!.GetValue<bool>());
+        }
+    }
+
     [Fact]
     public async Task GuardedNullableExportStillChecksNativeOperandConstraints()
     {

@@ -12,13 +12,16 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class FunctionalResponsibilityVariationTests
 {
     [Theory]
-    [InlineData("coarse", 1)]
-    [InlineData("coarse", 8)]
-    [InlineData("fine", 1)]
-    [InlineData("fine", 8)]
-    [InlineData("repacked", 1)]
-    [InlineData("repacked", 8)]
-    public async Task EquivalentCapabilitiesAndFragmentSizesPreserveTheChosenBusinessResponsibility(string layout, int fragmentSize)
+    [InlineData("coarse", 1, false)]
+    [InlineData("coarse", 8, false)]
+    [InlineData("coarse", 8, true)]
+    [InlineData("fine", 1, false)]
+    [InlineData("fine", 8, false)]
+    [InlineData("fine", 8, true)]
+    [InlineData("repacked", 1, false)]
+    [InlineData("repacked", 8, false)]
+    [InlineData("repacked", 8, true)]
+    public async Task EquivalentCapabilitiesAndFragmentSizesPreserveTheChosenBusinessResponsibility(string layout, int fragmentSize, bool direct)
     {
         const string goal = "Double the supplied number. ";
         const string constraints = "Preserve producer order, keep the supplied value private, expose only the final result, and always reset temporary work.";
@@ -83,7 +86,8 @@ public sealed class FunctionalResponsibilityVariationTests
                     ["successCriteria"] = new JsonArray("The only public result equals twice the input, with temporary work reset")
                 } } });
             }
-            if (purpose == PlanningCompactConstruction.ImplementationPurpose)
+            // Exercise both routes with exactly the same business behavior.
+            if (!direct && request.StructuredOutputSchema!["properties"]?["step"] is not null)
             {
                 Assert.NotNull(context["overallProgress"]);
                 Assert.Contains(constraints, request.Prompt, StringComparison.Ordinal);
@@ -109,6 +113,15 @@ public sealed class FunctionalResponsibilityVariationTests
                     CloseScopes = last ? ["/root"] : [],
                     Outputs = last ? [new("result", Output("finish", "result"))] : [],
                     Always = last ? [Operation("release", "reset", [])] : [] };
+                if (direct)
+                {
+                    Assert.NotNull(context["contributionScope"]);
+                    Assert.Equal(steps.Concat(extension.Always).Select(task => task.Operation).OfType<string>().Order(),
+                        context["operations"]!.AsArray().Select(op => op!["id"]!.ToString()).Order());
+                    return Wire(request, new() { ["baseHash"] = context["baseHash"]!.DeepClone(),
+                        ["step"] = new JsonObject { ["kind"] = "contribute", ["closeRequirementIds"] = new JsonArray("work"),
+                            ["extension"] = PlanningConstruction.Node(extension, PlanningJsonContext.Default.PlanningConstructionExtension) } });
+                }
                 return Wire(request, new() { ["baseHash"] = context["baseHash"]!.ToString(),
                     ["requirements"] = null, ["commitments"] = null,
                     ["extension"] = JsonSerializer.SerializeToNode(extension, PlanningJsonContext.Default.PlanningConstructionExtension),
@@ -136,6 +149,9 @@ public sealed class FunctionalResponsibilityVariationTests
         }
         Assert.Equal(PlanningStatus.FinalReview, state.Status);
         Assert.Equal(1, selections); Assert.Equal(1, reviews); Assert.Equal(fragments.Length, fragment);
+        Assert.Equal(2 + (direct ? 1 : 2 * fragments.Length), runtime.Calls.Count);
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"layout={layout} size={fragmentSize} direct={direct} calls={runtime.Calls.Count} estimatedInput={runtime.Calls.Sum(request => ModelRequestAdmission.EstimateTokens(request))}");
         Assert.All(state.Construction!.Checkpoints, checkpoint => Assert.Equal("block_1", checkpoint.Step!.BlockId));
         Assert.Equal(new[] { "work" }, Assert.Single(state.Construction.Compact!.Blocks!).RequirementIds);
         PlanningArtifactApproval.Verify(state);

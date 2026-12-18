@@ -1,0 +1,1485 @@
+{
+  "campaign": "pr120-agent-routing-20261126-30",
+  "scenario": "DeckCraft",
+  "provider": "OpenAi",
+  "model": "gpt-6.1-terra",
+  "recorded_utc_date": "2026-12-10",
+  "grant": {
+    "amount_eur": 40,
+    "record_count_for_reference": 1,
+    "previous_campaign_ceiling_eur": 250,
+    "campaign_ceiling_eur": 290,
+    "authorizations_after_registration": 9,
+    "previous_owner_retention_evidence_sha256": "e32b8068a197cad84ca5bc033d21406c6ce8f6132152a4fd2fff61bc0f70b416"
+  },
+  "owners": [
+    {
+      "run": "deckcraft-16aefbb1-import",
+      "source": "16aefbb19edb615ecd48b1d5d116fbd53b500f05",
+      "planning": "cancelled",
+      "planning_phase": "construction_implementation",
+      "planning_revision": 34,
+      "accepted_checkpoints": 1,
+      "closed_requirements": 0,
+      "total_requirements": 6,
+      "bound_public_outputs": 0,
+      "required_public_outputs": 6,
+      "admitted_calls_by_phase": {
+        "construction_intent": 2,
+        "construction_select": 1,
+        "construction_implementation": 14
+      },
+      "logical_planning_calls": 17,
+      "planning_http_attempts": 17,
+      "planning_known_input_tokens": 158204,
+      "planning_known_output_tokens": 4493,
+      "planning_known_eur": "0.3853724875530149363820763414",
+      "planning_unresolved_attempts": 0,
+      "planning_reserved_eur": 0,
+      "execution": "not_started",
+      "execution_http_attempts": 0
+    },
+    {
+      "run": "deckcraft-c05f26a2-import",
+      "source": "c05f26a24a97216aac16ddf1a3e10154c5fbfb71",
+      "planning": "cancelled",
+      "planning_phase": "construction_implementation",
+      "planning_revision": 32,
+      "accepted_checkpoints": 1,
+      "closed_requirements": 0,
+      "total_requirements": 5,
+      "bound_public_outputs": 0,
+      "required_public_outputs": 6,
+      "admitted_calls_by_phase": {
+        "construction_intent": 2,
+        "construction_select": 1,
+        "construction_implementation": 13
+      },
+      "logical_planning_calls": 16,
+      "planning_http_attempts": 16,
+      "planning_known_input_tokens": 141580,
+      "planning_known_output_tokens": 4590,
+      "planning_known_eur": "0.3475013829983404019915176101",
+      "planning_unresolved_attempts": 0,
+      "planning_reserved_eur": 0,
+      "execution": "not_started",
+      "execution_http_attempts": 0
+    },
+    {
+      "run": "deckcraft-195412c1-import",
+      "source": "195412c1aede856551e3483dbdf03c1475f45818",
+      "planning": "stopped",
+      "planning_phase": "construction_implementation",
+      "planning_revision": 10,
+      "accepted_checkpoints": 1,
+      "closed_requirements": 0,
+      "total_requirements": 5,
+      "bound_public_outputs": 0,
+      "required_public_outputs": 6,
+      "admitted_calls_by_phase": {
+        "construction_intent": 2,
+        "construction_select": 1,
+        "construction_implementation": 2
+      },
+      "logical_planning_calls": 5,
+      "planning_http_attempts": 5,
+      "planning_known_input_tokens": 20857,
+      "planning_known_output_tokens": 1729,
+      "planning_known_eur": "0.0560460077447907062511524986",
+      "planning_unresolved_attempts": 1,
+      "planning_reserved_eur": "0.3111239166513000184399778720",
+      "execution": "not_started",
+      "execution_http_attempts": 0
+    }
+  ],
+  "external_blocker": {
+    "request_sha256": "91acc8c85cc215b00571702b47e37ce64c47f1825cec6319993e29d35311e427",
+    "logical_request": 5,
+    "physical_attempt": 1,
+    "application_diagnostic": "MODEL_DISPATCH_UNVERIFIABLE",
+    "matching_server_and_campaign_journals": true,
+    "http_status_observed": 200,
+    "provider_error": "server_is_overloaded",
+    "stream_termination": "provider_error",
+    "native_retry_decision": "blocked; incomplete native stream; exact receipt recovery required",
+    "received_stream_sha256": "5cab91ccb5a27ad5344e35623bce315248dd4133841ce64f278bc49a2b069706",
+    "received_sse_data_frames": 540,
+    "done_marker": true,
+    "completed_choice": false,
+    "usage_frame": false,
+    "campaign_receipt": false,
+    "server_receipt": false,
+    "provider_response_id_sha256": "175288714cbfcc82e415122be175f0cc903a3fbf6c62df9c9669283c6e650eb9",
+    "retrieval": {
+      "method": "GET",
+      "status": 404,
+      "response_sha256": "bef49c7accc50b4c47edea055a8b297c2e33b42670aca8ad9a24485b391469e0",
+      "exact_completion": false,
+      "usage_available": false,
+      "generation_dispatches": 0
+    },
+    "http_hold_eur": "0.3111239166513000184399778720",
+    "matching_application_hold_eur": "0.3102763703362505757715338554",
+    "fresh_dispatch_admission": {
+      "dispatch_status": "not_started",
+      "reason": "unretained_diagnostic_application_hold",
+      "unresolvedHold": {
+        "requestFingerprint": "91acc8c85cc215b00571702b47e37ce64c47f1825cec6319993e29d35311e427",
+        "attemptNumber": 1,
+        "verifiedUsage": false
+      }
+    },
+    "permanent_retention_applied_to_this_owner": false
+  },
+  "continuation_totals": {
+    "physical_requests": 38,
+    "with_receipts": 37,
+    "known_input_tokens": 320641,
+    "known_output_tokens": 10812,
+    "known_eur": "0.7889198782961460446247464501",
+    "new_http_hold_eur": "0.3111239166513000184399778720",
+    "supplement_after_known_and_new_hold_eur": "38.89995620505255393693527568",
+    "separate_historical_application_holds_eur": "2.4188937149267903312917760172",
+    "protected_execution_verification_eur": "8.75",
+    "supplement_planning_headroom_before_admission_eur": "27.73106249012576360564349966",
+    "paid_execution_attempts": 0,
+    "delivered_files": [],
+    "independent_downloads_verified": 0
+  },
+  "campaign_rollforward_from_grant_snapshot": {
+    "physical_requests": 5266,
+    "known_eur": "225.5747413521660552912968998",
+    "unresolved_http_attempts": 20,
+    "http_holds_eur": "12.37986015327707439730493968"
+  },
+  "validated_with": [
+    "Campaign and Server financial controls: 321 focused tests",
+    "Producer navigation and historical evidence: 197 focused tests",
+    "Block completion and contract evidence: 158 focused tests",
+    "Final nested scope and index assertions: 7 regression cases",
+    "Captured revision 29 replay: current producer offered, scoped business-review proposal prepared, no provider calls"
+  ],
+  "interrupted_generation_recovery": {
+    "implementation": "6d12f413bfa1d14ce41cc468fb5490d466a652d0",
+    "owner": "deckcraft-195412c1-import",
+    "original_revision": 10,
+    "accepted_plan_sha256": "99504283287bc9f11d6d26b178c042283861da3082e5dee160b00c88be376ad8",
+    "pre_dispatch_audit": {
+      "calls": 5266,
+      "session_calls": 0,
+      "known_input_tokens": 92344089,
+      "known_output_tokens": 3149756,
+      "known_cost_eur": "225.57474135216605529129690001",
+      "reserved_input_tokens": 3131514,
+      "reserved_output_tokens": 493568,
+      "reserved_cost_eur": "12.379860153277074397304939678",
+      "cost_upper_bound_eur": "237.95460150544312968860183969",
+      "unknown_attempts": 20,
+      "supplement_http_exposure_eur": "1.1000437949474460630647243221"
+    },
+    "planning_headroom_before_reissue_eur": "27.73106249012576360564349966",
+    "distinct_physical_generations": [
+      {
+        "request_sha256": "91acc8c85cc215b00571702b47e37ce64c47f1825cec6319993e29d35311e427",
+        "reissued_from_sha256": null,
+        "phase": "construction_implementation",
+        "result": "interrupted_generation_reissued",
+        "physical_attempts": 1,
+        "first_physical_id_sha256": "df152b149bc0a07c11feded6435b7e7efefde4b91b984650a03fc7d73c90acb3",
+        "wire_matches": true,
+        "campaign_receipt": false,
+        "server_receipt": false,
+        "known_eur": null,
+        "reserved_eur": "0.3111239166513000184399778720"
+      },
+      {
+        "request_sha256": "729afcb6ff4fe32f4fd414176f6b8015f42b93e01b4ccd49322f846edec5276c",
+        "reissued_from_sha256": "91acc8c85cc215b00571702b47e37ce64c47f1825cec6319993e29d35311e427",
+        "phase": "construction_implementation",
+        "result": "complete",
+        "physical_attempts": 1,
+        "first_physical_id_sha256": "2e51d9ab948ce0d7e245139ac9e489129882c018044f46c165d226ce6778a761",
+        "wire_matches": true,
+        "campaign_receipt": true,
+        "server_receipt": true,
+        "known_eur": "0.0411211506546192144569426517",
+        "reserved_eur": 0
+      }
+    ],
+    "original_application_hold_uncovered_eur": "0",
+    "original_charge_resolution": "awaiting authoritative usage or billing for the original generation",
+    "worker_source": "6d12f413bfa1d14ce41cc468fb5490d466a652d0",
+    "execution_reserve_eur": "8.75",
+    "focused_validation": {
+      "source_bound_server_tests_passed": 52,
+      "failed": 0,
+      "benchmark_release_build_warnings": 0,
+      "retention_and_recovery_rerun_passed": 64,
+      "first_interrupted_generation_regression_rerun_passed": 4,
+      "final_planner_revision_tests_passed": 109,
+      "final_server_and_retention_tests_passed": 327,
+      "final_benchmark_build_warnings": 0,
+      "final_benchmark_build_errors": 0
+    },
+    "milestones": [
+      {
+        "revision": 15,
+        "event": "independent metered successor reached local business review"
+      },
+      {
+        "revision": 22,
+        "event": "scoped revision requested for the three explanatory text shapes on slide 2"
+      },
+      {
+        "revision": 32,
+        "event": "clarification answered within the retained original brief"
+      },
+      {
+        "revision": 42,
+        "event": "condition of an unused duplicate correction branch added to the revision scope"
+      },
+      {
+        "revision": 53,
+        "event": "scoped revision requested for the prerequisites of final save, reopen and inspection after title and chart edits"
+      },
+      {
+        "revision": 60,
+        "event": "clarification resolved by adding existing correction inputs, conditions and reporting paths to the revision scope"
+      },
+      {
+        "revision": 65,
+        "event": "generated replacement proposal reached local review with both explicit edit-success prerequisites for saving, reopening and inspection"
+      },
+      {
+        "revision": 70,
+        "event": "business review required a success conditional, failure reporting and evidence-bound corrections"
+      },
+      {
+        "revision": 71,
+        "event": "normal construction resumed on the accepted plan to allow structural changes"
+      },
+      {
+        "revision": 75,
+        "event": "35 existing producers explicitly selected for block completion; 30 carried tentative invalidation flags on the accepted checkpoint"
+      },
+      {
+        "revision": 103,
+        "event": "cancelled repeated evidence reads; one accepted technical checkpoint, no approved artifact or execution"
+      }
+    ],
+    "qualification_hardening": "98c753d4612b27094d30afa156be4c6b03342326",
+    "counterfactual_replay": {
+      "issued_revision": 75,
+      "accepted_revision": 10,
+      "plan_sha256": "99504283287bc9f11d6d26b178c042283861da3082e5dee160b00c88be376ad8",
+      "selected_producers": 35,
+      "invalidated_in_rejected_candidate": 95,
+      "selected_invalidated": 30,
+      "accepted_invalidated": 0,
+      "review_available_before": false,
+      "review_available_with_original_checkpoint": true,
+      "candidate_plan_matches": true,
+      "provider_dispatches": 0
+    },
+    "resumed_owner_final": {
+      "owner": "deckcraft-195412c1-import",
+      "revision": 103,
+      "status": "cancelled",
+      "phase": "construction_draft",
+      "logical_calls": 47,
+      "physical_attempts": 47,
+      "unresolved_attempts": 2,
+      "known_eur": "2.6822953162456205052553936937",
+      "reserved_eur": "0.8577885856536972155633413240",
+      "input_tokens": 1118893,
+      "output_tokens": 22397,
+      "accepted_checkpoints": 1,
+      "replans": 8,
+      "generations": [
+        {
+          "request_sha256": "91acc8c85cc215b00571702b47e37ce64c47f1825cec6319993e29d35311e427",
+          "reissued_from_sha256": null,
+          "phase": "construction_implementation",
+          "result": "interrupted_generation_reissued",
+          "physical_attempts": 1,
+          "first_physical_id_sha256": "df152b149bc0a07c11feded6435b7e7efefde4b91b984650a03fc7d73c90acb3",
+          "wire_matches": true,
+          "campaign_receipt": false,
+          "server_receipt": false,
+          "known_eur": null,
+          "reserved_eur": "0.3111239166513000184399778720"
+        },
+        {
+          "request_sha256": "729afcb6ff4fe32f4fd414176f6b8015f42b93e01b4ccd49322f846edec5276c",
+          "reissued_from_sha256": "91acc8c85cc215b00571702b47e37ce64c47f1825cec6319993e29d35311e427",
+          "phase": "construction_implementation",
+          "result": "complete",
+          "physical_attempts": 1,
+          "first_physical_id_sha256": "2e51d9ab948ce0d7e245139ac9e489129882c018044f46c165d226ce6778a761",
+          "wire_matches": true,
+          "campaign_receipt": true,
+          "server_receipt": true,
+          "known_eur": "0.0411211506546192144569426517",
+          "reserved_eur": 0
+        }
+      ],
+      "execution": "not_started",
+      "passed": false,
+      "original_obligations_closed": 0,
+      "original_obligations_total": 8,
+      "public_bindings": 0,
+      "required_bindings": [
+        "qualityReport",
+        "presentationPath",
+        "beforeDownload",
+        "afterDownload",
+        "reviewIterations",
+        "resolutions"
+      ],
+      "owned_files": [
+        "illustration.png"
+      ],
+      "files_published": [],
+      "independent_downloads_verified": 0
+    },
+    "settled_transport_retry": {
+      "sequence": "35",
+      "request_sha256": "f162ab5066b5dc7497d9be366a2f304ea997bd4bb2a140cb17e71d0b761693f9",
+      "result": "complete",
+      "receipt": true,
+      "serverReceipt": true,
+      "matchingTransport": true,
+      "httpHold": "0.5466646690023971971233634520",
+      "applicationHold": "0.5456218332565637954859511746",
+      "providerResponseIdPresent": false,
+      "bodyPresent": true,
+      "markerMatches": false,
+      "partialTextBytes": null,
+      "attempt": {
+        "StartedAtUtc": "2026-12-10T19:20:50.3391125+00:00",
+        "CompletedAtUtc": "2026-12-10T19:21:24.7305569+00:00",
+        "Status": 500,
+        "ObservedStatus": 500,
+        "Failure": null,
+        "FailurePhase": "provider_rejection",
+        "CancellationSource": null,
+        "PartialBodyLength": null,
+        "ResponseBodyComplete": true,
+        "ProviderErrorCode": null,
+        "RetryDecision": "retry; captured transient-response policy",
+        "ProtocolComplete": null,
+        "UsageKnown": null,
+        "ContentType": "application/json",
+        "TerminationStatus": null
+      }
+    },
+    "post_run_audit": {
+      "calls": 5308,
+      "session_calls": 0,
+      "known_input_tokens": 93442125,
+      "known_output_tokens": 3170424,
+      "known_cost_eur": "228.20099066066688509030114146",
+      "reserved_input_tokens": 3303143,
+      "reserved_output_tokens": 526336,
+      "reserved_cost_eur": "12.92652482227947159442830313",
+      "cost_upper_bound_eur": "241.12751548294635668472944459",
+      "unknown_attempts": 21,
+      "supplement_http_exposure_eur": "4.2729577724506730591923289692",
+      "additional_physical_requests": 42,
+      "additional_known_eur": "2.62624930850082979900424145",
+      "historical_separate_application_holds_eur": "2.4188937149267903312917760172",
+      "cancelled_application_hold_eur": "0.5700437586365730078304928604",
+      "protected_execution_eur": "8.75",
+      "planning_headroom_after_all_liabilities_eur": "23.98810475398596360168540215"
+    },
+    "cancelled_request": {
+      "sequence": 47,
+      "request_sha256": "f8f65fe6b14137f969fd1fa36156e56a08da5bb6a9f2d135ff2259a30bbaa338",
+      "server_status": "cancelled",
+      "cancellation_marker_matches": true,
+      "provider_response_id": null,
+      "campaign_http_journal_present": false,
+      "server_transport_present": false,
+      "campaign_receipt": false,
+      "server_receipt": false,
+      "application_hold_eur": "0.5700437586365730078304928604",
+      "permanent_retention_preview": {
+        "evidence_hash": "78ad1ce5552b72c1cb50921184d92b48de1550eb4900034ab8ecb72e52311b71",
+        "outcome": "inconclusive",
+        "dispatch_certainty": "unknown",
+        "campaign_envelope_absent": true,
+        "reservation_retained": true,
+        "request_replay_forbidden_on_apply": true,
+        "run_continuation_forbidden_on_apply": true,
+        "applied": false
+      },
+      "fresh_dispatch_admission": {
+        "dispatch_status": "not_started",
+        "reason": "unretained_diagnostic_application_hold",
+        "unresolvedHold": {
+          "requestFingerprint": "f8f65fe6b14137f969fd1fa36156e56a08da5bb6a9f2d135ff2259a30bbaa338",
+          "attemptNumber": 1,
+          "verifiedUsage": false
+        }
+      }
+    },
+    "tentative_revision_fix": "4a3f7b1c43dc96e347945782cde5cda0d0fcf518",
+    "sibling_reservation_fix": "863c621235d6f82fe9f240611c412ab8eb15b744"
+  },
+  "revision_103_continuation": {
+    "retention": {
+      "owner": "deckcraft-195412c1-import",
+      "session_id": "057c04671d514074bc21ae161a1ce2f2",
+      "revision": 103,
+      "logical_request": 47,
+      "physical_attempt": 1,
+      "request_id_sha256": "f8f65fe6b14137f969fd1fa36156e56a08da5bb6a9f2d135ff2259a30bbaa338",
+      "preview_evidence_sha256": "78ad1ce5552b72c1cb50921184d92b48de1550eb4900034ab8ecb72e52311b71",
+      "stored_closure_sha256": "f89a30130b7296856283069dba6c23522d8546d391b266822b5f9c4828b30dd5",
+      "authorization_sha256": "2c727fca9a5b65b3a97328d795468925ebedb67334a7e70965213d05edc7b495",
+      "retained_at": "2026-12-10T20:36:46.3896722+00:00",
+      "verified_by_cold_read": true,
+      "outcome": "inconclusive",
+      "dispatch_certainty": "unknown",
+      "application_reservation_eur": "0.5700437586365730078304928604",
+      "replay_forbidden": true,
+      "continuation_forbidden": true
+    },
+    "opening_audit": {
+      "ceiling_eur": 290,
+      "http_physical_attempts": 5308,
+      "known_eur": "228.20099066066688509030114146",
+      "unknown_http_attempts": 21,
+      "reserved_http_eur": "12.92652482227947159442830313",
+      "http_exposure_within_existing_supplement_eur": "4.2729577724506730591923289692",
+      "separate_application_reservations_eur": "2.9889374735633633391222688776",
+      "execution_verification_eur": "8.75",
+      "admissible_planning_eur": "23.98810475398596360168540215",
+      "cold_and_warm_agree": true,
+      "new_grants": 0
+    },
+    "owner": "deckcraft-9a25d099-r103",
+    "session_id": "e773a9e3d1064c65b5d44c22490397b1",
+    "prior_session_id": "057c04671d514074bc21ae161a1ce2f2",
+    "prior_plan_sha256": "99504283287bc9f11d6d26b178c042283861da3082e5dee160b00c88be376ad8",
+    "rebound_plan_sha256": "48aa15beaaee0043508b7b12bfbb9efd057686ee14c7a599e973ff7aa818dac5",
+    "imported_tasks": 105,
+    "invalidated_on_import": 0,
+    "authenticated_source_count": 15,
+    "original_and_clarification_obligations": 8,
+    "local_business_review_revision": 15,
+    "whole_result_reproduction": {
+      "revision": 49,
+      "selected_inputs": 37,
+      "invalidated_selected_producers": 0,
+      "direct_whole_results": [
+        "step_4_save_before",
+        "step_4_inspect_deck",
+        "step_6_reopen_before"
+      ],
+      "original_eligible_checkpoints": 0,
+      "corrected_eligible_checkpoints": 1,
+      "corrected_review_candidate_sha256": "48aa15beaaee0043508b7b12bfbb9efd057686ee14c7a599e973ff7aa818dac5",
+      "provider_calls_in_reproduction": 0
+    },
+    "settled_handoff": {
+      "revision": 107,
+      "request": 50,
+      "server_receipt": true,
+      "campaign_receipt": true,
+      "new_http_attempts": 50,
+      "new_settled_eur": "3.11600820579015305181633804",
+      "campaign_settled_eur": "231.3169988664570381421174795",
+      "http_reservations_eur": "12.92652482227947159442830313",
+      "application_reservations_eur": "2.9889374735633633391222688776",
+      "admissible_planning_eur": "20.87209654819581054986906433"
+    },
+    "full_planner_suite_passed": 3662
+  },
+  "reviewed_reconstruction_handoff": {
+    "owner": "deckcraft-db90c3c5-r107",
+    "session_id": "8c94ac5cb5df40bc8f7dd25bf02388bd",
+    "prior_session_id": "e773a9e3d1064c65b5d44c22490397b1",
+    "prior_revision": 107,
+    "revalidated_sources": 24,
+    "imported_obligations": 13,
+    "plan_hash_on_import": "186a79131b2a5e61e136594327730a09cff226e401892c364eddf444385468ab",
+    "accepted_plan_sha256": "bc4f69bd0ab7c2b1c0e1b9e1daabb85813fee2a08d96146d6160496a30611a50",
+    "business_review_issued_revision": 26,
+    "accepted_revision": 27,
+    "checkpoint": 2,
+    "implementation": "Operator-submitted structural corrections to the generated plan, validated and business-reviewed through the planning API.",
+    "reviewed_changes": [
+      "Three editable French explanations on slide 2 and one correction route per finding",
+      "Success-gated final save, reopen and inspection with observed failure reasons",
+      "Receipt-bound slide and digest validation, unresolved review failures, and cross-slide review",
+      "Matched native target, exact registry signature, typed edit arguments and observed unsupported outcomes"
+    ],
+    "decision_revision": 34,
+    "selected_producers": 34,
+    "producers_revalidated_by_checkpoint_2": 29,
+    "original_completion_basis": [],
+    "handoff_revision": 52,
+    "last_request": 20,
+    "server_receipt": true,
+    "campaign_receipt": true,
+    "closed_obligations": 0,
+    "public_outputs_bound": 0,
+    "execution": "not_started",
+    "next_draft_issued_revision": 35,
+    "corrected_completion_basis": [
+      1,
+      2
+    ],
+    "offline_review_candidate_sha256": "bc4f69bd0ab7c2b1c0e1b9e1daabb85813fee2a08d96146d6160496a30611a50",
+    "offline_provider_calls": 0
+  },
+  "linked_revision_52_import": {
+    "session_id": "d0a74e204c1f462e976168d305ec9794",
+    "run": "deckcraft-5d19def0-r52",
+    "imported_producers": 124,
+    "accepted_checkpoint": 3,
+    "business_review_revision": 33,
+    "accepted_revision": 34,
+    "accepted_plan_sha256": "baa874a697d66d1f207956d9951b70012e9d65c359aaab38a1f9ddcda168e00a",
+    "settled_selection_revision": 43,
+    "selected_inputs": 5,
+    "selected_producers": 4,
+    "original_completion_basis": [],
+    "corrected_completion_basis": [1, 3],
+    "offline_provider_calls": 0,
+    "handoff_revision": 69,
+    "last_request": 31,
+    "server_receipt": true,
+    "campaign_receipt": true,
+    "authenticated_sources": 31,
+    "required_obligations": 18,
+    "closed_obligations": 0,
+    "public_outputs_bound": 0
+  },
+  "december_11_continuation": {
+    "run": "deckcraft-e6d8618d-r69",
+    "planning_owner": "3161facb3fd74bd49501671187c297e1",
+    "imported_from_revision": 69,
+    "resume_revision": 18,
+    "preceding_observation_revision": 17,
+    "settled_request_at_resume": 6,
+    "replayed_dispatches": 0,
+    "audit_revision": 47,
+    "accepted_hash_at_audit": "8ef3ee00b5346c5f476502a4b0fbdd72304faa1bd117265e2f54716e443c47ff",
+    "physical_calls_at_audit": 18,
+    "additional_calls_to_audit": 12,
+    "additional_known_eur_to_audit": "0.47577217407339111193066574",
+    "planning_known_eur_at_audit": "0.8961368246358104370274755669",
+    "active_ms_at_audit": 1118384.3254,
+    "open_obligations_at_audit": 20,
+    "unbound_public_outputs_at_audit": 6,
+    "replans_at_audit": 0,
+    "opening_campaign_calls": 5415,
+    "audit_campaign_calls": 5427,
+    "campaign_known_eur_at_audit": "234.67888343219555925589214333",
+    "http_attempts_retained": 21,
+    "http_reserved_eur": "12.92652482227947159442830313",
+    "application_reserved_eur": "2.9889374735633633391222688776",
+    "execution_verification_reserve_eur": "8.75",
+    "supplement_headroom_eur_at_audit": "17.51021198245728943609440084",
+    "scope_repairs_submitted_at": [
+      47,
+      51,
+      55,
+      59,
+      63,
+      79,
+      83
+    ],
+    "provider_free_replays": [
+      {
+        "revision": 17,
+        "phase": "construction_select",
+        "acceptedPlanHash": "8ef3ee00b5346c5f476502a4b0fbdd72304faa1bd117265e2f54716e443c47ff",
+        "originalRequestHash": "60e9e2e995977599d4c8b5be5df3fb724eb853d9e50e86515cbd5db8db6631a3",
+        "originalReceipt": "paired",
+        "originalRequestBytes": 28327,
+        "regeneratedRequestBytes": 16816,
+        "originalResponseSchemaFindings": 0,
+        "regeneratedSchemaFindings": 0,
+        "simulatedEvidenceReads": 0,
+        "providerCalls": 0
+      },
+      {
+        "revision": 25,
+        "phase": "construction_implementation",
+        "acceptedPlanHash": "8ef3ee00b5346c5f476502a4b0fbdd72304faa1bd117265e2f54716e443c47ff",
+        "originalRequestHash": "bf2be63d19898a1d0280ecd243cebc7a8f2c34a55c64223a6d12d6bf6f8602eb",
+        "originalReceipt": "paired",
+        "originalRequestBytes": 94134,
+        "regeneratedRequestBytes": 95375,
+        "originalResponseSchemaFindings": 0,
+        "regeneratedSchemaFindings": 0,
+        "simulatedEvidenceReads": 1,
+        "providerCalls": 0
+      }
+    ],
+    "small_control": [
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 12197.0159,
+        "executionMs": 397.843,
+        "scriptedRequests": 5
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1449.6776,
+        "executionMs": 0.9077,
+        "scriptedRequests": 4
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1278.8288,
+        "executionMs": 1.7138,
+        "scriptedRequests": 4
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1758.4788,
+        "executionMs": 0.8014,
+        "scriptedRequests": 5
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1887.8321,
+        "executionMs": 1.1828,
+        "scriptedRequests": 5
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1815.6886,
+        "executionMs": 0.8673,
+        "scriptedRequests": 4
+      }
+    ],
+    "code_oracle_permission": "Disposable private full-history SlimFaas clone and its verified cleanup explicitly authorized after DeckCraft and Amazon.",
+    "publication_checkpoint_263": {
+      "revision": 263,
+      "plan_hash": "b65e46709a5e9b810c84137a2c59790dfd7b05260a8d61a527cbfdf403b8b939",
+      "logical_calls": 100,
+      "physical_calls": 101,
+      "by_phase": {
+        "construction_intent": 2,
+        "construction_local_judge": 36,
+        "construction_select": 14,
+        "construction_implementation": 41,
+        "replan": 7
+      },
+      "settled_eur": "6.6194726166328600405679513185",
+      "unknown_http_attempts": 1,
+      "reserved_eur": "1.7339341692789968652037617556",
+      "active_ms": 7812329.817100001,
+      "accepted_checkpoints": 13,
+      "closed_obligations": 0,
+      "total_obligations": 20,
+      "bound_returns": 0,
+      "required_returns": 6,
+      "applied_replans": 0,
+      "scoped_operator_submissions_this_continuation": [
+        47,
+        51,
+        55,
+        59,
+        63,
+        79,
+        83,
+        120,
+        161,
+        165,
+        169,
+        173,
+        191,
+        207,
+        263
+      ],
+      "execution_attempts": 0,
+      "published": [],
+      "checkpoint_audit": {
+        "campaign_calls": 5510,
+        "settled_eur": "240.40221922419260885943261947",
+        "retained_http_attempts": 22,
+        "http_reserved_eur": "14.660458991558468459632064888",
+        "application_reserved_eur": "2.9889374735633633391222688776",
+        "protected_execution_verification_eur": "8.75",
+        "available_supplement_planning_eur": "10.05294202118124296735016328",
+        "cold_warm_agreement": true
+      },
+      "restart": {
+        "resumed_revision": 263,
+        "continued_revision": 264,
+        "original_source": "e6d8618d0595463275939eb461ba4e53542eb069",
+        "replaced_files": 0,
+        "restaged_input": "illustration.png",
+        "bytes": 16412,
+        "sha256": "34392c1885476069c6940a23062aaba46cfa11560e06a3f1693fefcf254cb548",
+        "provider_dispatches_to_restage": 0
+      }
+    },
+    "small_control_a7957c8b": [
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 7185.6173,
+        "executionMs": 135.0059,
+        "scriptedRequests": 5
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1344.2358,
+        "executionMs": 0.8592,
+        "scriptedRequests": 4
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1094.757,
+        "executionMs": 1.2619,
+        "scriptedRequests": 4
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 1149.5713,
+        "executionMs": 0.9456,
+        "scriptedRequests": 5
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 992.4572,
+        "executionMs": 0.765,
+        "scriptedRequests": 5
+      },
+      {
+        "verifiedResult": 42,
+        "providerDispatches": 0,
+        "planningMs": 940.4794,
+        "executionMs": 1.2467,
+        "scriptedRequests": 4
+      }
+    ],
+    "publication_checkpoint_296": {
+      "revision": 296,
+      "accepted_checkpoints": 15,
+      "logical_calls": 113,
+      "physical_calls": 114,
+      "settled_eur": "7.5516111930665683201180158584",
+      "reserved_eur": "1.7339341692789968652037617556",
+      "unknown_http_attempts": 1,
+      "active_ms": 9052659,
+      "by_phase": {
+        "construction_intent": 2,
+        "construction_local_judge": 40,
+        "construction_select": 16,
+        "construction_implementation": 47,
+        "replan": 8
+      },
+      "closed_obligations": 0,
+      "bound_returns": 0,
+      "execution_attempts": 0,
+      "publications": 0,
+      "campaign_http_attempts": 5523,
+      "campaign_settled_eur": "241.33435780062631713898268407",
+      "campaign_http_reservations": 22,
+      "campaign_http_reserved_eur": "14.660458991558468459632064888",
+      "campaign_application_reserved_eur": "2.9889374735633633391222688776",
+      "protected_execution_verification_eur": "8.75",
+      "available_supplement_planning_eur": "9.12080344474753468780009874",
+      "cold_warm_agreement": true,
+      "offline_publication_compiler_check": {
+        "revision": 296,
+        "sourcePlan": "07dbbfa9414d871b175d8ca578a3e0c907a21104066a156c88e48030b814e5d5",
+        "candidate": "b9c8d6cb93345e07ae56898d9f3c84502d9aed19e09d285eeffbe6dc9c0c1a77",
+        "outputs": [
+          "presentationPath",
+          "beforeDownload",
+          "afterDownload",
+          "qualityReport",
+          "reviewIterations",
+          "resolutions"
+        ],
+        "diagnostics": [],
+        "providerCalls": 0,
+        "publicationCalls": 0
+      }
+    },
+    "scoped_corrections_after_296": [
+      {
+        "accepted_command_revision": 297,
+        "source_revision": 296,
+        "change": "Preserve all observed matching chart registry rows and guard on cardinality."
+      },
+      {
+        "accepted_command_revision": 313,
+        "source_revision": 312,
+        "change": "Use literal extraction for the registry, return all observed resolutions, and separately retain confirmed-fix attribution."
+      }
+    ],
+    "publication_checkpoint_338": {
+      "revision": 338,
+      "accepted_plan": "618454349675912e37e204d57df2b2acdcfb09f2f9b5ef0fa1b85db23b30812b",
+      "review_candidate": "3da1255d04c8ccc55679a5f526496cf21758ae83fb673c1c952ae0d005528252",
+      "accepted_checkpoints": 17,
+      "logical_calls": 131,
+      "physical_calls": 132,
+      "by_phase": {
+        "construction_intent": 2,
+        "construction_local_judge": 46,
+        "construction_select": 16,
+        "construction_implementation": 51,
+        "replan": 15,
+        "construction_draft": 1
+      },
+      "settled_eur": "9.024769500276599668080398304",
+      "reserved_eur": "1.7339341692789968652037617556",
+      "active_ms": 10762316.712500002,
+      "counted_replans": 3,
+      "open_obligations": 20,
+      "applied_returns": 0,
+      "required_returns": 6,
+      "execution_attempts": 0,
+      "publications": 0,
+      "closed_scopes_proposed": [
+        "/tasks/step_0_deck/body"
+      ],
+      "compiler_validated_root_returns": [
+        "qualityReport",
+        "reviewIterations",
+        "resolutions"
+      ],
+      "offline_replay_revisions": [
+        321,
+        338
+      ],
+      "offline_calls": 0,
+      "operator_scoped_submissions_dec_11": 17,
+      "campaign_http_attempts": 5541,
+      "campaign_settled_eur": "242.8075161078363484869450666",
+      "campaign_http_reservations": 22,
+      "campaign_http_reserved_eur": "14.660458991558468459632064888",
+      "campaign_application_reserved_eur": "2.9889374735633633391222688776",
+      "protected_execution_verification_eur": "8.75",
+      "available_supplement_planning_eur": "7.64764513753750333983771628",
+      "cold_warm_agreement": true
+    },
+    "bound_returns_checkpoint_368": {
+      "rev": 368,
+      "status": "generating",
+      "activeMs": 11781531.959899997,
+      "replans": 3,
+      "checkpoints": 19,
+      "bound": 3,
+      "modelCalls": 142,
+      "closed": 0,
+      "total": 20,
+      "baseline_after_deterministic_exports": "d55735344603a143e9b14eca874fed1d6e8ca1e3284ddbfd83f8c2ca559ccfaa",
+      "physical_planning_attempts": 142,
+      "settled_eur": "9.380663378203946155264613682",
+      "reserved_eur": "1.7339341692789968652037617556",
+      "execution_attempts": 0,
+      "by_phase": {
+        "construction_intent": 2,
+        "construction_local_judge": 47,
+        "construction_select": 18,
+        "construction_implementation": 56,
+        "replan": 15,
+        "construction_draft": 1,
+        "construction_discovery": 3
+      },
+      "caller_outputs": [
+        "qualityReport",
+        "reviewIterations",
+        "resolutions"
+      ],
+      "unbound_outputs": [
+        "presentationPath",
+        "beforeDownload",
+        "afterDownload"
+      ],
+      "operator_commands_dec_11": {
+        "structural": 17,
+        "review_by_request_id": 1
+      },
+      "issued_review_bytes": 231229,
+      "projected_review_bytes": 209591,
+      "retained_obligation_pointers": 9,
+      "unchanged_review_sha256": "7d9ae48c4571985e24fbf907907c39559299c20b619022476f048c18bcb68ac7",
+      "selection_replay": {
+        "revision": 349,
+        "planHash": "d55735344603a143e9b14eca874fed1d6e8ca1e3284ddbfd83f8c2ca559ccfaa",
+        "oldReviewedBlocks": 1,
+        "newReviewedBlocks": 2,
+        "currentOutputs": [
+          "qualityReport",
+          "reviewIterations",
+          "resolutions"
+        ],
+        "reviewCheckpoint": 18,
+        "dispatches": 0
+      },
+      "scripted_control": {
+        "source": "433828e9e34dbc49c9e8573492edc85a7cd6ec9b",
+        "runs": 6,
+        "results": [
+          42,
+          42,
+          42,
+          42,
+          42,
+          42
+        ],
+        "scripted_requests": 27,
+        "provider_dispatches": 0,
+        "elapsed_planning_execution_ms": 15778.894,
+        "test_approvals": 6,
+        "replans": 0
+      },
+      "planner_tests_on_resumed_worker": 3691
+    },
+    "read_cost_replay": {
+      "revision": 377,
+      "accepted_checkpoints": 19,
+      "unproductive_read_calls": 2,
+      "read_request_duration_ms": 159637.6448,
+      "physical_read_attempts": 2,
+      "priced_read_receipts": 2,
+      "settled_read_cost_eur": "0.0289184707508060801473975126",
+      "retained_unrelated_uncertain_calls": 1,
+      "following_decision_revision": 378,
+      "accepted_cleanup_checkpoint": 20,
+      "replay_provider_calls": 0
+    },
+    "publication_gate_checkpoint_414": {
+      "rev": 414,
+      "status": "generating",
+      "activeMs": 14557014.382299999,
+      "replans": 6,
+      "checkpoints": 21,
+      "bound": 3,
+      "modelCalls": 161,
+      "closed": 0,
+      "total": 20,
+      "planning_http_attempts": 162,
+      "execution_http_attempts": 0,
+      "settled_eur": "10.260441637470035035957956848",
+      "reserved_eur": "1.7339341692789968652037617556",
+      "admitted_calls_by_phase": {
+        "construction_intent": 2,
+        "construction_local_judge": 48,
+        "construction_select": 18,
+        "construction_implementation": 61,
+        "replan": 18,
+        "construction_draft": 8,
+        "construction_discovery": 6
+      },
+      "accepted_publication_gate": "65c04ae404e0d1c5bd8c16dbf0e405560f41bf9ab1823bf898d567706382c04a",
+      "compiler_replay": {
+        "revision": 405,
+        "baseline": "65c04ae404e0d1c5bd8c16dbf0e405560f41bf9ab1823bf898d567706382c04a",
+        "before": [
+          "REQUIREMENTS_OUTPUTS_CHANGED /root/outputs/presentationPath/value",
+          "REQUIREMENTS_OUTPUTS_CHANGED /root/outputs/beforeDownload/value",
+          "REQUIREMENTS_OUTPUTS_CHANGED /root/outputs/afterDownload/value"
+        ],
+        "after": [],
+        "providerCalls": 0,
+        "originalGate": "2e88cc8e25a9a68c31ced58121d19957d04f8f96fa7b0cdb91d782a07834aca1",
+        "gate": "6821dbfd067146e9ee35eb7aa41c7285d11a57e0bbf14f201a9343fa3a2c03dc"
+      },
+      "port_directory_replay": {
+        "contract_hash": "e34517ab56b8b4b12615e10967151ac30ef789f445110ac34345d88070835304",
+        "response_schema_hash": "a447785655602815cf97d30196a3ea6446b3ef616643fa205db044095567587b",
+        "port_names": [
+          "downloadPath",
+          "expiresUtc",
+          "fileId",
+          "fileName",
+          "sha256",
+          "sizeBytes",
+          "tenantId"
+        ],
+        "previous_prompt_bytes": 41681,
+        "current_prompt_bytes": 41777,
+        "provider_calls": 0
+      },
+      "dec11_operator_interventions": 18
+    },
+    "six_bound_returns_446": {
+      "planning_revision": 446,
+      "accepted_checkpoints": 22,
+      "planning_observed_seconds": "58861.690655",
+      "execution": "not_started",
+      "blocker": "REPLAN_NO_PROGRESS",
+      "closed_requirements": 0,
+      "total_requirements": 24,
+      "bound_public_outputs": 6,
+      "required_public_outputs": 6,
+      "logical_planning_calls": 176,
+      "admitted_calls_by_phase": {
+        "construction_intent": 4,
+        "construction_local_judge": 49,
+        "construction_select": 21,
+        "construction_implementation": 64,
+        "replan": 20,
+        "construction_draft": 12,
+        "construction_discovery": 6
+      },
+      "planning_http_attempts": 177,
+      "execution_http_attempts": 0,
+      "planning_unresolved_attempts": 1,
+      "planning_known_eur": "10.840489581412502304997234000",
+      "planning_reserved_eur": "1.7339341692789968652037617556",
+      "plan_sha256": "dbe29504fcee49a024eabaff501e368e902217f0adf9316384242510c619e4d8",
+      "statically_inspected_tasks": 185,
+      "dec11_operator_interventions": 19,
+      "amazon_contract_replay": {
+        "run": "amazon-98080f4a-fresh",
+        "rev": 194,
+        "source": "850ae0d6fbae105299d556988dd870d24680ad506710521020f01cc050c8e76d",
+        "id": "cap_490d9e16075cbdca5954ec27",
+        "method": "browser_get_content",
+        "effect": "read",
+        "sourceVersion": "json-v1:1b24584ec5710567878b56f1b78333ab4a464141dc21f4a85b3522a458a7a9b1",
+        "destinationVersion": "json-v1:581c8a6c5023ae2781e8f945258114f67d815fd88ed959ef12b275271bcadd8a",
+        "originalValidationWithNewContract": [],
+        "correctedValidationWithOldContract": [
+          "TASK_INPUT_TYPE /tasks/step_0_first_search/inputs/prefixGroups",
+          "TASK_INPUT_TYPE /tasks/step_1_retry_search/inputs/prefixGroups",
+          "TASK_FIELD_UNKNOWN /tasks/step_4_prefix_decision/condition",
+          "TASK_FIELD_UNKNOWN /tasks/step_4_prefix_decision/condition"
+        ],
+        "correctedValidationWithNewContract": [],
+        "providerCalls": 0,
+        "externalProductRequests": 0
+      }
+    },
+    "final_review_464": {
+      "planning": "final_review",
+      "planning_phase": "review",
+      "planning_revision": 464,
+      "accepted_checkpoints": 23,
+      "closed_requirements": 24,
+      "total_requirements": 24,
+      "bound_public_outputs": 6,
+      "required_public_outputs": 6,
+      "logical_planning_calls": 182,
+      "admitted_calls_by_phase": {
+        "construction_intent": 4,
+        "construction_local_judge": 49,
+        "construction_select": 21,
+        "construction_implementation": 64,
+        "replan": 25,
+        "construction_draft": 12,
+        "construction_discovery": 6,
+        "construction_global_judge": 1
+      },
+      "planning_http_attempts": 183,
+      "elapsed_seconds": "62301.2256457",
+      "planning_elapsed_seconds": "62301.2256457",
+      "planning_unresolved_attempts": 1,
+      "planning_known_eur": "11.228851650378019546376544346",
+      "planning_reserved_eur": "1.7339341692789968652037617556",
+      "artifact_sha256": "f16e13a4fdd342b7912085dd2248a350e873f8b20b2c91c2891c9fc7e68cd208",
+      "plan_sha256": "dbe29504fcee49a024eabaff501e368e902217f0adf9316384242510c619e4d8",
+      "reviewed_tasks": 185,
+      "counted_replans": 13,
+      "dec11_structural_interventions": 17,
+      "dec11_interpretation_reconsiderations": 1,
+      "dec11_clarification_answers": 1,
+      "delegated_test_reviews": 1,
+      "worker": "fc705d99854399e46b4b8436dffdd85d2c888970"
+    },
+    "campaign_before_review_457": {
+      "http_attempts": 5591,
+      "http_known_eur": "244.82306561917693487824139728",
+      "unknown_attempts": 22,
+      "http_reserved_eur": "14.660458991558468459632064888",
+      "application_reservations_eur": "2.9889374735633633391222688776",
+      "execution_reserve_eur": "8.75",
+      "campaign_ceiling_eur": 290,
+      "equal_cold_warm": true
+    },
+    "small_regression_fc705d99": {
+      "results": [
+        42,
+        42,
+        42,
+        42,
+        42,
+        42
+      ],
+      "scripted_requests": 27,
+      "provider_dispatches": 0,
+      "measured_cost_eur": 0,
+      "planning_plus_execution_seconds": 23.1089605,
+      "replans": 0,
+      "scripted_approvals": 6
+    },
+    "first_submitted_form": {
+      "execution": "failed",
+      "deliverable_verified": false,
+      "stop_category": "execution",
+      "execution_http_attempts": 4,
+      "elapsed_seconds": "63270.3143839",
+      "execution_elapsed_seconds": "548.4662555",
+      "execution_source": null,
+      "workflow_run_id": "36643504b94d1807b6fa440aaf933375",
+      "execution_unresolved_attempts": 0,
+      "execution_known_eur": "0.0372556702931956481652222017",
+      "execution_reserved_eur": 0,
+      "workflow": "36643504b94d1807b6fa440aaf933375",
+      "terminal_revision": 285,
+      "original_bytes": 59779,
+      "original_sha256": "3575ae2de83d862376ecd9cdab65948918fe6d4ed673856a0fdcfe0594eed73f",
+      "original_slides_independently_rendered": 8,
+      "vision_reviews": 1,
+      "download_count": 0,
+      "staged_image_released": true,
+      "repair_plan_sha256": "972220b6cbae2920be501cad215b205d65a7b4b6eb08f821207be698ce5abd43",
+      "required_compiler_diagnostics": 0
+    },
+    "second_submitted_form": {
+      "run": "deckcraft-1c890550-r467",
+      "planning_session": "3f69d9200b99406b92f12a596da9159d",
+      "workflow_run_id": "fd75259ff0bf5958f1aef6bdd2a783b9",
+      "source_revision_imported": 467,
+      "reviewed_revision": 26,
+      "reviewed_artifact_sha256": "b8397d43141d8233e2a40db2e96ea8ce6673f0137f5d5790b55f48da2bad6e39",
+      "accepted_checkpoints": 4,
+      "requirements_closed": 26,
+      "requirements_total": 26,
+      "bound_public_outputs": 6,
+      "required_public_outputs": 6,
+      "scoped_revisions": 3,
+      "replan_phase_calls": 1,
+      "delegated_artifact_reviews": 1,
+      "reviewed_tasks": 201,
+      "planning_http_attempts": 7,
+      "planning_known_eur": "0.8463027844366586760095887886",
+      "planning_elapsed_seconds": "1184.476704",
+      "execution_http_attempts": 35,
+      "execution_known_eur": "0.2081689101973077632306841233",
+      "execution_elapsed_seconds": "2070.2615921",
+      "overall_elapsed_seconds": "3521.5163265",
+      "unresolved_http_attempts_this_run": 0,
+      "original_sha256": "3575ae2de83d862376ecd9cdab65948918fe6d4ed673856a0fdcfe0594eed73f",
+      "native_slides_rendered": 8,
+      "vision_receipts_matched_to_render_digests": 8,
+      "initial_findings": 15,
+      "terminal_failure": "CONTRACT_UNSATISFIED lost_regex_escape while extracting the shape.resize signature",
+      "corrected_pptx_saved": false,
+      "caller_downloads": 0,
+      "staged_image_released": true
+    },
+    "campaign_after_second_form": {
+      "http_attempts": 5638,
+      "known_eur": "246.10332562286493045264670824",
+      "unresolved_http_attempts": 22,
+      "unresolved_http_reservations_eur": "14.660458991558468459632064888",
+      "supplement_http_exposure_eur": "23.90922690392771528674165604",
+      "retained_application_reservations_eur": "2.9889374735633633391222688776",
+      "execution_verification_reserve_eur": "8.75",
+      "available_for_new_planning_eur": "4.35183562250892137413607508"
+    },
+    "third_submitted_form": {
+      "run": "deckcraft-1c890550-r29",
+      "session_id": "12d46b42beea44fb80de62e8a7075912",
+      "workflow_run_id": "e779fb29a19a08fa01b692a30673e7a6",
+      "planning_revision": 25,
+      "accepted_checkpoints": 3,
+      "closed_requirements": 28,
+      "total_requirements": 28,
+      "bound_public_outputs": 6,
+      "required_public_outputs": 6,
+      "logical_planning_calls": 7,
+      "admitted_calls_by_phase": {
+        "construction_intent": 3,
+        "construction_local_judge": 3,
+        "construction_global_judge": 1
+      },
+      "planning_http_attempts": 7,
+      "execution_http_attempts": 31,
+      "elapsed_seconds": "3101.4045578",
+      "planning_elapsed_seconds": "675.4813207",
+      "execution_elapsed_seconds": "2202.1662179",
+      "planning_known_eur": "0.8604162825004609994468006638",
+      "execution_known_eur": "0.2201272358473169832196201362",
+      "planning_reserved_eur": 0,
+      "execution_reserved_eur": 0,
+      "execution": "failed",
+      "deliverable_verified": false,
+      "imported_saved_revision": 29,
+      "reviewed_tasks": 236,
+      "reviewed_artifact_sha256": "3f0a6e0cf92e223b8375dc13d00ce4ffd16e14989ed50e0178514aabf9b29f1f",
+      "operator_scoped_revision_at": [
+        0,
+        10,
+        14
+      ],
+      "delegated_artifact_reviews": 1,
+      "initial_findings": [
+        1,
+        6,
+        0,
+        1,
+        2,
+        1,
+        3,
+        1
+      ],
+      "render_digest_matched_receipts": 8,
+      "successful_edits": [
+        "set_text",
+        "chart.data",
+        "shape.fill"
+      ],
+      "failure_task": "/tasks/validate_observed_colour",
+      "failure_source": {
+        "proposed": null
+      },
+      "mapping_attempts_at_failure": 2,
+      "caller_downloads": 0,
+      "staged_image_released": true
+    },
+    "fourth_submitted_form": {
+      "run": "deckcraft-1c890550-r15",
+      "planning_revision": 17,
+      "accepted_checkpoints": 3,
+      "closed_requirements": 32,
+      "total_requirements": 32,
+      "bound_public_outputs": 6,
+      "required_public_outputs": 6,
+      "logical_planning_calls": 5,
+      "admitted_calls_by_phase": {
+        "construction_intent": 3,
+        "construction_local_judge": 1,
+        "construction_global_judge": 1
+      },
+      "planning_http_attempts": 5,
+      "execution_http_attempts": 50,
+      "elapsed_seconds": "3590.3970381",
+      "planning_elapsed_seconds": "342.2089007",
+      "execution_elapsed_seconds": "2989.2745801",
+      "source": "1c890550c8eb975ee1c774df2dbdabda1820253e",
+      "workflow_run_id": "38ae146568aa706247b18650671aad8f",
+      "planning_known_eur": "0.4504310344827586206896551725",
+      "execution_known_eur": "0.4447399963120044255946892864",
+      "planning_reserved_eur": 0,
+      "execution_reserved_eur": 0,
+      "reviewed_tasks": 225,
+      "working_files": {
+        "before": "991608ae3cd7120b8f9626cc10cc3d446b3f68c98ab32a947f2f189ace32a575",
+        "after": "810e2a50d8bccdad71ea185547326255246f8a6bf6bdb98e311ebcdad2c61c56"
+      },
+      "independently_reopened_slides": {
+        "before": 8,
+        "after": 8
+      },
+      "initial_findings": [
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "corrected_findings": [
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0
+      ],
+      "dated_visual_receipts": 16,
+      "publication_calls": 0,
+      "caller_downloads": 0,
+      "scoped_revisions": 1,
+      "delegated_artifact_reviews": 1,
+      "mapping_attempts_at_failure": 2
+    },
+    "campaign_after_fourth_form": {
+      "http_attempts": 5735,
+      "settled_eur": "248.32457308736797304899559285",
+      "reserved_http_eur": "14.660458991558468459632064888",
+      "unresolved_attempts": 22,
+      "retained_application_eur": "2.9889374735633633391222688776",
+      "verification_reserve_eur": "8.75",
+      "planning_headroom_eur": "2.13058815800587877778719068"
+    },
+    "small_regression_1c890550": {
+      "results": [42, 42, 42, 42, 42, 42],
+      "scripted_requests": 27,
+      "scripted_approvals": 6,
+      "provider_dispatches": 0,
+      "cost_eur": 0,
+      "replans": 0,
+      "planning_plus_execution_seconds": "13.0993115"
+    }
+  },
+  "dec11_delivery": {
+    "recorded_utc": "2026-12-11",
+    "qualified_source": "4d1a1a20dc4d6d8e6c27d45b4e91f7e4a03bc58f",
+    "deckcraft": {
+      "run": "deckcraft-4d1a1a20-r20b",
+      "revision": 9,
+      "accepted_checkpoints": 1,
+      "requirements_closed": 0,
+      "requirements_total": 34,
+      "public_outputs_bound": 6,
+      "public_outputs_total": 6,
+      "approved_fresh_forms": 0,
+      "planning_logical_calls": 4,
+      "planning_http_attempts": 3,
+      "planning_cost_eur": "0.0328185506177392587128895445",
+      "elapsed_seconds": "131.41664",
+      "imported_saved_revision": 20,
+      "scoped_repair_proposals": 1,
+      "execution_calls": 0,
+      "caller_downloads": 0,
+      "pending_review": "construction_local_judge",
+      "prepared_wire_attempts": 0,
+      "application_reservation_eur": "2.2540064695009242144177449169",
+      "required_supplement_eur": "40.152013722871864168921273271",
+      "frozen_request_sha256": "7033d4bf62f84a20c84e4f63babc97f86aade4d3938f23901dea7b5d30d73d1f",
+      "refusal_evidence_sha256": "f99e24d8470b855715a9efd00534d8238617cc84036de0b3bfd18268e3b951f7",
+      "previous_working_pair": {
+        "before_sha256": "991608ae3cd7120b8f9626cc10cc3d446b3f68c98ab32a947f2f189ace32a575",
+        "after_sha256": "810e2a50d8bccdad71ea185547326255246f8a6bf6bdb98e311ebcdad2c61c56",
+        "reopened_slides": 16,
+        "vision_receipts": 16,
+        "unresolved_final_palette_findings": 3
+      }
+    },
+    "amazon_direct": {
+      "original_query": "chaussure geox homme 45",
+      "source_policy": "amazon-observed-first-products-v12",
+      "verified_ordered_occurrences": 10,
+      "open_business_outputs": 0,
+      "historical_owner_open_requirements": 7,
+      "browser_calls": 17,
+      "source_calls": 2,
+      "source_resolution_calls": 4,
+      "detail_calls": 10,
+      "close_calls": 1,
+      "document_calls": 3,
+      "initial_download_http": 500,
+      "recovered_download_http": 200,
+      "renewed_uploads": 0,
+      "campaign_provider_calls": 0,
+      "campaign_charge_eur": 0,
+      "elapsed_seconds": "708.776754",
+      "operator_approvals": 0,
+      "plan_repairs": 0,
+      "workbook_bytes": 3267,
+      "workbook_sha256": "b19c9055ffc486457779e8e93ae268e66b99aac90f3db91b4178da166ffba082",
+      "publication_id": "e5716175e5694cfea373aa5f507dab94",
+      "source_and_products_proof_sha256": "e7ef38144a9990632483272effe03bb423a8459e8d08fb28ae0e33de6f6e5c8b",
+      "cell_references_sha256": "de0121f3a7860edadf105fc803fec74e00bea60bc6b9c838e833488e2d4fee70",
+      "independent_reopen_sha256": "988b8cb836414244b99ae10cfecfc56d37e57e1ab94d7a56ce08fb15841ea01a"
+    },
+    "slimfaas_direct": {
+      "base": "9acf00097accc10c00fb9e14e18b096f2aaf23b5",
+      "head": "37bc8aa5c7654ea747b712dc9fbc7795187c22aa",
+      "read_paths": 8,
+      "changed_paths": 8,
+      "findings": 2,
+      "upstream_tests_passed": 4,
+      "isolated_checks": 2,
+      "open_business_outputs": 0,
+      "campaign_provider_calls": 0,
+      "campaign_charge_eur": 0,
+      "elapsed_seconds": "379.7567153",
+      "operator_clone_approvals": 1,
+      "plan_repairs": 0,
+      "clone_removed_from_workspace": true,
+      "cleanup": "Windows Recycle Bin",
+      "report_sha256": "90ee784fee3100d0c86656e31874853dd126e35f8da0549754d3ea78247b0788",
+      "anchored_finding_fingerprints": [
+        "324bae609e845d54fcb4f697eaac6a31e075da0835c7b6f839dcb2d68d819c2c",
+        "752476ddb8d3f7ef22452edb603441df1ab2b9e2601c381ee9a1c77487bfa9d5"
+      ]
+    },
+    "small_regression": {
+      "source": "4d1a1a20dc4d6d8e6c27d45b4e91f7e4a03bc58f",
+      "outputs": [
+        42,
+        42,
+        42,
+        42,
+        42,
+        42
+      ],
+      "scriptedRequests": 27,
+      "planningPlusExecutionSeconds": "7.5406748",
+      "scriptedApprovals": 6,
+      "replans": 0,
+      "providerDispatches": 0,
+      "costEur": 0
+    },
+    "funding": {
+      "campaign_ceiling_eur": "290",
+      "supplement_ceiling_eur": "40",
+      "campaign_http_attempts": 5738,
+      "campaign_settled_eur": "248.35739163798571230770848241",
+      "uncertain_http_attempts": 22,
+      "uncertain_http_reservations_eur": "14.660458991558468459632064888",
+      "supplement_http_exposure_eur": "26.163292919048497141803429988",
+      "older_application_reservations_eur": "2.9889374735633633391222688776",
+      "new_application_reservation_eur": "2.2540064695009242144177449169",
+      "retained_application_reservations_eur": "5.2429439430642875535400137945",
+      "protected_execution_and_verification_eur": "8.75",
+      "supplement_after_all_reservations_eur": "-0.1562368621127846953434437825",
+      "admissible_new_planning_eur": 0,
+      "global_available_balance": null,
+      "financial_audit_sha256": "5fa13dd686f9b7f8c4634f5939f379ed2fdbfa1cab2b63daf3f4b4de6ddd050b"
+    },
+    "small_regression_latest": {
+      "plannerAssemblySha256": "5784710d067483817a8c80e57e4d9e209afb1f1d757b4f9f8de7ce8c86eeebb7",
+      "outputs": [
+        42,
+        42,
+        42,
+        42,
+        42,
+        42
+      ],
+      "scriptedRequests": 27,
+      "planningPlusExecutionSeconds": "86.4547014",
+      "scriptedApprovals": 6,
+      "replans": 0,
+      "providerDispatches": 0,
+      "costEur": 0,
+      "source": "b2a8a1d7a3e6f852c12235c8a07c0fa27d7976a7"
+    },
+    "compact_review_validation": {
+      "source": "b2a8a1d7a3e6f852c12235c8a07c0fa27d7976a7",
+      "old_bytes": 279080,
+      "new_bytes": 269650,
+      "references": 37,
+      "actions": 240,
+      "scopes": 198,
+      "canonical_review_sha256": "c35568e5345ba13c2a75fef595b12da11b9752700a6e8e81540804b4f189bf1c",
+      "response_schema_sha256": "29b1153614897f39173d711803ce6dcd1a6b880a8f0dacff1e6821ae295c4111",
+      "frozen_prompt_sha256": "2d6ef5ff4ffa57ca218a716056e105e0a05f20956fb075be049050ab67895b21",
+      "provider_calls": 0
+    }
+  }
+}

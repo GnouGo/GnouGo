@@ -61,7 +61,8 @@ public sealed partial class CompactDiscoveryProtocolTests
         var context = Context(request);
         var firstPage = context["knownOperations"]!["items"]!.AsArray();
         Assert.DoesNotContain(firstPage, row => row?["name"]?.ToString() == "read_4");
-        var operations = PlanningCompactConstruction.SelectionOperationIds(state);
+        var operations = PlanningCompactConstruction.ImplementationDecision(state, PlanningCompactConstruction.ImplementationContext(state))
+            .Operations.Select(operation => operation.Id).ToArray();
         Assert.Contains("operation_4", operations);
         Assert.Equal(allowed, operations.Contains("operation_8"));
         PlanningCompactConstruction.ValidateKnownSelection(state, ["operation_4"], request);

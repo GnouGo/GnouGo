@@ -1,0 +1,53 @@
+{
+  "order": {
+    "script": "({indices:source.receipts.flatMap(r=>m.parse(r).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result)).map(s=>s.index),notes:source.receipts.flatMap(r=>m.parse(r).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result)).filter(s=>m.has(s,'notes')).map(s=>s.notes),documentIndices:source.document.slides.map(s=>s.index)})",
+    "fields": [
+      "indices",
+      "notes",
+      "documentIndices"
+    ]
+  },
+  "text": {
+    "script": "({title:m.parse(source.titleReceipt).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).filter(s=>m.has(s,'title')).map(s=>s.title).slice(0,1),illustrationSlideText:m.parse(source.pictureReceipt).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>m.has(x,'placeholder')&&m.test(x.placeholder,'^obj$')&&m.has(x,'text')).map(x=>x.text).slice(0,1),accentedSlideText:m.parse(source.exampleReceipt).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>m.has(x,'placeholder')&&m.test(x.placeholder,'^obj$')&&m.has(x,'text')).map(x=>x.text).slice(0,1),summarySlideText:m.parse(source.summaryReceipt).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>m.has(x,'placeholder')&&m.test(x.placeholder,'^obj$')&&m.has(x,'text')).map(x=>x.text).slice(0,1)})",
+    "fields": [
+      "title",
+      "illustrationSlideText",
+      "accentedSlideText",
+      "summarySlideText"
+    ]
+  },
+  "chart": {
+    "script": "({chartTitle:m.parse(source.receipt).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>m.has(x,'chart')).map(x=>x.chart.title).slice(0,1),seriesName:m.parse(source.receipt).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>m.has(x,'chart')).flatMap(x=>x.chart.series.slice(0,1)).map(y=>y.name).slice(0,1),categories:m.parse(source.receipt).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>m.has(x,'chart')).flatMap(x=>x.chart.categories),values:m.parse(source.receipt).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>m.has(x,'chart')).flatMap(x=>x.chart.series.slice(0,1)).flatMap(y=>y.values),chartType:m.parse(source.receipt).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>m.has(x,'chart')).map(x=>x.chart.type).slice(0,1),chartKinds:m.parse(source.receipt).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>m.has(x,'chart')).map(x=>x.kind)})",
+    "fields": [
+      "chartTitle",
+      "seriesName",
+      "categories",
+      "values",
+      "chartType",
+      "chartKinds"
+    ]
+  },
+  "table": {
+    "script": "({table:m.parse(source.receipt).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>m.has(x,'table')).flatMap(x=>x.table.cells),tableKinds:m.parse(source.receipt).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>m.has(x,'table')).map(x=>x.kind)})",
+    "fields": [
+      "table",
+      "tableKinds"
+    ]
+  },
+  "objects": {
+    "script": "({stageKinds:m.parse(source.stage).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>!m.has(x,'placeholder')&&m.has(x,'text')&&m.test(x.text,'\\\\S')).map(x=>x.kind),stageTexts:m.parse(source.stage).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>!m.has(x,'placeholder')&&m.has(x,'text')&&m.test(x.text,'\\\\S')).map(x=>x.text),pictureKinds:m.parse(source.picture).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>m.test(x.kind,'^picture$')).map(x=>x.kind)})",
+    "fields": [
+      "stageKinds",
+      "stageTexts",
+      "pictureKinds"
+    ]
+  },
+  "diagram": {
+    "script": "({diagramKinds:m.parse(source.receipt).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>!m.has(x,'placeholder')&&m.has(x,'text')&&m.test(x.text,'\\\\S')).map(x=>x.kind),diagramTexts:m.parse(source.receipt).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>!m.has(x,'placeholder')&&m.has(x,'text')&&m.test(x.text,'\\\\S')).map(x=>x.text),linePresets:m.parse(source.receipt).sourceObservations.filter(o=>m.has(o,'inspection')).map(o=>m.parse(o.inspection).result).flatMap(s=>s.shapes).filter(x=>m.has(x,'preset')&&m.test(x.preset,'^line')).map(x=>x.preset)})",
+    "fields": [
+      "diagramKinds",
+      "diagramTexts",
+      "linePresets"
+    ]
+  }
+}

@@ -68,7 +68,7 @@ internal static class PlanningModelRecovery
     }
 
     internal static async Task PrepareAsync(PlanningSession state, IKeyVaultRecordStore records,
-        LLMUsageBudgetLimits limits, IModelUsageCostEstimator estimator, IExchangeRateProvider exchangeRates, CancellationToken ct)
+        LLMUsageBudgetLimits limits, IModelUsageCostEstimator estimator, IExchangeRateProvider exchangeRates, CancellationToken ct, bool reissueInterrupted = false)
     {
         if (state.SchemaVersion != 11 || state.Status != PlanningStatus.Stopped || state.PendingCall is not { } pending)
             throw new PlanningConflictException("Only a stopped pending model request can be retried.");
@@ -80,6 +80,11 @@ internal static class PlanningModelRecovery
         if (await records.GetAsync(PlanningModelJournal.Collection, tenant, key, author, ct) is not null)
         {
             // A late durable receipt is replayed under the original identity without another charge.
+            if (reissueInterrupted)
+            {
+                await ResumeAsync(state, records, pending.Id, ct, limits);
+                return;
+            }
             await RestoreUsageAsync(state, records, ct, limits);
             state.Status = PlanningStatus.Generating; ClearTransportDiagnostics(state); return;
         }
@@ -95,7 +100,21 @@ internal static class PlanningModelRecovery
         var journal = new PlanningHttpModelJournal(records, budget,
             state.Request, pending.Request, estimator, PlanningModelJournal.HttpCollection, author,
             PlanningDispatchDeadline.Resolve(state.Request, state.ActiveMilliseconds));
-        await journal.VerifyRecoveryAsync(ct);
+        if (reissueInterrupted)
+        {
+            if (state.ApprovedHash is not null || state.SavedAgentId is not null || state.PendingQuestions is not null ||
+                state.Diagnostics.Where(d => d.Required).ToArray() is not [{ Code: "MODEL_DISPATCH_UNVERIFIABLE" }] ||
+                state.RequestMeasurements?.SingleOrDefault(m => m.RequestId == pending.Id) is not
+                    { Admission: "admitted", Result: "no_retained_completion", ReissuedFrom: null } measurement ||
+                measurement.RequestHash != PlanningGraphCompiler.Fingerprint(issued.Value) || measurement.Phase != pending.Purpose)
+                throw new PlanningConflictException("A single interrupted planning decision and its exact issued measurement are required.");
+            await journal.VerifyInterruptedReissueAsync(ct);
+            measurement.Result = PlanningRequestMeasurement.InterruptedReissue;
+            state.PendingCall = null;
+            PlanningInspection.Record(state, pending.Purpose, measurement.Result,
+                "The provider reported overload. Reissue from accepted work with a fresh reservation.", pending.Id);
+        }
+        else await journal.VerifyRecoveryAsync(ct);
         state.Status = PlanningStatus.Generating;
         ClearTransportDiagnostics(state);
     }

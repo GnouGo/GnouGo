@@ -14,6 +14,22 @@ public sealed partial class EfPlanningSessionStore
 {
     internal const string Expired = "agent-expired-planning-v1";
 
+    // A protected staged import can copy a saved plan while its committed
+    // payload still exists. Never resume the source or read through a sweep fence.
+    internal async Task<PlanningSession?> ReadSavedBaselineAsync(string tenant, string id, long revision, CancellationToken ct)
+    {
+        ValidateKey(tenant, id);
+        await using var write = await PlanningSessionLease.AcquireWriteAsync(contexts, tenant, id, ct);
+        if (await records.GetAsync(Expired, tenant, id, Author, ct) is not null ||
+            await ReadHeadAsync(records, tenant, id, ct) is not
+                { Status: PlanningStatus.Saved, Retention: { PolicyVersion: OwnerRetentionPolicy.CurrentVersion, Phase: OwnerRetention.Terminal } } head ||
+            head.Revision != revision || !head.Retention.IsDue(_policy.Clock.GetUtcNow())) return null;
+        var source = (await InspectAsync(records, head.Index(), ct, head.Retention)).Session;
+        return source is { Status: PlanningStatus.Saved, SavedAgentId.Length: > 0, ApprovedHash.Length: > 0,
+            PendingCall: null, PendingQuestions: null, Construction.Candidate: null } &&
+            source.ApprovedHash == source.ComputeArtifactHash() ? source : null;
+    }
+
     // The offline accounting inspector holds the owner lease. This path supplies no command or save authority.
     internal async Task<PlanningSession?> ReadEvidenceAsync(string tenant, string id, CancellationToken ct)
     {

@@ -102,9 +102,16 @@ public sealed class CopilotExecutionBounds(int maxModelCalls, long maxTotalToken
         }
     }
     /// <summary>Every pre-tool admission must have a matching post-tool observation before closure.</summary>
-    public bool ToolAdmissionsObserved(int observedCalls)
+    public bool ToolAdmissionsObserved(int observedCalls) => ToolAdmissionsObserved(observedCalls, null);
+
+    public bool ToolAdmissionsObserved(IReadOnlyList<CopilotToolExecutionObservation> events)
+        => ToolAdmissionsObserved(events.Count, events);
+
+    private bool ToolAdmissionsObserved(int count, IReadOnlyList<CopilotToolExecutionObservation>? events)
     {
-        lock (_operationsGate) return _stopped && !_unpairedSdkCompletion && _sdkAdmissions == observedCalls && _sdkActive.Values.All(n => n == 0);
+        lock (_operationsGate)
+            return _stopped && !_unpairedSdkCompletion && _sdkAdmissions == count && _sdkActive.Values.All(n => n == 0) &&
+                AdaptiveActions?.RefusalsObserved(events) != false;
     }
 
     internal IDisposable EnterHostOperation(string tool)

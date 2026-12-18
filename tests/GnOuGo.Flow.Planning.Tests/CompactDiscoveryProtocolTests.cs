@@ -881,6 +881,29 @@ public sealed partial class CompactDiscoveryProtocolTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ExactAcceptedImportCanSupplyItsExplicitPublicCommitment(bool selectedExactPort)
+    {
+        var (state, _) = await Ready();
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.OperationIds = ["inspect"];
+        step.OutputNames = ["report"];
+        step.Inputs = [new() { Kind = "output", Source = "existing", Port = selectedExactPort ? "output" : "another" }];
+        state.Requirements!.Outputs = [new() { Name = "report", Type = new() { Kind = "string" } }];
+        state.Plan ??= new();
+        state.Plan.Root.Tasks.Add(new() { Id = "existing", Kind = "operation", Operation = "inspect" });
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        var extension = new PlanningConstructionExtension { Scope = "/root" };
+        PlanningConstruction.AssembleBindings(state, extension,
+            [new() { RequirementId = step.RequirementIds.Single(), Operation = "inspect", Result = new("output", "report") }]);
+        Assert.Equal(selectedExactPort, extension.Outputs.Count == 1);
+        if (selectedExactPort) Assert.True(TaskPlanRevisions.Same(step.Inputs[0], extension.Outputs[0].Value));
+        Assert.Equal(baseline, PlanningConstruction.Hash(state.Plan));
+        Assert.Empty(extension.Tasks);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task ExplicitResultBindsOnlyAnUnambiguousRootInvocation(bool secondInvocation)
     {
         var (state, _) = await Ready();
@@ -972,14 +995,18 @@ public sealed partial class CompactDiscoveryProtocolTests
         var page = state.Construction!.Evidence![secondAddress]!;
         presented.AddRange(page["items"]!.AsArray().Select(item => item!["id"]!.ToString() + "@" + item["version"]!.ToString()));
         var description = page["items"]![0]!["descriptionEvidence"]!.ToString();
+        var calls = runtime.Calls.Count;
+        state = await Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Empty(state.Diagnostics);
+        Assert.Equal(calls, runtime.Calls.Count);
+        Assert.Equal(2, state.Construction!.Evidence!.Count);
+        Assert.NotNull(state.Construction.Evidence[thirdAddress]);
+        Assert.Empty(state.Construction.Compact!.CurrentStep!.OperationIds);
         runtime.Respond = (request, _) => Wire(request, Evidence(description));
         state = await Advance(PlannerFixture.Clone(state), runtime);
         Assert.Empty(state.Diagnostics);
-        Assert.Equal(2, state.Construction!.Evidence!.Count);
-        Assert.Equal(thirdAddress, PlanningCompactConstruction.DiscoveryContext(state)["directoryEvidence"]!["operations"]!.ToString());
-        runtime.Respond = (request, _) => Wire(request, Evidence(Context(request)["directoryEvidence"]!["operations"]!.ToString()));
-        state = await Advance(PlannerFixture.Clone(state), runtime);
-        Assert.Empty(state.Diagnostics);
+        Assert.Equal(3, state.Construction!.Evidence!.Count);
+        Assert.NotNull(state.Construction.Evidence[description]);
         page = state.Construction!.Evidence![thirdAddress]!;
         presented.AddRange(page["items"]!.AsArray().Select(item => item!["id"]!.ToString() + "@" + item["version"]!.ToString()));
         Assert.Equal(expected, presented);

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text.Json;
 using GnOuGo.Mcp.Core;
 using Microsoft.Extensions.Options;
@@ -9,7 +10,8 @@ using ModelContextProtocol.Server;
 
 namespace GnOuGo.Document.Mcp;
 
-public sealed record DocumentPublication(string DownloadPath, string FileName, long SizeBytes, DateTimeOffset ExpiresUtc);
+public sealed record DocumentPublication(string DownloadPath, string FileName, long SizeBytes, DateTimeOffset ExpiresUtc,
+    string Sha256, string FileId, string TenantId);
 
 [McpServerToolType]
 public sealed class DocumentPublicationTools(DocumentPolicy policy, IOptions<DocumentServerSettings> options)
@@ -22,7 +24,7 @@ public sealed class DocumentPublicationTools(DocumentPolicy policy, IOptions<Doc
 
     [McpMeta("gnougo", JsonValue = McpEffectMetadata.Write)]
     [McpServerTool(Name = "document_publish", UseStructuredContent = true, OutputSchemaType = typeof(DocumentPublication)),
-     Description("Stream one existing, host-authorized workspace file to the local Files service. Before returning downloadPath, verify the HTTP 201 receipt's sizeBytes against the opened source stream length, its file name and tenant against the upload, and its file ID. Return the same-origin path, file name, verified byte count and expiry.")]
+     Description("Publish one host-granted workspace file. Files reopens its tenant-owned stored object and verifies the actual bytes before issuing a receipt. Match SHA-256 and length against the uploaded source, tenant, file name and ID before returning the same-origin downloadPath, sha256, sizeBytes, identity and expiry. A failed or uncertain publication returns no download reference.")]
     public async Task<DocumentPublication> PublishAsync(
         [Description("Exact authorized file path relative to the workspace root.")] string filePath, CancellationToken ct)
     {
@@ -45,7 +47,10 @@ public sealed class DocumentPublicationTools(DocumentPolicy policy, IOptions<Doc
         await using var stream = info.Open(FileMode.Open, FileAccess.Read, FileShare.Read);
         var size = stream.Length;
         if (size > policy.MaxFileSizeBytes) throw new McpException("The file exceeds the authorized size limit.");
-        using var content = new StreamContent(stream);
+        using var hash = SHA256.Create();
+        using var hashingStream = new CryptoStream(stream, hash, CryptoStreamMode.Read, leaveOpen: true);
+        using var content = new StreamContent(hashingStream);
+        content.Headers.ContentLength = size;
         content.Headers.ContentType = new MediaTypeHeaderValue(info.Extension.ToLowerInvariant() switch
         {
             ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -55,14 +60,29 @@ public sealed class DocumentPublicationTools(DocumentPolicy policy, IOptions<Doc
             _ => "application/octet-stream"
         });
         var upload = new Uri(origin, "api/files?fileName=" + Uri.EscapeDataString(info.Name) + "&tenantId=" + Uri.EscapeDataString(settings.FilesTenantId));
-        using var response = await Files.PostAsync(upload, content, ct);
-        if (response.StatusCode != HttpStatusCode.Created) throw new McpException("Files did not accept the publication.");
+        using var response = await PostOnceAsync(upload, content, ct);
+        if (response.StatusCode != HttpStatusCode.Created)
+            throw new McpException($"Files returned HTTP {(int)response.StatusCode} without a verified publication. Reconcile this attempt before uploading again.");
         using var receipt = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct));
         var result = receipt.RootElement;
-        if (result.GetProperty("id").GetString() is not { Length: 32 } id || !id.All(char.IsAsciiHexDigitLower) ||
-            result.GetProperty("tenantId").GetString() != settings.FilesTenantId ||
-            result.GetProperty("fileName").GetString() != info.Name || result.GetProperty("sizeBytes").GetInt64() != size)
+        var digest = Convert.ToHexStringLower(hash.Hash ?? throw new McpException("The complete upload was not read."));
+        if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty("id", out var fileId) ||
+            fileId.GetString() is not { Length: 32 } id || !id.All(char.IsAsciiHexDigitLower) ||
+            !result.TryGetProperty("tenantId", out var tenantId) || tenantId.GetString() != settings.FilesTenantId ||
+            !result.TryGetProperty("fileName", out var fileName) || fileName.GetString() != info.Name ||
+            !result.TryGetProperty("sizeBytes", out var sizeBytes) || !sizeBytes.TryGetInt64(out var length) || length != size ||
+            !result.TryGetProperty("sha256", out var sha256) || sha256.GetString() != digest ||
+            !result.TryGetProperty("expiresUtc", out var expiration) || !expiration.TryGetDateTimeOffset(out var expiry) || expiry <= DateTimeOffset.UtcNow)
             throw new McpException("The Files receipt does not match the submitted file and tenant.");
-        return new("/api/files/" + id, info.Name, size, result.GetProperty("expiresUtc").GetDateTimeOffset());
+        return new("/api/files/" + id, info.Name, size, expiry, digest, id, settings.FilesTenantId);
+    }
+
+    private static async Task<HttpResponseMessage> PostOnceAsync(Uri upload, HttpContent content, CancellationToken ct)
+    {
+        try { return await Files.PostAsync(upload, content, ct); }
+        catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            throw new McpException("Files publication outcome is unknown. Reconcile the original invocation before another upload.", ex);
+        }
     }
 }

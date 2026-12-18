@@ -39,13 +39,18 @@ public sealed class FileStorageService
         var expires = now.Add(ttl);
         var file = await _files.UploadAsync(tenant, context.Request.Body,
             context.Request.ContentType ?? MediaTypeNames.Application.Octet, ResolveFileName(context.Request), expires, cancellationToken);
+        // Copy authenticates the tenant manifest, exact stored length, frames and plaintext digest.
+        // Keep the new upload out of the public index until the stored object has passed readback.
+        var stored = await _files.CopyVerifiedAsync(tenant, file.Id, null, Stream.Null, cancellationToken);
+        if (stored is null || stored != file)
+            throw new InvalidDataException("The stored file could not be verified against the upload.");
         var record = new FileRecord
         {
             Id = file.Id, TenantId = tenant, StoredFileName = "encrypted-v2",
             CreatedUtc = now, ExpiresUtc = expires, SizeBytes = file.Size
         };
         await _metadata.InsertAsync(record, cancellationToken);
-        return ToUploadResponse(Describe(record, file), context.Request, now);
+        return ToUploadResponse(Describe(record, stored), stored.Digest, context.Request, now);
     }
 
     private static FileRecord Describe(FileRecord record, StoredFile file)
@@ -156,7 +161,7 @@ public sealed class FileStorageService
         return Path.GetFileName(fileName.Trim().Trim('"'));
     }
 
-    private FileUploadResponse ToUploadResponse(FileRecord record, HttpRequest request, DateTimeOffset now)
+    private FileUploadResponse ToUploadResponse(FileRecord record, string verifiedDigest, HttpRequest request, DateTimeOffset now)
     {
         return new FileUploadResponse(
             record.Id,
@@ -167,6 +172,6 @@ public sealed class FileStorageService
             record.CreatedUtc,
             record.ExpiresUtc,
             Math.Max(0, (long)(record.ExpiresUtc - now).TotalSeconds),
-            FilesLinks.DownloadUrl(_options.PublicBaseUrl, request, record.Id));
+            FilesLinks.DownloadUrl(_options.PublicBaseUrl, request, record.Id), verifiedDigest);
     }
 }

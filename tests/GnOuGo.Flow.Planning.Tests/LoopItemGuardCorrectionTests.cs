@@ -123,6 +123,70 @@ public sealed class LoopItemGuardCorrectionTests
         Assert.Null(state.ApprovedHash);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExistingBooleanConjunctPermitsMechanicalPresenceCheckWithoutNewGeneration(bool nested)
+    {
+        var (state, runtime) = await Fixture(extraFlag: nested);
+        var candidate = state.Construction!.Candidate!;
+        var loop = candidate.Plan.Root.Tasks.Single(t => t.Id == "loop");
+        loop.Body!.Tasks.Single().Requires = new() { Kind = "predicate", Predicate = "and",
+            Items = [Field("reference"), Field("allowed")] };
+        var expected = Conjunction(Field("allowed"));
+        if (nested)
+        {
+            loop.Body.Tasks.Single().Requires = WithFlag(loop.Body.Tasks.Single().Requires!);
+            expected = WithFlag(expected);
+        }
+        candidate.Hash = PlanningConstruction.Hash(candidate.Plan);
+        candidate.Diagnostics = TaskPlanCompiler.ValidateConstruction(candidate.Plan, state.Catalog!, state.Request,
+            candidate.OpenScopes.ToHashSet(StringComparer.Ordinal)).Diagnostics.ToList();
+        state.Diagnostics = [.. candidate.Diagnostics];
+        Assert.Contains(candidate.Diagnostics, d => d.Code == "TASK_CONDITION_TYPE" && d.Location == Path);
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        runtime.Respond = (_, _) => throw new InvalidOperationException("The selected Boolean condition is already explicit.");
+        state = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Empty(state.Diagnostics);
+        Assert.Empty(runtime.Calls);
+        Assert.Equal(0, state.ModelCalls);
+        Assert.Equal(1, state.ReplanAttempts);
+        Assert.Equal(baseline, PlanningConstruction.Hash(state.Plan));
+        Assert.Null(state.ApprovedHash);
+        Assert.False(state.Construction!.Candidate!.BusinessReviewed);
+        var corrected = state.Construction.Candidate.Plan;
+        Assert.True(TaskPlanRevisions.Same(expected, new TaskPlanSymbols(corrected).Values[Path].Value));
+        Assert.Empty(new TaskPlanCompiler().Compile(corrected, state.Catalog!, state.Request).Diagnostics);
+
+        static TaskValue WithFlag(TaskValue inner) => new() { Kind = "predicate", Predicate = "and", Items = [inner, Field("enabled")] };
+    }
+
+    [Fact]
+    public async Task IndependentDiagnosedConjunctionsAreRecompiledTogetherWithoutDispatch()
+    {
+        var (state, runtime) = await Fixture();
+        var candidate = state.Construction!.Candidate!;
+        var body = candidate.Plan.Root.Tasks.Single(t => t.Id == "loop").Body!;
+        body.Tasks.Single().Requires = new() { Kind = "predicate", Predicate = "and", Items = [Field("reference"), Field("allowed")] };
+        body.Tasks.Add(new() { Id = "again", Kind = "value", Objective = "Validate the same item before reuse.",
+            Requires = new() { Kind = "predicate", Predicate = "and", Items = [Field("reference"), Field("allowed")] },
+            Outputs = [new("result", new() { Kind = "number", Number = 1 })] });
+        candidate.TaskIds.Add("again");
+        candidate.Hash = PlanningConstruction.Hash(candidate.Plan);
+        candidate.Diagnostics = TaskPlanCompiler.ValidateConstruction(candidate.Plan, state.Catalog!, state.Request,
+            candidate.OpenScopes.ToHashSet(StringComparer.Ordinal)).Diagnostics.ToList();
+        state.Diagnostics = [.. candidate.Diagnostics];
+        Assert.Equal(2, candidate.Diagnostics.Select(d => d.Location).Distinct().Count());
+        var next = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Empty(runtime.Calls);
+        Assert.Empty(next.Diagnostics);
+        var corrected = next.Construction!.Candidate!.Plan;
+        Assert.All(corrected.Root.Tasks.Single(t => t.Id == "loop").Body!.Tasks,
+            t => Assert.True(TaskPlanRevisions.Same(Conjunction(Field("allowed")), t.Requires!)));
+        Assert.Empty(new TaskPlanCompiler().Compile(corrected, next.Catalog!, next.Request).Diagnostics);
+        Assert.Null(next.ApprovedHash);
+    }
+
     [Fact]
     public async Task NonnullableItemFieldsDoNotGainAnInferredBusinessCondition()
     {
@@ -145,7 +209,7 @@ public sealed class LoopItemGuardCorrectionTests
         }) } }, request.StructuredOutputSchema!.AsObject(), request.StructuredOutputSchema.AsObject()) };
     }
 
-    private static async Task<(PlanningSession State, TestRuntime Runtime)> Fixture(bool nullable = true)
+    private static async Task<(PlanningSession State, TestRuntime Runtime)> Fixture(bool nullable = true, bool extraFlag = false)
     {
         var (state, runtime) = await BusinessReviewProtocolTests.Ready();
 
@@ -154,6 +218,7 @@ public sealed class LoopItemGuardCorrectionTests
             Kind = "object", Fields = [new() { Name = "reference", Type = new() { Kind = "string", Nullable = nullable } },
                 new() { Name = "allowed", Type = new() { Kind = "boolean" } }]
         }, MaxItems = 2 } };
+        if (extraFlag) input.Type.Items!.Fields.Add(new() { Name = "enabled", Type = new() { Kind = "boolean" } });
         state.Requirements!.Inputs!.Add(input); state.Plan!.Inputs.Add(input);
         state.Plan.Root.Tasks.Add(new() { Id = "independent", Kind = "value", Objective = "Retain independent accepted evidence",
             Outputs = [new("allowed", new() { Kind = "boolean", Boolean = true })] });

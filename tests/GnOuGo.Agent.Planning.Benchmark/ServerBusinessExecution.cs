@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 // Test-host dependencies for the ordinary Server approve/save, typed composer, and SmartFlow execution.
 internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewProvider, IMcpClientFactory, IMcpExecutionHooks,
-    IMcpSourceConfigurationFingerprint, IJournaledBudgetClient, IPlanningPreDispatchEvidence
+    IMcpSourceConfigurationFingerprint, IJournaledBudgetClient, IPlanningPreDispatchEvidence, IPlanningFirstAttemptAdmission
 {
     internal ServerLiveDiagnostics.DelegatedPlanningDiscovery Discovery { private get; set; } = null!;
     internal ILLMClient PlanningModel { private get; set; } = null!;
@@ -53,6 +53,10 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
     private readonly System.Collections.Concurrent.ConcurrentQueue<JsonObject> _visionReceipts = new();
     public Task<LLMResponse> CallAsync(LLMRequest request, CancellationToken ct) =>
         RecordVisionAsync(request, (_executionModel ?? PlanningModel).CallAsync(request, ct));
+    public Task<LLMResponse> CallWithAdmissionAsync(LLMRequest request, Func<CancellationToken, Task> reserve, CancellationToken ct) =>
+        _executionModel is null && PlanningModel is IPlanningFirstAttemptAdmission planning
+            ? RecordVisionAsync(request, planning.CallWithAdmissionAsync(request, reserve, ct))
+            : throw new PlanningConflictException("First planning admission requires the matching campaign client.");
     public Task<LLMResponse> CallWithBudgetAsync(LLMRequest request, JournaledModelBudget budget, CancellationToken ct) =>
         RecordVisionAsync(request, _executionModel?.CallWithBudgetAsync(request, budget, ct) ?? budget.Scope.CallAsync(PlanningModel, budget.Estimator, request, budget.Stage, ct));
 
@@ -259,6 +263,12 @@ internal sealed partial class ServerBusinessExecution : IPlanningApprovalReviewP
             environment["Document__FilesTenantId"] = state.Request.TenantId;
             var paths = ServerFileDelivery.Names(scenario);
             for (var i = 0; i < paths.Length; i++) environment["Document__PublicationFiles__" + i] = relative + "/" + paths[i];
+            if (scenario == "deckcraft")
+            {
+                environment["Document__TemporaryRunDirectory"] = relative;
+                environment["Document__TemporaryFiles__0__Name"] = "illustration.png";
+                environment["Document__TemporaryFiles__0__Sha256"] = DeckCraftQualification.IllustrationDigest();
+            }
         }
         RequireInputs(state.Plan, inputs);
         _authority = authority;

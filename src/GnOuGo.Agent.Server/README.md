@@ -892,6 +892,13 @@ contracts against the destination host, and validates the partial TaskPlan. Its
 first technical checkpoint records contributing tasks. The new session owns its
 planning requests, review decisions, approval, save and execution.
 
+For an authenticated import with `acceptedPlanSource.awaitScopedRevision` set to
+`true`, use an empty string for `prompt` when there is no new business request.
+The complete original and its indexed clauses remain the source of requirements.
+Send the proposed implementation change in the scoped revision command with
+`preserveRequirements` enabled. Nonempty additions still extend the original
+request. Ordinary starts and unstaged imports require a nonempty prompt.
+
 Semantic preflight runs inside the deterministic compiler before lowering. It collects independent errors at business task/port locations. Repairs can change diagnosed bindings and the explicit exports needed by their consumers; invalidating dependent tasks grants no edit permission. Rejected repairs preserve the baseline, discovery receipts, choices and cumulative budgets. The model never repairs generated executor plumbing.
 
 A correction that needs a new conditional or cleanup task uses the existing explicit structural revision rather than extending diagnostic binding slots. If cleanup adds an accepted requirement, review that sole addition through the requirement-changing revision path; preserve all previous interfaces, operations and destinations. Discover and inspect any newly needed capability before proposing it. See the [offline Designer composition correction](../../docs/evidence/designer-composition-2026-10-13/README.md) for paired TaskPlans, compiled v15 YAML and exact workbook/recovery checks. The evidence does not apply a revision to its retained session or authorize execution.

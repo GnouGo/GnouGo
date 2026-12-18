@@ -13,7 +13,8 @@ internal sealed record DelegatedTestAuthorization(string Id, string UserAuthoriz
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WorkspaceRelativePath = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BrowserObservationPolicy = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReuseReviewedAuthority = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PublishReviewedFiles = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PublishReviewedFiles = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReleaseStagedInput = null);
 internal sealed record DelegatedRequirementReview(string Id, string RequirementHash, List<string> Obligations, string Assessment,
     string UnverifiedAspects = "Business completeness and successful execution remain unverified.");
 internal sealed record DelegatedTaskReview(string Id, string TaskHash, string Evidence, string Assessment);
@@ -58,6 +59,9 @@ internal sealed class DelegatedTestReviewAuthority(DelegatedTestAuthorization au
     internal IDisposable BeginCall(McpCallExecutionContext context)
     {
         var call = context.Correlation;
+        if (call.ServerName == "GnOuGo.Document.Mcp" && call.MethodName == "document_release_temporary" &&
+            (_boundExecutionId is null || call.RunId != _boundExecutionId || call.TenantId != "benchmark" || call.StepType != "mcp.call"))
+            throw new PlanningConflictException("Temporary release requires the bound tenant and reviewed execution.");
         if (call.StepType == "agent.run")
         {
             if (adaptive is null) throw new PlanningConflictException("This artifact has no approved agent tools.");
@@ -209,7 +213,7 @@ internal sealed class DelegatedTestReviewAuthority(DelegatedTestAuthorization au
 
     internal static bool AllowsTool(string scenario, string server, string tool) => scenario switch
     {
-        "deckcraft" => server == "DeckCraft" && DeckCraftQualification.Allows(tool) || server == "GnOuGo.Document.Mcp" && tool == "document_publish",
+        "deckcraft" => server == "DeckCraft" && DeckCraftQualification.Allows(tool) || server == "GnOuGo.Document.Mcp" && tool is "document_publish" or "document_release_temporary",
         "amazon" => server == "GnOuGo.Browser.Mcp" && tool is "browser_get_content" or "browser_close" ||
             server == "GnOuGo.Document.Mcp" && tool is "document_write" or "document_read" or "document_publish",
         PublishedReviewQualification.Scenario => server == "Github" && tool is "pull_request_read" or "pull_request_review_write" or "add_comment_to_pending_review" ||
@@ -228,6 +232,8 @@ internal sealed class DelegatedTestReviewAuthority(DelegatedTestAuthorization au
         if (!AllowsTool(scenario, server, tool)) throw new PlanningConflictException("The operation is outside delegated isolated-test authority.");
         if (tool == "document_publish" && authorization.PublishReviewedFiles != true)
             throw new PlanningConflictException("The reviewed authorization does not grant Files publication.");
+        if (tool == "document_release_temporary" && authorization.ReleaseStagedInput != true)
+            throw new PlanningConflictException("The reviewed authorization does not grant release of the staged input.");
         if (inspectOnly) return;
         if (arguments is not JsonObject args) throw new PlanningConflictException("Concrete operation arguments are required.");
         if (scenario == PlanningBenchmarkCases.ReadGroupProofCase)
@@ -239,6 +245,12 @@ internal sealed class DelegatedTestReviewAuthority(DelegatedTestAuthorization au
             return;
         }
         var relative = authorizedRelativePath ?? "workflows/" + campaign + "/" + run;
+        if (tool == "document_release_temporary")
+        {
+            if (args.Count != 0) throw new PlanningConflictException("The temporary release accepts no target arguments.");
+            RequirePath(relative + "/illustration.png", relative + "/illustration.png", exact: true);
+            return;
+        }
         if (tool == "document_publish")
         {
             var path = args["filePath"]?.ToString();

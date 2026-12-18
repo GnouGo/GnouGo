@@ -12,11 +12,21 @@ public sealed partial class TaskPlanCompiler
             types.Any(t => t?.ToString() == "object") && types.All(t => t?.ToString() is "object" or "null"));
     }
 
-    internal static bool HasFieldInterface(JsonObject contract)
+    // Discovery may describe a guarded projection. Only Value's existing
+    // control-flow proof can narrow a union during compilation.
+    private static JsonObject? DiscoverableContainer(JsonObject contract) =>
+        (contract["anyOf"] ?? contract["oneOf"]) is JsonArray
+            ? PlanningContractShapes.WithoutNull(contract) : contract;
+
+    internal static bool HasFieldInterface(JsonObject contract) =>
+        DiscoverableContainer(contract) is { } container && HasDeclaredFields(container);
+
+    private static bool HasDeclaredFields(JsonObject contract, string? field = null)
     {
         if ((contract["anyOf"] ?? contract["oneOf"]) is JsonArray alternatives)
-            return alternatives.Count > 0 && alternatives.All(a => a is JsonObject branch && HasFieldInterface(branch));
-        return DeclaresObject(contract) && contract["properties"] is JsonObject { Count: > 0 };
+            return alternatives.Count > 0 && alternatives.All(a => a is JsonObject branch && HasDeclaredFields(branch, field));
+        return DeclaresObject(contract) && contract["properties"] is JsonObject { Count: > 0 } fields &&
+            (field is null || fields[field] is JsonObject);
     }
 
     private Bound SelectField(TaskValue value, Scope scope, bool consume)
@@ -64,6 +74,11 @@ public sealed partial class TaskPlanCompiler
             // A nullable object still declares its fields. The checked projection fails
             // on a null container; it never supplies a default or establishes success.
             var type = contract["type"];
+            if (type?.ToString() == "null" && DiscoverableContainer(source.Schema) is { } container &&
+                HasDeclaredFields(container, value.Port))
+                Fail("TASK_FIELD_TYPE", $"Field '{value.Port}' is declared on every non-null alternative of {Origin()}. " +
+                    "Guard this exact container with not_equal against null before reading the field. " +
+                    "Use the guarded branch or the right operand of a short-circuit and. A different value's guard is insufficient.");
             if (!DeclaresObject(contract))
                 Fail("TASK_FIELD_TYPE", "Field '" + value.Port + "' requires a declared object; received " +
                     (type?.ToJsonString() ?? "opaque") + " from " + Origin() +

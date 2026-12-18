@@ -8,6 +8,58 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed partial class CompactDiscoveryProtocolTests
 {
     [Fact]
+    public async Task ResolveLaterProducerMetadataBeforeAskingForABusinessBinding()
+    {
+        var (state, _) = await AcceptedDiscovery(true, 7);
+        var runtime = new TestRuntime();
+        var page = PlanningCompactConstruction.DescribedOperationChoices(state)!["next"]!.ToString();
+        Assert.StartsWith("page:operations:", page, StringComparison.Ordinal);
+        var before = state.ModelCalls;
+        var technical = await Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Empty(runtime.Calls);
+        Assert.Empty(technical.Diagnostics);
+        Assert.Equal(before, technical.ModelCalls);
+        Assert.NotNull(technical.Construction!.Evidence?[page]);
+        var cursor = technical.Construction.Compact!.CurrentStep!;
+        Assert.Empty(cursor.OperationIds);
+        Assert.Empty(cursor.Inputs);
+        Assert.False(cursor.DiscoveryComplete);
+        var recovered = PlannerFixture.Clone(technical);
+        runtime.Respond = (request, _) => Wire(request, CachedBinding());
+        var selected = await Advance(recovered, runtime);
+        Assert.Single(runtime.Calls);
+        Assert.Empty(selected.Diagnostics);
+        Assert.Equal(["operation_0"], selected.Construction!.Compact!.CurrentStep!.OperationIds);
+        Assert.Empty(selected.Construction.Compact.CurrentStep.Inputs);
+    }
+
+    [Fact]
+    public async Task ActiveDiscoveryResolvesOnlyExplicitVisibleProducersAcrossRecovery()
+    {
+        var (state, runtime) = await AcceptedDiscovery(true, 2);
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.DependencyTaskIds = ["producer_1"];
+        PlanningCompactConstruction.ValidateSelection(state, step);
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        var context = PlanningCompactConstruction.DiscoveryContext(PlannerFixture.Clone(state));
+        Assert.True(context["selectedProducers"] is JsonArray, context.ToJsonString());
+        var fresh = PlanningCompactConstruction.DiscoveryRequest(PlannerFixture.Clone(state));
+        var producers = Assert.IsType<JsonArray>(Context(fresh)["selectedProducers"]);
+        var producer = Assert.Single(producers)!;
+        Assert.Equal("producer_1", producer["task"]!.ToString());
+        Assert.Equal("operation_1", producer["operation"]!.ToString());
+        Assert.Equal("version_1", producer["operationVersion"]!.ToString());
+        Assert.NotNull(producer["contractHash"]);
+        Assert.Empty(step.OperationIds);
+        Assert.Equal(fresh.Prompt, PlanningCompactConstruction.DiscoveryRequest(PlannerFixture.Clone(state)).Prompt);
+        runtime.Respond = (request, _) => Wire(request, CachedBinding());
+        state = await Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Equal(["operation_0"], state.Construction!.Compact!.CurrentStep!.OperationIds);
+        Assert.Equal(baseline, PlanningConstruction.Hash(state.Plan));
+        Assert.Empty(state.Diagnostics);
+    }
+
+    [Fact]
     public async Task DiscoveryCanBindTheRequiredProducerAndCleanupWithTheirConsumerInOneDecision()
     {
         var (state, runtime) = await AcceptedDiscovery(true, 3);
@@ -16,7 +68,11 @@ public sealed partial class CompactDiscoveryProtocolTests
         var plan = PlanningConstruction.Hash(state.Plan);
         runtime.Respond = (issued, purpose) =>
         {
-            Assert.Equal(PlanningCompactConstruction.DiscoveryPurpose, purpose);
+            // The joint draft keeps the ordinary multi-operation binding available.
+            Assert.Equal(PlanningConstruction.DraftPurpose, purpose);
+            Assert.NotNull(Context(issued)["contributionScope"]);
+            Assert.NotNull(issued.StructuredOutputSchema!["properties"]?["binding"]);
+            Assert.Empty(PlanningContractValidation.ValidateSchema(issued.StructuredOutputSchema.AsObject(), strict: true));
             Assert.Contains("required producers and cleanup", issued.Prompt, StringComparison.Ordinal);
             var response = CachedBinding();
             response["binding"]!["operationIds"] = new JsonArray("operation_0", "operation_1", "operation_2");
@@ -26,6 +82,13 @@ public sealed partial class CompactDiscoveryProtocolTests
         Assert.Empty(state.Diagnostics);
         Assert.Equal(new[] { "operation_0", "operation_1", "operation_2" }, state.Construction!.Compact!.CurrentStep!.OperationIds);
         Assert.True(state.Construction.Compact.CurrentStep.DiscoveryComplete);
+        var draft = PlanningConstruction.DraftRequest(PlannerFixture.Clone(state), repair: false);
+        Assert.Equal("compose", Context(draft)["contribution"]?["strategy"]?.ToString());
+        var constrained = PlannerFixture.Clone(state);
+        constrained.Construction!.DraftCorrections = 1;
+        var retry = PlanningConstruction.DraftRequest(constrained, repair: false);
+        Assert.Equal("prerequisite", Context(retry)["contribution"]?["strategy"]?.ToString());
+        Assert.Equal(draft.StructuredOutputSchema!.ToJsonString(), retry.StructuredOutputSchema!.ToJsonString());
         Assert.Equal(0, provider.ListCalls);
         Assert.Equal(plan, PlanningConstruction.Hash(state.Plan));
     }

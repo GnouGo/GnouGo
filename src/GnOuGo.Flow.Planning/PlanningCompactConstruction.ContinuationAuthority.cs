@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
 
@@ -14,15 +15,44 @@ internal static partial class PlanningCompactConstruction
         return PlanningGraphCompiler.Fingerprint(value.ToJsonString());
     }
 
-    private static bool AcceptedBlockCheckpointAuthority(PlanningSession state, PlanningConstructionCheckpoint checkpoint) =>
+    private static bool AcceptedBlockSnapshot(PlanningSession state, PlanningConstructionCheckpoint checkpoint) =>
         CurrentBlock(state) is { CompletionCheckpoint: null } block && checkpoint.Step?.BlockId == block.Id &&
         checkpoint.InvalidatedTaskIds.Count == 0 && checkpoint.Fragment["completeBlock"]?.GetValue<bool>() == false &&
         checkpoint.Fragment["businessReviewPending"]?.GetValue<bool>() == true &&
         checkpoint.Fragment["acceptedClaimsHash"]?.ToString() is { } claims &&
         checkpoint.Fragment["acceptedConsumers"] is JsonArray consumers && consumers.OfType<JsonObject>().Count() == consumers.Count &&
-        claims == PlanningGraphCompiler.Fingerprint(HybridWorkflowPlanner.CheckpointClaimsHash(state, checkpoint) + "\n" + consumers.ToJsonString()) &&
+        claims == PlanningGraphCompiler.Fingerprint(HybridWorkflowPlanner.CheckpointClaimsHash(state, checkpoint) + "\n" + consumers.ToJsonString());
+
+    private static bool AcceptedBlockCheckpointAuthority(PlanningSession state, PlanningConstructionCheckpoint checkpoint) =>
+        AcceptedBlockSnapshot(state, checkpoint) && checkpoint.Fragment["acceptedConsumers"] is JsonArray consumers &&
         consumers.OfType<JsonObject>().All(snapshot => State(state).SuspendedSteps?.SingleOrDefault(consumer => consumer.Id == snapshot["id"]?.ToString()) is { } consumer &&
             consumer.Status == snapshot["status"]?.ToString() && ContinuationConsumerHash(consumer) == snapshot["hash"]?.ToString());
+
+    // Closing a child retains its complete owner without adding another task ID.
+    // The snapshots prove the pending control, never a new consumer association.
+    internal static PlanningConstructionCheckpoint? RepairTargetOwner(PlanningSession state, TaskPlanSymbols symbols,
+        PlanTask task, bool allowPendingClosure)
+    {
+        var construction = state.Construction!;
+        var owner = CurrentProducerOwner(construction.Checkpoints, task.Id);
+        if (owner is null || Snapshot(owner) is not { } original) return null;
+        var current = PlanningConstruction.Node(task, PlanningJsonContext.Default.PlanTask);
+        if (JsonNode.DeepEquals(original, current)) return owner;
+        if (!allowPendingClosure || !AcceptedBlockSnapshot(state, owner) ||
+            original.Deserialize(PlanningJsonContext.Default.PlanTask) is not { } opening ||
+            !JsonNode.DeepEquals(PlanningConstruction.TaskNode(opening), PlanningConstruction.TaskNode(task))) return null;
+
+        var closure = construction.Checkpoints.LastOrDefault(cp => cp.Sequence > owner.Sequence &&
+            cp.ClosedScopes.Any(path => symbols.FindScope(path)?.Owner == task));
+        if (closure is null || !AcceptedBlockSnapshot(state, closure) ||
+            !JsonNode.DeepEquals(Snapshot(closure), current) || !CheckpointProducerCurrent(state, closure, task.Id)) return null;
+        return closure;
+
+        JsonNode? Snapshot(PlanningConstructionCheckpoint checkpoint) =>
+            checkpoint.Fragment["tasks"] is JsonArray tasks &&
+            tasks.OfType<JsonObject>().Where(node => node["id"]?.ToString() == task.Id).Take(2).ToArray() is [var match]
+                ? match : null;
+    }
 
     // A generator-authored exact association within the same unfinished business
     // block is a technical transition. Its accepted producer remains pending

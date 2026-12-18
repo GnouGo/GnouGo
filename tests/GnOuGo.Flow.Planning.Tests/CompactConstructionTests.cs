@@ -607,6 +607,55 @@ public sealed class CompactConstructionTests
     }
 
     [Theory]
+    [InlineData("check")]
+    [InlineData("missing")]
+    [InlineData("effect")]
+    [InlineData("unrelated")]
+    [InlineData("duplicate")]
+    public async Task RestoredConsumerCanRetainItsInputsAndWaitForAPureCheck(string variant)
+    {
+        var state = await PlannerFixture.RunAsync(new TestRuntime { Respond = Simple }, Fresh());
+        var plan = state.Plan!;
+        var producer = plan.Root.Tasks.First(task => task.Id == "greet");
+        var consumer = Value("consumer");
+        consumer.DependsOn = [producer.Id];
+        plan.Root.Tasks.Add(consumer);
+        var rebuilt = PlanningConstruction.Clone(plan);
+        PlanningConstruction.Rollback(state, "consumer", "Require a check before the consumer.");
+        var check = new PlanTask { Id = "check", Kind = variant == "effect" ? "operation" : "value", Objective = "Check the selected value.",
+            Requires = new() { Kind = "predicate", Predicate = "not_equal", Items = [
+                new() { Kind = "output", Source = variant == "unrelated" ? "unrelated" : producer.Id, Port = producer.Outputs[0].Name },
+                new() { Kind = "string", Text = "" }] } };
+        rebuilt.Root.Tasks.Insert(rebuilt.Root.Tasks.Count - 1, check);
+        var restored = rebuilt.Root.Tasks[^1];
+        if (variant == "missing") restored.DependsOn.Clear();
+        restored.DependsOn.Add("check");
+        if (variant == "duplicate") restored.DependsOn.Add("check");
+        var diagnostics = PlanningConstruction.RebuildFindings(state, rebuilt, complete: false).ToList();
+        state.Plan = rebuilt;
+        if (variant == "check")
+        {
+            Assert.Empty(diagnostics);
+            Assert.Empty(TaskPlanCompiler.ValidateConstruction(rebuilt, state.Catalog!, state.Request,
+                state.Construction!.OpenScopes.ToHashSet(StringComparer.Ordinal)).Diagnostics);
+            PlanningConstruction.Rollback(state, "consumer", "Reopen the consumer after another local finding.");
+            Assert.Equal(["greet", "check"], state.Construction!.RebuildTasks.Single().DependsOn);
+            Assert.Equal(["greet"], state.Construction.Invalidations.First().Tasks.Single().DependsOn);
+            Assert.Equal(["greet", "check"], state.Construction.Invalidations.Last().Tasks.Single().DependsOn);
+            Assert.Empty(PlanningConstruction.RebuildFindings(state, rebuilt, complete: true));
+            restored.DependsOn.Remove("check");
+            Assert.Contains(PlanningConstruction.RebuildFindings(state, rebuilt, complete: true), item => item.Code == "REVISION_SCOPE_CHANGED");
+        }
+        else
+        {
+            Assert.Contains(diagnostics, item => item.Code == "REVISION_SCOPE_CHANGED");
+            var error = Assert.Throws<PlanningResponseException>(() => PlanningConstruction.Rollback(state, "consumer", "Try to replace an invalid baseline."));
+            Assert.Contains(error.Diagnostics, item => item.Code == "CONSTRUCTION_ROLLBACK_UNPROVEN");
+            Assert.Single(state.Construction!.Invalidations);
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task RebuildChecksTheFirstOriginalSubtreeAgainstTheCurrentPlan(bool available)
@@ -644,6 +693,7 @@ public sealed class CompactConstructionTests
         construction.IssuedBaseHash = construction.Compact.CurrentStep.BaseHash;
         var request = PlanningConstruction.DraftRequest(state, repair: false);
         Assert.NotNull(request.StructuredOutputSchema!["properties"]!["reuseOriginal"]);
+        Assert.Equal(construction.Invalidations[^1].Reason, PlanningRepairPatch.RequestContext(request)["rollbackReason"]!.ToString());
         var response = new JsonObject { ["reuseOriginal"] = "greet" };
         if (scenario == "stale") construction.Invalidations[^1].Tasks.Single().Objective += "Changed.";
         if (scenario == "unissued") request.StructuredOutputSchema["properties"]!.AsObject().Remove("reuseOriginal");
@@ -665,6 +715,11 @@ public sealed class CompactConstructionTests
             var candidate = PlanningConstruction.Apply(state, extension);
             Assert.Equal(PlanningConstruction.TaskNode(construction.Invalidations[^1].Tasks.Single()).ToJsonString(),
                 PlanningConstruction.TaskNode(Assert.Single(candidate.Plan.Root.Tasks)).ToJsonString());
+            Assert.True(HybridWorkflowPlanner.NeedsBusinessReview(state, candidate));
+            construction.Candidate = candidate;
+            var review = HybridWorkflowPlanner.CreateConstructionReviewRequest(state, global: false);
+            Assert.Equal(construction.Invalidations[^1].Reason, review.Context["rollbackReason"]!.ToString());
+            construction.Candidate = null;
         }
         else Assert.Throws<PlanningConflictException>(() => PlanningConstruction.NormalizeDraftResponse(state, response, request));
         Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
@@ -772,7 +827,7 @@ public sealed class CompactConstructionTests
             TaskIds = ["container", "first"], ClosedScopes = ["/tasks/container/body"],
             Step = new() { BlockId = scenario == "different-block" ? "unrelated" : "active" } });
         var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
-        var result = PlanningCompactConstruction.PrepareMissingRetainedChild(state);
+        var result = PlanningCompactConstruction.PrepareAcceptedTransition(state);
         if (scenario is "exact" or "matching-reselection")
         {
             var candidate = result!.Construction!.Candidate!;
@@ -1331,9 +1386,11 @@ public sealed class CompactConstructionTests
         pagedResponse["step"]!["outputNames"] = new JsonArray("result_8");
         Assert.Empty(PlanningContractValidation.ValidateInstance(pagedResponse, pagedSchema));
         pagedResponse["step"]!["outputNames"] = new JsonArray("result_0");
+        Assert.Empty(PlanningContractValidation.ValidateInstance(pagedResponse, pagedSchema));
+        pagedResponse["step"]!["outputNames"] = new JsonArray("result_499");
         Assert.NotEmpty(PlanningContractValidation.ValidateInstance(pagedResponse, pagedSchema));
-        // A progress link can retrieve an original off-page declaration without
-        // offering that declaration as a public binding on the current page.
+        // The progress view identifies result_0 as a missing binding. Other
+        // off-page names still require their own page.
         Assert.Contains("\"output:result_0\"", pagedSchema.ToJsonString(), StringComparison.Ordinal);
         Assert.True(PlanningCompactConstruction.LoadEvidence(state, "output:result_8", out var exact));
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(state.Requirements.Outputs[8], PlanningJsonContext.Default.TaskInput), exact));

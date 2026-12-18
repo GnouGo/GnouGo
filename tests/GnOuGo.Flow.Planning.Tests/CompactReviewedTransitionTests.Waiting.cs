@@ -55,7 +55,10 @@ public sealed partial class CompactReviewedTransitionTests
     public async Task IndependentBoundaryRecoveryDoesNotLoseWaitingConsumerOrRepeatExport()
     {
         var run = await WaitingBoundary(stopAfterOuter: true);
-        var accepted = PlannerFixture.Clone(run.State);
+        var accepted = PlannerFixture.Clone(run.Runtime.Checkpoints.First(saved => saved.Construction!.Candidate is null &&
+            saved.Construction.Checkpoints.LastOrDefault()?.ClosedScopes.Contains("/tasks/outer/body") == true));
+        Assert.Single(run.State.Plan!.Root.Outputs, output => output.Name == "number");
+        Assert.DoesNotContain(accepted.Plan!.Root.Outputs, output => output.Name == "number");
         var calls = accepted.ModelCalls;
         var next = PlanningCompactConstruction.PrepareAcceptedTransition(accepted);
         Assert.NotNull(next);

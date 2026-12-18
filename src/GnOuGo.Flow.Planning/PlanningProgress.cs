@@ -64,7 +64,110 @@ internal static class PlanningProgress
                 ["requirements"] = new JsonArray(requirements.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()) });
     }
 
-    internal static void Record(PlanningSession state) => Record(state, null, annotate: true);
+    internal static void Record(PlanningSession state, PlanningSession? before = null) => Record(state, null, annotate: true, before);
+
+    internal readonly struct CheckpointBasis(PlanningSession before)
+    {
+        internal readonly TaskPlan? Plan = before.Plan;
+        internal readonly List<string> OpenScopes = before.Construction!.OpenScopes;
+        internal readonly int Count = before.Construction!.Checkpoints.Count;
+        internal readonly HashSet<string> Closed = before.Construction!.Requirements.Where(r => r.Status == "closed")
+            .Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+    }
+
+    internal static void RecordCheckpoint(CheckpointBasis before, PlanningSession state)
+    {
+        var construction = state.Construction!;
+        if (construction.Checkpoints.Count != before.Count + 1 ||
+            construction.Checkpoints[^1] is not { Step: not null, Progress: null } checkpoint || state.Plan is null) return;
+        var changes = new HashSet<string>(StringComparer.Ordinal);
+        if (checkpoint.PlanHash != checkpoint.BaseHash || !before.OpenScopes.SequenceEqual(construction.OpenScopes))
+        {
+            changes = new Behavior(state.Plan, construction.OpenScopes).Facts();
+            if (before.Plan is not null) changes.ExceptWith(new Behavior(before.Plan, before.OpenScopes).Facts());
+        }
+        var closed = construction.Requirements.Where(requirement => requirement.Status == "closed").Select(requirement => requirement.Id)
+            .Except(before.Closed).Count();
+        var usage = SettledUsage(state);
+        checkpoint.Progress = new(state.ModelCalls, state.ActiveMilliseconds, usage?.EstimatedCost, usage?.EstimatedCostCurrency,
+            changes.Count(id => id.StartsWith("task:", StringComparison.Ordinal)), changes.Count(id => id.StartsWith("public:", StringComparison.Ordinal)), closed);
+    }
+
+    internal static JsonObject? DeliveryIntervals(PlanningSession state, bool includeHistory = true)
+    {
+        var checkpoints = state.Construction!.Checkpoints;
+        var usage = SettledUsage(state);
+        JsonObject? Since(Func<PlanningCheckpointProgress, bool> milestone)
+        {
+            for (var index = checkpoints.Count - 1; index >= 0; index--)
+            {
+                var checkpoint = checkpoints[index];
+                // Missing historical measurements cannot establish a last milestone.
+                if (checkpoint.Progress is not { } mark) return null;
+                if (!milestone(mark)) continue;
+                return new JsonObject { ["checkpoint"] = checkpoint.Sequence, ["logicalCalls"] = state.ModelCalls - mark.LogicalCalls,
+                    ["activeMs"] = state.ActiveMilliseconds >= mark.ActiveMilliseconds ? state.ActiveMilliseconds - mark.ActiveMilliseconds : null,
+                    ["estimatedCost"] = usage is not null && usage.EstimatedCostCurrency == mark.Currency ? usage.EstimatedCost - mark.EstimatedCost : null,
+                    ["currency"] = mark.Currency };
+            }
+            return new JsonObject { ["sinceStart"] = true, ["logicalCalls"] = state.ModelCalls,
+                ["activeMs"] = state.ActiveMilliseconds, ["estimatedCost"] = usage?.EstimatedCost, ["currency"] = usage?.EstimatedCostCurrency };
+        }
+        var behavior = Since(mark => mark.NewBehaviors > 0 || mark.ChangedPublicBindings > 0);
+        var obligation = Since(mark => mark.NewlyClosedRequirements > 0);
+        if (behavior is null && obligation is null) return null;
+        var result = new JsonObject { ["sinceAcceptedBehavior"] = behavior, ["sinceClosedObligation"] = obligation };
+        // Historical series belong in inspection, never in the bounded decision prompt.
+        if (includeHistory) AddMilestoneGaps(state, result);
+        return result;
+    }
+
+    private static void AddMilestoneGaps(PlanningSession state, JsonObject intervals)
+    {
+        int? contribution = null, closure = null;
+        var accepted = new JsonArray();
+        var closed = new JsonArray();
+        foreach (var checkpoint in state.Construction!.Checkpoints)
+        {
+            if (checkpoint.Progress is not { } mark)
+            {
+                contribution = closure = null;
+                continue;
+            }
+            if (mark.NewBehaviors > 0 || mark.ChangedPublicBindings > 0)
+                Add(accepted, ref contribution, mark.LogicalCalls);
+            // Multiple obligations can close on the same accepted call.
+            for (var i = 0; i < mark.NewlyClosedRequirements; i++)
+                Add(closed, ref closure, mark.LogicalCalls);
+        }
+        intervals["betweenAcceptedContributions"] = accepted;
+        intervals["betweenClosedObligations"] = closed;
+
+        static void Add(JsonArray gaps, ref int? previous, int current)
+        {
+            if (previous is { } last && last <= current) gaps.Add((JsonNode?)JsonValue.Create(current - last));
+            previous = current;
+        }
+    }
+
+    // An intermediate save can contain a new fragment before its progress is measured.
+    // Finalize that mark with the same clock and settled budget as the durable session.
+    internal static int SettleCheckpointAccounting(PlanningSession state, int previousCount)
+    {
+        var checkpoints = state.Construction?.Checkpoints;
+        var count = checkpoints?.Count ?? 0;
+        if (count <= previousCount) return count;
+        var checkpoint = checkpoints![^1];
+        if (checkpoint.Progress is not { } mark) return previousCount;
+        var usage = SettledUsage(state);
+        checkpoint.Progress = mark with { ActiveMilliseconds = state.ActiveMilliseconds,
+            EstimatedCost = usage?.EstimatedCost, Currency = usage?.EstimatedCostCurrency };
+        return count;
+    }
+
+    private static GnOuGo.Flow.Core.Runtime.LLMUsageBudgetSnapshot? SettledUsage(PlanningSession state) =>
+        state.Usage is { CostEstimateAvailable: true, UncertainCalls: 0 } usage &&
+        usage.JournaledAttempts?.Values.Any(attempt => attempt.VerifiedUsage is null) != true ? usage : null;
 
     internal static void RecordOriginal(PlanningSession state, string text)
     {
@@ -72,7 +175,7 @@ internal static class PlanningProgress
         Record(state, [OriginalIdentity(text)], annotate: false);
     }
 
-    private static void Record(PlanningSession state, IEnumerable<string>? supplied, bool annotate)
+    private static void Record(PlanningSession state, IEnumerable<string>? supplied, bool annotate, PlanningSession? before = null)
     {
         if (state.Construction?.Compact is not { Progress: not null } compact) return;
         var progress = compact.Progress!;
@@ -82,7 +185,9 @@ internal static class PlanningProgress
         var behaviors = facts.Behaviors.Except(progress.Behaviors, StringComparer.Ordinal).ToArray();
         var completed = facts.Completed.Except(progress.CompletedRequirements, StringComparer.Ordinal).ToArray();
         var calls = Math.Max(0, state.ModelCalls - progress.CountedModelCalls);
+        var boundPrerequisite = evidence.Any(id => id.StartsWith("prerequisite:", StringComparison.Ordinal));
         var kind = completed.Length > 0 ? "business_completion" : behaviors.Length > 0 ? "executable_behavior" :
+            boundPrerequisite ? "prerequisite_binding" :
             evidence.Length > 0 ? "new_evidence" : "administrative";
         progress.NonProductiveModelCalls = kind == "administrative" ? progress.NonProductiveModelCalls + calls : 0;
         progress.CountedModelCalls = state.ModelCalls;
@@ -95,8 +200,28 @@ internal static class PlanningProgress
         {
             measurement.BlockId ??= compact.CurrentBlockId ?? state.Construction.Checkpoints.LastOrDefault()?.Step?.BlockId;
             measurement.StepId ??= compact.CurrentStep?.Id ?? state.Construction.Checkpoints.LastOrDefault()?.Step?.Id;
+            List<string> signals = [];
+            if (state.StrategyAttempts?.LastOrDefault() is { } attempt && attempt["requestId"]?.ToString() == measurement.RequestId)
+            {
+                if (attempt["strategy"]?["action"] is JsonObject action && action["evidenceRequests"] is JsonArray) signals.Add("evidence_consultation");
+                if (attempt["repeated"]?.GetValue<bool>() == true) signals.Add("repeated_strategy");
+            }
+            if (evidence.Any(id => id.StartsWith("contract:", StringComparison.Ordinal))) signals.Add("new_selected_contract");
+            if (boundPrerequisite) signals.Add("prerequisite_bound");
+            if (behaviors.Any(id => id.StartsWith("public:", StringComparison.Ordinal))) signals.Add("public_binding_proposed");
+            if (completed.Length != 0) signals.Add("obligation_closed");
+            if (before?.Construction is { } prior)
+            {
+                if (state.Construction.Checkpoints.Count > prior.Checkpoints.Count) signals.Add("checkpoint_accepted");
+                if (prior.Candidate is { Diagnostics.Count: > 0 } rejected &&
+                    state.Construction.Candidate is { Diagnostics.Count: 0 } corrected && rejected.Hash != corrected.Hash)
+                    signals.Add("effective_correction");
+                if (compact.SuspendedSteps?.Any(item => item.Status is "implemented" or "completed" &&
+                    prior.Compact?.SuspendedSteps?.Any(previous => previous.Id == item.Id && previous.Status == "resuming") == true) == true)
+                    signals.Add("dependency_satisfied");
+            }
             (measurement.Transitions ??= []).Add(new(state.Revision + 1, kind, evidence.Length, behaviors.Length, completed.Length,
-                progress.NonProductiveModelCalls));
+                progress.NonProductiveModelCalls) { Signals = signals.Count == 0 ? null : signals });
         }
     }
 
@@ -106,6 +231,52 @@ internal static class PlanningProgress
         return Hash(new JsonObject { ["evidence"] = Strings(facts.Evidence.Order(StringComparer.Ordinal)),
             ["behavior"] = Strings(facts.Behaviors.Order(StringComparer.Ordinal)),
             ["completed"] = Strings(facts.Completed.Order(StringComparer.Ordinal)) });
+    }
+
+    // A repeat may be separated from its predecessor by several other decisions.
+    // Compare canonical attempts only across contiguous completed calls. A missing
+    // receipt, changed scope, new evidence or accepted checkpoint breaks the chain.
+    internal static (int Period, int Calls) RepeatedCycle(PlanningSession state)
+    {
+        if (state.StrategyAttempts is not { Count: >= 2 } attempts || state.RequestMeasurements is null ||
+            attempts[^1]["repeated"]?.GetValue<bool>() != true ||
+            attempts[^1]["usefulState"]?.ToString() is not { } basis || basis != Fingerprint(state)) return default;
+        // Keep the historical strategy identity and strict barrier intact.
+        // New cycle observations also pin permissions, scope and exact contracts.
+        var context = attempts[^1]["cycleBasis"]?.ToString();
+        if (context is not null && context != PlanningCompactConstruction.DecisionBasis(state)) return default;
+        var block = state.Construction?.Compact?.CurrentBlockId;
+        var identities = new List<string>();
+        foreach (var row in state.RequestMeasurements.AsEnumerable().Reverse())
+        {
+            if (row.Admission != "admitted" || row.Result is null && row.RequestId == state.PendingCall?.Id) continue;
+            if (identities.Count == attempts.Count || row.Result != "complete" || row.Transitions is not { Count: > 0 } changes ||
+                changes.Any(change => change.Kind != "administrative" || change.NewEvidence != 0 ||
+                    change.ProductiveChanges != 0 || change.CompletedRequirements != 0 ||
+                    change.Signals?.Any(signal => signal is "checkpoint_accepted" or "prerequisite_bound" or "dependency_satisfied" or "effective_correction") == true)) break;
+            var attempt = attempts[attempts.Count - 1 - identities.Count];
+            if (attempt["requestId"]?.ToString() != row.RequestId || attempt["blockId"]?.ToString() != block ||
+                attempt["cycleBasis"]?.ToString() != context ||
+                attempt["usefulState"]?.ToString() != basis || attempt["identity"]?.ToString() is not { Length: > 0 } identity) break;
+            identities.Add(identity);
+        }
+        // Z lengths on newest-first identities measure every candidate period
+        // in linear time. Preserve early recurrence hints (ABA) only when no
+        // complete repeat exists. A distant single match cannot hide two cycles.
+        var matches = new int[identities.Count];
+        (int Period, int Calls) best = default, hint = default;
+        int start = 0, end = 0;
+        for (var period = 1; period < identities.Count; period++)
+        {
+            var length = period < end ? Math.Min(end - period, matches[period - start]) : 0;
+            while (period + length < identities.Count && identities[length] == identities[period + length]) length++;
+            matches[period] = length;
+            var calls = period + length;
+            if (calls > end) (start, end) = (period, calls);
+            if (length >= period && calls > best.Calls) best = (period, calls);
+            else if (length > 0 && hint.Period == 0) hint = (period, calls);
+        }
+        return best.Period == 0 ? hint : best;
     }
 
     internal static string Strategy(PlanningSession state, string purpose, JsonNode response) => Strategy(state, purpose, response, out _);
@@ -143,6 +314,7 @@ internal static class PlanningProgress
         var previous = Previous(identity, ordinary);
         var attempted = new JsonObject { ["identity"] = identity, ["phase"] = purpose, ["requestId"] = requestId,
             ["blockId"] = state.Construction?.Compact?.CurrentBlockId, ["usefulState"] = usefulState,
+            ["cycleBasis"] = PlanningCompactConstruction.DecisionBasis(state),
             ["strategy"] = evidence, ["kind"] = kind, ["responseHash"] = responseHash, ["schemaHash"] = schemaHash,
             ["exactSchemaHash"] = exactSchemaHash, ["repeated"] = previous is not null, ["previousRequestId"] = previous?["requestId"]?.ToString() };
         attempts.Add(attempted);
@@ -168,7 +340,8 @@ internal static class PlanningProgress
                 (schemaHash is null ? "." : " under the same issued response schema.") + " Current request: " + requestId +
                 "; prior request: " + previous?["requestId"]?.ToString() +
                 ". Exact arguments, bindings, obligations and available evidence remain in the strategy-attempt journal.",
-                details: new JsonObject { ["previousAttempt"] = previous?.DeepClone(), ["currentAttempt"] = current.DeepClone() });
+                details: new JsonObject { ["previousAttempt"] = previous?.DeepClone(), ["currentAttempt"] = current.DeepClone(),
+                    ["remainingWork"] = state.Construction?.Compact is null ? null : PlanningCompactConstruction.RepeatContext(state, current) });
         }
     }
 
@@ -312,9 +485,12 @@ internal static class PlanningProgress
         var selectedOperations = (state.Construction?.Compact?.CurrentStep?.OperationIds ?? [])
             .Concat(state.Plan is null ? [] : TaskPlanRevisions.Tasks(state.Plan).Select(task => task.Operation).OfType<string>())
             .ToHashSet(StringComparer.Ordinal);
-        foreach (var capability in state.Discovery.Resolved.Concat(state.Catalog?.Capabilities ?? []))
-            if (selectedOperations.Contains(TaskOperations.Describe(capability).Id))
-                evidence.Add("contract:" + Hash(JsonSerializer.SerializeToNode(capability, PlanningJsonContext.Default.PlanningCapability)!));
+        if (selectedOperations.Count > 0)
+        {
+            foreach (var group in PlanningCompactConstruction.RetainedContracts(state).ToLookup(capability => TaskOperations.Describe(capability).Id))
+                if (selectedOperations.Contains(group.Key) && PlanningCompactConstruction.UniqueAllowedContract(state, group) is { } capability)
+                    evidence.Add("contract:" + Hash(JsonSerializer.SerializeToNode(capability, PlanningJsonContext.Default.PlanningCapability)!));
+        }
         // New catalog rows alone are exploration. Only exact selected contracts
         // or deliberately retrieved missing originals can reset productive work.
         foreach (var entry in state.Construction?.Evidence ?? [])
@@ -326,7 +502,23 @@ internal static class PlanningProgress
             ? candidate.Plan : state.Plan;
         var openScopes = plan is not null && ReferenceEquals(plan, state.Construction?.Candidate?.Plan)
             ? state.Construction!.Candidate!.OpenScopes : state.Construction?.OpenScopes ?? [];
-        var behaviors = plan is null ? [] : new Behavior(plan, openScopes).Facts();
+        var behavior = plan is null ? null : new Behavior(plan, openScopes);
+        var behaviors = behavior?.Facts() ?? [];
+        // ResumeStep has checked the owner, checkpoint, lexical visibility and
+        // expected type. Count the resulting input once across cursor renames.
+        if (state.Construction?.Compact is { ResumingStepId: { } id, CurrentStep: { } step } compact &&
+            compact.SuspendedSteps?.SingleOrDefault(item => item.Id == id && item.Status == "resuming") is { } resumed &&
+            behavior is not null && step.BlockId == resumed.Consumer.BlockId)
+        {
+            foreach (var input in step.Inputs.Where(input => !resumed.Consumer.Inputs.Any(prior => TaskPlanRevisions.Same(prior, input))))
+                evidence.Add("prerequisite:" + Hash(new JsonObject
+                {
+                    ["requirements"] = Strings(resumed.Consumer.RequirementIds.Order(StringComparer.Ordinal)),
+                    ["scope"] = behavior.ScopeIdentity(step.Scope), ["binding"] = behavior.Value(input),
+                    ["type"] = PlanningConstruction.Node(resumed.Prerequisite.ExpectedType, PlanningJsonContext.Default.TaskType),
+                    ["originals"] = Strings(resumed.Prerequisite.EvidenceAddresses.Order(StringComparer.Ordinal))
+                }));
+        }
         var completed = (state.Construction?.Requirements ?? []).Where(requirement => requirement.Status == "closed")
             .Select(requirement => requirement.Id).ToHashSet(StringComparer.Ordinal);
         return (evidence, behaviors, completed);
@@ -391,7 +583,7 @@ internal static class PlanningProgress
                     ["requires"] = Value(owner.Requires), ["after"] = Strings(owner.DependsOn.Select(TaskIdentity).Order(StringComparer.Ordinal)),
                     ["parallel"] = owner.Parallel, ["maxItems"] = owner.MaxItems, ["maxConcurrency"] = owner.MaxConcurrency,
                     ["parent"] = scope.Parent is null ? null : ScopeIdentity(scope.Parent.Path, includeSequence) });
-            var group = plan.Groups.SingleOrDefault(item => ReferenceEquals(item.Body, scope.Source));
+            var group = scope.Group;
             return group is null ? "scope" : "group:" + Hash(JsonSerializer.SerializeToNode(group.Inputs, PlanningJsonContext.Default.ListTaskInput));
         }
 
@@ -435,7 +627,7 @@ internal static class PlanningProgress
         private JsonArray Outputs(IEnumerable<TaskOutput> outputs) => new(outputs.Select(output => (JsonNode)new JsonObject
             { ["name"] = output.Name, ["value"] = Value(output.Value) }).ToArray());
 
-        private JsonNode? Value(TaskValue? value)
+        internal JsonNode? Value(TaskValue? value)
         {
             if (value is null) return null;
             var node = JsonSerializer.SerializeToNode(value, PlanningJsonContext.Default.TaskValue)!.AsObject();

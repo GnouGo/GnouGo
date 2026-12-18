@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Planning;
 
 namespace GnOuGo.Flow.Planning;
 
@@ -257,6 +258,28 @@ public static class PlanningPromptPresentation
         var sharedSiblings = ShareImportedArgumentSiblings(context);
         var sharedTasks = ShareRepeatedTaskViews(context);
         var sharedTaskPages = ShareRepeatedTaskPages(context);
+        var sharedProgress = ShareAcceptedProgressLists(context);
+        if (context["requirements"] is JsonArray requirements)
+        {
+            foreach (var row in requirements.OfType<JsonObject>())
+            {
+                if (row["original"] is null || row["evidence"] is null || row["sources"] is not JsonArray) continue;
+                // The exact single clause already determines its content hash.
+                // Keep its request-bound source link and identity. Split or
+                // differently worded sources keep their explicit versions.
+                if (requirements.Count >= 4 && row["sources"] is JsonArray { Count: 1 } origins &&
+                    origins[0] is JsonObject source && source["evidence"]?.ToString() == "source:" + source["id"] &&
+                    source["text"] is null && row["original"] is JsonValue original &&
+                    source["version"]?.ToString() == PlanningGraphCompiler.Fingerprint(original.ToString()))
+                    sharedProgress |= source.Remove("version");
+                if (row["commitments"] is JsonArray { Count: 0 } || row["commitments"] is null)
+                    sharedProgress |= row.Remove("commitments");
+                if (row["acceptedProgress"] is JsonObject progress &&
+                    progress["checkpointCount"]?.ToString() == "0" && progress["items"] is JsonArray { Count: 0 } &&
+                    progress["completionClaimPendingReview"]?.ToString() == "false" && progress["directory"] is null)
+                    sharedProgress |= row.Remove("acceptedProgress");
+            }
+        }
         var sharedReviewContracts = ShareReviewedOperationDetails(context);
         var sharedReviewSnapshots = ShareUnchangedReviewSnapshots(context);
         var sharedRepairSnapshots = ShareUnchangedRepairSnapshots(context);
@@ -267,12 +290,41 @@ public static class PlanningPromptPresentation
         var sharedOperationView = operations.Count > 1 && operations.All(row => row is JsonObject) &&
             ShareViewInstruction(context, "viewForAllOperations", operations.Cast<JsonObject>().ToArray());
         var evidence = context["evidence"] as JsonObject ?? [];
+        // Inspection and generation can present the same contract twice.
+        // Leave exact differences (including optional branches) on the evidence
+        // row. No schema or description is borrowed across contract versions.
+        foreach (var (address, entry) in evidence)
+        {
+            if (!address.StartsWith("contract:", StringComparison.Ordinal) || entry is not JsonObject inspected ||
+                !Identity(inspected, out var operationId, out var revision, out var digest)) continue;
+            for (var index = 0; index < operations.Count; index++)
+            {
+                if (operations[index] is not JsonObject contract || !Identity(contract, out var id, out var version, out var hash) ||
+                    id != operationId || version != revision || hash != digest) continue;
+                var identical = inspected.Where(pair => pair.Key is not ("id" or "version" or "hash") &&
+                    pair.Value is not null && pair.Value.ToJsonString() == contract[pair.Key]?.ToJsonString()).ToArray();
+                if (identical.Sum(pair => pair.Value!.ToJsonString().Length) > 160)
+                {
+                    foreach (var pair in identical) inspected.Remove(pair.Key);
+                    inspected["sameFieldsFrom"] = "/operations/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    inspected["fields"] = new JsonArray(identical.Select(pair => (JsonNode?)JsonValue.Create(pair.Key)).ToArray());
+                    sharedProgress = true;
+                }
+                break;
+            }
+        }
+        var schemaPages = evidence.Select(pair => pair.Value).OfType<JsonObject>()
+            .Where(page => page["pointer"] is JsonValue && (page["schema"] is JsonObject || page["schemaPresentedAt"] is JsonValue) &&
+                Identity(page, out _, out _, out _)).ToArray();
+        var sharedSchemaView = schemaPages.Length > 1 && Text(schemaPages[0]["view"]) is { Length: > 64 } &&
+            ShareViewInstruction(context, "viewForAllSchemaEvidence", schemaPages);
         var ancestorLocations = new Dictionary<(string Id, string Version, string Hash, string Ancestors), string>();
         var schemas = new Dictionary<(string Id, string Version, string Hash, string Pointer, string Schema), string>();
         for (var i = 0; i < operations.Count; i++)
         {
             if (operations[i] is not JsonObject operation || !Identity(operation, out var id, out var version, out var hash)) continue;
             Add(id, version, hash, operation["inputSchema"] as JsonObject, "/input", $"/operations/{i}/inputSchema");
+            Add(id, version, hash, operation["outputSchema"] as JsonObject, "/output", $"/operations/{i}/outputSchema");
             foreach (var name in new[] { "selectedInputs", "selectedOutputs" })
             {
                 if (operation[name] is not JsonArray selected) continue;
@@ -297,6 +349,19 @@ public static class PlanningPromptPresentation
                         row["version"] is { } revision && Text(revision) != version ||
                         row["hash"] is { } digest && Text(digest) != hash) continue;
                     var exact = schema.ToJsonString();
+                    // The original path in the retained reference closure may
+                    // already carry this entire schema. Preserve its reference root.
+                    var root = name == "selectedInputs" ? "/input" : "/output";
+                    if (pointer.StartsWith(root + "/", StringComparison.Ordinal) && !row.ContainsKey("schemaPresentedAt"))
+                    {
+                        var suffix = pointer[root.Length..];
+                        var local = row["referenceClosure"] as JsonObject;
+                        var closure = local ?? operation[metadata]?["referenceClosure"] as JsonObject;
+                        if (closure is not null && PlanningConstruction.TryPointer(closure, suffix, out var copy) &&
+                            copy is JsonObject original && original.ToJsonString() == exact)
+                            schemas.TryAdd((id, version, hash, pointer, exact),
+                                (local is null ? prefix : $"{selectedPath}{j}/") + "referenceClosure" + suffix);
+                    }
                     if (schemas.TryGetValue((id, version, hash, pointer, exact), out var presented) &&
                         (presented.StartsWith(prefix, StringComparison.Ordinal) ||
                          context["schemaPresentation"] is null && presented.StartsWith(selectedPath, StringComparison.Ordinal)) &&
@@ -348,7 +413,7 @@ public static class PlanningPromptPresentation
                 if (presented.StartsWith("/evidence/", StringComparison.Ordinal) && schema.ToJsonString().Length <= presented.Length + (shared ? 24 : 320)) continue;
                 row.Remove("schema"); row["schemaPresentedAt"] = presented; shared = true;
             }
-        if (!shared && !sharedTasks && !sharedTaskPages && !sharedAncestors && !sharedPrefix && !sharedSiblings && !sharedResults && !sharedReviewContracts && !sharedReviewSnapshots && !sharedRepairSnapshots && !sharedCheckpointSteps && !sharedCheckpointTasks && !composedFields && !sharedReselection && !sharedOperationView) return prompt;
+        if (!shared && !sharedTasks && !sharedTaskPages && !sharedAncestors && !sharedPrefix && !sharedSiblings && !sharedResults && !sharedReviewContracts && !sharedReviewSnapshots && !sharedRepairSnapshots && !sharedCheckpointSteps && !sharedCheckpointTasks && !composedFields && !sharedReselection && !sharedOperationView && !sharedSchemaView && !sharedProgress) return prompt;
         if (sharedCheckpointTasks)
             context["checkpointTaskPresentation"] = "Each declarationAt is a JSON pointer relative to the same checkpoint fragment. It holds the complete byte-identical task at that list position. Each occurrence retains its own scope and bindings.";
         if (sharedCheckpointSteps)
@@ -772,6 +837,28 @@ public static class PlanningPromptPresentation
             if (!locations.TryGetValue(items, out var pointer) || items.Length <= pointer.Length + 200) continue;
             page.Remove("items");
             page["itemsPresentedAt"] = pointer;
+            changed = true;
+        }
+        return changed;
+    }
+
+    // Keep requirement ownership, fulfillment state and counts local. Only the complete
+    // ordered list of accepted checkpoint associations may point to an earlier list.
+    private static bool ShareAcceptedProgressLists(JsonObject context)
+    {
+        if (context["requirements"] is not JsonArray { Count: > 1 } requirements) return false;
+        var locations = new Dictionary<string, string>(StringComparer.Ordinal);
+        var changed = false;
+        for (var index = 0; index < requirements.Count; index++)
+        {
+            if (requirements[index] is not JsonObject requirement || requirement["acceptedProgress"] is not JsonObject progress ||
+                progress["items"] is not JsonArray { Count: > 1 } items || progress.ContainsKey("itemsPresentedAt")) continue;
+            var exact = items.ToJsonString();
+            if (locations.TryAdd(exact, $"/requirements/{index}/acceptedProgress/items")) continue;
+            var pointer = locations[exact];
+            if (exact.Length <= pointer.Length + 24) continue;
+            progress.Remove("items");
+            progress["itemsPresentedAt"] = pointer;
             changed = true;
         }
         return changed;

@@ -17,6 +17,13 @@ Contract closure checks structured bindings before final lowering. Known incompa
 
 ## Runtime extraction
 
+An expression-only arrow can bind projected data for reuse. For example,
+`(rows=>({ids:rows.map(r=>r.id)}))(source.rows)` binds an array. A callback
+parameter cannot itself be invoked as a function. Learned programs report
+`local_function_call` with the rejected call's range. For a nonblank text
+check, use `m.test(m.trim(value),'.')` after checking presence and nullability.
+Copy the original token when the requirement preserves whitespace.
+
 Extraction uses actual observations and declared contracts. A selector is a locator,
 not proof of DOM ancestry. An observed navigation target may use an arbitrary path
 or a redirect; do not infer business relevance from an assumed URL convention.
@@ -37,6 +44,13 @@ The executor receives only approved observations, an immutable target and extrac
 
 Learned JavaScript is one restricted expression. Source scalar leaves are opaque identities inside Jint; scripts can select/reassemble them but cannot return arbitrary business constants. Host helpers support strict JSON parsing, bounded regex captures, trimming, HTML entity decoding, percent decoding, URI resolution against an observed base, and strict JSON-number conversion. Containers and bounded array callbacks are permitted. Statements, assignments, prototype access, arbitrary calls, external access and nondeterministic functions are rejected. Output scalar identities must originate from observed input or an approved extraction helper. Selection preserves observed numeric JSON values. Ordinary compiled arithmetic uses JavaScript Number; exact business arithmetic belongs to the owning MCP, as described in [numeric compilation](numeric-compilation.md).
 
+Use plain local names for callback parameters. For example, project a pair with
+`pairs.map(p=>({left:p[0],right:p[1]}))`. The validator reports
+`invalid_callback_parameter`, the syntax node kind and its range when a parameter
+uses destructuring, a default, a rest element or a reserved binding. The repair
+request retains the original target. Splitting a large projection into smaller
+typed transforms can reuse the same observations without repeating tool effects.
+
 Defaults remain host-owned. `m.optional(observedContainer, [path])` can request a declared target default only after verifying absence. A literal or synthetic container cannot establish absence; nulls and invalid intermediate observations fail. Missing values do not become defaults merely because a script omitted them. No target default means failure. This is deliberately conservative for ambiguous text.
 
 Extraction does not synthesize acquisition status. Extract observed facts, assert producer-declared success and complete snapshot availability before extraction, then assemble the typed status from the producer result and snapshot metadata with deterministic bindings. Control predicates such as `m.has` or `m.test` may route extraction; their computed booleans are not observed result scalars. An unrelated observed URL cannot stand in for an error message. Genuine business judgments still use explicit interpretation; typed copying and status assembly do not. Literal `null` may represent an unavailable fact only when the target explicitly permits null at that exact output path. A nullable parent does not authorize null children; unconstrained or unresolved contracts grant no permission. Missing properties, `undefined`, malformed observations and defaults retain their separate behavior: none is automatically converted to null. Every non-null scalar still requires an observed origin or approved extraction helper. Never substitute an unrelated observed value for a missing fact. Schema and origin validation do not establish semantic relevance; independent oracles remain necessary. Pattern helpers take quoted JavaScript strings, not regex literals. Rejected output scalars retain `CONTRACT_UNSATISFIED` and identify their result path, failure kind and reason (`missing_scalar` or `ungrounded_scalar`). A terminal two-attempt failure also carries the consumer binding and attempt count through existing diagnostics and step telemetry. The chat displays these bounded structural details without observations or scripts; it offers an explicit revision rather than dispatching another call automatically.
@@ -52,6 +66,15 @@ The compiler keeps typed identity-compatible collections deterministic. Other in
 Regex helpers reuse each compiled pattern within that evaluation, so repeated items do not repeatedly allocate identical regex engines. This reuse contains no observations, ends with the evaluation, and retains the same nonbacktracking syntax, timeouts and cumulative sandbox limits.
 
 Adaptive generation considers complete deterministic examples: shape representatives, then first/last items where space permits. Shape diversity is optional: oversized candidates are skipped, and later complete candidates are considered. At least one complete initial item must fit. Historical requests and bindings retain their original packing behavior. Counts explicitly identify omitted items. Repair includes the first failing item and original index. Examples generate code, never establish completeness or factual correctness. Every item is evaluated, including unsampled items. Global comparisons and synthesis need their explicit business operations and are never silently partitioned.
+
+Fresh independent mappings present the exact item schema once in `item_target`.
+In the prompt copy of `complete_target`, the selected array's `items` points
+to `#/item_target` in the same payload. This works for a root array and for
+an array in a result field. Nested schemas, outer constraints, shared inputs
+and complete examples retain their original values. Packing measures this
+representation with the response schema, request envelope and framing included.
+The host validates against the unchanged original schema and recovers issued
+requests from their stored bytes.
 
 A collection mapped to one object, boolean or scalar remains a **global extraction**, even with `infer_each`. Define each immediate consumer's observed business view with the existing closed extraction `resultType`. Separate consumers can use different views; full observations and exact action references remain available through their original bindings. A candidate array per source item allows an examined item to contribute no matches without an empty wrapper object.
 

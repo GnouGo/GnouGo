@@ -19,6 +19,10 @@ internal sealed class DocumentServerSettingsOptionsConfigurator(IConfiguration c
         settings.FilesOrigin = section[nameof(settings.FilesOrigin)];
         settings.FilesTenantId = section[nameof(settings.FilesTenantId)];
         settings.PublicationFiles = ReadStringList(section, nameof(settings.PublicationFiles), settings.PublicationFiles);
+        settings.EnableTemporaryRelease = bool.TryParse(section[nameof(settings.EnableTemporaryRelease)], out var release) && release;
+        settings.TemporaryRunDirectory = section[nameof(settings.TemporaryRunDirectory)];
+        settings.TemporaryFiles = section.GetSection(nameof(settings.TemporaryFiles)).GetChildren()
+            .Select(child => new StagedFileGrant(child["Name"] ?? "", child["Sha256"] ?? "")).ToList();
     }
 
     private static string ReadString(IConfiguration section, string key, string currentValue)

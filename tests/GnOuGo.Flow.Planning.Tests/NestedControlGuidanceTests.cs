@@ -28,6 +28,9 @@ public sealed class NestedControlGuidanceTests
         Assert.Contains("consume the observed result", guidance, StringComparison.Ordinal);
         Assert.Contains("outputs export values across the enclosing task/group boundary", guidance, StringComparison.Ordinal);
         Assert.Contains("both alternatives must export matching names, types, nullability and requiredness", guidance, StringComparison.Ordinal);
+        Assert.Contains("export a named boolean on both paths", guidance, StringComparison.Ordinal);
+        Assert.Contains("propagate the observed reason", guidance, StringComparison.Ordinal);
+        Assert.Contains("failure cleanup in the owning scope", guidance, StringComparison.Ordinal);
         Assert.Contains("Parallel sibling branches are independent", guidance, StringComparison.Ordinal);
     }
 
@@ -44,6 +47,7 @@ public sealed class NestedControlGuidanceTests
         var guidance = PlanningCompactConstruction.DraftSchema(state)["description"]!.ToString();
         Assert.Contains(PlanningConditionGroups.Guidance, guidance, StringComparison.Ordinal);
         Assert.DoesNotContain("Each foreach body output", guidance, StringComparison.Ordinal);
+        Assert.DoesNotContain("export a named boolean", guidance, StringComparison.Ordinal);
         Assert.DoesNotContain("Parallel sibling branches", guidance, StringComparison.Ordinal);
     }
 

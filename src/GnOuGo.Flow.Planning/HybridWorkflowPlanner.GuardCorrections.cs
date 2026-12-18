@@ -78,6 +78,58 @@ public sealed partial class HybridWorkflowPlanner
         return sources.Any(s => SameValue(s.Value, value) && s.Schema["type"]?.ToString() == "boolean") || value.Kind == "boolean";
     }
 
+    // The Boolean business test is already explicit. Only make the nullable
+    // operand of that same producer's conjunction a typed presence assertion.
+    // A standalone reference could require another business predicate.
+    private static TaskPlan? CorrectGuardConjunction(PlanningSession state, PlanningConstructionCandidate draft, string[] paths)
+    {
+        if (state.PendingCall is not null || state.EditablePaths is not null || draft.AuthorizedPaths is not null ||
+            paths.Length == 0 || draft.Diagnostics.Any(d => d.Code != "TASK_CONDITION_TYPE" || !paths.Contains(d.Location, StringComparer.Ordinal)))
+            return null;
+        var originals = new TaskPlanSymbols(draft.Plan);
+        var byPath = GuardSources(draft.Plan, state.Catalog!, request: state.Request);
+        var revised = PlanningConstruction.Clone(draft.Plan);
+        var proposed = new TaskPlanSymbols(revised);
+        // One atomic fragment repair. Every diagnosed path must independently
+        // preserve its original guard in its own lexical scope.
+        foreach (var path in paths)
+        {
+            var original = originals.Values[path].Value;
+            if (original is not { Kind: "predicate", Predicate: "and", Items.Count: 2 }) return null;
+            var guard = proposed.Values[path].Value;
+            var sources = byPath.GetValueOrDefault(path) ?? [];
+            TaskValue? reference = null;
+            if (!ReplaceOperand(guard, sources, ref reference) || reference is null ||
+                !NullableGuardReplacement(reference, guard, sources) || !PreservesNullableGuard(original, guard, sources)) return null;
+        }
+        if (PlanningConstruction.PreviouslyRejected(state, draft, PlanningConstruction.Hash(revised), revised)) return null;
+        PlanningConstruction.PreserveAccepted(state, revised);
+        var validation = TaskPlanCompiler.ValidateConstruction(revised, state.Catalog!, state.Request,
+            draft.OpenScopes.ToHashSet(StringComparer.Ordinal), declaredOutputs: state.Requirements?.Outputs);
+        return validation.Diagnostics.Count == 0 ? revised : null;
+
+        // The wire grammar balances long ordered conjunctions. Walk only AND
+        // edges, preserving the original grouping and short-circuit order.
+        static bool ReplaceOperand(TaskValue conjunction, List<TaskPlanCompiler.RepairSource> sources, ref TaskValue? reference)
+        {
+            for (var i = 0; i < conjunction.Items.Count; i++)
+            {
+                var operand = conjunction.Items[i];
+                if (operand is { Kind: "predicate", Predicate: "and", Items.Count: 2 })
+                {
+                    if (!ReplaceOperand(operand, sources, ref reference)) return false;
+                }
+                else if (NullableGuardReference(operand, sources))
+                {
+                    if (reference is not null) return false;
+                    reference = operand;
+                    conjunction.Items[i] = new() { Kind = "predicate", Predicate = "not_equal", Items = [operand, new() { Kind = "null" }] };
+                }
+            }
+            return true;
+        }
+    }
+
     private static bool PreservesNullableGuard(TaskValue original, TaskValue replacement, List<TaskPlanCompiler.RepairSource> sources)
     {
         if (SameValue(original, replacement)) return true;

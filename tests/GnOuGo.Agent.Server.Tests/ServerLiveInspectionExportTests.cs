@@ -9,6 +9,7 @@ public sealed class ServerLiveInspectionExportTests
 {
     [Theory]
     [InlineData("paged")]
+    [InlineData("index")]
     [InlineData("foreign")]
     [InlineData("stalled")]
     public async Task TerminalExportConsumesBothOwnedCursorsAndDownloadsEachCallOnce(string scenario)
@@ -18,8 +19,9 @@ public sealed class ServerLiveInspectionExportTests
         {
             using var handler = new Pages(scenario);
             using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost") };
-            var export = ServerLiveDiagnostics.ExportInspectionAsync(client, "owner", root.FullName, "fixture");
-            if (scenario != "paged")
+            var indexOnly = scenario == "index";
+            var export = ServerLiveDiagnostics.ExportInspectionAsync(client, "owner", root.FullName, "fixture", indexOnly);
+            if (scenario is not ("paged" or "index"))
             {
                 await Assert.ThrowsAsync<InvalidDataException>(() => export);
                 Assert.Empty(handler.Downloads);
@@ -30,8 +32,11 @@ public sealed class ServerLiveInspectionExportTests
             var summary = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "protected-inspection.json"),
                 TestContext.Current.CancellationToken))!;
             Assert.Equal(3, handler.PagesRead);
-            Assert.Equal(new[] { "a", "b" }, handler.Downloads);
-            Assert.Equal(2, Directory.GetFiles(directory, "exchange-*.json").Length);
+            Assert.Equal(indexOnly ? Array.Empty<string>() : new[] { "a", "b" }, handler.Downloads);
+            Assert.Equal(indexOnly ? 0 : 2, Directory.GetFiles(directory, "exchange-*.json").Length);
+            if (indexOnly)
+                Assert.Equal(new[] { "/api/planning/owner/calls/export?key=a", "/api/planning/owner/calls/export?key=b" },
+                    summary["calls"]!.AsArray().Select(call => call!["exportPath"]!.GetValue<string>()));
             Assert.Equal(2, summary["callCount"]!.GetValue<int>());
             Assert.Equal("updated", summary["calls"]![0]!["status"]!.GetValue<string>());
             Assert.Equal(new long[] { 1, 2, 3 }, summary["events"]!.AsArray().Select(e => e!["sequence"]!.GetValue<long>()));

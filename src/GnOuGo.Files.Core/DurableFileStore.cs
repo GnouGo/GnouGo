@@ -164,7 +164,10 @@ public sealed class DurableFileStore(string root, IKeyVaultRecordStore records, 
     private bool Authorized(FileManifest file, FileOwner? owner) => !file.Writing && (owner is null
         ? file.UploadUntil > _clock.GetUtcNow() : file.Owners.Contains(owner));
 
-    public async Task<bool> CopyAsync(string tenant, string id, FileOwner? owner, Stream output, CancellationToken ct)
+    public async Task<bool> CopyAsync(string tenant, string id, FileOwner? owner, Stream output, CancellationToken ct) =>
+        await CopyVerifiedAsync(tenant, id, owner, output, ct) is not null;
+
+    public async Task<StoredFile?> CopyVerifiedAsync(string tenant, string id, FileOwner? owner, Stream output, CancellationToken ct)
     {
         Validate(tenant, id);
         FileManifest? file;
@@ -172,11 +175,11 @@ public sealed class DurableFileStore(string root, IKeyVaultRecordStore records, 
         await using (var lease = await LockAsync(id, ct))
         {
             file = await FindAsync(tenant, id, ct);
-            if (file is null || !Authorized(file, owner)) return false;
+            if (file is null || !Authorized(file, owner)) return null;
             content = new FileStream(PathFor(id, ".enc"), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         }
         await using (content) await EncryptedFileContent.DecryptAsync(content, output, file, ct);
-        return true;
+        return file.Info;
     }
 
     public async Task<byte[]?> ReadImageAsync(string tenant, FileOwner owner, string digest, CancellationToken ct)

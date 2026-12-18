@@ -31,9 +31,7 @@ internal static partial class PlanningCompactConstruction
         var entries = new JsonArray();
         if (known)
         {
-            foreach (var capability in (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
-                         .Where(c => c.Composition is not null && state.Catalog!.AllowedStepTypes.Contains(c.StepType) &&
-                             !state.Catalog.Policy.DeniedCapabilityIds.Contains(c.Id)).DistinctBy(c => (c.Id, c.Version)))
+            foreach (var capability in KnownOperationContracts(state).Where(c => c.Composition is not null))
             {
                 var operation = TaskOperations.Describe(capability);
                 if (visible[(operation.Id, operation.Version)].Contains(ContractHash(capability)))
@@ -76,15 +74,18 @@ internal static partial class PlanningCompactConstruction
         };
     }
 
-    private static IEnumerable<CapabilitySummary> DescriptorCandidates(PlanningSession state, IEnumerable<CapabilityPage> pages) =>
-        pages.SelectMany(p => p.Capabilities)
+    internal static IEnumerable<CapabilitySummary> DescriptorCandidates(PlanningSession state, IEnumerable<CapabilityPage> pages) =>
+        pages.Where(page => state.Discovery.Sources.Count == 0 || state.Discovery.Sources.Any(source => source.Id == page.SourceId))
+            .SelectMany(page => page.Capabilities.Where(summary => summary.SourceId == page.SourceId))
             .Concat((state.Catalog?.Capabilities ?? []).Where(c => c.Kind == "registered").Select(c =>
                 new CapabilitySummary(c.Id, "runtime", c.Method ?? c.StepType, c.Description, c.StepType,
                     c.EffectKind, c.Version, c.Composition, PlanningCapabilityArguments.Editable(c), c.ArtifactContract)))
             .Where(c => c.Operation is not null && state.Catalog!.AllowedStepTypes.Contains(c.StepType) &&
                 !state.Catalog.Policy.DeniedCapabilityIds.Contains(c.Id))
             .GroupBy(c => c.Operation!.Id, StringComparer.Ordinal)
-            .Where(g => g.Select(c => (c.Id, c.Version)).Distinct().Count() == 1).Select(g => g.First());
+            .Where(group => group.Count() == 1 || group.Select(summary => JsonSerializer.Serialize(summary, PlanningJsonContext.Default.CapabilitySummary))
+                .Distinct(StringComparer.Ordinal).Take(2).Count() == 1)
+            .Select(group => group.First());
 
     internal static JsonArray ContractDescriptors(PlanningSession state, int offset = 0, int count = ContractDescriptorPageSize, bool concise = false, bool retained = false)
     {
@@ -126,7 +127,11 @@ internal static partial class PlanningCompactConstruction
         {
             if (!address.StartsWith("page:operations:", StringComparison.Ordinal) || retained.ContainsKey(address) ||
                 value is not JsonObject page || page["offset"] is not JsonValue position || !position.TryGetValue<int>(out var offset) || offset < 0) continue;
-            var current = ContractDescriptorPage(state, offset);
+            // A retained directory may span several queries. Its optional
+            // preview can be outside the much smaller current step directory.
+            JsonObject current;
+            try { current = ContractDescriptorPage(state, offset); }
+            catch (PlanningResponseException) { continue; }
             if (OperationPageAddress(current) != address || !JsonNode.DeepEquals(current, value)) continue;
             retained[address] = current;
             if (Encoding.UTF8.GetByteCount(retained.ToJsonString()) > ContinuedScopePreviewBytes) retained.Remove(address);
@@ -338,11 +343,8 @@ internal static partial class PlanningCompactConstruction
         foreach (var tasks in selected.Tasks.Select(id => selected.Symbols.Tasks[id].Task)
                      .Where(task => task.Operation is not null).GroupBy(task => task.Operation!, StringComparer.Ordinal))
         {
-            var matches = (authority.Catalog?.Capabilities ?? []).Concat(authority.Discovery.Resolved)
-                .Where(capability => TaskOperations.Describe(capability).Id == tasks.Key).DistinctBy(capability => (capability.Id, capability.Version)).ToArray();
-            if (matches.Length != 1 || !authority.Catalog!.AllowedStepTypes.Contains(matches[0].StepType) ||
-                authority.Catalog.Policy.DeniedCapabilityIds.Contains(matches[0].Id) || TaskOperations.Validate(matches[0]).Count != 0) continue;
-            var operation = PlanningCapabilityArguments.Editable(matches[0]);
+            if (FindContract(authority, tasks.Key) is not { } capability) continue;
+            var operation = PlanningCapabilityArguments.Editable(capability);
             var identity = ContractIdentity(operation.Id, operation.Version);
             var bound = tasks.SelectMany(task => task.Inputs).Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
             result.Add((JsonNode)new JsonObject
@@ -351,7 +353,7 @@ internal static partial class PlanningCompactConstruction
                 ["descriptionEvidence"] = "description:" + identity + ":0",
                 ["inputs"] = CompletePortDirectory(operation.Inputs.Where(port => bound.Contains(port.Name)), identity, "/input"),
                 ["selectedInputs"] = new JsonArray(operation.Inputs.Where(port => bound.Contains(port.Name)).Select(port =>
-                    (JsonNode)ExactSchemaView(matches[0], PortPointer("/input", port.Path))).ToArray()),
+                    (JsonNode)ExactSchemaView(capability, PortPointer("/input", port.Path))).ToArray()),
                 ["outputDirectory"] = "port-page:" + identity + ":/output:0"
             });
         }
@@ -364,30 +366,43 @@ internal static partial class PlanningCompactConstruction
             yield return ExactContract(state, id);
     }
 
-    private static PlanningCapability ExactContract(PlanningSession state, string operation, string? version = null)
+    internal static IEnumerable<PlanningCapability> RetainedContracts(PlanningSession state) =>
+        (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved);
+
+    internal static PlanningCapability? UniqueAllowedContract(PlanningSession state, IEnumerable<PlanningCapability> candidates)
     {
-        var matches = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
-            .Where(c => TaskOperations.Describe(c).Id == operation && (version is null || c.Version == version))
-            .DistinctBy(c => (c.Id, c.Version)).ToArray();
-        if (matches.Length != 1 || !state.Catalog!.AllowedStepTypes.Contains(matches[0].StepType) ||
-            state.Catalog.Policy.DeniedCapabilityIds.Contains(matches[0].Id) || TaskOperations.Validate(matches[0]).Count != 0)
-            PlanningConstruction.Fail("CONSTRUCTION_CONTRACT_UNAVAILABLE", "/construction/compact/currentStep/operationIds",
-                "Select an unambiguous, resolved and policy-allowed operation contract at its exact retained version.");
-        return matches[0];
+        using var rows = candidates.GetEnumerator();
+        if (!rows.MoveNext()) return null;
+        var original = rows.Current;
+        if (state.Catalog is null || !state.Catalog.AllowedStepTypes.Contains(original.StepType) ||
+            state.Catalog.Policy.DeniedCapabilityIds.Contains(original.Id) || TaskOperations.Validate(original).Count != 0) return null;
+        string? hash = null;
+        while (rows.MoveNext())
+        {
+            var next = rows.Current;
+            if (ReferenceEquals(original, next)) continue;
+            if (original.Id != next.Id || original.Version != next.Version || (hash ??= ContractHash(original)) != ContractHash(next)) return null;
+        }
+        return original;
     }
 
-    private static bool ContractEvidenceCurrent(PlanningSession state, string address, JsonNode? retained)
+    private static PlanningCapability? FindContract(PlanningSession state, string operation, string? version = null) =>
+        UniqueAllowedContract(state, RetainedContracts(state).Where(c => TaskOperations.Describe(c).Id == operation &&
+            (version is null || c.Version == version)));
+
+    private static PlanningCapability ExactContract(PlanningSession state, string operation, string? version = null)
     {
-        if (retained?["id"] is not { } id || retained["version"] is not { } version ||
-            address != "contract:" + ContractIdentity(id.ToString(), version.ToString())) return false;
-        // Metadata identity is independent of a current cursor's projected inputs.
-        // Conflicting originals at the same identity cannot validate retained evidence.
-        var hashes = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
-            .Where(capability => TaskOperations.Describe(capability).Id == id.ToString() && capability.Version == version.ToString())
-            .Select(ContractHash).Distinct(StringComparer.Ordinal).ToArray();
-        return hashes.Length == 1 && retained["hash"]?.ToString() == hashes[0] &&
-            hashes[0] == ContractHash(ExactContract(state, id.ToString(), version.ToString()));
+        var match = FindContract(state, operation, version);
+        if (match is null)
+            PlanningConstruction.Fail("CONSTRUCTION_CONTRACT_UNAVAILABLE", "/construction/compact/currentStep/operationIds",
+                "Select an unambiguous, resolved and policy-allowed operation contract at its exact retained version.");
+        return match!;
     }
+
+    private static bool ContractEvidenceCurrent(PlanningSession state, string address, JsonNode? retained) =>
+        retained?["id"] is { } id && retained["version"] is { } version &&
+        address == "contract:" + ContractIdentity(id.ToString(), version.ToString()) &&
+        FindContract(state, id.ToString(), version.ToString()) is { } original && retained["hash"]?.ToString() == ContractHash(original);
 
     private static HashSet<string> ImportedProducerIds(JsonArray interfaces) => interfaces.OfType<JsonObject>()
         .Select(item => (item["binding"] ?? item["value"])?.Deserialize(PlanningJsonContext.Default.TaskValue))
@@ -407,12 +422,10 @@ internal static partial class PlanningCompactConstruction
             var operation = PlanningCapabilityArguments.Editable(capability);
             entry["operationVersion"] = operation.Version;
             entry["contractHash"] = ContractHash(capability);
-            entry["outputDirectory"] = "port-page:" + ContractIdentity(operation.Id, operation.Version) + ":/output:0";
-            entry["descriptionEvidence"] = "description:" + ContractIdentity(operation.Id, operation.Version) + ":0";
-            {
-                entry["inputDirectory"] = "schema-page:" + ContractIdentity(operation.Id, operation.Version) + ":/input:0";
-                entry["outputs"] = CompletePortDirectory(operation.Outputs, ContractIdentity(operation.Id, operation.Version), "/output");
-            }
+            var identity = ContractIdentity(operation.Id, operation.Version);
+            entry["descriptionEvidence"] = "description:" + identity + ":0";
+            entry["inputDirectory"] = "schema-page:" + identity + ":/input:0";
+            AddResultContract(entry, capability, operation, identity);
             AddProducedArtifactPorts(entry, capability, ref bytes);
         }
     }
@@ -431,7 +444,7 @@ internal static partial class PlanningCompactConstruction
         else entry["producesOmitted"] = true;
     }
 
-    private static JsonObject SelectionProducerPageContext(PlanningSession state, JsonObject context, JsonObject schema)
+    private static JsonObject SelectionProducerPageContext(PlanningSession state, JsonObject context)
     {
         JsonObject? displayed = null;
         var pages = new List<(int Index, JsonArray Items)>();
@@ -454,7 +467,6 @@ internal static partial class PlanningCompactConstruction
         // Fresh requests issue evidence choices from the exact displayed page.
         // The typed continuation retains every omitted port without enumerating
         // all of its evidence addresses in this request's response grammar.
-        ConstrainSelectionEvidence(state, displayed, schema);
         return displayed;
     }
 
@@ -599,7 +611,19 @@ internal static partial class PlanningCompactConstruction
         var identity = ContractIdentity(operation.Id, operation.Version);
         var view = useCandidate ? CandidateContractView(state, capability, operation, identity) :
             DraftContractView(state, capability, operation, identity);
+        AddResultContract(view, capability, operation, identity);
         return WithCatalogBindings(view, capability);
+    }
+
+    private static void AddResultContract(JsonObject view, PlanningCapability capability, PlanningOperation operation, string identity)
+    {
+        if (capability is { StepType: "mcp.call", OutputSchema.Count: 0 } && operation.Outputs.Count == 0)
+        {
+            view["opaqueResultBinding"] = "Opaque MCP result. Bind kind=output, source=task ID, port=null. For observed fields use transform extract when available.";
+            return;
+        }
+        view["outputs"] = CompletePortDirectory(operation.Outputs, identity, "/output");
+        view["outputDirectory"] = "port-page:" + identity + ":/output:0";
     }
 
     private static JsonObject WithCatalogBindings(JsonObject view, PlanningCapability capability)
@@ -632,21 +656,16 @@ internal static partial class PlanningCompactConstruction
             ["omittedOptionalInputs"] = new JsonArray(omitted.Take(ContractDirectoryPageSize).Select(p => (JsonNode)new JsonObject
                 { ["pointer"] = p, ["evidence"] = "schema:" + identity + ":" + p }).ToArray()),
             ["inputDirectory"] = "schema-page:" + identity + ":/input:0",
-            ["outputs"] = PortDirectory(operation.Outputs, identity, "/output"),
-            ["outputCount"] = operation.Outputs.Count,
-            ["outputDirectory"] = "port-page:" + identity + ":/output:" + (operation.Outputs.Count > ContractDirectoryPageSize ? ContractDirectoryPageSize : 0).ToString(CultureInfo.InvariantCulture),
-            ["outputSchemaDirectory"] = "schema-page:" + identity + ":/output:0",
             ["artifacts"] = TaskOperations.ArtifactPorts(capability),
             ["view"] = "Editable input branches retain their original constraints. For a needed omittedOptionalInputs pointer, submit its evidence ID in this draft's evidenceRequests to expand the binding grammar. Output schemas are also retrievable."
         };
         var outputViews = selected.Where(p => p.StartsWith("/output", StringComparison.Ordinal)).ToArray();
         if (outputViews.Length > 0)
             node["selectedOutputs"] = new JsonArray(outputViews.Select(p => (JsonNode)ExactSchemaView(capability, p)).ToArray());
+        if (capability.OutputSchema.Count > 0)
         {
-            // Output navigation is retrieved when needed; selected schemas stay
-            // in the view. The directory retains every producer port alias.
-            node["outputs"] = CompletePortDirectory(operation.Outputs, identity, "/output");
-            node["outputDirectory"] = "port-page:" + identity + ":/output:0";
+            node["outputCount"] = operation.Outputs.Count;
+            node["outputSchemaDirectory"] = "schema-page:" + identity + ":/output:0";
         }
         return node;
     }
@@ -693,8 +712,6 @@ internal static partial class PlanningCompactConstruction
                 input.Remove("description");
                 input.Remove("descriptionComplete");
             }
-            view["outputs"] = CompletePortDirectory(operation.Outputs, identity, "/output");
-            view["outputDirectory"] = "port-page:" + identity + ":/output:0";
         }
         return view;
     }

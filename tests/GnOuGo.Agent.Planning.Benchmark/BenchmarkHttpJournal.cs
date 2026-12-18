@@ -55,6 +55,13 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
         {
             var row = attempt!.AsObject();
             var summary = TransportEvent(row, "Id");
+            double? Duration(string first, string last) =>
+                row[first]?.GetValue<DateTimeOffset>() is { } start && row[last]?.GetValue<DateTimeOffset>() is { } end && end >= start
+                    ? (end - start).TotalMilliseconds : null;
+            summary["local_reservation_and_prepare_ms"] = Duration("StartedAtUtc", "SendInvokedAtUtc");
+            summary["send_to_headers_ms"] = Duration("SendInvokedAtUtc", "HeadersReceivedAtUtc");
+            summary["headers_to_completion_ms"] = Duration("HeadersReceivedAtUtc", "CompletedAtUtc");
+            summary["last_byte_to_completion_ms"] = Duration("LastByteAtUtc", "CompletedAtUtc");
             summary["observed_status"] = row["ObservedStatus"]?.GetValue<int>();
             summary["protocol_complete"] = row["ProtocolComplete"]?.GetValue<bool>();
             summary["usage_known"] = row["UsageKnown"]?.GetValue<bool>();
@@ -107,9 +114,16 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
     internal async Task VerifyFirstPlanningCostAsync(CancellationToken ct)
     {
         var hardSession = _effectiveTransportPolicy?["enforce_session_limits"]?.GetValue<bool>() == true;
-        if (!hardSession && _effectiveTransportPolicy?["execution_verification_reserve_eur"] is null) return;
+        if (!hardSession && _effectiveTransportPolicy?["execution_verification_reserve_eur"] is null &&
+            activePlanning is null && campaign.SelectedSupplement is null) return;
         var prepared = await campaign.LoadAsync(Collection, requestId, ct)
             ?? throw new InvalidOperationException("A prepared planning journal is required.");
+        if (prepared["transport"]?["Attempts"] is not JsonArray { Count: 0 } || prepared["usage"] is not null ||
+            prepared["cost_ceiling_eur"]?.GetValue<decimal>() != costCeiling ||
+            !JsonNode.DeepEquals(prepared["effective_transport_policy"], _effectiveTransportPolicy))
+            throw BenchmarkCampaign.AdmissionFailure("first_attempt_preflight_mismatch");
+        await campaign.RequireOpenSpendingAsync(ct);
+        _ = await campaign.FreshAllocationAsync(ct);
         var totals = await AccountingAsync(campaign, requestId, prepared, ct);
         if (hardSession)
             CheckPlanningCost(totals["session_cost_upper_bound_eur"]!.GetValue<decimal>(), costCeiling);
@@ -117,7 +131,28 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
         if (activePlanning is not null)
             retained = await campaign.RequireRetainedApplicationHoldsAsync(retained, ct, activeState: activePlanning,
                 activeRequest: activePlanning.PendingCall is { } pending && pending.Id == requestId ? pending.Request : null);
-        CheckExecutionReserve(await campaign.CostCeilingAsync(ct), totals["cost_upper_bound_eur"]!.GetValue<decimal>(), retained, costCeiling);
+        CheckSupplement(totals, retained, costCeiling);
+        var ceiling = await campaign.CostCeilingAsync(ct);
+        var exposure = totals["cost_upper_bound_eur"]!.GetValue<decimal>();
+        if (hardSession || _effectiveTransportPolicy?["execution_verification_reserve_eur"] is not null)
+            CheckExecutionReserve(ceiling, exposure, retained, costCeiling);
+        var experimental = _effectiveTransportPolicy?["financial_forecast_mode"]?.ToString() == "experimental_warning";
+        if (experimental && _effectiveTransportPolicy?["external_accounting_status"]?.ToString() == "unverified_external_holds")
+            throw BenchmarkCampaign.AdmissionFailure("external_financial_history_incomplete");
+        var reviews = experimental ? 0m : reviewCostHeadroom;
+        if (LLMUsageBudgetScope.CostSumExceeds(ceiling, exposure, retained, costCeiling, reviews))
+            throw PlanningLimit("campaign_spending_limit", ceiling,
+                LLMUsageBudgetScope.SumCostConservatively(exposure, retained, costCeiling, reviews));
+    }
+
+    private void CheckSupplement(JsonObject totals, decimal applicationHolds, decimal additional = 0m)
+    {
+        if (campaign.SelectedSupplement is not { } grant) return;
+        var exposure = totals["supplement_http_exposure_eur"]!.GetValue<decimal>();
+        var reserve = _effectiveTransportPolicy?["execution_verification_reserve_eur"]?.GetValue<decimal>() ?? 0m;
+        if (LLMUsageBudgetScope.CostSumExceeds(grant.Amount, exposure, applicationHolds, reserve, additional))
+            throw PlanningLimit("supplement_spending_limit", grant.Amount,
+                LLMUsageBudgetScope.SumCostConservatively(exposure, applicationHolds, reserve, additional));
     }
 
     private void CheckPlanningCost(decimal exposure, decimal additional = 0m)
@@ -152,6 +187,7 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
 
     private async Task SaveAsync(LLMHttpRetryState state, CancellationToken ct, JsonObject? exchangeQuote)
     {
+        using var publication = LiveStageTiming.Source.StartActivity("publish_http_journal");
         ct.ThrowIfCancellationRequested();
         var existing = await campaign.LoadAsync(Collection, requestId, ct);
         if (existing is not null && !JsonNode.DeepEquals(existing["effective_transport_policy"], _effectiveTransportPolicy))
@@ -260,6 +296,7 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
             retainedOtherReservations = await campaign.RequireRetainedApplicationHoldsAsync(retainedOtherReservations, ct, activeState: activePlanning,
                 activeRequest: activePlanning?.PendingCall is { } pending && pending.Id == requestId ? pending.Request : null);
             var ceiling = await campaign.CostCeilingAsync(ct);
+            CheckSupplement(totals, retainedOtherReservations);
             if (hardSession)
                 CheckPlanningCost(totals["session_cost_upper_bound_eur"]!.GetValue<decimal>());
             if (hardSession || _effectiveTransportPolicy?["execution_verification_reserve_eur"] is not null)
@@ -347,11 +384,23 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
         return usage;
     }
 
+    internal static decimal SupplementExposure(IEnumerable<BenchmarkCampaign.HttpContribution> rows, DateTimeOffset authorizedAt)
+    {
+        decimal exposure = 0;
+        // A prior request changed after the grant contributes its full exposure.
+        foreach (var row in rows)
+            if (row.UpdatedAt >= authorizedAt)
+                exposure = LLMUsageBudgetScope.SumCostConservatively(new[] { exposure, row.MeasuredCost ?? 0m }
+                    .Concat(Enumerable.Repeat(row.CostCeiling, row.Pending)).ToArray());
+        return exposure;
+    }
+
     internal static async Task<JsonObject> AccountingAsync(BenchmarkCampaign campaign, string? requestId = null, JsonObject? replacement = null, CancellationToken ct = default, bool includeSessions = false)
     {
+        using var verification = LiveStageTiming.Source.StartActivity("verify_http_accounting");
         var prefix = campaign.Id + ":";
         var rows = await campaign.HttpContributionsAsync(ct);
-        if (requestId is not null && replacement is not null) rows[requestId] = BenchmarkCampaign.HttpContribution.From(replacement);
+        if (requestId is not null && replacement is not null) rows[requestId] = BenchmarkCampaign.HttpContribution.From(replacement, DateTimeOffset.MaxValue);
         var legacy = await campaign.Records.GetAsync("planning-evaluation-budgets", "benchmark", campaign.Id, BenchmarkCampaign.Author, ct);
         var snapshot = legacy is null ? null : JsonSerializer.Deserialize(legacy.Value, PlanningJsonContext.Default.LLMUsageBudgetSnapshot);
         if (snapshot is not null && snapshot.EstimatedCostCurrency != "EUR") throw new InvalidOperationException("The existing campaign ledger must be denominated in EUR.");
@@ -379,7 +428,7 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
                 item["knownInputTokens"] = checked(item["knownInputTokens"]!.GetValue<long>() + row.InputTokens);
                 item["knownOutputTokens"] = checked(item["knownOutputTokens"]!.GetValue<long>() + row.OutputTokens);
                 item["measuredUsageTariffEstimateEur"] = LLMUsageBudgetScope.SumCostConservatively(item["measuredUsageTariffEstimateEur"]!.GetValue<decimal>(), row.MeasuredCost ?? 0m);
-                item["unresolvedReservationEur"] = LLMUsageBudgetScope.SumCostConservatively(new[] { item["unresolvedReservationEur"]!.GetValue<decimal>() }.Concat(Enumerable.Repeat(row.CostCeiling, pending)).ToArray());
+                if (pending > 0) item["unresolvedReservationEur"] = LLMUsageBudgetScope.SumCostConservatively(new[] { item["unresolvedReservationEur"]!.GetValue<decimal>() }.Concat(Enumerable.Repeat(row.CostCeiling, pending)).ToArray());
                 if (row.Attempts == 0) item["zeroAttemptRequests"]!.AsArray().Add(key);
             }
             if (requestId is not null && key.StartsWith(session, StringComparison.Ordinal))
@@ -392,7 +441,7 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
             uncertain += pending;
             reservedInput += pending * row.InputCeiling;
             reservedOutput += pending * row.OutputCeiling;
-            reservedCost = LLMUsageBudgetScope.SumCostConservatively(new[] { reservedCost }.Concat(Enumerable.Repeat(row.CostCeiling, pending)).ToArray());
+            if (pending > 0) reservedCost = LLMUsageBudgetScope.SumCostConservatively(new[] { reservedCost }.Concat(Enumerable.Repeat(row.CostCeiling, pending)).ToArray());
             if (row.MeasuredCost is { } measuredCost)
             {
                 input += row.InputTokens; output += row.OutputTokens;
@@ -407,6 +456,7 @@ internal sealed class BenchmarkHttpJournal(BenchmarkCampaign campaign, string re
         var result = new JsonObject { ["calls"] = calls, ["session_calls"] = sessionCalls, ["known_input_tokens"] = input, ["known_output_tokens"] = output,
             ["known_cost_eur"] = cost, ["reserved_input_tokens"] = reservedInput, ["reserved_output_tokens"] = reservedOutput,
             ["reserved_cost_eur"] = reservedCost, ["cost_upper_bound_eur"] = LLMUsageBudgetScope.SumCostConservatively(cost, reservedCost), ["unknown_attempts"] = uncertain };
+        if (campaign.SelectedSupplement is { } grant) result["supplement_http_exposure_eur"] = SupplementExposure(rows.Values, grant.AuthorizedAt);
         if (perSession is not null)
         {
             result["sessions"] = new JsonArray(perSession.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => (JsonNode)p.Value).ToArray());

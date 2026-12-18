@@ -12,6 +12,7 @@ public sealed class CopilotAdaptiveActions(Func<string, JsonObject, Task> persis
 
     private sealed record Entry(string Session, string Id, string Tool, string Signature, bool Observation, bool Verification, int Generation)
     {
+        internal bool FailureReported { get; set; }
         internal JsonObject? HostResult { get; set; }
         internal string? ViewPath { get; init; }
         internal IReadOnlyList<string>? PatchPaths { get; init; }
@@ -21,6 +22,7 @@ public sealed class CopilotAdaptiveActions(Func<string, JsonObject, Task> persis
     private readonly HashSet<string> _claimedHostCalls = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Entry> _pending = new(StringComparer.Ordinal);
     private readonly HashSet<string> _identities = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Entry> _refused = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Entry> _effects = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (int Generation, string Result, int Repeats)> _observations = new(StringComparer.Ordinal);
     private int _generation;
@@ -40,7 +42,7 @@ public sealed class CopilotAdaptiveActions(Func<string, JsonObject, Task> persis
             var command = shell && args.ValueKind == JsonValueKind.Object && args.TryGetProperty("command", out var text) &&
                 text.ValueKind == JsonValueKind.String ? text.GetString() : null;
             var signature = Identity(tool, command is null ? Fingerprint(args) : Hash(command));
-            var observation = ObservationTools.Contains(tool) || tool is "view" or "rg" or "project_read" or "project_list" or "project_stat" or "read_bash" or "read_powershell";
+            var observation = ObservationTools.Contains(tool) || IsFileRead(tool) || tool is "read_bash" or "read_powershell";
             if (_unresolved) return "Inspect the original action receipt before dispatching more work.";
             if (_identities.Contains(key) || _pending.Values.Any(a => a.Signature == signature))
                 return "An identical operation was already admitted. Reconcile its observed outcome before repeating it.";
@@ -83,6 +85,54 @@ public sealed class CopilotAdaptiveActions(Func<string, JsonObject, Task> persis
             _unresolved = true;
             return "The host could not retain the action intent.";
         }
+        finally { _gate.Release(); }
+    }
+
+    private static bool IsFileRead(string tool) => tool is "view" or "rg" or "project_read" or "project_list" or "project_stat";
+
+    // A refused read uses the action allowance but can never be claimed for dispatch.
+    internal async Task RecordDeniedReadAsync(CopilotExecutionBounds bounds, string? session, string? id, string tool, object? arguments)
+    {
+        if (!IsFileRead(tool)) return;
+        await _gate.WaitAsync();
+        try
+        {
+            var key = Identity(session, id);
+            if (_unresolved || string.IsNullOrWhiteSpace(session) || string.IsNullOrWhiteSpace(id) ||
+                !_identities.Add(key) || !bounds.TryAdmitSdkTool(tool))
+            {
+                _unresolved = true;
+                return;
+            }
+            var refusal = new Entry(session, id, tool, Identity(tool, Fingerprint(arguments)), true, false, _generation);
+            await persist(key, Receipt(refusal, "denied_before_dispatch", null));
+            _refused.Add(key, refusal);
+            bounds.CompleteSdkTool(tool);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { _unresolved = true; }
+        finally { _gate.Release(); }
+    }
+
+    internal bool RefusalsObserved(IReadOnlyList<CopilotToolExecutionObservation>? events)
+    {
+        if (!_gate.Wait(0)) return false;
+        try
+        {
+            if (_unresolved) return false;
+            if (_refused.Count == 0) return true;
+            if (events is null || events.Count != _identities.Count ||
+                !_identities.SetEquals(events.Select(e => Identity(e.CopilotSessionId, e.ToolCallId)))) return false;
+            foreach (var e in events)
+            {
+                if (!_refused.TryGetValue(Identity(e.CopilotSessionId, e.ToolCallId), out var refusal)) continue;
+                if (e.ToolName != refusal.Tool || !e.CompletionObserved || e.ConflictingCompletion || e.ToolSucceeded != false ||
+                    !(e.StartedSequence < e.CompletedSequence) || e.ErrorCode != "denied" || e.Terminals.Count != 0 ||
+                    e.IsShellCommand == true || e.ArgumentsJson is null ||
+                    refusal.Signature != Identity(e.ToolName, Fingerprint(JsonElement.Parse(e.ArgumentsJson)))) return false;
+            }
+            return true;
+        }
+        catch (JsonException) { return false; }
         finally { _gate.Release(); }
     }
 
@@ -137,6 +187,11 @@ public sealed class CopilotAdaptiveActions(Func<string, JsonObject, Task> persis
         try
         {
             var key = Identity(session, id);
+            if (!success && _refused.TryGetValue(key, out var refused) && refused.Tool == tool && !refused.FailureReported)
+            {
+                refused.FailureReported = true;
+                return;
+            }
             if (!_pending.Remove(key, out var entry) || entry.Tool != tool)
             {
                 _unresolved = true;

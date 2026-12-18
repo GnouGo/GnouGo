@@ -401,7 +401,7 @@ public sealed partial class PlaywrightBrowserHost
                         ObservationSnapshot = new(snapshot.Id, pages, manifest.RecordCount, false, false)
                         {
                             TextReview = _settings.IncludeObservationTextReview ? BrowserObservationTextReview.Create(snapshot.Id, pages, manifest.RecordCount) : null,
-                            LinkPrefix = prefixAttribute is null ? null : BrowserObservationLinkPrefix.Create(pages, prefixAttribute, prefixGroups!.Value),
+                            LinkPrefix = prefixAttribute is null ? null : BrowserObservationLinkPrefix.Create(snapshot.Id, pages, prefixAttribute, prefixGroups!.Value),
                             TextMatches = _observationTextSelectorPrefixes.Length == 0 ? null : BrowserObservationTextMatches.Create(pages, _observationTextSelectorPrefixes)
                         },
                         Acquisition = Acquisition(), NavigationEvidence = NavigationEvidenceFor(page)

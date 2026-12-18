@@ -14,7 +14,7 @@ internal static class PlanningBusinessProjection
         var candidate = construction.Candidate!;
         var plan = candidate.Plan;
         var symbols = new TaskPlanSymbols(plan);
-        var selected = ReviewedTaskIds(state, global);
+        var selected = ReviewedTaskIds(state, global, symbols);
         var groups = new HashSet<string>(StringComparer.Ordinal);
         var invokedGroups = new HashSet<string>(StringComparer.Ordinal);
         var pending = new Queue<string>(selected);
@@ -30,6 +30,38 @@ internal static class PlanningBusinessProjection
         foreach (var value in exportScopes.SelectMany(scope => scope.Source.Outputs)
             .SelectMany(output => TaskPlanCompiler.Values(output.Value)).Concat(claimedValues))
             if (value.Kind is "output" or "present" && value.Source is { } producer) Include(producer);
+        // A public result can also be validated, written and checked by
+        // downstream tasks in its accepted fragment. Show this behavior to a
+        // local reviewer without expanding ReviewedTaskIds or any edit paths.
+        if (!global && candidate.Extension.Scope == "/root" && plan.Root.Outputs.Count > 0)
+        {
+            var graph = new TaskPlanDependencies(symbols, state.Catalog);
+            foreach (var producer in plan.Root.Outputs.SelectMany(output => TaskPlanCompiler.Values(output.Value))
+                .Where(value => value.Kind is "output" or "present").Select(value => value.Source).OfType<string>()
+                .Distinct(StringComparer.Ordinal))
+            {
+                var checkpoint = PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, producer);
+                if (checkpoint is null && !candidate.TaskIds.Contains(producer)) continue;
+                var connected = new HashSet<string>(StringComparer.Ordinal) { producer };
+                var frontier = new Queue<string>();
+                frontier.Enqueue(producer);
+                while (frontier.TryDequeue(out var source))
+                    foreach (var (consumer, kind) in graph.Consumers(source))
+                    {
+                        if (kind == TaskDependency.Scope || connected.Contains(consumer) ||
+                            symbols.Tasks[consumer].Scope.Path != "/root" || symbols.Phase(consumer) != "tasks") continue;
+                        var owner = PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, consumer);
+                        if (!candidate.TaskIds.Contains(consumer) && (owner is null ||
+                            owner != checkpoint && (owner.Step?.BlockId is not { } block ||
+                                block != checkpoint?.Step?.BlockId && block != construction.Compact?.CurrentBlockId) ||
+                            !owner.ImportedTaskIds.Contains(source) &&
+                            PlanningCompactConstruction.CurrentProducerOwner(construction.Checkpoints, source) != owner)) continue;
+                        connected.Add(consumer);
+                        Include(consumer);
+                        frontier.Enqueue(consumer);
+                    }
+            }
+        }
         while (pending.TryDequeue(out var id))
         {
             if (!symbols.Tasks.TryGetValue(id, out var entry)) continue;
@@ -41,8 +73,7 @@ internal static class PlanningBusinessProjection
                 foreach (var value in scope.Source.Outputs.SelectMany(output => TaskPlanCompiler.Values(output.Value)))
                     if (value.Kind is "output" or "present" && value.Source is { } producer) Include(producer);
             }
-            foreach (var dependency in entry.Task.DependsOn.Concat(TaskPlanCompiler.Values(entry.Task)
-                .Where(value => value.Kind is "output" or "present").Select(value => value.Source).OfType<string>()))
+            foreach (var dependency in PlanningConstruction.References(entry.Task))
                 Include(dependency);
             for (var scope = entry.Scope; scope is not null; scope = scope.Parent)
             {
@@ -159,6 +190,33 @@ internal static class PlanningBusinessProjection
             ["claims"] = new JsonObject { ["completedRequirements"] = Strings(PlanningCompactConstruction.CandidateCompletionClaims(state)),
                 ["workflowComplete"] = candidate.Extension.Complete }
         };
+        // Planning-time discovery is observable without a runtime lookup
+        // task. Only link successful source pages to the exact resolved
+        // contracts used by actions visible in this review.
+        if (state.Discovery.Resolved.Count > 0 && state.Discovery.Pages.Count > 0)
+        {
+            var visible = actions.Select(action => action!["contract"]?.ToString()).OfType<string>().ToHashSet(StringComparer.Ordinal);
+            var pages = state.Discovery.Pages.Where(page => page.UnavailableReason is null && page.FailureId is null &&
+                state.Discovery.Sources.Any(source => source.Id == page.SourceId));
+            var contracts = PlanningCompactConstruction.DescriptorCandidates(state, pages)
+                .Where(summary => summary.SourceId != "runtime" && state.Discovery.Resolved.Any(capability =>
+                    PlanningDiscoveryContext.MatchesDescriptor(capability, summary)))
+                .Select(summary => "contract:" + PlanningCompactConstruction.ContractIdentity(summary.Operation!.Id, summary.Operation.Version))
+                .Where(visible.Contains).Order(StringComparer.Ordinal).ToArray();
+            if (contracts.Length > 0)
+                context["planningDiscovery"] = new JsonObject
+                {
+                    ["listedAndResolved"] = Strings(contracts),
+                    ["meaning"] = "The planner discovered these exact contracts before execution. Distinguish tool discovery from any required runtime lookup, invocation or result."
+                };
+        }
+        if (!global && context["businessBlock"] is not null && PlanningCompactConstruction.CandidateCompletesBlock(candidate))
+        {
+            context["claims"]!["completeBlock"] = true;
+            var bound = plan.Root.Outputs.Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
+            var unbound = (state.Requirements?.Outputs ?? []).Where(output => output.Required && !bound.Contains(output.Name));
+            context["claims"]!["unboundRequiredReturns"] = Strings(unbound.Select(output => output.Name));
+        }
         if (!global && candidate.Hash == candidate.BaseHash && PlanningCompactConstruction.CandidateCompletesBlock(candidate) &&
             PlanningCompactConstruction.ImportedBaseline(state) is not null &&
             construction.Compact?.CurrentStep is { Kind: "close", Prerequisites.Count: > 0 } closure)
@@ -174,7 +232,20 @@ internal static class PlanningBusinessProjection
                 .Select(choice => (JsonNode)new JsonObject { ["id"] = choice.Id, ["selected"] = choice.Selected,
                     ["value"] = Value(choice.Alternatives.SingleOrDefault(alternative => alternative.Id == choice.Selected)?.Value) }).ToArray());
         if (candidate.Extension.BoundaryTransitions is { Count: > 0 } transitions)
-            context["claims"]!["results"] = Outputs(transitions.SelectMany(transition => transition.Outputs));
+        {
+            var type = PlanningJsonContext.Default.ListPlanningConstructionBoundaryTransition;
+            if (compact.CurrentStep?.BoundaryTransitions is { } validated && JsonNode.DeepEquals(
+                PlanningConstruction.Node(transitions, type), PlanningConstruction.Node(validated, type)))
+            {
+                context["claims"]!["validatedBoundaryTransitions"] = new JsonArray(transitions.Select(transition => (JsonNode)new JsonObject
+                {
+                    ["scope"] = transition.Scope, ["closeScope"] = transition.CloseScope, ["outputs"] = Outputs(transition.Outputs)
+                }).ToArray());
+                if (candidate.Extension.CloseScopes.Count > 0)
+                    context["claims"]!["candidateClosedScopes"] = Strings(candidate.Extension.CloseScopes);
+            }
+            else context["claims"]!["results"] = Outputs(transitions.SelectMany(transition => transition.Outputs));
+        }
         if (construction.Evidence is { Count: > 0 } evidence)
             context["evidence"] = new JsonObject(evidence.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Evidence(pair.Value))));
         return context;
@@ -220,7 +291,7 @@ internal static class PlanningBusinessProjection
             result["meaning"] = operation.Description;
             if (capability.InputSchema["description"] is { } inputMeaning) result["inputMeaning"] = inputMeaning.DeepClone();
             if (capability.OutputSchema["description"] is { } outputMeaning) result["outputMeaning"] = outputMeaning.DeepClone();
-            var identity = Uri.EscapeDataString(operation.Id) + "@" + Uri.EscapeDataString(operation.Version);
+            var identity = PlanningCompactConstruction.ContractIdentity(operation.Id, operation.Version);
             result["contract"] = "contract:" + identity;
             result["outputDirectory"] = "port-page:" + identity + ":/output:0";
             if (capability.FixedInput.Count > 0) result["fixedArguments"] = capability.FixedInput.DeepClone();
@@ -242,11 +313,11 @@ internal static class PlanningBusinessProjection
         return result;
     }
 
-    internal static HashSet<string> ReviewedTaskIds(PlanningSession state, bool global)
+    internal static HashSet<string> ReviewedTaskIds(PlanningSession state, bool global, TaskPlanSymbols? symbols = null)
     {
         var construction = state.Construction!;
         var candidate = construction.Candidate!;
-        var symbols = new TaskPlanSymbols(candidate.Plan);
+        symbols ??= new TaskPlanSymbols(candidate.Plan);
         var selected = global ? symbols.Tasks.Keys.ToHashSet(StringComparer.Ordinal)
             : candidate.TaskIds.ToHashSet(StringComparer.Ordinal);
         if (!global)

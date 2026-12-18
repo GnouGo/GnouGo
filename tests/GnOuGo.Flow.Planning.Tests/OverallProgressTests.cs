@@ -8,7 +8,190 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class OverallProgressTests
 {
     [Fact]
-    public async Task BlockedCompletionExposesExactTechnicalFindingsOnlyToInspection()
+    public async Task MissingContractRetainsItsObligationWithoutGrantingAnOperationOrATypedSubstitute()
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        state.Construction!.Candidate = null;
+        state.Construction.Compact!.CurrentStep = null;
+        state.Requirements!.Outputs = [new() { Name = "total", Required = true, Type = new() { Kind = "number" } }];
+        state.Requirements.Outcomes[0] = state.Requirements.Outcomes[0] with
+            { Commitments = [new("missing") { Result = new("amount", "total") }] };
+        var page = PlanningCompactConstruction.ImplementationContext(state);
+        var gap = Assert.Single(page["nextDecision"]!["unmetCommitments"]!.AsArray())!;
+        Assert.Equal("contract", gap["gap"]!.ToString());
+        Assert.Equal("total", gap["output"]!.ToString());
+        Assert.Equal("work", gap["requirementId"]!.ToString());
+        Assert.Null(gap["producer"]);
+        Assert.DoesNotContain(PlanningCompactConstruction.ImplementationDecision(state, page).Operations, row => row.Id == "missing");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RecoveredExplicitSelectionUsesOnlyItsExactContractOrGroup(bool group)
+    {
+        var (state, _) = await BusinessSelectionCoverageContextTests.PreparedGroup();
+        var compact = state.Construction!.Compact!;
+        compact.CurrentStep = new() { Id = "selected", Scope = "/root", Kind = group ? "call" : "operation",
+            GroupId = group ? "prepared" : null, OperationIds = group ? [] : ["remote_calculation"],
+            RequirementIds = ["later"], BlockId = compact.CurrentBlockId, BaseHash = PlanningConstruction.Hash(state.Plan),
+            Objective = "Use the selected producer." };
+        var runtime = new TestRuntime();
+        var selected = await BusinessReviewProtocolTests.Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Empty(runtime.Calls);
+        Assert.Empty(selected.Diagnostics);
+        Assert.True(selected.Construction!.Compact!.CurrentStep!.DiscoveryComplete);
+        Assert.Equal(state.ModelCalls, selected.ModelCalls);
+        Assert.Equal(PlanningConstruction.Hash(state.Plan), PlanningConstruction.Hash(selected.Plan));
+        Assert.Empty(selected.Construction.Compact.CurrentStep.Inputs);
+        Assert.Null(selected.Construction.Candidate);
+        if (group) return;
+        var changed = PlannerFixture.Clone(state);
+        changed.Catalog!.Policy.DeniedCapabilityIds.Add("remote_calculation");
+        var denied = await BusinessReviewProtocolTests.Advance(changed, runtime);
+        Assert.False(denied.Construction!.Compact!.CurrentStep!.DiscoveryComplete);
+        Assert.NotEmpty(denied.Diagnostics);
+        changed = PlannerFixture.Clone(state);
+        changed.Discovery.Resolved.Single(c => c.Id == "remote_calculation").Version = "updated";
+        var stale = await BusinessReviewProtocolTests.Advance(changed, runtime);
+        Assert.False(stale.Construction!.Compact!.CurrentStep!.DiscoveryComplete);
+        Assert.NotEmpty(stale.Diagnostics);
+        Assert.Empty(runtime.Calls);
+    }
+
+    [Fact]
+    public async Task UnverifiedPathNeedsBranchEvidenceWithoutInventingACommonProducer()
+    {
+        var (state, _) = await BusinessSelectionCoverageContextTests.PreparedGroup();
+        state.Requirements!.Outputs = [new() { Name = "total", Required = true, Type = new() { Kind = "number" } }];
+        state.Requirements.Outcomes[1] = state.Requirements.Outcomes[1] with
+            { Commitments = [new("remote_calculation") { Result = new("result", "total") }] };
+        BusinessSelectionCoverageContextTests.AddCall(state, conditional: true);
+        var page = PlanningCompactConstruction.ImplementationContext(state);
+        var need = Assert.Single(page["nextDecision"]!["unmetCommitments"]!.AsArray())!;
+        Assert.Equal("producer_connection", need["gap"]!.ToString());
+        Assert.Equal("conditional", need["path"]!.ToString());
+        Assert.Null(need["producer"]);
+        Assert.Empty(state.Plan!.Root.Outputs);
+    }
+
+    [Fact]
+    public async Task MissingPublicResultFollowsTheAcceptedCallAcrossPagesInsteadOfReinvokingItsGroup()
+    {
+        var (state, _) = await BusinessSelectionCoverageContextTests.PreparedGroup();
+        state.Requirements!.Outputs = [new() { Name = "total", Required = true, Type = new() { Kind = "number" } }];
+        state.Requirements.Outcomes[1] = state.Requirements.Outcomes[1] with
+            { Commitments = [new("remote_calculation") { Result = new("result", "total") }] };
+        for (var i = 0; i < 12; i++)
+            state.Plan!.Root.Tasks.Add(new() { Id = "other_" + i, Kind = "value", Objective = "An unrelated contribution.",
+                Outputs = [new("n", new() { Kind = "number", Number = i })] });
+        BusinessSelectionCoverageContextTests.AddCall(state, conditional: false);
+        state.Construction!.Checkpoints.Add(new() { Sequence = 3, TaskIds = ["invoke"], RequirementIds = ["later"],
+            PlanHash = PlanningConstruction.Hash(state.Plan), Step = new() { Scope = "/root", Kind = "call", GroupId = "prepared" } });
+        var context = PlanningCompactConstruction.ImplementationContext(PlannerFixture.Clone(state));
+        var need = Assert.Single(context["nextDecision"]!["unmetCommitments"]!.AsArray())!;
+        Assert.Equal("producer_connection", need["gap"]!.ToString());
+        Assert.Equal("invoke", need["producer"]?.ToString());
+        Assert.Equal("result", need["producerPort"]?.ToString());
+        Assert.Null(need["group"]);
+        Assert.Contains(context["evidence"]!.AsObject(), pair => pair.Key.StartsWith("page:interfaces:", StringComparison.Ordinal) &&
+            pair.Value!.AsArray().Any(row => row!["task"]?.ToString() == "invoke"));
+        Assert.Empty(state.Plan!.Root.Outputs);
+        state.Construction.Checkpoints[^1].InvalidatedTaskIds.Add("invoke");
+        var invalid = PlanningCompactConstruction.ImplementationContext(state);
+        Assert.Null(invalid["nextDecision"]!["unmetCommitments"]![0]!["producer"]);
+    }
+
+    [Fact]
+    public async Task PreparedOperationOnlyNeedsAnInvocationWhenClosingItsOwnObligation()
+    {
+        var (state, _) = await BusinessSelectionCoverageContextTests.PreparedGroup();
+        var compact = state.Construction!.Compact!;
+        if (compact.CurrentBlockId is null)
+            PlanningCompactConstruction.SelectBlock(state, new JsonObject { ["objective"] = "Supply the later original result",
+                ["requirementIds"] = new JsonArray("later"), ["informationNeeds"] = new JsonArray(), ["dependencies"] = new JsonArray(),
+                ["expectedResults"] = new JsonArray("The later result"), ["successCriteria"] = new JsonArray("The later result is supplied") });
+        compact.CurrentStep = new() { Id = "claim", Kind = "close", Scope = "/root", BlockId = compact.CurrentBlockId,
+            RequirementIds = ["later"], BaseHash = PlanningConstruction.Hash(state.Plan), DiscoveryComplete = true };
+        var candidate = new PlanningConstructionCandidate { Plan = state.Plan!,
+            Extension = new() { Scope = "/root", RequirementIds = ["later"], CompleteBlock = true } };
+        Assert.Empty(PlanningCompactConstruction.BlockDeliveryFindings(state, candidate));
+        compact.CurrentStep.CloseRequirementIds.Add("later");
+        var missing = Assert.Single(PlanningCompactConstruction.BlockDeliveryFindings(state, candidate));
+        Assert.Equal(PlanningCommitments.MissingOperation, missing.Code);
+        Assert.Equal("remote_calculation", missing.Rule);
+        BusinessSelectionCoverageContextTests.AddCall(state, conditional: false);
+        compact.CurrentStep.BaseHash = PlanningConstruction.Hash(state.Plan);
+        Assert.Empty(PlanningCompactConstruction.BlockDeliveryFindings(state, candidate));
+    }
+
+    [Fact]
+    public async Task MissingReturnFindsTheExactReusableProducerAcrossPagesWithoutSelectingIt()
+    {
+        var (state, _) = await BusinessSelectionCoverageContextTests.PreparedGroup();
+        state.Requirements!.Outputs = [new() { Name = "result", Required = true, Type = new() { Kind = "number" } }];
+        state.Requirements.Outcomes[1] = state.Requirements.Outcomes[1] with
+            { Commitments = [new("remote_calculation") { Result = new("result", "result") }] };
+        for (var i = 0; i < 6; i++)
+            state.Plan!.Groups.Insert(0, new() { Id = "unrelated_" + i, Body = new() });
+        var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
+        var page = PlanningCompactConstruction.ImplementationContext(state);
+        var need = Assert.Single(page["nextDecision"]!["unmetCommitments"]!.AsArray())!;
+        Assert.Equal("later", need["requirementId"]!.ToString());
+        Assert.Equal("result", need["output"]!.ToString());
+        Assert.Equal("remote_calculation", need["operation"]!.ToString());
+        Assert.Equal("prepared", need["group"]!.ToString());
+        Assert.Contains("prepared", PlanningCompactConstruction.ImplementationDecision(state, page).Groups);
+        Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
+        var blocked = PlannerFixture.Clone(state);
+        blocked.Catalog!.Policy.DeniedCapabilityIds.Add("remote_calculation");
+        var denied = Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ImplementationContext(blocked));
+        Assert.Contains(denied.Diagnostics, diagnostic => diagnostic.Code == "CONSTRUCTION_CONTRACT_UNAVAILABLE");
+        BusinessSelectionCoverageContextTests.AddCall(state, conditional: false);
+        state.Plan!.Root.Outputs = [new("result", new() { Kind = "output", Source = "invoke", Port = "result" })];
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["nextDecision"]!["unmetCommitments"]);
+    }
+
+    [Fact]
+    public async Task ImportedSelectionShowsTheMissingReturnAndRetrievesTheOtherExactClauses()
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        var construction = state.Construction!;
+        var compact = construction.Compact!;
+        compact.CurrentStep = null;
+        compact.CurrentBlockId = null;
+        var imported = new PlanningConstructionCheckpoint { Sequence = 1, PlanHash = PlanningConstruction.Hash(state.Plan),
+            Fragment = new() { ["transition"] = "accepted_plan_baseline" } };
+        construction.Checkpoints = [imported];
+        var output = new TaskInput { Name = "download", Type = new() { Kind = "string" } };
+        state.Requirements!.Outputs = [output];
+        for (var index = 0; index < 10; index++)
+        {
+            var id = "obligation_" + index;
+            var text = "Exact obligation " + index;
+            var source = new PlanningConstructionSource { Id = "revision:test:clause:" + index, Text = text,
+                Kind = "requirement", Indexed = true, Version = PlanningGraphCompiler.Fingerprint(text), Outputs = index == 9 ? [output] : null };
+            compact.Sources.Add(source);
+            compact.RequirementSources[id] = [source.Id];
+            state.Requirements.Outcomes.Add(new(id, text));
+            construction.Requirements.Add(new() { Id = id });
+        }
+        var request = PlanningCompactConstruction.SelectionRequest(state);
+        var rows = PlanningRepairPatch.RequestContext(request)["requirements"]!.AsArray();
+        Assert.Equal("Exact obligation 9", rows.Single(row => row!["id"]!.ToString() == "obligation_9")!["original"]!.ToString());
+        var background = rows.Single(row => row!["id"]!.ToString() == "obligation_4")!;
+        Assert.Null(background["original"]);
+        var address = Assert.Single(background["evidence"]!.AsArray())!.ToString();
+        Assert.Contains('"' + address + '"', request.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var original));
+        Assert.Equal("Exact obligation 4", original!["text"]!.ToString());
+        compact.Sources.Single(source => source.Id == address[7..]).Version = "stale";
+        Assert.Equal("Exact obligation 4", PlanningCompactConstruction.SelectionContext(state)["requirements"]!.AsArray()
+            .Single(row => row!["id"]!.ToString() == "obligation_4")!["original"]!.ToString());
+    }
+
+    [Fact]
+    public async Task BlockedCompletionShowsCompilerLocationsDuringImplementationAndFullDiagnosticsInInspection()
     {
         var (state, runtime) = await BusinessSelectionCoverageContextTests.PreparedGroup();
         BusinessSelectionCoverageContextTests.AddCall(state, conditional: false);
@@ -30,7 +213,11 @@ public sealed class OverallProgressTests
             Assert.False(string.IsNullOrWhiteSpace(finding["message"]!.ToString()));
         });
         Assert.False(PlanningCompactConstruction.SelectionContext(state).ContainsKey("technicalFindings"));
-        Assert.False(PlanningCompactConstruction.ImplementationContext(state)["overallProgress"]!.AsObject().ContainsKey("technicalFindings"));
+        var implementation = PlanningCompactConstruction.ImplementationContext(state);
+        Assert.All(implementation["completionBlockers"]!.AsArray(), item =>
+            Assert.Contains(inspected["technicalFindings"]!.AsArray(), finding => finding!["code"]!.ToString() == item!["code"]!.ToString() &&
+                finding["location"]!.ToString() == item["location"]!.ToString()));
+        Assert.False(PlanningCompactConstruction.SelectionContext(state).ContainsKey("completionBlockers"));
         Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
         Assert.Equal(calls, runtime.Calls.Count); Assert.Null(state.ApprovedHash);
     }
@@ -236,6 +423,12 @@ public sealed class OverallProgressTests
             var context = JsonNode.Parse(request.Prompt[(request.Prompt.LastIndexOf('\n') + 1)..])!;
             var progress = context["overallProgress"]!;
             Assert.Equal(10, progress["declaredResultCount"]!.GetValue<int>());
+            if (purpose == PlanningCompactConstruction.ImplementationPurpose)
+            {
+                var decision = PlanningCompactConstruction.ImplementationDecision(state, context.AsObject());
+                Assert.Contains("deliverable_8", decision.Outputs);
+                Assert.Contains("deliverable_9", decision.Outputs);
+            }
             Assert.Equal("page:outputs:8", progress["nextDeclaredResults"]!.ToString());
             foreach (var link in new[] { "page:outputs:8", "output:deliverable_8", "output:deliverable_9" })
                 Assert.Contains('"' + link + '"', request.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);

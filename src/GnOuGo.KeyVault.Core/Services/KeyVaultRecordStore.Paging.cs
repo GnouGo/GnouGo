@@ -47,7 +47,8 @@ public sealed partial class KeyVaultRecordStore
         try
         {
             await using var connection = await OpenAsync(ct);
-            await using var command = MetadataCommand(connection, collection, tenantId);
+            var byUpdate = after is not null && await HasNearbyMetadataPageAsync(connection, collection, tenantId, prefix, after, count + 1, ct);
+            await using var command = MetadataCommand(connection, collection, tenantId, byUpdate);
             var upper = PrefixSuccessor(prefix);
             command.CommandText += " AND r.RecordKey >= $prefix COLLATE BINARY";
             if (upper is not null)
@@ -57,7 +58,7 @@ public sealed partial class KeyVaultRecordStore
             }
             command.CommandText += """
                  AND substr(r.RecordKey,1,length($prefix))=$prefix COLLATE BINARY
-                 AND (r.UpdatedAtTicks>$ticks OR (r.UpdatedAtTicks=$ticks AND r.RecordKey>$key COLLATE BINARY))
+                 AND (r.UpdatedAtTicks,r.RecordKey COLLATE BINARY)>($ticks,$key)
                  ORDER BY r.UpdatedAtTicks,r.RecordKey COLLATE BINARY LIMIT $count;
                 """;
             command.Parameters.AddWithValue("$prefix", prefix);
@@ -109,8 +110,10 @@ public sealed partial class KeyVaultRecordStore
             var chunks = await ReadEncryptedChunksAsync(connection, value, start, readEnd, ct, transaction);
             await transaction.CommitAsync(ct);
             await WriteAuditAsync(connection, collection, tenantId, key, "ReadRecordRange", author, null, ct);
-            VerifyHeader(value, priv);
-            var textPage = DecryptChunks(value, chunks, priv, start, readEnd);
+            using var privateKey = RSA.Create();
+            privateKey.ImportFromPem(priv);
+            VerifyHeader(value, privateKey);
+            var textPage = DecryptChunks(value, chunks, privateKey, start, readEnd);
             var startInPage = offset == 0 ? 0 : 1;
             if (offset < value.Characters && char.IsLowSurrogate(textPage[startInPage]))
                 throw new ArgumentException("The offset splits a Unicode scalar.", nameof(offset));
@@ -141,12 +144,39 @@ public sealed partial class KeyVaultRecordStore
         await transaction.CommitAsync(ct);
     }
 
-    private static SqliteCommand MetadataCommand(SqliteConnection connection, string collection, string tenant)
+    private const string UpdateIndex = "IX_KeyVaultRecords_Collection_TenantId_UpdatedAtTicks_Key";
+    private const string KeyIndex = "IX_KeyVaultRecords_Collection_TenantId_RecordKey";
+
+    // Choose the cheaper index for a continuation without assuming that a
+    // campaign occupies the entire collection. The probe reads only index keys.
+    // The following metadata query still applies every filter and cursor itself.
+    private static async Task<bool> HasNearbyMetadataPageAsync(SqliteConnection connection, string collection, string tenant,
+        string prefix, KeyVaultRecordCursor after, int pageSize, CancellationToken ct)
+    {
+        await using var probe = connection.CreateCommand();
+        probe.CommandText = $"""
+            SELECT COUNT(*) >= $pageSize FROM (
+                SELECT RecordKey FROM KeyVaultRecords INDEXED BY {UpdateIndex}
+                WHERE Collection=$collection AND TenantId=$tenant AND (UpdatedAtTicks,RecordKey COLLATE BINARY)>($ticks,$key)
+                ORDER BY UpdatedAtTicks,RecordKey COLLATE BINARY LIMIT $window
+            ) WHERE substr(RecordKey,1,length($prefix))=$prefix COLLATE BINARY;
+            """;
+        probe.Parameters.AddWithValue("$collection", collection);
+        probe.Parameters.AddWithValue("$tenant", tenant);
+        probe.Parameters.AddWithValue("$ticks", after.UpdatedAtTicks);
+        probe.Parameters.AddWithValue("$key", after.Key ?? "");
+        probe.Parameters.AddWithValue("$prefix", prefix);
+        probe.Parameters.AddWithValue("$pageSize", pageSize);
+        probe.Parameters.AddWithValue("$window", 2 * pageSize);
+        return (long)(await probe.ExecuteScalarAsync(ct))! != 0;
+    }
+
+    private static SqliteCommand MetadataCommand(SqliteConnection connection, string collection, string tenant, bool byUpdate = false)
     {
         var command = connection.CreateCommand();
-        command.CommandText = """
+        command.CommandText = $"""
             SELECT r.RecordKey,r.CreatedAtTicks,r.UpdatedAtTicks,p.Version,p.Characters,r.Id
-            FROM KeyVaultRecords r INDEXED BY IX_KeyVaultRecords_Collection_TenantId_RecordKey
+            FROM KeyVaultRecords r INDEXED BY {(byUpdate ? UpdateIndex : KeyIndex)}
             LEFT JOIN KeyVaultRecordPayloads p ON p.RecordId=r.Id
             WHERE r.Collection=$collection AND r.TenantId=$tenant
             """;
@@ -187,7 +217,7 @@ public sealed partial class KeyVaultRecordStore
         await using var reader = await command.ExecuteReaderAsync(ct);
         return await reader.ReadAsync(ct) ? new(reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2), reader.IsDBNull(3) ? 0 : reader.GetInt32(3), Scope(collection, tenant, key)) : null;
     }
-    private static void VerifyHeader(PayloadRow row, string privateKey)
+    private static void VerifyHeader(PayloadRow row, RSA privateKey)
     {
         if (CryptoService.Decrypt(row.Encrypted, privateKey) != $"KeyVault-pages-v1\n{row.Scope}\n{row.Version}\n{row.Characters.ToString(CultureInfo.InvariantCulture)}")
             throw new CryptographicException("Invalid record page manifest.");
@@ -211,7 +241,7 @@ public sealed partial class KeyVaultRecordStore
         return new(encrypted, row, chunks);
     }
 
-    private static string DecryptPayload(EncryptedPayload payload, string privateKey)
+    private static string DecryptPayload(EncryptedPayload payload, RSA privateKey)
     {
         if (payload.Row is not { } row) return CryptoService.Decrypt(payload.Encrypted, privateKey);
         VerifyHeader(row, privateKey);
@@ -249,7 +279,7 @@ public sealed partial class KeyVaultRecordStore
         return chunks;
     }
 
-    private static string DecryptChunks(PayloadRow row, IReadOnlyList<EncryptedChunk> chunks, string privateKey, int start, int end)
+    private static string DecryptChunks(PayloadRow row, IReadOnlyList<EncryptedChunk> chunks, RSA privateKey, int start, int end)
     {
         var result = new StringBuilder(end - start);
         var next = start;

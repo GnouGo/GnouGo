@@ -41,6 +41,23 @@ public sealed class BrowserAncestorAttributeTests
             if (link.Href is not null) Assert.Equal(original.Href, link.Href);
         });
         Assert.Contains(snapshot.Pages.SelectMany(p => p.Records), r => r.Href?.EndsWith("/later", StringComparison.Ordinal) == true);
+        var complete = await host.GetContentAsync(site.Origin, "domcontentloaded", null, "main", "observation_complete", null, false,
+            ct, maxRecords: 1, prefixAttribute: "data-code", prefixGroups: 0);
+        var source = complete.ObservationSnapshot!;
+        var index = source.LinkPrefix!;
+        Assert.True(index.ReachedEnd);
+        Assert.Equal(2, index.ContractVersion);
+        Assert.Equal(source.Id, index.SnapshotId);
+        Assert.NotEqual(snapshot.Id, index.SnapshotId);
+        Assert.Null(prefix.ContractVersion);
+        Assert.Equal(source.Pages.SelectMany(page => page.Records).Count(record => record.Kind == "link" && record.Href is not null), index.Links.Count);
+        Assert.Equal(site.Origin + "/later", index.Links[^1].Href);
+        Assert.Equal(site.Origin + "/nav?q=1", index.Links[0].Href);
+        Assert.Equal(site.Origin + "/image", index.Links[3].Href);
+        Assert.True(index.Links.Select(link => (link.Page, link.Offset)).SequenceEqual(index.Links.Select(link => (link.Page, link.Offset)).Order()));
+        Assert.All(index.Links.Where(link => link.Href is not null), link =>
+            Assert.Equal(source.Pages[link.Page].Records[link.Offset].Href, link.Href));
+        Assert.Null(index.Links[2].Href);
         await Assert.ThrowsAsync<ArgumentException>(() => host.GetContentAsync(site.Origin, "load", null, null, "observation_complete",
             null, false, ct, prefixAttribute: "data-private", prefixGroups: 1));
     }

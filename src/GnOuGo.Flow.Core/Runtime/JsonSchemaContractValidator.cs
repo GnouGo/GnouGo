@@ -17,6 +17,8 @@ internal sealed record StructuredOutputContract(
 /// </summary>
 internal static class JsonSchemaContractValidator
 {
+    internal const int MaximumStrictEnumValues = 1000;
+
     private static readonly HashSet<string> JsonTypes = new(StringComparer.Ordinal)
     {
         "object", "array", "string", "number", "integer", "boolean", "null"
@@ -127,8 +129,8 @@ internal static class JsonSchemaContractValidator
                 errors.Add($"$: strict structured output supports at most 5000 object properties, found {statistics.PropertyCount}");
             if (statistics.MaximumDepth > 10)
                 errors.Add($"$: strict structured output supports at most 10 levels of nesting, found {statistics.MaximumDepth}");
-            if (statistics.EnumValueCount > 1000)
-                errors.Add($"$: strict structured output supports at most 1000 enum values, found {statistics.EnumValueCount}");
+            if (statistics.EnumValueCount > MaximumStrictEnumValues)
+                errors.Add($"$: strict structured output supports at most {MaximumStrictEnumValues} enum values, found {statistics.EnumValueCount}");
             if (statistics.TotalNameAndEnumLength > 120000)
                 errors.Add("$: strict structured output property/definition/enum/const text exceeds 120000 characters");
         }

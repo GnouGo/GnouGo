@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
 namespace GnOuGo.Flow.Planning;
@@ -22,8 +21,30 @@ internal static class PlanningValues
 
     internal static PlanningValue? And(PlanningValue? left, PlanningValue? right) => left is null ? right :
         right is null || Same(left, right) ? left : Predicate("and", left, right);
-    internal static bool Same(PlanningValue left, PlanningValue right) => JsonNode.DeepEquals(
-        JsonSerializer.SerializeToNode(left, PlanningJsonContext.Default.PlanningValue), JsonSerializer.SerializeToNode(right, PlanningJsonContext.Default.PlanningValue));
+    internal static bool Same(PlanningValue left, PlanningValue right)
+    {
+        // A wide, shallow input can produce a temporary read guard deeper than
+        // the persisted JSON format. Compare the tree without serializing it.
+        var pending = new Stack<(PlanningValue Left, PlanningValue Right)>();
+        pending.Push((left, right));
+        while (pending.TryPop(out var pair))
+        {
+            var (a, b) = pair;
+            if (ReferenceEquals(a, b)) continue;
+            if (a.Kind != b.Kind || a.Text != b.Text || a.Boolean != b.Boolean ||
+                a.Source != b.Source || a.ResultChannel != b.ResultChannel ||
+                a.Members.Count != b.Members.Count || a.Items.Count != b.Items.Count ||
+                !a.Path.SequenceEqual(b.Path) || !JsonNode.DeepEquals(a.NumberToken, b.NumberToken))
+                return false;
+            for (var i = 0; i < a.Members.Count; i++)
+            {
+                if (a.Members[i].Name != b.Members[i].Name) return false;
+                pending.Push((a.Members[i].Value, b.Members[i].Value));
+            }
+            for (var i = 0; i < a.Items.Count; i++) pending.Push((a.Items[i], b.Items[i]));
+        }
+        return true;
+    }
     internal static bool ContainsGuard(PlanningValue? guard, PlanningValue required) => guard is not null &&
         (Same(guard, required) || guard.Kind == "predicate" && guard.Text == "and" && guard.Items.Any(v => ContainsGuard(v, required)));
 

@@ -11,6 +11,26 @@ internal static partial class PlanningCompactConstruction
         if (state.Requirements is null || state.Construction?.Compact is null) return null;
         var facts = new SelectionFacts(state);
         var view = OverallProgress(state, facts);
+        var compact = State(state);
+        var tracked = state.Construction.Requirements.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        var remaining = facts.RequirementIds.ToHashSet(StringComparer.Ordinal);
+        var accepted = state.Construction.Checkpoints.Where(checkpoint => checkpoint.InvalidatedTaskIds.Count == 0)
+            .SelectMany(checkpoint => checkpoint.RequirementIds.Select(id => (id, checkpoint.Sequence))).ToHashSet();
+        view["originalRequestHash"] = PlanningGraphCompiler.Fingerprint(state.Request.Prompt);
+        view["originalObligations"] = new JsonArray(state.Requirements.Outcomes.Select(requirement =>
+        {
+            var tracking = tracked.GetValueOrDefault(requirement.Id);
+            return (JsonNode)new JsonObject
+            {
+                ["id"] = requirement.Id,
+                ["sources"] = List((compact.RequirementSources.GetValueOrDefault(requirement.Id) ?? []).Select(id => "source:" + id)),
+                ["checkpointStatus"] = tracking?.Status,
+                ["remaining"] = remaining.Contains(requirement.Id),
+                ["acceptedCheckpoints"] = new JsonArray((tracking?.Checkpoints ?? []).Where(sequence => accepted.Contains((requirement.Id, sequence)))
+                    .Select(sequence => (JsonNode?)JsonValue.Create(sequence)).ToArray())
+            };
+        }).ToArray());
+        if (PlanningProgress.DeliveryIntervals(state) is { } intervals) view["deliveryIntervals"] = intervals;
         view["acceptedContributions"] = facts.Results.DeepClone();
         view["compositionFindings"] = facts.Findings.DeepClone();
         view["technicalFindings"] = new JsonArray(facts.TechnicalFindings.Select(finding => (JsonNode)new JsonObject
@@ -30,6 +50,7 @@ internal static partial class PlanningCompactConstruction
             TechnicalFindings = assessment?.Diagnostics.Where(diagnostic => diagnostic.Required).ToArray() ?? [];
             TechnicalValidation = assessment is null ? "not_assessed" : TechnicalFindings.Count > 0 ? "blocked" : "passed";
             var bindings = assessment is null && state.Plan is { } plan ? new CommitmentBindings(plan) : null;
+            Bindings = bindings;
             Coverage = assessment?.Coverage ?? PlanningCommitments.Assess(state, bindings);
             var reachable = assessment?.ReachableTaskIds ?? bindings?.ReachableTaskIds ?? new HashSet<string>(StringComparer.Ordinal);
             RequirementIds = BusinessRequirementIds(state, Coverage);
@@ -37,6 +58,7 @@ internal static partial class PlanningCompactConstruction
             Findings = BusinessCoverageFindings(state, RequirementIds, Coverage);
         }
 
+        internal CommitmentBindings? Bindings { get; }
         internal IReadOnlyList<PlanningValidationResult> Coverage { get; }
         internal string[] RequirementIds { get; }
         internal string[] CompletionIds { get; }
@@ -55,8 +77,108 @@ internal static partial class PlanningCompactConstruction
 
     internal static LLMRequest ImplementationRequest(PlanningSession state)
     {
-        var context = ImplementationContext(state);
-        return Request(state, ImplementationGuidance(state), context, ImplementationSchema(state, context), ImplementationPurpose);
+        var directory = new ImplementationDirectory(state);
+        var context = ImplementationContext(state, directory);
+        return Request(state, ImplementationGuidance(state), context, null, ImplementationPurpose, directory);
+    }
+
+    // Project only proved gaps for the active responsibility. Coverage uses
+    // invocation reachability, while the directory may also contain a prepared
+    // but as yet uncalled group. Neither fact authorizes an operation.
+    private static JsonArray UnmetCommitments(PlanningSession state, SelectionFacts facts, TaskPlanSymbols symbols)
+    {
+        var rows = new JsonArray();
+        var violations = facts.Coverage.Where(result => result.Outcome == "violation")
+            .Select(result => result.Id).ToHashSet(StringComparer.Ordinal);
+        var block = CurrentBlock(state);
+        var groups = ClosedGroups(state);
+        var bindings = facts.Bindings;
+        var remaining = ContinuedScopePreviewBytes;
+        var obligations = state.Requirements!.Outcomes.Where(r => facts.RequirementIds.Contains(r.Id) &&
+            (block is null || block.RequirementIds.Contains(r.Id)))
+            .SelectMany(requirement => (requirement.Commitments ?? []).Select((commitment, index) => (requirement, index, commitment)))
+            .OrderByDescending(item => item.commitment.Result is not null);
+        foreach (var (requirement, index, commitment) in obligations)
+        {
+            var prefix = "coverage:" + Uri.EscapeDataString(requirement.Id) + ":" + index;
+            var missing = violations.Contains(prefix + ":operation");
+            var capability = FindContract(state, commitment.Operation);
+            if (capability is not null && !missing && !violations.Contains(prefix + ":result")) continue;
+            var row = new JsonObject { ["requirementId"] = requirement.Id, ["operation"] = commitment.Operation,
+                ["version"] = capability?.Version, ["gap"] = capability is null ? "contract" : missing ? "invocation" : "producer_connection" };
+            if (commitment.Result is { } result)
+            {
+                row["port"] = result.Port;
+                row["output"] = result.Output;
+            }
+            if (capability?.ArtifactContract?.Locations?.Any(location => location.Action == "release") == true)
+                row["resourceAction"] = "release";
+            var owners = symbols.Tasks.Values.Where(site => site.Task.Operation == commitment.Operation &&
+                CurrentProducerOwner(state.Construction!.Checkpoints, site.Task.Id) is not null).Take(2).ToArray();
+            if (capability is null)
+            {
+                // A named but unavailable contract supplies neither a producer
+                // nor new rights. Discovery still checks policy and versions.
+                row["needs"] = "exact_allowed_contract";
+            }
+            else if (missing && owners is [var owner] && owner.Scope.Group is { } group && groups.Contains(group.Id))
+            {
+                row["group"] = group.Id;
+                row["groupEvidence"] = "group:" + group.Id;
+            }
+            else if (!missing && state.Plan is { } current &&
+                (bindings ??= new(current)).Operations(commitment.Operation).Any(site => site.Conditional))
+            {
+                row["path"] = "conditional";
+                row["needs"] = "Trace the guard, success and failure exports to a common result. Preserve the observed cause on each failure path.";
+            }
+            else if (!missing && commitment.Result is { } target && state.Plan is { } plan &&
+                (bindings ??= new(plan)).Operations(commitment.Operation) is [{ Conditional: false } occurrence] &&
+                CurrentProducerOwner(state.Construction!.Checkpoints, occurrence.Task.Id) is not null)
+            {
+                // Walk the same lineage used by final validation, starting at
+                // caller-visible exports. A group body is private to its call.
+                var matching = (from task in plan.Root.Tasks
+                                where CurrentProducerOwner(state.Construction.Checkpoints, task.Id) is not null &&
+                                    !symbols.Scopes.Any(scope => scope.Owner == task && state.Construction.OpenScopes.Contains(scope.Path))
+                                from port in NavigationPorts(state, task, acceptedOnly: true)
+                                where bindings.Result(new() { Kind = "output", Source = task.Id, Port = port },
+                                    commitment.Operation, target.Port) == CommitmentBindings.Evidence.Established
+                                select (task.Id, port)).Take(2).ToArray();
+                if (matching is [var exact])
+                {
+                    row["producer"] = exact.Id;
+                    row["producerPort"] = exact.port;
+                    row["evidence"] = "task:" + exact.Id;
+                }
+            }
+            remaining -= System.Text.Encoding.UTF8.GetByteCount(row.ToJsonString());
+            if (remaining < 0) break;
+            rows.Add((JsonNode)row);
+            if (rows.Count == TaskInterfacePageSize) break;
+        }
+        // Prefer a proved connection to existing behavior, then a prepared
+        // invocation. These hints never choose the meaning of a compatible port.
+        return new JsonArray(rows.OrderByDescending(row => row!["producer"] is not null)
+            .ThenByDescending(row => row!["group"] is not null).Select(row => row!.DeepClone()).ToArray());
+    }
+
+    private static void PresentResultInterfaces(PlanningSession state, JsonObject context, JsonArray gaps, TaskPlanSymbols symbols)
+    {
+        var remaining = ContinuedScopePreviewBytes;
+        var ids = symbols.Tasks.Keys.ToList();
+        foreach (var id in gaps.Select(row => row!["producer"]?.ToString()).OfType<string>().Distinct(StringComparer.Ordinal))
+        {
+            var offset = ids.IndexOf(id) / TaskInterfacePageSize * TaskInterfacePageSize;
+            var address = FormattableString.Invariant($"page:interfaces:{offset}");
+            if (offset == State(state).InterfaceOffset || context["evidence"]?[address] is not null) continue;
+            var page = InterfaceDirectory(state, null, offset);
+            if (!page.Any(row => row!["task"]?.ToString() == id)) continue;
+            remaining -= System.Text.Encoding.UTF8.GetByteCount(page.ToJsonString());
+            if (remaining < 0) break;
+            context["evidence"] ??= new JsonObject();
+            context["evidence"]![address] = page;
+        }
     }
 
     private static HashSet<string> ProgressEvidence(PlanningSession state, JsonObject context)
@@ -78,7 +200,19 @@ internal static partial class PlanningCompactConstruction
         var outputs = state.Requirements?.Outputs ?? [];
         var outputPage = OutputPage(state);
         var shownOutputs = outputPage.Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
-        var missing = outputs.Where(output => output.Required && state.Plan?.Root.Outputs.Any(binding => binding.Name == output.Name) != true).ToArray();
+        var missing = outputs.Where(output => output.Required && state.Plan?.Root.Outputs.Any(binding => binding.Name == output.Name) != true);
+        // Index only explicit links in the indexed originals. A workflow-wide
+        // missing return does not make the active block responsible for it.
+        var links = (from source in compact.Sources
+                     where source.Indexed && source.Outputs is { Count: > 0 }
+                     join origin in compact.RequirementSources.SelectMany(pair => pair.Value.Select(id => (id, pair.Key)))
+                         on source.Id equals origin.id
+                     from output in source.Outputs!
+                     select (Requirement: origin.Key, output.Name)).Distinct().ToArray();
+        var declarations = links.ToLookup(link => link.Name, link => link.Requirement, StringComparer.Ordinal);
+        if (CurrentBlock(state) is { } block)
+            missing = missing.OrderByDescending(output => declarations[output.Name].Any(block.RequirementIds.Contains));
+        var missingOutputs = missing.ToArray();
         var declared = new JsonArray(outputPage.Select(output =>
         {
             var binding = state.Plan?.Root.Outputs.FirstOrDefault(item => item.Name == output.Name);
@@ -114,9 +248,7 @@ internal static partial class PlanningCompactConstruction
             ["expectedResults"] = new JsonArray(shown.Select(requirement => (JsonNode)new JsonObject
             {
                 ["requirementId"] = requirement.Id, ["evidence"] = "requirement:" + requirement.Id,
-                ["publicOutputs"] = List(compact.Sources.Where(source =>
-                        (compact.RequirementSources.GetValueOrDefault(requirement.Id) ?? []).Contains(source.Id, StringComparer.Ordinal))
-                    .SelectMany(source => source.Outputs ?? []).Select(output => output.Name).Where(shownOutputs.Contains).Distinct(StringComparer.Ordinal))
+                ["publicOutputs"] = List(links.Where(link => link.Requirement == requirement.Id).Select(link => link.Name).Where(shownOutputs.Contains))
             }).ToArray()),
             ["requirementsDirectory"] = originals.Count > shown.Length ? "page:requirements:0" : null,
             ["globalConstraints"] = List(compact.GlobalSourceIds.Select(id => "source:" + id)),
@@ -127,10 +259,14 @@ internal static partial class PlanningCompactConstruction
             ["declaredResults"] = declared,
             ["declaredResultCount"] = outputs.Count,
             ["nextDeclaredResults"] = compact.OutputOffset + 8 < outputs.Count ? "page:outputs:" + (compact.OutputOffset + 8) : null,
-            ["missingDeliverableBindingCount"] = missing.Length,
-            ["missingDeliverableBindings"] = new JsonArray(missing.Take(8).Select(output => (JsonNode)new JsonObject
-                { ["name"] = output.Name, ["evidence"] = "output:" + output.Name,
-                    ["directory"] = shownOutputs.Contains(output.Name) ? null : "page:outputs:" + (outputs.IndexOf(output) / 8 * 8) }).ToArray()),
+            ["missingDeliverableBindingCount"] = missingOutputs.Length,
+            ["missingDeliverableBindings"] = new JsonArray(missingOutputs.Take(8).Select(output =>
+            {
+                var item = new JsonObject { ["name"] = output.Name, ["evidence"] = "output:" + output.Name,
+                    ["directory"] = shownOutputs.Contains(output.Name) ? null : "page:outputs:" + (outputs.IndexOf(output) / 8 * 8) };
+                if (declarations.Contains(output.Name)) item["declaredBy"] = List(declarations[output.Name]);
+                return (JsonNode)item;
+            }).ToArray()),
             ["completionAvailable"] = facts.CompletionIds.Length > 0,
             ["technicalValidation"] = facts.TechnicalValidation,
             ["technicalNeed"] = facts.TechnicalValidation == "blocked"
@@ -148,7 +284,7 @@ internal static partial class PlanningCompactConstruction
         if (originals.Count == shown.Length) view.Remove("expectedResultCount");
         if (facts.RequirementIds.Length == facts.RequirementIds.Count(shownIds.Contains)) view.Remove("remainingObligationCount");
         if (outputs.Count == declared.Count) view.Remove("declaredResultCount");
-        if (missing.Length <= 8) view.Remove("missingDeliverableBindingCount");
+        if (missingOutputs.Length <= 8) view.Remove("missingDeliverableBindingCount");
         return view;
     }
 }

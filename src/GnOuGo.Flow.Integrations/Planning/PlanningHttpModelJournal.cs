@@ -16,6 +16,16 @@ public interface IPlanningPreDispatchEvidence
     Task<bool> IsUnsentAsync(PlanningRequest owner, LLMRequest issued, CancellationToken ct);
 }
 
+/// <summary>
+/// A metered host can check its outer ledger under its dispatch lock before committing
+/// the first application hold. It must await reserve exactly once before dispatch.
+/// Physical admission and receipt recovery still use both HTTP journals.
+/// </summary>
+public interface IPlanningFirstAttemptAdmission : ILLMClient
+{
+    Task<LLMResponse> CallWithAdmissionAsync(LLMRequest request, Func<CancellationToken, Task> reserve, CancellationToken ct);
+}
+
 /// <summary>Encrypted physical attempts beneath the existing leased planning request journal.</summary>
 public sealed class PlanningHttpModelJournal(
     IKeyVaultRecordStore records, LLMUsageBudgetScope budget, PlanningRequest planning,
@@ -42,14 +52,49 @@ public sealed class PlanningHttpModelJournal(
     public async Task VerifyRecoveryAsync(CancellationToken ct)
     {
         var record = await ReadAsync(ct) ?? throw Unknown();
-        if (Transport(record)?.Attempts.LastOrDefault() is not { Status: not null, Body: not null }) throw Unknown();
+        if (Transport(record)?.Attempts.LastOrDefault() is not { Status: not null, Body: not null } && !AllowsOverloadRetry(Transport(record))) throw Unknown();
         if (!HasSuccessfulResponse(record) && DateTimeOffset.UtcNow >= record["deadline_utc"]!.GetValue<DateTimeOffset>()) throw Exhausted();
+    }
+
+    /// <summary>Checks an explicit reissue against the original physical allowance and cooldown.</summary>
+    public async Task VerifyInterruptedReissueAsync(CancellationToken ct)
+    {
+        PlanningTransportPolicies.ValidateIssued(request, planning);
+        var record = await ReadAsync(ct) ?? throw Unknown();
+        var wire = Transport(record);
+        if (!AllowsOverloadRetry(wire) || record["reserved_attempts"]!.GetValue<int>() != wire!.Attempts.Count)
+            throw Unknown();
+        var last = wire.Attempts[^1];
+        var completed = last.CompletedAtUtc!.Value;
+        var backoff = TimeSpan.FromMilliseconds(Math.Min(Policy.MaxDelayMilliseconds,
+            (long)Policy.BaseDelayMilliseconds << (wire.Attempts.Count - 1)));
+        var due = last.NotBefore ?? last.ProviderRetryDelay?.NotBeforeUtc ?? completed + backoff;
+        if (wire.DelayMilliseconds + (last.WaitReserved == true ? 0 : Math.Max(0, (due - completed).TotalMilliseconds)) >
+                Policy.MaxTotalDelayMilliseconds || due > DateTimeOffset.UtcNow)
+            throw new PlanningConflictException("The captured provider cooldown must permit reissuing this decision.");
+        for (var number = 1; number <= wire.Attempts.Count; number++)
+            if (budget.Snapshot.JournaledAttempts?.GetValueOrDefault(AttemptKey(number)) is not { VerifiedUsage: null } hold ||
+                hold.InputTokenCeiling != ReservationInput || hold.OutputTokenCeiling != Output)
+                throw Unknown();
     }
 
     public async Task<LLMResponse> CallAsync(ILLMClient client, bool allowInitialize, CancellationToken ct)
     {
         PlanningTransportPolicies.ValidateIssued(request, planning);
         var record = await ReadAsync(ct);
+        var admission = record is null ? client as IPlanningFirstAttemptAdmission : null;
+        var committed = false;
+        var started = 0;
+        async Task CommitAsync(CancellationToken token)
+        {
+            if (Interlocked.Exchange(ref started, 1) != 0 || record is null ||
+                record["request_hash"]!.ToString() != RequestHash) throw Conflict();
+            token.ThrowIfCancellationRequested();
+            if (DateTimeOffset.UtcNow >= deadlineUtc) throw Exhausted();
+            await WriteAsync(record, token);
+            await ReserveAsync(1, token);
+            committed = true;
+        }
         if (record is null)
         {
             if (!allowInitialize) throw Unknown();
@@ -67,8 +112,7 @@ public sealed class PlanningHttpModelJournal(
                 ["output_ceiling"] = Output, ["reserved_attempts"] = 1,
                 ["transport"] = null
             };
-            await WriteAsync(record, ct);
-            await ReserveAsync(1, ct);
+            if (admission is null) await CommitAsync(ct);
         }
         else
         {
@@ -76,7 +120,7 @@ public sealed class PlanningHttpModelJournal(
             for (var index = 1; index <= record["reserved_attempts"]!.GetValue<int>(); index++)
                 await ReserveAsync(index, ct);
             var retained = Transport(record);
-            if (retained?.Attempts.LastOrDefault() is not { Status: not null } &&
+            if (retained?.Attempts.LastOrDefault() is not { Status: not null } && !AllowsOverloadRetry(retained) &&
                 !(record.ContainsKey("transport") && record["transport"] is null && record["reserved_attempts"]!.GetValue<int>() == 1 &&
                   request is { UseBackgroundMode: false, Tools: null or { Count: 0 } } && preDispatchEvidence is not null &&
                   await preDispatchEvidence.IsUnsentAsync(planning, request, ct))) throw Unknown();
@@ -94,8 +138,11 @@ public sealed class PlanningHttpModelJournal(
             BaseDelayMilliseconds = policy.BaseDelayMilliseconds, MaxDelayMilliseconds = policy.MaxDelayMilliseconds,
             MaxTotalDelayMilliseconds = policy.MaxTotalDelayMilliseconds
         }, policy.IndependentGenerationMaxElapsedMilliseconds, maxStructuralWhitespaceRegenerations:
-            request.StructuredOutputSchema is null ? null : policy.MaxStructuralWhitespaceRegenerations).Activate();
-        var response = await client.CallAsync(request, deadline.Token);
+            request.StructuredOutputSchema is null ? null : policy.MaxStructuralWhitespaceRegenerations,
+            retryInterruptedPlanning: request.StructuredOutputStrict == true && !request.DisableTransportRetries).Activate();
+        var response = admission is null ? await client.CallAsync(request, deadline.Token) :
+            await admission.CallWithAdmissionAsync(request, CommitAsync, deadline.Token);
+        if (admission is not null && !committed) throw Conflict();
         using var flush = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         record = await ReadAsync(flush.Token) ?? throw Conflict();
         var state = Transport(record);
@@ -145,7 +192,7 @@ public sealed class PlanningHttpModelJournal(
                 if (before.Id != after.Id || before.Status is not null &&
                     (before.Status != after.Status || before.Body != after.Body || before.ContentType != after.ContentType || before.RetryAfter != after.RetryAfter ||
                      before.ProviderRetryDelay != after.ProviderRetryDelay || before.ProviderRequestIdHash != after.ProviderRequestIdHash) ||
-                    index < oldCount - 1 && !Same(before, after)) throw Conflict();
+                    (index < oldCount - 1 || state.Attempts.Count > oldCount) && !Same(before, after)) throw Conflict();
             }
         if (state.Attempts.Count > oldCount)
         {
@@ -153,6 +200,7 @@ public sealed class PlanningHttpModelJournal(
             if (DateTimeOffset.UtcNow >= record["deadline_utc"]!.GetValue<DateTimeOffset>()) throw Exhausted();
             if (state.Attempts[^1] is not { Status: null, Failure: null, Body: null } ||
                 oldCount > 0 && previous!.Attempts[^1].Status is null &&
+                !(AllowsOverloadRetry(previous) && previous!.Attempts[^1].RetryDecision == InterruptedPlanningGeneration.RetryDecision) &&
                 !AllowsWhitespaceRegeneration(previous!) &&
                 !(Policy.Version == 2 && previous!.Attempts[^1] is {
                     RetryDecision: "abandoned; independent tool-free generation retry", CompletedAtUtc: not null,
@@ -175,13 +223,15 @@ public sealed class PlanningHttpModelJournal(
         await WriteAsync(record, ct);
     }
 
+    private bool AllowsOverloadRetry(LLMHttpRetryState? state) =>
+        request is { DisableTransportRetries: false, StructuredOutputStrict: true, UseBackgroundMode: false, Tools: null or { Count: 0 } } &&
+        state is { Attempts.Count: > 0 } && state.Attempts.Count < Policy.MaxAttempts &&
+        InterruptedPlanningGeneration.IsOverload(state, state.Attempts[^1]);
+
     private bool AllowsWhitespaceRegeneration(LLMHttpRetryState previous) =>
         Policy.MaxStructuralWhitespaceRegenerations == 1 && request.StructuredOutputSchema is not null &&
         previous.Attempts.Count(a => a.Failure == StructuredOutputStalledException.Failure) == 1 &&
-        previous.Attempts[^1] is { Failure: StructuredOutputStalledException.Failure, StreamFailure: StructuredOutputStalledException.Failure,
-            TerminationStatus: StructuredOutputStalledException.Failure, RetryDecision: StructuredOutputStalledException.Regenerate,
-            CompletedAtUtc: not null, ObservedStatus: >= 200 and < 300, Status: null, Body: null, AssembledBody: null,
-            ProtocolComplete: not true, UsageKnown: not true };
+        StructuredOutputStalledException.IsRecordedRegeneration(previous.Attempts[^1]);
 
     private async Task<JsonObject?> ReadAsync(CancellationToken ct)
     {

@@ -203,6 +203,9 @@ internal static partial class LLMProviderFailureClassifier
         };
     }
 
+    internal static LLMProviderFailureKind ClassifyStreamError(string code) =>
+        FindKnownMarker(code)?.Kind ?? (code == "server_is_overloaded" ? LLMProviderFailureKind.ServiceUnavailable : LLMProviderFailureKind.Transport);
+
     internal static LLMHttpFailureClassification ClassifyResponse(HttpStatusCode statusCode, string errorBody, bool permanentFirst = false)
     {
         if (statusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.PaymentRequired &&

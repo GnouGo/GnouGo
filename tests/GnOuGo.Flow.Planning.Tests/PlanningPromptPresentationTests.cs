@@ -5,6 +5,119 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class PlanningPromptPresentationTests
 {
+    [Fact]
+    public void NavigationKeepsOriginalTextAndLinksOnceWithoutRepeatingEmptyCheckpointHistory()
+    {
+        var (state, _) = CompactDeferredBindingTests.Ready(false);
+        var request = PlanningCompactConstruction.ImplementationRequest(state);
+        var before = PlanningRepairPatch.RequestContext(request);
+        var compact = PlanningPromptPresentation.ShareDuplicateContractSchemas(request.Prompt);
+        var after = JsonNode.Parse(compact[(compact.LastIndexOf('\n') + 1)..])!;
+        var row = Assert.Single(after["requirements"]!.AsArray())!;
+        Assert.Equal(state.Request.Prompt, row["original"]!.ToString());
+        Assert.True(JsonNode.DeepEquals(before["requirements"]![0]!["sources"], row["sources"]));
+        Assert.Null(row["acceptedProgress"]);
+        Assert.Null(row["commitments"]);
+        Assert.Equal(compact, PlanningPromptPresentation.ShareDuplicateContractSchemas(compact));
+    }
+
+    [Fact]
+    public void DirectOperationSharesItsExactOutputWithRetrievedSchemaEvidence()
+    {
+        var schema = new JsonObject { ["type"] = "object", ["description"] = new string('z', 1400) };
+        var contract = new JsonObject { ["id"] = "read", ["version"] = "v1", ["hash"] = new string('a', 64) };
+        var page = contract.DeepClone();
+        page["pointer"] = "/output";
+        page["schema"] = schema.DeepClone();
+        contract["outputSchema"] = schema;
+        var prompt = "Draft.\n" + new JsonObject { ["operations"] = new JsonArray(contract),
+            ["evidence"] = new JsonObject { ["requested"] = page } }.ToJsonString();
+        var compact = PlanningPromptPresentation.ShareDuplicateContractSchemas(prompt);
+        var context = JsonNode.Parse(compact[(compact.LastIndexOf('\n') + 1)..])!;
+        Assert.Equal("/operations/0/outputSchema", context["evidence"]!["requested"]!["schemaPresentedAt"]?.ToString());
+        Assert.True(JsonNode.DeepEquals(schema, context["operations"]![0]!["outputSchema"]));
+        Assert.Equal(compact, PlanningPromptPresentation.ShareDuplicateContractSchemas(compact));
+    }
+
+    [Theory]
+    [InlineData("selectedOutputs", "/output", true)]
+    [InlineData("selectedInputs", "/input", true)]
+    [InlineData("selectedOutputs", "/output", false)]
+    [InlineData("selectedInputs", "/output", false)]
+    public void ContractViewSharesOnlyAnIdenticalSchemaAtItsOriginalClosurePath(string direction, string root, bool share)
+    {
+        var schema = new JsonObject { ["type"] = "object", ["description"] = new string('z', 1400) };
+        var closure = new JsonObject { ["properties"] = new JsonObject { ["a/b"] = schema.DeepClone() } };
+        if (!share && direction == "selectedOutputs") closure["properties"]!["a/b"]!["required"] = new JsonArray("id");
+        var selected = new JsonObject
+        {
+            ["pointer"] = root + "/properties/a~1b", ["schema"] = schema, ["referenceClosure"] = closure
+        };
+        var operation = new JsonObject { ["id"] = "read", ["version"] = "v1", ["hash"] = new string('a', 64),
+            [direction] = new JsonArray(selected) };
+        var context = new JsonObject { ["operations"] = new JsonArray(operation) };
+        var prompt = "Draft.\n" + context.ToJsonString();
+        var compact = PlanningPromptPresentation.ShareDuplicateContractSchemas(prompt);
+        if (!share) { Assert.Equal(prompt, compact); return; }
+        Assert.True(compact.Length < prompt.Length);
+        Assert.Equal(compact, PlanningPromptPresentation.ShareDuplicateContractSchemas(compact));
+        var shown = JsonNode.Parse(compact[(compact.LastIndexOf('\n') + 1)..])!;
+        var view = shown["operations"]![0]![direction]![0]!.AsObject();
+        Assert.Null(view["schema"]);
+        Assert.True(PlanningConstruction.TryPointer(shown, view["schemaPresentedAt"]!.ToString(), out var exact));
+        Assert.True(JsonNode.DeepEquals(schema, exact));
+        view.Remove("schemaPresentedAt");
+        view["schema"] = exact!.DeepClone();
+        Assert.True(JsonNode.DeepEquals(context["operations"], shown["operations"]));
+    }
+
+    [Fact]
+    public void RepeatedProgressKeepsEachRequirementsReviewStateAndOrderedAssociations()
+    {
+        JsonArray Items() => new(new JsonObject { ["sequence"] = 1, ["evidence"] = "checkpoint:1", ["ports"] = "output of first accepted task" },
+            new JsonObject { ["sequence"] = 2, ["evidence"] = "checkpoint:2", ["ports"] = "output of second accepted task" });
+        var reversed = new JsonArray(Items().Reverse().Select(item => item!.DeepClone()).ToArray());
+        var requirements = new JsonArray(new JsonObject { ["acceptedProgress"] = new JsonObject { ["items"] = Items() } },
+            new JsonObject { ["acceptedProgress"] = new JsonObject { ["completionClaimPendingReview"] = true, ["items"] = Items() } },
+            new JsonObject { ["acceptedProgress"] = new JsonObject { ["items"] = reversed } }, "requirement-id");
+        var prompt = "Choose a contribution.\n" + new JsonObject { ["requirements"] = requirements }.ToJsonString();
+        var compact = PlanningPromptPresentation.ShareDuplicateContractSchemas(prompt);
+        var result = JsonNode.Parse(compact[(compact.IndexOf('\n') + 1)..])!["requirements"]!;
+        Assert.True(JsonNode.DeepEquals(Items(), result[0]!["acceptedProgress"]!["items"]));
+        Assert.Equal("/requirements/0/acceptedProgress/items", result[1]!["acceptedProgress"]!["itemsPresentedAt"]!.ToString());
+        Assert.True(result[1]!["acceptedProgress"]!["completionClaimPendingReview"]!.GetValue<bool>());
+        Assert.True(JsonNode.DeepEquals(reversed, result[2]!["acceptedProgress"]!["items"]));
+        Assert.Equal("requirement-id", result[3]!.ToString());
+        Assert.Equal(compact, PlanningPromptPresentation.ShareDuplicateContractSchemas(compact));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SchemaEvidenceSharesOnlyACommonNavigationInstruction(bool identical)
+    {
+        var view = new string('x', 160);
+        JsonObject Page(string pointer, string instruction) => new() { ["id"] = "read", ["version"] = "1", ["hash"] = new string('a', 64),
+            ["pointer"] = pointer, ["view"] = instruction, ["schema"] = new JsonObject { ["type"] = "string" } };
+        var directory = new JsonObject { ["id"] = "read", ["version"] = "1", ["hash"] = new string('a', 64),
+            ["pointer"] = "/pages", ["items"] = new JsonArray("one", "two") };
+        var evidence = new JsonObject { ["one"] = Page("/one", view), ["two"] = Page("/two", identical ? view : "different"),
+            ["directory"] = directory };
+        var original = "Review the evidence.\n" + new JsonObject { ["evidence"] = evidence }.ToJsonString();
+        var compact = PlanningPromptPresentation.ShareDuplicateContractSchemas(original);
+        if (!identical) { Assert.Equal(original, compact); return; }
+        var result = JsonNode.Parse(compact[(compact.IndexOf('\n') + 1)..])!;
+        Assert.Equal(view, result["viewForAllSchemaEvidence"]!.ToString());
+        Assert.True(JsonNode.DeepEquals(directory, result["evidence"]!["directory"]));
+        foreach (var key in new[] { "one", "two" })
+        {
+            var page = result["evidence"]![key];
+            Assert.Null(page!["view"]);
+            page["view"] = view;
+            Assert.True(JsonNode.DeepEquals(evidence[key], page));
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -186,6 +186,9 @@ public sealed class PlanningModelCall
 {
     public string Id { get; set; } = "";
     public string Purpose { get; set; } = "tasks";
+    // Absent on historical calls. The exact request and evidence map still own response syntax.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DecisionBasis { get; set; }
     public LLMRequest Request { get; set; } = new();
     // Requests reserve correction authority at issuance and classify the retained
     // response atomically with its transition.

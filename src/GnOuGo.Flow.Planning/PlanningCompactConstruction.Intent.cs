@@ -21,7 +21,8 @@ internal static partial class PlanningCompactConstruction
         "Use an empty list when the clause supplies no evidence for a declaration. Each reference keeps the original type, requiredness and default." +
         "\n" + IntentAction;
 
-    internal static JsonObject IntentSchema(PlanningConstructionSource source, IEnumerable<string>? addresses = null, bool diagnostic = false, PlanningRequirements? fixedInterface = null)
+    internal static JsonObject IntentSchema(PlanningConstructionSource source, IEnumerable<string>? addresses = null, bool diagnostic = false,
+        PlanningRequirements? fixedInterface = null, JsonObject? singleBlock = null)
     {
         var evidence = (addresses ?? []).ToArray();
         var clause = PlanningSchemas.Object(
@@ -29,6 +30,9 @@ internal static partial class PlanningCompactConstruction
             ("inputs", Declarations("input", fixedInterface?.Inputs)), ("outputs", Declarations("output", fixedInterface?.Outputs)));
         var clauses = PlanningSchemas.Array(clause, 1, diagnostic ? null : 128);
         var alternatives = new JsonArray(PlanningSchemas.Object(("clauses", clauses)));
+        if (singleBlock is not null)
+            alternatives.Add((JsonNode)PlanningSchemas.Object(("singleBlock", PlanningSchemas.Object(("block", singleBlock),
+                ("inputs", Declarations("input", null)), ("outputs", Declarations("output", null))))));
         if (evidence.Length > 0)
             alternatives.Add((JsonNode)PlanningSchemas.Object(("evidenceRequests", PlanningSchemas.Array(PlanningSchemas.Enum(evidence), 1, diagnostic ? null : 8))));
         alternatives.Add((JsonNode)PlanningSchemas.Object(("clarifications", PlanningSchemas.Clarifications(diagnostic))));
@@ -84,10 +88,24 @@ internal static partial class PlanningCompactConstruction
             var fixedInterface = state.Plan is not null && (source.Kind != "page" || state.Construction!.Checkpoints.Count != 0)
                 ? state.Requirements : null;
             if (fixedInterface is not null) context["fixedInterfaceReferences"] = true;
-            var request = Request(fixedInterface is null ? IntentInstructions : FixedInterfaceInstructions, context,
-                IntentSchema(source, addresses, PlanningTokenThresholds.OptimizationAdvisory(state.Request), fixedInterface), IntentPurpose);
-            if (fixedInterface is null) request.Prompt = PlanningPromptPresentation.PresentIntentDeclarationFields(request.Prompt);
-            return request;
+            var instructions = fixedInterface is null ? IntentInstructions : FixedInterfaceInstructions;
+            LLMRequest Render(JsonObject? block)
+            {
+                var request = Request(instructions + (block is null ? "" :
+                    "\nIf this entire original is one business responsibility with no separate global clause, select singleBlock for req_0 with its caller inputs and public outputs. The host retains the complete verbatim original. Preserve every success criterion. Otherwise use clauses."), context,
+                    IntentSchema(source, addresses, PlanningTokenThresholds.OptimizationAdvisory(state.Request), fixedInterface, block), IntentPurpose);
+                if (fixedInterface is null) request.Prompt = PlanningPromptPresentation.PresentIntentDeclarationFields(request.Prompt);
+                return request;
+            }
+            if (others.Length == 0 && source is { Id: "request:0", Kind: "page", ContinuationOf: null } &&
+                source.Text == state.Request.Prompt && state.Plan is null && state.Construction!.Checkpoints.Count == 0 &&
+                compact.Blocks is { Count: 0 } && compact.RequirementSources.Count == 0 && state.Requirements?.Outcomes.Count is null or 0)
+            {
+                var combined = Render(BusinessBlockSchema(state, ["req_0"], []));
+                if (ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state, IntentPurpose, combined.Prompt,
+                    combined.StructuredOutputSchema!.AsObject())) <= limit) return combined;
+            }
+            return Render(null);
         }
     }
 

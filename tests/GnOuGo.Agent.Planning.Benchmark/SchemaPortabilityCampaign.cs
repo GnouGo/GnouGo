@@ -11,27 +11,46 @@ using GnOuGo.Workspace;
 
 internal static class SchemaPortabilityCampaign
 {
-    internal static async Task WriteFinancialAuditAsync(BenchmarkCampaign campaign, TextWriter output, CancellationToken ct)
+    internal static async Task WriteFinancialAuditAsync(BenchmarkCampaign campaign, TextWriter output, CancellationToken ct, double? leaseMs = null)
     {
         var authorization = await campaign.LoadAsync("planning-evaluation-configuration", "spending-authorization", ct);
         var closure = await campaign.LoadAsync("planning-evaluation-configuration", "spending-closure", ct);
+        using var measurements = leaseMs.HasValue ? new KeyVaultReadMeasurements() : null;
+        var clock = Stopwatch.StartNew();
+        var accounting = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: ct, includeSessions: true);
+        var firstReadMs = clock.Elapsed.TotalMilliseconds;
+        var coldStages = measurements?.Take();
         var audit = new JsonObject { ["campaign"] = campaign.Id, ["ceilingEur"] = await campaign.CostCeilingAsync(ct),
             ["spendingClosed"] = closure is not null,
             ["ceilingSource"] = authorization is null ? "code_default_50_eur" : "persisted_spending_authorizations",
             ["ceilingHistory"] = new JsonArray((authorization?["history"]?.AsArray() ?? []).Select(entry => (JsonNode)new JsonObject {
                 ["previousCeilingEur"] = entry?["previous_ceiling_eur"]?.DeepClone(), ["ceilingEur"] = entry?["ceiling_eur"]?.DeepClone(),
                 ["authorizedAtUtc"] = entry?["authorized_at"]?.DeepClone(), ["authorizationHash"] = PlanningGraphCompiler.Fingerprint(entry?["authorization"]?.ToString() ?? "") }).ToArray()),
-            ["accounting"] = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: ct, includeSessions: true),
+            ["accounting"] = accounting,
             ["retainedApplicationReservationsEur"] = null,
             ["globallyAvailableFunding"] = null, ["fundingLimitation"] = "External session pricing and lost historical ledger evidence are not established by this campaign-only read.",
             ["modelDispatches"] = 0, ["historicalChanges"] = false };
+        if (campaign.SelectedSupplement is { } supplement)
+            audit["supplementAllowanceEur"] = supplement.Amount;
+        if (leaseMs is not null)
+        {
+            measurements!.Take(); // Exclude the separate ceiling lookup.
+            clock.Restart();
+            var warm = await BenchmarkHttpJournal.AccountingAsync(campaign, ct: ct, includeSessions: true);
+            audit["httpLedgerReadMs"] = new JsonObject { ["cold"] = firstReadMs, ["warm"] = clock.Elapsed.TotalMilliseconds,
+                ["campaignLease"] = leaseMs, ["sameAccounting"] = JsonNode.DeepEquals(accounting, warm) };
+            audit["keyVaultGetStages"] = new JsonObject { ["cold"] = coldStages, ["warm"] = measurements.Take() };
+        }
         try
         {
+            clock.Restart();
             audit["retainedApplicationReservationsEur"] = await campaign.RetainedApplicationReservationsAsync(ct);
+            if (leaseMs.HasValue) audit["applicationReservationVerificationMs"] = clock.Elapsed.TotalMilliseconds;
         }
         catch (WorkflowRuntimeException ex) when (ex.Code == ErrorCodes.LlmBudgetUnverifiable && ex.Details?["reason"] is JsonValue reason)
         {
             audit["applicationReservationFailure"] = reason.DeepClone();
+            if (ex.Details?["unresolvedHold"] is { } hold) audit["unresolvedHold"] = hold.DeepClone();
             output.WriteLine(audit.ToJsonString());
             throw;
         }
@@ -60,6 +79,7 @@ internal static class SchemaPortabilityCampaign
     internal const string Collection = "planning-schema-portability";
     public static async Task RunAsync(string[] args)
     {
+        using var stageTiming = args.Contains("--measure-stages", StringComparer.Ordinal) ? LiveStageTiming.Listen(Console.Error) : null;
         var phase = args.ElementAtOrDefault(1) ?? "inspect";
         // Prove the response channel before creating a live run or admitting paid work.
         // Echoing this challenge grants no approval for later external operations.
@@ -69,6 +89,30 @@ internal static class SchemaPortabilityCampaign
         var records = KeyVaultBenchmarkModel.WorkspaceRecords(root);
         var campaignId = Option(args, "--campaign") ?? throw new ArgumentException("Supply a new --campaign.");
         var campaign = new BenchmarkCampaign(records, campaignId);
+        if (phase == "decision-replay")
+        {
+            if (args.Contains("--all-original-receipts", StringComparer.Ordinal))
+            {
+                Console.WriteLine((await HistoricalDecisionReplay.ReadCampaignReceiptsAsync(campaign, CancellationToken.None)).ToJsonString());
+                return;
+            }
+            if (args.Contains("--list-runs", StringComparer.Ordinal))
+            {
+                var keys = await campaign.OwnedKeysAsync("planning-evaluation-runs", CancellationToken.None);
+                Console.WriteLine(new JsonArray(keys.Select(key => (JsonNode)JsonValue.Create(key[(campaign.Id.Length + 1)..])!).ToArray()).ToJsonString());
+                return;
+            }
+            var run = RequiredOption(args, "--run");
+            var revision = Option(args, "--revision");
+            var originals = args.Contains("--original-receipts", StringComparer.Ordinal);
+            var all = args.Contains("--all-revisions", StringComparer.Ordinal);
+            if ((originals ? 1 : 0) + (all ? 1 : 0) + (revision is null ? 0 : 1) != 1)
+                throw new ArgumentException("Choose --original-receipts, --all-revisions or an exact --revision for the replay.");
+            var replay = all ? await HistoricalDecisionReplay.ReadAllAsync(campaign, run, CancellationToken.None) : originals ? await HistoricalDecisionReplay.ReadOriginalReceiptsAsync(campaign, run, CancellationToken.None) :
+                await HistoricalDecisionReplay.ReadAsync(campaign, run, long.Parse(revision!, System.Globalization.CultureInfo.InvariantCulture), CancellationToken.None);
+            Console.WriteLine(replay.ToJsonString());
+            return;
+        }
         if (phase == "scenario-outcome")
         {
             Console.WriteLine((await LiveCampaignEvidence.ScenarioOutcomeAsync(campaign, RequiredOption(args, "--run"), CancellationToken.None)).ToJsonString());
@@ -108,7 +152,16 @@ internal static class SchemaPortabilityCampaign
         }
         if (phase == "financial-audit")
         {
-            await WriteFinancialAuditAsync(campaign, Console.Out, CancellationToken.None);
+            var start = Stopwatch.GetTimestamp();
+            // A matched cold/warm pair needs stable campaign membership. Ordinary audits
+            // remain available while a worker owns the campaign.
+            using var measurementLease = args.Contains("--measure-reads", StringComparer.Ordinal)
+                ? new FileStream(Path.Combine(root, ".GnOuGo", "data", "planning-evaluation", campaignId + ".lock"),
+                    FileMode.Open, FileAccess.Read, FileShare.None) : null;
+            double? leaseMs = measurementLease is null ? null : Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            if (Option(args, "--limit-to-supplement") is { } auditSupplement)
+                await campaign.LimitToSupplementAsync(auditSupplement, CancellationToken.None);
+            await WriteFinancialAuditAsync(campaign, Console.Out, CancellationToken.None, leaseMs);
             return;
         }
         if (phase == "inspect-configuration")
@@ -321,6 +374,8 @@ internal static class SchemaPortabilityCampaign
         var leasePath = Path.Combine(root, ".GnOuGo", "data", "planning-evaluation", campaignId + ".lock");
         Directory.CreateDirectory(Path.GetDirectoryName(leasePath)!);
         await using var lease = new FileStream(leasePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        if (Option(args, "--limit-to-supplement") is { } supplement)
+            await campaign.LimitToSupplementAsync(supplement, CancellationToken.None);
         if (phase == "close-spending")
         {
             Console.WriteLine((await campaign.CloseSpendingAsync(RequiredOption(args, "--authorization"), CancellationToken.None)).ToJsonString());

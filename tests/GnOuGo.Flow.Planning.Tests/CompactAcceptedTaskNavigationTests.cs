@@ -1178,6 +1178,27 @@ public sealed class CompactAcceptedTaskNavigationTests
     }
 
     [Fact]
+    public async Task DeliveryDraftKeepsSinglePageOperationPortNamesWhenPagingTheirSchemas()
+    {
+        var state = await ArtifactProducerState();
+        var operation = state.Catalog!.Capabilities.Single(value => value.Id == "inspect");
+        operation.OutputSchema = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject {
+            ["receipt"] = new JsonObject { ["type"] = "string" }, ["bytes"] = new JsonObject { ["type"] = "integer" } } };
+        state.Construction!.Compact!.CurrentStep!.OutputNames = ["delivery"];
+        AuthorAllowance(state, 128000);
+        state.Request.Options["construction_limits"]!["phasePolicy"]!["draft"]!["targetInputTokens"] = 512;
+
+        var request = PlanningConstruction.DraftRequest(PlannerFixture.Clone(state), repair: false);
+        var view = Assert.Single(PlanningRepairPatch.RequestContext(request)["operations"]!.AsArray())!;
+        Assert.Empty(view["outputs"]!.AsArray());
+        var names = view["outputNames"]!.AsArray().Select(name => name!.ToString()).ToArray();
+        PlanningConstruction.LoadEvidence(state, [view["outputDirectory"]!.ToString()]);
+        var exact = state.Construction.Evidence![view["outputDirectory"]!.ToString()]!["items"]!.AsArray();
+        Assert.Equal(exact.Select(row => row!["name"]!.ToString()), names);
+        Assert.Equal(2, names.Length);
+    }
+
+    [Fact]
     public async Task SelectedOperationOutputNavigationRetainsCompletePortIdentitiesInDecisionView()
     {
         var state = await ArtifactProducerState();
@@ -1453,6 +1474,43 @@ public sealed class CompactAcceptedTaskNavigationTests
         Assert.Equal(saved, JsonSerializer.Serialize(state.Construction, PlanningJsonContext.Default.PlanningConstructionState));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RequestedProducerDirectoryFollowsOnlyExactContinuationsThatFit(bool fits)
+    {
+        var state = await PagedSelectionState(19);
+        const string purpose = PlanningCompactConstruction.ImplementationPurpose;
+        const string first = "port-page:allocate@v1:/output:8";
+        const string last = "port-page:allocate@v1:/output:16";
+        var hash = PlanningConstruction.Hash(state.Plan);
+        var original = PlanningCompactConstruction.LoadContractEvidence(state, last, recordSchemaSelection: false);
+        PlanningConstruction.LoadEvidence(state, [first], followup: Followup, purpose: purpose);
+        var construction = state.Construction!;
+        Assert.Equal(last, construction.Evidence![first]!["next"]!.ToString());
+        Assert.Equal(fits, construction.Evidence.ContainsKey(last));
+        Assert.Equal(fits, construction.InspectedEvidenceWindow!.Contains(last));
+        if (fits)
+        {
+            Assert.True(JsonNode.DeepEquals(original, construction.Evidence[last]));
+            Assert.Null(construction.Evidence[last]!["next"]);
+            Assert.Throws<PlanningResponseException>(() => PlanningConstruction.LoadEvidence(state, [last]));
+        }
+        else PlanningConstruction.LoadEvidence(state, [last]);
+        Assert.Equal(hash, PlanningConstruction.Hash(state.Plan));
+        Assert.Equal(0, state.ModelCalls);
+        Assert.Null(construction.Compact!.CurrentStep);
+
+        LLMRequest Followup(PlanningSession next)
+        {
+            var raw = AuthorRequest(next, purpose, PlanningCompactConstruction.ImplementationContext(next));
+            if (!fits && next.Construction!.Evidence!.ContainsKey(last))
+                return new() { Prompt = new string('x', 500000) };
+            return PlanningModelCalls.PrepareRequest(next, purpose, raw.Prompt,
+                raw.StructuredOutputSchema!.AsObject(), next.Construction!.Limits.DraftOutputTokens);
+        }
+    }
+
     [Fact]
     public async Task IssuedSelectionRecoversTheFullTypedDirectoryExactly()
     {
@@ -1595,7 +1653,9 @@ public sealed class CompactAcceptedTaskNavigationTests
         Read(state, directory);
         Assert.DoesNotContain(state.Construction!.Evidence![directory]!["items"]!.AsArray(), item => item?["name"]?.ToString() == port);
         var next = state.Construction!.Evidence[directory]!["next"]!.ToString();
-        Read(state, next);
+        Assert.True(JsonNode.DeepEquals(PlanningCompactConstruction.LoadContractEvidence(state, next, recordSchemaSelection: false),
+            Presented(Presentation(state))["evidence"]![next]));
+        Assert.Throws<PlanningResponseException>(() => PlanningConstruction.LoadEvidence(state, [next]));
         var selected = Assert.Single(state.Construction!.Evidence[next]!["items"]!.AsArray(), item => item?["name"]?.ToString() == port)!;
         var schemaAddress = selected["schema"]!.ToString();
         var nestedDirectory = selected["directory"]!.ToString();
@@ -1611,7 +1671,8 @@ public sealed class CompactAcceptedTaskNavigationTests
         Assert.True(JsonNode.DeepEquals(structured["properties"]!["pages"], Assert.Single(projection.Interfaces["/root"]).Schema));
         var runtime = new TestRuntime { Respond = (request, purpose) =>
         {
-            Assert.Equal(PlanningCompactConstruction.ImplementationPurpose, purpose);
+            Assert.Equal(PlanningConstruction.DraftPurpose, purpose);
+            Assert.NotNull(request.StructuredOutputSchema!["properties"]?["step"]);
             var response = new JsonObject
             {
                 ["baseHash"] = baseline, ["evidenceRequests"] = null, ["clarifications"] = null,
@@ -1632,7 +1693,10 @@ public sealed class CompactAcceptedTaskNavigationTests
         Assert.True(JsonNode.DeepEquals(structured, Assert.Single(draft["interfaces"]!.AsArray())!["schema"]));
         Assert.Equal(description, draft["taskEvidence"]!["items"]![0]!["descriptionEvidence"]!.ToString());
         Assert.Equal(producer.Description, ReadDescription(state, description));
-        Read(state, directory); Read(state, next);
+        Read(state, directory);
+        Assert.True(JsonNode.DeepEquals(PlanningCompactConstruction.LoadContractEvidence(state, next, recordSchemaSelection: false),
+            Presented(Presentation(state))["evidence"]![next]));
+        Assert.Throws<PlanningResponseException>(() => PlanningConstruction.LoadEvidence(state, [next]));
         Read(state, schemaAddress);
         Assert.True(JsonNode.DeepEquals(structured, state.Construction!.Evidence![schemaAddress]!["schema"]));
         Read(state, nestedDirectory);
@@ -1884,7 +1948,14 @@ public sealed class CompactAcceptedTaskNavigationTests
         JsonNode? settings = null;
         for (string? address = first; address is not null;)
         {
-            Read(address);
+            if (address == first || phase == "review") Read(address);
+            else
+            {
+                var presented = PlanningRepairPatch.RequestContext(ProducerInputPresentation(state, phase));
+                Assert.True(JsonNode.DeepEquals(PlanningCompactConstruction.LoadContractEvidence(state, address, recordSchemaSelection: false),
+                    presented["evidence"]![address]));
+                Assert.Throws<PlanningResponseException>(() => PlanningConstruction.LoadEvidence(state, [address]));
+            }
             var page = state.Construction!.Evidence![address]!;
             settings ??= page["items"]!.AsArray().SingleOrDefault(item => item!["pointer"]!.ToString() == "/input/properties/settings");
             count++; address = page["next"]?.ToString();
@@ -1975,10 +2046,10 @@ public sealed class CompactAcceptedTaskNavigationTests
         var state = await ProducerInputState("draft");
         var capability = state.Catalog!.Capabilities.Single(value => value.Id == "allocate");
         capability.InputSchema["$defs"]!["mode"]!["description"] = new string('x', 200000);
-        foreach (var address in new[] { "schema-page:allocate@v1:/input:0", "schema-page:allocate@v1:/input:8",
-                     "schema-page:allocate@v1:/input/properties/settings:0" })
+        foreach (var address in new[] { "schema-page:allocate@v1:/input:0", "schema-page:allocate@v1:/input/properties/settings:0" })
             PlanningConstruction.LoadEvidence(state, [address], followup: current => ProducerInputRequest(current, "draft"),
                 purpose: PlanningConstruction.DraftPurpose);
+        Assert.NotNull(state.Construction!.Evidence!["schema-page:allocate@v1:/input:8"]);
         const string exact = "schema:allocate@v1:/input/properties/settings/properties/mode";
         var issued = ProducerInputPresentation(state, "draft");
         Assert.Empty(PlanningContractValidation.ValidateInstanceFindings(new JsonArray(exact),
@@ -2126,6 +2197,49 @@ public sealed class CompactAcceptedTaskNavigationTests
         Assert.Empty(state.Construction!.Compact!.CurrentStep!.SchemaPointers);
     }
 
+
+    [Fact]
+    public async Task MandatoryDraftPagesSeveralOutputDirectoriesInOneMeasuredPass()
+    {
+        var state = await ArtifactProducerState();
+        state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.OperationIds = ["allocate", "inspect"];
+        state.Catalog!.Capabilities.Single(c => c.Id == "inspect").OutputSchema =
+            new JsonObject { ["type"] = "object", ["properties"] = new JsonObject() };
+        step.Inputs = [TaskArtifactBindingTests.Reference("make", "handle")];
+        foreach (var capability in state.Catalog!.Capabilities.Where(c => step.OperationIds.Contains(c.Id)))
+            for (var index = 0; index < 17; index++)
+                capability.OutputSchema!["properties"]!["extra_" + index] = new JsonObject { ["type"] = "string" };
+        AuthorAllowance(state, 8000);
+        state.Construction.Evidence = new JsonObject { ["task:make"] = new JsonObject { ["objective"] = new string('a', 28000) } };
+        var before = JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession);
+        var measured = 0;
+        using var root = new System.Diagnostics.Activity("multiple-directories").Start();
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = source => source == PlanningModelCalls.Timing,
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) => System.Diagnostics.ActivitySamplingResult.AllData,
+            ActivityStarted = activity =>
+            {
+                if (activity.OperationName == "prepare_model_request" && activity.TraceId == root.TraceId) measured++;
+            }
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+        var request = PlanningConstruction.DraftRequest(state, repair: false);
+        var context = PlanningRepairPatch.RequestContext(request);
+        var operations = context["operations"]!.AsArray();
+        Assert.Equal(2, operations.Count);
+        foreach (var contract in operations)
+        {
+            Assert.True(contract!["outputsOmitted"]!.GetValue<int>() >= 17);
+            Assert.StartsWith("port-page:" + contract["id"] + "@v1:/output:", contract["nextPorts"]!.ToString());
+        }
+        Assert.Contains(operations, op => op!["id"]!.ToString() == "allocate" &&
+            op["outputs"]!.AsArray().Any(row => row!["name"]!.ToString() == "handle"));
+        Assert.InRange(measured, 1, 10);
+        Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
+    }
 
     private static async Task<PlanningSession> ArtifactProducerState()
     {

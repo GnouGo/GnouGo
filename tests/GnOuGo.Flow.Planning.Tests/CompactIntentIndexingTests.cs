@@ -22,6 +22,38 @@ public sealed class CompactIntentIndexingTests
         new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SingleBlockSelectsTheWholeOriginalAtomically(bool valid)
+    {
+        var runtime = new TestRuntime { Respond = (request, _) => Wire(request, new JsonObject
+        {
+            ["singleBlock"] = new JsonObject { ["inputs"] = new JsonArray(), ["outputs"] = new JsonArray(),
+                ["block"] = new JsonObject { ["objective"] = valid ? "Produce the report." : " ",
+                    ["requirementIds"] = new JsonArray("req_0"), ["informationNeeds"] = new JsonArray("Original observations"),
+                    ["expectedResults"] = new JsonArray("Delivered report"), ["dependencies"] = new JsonArray(),
+                    ["successCriteria"] = new JsonArray("The caller can verify every observation.") } }
+        }) };
+        var state = PlannerFixture.Clone(await Advance(Fresh(), runtime));
+        var compact = state.Construction!.Compact!;
+        Assert.Single(runtime.Calls);
+        Assert.Empty(state.Construction.Checkpoints);
+        Assert.Null(state.ApprovedHash);
+        if (valid)
+        {
+            Assert.Equal(Objective, Assert.Single(state.Requirements!.Outcomes).Description);
+            Assert.Equal("req_0", Assert.Single(Assert.Single(compact.Blocks!).RequirementIds));
+            Assert.Empty(state.Diagnostics);
+        }
+        else
+        {
+            Assert.Empty(compact.Blocks!);
+            Assert.All(compact.Sources, source => Assert.False(source.Indexed));
+            Assert.Contains(state.Diagnostics, d => d.Code == "CONSTRUCTION_BLOCK_INVALID");
+        }
+    }
+
+    [Theory]
     [InlineData("Publish the decision. Report the observed measurements.", true)]
     [InlineData("Publish the decision and the observed measurements together.", false)]
     public async Task IntentDistinguishesInformationForTheCallerFromContentDeliveredByAnEffect(string original, bool callerReport)

@@ -599,6 +599,12 @@ public sealed class CoherentBusinessFragmentTests
             }
             accepted = new() { Kind = "output", Source = "forward", Port = "quantity" };
         }
+        var ports = PlanningCompactConstruction.Context(state)["controlExports"]!.AsArray()
+            .Select(port => (port!["source"]!.ToString(), port["port"]!.ToString())).ToArray();
+        Assert.Contains(("choose", "result"), ports);
+        Assert.Equal(forwardThroughValues && !sameFragment, ports.Contains(("forward", "quantity")));
+        Assert.DoesNotContain(("forward", "other"), ports);
+        Assert.DoesNotContain(("verify", "unrelated"), ports);
         if (predicateOperand)
             consumer.Requires = new() { Kind = "predicate", Predicate = "not_equal",
                 Items = [accepted, new() { Kind = "number", Number = -1 }] };
@@ -621,6 +627,7 @@ public sealed class CoherentBusinessFragmentTests
             PlanningCompactConstruction.ValidateExtension(state, PlanningConstruction.Apply(state, extension))).Diagnostics,
             diagnostic => diagnostic.Code == "CONSTRUCTION_STEP_INVALID");
         state.Construction!.OpenScopes.Add("/tasks/choose/body");
+        Assert.Null(PlanningCompactConstruction.Context(state)["controlExports"]);
         Assert.DoesNotContain("sequence", PlanningCompactConstruction.BusinessFragmentKinds(state));
     }
 
@@ -687,6 +694,59 @@ public sealed class CoherentBusinessFragmentTests
         Assert.Contains(Assert.Throws<PlanningResponseException>(() =>
             PlanningCompactConstruction.ValidateExtension(state, PlanningConstruction.Apply(state, consumer))).Diagnostics,
             diagnostic => diagnostic.Code == "CONSTRUCTION_STEP_INVALID");
+    }
+
+    [Theory]
+    [InlineData("selected")]
+    [InlineData("unselected")]
+    [InlineData("unused_port")]
+    [InlineData("guard_only")]
+    [InlineData("open_source")]
+    [InlineData("other_block")]
+    [InlineData("invalidated")]
+    [InlineData("other_consumer_step")]
+    public async Task FurtherLoopCanReuseOnlyTheSelectedClosedCollectionConsumedInThisStep(string variant)
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        var construction = state.Construction!;
+        construction.Candidate = null;
+        var step = construction.Compact!.CurrentStep!;
+        step.Kind = "sequence";
+        static TaskValue Collection(string port) => new() { Kind = "output", Source = "observations", Port = port };
+        static TaskValue Samples() => new() { Kind = "array", Items = [new() { Kind = "number", Number = 1 }] };
+        var input = Collection(variant == "unused_port" ? "estimates" : "measurements");
+        step.Inputs = variant == "unselected" ? [] : [input];
+        state.Plan!.Root.Tasks = [
+            new() { Id = "observations", Kind = "sequence", Objective = "Collect observations and estimates.",
+                Body = new() { Outputs = [new("measurements", Samples()), new("estimates", Samples())] } },
+            new() { Id = "summary", Kind = "sequence", Objective = "Record the summary status.",
+                Body = new() { Outputs = [new("status", new() { Kind = "string", Text = "collected" })] } },
+            new() { Id = "classify", Kind = "transform", Mode = "interpret", Objective = "Classify the observations.",
+                Inputs = [new("samples", Collection(variant == "guard_only" ? "estimates" : "measurements"))],
+                Requires = variant == "guard_only" ? new() { Kind = "predicate", Predicate = "not_equal",
+                    Items = [input, new() { Kind = "null" }] } : null,
+                ResultType = new() { Kind = "object", Fields = [new() { Name = "category", Type = new() { Kind = "string" } }] } }
+        ];
+        construction.Checkpoints.Add(new() { Step = new() { Id = "collect", Scope = step.Scope,
+            BlockId = variant == "other_block" ? "elsewhere" : step.BlockId }, TaskIds = ["observations"],
+            InvalidatedTaskIds = variant == "invalidated" ? ["observations"] : [] });
+        construction.Checkpoints.Add(new() { Step = step, TaskIds = variant == "other_consumer_step" ? ["summary"] : ["summary", "classify"] });
+        if (variant == "open_source") construction.OpenScopes.Add("/tasks/observations/body");
+        step.BaseHash = PlanningConstruction.Hash(state.Plan);
+        var extension = new PlanningConstructionExtension { Scope = step.Scope, RequirementIds = step.RequirementIds, CompleteBlock = false,
+            Tasks = [new() { Id = "inspect", Kind = "foreach", Objective = "Independently inspect each observation.", Items = input,
+                Body = new() { Outputs = [new("checked", new() { Kind = "item" })] } }] };
+        var candidate = PlanningConstruction.Apply(state, extension);
+        if (variant == "selected")
+        {
+            AssertDraftAccepts(state, extension);
+            PlanningCompactConstruction.ValidateExtension(state, candidate);
+            Assert.Empty(TaskPlanCompiler.ValidateConstruction(candidate.Plan, state.Catalog!, state.Request,
+                candidate.OpenScopes.ToHashSet(StringComparer.Ordinal)).Diagnostics);
+        }
+        else
+            Assert.Contains(Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ValidateExtension(state, candidate)).Diagnostics,
+                finding => finding.Code == "CONSTRUCTION_STEP_INVALID" && finding.Location == "/tasks/inspect");
     }
 
     [Fact]
@@ -861,6 +921,50 @@ public sealed class CoherentBusinessFragmentTests
         PlanningCompactConstruction.ValidateExtension(state, candidate);
         Assert.NotEmpty(TaskPlanCompiler.ValidateConstruction(candidate.Plan, state.Catalog!, state.Request,
             candidate.OpenScopes.ToHashSet(StringComparer.Ordinal)).Diagnostics);
+    }
+
+    [Fact]
+    public async Task BranchExportsAcceptOrderedBooleanGroupsAsCanonicalValues()
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        state.Construction!.Candidate = null;
+        state.Construction.Compact!.CurrentStep!.Kind = "conditional";
+        TaskScope Result(bool value) => new() { Outputs = [new("eligible", new() { Kind = "boolean", Boolean = value })] };
+        var extension = new PlanningConstructionExtension
+        {
+            Scope = "/root", RequirementIds = ["work"], CompleteBlock = false,
+            Tasks = [new() { Id = "choose", Kind = "conditional", Objective = "Check eligibility.",
+                Condition = new() { Kind = "boolean", Boolean = true }, Body = Result(true), Otherwise = Result(false) }]
+        };
+        var schema = PlanningCompactConstruction.DraftSchema(state);
+        var response = new JsonObject { ["extension"] = PlanningConstruction.Node(extension, PlanningJsonContext.Default.PlanningConstructionExtension) };
+        var wire = PlanningCorpus.Transport(response, schema, schema)!;
+        Assert.Empty(PlanningContractValidation.ValidateInstance(wire, schema));
+        var task = wire["extension"]!["tasks"]![0]!;
+        var output = task["body"]!["outputs"]![0]!;
+        output["value"] = JsonNode.Parse("""
+            {"all":[{"kind":"boolean","boolean":true},
+                {"any":[{"kind":"boolean","boolean":false},{"kind":"boolean","boolean":true}]},
+                {"kind":"boolean","boolean":false}]}
+            """);
+        Assert.Empty(PlanningContractValidation.ValidateInstance(wire, schema));
+        var original = output["value"]!.DeepClone();
+        output["value"]!["all"]![1] = JsonNode.Parse("""{"kind":"number","number":1}""");
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(wire, schema));
+        output["value"] = original;
+        PlanningConstruction.RestoreTaskDeclarations(wire["extension"]!.AsObject());
+        var canonical = output["value"]!;
+        Assert.Equal("and", canonical["predicate"]!.ToString());
+        Assert.True(canonical["items"]![0]!["boolean"]!.GetValue<bool>());
+        Assert.Equal("or", canonical["items"]![1]!["items"]![0]!["predicate"]!.ToString());
+        Assert.False(canonical["items"]![1]!["items"]![1]!["boolean"]!.GetValue<bool>());
+        Assert.False(task["otherwise"]!["outputs"]![0]!["value"]!["boolean"]!.GetValue<bool>());
+        // New requests have one join syntax. Stored TaskPlan expressions remain binary.
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(wire, schema));
+        var grammar = PlanningSchemas.TaskPlanGrammar(state);
+        var value = PlanningSchemas.Ref("value");
+        value["$defs"] = grammar["$defs"]!.DeepClone();
+        Assert.Empty(PlanningContractValidation.ValidateInstance(canonical, value));
     }
 
     [Fact]

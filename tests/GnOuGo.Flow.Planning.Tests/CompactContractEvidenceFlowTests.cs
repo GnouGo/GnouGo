@@ -476,7 +476,7 @@ public sealed class CompactContractEvidenceFlowTests
     }
 
     [Fact]
-    public async Task SelectionStartsWithTheLatestReviewedReconstruction()
+    public async Task AnOutcomeLabelAloneCannotPresentAReviewedReconstruction()
     {
         var state = await ThreeProducerState();
         state.Phase = PlanningCompactConstruction.ImplementationPurpose;
@@ -491,21 +491,15 @@ public sealed class CompactContractEvidenceFlowTests
             Reviews = [new() { ["outcome"] = "ok" }]
         };
         construction.Checkpoints = [checkpoint];
-        var context = PlanningCompactConstruction.ImplementationContext(state);
-        var current = context["acceptedRevision"]!;
-        Assert.True(current["reviewedReconstruction"]!.GetValue<bool>());
-        Assert.Null(current["currentBlockId"]);
-        Assert.Equal(task.Id, current["items"]![0]!["task"]!.ToString());
-        var request = PlanningCompactConstruction.ImplementationRequest(state);
-        Assert.Contains("task:" + task.Id, request.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["acceptedRevision"]);
         Assert.True(PlanningCompactConstruction.LoadEvidence(state, "page:checkpoint:0", out var history));
         Assert.True(JsonNode.DeepEquals(checkpoint.Fragment, history!["items"]![0]!["fragment"]));
-        checkpoint.PlanHash = "an_earlier_baseline";
-        Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["acceptedRevision"]);
     }
 
-    [Fact]
-    public async Task ActiveBusinessBlockInspectsAcceptedWorkBeforeFetchingHistoricalFragments()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("result0")]
+    public async Task ActiveBusinessBlockInspectsAcceptedWorkBeforeFetchingHistoricalFragments(string? port)
     {
         var state = await ThreeProducerState();
         state.Phase = PlanningCompactConstruction.ImplementationPurpose;
@@ -537,6 +531,39 @@ public sealed class CompactContractEvidenceFlowTests
         Assert.Null(PlanningCompactConstruction.ImplementationContext(state)["dependencyCheckpoints"]);
         Assert.Equal(checkpoint.PlanHash, PlanningConstruction.Hash(state.Plan));
 
+        // The checkpoint is the only visible directory for this operation.
+        // The issued choices and unchanged claim must agree at the root frontier.
+        var restored = PlannerFixture.Clone(state);
+        var context = PlanningCompactConstruction.ImplementationContext(restored);
+        context["interfaces"] = new JsonArray();
+        context["requirements"] = new JsonArray();
+        context["evidence"] = new JsonObject { [address] = page.DeepClone() };
+        var choices = PlanningCompactConstruction.ImplementationDecision(restored, context).Bindings[("/root", 0)].Direct;
+        Assert.Contains(new PlanningCompactConstruction.BindingChoice("output", task.Id, port), choices);
+        var displayed = page["items"]![0]!["ports"]!.AsArray().Select(item => item!.ToString()).ToArray();
+        Assert.Equal(8, displayed.Length);
+        Assert.Equal(displayed.Order(StringComparer.Ordinal), choices.Where(item => item.Source == task.Id && item.Port is not null)
+            .Select(item => item.Port!).Order(StringComparer.Ordinal));
+        restored.Construction!.Compact!.CurrentStep = new()
+        {
+            Id = "confirm", BlockId = compact.CurrentBlockId, Kind = "close", Scope = "/root",
+            BaseHash = checkpoint.PlanHash, DiscoveryComplete = true, RequirementIds = ["req_0"],
+            CloseRequirementIds = ["req_0"], CloseScopes = [], DependencyTaskIds = [task.Id], InputTaskIds = [task.Id],
+            Inputs = [new() { Kind = "output", Source = task.Id, Port = port }]
+        };
+        var claim = Assert.IsType<PlanningSession>(PlanningCompactConstruction.PrepareSelectedClosure(restored));
+        // This is the only original. Its claim awaits the mandatory global
+        // review without an extra local verdict.
+        Assert.True(claim.Construction!.Candidate!.Extension.CompleteBlock);
+        Assert.False(HybridWorkflowPlanner.NeedsBusinessReview(claim, claim.Construction.Candidate));
+        Assert.False(claim.Construction.Candidate.BusinessReviewed);
+        Assert.False(HybridWorkflowPlanner.ConstructionArtifactReviewValid(claim));
+        Assert.NotEqual("closed", Assert.Single(claim.Construction.Requirements).Status);
+        Assert.Null(claim.ApprovedHash);
+
+        state.Phase = PlanningCompactConstruction.DiscoveryPurpose;
+        Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var selected));
+        Assert.True(JsonNode.DeepEquals(page, selected));
         checkpoint.InvalidatedTaskIds.Add(task.Id);
         Assert.True(PlanningCompactConstruction.LoadEvidence(state, address, out var stale));
         Assert.Null(stale);
@@ -1166,6 +1193,25 @@ public sealed class CompactContractEvidenceFlowTests
         Assert.Null(resumed.PendingCall);
         Assert.Contains("schema:read@v1:/input/properties/target", resumed.Construction!.Compact!.CurrentStep!.SchemaPointers);
         Assert.NotNull(resumed.Construction!.Evidence!["schema:read@v1:/input/properties/target"]);
+    }
+
+    [Fact]
+    public async Task OpaqueResultGuidancePreservesTheAcceptedProducersBooleanAndVerifiedBinding()
+    {
+        var state = await ThreeProducerState();
+        state.Phase = PlanningCompactConstruction.ImplementationPurpose;
+        state.Construction!.Compact!.CurrentStep = null;
+        state.Discovery.Resolved[0].OutputSchema.Clear();
+        var context = PlanningCompactConstruction.ImplementationContext(state);
+        var choices = PlanningCompactConstruction.ImplementationDecision(state, context).Bindings[("/root", 0)].Direct;
+        foreach (var task in state.Plan!.Root.Tasks)
+        {
+            var row = Assert.Single(context["interfaces"]!.AsArray(), item => item?["task"]?.ToString() == task.Id)!;
+            Assert.True(row["wholeResult"]!.GetValue<bool>());
+            Assert.Contains("port=null", row["opaqueResultBinding"]!.ToString(), StringComparison.Ordinal);
+            Assert.Contains(new PlanningCompactConstruction.BindingChoice("output", task.Id, null), choices);
+            Assert.DoesNotContain(new PlanningCompactConstruction.BindingChoice("output", task.Id, "result0"), choices);
+        }
     }
 
     private static async Task<PlanningSession> ThreeProducerState(string? difference = null)

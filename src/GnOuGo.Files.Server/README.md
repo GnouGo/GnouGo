@@ -6,7 +6,7 @@ The durable artifact service and owner retention policy are described in the [de
 
 ## Features
 
-- Encrypts uploads in authenticated 128 KiB frames before writing them to disk. The maximum upload size is 64 MiB.
+- Encrypts uploads in authenticated 128 KiB frames before writing them to disk. The maximum upload size is 64 MiB. Before indexing a new upload, Files reopens the tenant-owned object, authenticates every frame and compares the plaintext length and SHA-256 with its manifest. The HTTP 201 receipt includes the verified `sha256`. A failed readback produces no public index entry or download receipt.
 - Stores the temporary catalog index in SQLite via Entity Framework Core (`FilesDbContext`) with read-only projections for queries.
 - Uses UTC timestamps for creation and expiration dates.
 - Default TTL is 12 hours and can be configured via typed `Files` options.

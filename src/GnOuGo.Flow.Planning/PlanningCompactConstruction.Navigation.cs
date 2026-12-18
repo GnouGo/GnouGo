@@ -20,16 +20,17 @@ internal static partial class PlanningCompactConstruction
             .Where(address => address.Length <= 2048 || PlanningTokenThresholds.OptimizationAdvisory(state.Request)).Distinct(StringComparer.Ordinal);
     }
 
-    internal static void ConstrainSelectionEvidence(PlanningSession state, JsonObject context, JsonObject schema)
+    internal static void ConstrainSelectionEvidence(PlanningSession state, JsonObject context, JsonObject schema, ImplementationDirectory? authority = null)
     {
         var requirements = (context["requirements"] as JsonArray ?? []).Select(item => item!["id"]!.ToString())
-            .Concat(EvidenceRequirementIds(state));
+            .Concat(EvidenceRequirementIds(state, context["evidence"] as JsonObject));
         var addresses = PrerequisiteAddresses(state, requirements).Where(IsOriginalAddress).ToHashSet(StringComparer.Ordinal);
         addresses.UnionWith(ProgressEvidence(state, context));
+        addresses.UnionWith(NavigationEvidence(state, [context["nextDecision"]?["unmetCommitments"]]));
         var interfacePages = (context["evidence"] as JsonObject ?? []).Where(item => item.Key.StartsWith("page:interfaces:", StringComparison.Ordinal))
             .Select(item => item.Value).Prepend(context["interfaces"]).OfType<JsonArray>();
         addresses.UnionWith(NavigationEvidence(state, interfacePages.SelectMany(page => page.OfType<JsonObject>()).Select(row => row["extractedBy"])));
-        addresses.UnionWith(NavigationEvidence(state, new[] { "nextRequirements", "requirementsDirectory", "nextScopes", "scopes", "interfaces",
+        addresses.UnionWith(NavigationEvidence(state, new[] { "nextRequirements", "requirementsDirectory", "scopesDirectory", "nextScopes", "scopes", "interfaces",
             "nextInterfaces", "producerPageIndex", "publicOutputs", "rebuild", "reselection", "reselectionHistory", "dependencyCheckpoints", "acceptedRevision" }.Select(name => context[name])
             .Append(context["rebuild"]?["acceptedContribution"]?["rootTaskExamples"])
             .Concat((context["evidence"] as JsonObject ?? []).Select(item => item.Value).Where(value => value is JsonObject or JsonArray))));
@@ -42,10 +43,11 @@ internal static partial class PlanningCompactConstruction
             addresses.UnionWith(NavigationEvidence(state, [context["knownOperations"]]));
             addresses.UnionWith(NavigationEvidence(state, (context["requirements"] as JsonArray ?? []).Select(row => row?["acceptedProgress"])));
         }
-        if (context["knownOperations"] is JsonObject directory && directory["next"]?.ToString() is { } next && context["evidence"]?[next] is JsonObject shown &&
-            JsonNode.DeepEquals(shown, LoadKnownOperationPage(state, next)))
-            addresses.Remove(next);
-        if (State(state).CurrentStep is null) addresses.RemoveWhere(address => !CanOfferContractEvidence(state, address));
+        if (context["evidence"] is JsonObject presented)
+            foreach (var (address, page) in authority?.Operations ?? KnownOperationPages(state))
+                if (addresses.Contains(address) && JsonNode.DeepEquals(presented[address], page)) addresses.Remove(address);
+        addresses.UnionWith(InspectedHistoryLinks(state, context));
+        if (State(state).CurrentStep is null) addresses.RemoveWhere(address => !(authority?.CanOfferEvidence(address) ?? CanOfferContractEvidence(state, address)));
         ConstrainEvidenceChoices(state, context, schema, addresses, maximum: 4);
     }
 
@@ -114,7 +116,7 @@ internal static partial class PlanningCompactConstruction
             addresses.UnionWith(NavigationEvidence(state, nested));
         addresses.UnionWith(NavigationEvidence(state, [context["repair"]?["contracts"], context["repair"]?["producers"]]));
         addresses.UnionWith(NavigationEvidence(state, (context["requirements"] as JsonArray ?? []).Select(row => row?["acceptedProgress"])));
-        var findingEvidence = HybridWorkflowPlanner.BusinessReviewReconsiderationEvidence(state);
+        var findingEvidence = HybridWorkflowPlanner.BusinessReviewReconsiderationEvidence(state, includeInspectedTargets: context["repair"] is JsonObject);
         if (findingEvidence.Length > 0)
             context["findingEvidence"] = new JsonArray(findingEvidence.Select(address => (JsonNode?)JsonValue.Create(address)).ToArray());
         foreach (var global in (context["globalConstraints"] as JsonArray ?? []).OfType<JsonObject>())
@@ -123,7 +125,11 @@ internal static partial class PlanningCompactConstruction
         PresentScopedRepairObjectives(state, context, addresses);
         // A retained directory may also describe an operation outside this substep.
         // Apply the same branch access check as the reader before issuing its link.
+        addresses.UnionWith(InspectedHistoryLinks(state, context));
         addresses.RemoveWhere(address => address.StartsWith("schema:", StringComparison.Ordinal) && !CanOfferContractEvidence(state, address));
+        foreach (var item in (context["rebuild"]?["items"] as JsonArray ?? []).OfType<JsonObject>())
+            if (item["originalTask"]?["contextRole"]?.ToString() == "invalidated_original" && item["evidence"]?.ToString() is { } address)
+                addresses.Remove(address);
         var visibleTaskLinks = NavigationEvidence(state, [context["taskEvidence"]]);
         if (context["scopeContext"] is JsonObject scope && scope["path"]?.ToString() is { } path &&
             context["scopeEvidence"]?.ToString() == "scope:" + path && scope["taskCount"]?.GetValue<int>() > 0)
@@ -264,7 +270,7 @@ internal static partial class PlanningCompactConstruction
         var addresses = StepOriginalEvidence(state);
         {
             addresses.UnionWith(PrerequisiteAddresses(state, (context["requirements"] as JsonArray ?? []).Select(row => row!["id"]!.ToString())).Where(IsOriginalAddress));
-            addresses.UnionWith(NavigationEvidence(state, [context["interfaces"], context["continuation"]]));
+            addresses.UnionWith(NavigationEvidence(state, [context["interfaces"], context["continuation"], context["selectedProducers"]]));
             addresses.UnionWith(NavigationEvidence(state, (context["continuation"]?["acceptedCheckpoints"] as JsonArray ?? []).Cast<JsonNode?>()));
         }
         addresses.UnionWith(NavigationEvidence(state, [context["requirementsDirectory"], context["nextRequirements"]]));
@@ -273,6 +279,9 @@ internal static partial class PlanningCompactConstruction
             .Concat((context["directoryEvidence"] as JsonObject ?? []).Select(item => item.Value))
             .Concat((context["evidence"] as JsonObject ?? []).Select(item => item.Value))));
         addresses.UnionWith(NavigationEvidence(state, [context["describedOperations"], context["knownOperations"], context["reselection"]]));
+        // A retrieved original exposes the same child evidence links it had in
+        // the active view. No binding/repair schema reads this historical view.
+        addresses.UnionWith(InspectedHistoryLinks(state, context));
         var cited = CurrentPrerequisiteAddresses(state);
         if (state.Discovery.Pages.Count > 0 && CanReselectDiscovery(state) && CompleteProviderMenu(state, context) is { } menu)
         {
@@ -297,9 +306,13 @@ internal static partial class PlanningCompactConstruction
         var rereads = (context["evidence"] as JsonObject ?? []).Where(item =>
                 item.Key.StartsWith("description:", StringComparison.Ordinal) &&
                 item.Value?["textOmitted"]?.GetValue<bool>() == true && item.Value?["evidence"]?.ToString() == item.Key)
-            .Select(item => item.Key).Order(StringComparer.Ordinal).ToArray();
-        addresses.RemoveWhere(address => state.Construction!.EvidenceRequests.Contains(
-            PlanningConstruction.EvidenceBatchFingerprint(state, [address]), StringComparer.Ordinal));
+            .Select(item => item.Key).Concat(OfferedHistoryChoices(state, context)).Order(StringComparer.Ordinal).ToArray();
+        if (state.Construction!.EvidenceRequests.Count != 0 && addresses.Count != 0)
+        {
+            var basis = PlanningConstruction.EvidenceBasis(state);
+            var consumed = state.Construction.EvidenceRequests.ToHashSet(StringComparer.Ordinal);
+            addresses.RemoveWhere(address => consumed.Contains(PlanningConstruction.EvidenceBatchFingerprint(basis, [address])));
+        }
         var maximum = state.Diagnostics.Any(diagnostic =>
             diagnostic.Required && diagnostic.Code == "CONSTRUCTION_EVIDENCE_LIMIT" && diagnostic.Location == "/evidenceRequests") ? 1 : 8;
         var alternatives = new JsonArray();
@@ -325,6 +338,12 @@ internal static partial class PlanningCompactConstruction
     private static bool IsOriginalAddress(string address) => address.StartsWith("requirement:", StringComparison.Ordinal) ||
         address.StartsWith("source:", StringComparison.Ordinal);
 
+    private static IEnumerable<string> InspectedHistoryLinks(PlanningSession state, JsonObject context) =>
+        context["retainedEvidence"]?["values"] is JsonObject history
+            ? NavigationEvidence(state, history.Where(pair => state.Construction!.Evidence?.ContainsKey(pair.Key) == true &&
+                JsonNode.DeepEquals(pair.Value, state.Construction.Evidence[pair.Key])).Select(pair => pair.Value))
+            : [];
+
     private static void ConstrainEvidenceChoices(PlanningSession state, JsonObject context, JsonObject schema, HashSet<string> addresses, int maximum,
         IEnumerable<string>? supportedRereads = null, bool distinguishReconsideration = false)
     {
@@ -344,6 +363,7 @@ internal static partial class PlanningCompactConstruction
         }
         // Retained evidence is already supplied, never a new request or progress.
         addresses.ExceptWith((state.Construction!.Evidence ?? []).Select(item => item.Key));
+        var history = OfferedHistoryChoices(state, context).ToArray();
         var rereads = supportedRereads?.ToArray() ?? [];
         if (distinguishReconsideration && addresses.Count > 0 && rereads.Any(address => !addresses.Contains(address)))
         {
@@ -351,11 +371,20 @@ internal static partial class PlanningCompactConstruction
             {
                 ["anyOf"] = new JsonArray(EvidenceBatch(addresses), EvidenceBatch(rereads), PlanningSchemas.Type("null"))
             };
-            return;
         }
-        addresses.UnionWith(rereads);
-        schema["properties"]!["evidenceRequests"] = addresses.Count == 0 ? PlanningSchemas.Type("null") :
-            PlanningSchemas.Nullable(EvidenceBatch(addresses));
+        else
+        {
+            addresses.UnionWith(rereads);
+            schema["properties"]!["evidenceRequests"] = addresses.Count == 0 ? PlanningSchemas.Type("null") :
+                PlanningSchemas.Nullable(EvidenceBatch(addresses));
+        }
+        if (history.Length != 0)
+        {
+            var choices = schema["properties"]!["evidenceRequests"]!;
+            var alternatives = choices["anyOf"] as JsonArray ?? new JsonArray(choices.DeepClone());
+            alternatives.Insert(0, PlanningSchemas.Array(PlanningSchemas.Enum(history), 1, 1));
+            if (choices["anyOf"] is null) schema["properties"]!["evidenceRequests"] = new JsonObject { ["anyOf"] = alternatives };
+        }
 
         JsonObject EvidenceBatch(IEnumerable<string> choices) =>
             PlanningSchemas.Array(PlanningSchemas.Enum(choices.Order(StringComparer.Ordinal).ToArray()), 1, PlanningOptimizationThresholds.Maximum(state, maximum));
@@ -384,7 +413,7 @@ internal static partial class PlanningCompactConstruction
         {
             if (node is JsonArray list) { foreach (var item in list) Navigation(item); return; }
             if (node is not JsonObject value) return;
-            foreach (var name in new[] { "address", "evidence", "next", "nextPorts", "objectiveEvidence", "remainingEvidence", "scopeEvidence",
+            foreach (var name in new[] { "address", "evidence", "next", "nextPorts", "objectiveEvidence", "remainingEvidence", "scopeEvidence", "groupEvidence",
                          "descriptionEvidence", "schemaEvidence", "directory", "inputDirectory", "outputDirectory", "outputSchemaDirectory", "schema" })
                 Address(value[name]);
             // Traverse only metadata containers generated by the host. Never walk
@@ -493,10 +522,12 @@ internal static partial class PlanningCompactConstruction
         foreach (var (address, original) in added) evidence[address] = original!.DeepClone();
     }
 
-    private static HashSet<string> EvidenceRequirementIds(PlanningSession state)
+    private static HashSet<string> EvidenceRequirementIds(PlanningSession state) => EvidenceRequirementIds(state, state.Construction!.Evidence);
+
+    private static HashSet<string> EvidenceRequirementIds(PlanningSession state, JsonObject? evidence)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (address, value) in state.Construction!.Evidence ?? new JsonObject())
+        foreach (var (address, value) in evidence ?? new JsonObject())
         {
             var records = address.StartsWith("page:requirements:", StringComparison.Ordinal) ? value?["items"] as JsonArray
                 : address.StartsWith("requirement:", StringComparison.Ordinal) ? value as JsonArray : null;
@@ -549,12 +580,12 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
-    private static IEnumerable<string> NavigationPorts(PlanningSession state, PlanTask task)
+    private static IEnumerable<string> NavigationPorts(PlanningSession state, PlanTask task, bool acceptedOnly = false)
     {
         if (task.Kind != "call") return PlanningRepairContext.Ports(task, state);
-        var plan = state.Construction?.Candidate?.Plan ?? state.Plan;
-        var group = plan?.Groups.SingleOrDefault(g => g.Id == task.Group);
-        return group is null || (state.Construction!.Candidate?.OpenScopes ?? state.Construction.OpenScopes).Contains("/groups/" + group.Id + "/body", StringComparer.Ordinal)
+        var candidate = acceptedOnly ? null : state.Construction?.Candidate;
+        var group = (candidate?.Plan ?? state.Plan)?.Groups.SingleOrDefault(g => g.Id == task.Group);
+        return group is null || GroupBodyOpen(candidate?.OpenScopes ?? state.Construction!.OpenScopes, group.Id)
             ? [] : group.Body.Outputs.Select(output => output.Name);
     }
 

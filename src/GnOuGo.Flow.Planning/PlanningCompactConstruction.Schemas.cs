@@ -6,7 +6,7 @@ namespace GnOuGo.Flow.Planning;
 internal static partial class PlanningCompactConstruction
 {
     internal const string ValueSemantics = "Bind typed results: field, object, array, array_length (count), at_index (zero-based), flatten, json, declared arithmetic, predicates, string_operation concat or uri_component. Match IDs across typed rows with predicates or keyed lookup. Objectives alone compute nothing.";
-    internal const string RollbackSemantics = "Rollback reconstructs every invalidated task in its original scope, phase and order; it cannot discard accepted work. Preserve original objectives, effects, literal arguments, assertions, decisions and iteration limits. Repair references only. Changing condition or requires needs an explicit scoped revision. Cite the defect in rollbackReason and retrieve exact originals.";
+    internal const string RollbackSemantics = "Rollback reconstructs every invalidated task in its original scope, phase and order; it cannot discard accepted work. Preserve original objectives, effects, literal arguments, assertions, decisions and iteration limits. Preserve every original dependency in order. A normal task may also depend on a new same-scope value assertion or pure sequence/foreach assertions checking an original dependency. Changing condition or requires needs an explicit scoped revision. Use the supplied original declarations and retrieve any missing ones.";
     internal const string RecursiveTaskBudgetSemantics = "maxTasksPerDraft is one total for all new tasks in this fragment. Count control tasks and every task in tasks and always, including nested body, otherwise, branches and group bodies. Array maxItems do not grant separate allowances.";
 
     internal static string RecursiveTaskBudgetGuidance(PlanningSession state) => PlanningTokenThresholds.OptimizationAdvisory(state.Request)
@@ -40,14 +40,30 @@ internal static partial class PlanningCompactConstruction
 
     internal static JsonObject DraftSchema(PlanningSession state) => DraftSchema(state, out _);
 
-    internal static JsonObject DraftSchema(PlanningSession state, out string controlGuidance)
+    internal static JsonObject DraftSchema(PlanningSession state, out string controlGuidance, bool direct = false, bool bindingOnly = false)
     {
         var step = state.Construction!.Compact!.CurrentStep!;
         var kind = step.Kind ?? throw new PlanningConflictException("Bind the immediate step implementation before issuing TaskPlan grammar.");
-        var definitions = PlanningSchemas.ConstructionDefinitions(state, kind);
+        var definitions = PlanningSchemas.ConstructionDefinitions(state);
         var tasks = definitions["task"]!["anyOf"]!.AsArray();
-        tasks.Clear();
-        var kinds = BusinessFragmentKinds(state);
+        var kinds = BusinessFragmentKinds(state, out var controlExports, out var sequenceGuardSources);
+        var semantics = DraftSemantics(state, step, kinds, controlExports, sequenceGuardSources);
+        // The contribution chooses its anchor by declaring it. The resulting
+        // concrete step still goes through ordinary anchor validation.
+        if (direct) kinds.UnionWith(NestedControlKinds);
+        if (bindingOnly)
+        {
+            // A smaller self-contained fragment still uses the shared typed
+            // values, exact operation arguments and nested Boolean grammar.
+            // Exclude computation branches before constructing port bindings.
+            kinds.Remove("transform");
+            foreach (var domain in new[] { "value", "guard" })
+                if (definitions[domain]?["anyOf"] is JsonArray values)
+                    for (var index = values.Count - 1; index >= 0; index--)
+                        if (values[index]?["properties"]?["kind"]?["enum"]?[0]?.ToString() is
+                            "lookup" or "arithmetic" or "string_operation" or "json" or "array_length" or "at_index")
+                            values.RemoveAt(index);
+        }
         foreach (var allowed in kinds.Where(allowed => allowed != "operation"))
             foreach (var shape in PlanningSchemas.TaskShapes(state, allowed, compactDraft: true)) tasks.Add(shape);
         if (step.OperationIds.Count > 0)
@@ -68,7 +84,11 @@ internal static partial class PlanningCompactConstruction
             definitions["nestedTask"] = new JsonObject { ["anyOf"] = nested };
             nestedTask = "nestedTask";
         }
-        PlanningConditionGroups.AddDefinition(definitions);
+        definitions[PlanningConditionGroups.Definition] = PlanningConditionGroups.WithGroups(definitions["guard"]!);
+        // The ordinary output grammar also describes object members and call
+        // arguments. Keep group syntax specific to exported scope values.
+        definitions["exportValue"] = PlanningConditionGroups.WithGroups(definitions["value"]!);
+        definitions["scopeOutput"] = PlanningSchemas.Object(("name", PlanningSchemas.String()), ("value", PlanningSchemas.Ref("exportValue")));
         foreach (var task in tasks.Concat(definitions["nestedTask"]?["anyOf"] as JsonArray ?? []).OfType<JsonObject>())
         {
             if (task["properties"] is not JsonObject fields) continue;
@@ -78,19 +98,28 @@ internal static partial class PlanningCompactConstruction
         // Related technical work shares one bounded recursive TaskPlan fragment.
         // Apply counts descendants, so nesting cannot evade the task allowance.
         definitions["scope"] = PlanningSchemas.Object(("tasks", PlanningSchemas.Array(PlanningSchemas.Ref(nestedTask), 0, maximum)),
-            ("outputs", PlanningSchemas.Array(PlanningSchemas.Ref("output"), 0, maximum)),
+            ("outputs", PlanningSchemas.Array(PlanningSchemas.Ref("scopeOutput"), 0, maximum)),
             ("always", PlanningSchemas.Array(PlanningSchemas.Ref(nestedTask), 0, maximum)));
         var taskArray = tasks.Count == 0 ? EmptyArray() : PlanningSchemas.Array(PlanningSchemas.Ref("task"), 0, maximum);
-        var outputs = PlanningSchemas.Array(PlanningSchemas.Ref("output"), 0, maximum);
+        var symbols = new TaskPlanSymbols(state.Plan ?? new());
         var boundPublicOutputs = state.Plan?.Root.Outputs.Select(output => output.Name).ToHashSet(StringComparer.Ordinal) ?? [];
-        if (step.Scope == "/root")
+        var outputs = ScopeOutputs(step.Scope);
+        JsonObject ScopeOutputs(string path)
         {
-            var unbound = step.OutputNames.Where(name => !boundPublicOutputs.Contains(name)).ToArray();
-            if (unbound.Length == 0) outputs = EmptyArray();
-            else outputs = PlanningSchemas.Array(PlanningSchemas.Object(("name", PlanningSchemas.Enum(unbound)),
-                ("value", PlanningSchemas.Ref("value"))), 0, maximum);
+            IEnumerable<string> names;
+            if (path == "/root")
+                names = step.OutputNames.Except(boundPublicOutputs);
+            else if (symbols.FindScope(path) is { Owner: { Kind: "conditional" } owner } scope &&
+                symbols.FindScope("/tasks/" + owner.Id + (scope.Source == owner.Body ? "/otherwise" : "/body")) is { } sibling &&
+                !state.Construction.OpenScopes.Contains(sibling.Path, StringComparer.Ordinal))
+                names = sibling.Source.Outputs.Select(output => output.Name).Except(scope.Source.Outputs.Select(output => output.Name));
+            else
+                return PlanningSchemas.Array(PlanningSchemas.Ref("scopeOutput"), 0, maximum);
+            var unbound = names.ToArray();
+            return unbound.Length == 0 ? EmptyArray() : PlanningSchemas.Array(PlanningSchemas.Object(
+                ("name", PlanningSchemas.Enum(unbound)), ("value", PlanningSchemas.Ref("exportValue"))), 0, maximum);
         }
-        var closure = ClosurePresentation(state);
+        var closure = ClosurePresentation(state, symbols: symbols);
         var childTaskLists = NestedControlKinds.Where(kinds.Contains).Select(kind => kind switch
         {
             "parallel" => "parallel.branches[].tasks",
@@ -106,6 +135,9 @@ internal static partial class PlanningCompactConstruction
             : "";
         if (createsScopes)
             controlGuidance += " Include executable work or a bound output when opening a control or group. A fragment containing only empty bodies requires an existing evidence-linked unresolved prerequisite. Moving continueInScope into a body does not supply that prerequisite.";
+        if (closure.Complete && step.Scope == "/root" && step.Kind != "close" &&
+            state.Plan is null && state.Requirements?.Outcomes.Count == 1)
+            controlGuidance += "\nIf this draft fulfills every original obligation and exports the public results, request global review here with closeScopes:[\"/root\"], completeBlock:true and complete:true.";
         if (kinds.Contains("value"))
             controlGuidance += "\nA flatten value concatenates one array of arrays in order. To prepend an item to a source array, supply a singleton array containing that item followed by the bound source array inside the outer array. This preserves an array-valued item as one element.";
         if (kinds.Contains("conditional") && step.OperationIds.Count > 0)
@@ -133,8 +165,12 @@ internal static partial class PlanningCompactConstruction
         if (SupportsBusinessFragment(step.Kind))
         {
             var cursor = Text(state, 192);
-            cursor["pattern"] = "^/(root|tasks/[^/]+/(body|otherwise|branches/(0|[1-9][0-9]*))|groups/[^/]+/body)$";
-            cursor["description"] = "Use /root, /tasks/<taskId>/body, /tasks/<taskId>/otherwise, /tasks/<taskId>/branches/<index>, or /groups/<groupId>/body for an owned open scope.";
+            // A direct fragment selects only the operations it uses. Repeating the
+            // root would pin that subset instead of reopening the block's choices.
+            var directRoot = direct && step.Scope == "/root";
+            cursor["pattern"] = "^/(" + (directRoot ? "" : "root|") + "tasks/[^/]+/(body|otherwise|branches/(0|[1-9][0-9]*))|groups/[^/]+/body)$";
+            cursor["description"] = (directRoot ? "Use null for more root work, " : "Use /root, ") +
+                "/tasks/<taskId>/body, /tasks/<taskId>/otherwise, /tasks/<taskId>/branches/<index>, or /groups/<groupId>/body for an owned open scope.";
             extension["properties"]!["continueInScope"] = PlanningSchemas.Nullable(cursor);
             extension["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("continueInScope"));
         }
@@ -176,8 +212,8 @@ internal static partial class PlanningCompactConstruction
                 ("requirementIds", PlanningSchemas.Array(PlanningSchemas.Enum(step.RequirementIds.ToArray()), 1, step.RequirementIds.Count)),
                 ("outputs", boundary == "/root"
                     ? PlanningSchemas.Array(PlanningSchemas.Object(("name", PlanningSchemas.Enum(unbound)),
-                        ("value", PlanningSchemas.Ref("value"))), 1, maximum)
-                    : PlanningSchemas.Array(PlanningSchemas.Ref("output"), 0, maximum)),
+                        ("value", PlanningSchemas.Ref("exportValue"))), 1, maximum)
+                    : ScopeOutputs(boundary)),
                 ("closeScope", boundary == "/root" ? new JsonObject { ["type"] = "boolean", ["enum"] = new JsonArray(false) } : PlanningSchemas.Type("boolean")))).ToArray();
             hasBoundaryTransitions = transitions.Length > 0;
             extension["properties"]!["boundaryTransitions"] = transitions.Length == 0 ? PlanningSchemas.Type("null") :
@@ -199,15 +235,18 @@ internal static partial class PlanningCompactConstruction
             commitments = PlanningSchemas.Nullable(PlanningSchemas.Array(alternatives.Length == 1 ? alternatives[0] :
                 new JsonObject { ["anyOf"] = new JsonArray(alternatives.Cast<JsonNode>().ToArray()) }, 0, PlanningOptimizationThresholds.Maximum(state, 32)));
         }
-        var rollback = state.Construction.Candidate is null && state.Phase != PlanningPhase.Replanning &&
-            state.Plan is { } accepted && TaskPlanRevisions.Tasks(accepted).Any();
+        var rollbackTargets = state.Construction.Candidate is null && state.Phase != PlanningPhase.Replanning &&
+            state.ApprovedHash is null && state.EditablePaths is null && state.Plan is { } accepted
+            ? TaskPlanRevisions.Tasks(accepted).Select(task => task.Id).ToArray() : [];
+        var rollback = rollbackTargets.Length > 0 &&
+            state.Construction.RebuildTasks.All(task => rollbackTargets.Contains(task.Id, StringComparer.Ordinal));
         var schema = PlanningSchemas.Object(("requirements", PlanningSchemas.Type("null")),
             ("commitments", commitments),
             ("extension", PlanningSchemas.Nullable(extension)), ("discoveryRequests", PlanningSchemas.Type("null")),
-            ("clarifications", PlanningSchemas.Nullable(PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request)))),
+            ("clarifications", PlanningClarifications.RepairChoices(state)),
             ("evidenceRequests", PlanningSchemas.Nullable(PlanningSchemas.Array(Text(state, 2048),
                 1, PlanningOptimizationThresholds.Maximum(state, 8)))),
-            ("rollbackTask", rollback ? PlanningSchemas.Nullable(PlanningSchemas.String()) : PlanningSchemas.Type("null")),
+            ("rollbackTask", rollback ? PlanningSchemas.Nullable(PlanningSchemas.Enum(rollbackTargets)) : PlanningSchemas.Type("null")),
             ("rollbackReason", rollback ? PlanningSchemas.Nullable(PlanningSchemas.String()) : PlanningSchemas.Type("null")),
             ("reselectStep", CanReselectInitialDraft(state) || !EvidenceAdmissionOnly(state) && state.Construction.Candidate?.AuthorizedPaths is null &&
                 (state.Diagnostics.Any(d => d.Required) || state.Construction.Candidate?.Diagnostics.Any(d => d.Required) == true)
@@ -215,6 +254,11 @@ internal static partial class PlanningCompactConstruction
         schema["$defs"] = definitions;
         ConstrainReselectionSchema(state, schema);
         OmitHostFixedDraftFields(schema, extension);
+        if (direct)
+        {
+            ProjectIssuedBlockContinuation(schema);
+            return schema;
+        }
         var reselection = schema["properties"]!["reselectStep"] is JsonObject reselectionSchema &&
             reselectionSchema["type"]?.ToString() != "null" ? reselectionSchema.DeepClone().AsObject() : null;
         var projected = PlanningContractValidation.ProjectStructuredOutputSchema(PlanningSchemas.Compact(schema));
@@ -226,7 +270,7 @@ internal static partial class PlanningCompactConstruction
         }
         // Compact removes presentation annotations from the shared grammar. Put
         // back only the semantics needed by this selected kind and scope.
-        projected["description"] = DraftSemantics(state, step) + " " + PlanningConditionGroups.Guidance;
+        projected["description"] = semantics + " " + PlanningConditionGroups.Guidance;
         if (eligible.Length > 0 && State(state).SuspendedSteps?.LastOrDefault(Active) is { Status: "waiting" })
             projected["description"] += " Associate the retained prerequisite with its exact producer output or field in continuationBinding. Review confirms its meaning. wholeResultMismatch names a required field outside that consumer's type. For partial work, keep the producer, use a null binding and continue in scope.";
         if (eligible.Length > 0 && ResumedConsumerParent(state) is not null)
@@ -242,15 +286,28 @@ internal static partial class PlanningCompactConstruction
         JsonObject OperationTask(PlanningCapability capability)
         {
             var operation = PlanningCapabilityArguments.Editable(capability);
-            var ports = SelectedInputPorts(state, capability).Select(port =>
-                PlanningSchemas.Object(("name", PlanningSchemas.Enum(port.Name)),
-                    ("value", PlanningBindingSchemas.ForOperation(capability, port, definitions)))).ToArray();
+            // An argument name remains tied to its exact binding domain. Group
+            // identical domains within this operation only, after permissions,
+            // artifact provenance and literal restrictions have been applied.
+            var ports = SelectedInputPorts(state, capability)
+                .Select(port => (port.Name, Binding: PlanningBindingSchemas.ForOperation(capability, port, definitions)))
+                .GroupBy(port => port.Binding.ToJsonString(), StringComparer.Ordinal)
+                .Select(group => PlanningSchemas.Object(("name", PlanningSchemas.Enum(group.Select(port => port.Name).ToArray())),
+                    ("value", group.First().Binding))).ToArray();
             var inputs = ports.Length switch
             {
                 0 => EmptyArray(),
                 1 => PlanningSchemas.Array(ports[0]),
                 _ => PlanningSchemas.Array(new JsonObject { ["anyOf"] = new JsonArray(ports.Cast<JsonNode>().ToArray()) })
             };
+            // Deep argument unions start a separate schema definition. The
+            // operation still owns exactly this typed argument domain.
+            if (direct && ports.Length > 0)
+            {
+                var name = "arguments_" + definitions.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                definitions.Add(name, inputs);
+                inputs = PlanningSchemas.Ref(name);
+            }
             return PlanningSchemas.Object(("id", PlanningSchemas.Ref("id")), ("kind", PlanningSchemas.Enum("operation")),
                 ("objective", PlanningSchemas.Ref("goal")), ("dependsOn", PlanningSchemas.Ref("identities")),
                 ("requires", PlanningSchemas.Nullable(PlanningSchemas.Ref("guard"))),
@@ -302,12 +359,18 @@ internal static partial class PlanningCompactConstruction
             if (required[i]?.ToString() == name) required.RemoveAt(i);
     }
 
-    private const string SelectedExpectationsSemantics = "Technical setup, handle and result-shape assumptions in selected expectedOutputs are provisional, not additional original obligations. Resolve them against exact contracts and reselect unsupported mechanisms. Preserve original business results and cleanup, and concrete task objectives and literals.";
+    private const string SelectedExpectationsSemantics = "Check provisional expectedOutputs against exact contracts. Reselect unsupported mechanisms. Preserve original outcomes, cleanup, task objectives and literals.";
 
     internal static string DraftSemantics(PlanningSession state, PlanningConstructionStep step)
     {
-        var scope = new TaskPlanSymbols(state.Plan ?? new TaskPlan()).Scopes.SingleOrDefault(s => s.Path == step.Scope);
         var kinds = BusinessFragmentKinds(state, out var controlExports, out var sequenceGuardSources);
+        return DraftSemantics(state, step, kinds, controlExports, sequenceGuardSources);
+    }
+
+    private static string DraftSemantics(PlanningSession state, PlanningConstructionStep step, HashSet<string> kinds,
+        HashSet<(string Id, string Port)> controlExports, HashSet<string> sequenceGuardSources)
+    {
+        var scope = new TaskPlanSymbols(state.Plan ?? new TaskPlan()).Scopes.SingleOrDefault(s => s.Path == step.Scope);
         // The issued fragment can compose nested controls even when its selected
         // anchor is a different control or a reusable group. Its semantics must
         // cover those reachable shapes, just like its strict grammar does.
@@ -316,14 +379,15 @@ internal static partial class PlanningCompactConstruction
              step.Kind == "group" && !BlockAnchorConstructed(state));
         var controls = new HashSet<string>(kinds.Where(kind => NestedControlKinds.Contains(kind, StringComparer.Ordinal)), StringComparer.Ordinal);
         if (nestedControls) controls.UnionWith(NestedControlKinds);
-        var hints = new List<string> { ReusableGroupSemantics,
+        var hints = new List<string> {
             step.ExpectedOutputs.Count > 0 ? SelectedExpectationsSemantics : "Preserve original outcomes, cleanup, task objectives and literals." };
+        if (step.Kind is "group" or "call" || step.GroupId is not null || state.Plan?.Groups.Count > 0) hints.Add(ReusableGroupSemantics);
         if (controlExports.Count > 0)
-            hints.Add("At this same scope a different control may bind an exported port of the accepted control in its condition, inputs or body. Continue this block with that binding.");
+            hints.Add("Each new top-level control of a different kind in this scope must read an output from controlExports, directly or via a forwarded value. Ordering alone is insufficient. A separate loop may reuse its original iteration source or a selected export from a closed control in this block already read by a transform in this step.");
         if (sequenceGuardSources.Count > 0)
             hints.Add("Place a conditional directly in this scope when its condition reads an output of the preceding accepted fragment. That dependency orders the work. A separate sequence can supply its own export or cleanup boundary.");
         if (SupportsBusinessFragment(step.Kind))
-            hints.Add("Contribute related typed tasks within one maxTasksPerDraft. Complete new control/group bodies close automatically, including empty optional branches. A prerequisite opened with evidence stays open. continueInScope retains its original or block-owned scope and ancestors; null finishes only this cursor. completeBlock explicitly claims the business objective, results and criteria across accepted fragments. Keep it false for prerequisites and partial work, even after closing a technical scope. Completion requires null continueInScope. Continuation preserves requirements and pending consumers. Close existing boundaries explicitly; unfinished containers expose no usable result.");
+            hints.Add("Combine related tasks. Complete new bodies close automatically unless opened for a prerequisite. continueInScope retains that scope and ancestors, null finishes only this cursor. completeBlock explicitly claims all block results and criteria across fragments and requires null continuation. Keep it false for partial work. Close existing scopes explicitly as unfinished containers expose no usable result.");
         if (SupportsBusinessFragment(step.Kind) && step.Scope == "/root" && step.OutputNames.Count == 0 &&
             state.Requirements?.Outputs is { Count: 0 } && CanClaimCurrentBlockCompletion(state))
             hints.Add("This workflow declares zero public outputs. Later blocks can consume accepted root task results directly. When this contribution supplies the block result and covers its cleanup, claim completeBlock:true and continueInScope:null in this extension for ordinary review.");
@@ -338,15 +402,15 @@ internal static partial class PlanningCompactConstruction
             hints.Add("For newly supplied child scopes, declare their output port names in body.outputs or branch outputs. The compiler derives each enclosing task's output contract from those declarations; a future task has no accepted interface to retrieve before it is declared. A later consumer binds that task's declared output port. Do not invent an implicit collection port or bypass the scope boundary.");
         if (kinds.Contains("value")) hints.Add(ValueSemantics);
         if (kinds.Contains("transform"))
-            hints.Add("For independent extraction, each.input names the bound source collection. Declare the sole array output name once in resultType.fields; the host binds each.output to that field. Extract related fields together in one mapping over all items. Preserve order, repetitions and nested arrays. Mapping examples are bounded and the runtime checks every item. Use foreach for per-item actions and a separate comparison for cross-item decisions.");
+            hints.Add("Set each.input to the collection. Declare one array in resultType.fields for each.output. Map related fields together across all items in order, preserving repetitions and nested arrays. The runtime checks every item. Use foreach for actions and compare across items separately.");
         if (step.Kind == "transform")
             hints.Add("transform resultType is an object of named output ports; output.port selects that field's type, not the whole result object. extract preserves observed facts; interpret uses its objective as the runtime LLM instruction, inputs as data and resultType as the output contract, without a separate expression. Neither executes external effects.");
         if (step.OperationIds.Count > 0)
-            hints.Add("For a needed operation input absent from editableInputs, use this draft's evidenceRequests with the evidence IDs beside its omittedOptionalInputs pointers. This keeps the selected operation, imports and enclosing control while expanding the binding grammar. " +
+            hints.Add("Request missing editableInputs via omittedOptionalInputs evidence IDs in evidenceRequests to expand this binding. " +
                 EvidenceBatchGuidance(state) + (PlanningTokenThresholds.Advisory(state.Request)
                     ? " Project input targets only produce host warnings; actual provider limits still apply."
                     : " The complete follow-up must fit its captured input ceiling.") +
-                " Retrieval expands binding grammar. [] does not mean no arguments are needed.");
+                " [] does not mean no arguments are needed.");
         if (controls.Contains("foreach"))
         {
             hints.Add("foreach.itemLimit is the TOTAL input-item ceiling; excess fails, it never samples or truncates. maxConcurrency limits simultaneous workers, not total items. Neither bound guarantees a nonempty collection.");
@@ -355,7 +419,7 @@ internal static partial class PlanningCompactConstruction
         if (controls.Contains("foreach") || scope?.Owner?.Kind == "foreach")
             hints.Add("Each foreach body output becomes an array on the enclosing task, preserving input order and repetitions; array-valued outputs remain nested. Export an ordered array of fields per item for a matrix consumer. Prepend a required header by flattening [single-row matrix, collected matrix] one level. Within the body, item and index refer to the current iteration. Bind a positionally corresponding array element with at_index(array,index). Use one body for all items that follow the same rule. Bind the item's identity to the known operation, then consume the observed result in the decision. Use the same closed group for repeated passes with explicit inputs and outputs. Agent verification schemas stay literal. Compare a varying identity to the actual tool evidence in the workflow before permitting an effect.");
         if (controls.Contains("conditional") || scope?.Owner?.Kind == "conditional")
-            hints.Add("conditional chooses body or otherwise; both alternatives must export matching names, types, nullability and requiredness. Guard nullable values on the consuming path. Put expected business failures in an alternative; requires aborts execution.");
+            hints.Add("conditional chooses body or otherwise; both alternatives must export matching names, types, nullability and requiredness. For a downstream guard, export a named boolean on both paths and bind that port directly. Guard nullable values on the consuming path. For expected failures use an alternative and propagate the observed reason with the common result. requires aborts execution. Place failure cleanup in the owning scope.");
         if (controls.Contains("parallel") || scope?.Owner?.Kind == "parallel")
             hints.Add("Parallel sibling branches are independent and their exported names must be distinct; maxConcurrency limits simultaneous branches.");
         if (step.Kind == "group" || scope is { Parent: null } && step.Scope != "/root")

@@ -60,7 +60,7 @@ public sealed class CollectionLengthTests
         var guard = new TaskValue { Kind = "predicate", Predicate = "and", Items = [available, match] };
         if (flat)
         {
-            var definitions = PlanningSchemas.ConstructionDefinitions(state, "value");
+            var definitions = PlanningSchemas.ConstructionDefinitions(state);
             PlanningConditionGroups.AddDefinition(definitions);
             var schema = PlanningSchemas.Ref(PlanningConditionGroups.Definition);
             schema["$defs"] = definitions;

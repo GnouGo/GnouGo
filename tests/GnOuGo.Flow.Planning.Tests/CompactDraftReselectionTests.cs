@@ -11,6 +11,67 @@ public sealed class CompactDraftReselectionTests
     private const string Reason = "The selected value kind cannot format the imported text; the missing prerequisite is an accepted formatted-text producer before the operation can bind its argument.";
 
     [Theory]
+    [InlineData("open")]
+    [InlineData("closed")]
+    [InlineData("guarded")]
+    [InlineData("loop")]
+    [InlineData("cleanup")]
+    [InlineData("other-block")]
+    [InlineData("invalidated")]
+    [InlineData("mixed-dependencies")]
+    [InlineData("explicit-revision")]
+    public async Task RelocationRequiresAnOfferedOpenSequenceOwningTheDependencies(string condition)
+    {
+        const string target = "/tasks/container/body";
+        var (state, _) = await Ready();
+        var construction = state.Construction!;
+        var compact = construction.Compact!;
+        var step = compact.CurrentStep!;
+        var root = state.Plan!.Root;
+        var producer = Assert.Single(root.Tasks);
+        root.Tasks.Clear();
+        var owner = new PlanTask { Id = "container", Kind = condition == "loop" ? "foreach" : "sequence",
+            Body = new() { Tasks = [producer] }, Objective = "Prepare the retained value." };
+        if (condition == "guarded") owner.Requires = new() { Kind = "boolean", Boolean = true };
+        (condition == "cleanup" ? root.Always : root.Tasks).Add(owner);
+        construction.OpenScopes = condition == "closed" ? ["/root"] : [target, "/root"];
+        construction.ScopeCursor = construction.OpenScopes.Count - 1;
+        var checkpoint = Assert.Single(construction.Checkpoints);
+        checkpoint.Step = new() { BlockId = condition == "other-block" ? "earlier" : step.BlockId, Scope = target };
+        if (condition == "invalidated") checkpoint.InvalidatedTaskIds = [producer.Id];
+        step.DependencyTaskIds = condition == "mixed-dependencies" ? [producer.Id, owner.Id] : [producer.Id];
+        if (condition == "explicit-revision") state.EditablePaths = ["/root/outputs/retained"];
+        step.BaseHash = checkpoint.PlanHash = PlanningConstruction.Hash(state.Plan);
+        state.Diagnostics = [new("CONSTRUCTION_TENTATIVE_SELECTION", "/step", "The selected dependencies are inside the sequence.")];
+        var accepted = Accepted(state);
+        var proposal = new JsonObject { ["reason"] = Reason, ["disposition"] = "relocate", ["dependencyScope"] = target, ["prerequisite"] = null };
+        var schema = new JsonObject { ["properties"] = new JsonObject { ["reselectStep"] = new JsonObject { ["type"] = "object" } } };
+        var oldSchema = schema.DeepClone().AsObject();
+        PlanningCompactConstruction.ConstrainReselectionSchema(state, oldSchema, abandonOnly: true);
+        Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ReadReselection(state, proposal, oldSchema));
+        PlanningCompactConstruction.ConstrainReselectionSchema(state, schema);
+        if (condition == "open")
+        {
+            var decision = PlanningCompactConstruction.ReadReselection(state, proposal, schema);
+            PlanningCompactConstruction.Reselect(state, decision);
+            Assert.Equal(target, compact.ReplacementScope);
+            Assert.Equal(0, construction.ScopeCursor);
+            Assert.Equal(["req_0"], compact.ReplacementRequirements);
+            Assert.Equal(target, Assert.Single(compact.RejectedSteps)["dependencyScope"]!.ToString());
+            Assert.Null(compact.CurrentStep);
+        }
+        else
+        {
+            Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ReadReselection(state, proposal, schema));
+            Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.Reselect(state,
+                proposal.Deserialize(PlanningJsonContext.Default.PlanningConstructionReselection)!));
+            Assert.Same(step, compact.CurrentStep);
+            Assert.Empty(compact.RejectedSteps);
+        }
+        Assert.Equal(accepted, Accepted(state));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task OfferedRollbackInvalidatesOnlyDependentWorkAndRecoversItsIssuedRequest(bool retainedRequest)

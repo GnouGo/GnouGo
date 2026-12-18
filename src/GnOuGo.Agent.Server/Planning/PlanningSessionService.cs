@@ -19,6 +19,12 @@ using Microsoft.Extensions.Options;
 
 namespace GnOuGo.Agent.Server.Planning;
 
+/// <summary>Optional host cancellation at a settled boundary under the session lease.</summary>
+public interface IPlanningCancellationPolicy
+{
+    bool ShouldCancel(PlanningSession state);
+}
+
 /// <summary>Owns planning lifetime independently of a browser connection.</summary>
 public sealed partial class PlanningSessionService(
     IPlanningSessionStore store,
@@ -34,7 +40,7 @@ public sealed partial class PlanningSessionService(
     PlanningHostPolicy? hostPolicy = null, IEnumerable<IPlanningDiscoveryRecoveryGuard>? discoveryRecoveryGuards = null,
     IPlanningApprovalReviewProvider? approvalReviews = null, GnOuGo.Files.Core.DurableFileStore? files = null, OwnerRetentionPolicy? ownerRetention = null,
     GnOuGo.Flow.Integrations.Planning.WorkflowPlanningRuntimeFactory? workflowOwners = null,
-    IPlanningExpiredRequestEvidence? expiredRequestEvidence = null) : BackgroundService
+    IPlanningExpiredRequestEvidence? expiredRequestEvidence = null, IPlanningCancellationPolicy? cancellationPolicy = null) : BackgroundService
 {
     private readonly Channel<string> _queue = Channel.CreateUnbounded<string>();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
@@ -128,7 +134,10 @@ public sealed partial class PlanningSessionService(
         PlanningMode.Validate(mode);
         var preset = settings.Value.ResolvePreset(constructionPreset);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
+        // A staged repair may have no additional business request. The authenticated
+        // source must still supply a complete original before capture.
+        if (acceptedPlanSource?.AwaitScopedRevision != true || prompt != "")
+            ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         name = name.Trim();
         if (name is "." or ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Contains('/') || name.Contains('\\')) throw new ArgumentException("The agent name is invalid.");
         var automaticId = runId is null ? null : PlanningGraphCompiler.Fingerprint(new JsonArray(Tenant, runId, artifactHash).ToJsonString())[..32];
@@ -201,14 +210,17 @@ public sealed partial class PlanningSessionService(
         if (acceptedPlanSource is not null)
         {
             if (!Guid.TryParseExact(acceptedPlanSource.SessionId, "N", out _)) throw new ArgumentException("Invalid source session.");
-            var source = await store.LoadAsync(Tenant, acceptedPlanSource.SessionId, ct) ?? throw new KeyNotFoundException();
+            var source = await store.LoadAsync(Tenant, acceptedPlanSource.SessionId, ct);
+            if (source is null && acceptedPlanSource.AwaitScopedRevision && prompt.Length == 0 && store is EfPlanningSessionStore persisted)
+                source = await persisted.ReadSavedBaselineAsync(Tenant, acceptedPlanSource.SessionId, acceptedPlanSource.Revision, ct);
+            if (source is null) throw new KeyNotFoundException();
             baselineRequirements = AcceptedPlanningBaseline.Prepare(state, source, acceptedPlanSource, GnOuGo.Workspace.GnOuGoWorkspace.ResolveDefaultWorkingDirectory());
         }
         Task ValidateBaselineAsync()
         {
             var validation = new WorkflowPlanningRuntime(runtime.ConfigureAgentRunners(new WorkflowEngine
                 { McpClientFactory = runtime.McpClientFactory, PlanningPolicy = state.Request.Policy }), (_, _) => Task.CompletedTask);
-            return AcceptedPlanningBaseline.ValidateAsync(state, baselineRequirements!, validation, ct);
+            return AcceptedPlanningBaseline.ValidateAsync(state, baselineRequirements!, acceptedPlanSource!.SchemaChanges, validation, ct);
         }
         if (hostPolicy is not null)
             await hostPolicy.CaptureAsync(state, runtime.Options, thresholdMode, diagnosticGrant, ct, applicationOwnsLimits: true,
@@ -238,9 +250,11 @@ public sealed partial class PlanningSessionService(
         return state;
     }
 
+    internal const string ReissueInterrupted = "reissue_interrupted_generation";
+
     public async Task<PlanningSession> SubmitAsync(string id, PlanningCommand command, CancellationToken ct, PlanningDiagnosticGrant? operatorGrant = null)
     {
-        if (command.Kind is "recover_discovery" or "resume_discovery" or ResolveUnsentCommand or ResolveExpiredUnsentCommand && operatorGrant is null)
+        if (command.Kind is "recover_discovery" or "resume_discovery" or ResolveUnsentCommand or ResolveExpiredUnsentCommand or ReissueInterrupted && operatorGrant is null)
             throw new UnauthorizedAccessException("Planning recovery requires authenticated local operator access.");
         if (command.Kind == "cancel") return await RequestCancellationAsync(id, command, ct);
         var gate = _locks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
@@ -402,7 +416,9 @@ public sealed partial class PlanningSessionService(
                     {
                         var state = await store.LoadAsync(Tenant, id, ct);
                         if (state is null) return;
-                        if (await IsCancellationRequestedAsync(state, ct))
+                        if (await IsCancellationRequestedAsync(state, ct) ||
+                            state.Status == PlanningStatus.Generating && state.PendingCall is null &&
+                            cancellationPolicy?.ShouldCancel(state) == true)
                         {
                             await AdvanceAsync(state, new() { Kind = "cancel", ExpectedRevision = state.Revision }, ct);
                             return;
@@ -502,7 +518,7 @@ public sealed partial class PlanningSessionService(
                 current.UpdatedAtUtc = recovered.UpdatedAt;
             }
         }
-        if (command.Kind is "retry_model" or "resume_response")
+        if (command.Kind is "retry_model" or "resume_response" or ReissueInterrupted)
         {
             var previousRevision = current.Revision;
             if (command.Kind == "resume_response")
@@ -518,7 +534,12 @@ public sealed partial class PlanningSessionService(
                     throw new PlanningConflictException("The original dispatch reservation is unavailable. Reconcile it before resuming.");
                 await PlanningModelRecovery.ResumeAsync(current, records, command.RequestId, ct, limits);
             }
-            else await PlanningModelRecovery.PrepareAsync(current, records, limits, estimator, exchangeRates, ct);
+            else
+            {
+                if (command.Kind == ReissueInterrupted && (command.RequestId is null || current.PendingCall?.Id != command.RequestId))
+                    throw new PlanningConflictException("The interrupted request identity changed.");
+                await PlanningModelRecovery.PrepareAsync(current, records, limits, estimator, exchangeRates, ct, command.Kind == ReissueInterrupted);
+            }
             current.Revision++; current.UpdatedAtUtc = DateTimeOffset.UtcNow;
             current.ActiveMilliseconds += clock.Elapsed.TotalMilliseconds;
             if (!await store.TrySaveAsync(current, previousRevision, ct)) throw new PlanningConflictException("A newer recovery revision was saved.");
@@ -534,13 +555,16 @@ public sealed partial class PlanningSessionService(
         };
         runtime.ConfigureAgentRunners(engine);
         var revision = current.Revision;
+        var accountedCheckpoints = current.Construction?.Checkpoints.Count ?? 0;
         var adapter = new WorkflowPlanningRuntime(engine, async (state, token) =>
         {
             if (state.Revision <= revision) state.Revision = revision + 1;
             state.Usage = budget.Snapshot;
             state.ActiveMilliseconds = current.ActiveMilliseconds + clock.Elapsed.TotalMilliseconds;
+            var nextAccountedCheckpoints = PlanningProgress.SettleCheckpointAccounting(state, accountedCheckpoints);
             state.UpdatedAtUtc = DateTimeOffset.UtcNow;
             if (!await store.TrySaveAsync(state, revision, token)) throw new PlanningConflictException("A newer planning revision was saved.");
+            accountedCheckpoints = nextAccountedCheckpoints;
             revision = state.Revision;
         }, capabilities: null, capabilitySnapshots: new GnOuGo.Flow.Integrations.Planning.PlanningCapabilitySnapshotJournal(records)) { ApprovalReviews = approvalReviews };
         var updated = await planner.AdvanceAsync(current, command, adapter, ct);

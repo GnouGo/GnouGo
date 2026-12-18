@@ -7,6 +7,8 @@ internal sealed class TaskPlanSymbols
 {
     internal sealed record Scope(TaskScope Source, string Path, Scope? Parent, PlanTask? Owner)
     {
+        internal TaskGroup? Group { get; init; }
+
         // Isolated group bodies still own a construction boundary; their null parent preserves capture isolation.
         internal int Depth => Parent is not null ? Parent.Depth + 1 : Path == "/root" ? 0 : 1;
     }
@@ -24,11 +26,11 @@ internal sealed class TaskPlanSymbols
     {
         InvalidIds = TaskPlanCompiler.InvalidDeclarations(plan);
         Add(plan.Root, "/root", null, null);
-        foreach (var group in plan.Groups.Where(g => !InvalidIds.Contains(g.Id))) Add(group.Body, "/groups/" + group.Id + "/body", null, null);
+        foreach (var group in plan.Groups.Where(g => !InvalidIds.Contains(g.Id))) Add(group.Body, "/groups/" + group.Id + "/body", null, null, group);
     }
-    private void Add(TaskScope source, string path, Scope? parent, PlanTask? owner)
+    private void Add(TaskScope source, string path, Scope? parent, PlanTask? owner, TaskGroup? group = null)
     {
-        var scope = new Scope(source, path, parent, owner); Scopes.Add(scope);
+        var scope = new Scope(source, path, parent, owner) { Group = parent?.Group ?? group }; Scopes.Add(scope);
         foreach (var output in source.Outputs) AddValue(output.Value, scope, path + "/outputs/" + output.Name);
         foreach (var task in source.Tasks.Concat(source.Always))
         {

@@ -19,7 +19,9 @@ internal static partial class PlanningCompactConstruction
         if (step is null || construction.Candidate?.AuthorizedPaths is not null && !HybridWorkflowPlanner.CanWithdrawRejectedClaim(state) || state.EditablePaths is not null ||
             state.PendingCall is not null || string.IsNullOrWhiteSpace(reason) || !state.Diagnostics.Any(d => d.Required))
             PlanningConstruction.Fail("CONSTRUCTION_RESELECTION_INVALID", "/reselectStep", "Reselection requires a diagnosed tentative step and cannot expand explicit correction authority.");
+        var missing = HybridWorkflowPlanner.RejectedTentativeReturn(state)?["context"]?["claims"]?["unboundRequiredReturns"];
         ArchiveTentativeStep(state, step!, reason);
+        if (missing is not null) compact.RejectedSteps[^1]["unboundRequiredReturns"] = missing.DeepClone();
         compact.ReplacementScope = step!.Scope; compact.ReplacementRequirements = step.RequirementIds.ToList();
     }
 
@@ -34,6 +36,7 @@ internal static partial class PlanningCompactConstruction
             ["reviews"] = new JsonArray((construction.Candidate?.Reviews ?? PlanningConstruction.ReplacementDefectReviews(state))
                 .Select(r => r.DeepClone()).ToArray()) });
         construction.DraftCorrections = Math.Max(construction.DraftCorrections, construction.Candidate?.Corrections ?? 0);
+        PlanningConstruction.DiscardCandidateInvalidations(state);
         construction.Candidate = null;
         compact.CurrentStep = null; compact.PendingCommitments.Clear();
         construction.PendingReviewContext = null; construction.PendingReviewHash = null; construction.Evidence = null; construction.EvidenceRequests.Clear();
@@ -124,31 +127,34 @@ internal static partial class PlanningCompactConstruction
                 .SelectMany(id => TaskPlanRevisions.Tasks(new TaskScope { Tasks = [symbols.Tasks[id].Task] }))
                 .Where(accepted => accepted.Kind == "foreach").Select(accepted => OutputSelection(accepted.Items))
                 .OfType<string>().ToHashSet(StringComparer.Ordinal);
-            // A checked value may forward a control result through several ports. Follow
-            // only the binding of that output; a guard or sibling output is not its data.
             var accepted = BlockCheckpoints(state).SelectMany(checkpoint => checkpoint.TaskIds).ToHashSet(StringComparer.Ordinal);
             var scope = symbols.Scopes.Single(scope => scope.Path == step.Scope).Source;
-            foreach (var producer in scope.Tasks.Where(task => task.Kind == "value" && accepted.Contains(task.Id)))
-                AddForwardedExports(producer);
             foreach (var task in candidate.Extension.Tasks.Concat(candidate.Extension.Always))
             {
-                if (task.Kind == "value") AddForwardedExports(task);
+                if (task.Kind == "value") AddForwardedExports(controlExports, task);
                 if (!NestedControlKinds.Contains(task.Kind, StringComparer.Ordinal) || task.Kind == step.Kind) continue;
                 if (task.Kind == "foreach" && OutputSelection(task.Items) is { } collection &&
-                    iteratedCollections.Contains(collection)) continue;
+                    (iteratedCollections.Contains(collection) || ReusesSelectedTransformInput(task.Items!, collection))) continue;
                 var contribution = new TaskPlanSymbols(new TaskPlan { Root = new() { Tasks = [task] } });
-                if (!contribution.Values.Values.Any(site => ReadsControlExport(site.Value)))
+                if (!contribution.Values.Values.Any(site => ReadsControlExport(controlExports, site.Value)))
                     PlanningConstruction.Fail("CONSTRUCTION_STEP_INVALID", "/tasks/" + task.Id,
-                        "A further control at this scope must consume an accepted control export or iterate an original collection already used by that control.");
+                        "Bind a control export from this implementation step. A separate loop may reuse its original iteration source or a selected control export already consumed by a transform in this step.");
             }
 
-            bool ReadsControlExport(TaskValue binding) => TaskPlanCompiler.Values(binding).Any(value =>
-                value is { Kind: "output", Source: { } source, Port: { } port } && controlExports.Contains((source, port)));
-
-            void AddForwardedExports(PlanTask producer)
+            bool ReusesSelectedTransformInput(TaskValue items, string collection)
             {
-                foreach (var output in producer.Outputs)
-                    if (ReadsControlExport(output.Value)) controlExports.Add((producer.Id, output.Name));
+                if (items is not { Kind: "output", Source: { } source, Port: { } port } ||
+                    !step.Inputs.Any(input => OutputSelection(input) == collection) ||
+                    !scope.Tasks.Any(task => task.Kind == "transform" && accepted.Contains(task.Id) &&
+                        task.Inputs.Any(input => OutputSelection(input.Value) == collection)) ||
+                    !symbols.Tasks.TryGetValue(source, out var producer) || producer.Scope.Path != step.Scope ||
+                    !NestedControlKinds.Contains(producer.Task.Kind, StringComparer.Ordinal) ||
+                    !BusinessBlockCheckpoints(state).Any(checkpoint => checkpoint.TaskIds.Contains(source, StringComparer.Ordinal)))
+                    return false;
+
+                var boundaries = symbols.Scopes.Where(boundary => boundary.Owner == producer.Task).ToArray();
+                return boundaries.All(boundary => !state.Construction!.OpenScopes.Contains(boundary.Path, StringComparer.Ordinal)) &&
+                    boundaries.Any(boundary => boundary.Source.Outputs.Any(output => output.Name == port));
             }
 
             static string? OutputSelection(TaskValue? items)
@@ -259,19 +265,7 @@ internal static partial class PlanningCompactConstruction
                     "The selected business operation is absent from this completed block: " + operation,
                     Rule: PlanningConstruction.SelectedOperationRule);
         }
-        if (candidate.AuthorizedPaths is null && !candidate.Extension.Complete && CandidateCompletesBlock(candidate))
-        {
-            foreach (var id in step.CloseRequirementIds)
-            {
-                var sources = compact.RequirementSources.GetValueOrDefault(id) ?? [];
-                var names = compact.Sources.Where(source => source.Indexed && source.Version == PlanningGraphCompiler.Fingerprint(source.Text) && sources.Contains(source.Id))
-                    .SelectMany(source => source.Outputs ?? []).Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
-                foreach (var output in (state.Requirements!.Outputs ?? []).Where(output => output.Required && names.Contains(output.Name)))
-                    if (!candidate.Plan.Root.Outputs.Any(binding => binding.Name == output.Name))
-                        yield return new("CONSTRUCTION_REQUIREMENT_OUTPUT_MISSING", "/step/closeRequirementIds",
-                            $"Requirement '{id}' declares required public output '{output.Name}', but the tentative plan has no root binding for it. Keep that requirement open until its public result is bound; a local export does not bind a root output.");
-            }
-        }
+        foreach (var finding in BlockDeliveryFindings(state, candidate, tentative)) yield return finding;
         if (!candidate.Extension.Complete) yield break;
         if (compact.Sources.Any(s => s.Kind is "page" or "answer_page" or "revision_page" && !s.Indexed))
             yield return new("CONSTRUCTION_SOURCE_REMAINING", "/construction/compact/sources", "Every original source page must be indexed before completion.");
@@ -279,6 +273,72 @@ internal static partial class PlanningCompactConstruction
             !RequirementCompletionClaimed(state, r.Id)))
             yield return new("CONSTRUCTION_REQUIREMENT_REMAINING", "/requirements/" + requirement.Id,
                 "This original requirement has contributions but has not explicitly closed; continue its business substeps before completion.");
+    }
+
+    // A block can deliver a result without closing the whole original clause.
+    // Conversely, simply contributing to a clause does not promise its returns.
+    internal static IEnumerable<PlanningDiagnostic> BlockDeliveryFindings(PlanningSession state,
+        PlanningConstructionCandidate candidate, PlanningRequirements? tentative = null)
+    {
+        if (candidate.AuthorizedPaths is not null || candidate.Extension.Complete || !CandidateCompletesBlock(candidate) ||
+            State(state).CurrentStep is not { BlockId: not null } step || CurrentBlock(state)?.Id != step.BlockId) yield break;
+        var promised = step.OutputNames.ToHashSet(StringComparer.Ordinal);
+        var compact = State(state);
+        foreach (var id in step.CloseRequirementIds)
+        {
+            var sources = compact.RequirementSources.GetValueOrDefault(id) ?? [];
+            var names = compact.Sources.Where(source => source.Indexed && sources.Contains(source.Id) &&
+                source.Version == PlanningGraphCompiler.Fingerprint(source.Text)).SelectMany(source => source.Outputs ?? [])
+                .Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
+            foreach (var output in (state.Requirements!.Outputs ?? []).Where(output => output.Required && names.Contains(output.Name)))
+                promised.Add(output.Name);
+        }
+        tentative ??= CandidateRequirements(state);
+        var clauses = tentative.Outcomes.Where(r => step.RequirementIds.Contains(r.Id)).ToArray();
+        CommitmentBindings? invocations = null;
+        foreach (var clause in clauses.Where(r => step.CloseRequirementIds.Contains(r.Id)))
+            foreach (var commitment in clause.Commitments ?? [])
+            {
+                if (commitment.Result is { } result) promised.Add(result.Output);
+                // A reusable body can be prepared earlier. Only closing its
+                // owning clause requires a reachable invocation, including
+                // explicitly committed release operations.
+                invocations ??= new CommitmentBindings(candidate.Plan);
+                if (invocations.Operations(commitment.Operation).Count == 0)
+                    yield return new(PlanningCommitments.MissingOperation, "/step/closeRequirementIds",
+                        $"Requirement '{clause.Id}' still needs a reachable invocation of '{commitment.Operation}'. A group declaration alone cannot perform it.",
+                        Rule: commitment.Operation);
+            }
+        if (promised.Count == 0) yield break;
+
+        // ValidateBoundaryTransition already checked these ordered exports on a
+        // clone. Count only the exact root claims retained by that validation.
+        var type = PlanningJsonContext.Default.ListPlanningConstructionBoundaryTransition;
+        var projected = step.BoundaryTransitions is { } validated && candidate.Extension.BoundaryTransitions is { } claims &&
+            JsonNode.DeepEquals(PlanningConstruction.Node(claims, type), PlanningConstruction.Node(validated, type))
+            ? validated.SingleOrDefault(claim => claim.Scope == "/root") : null;
+        var plan = candidate.Plan;
+        if (projected is not null)
+        {
+            plan = PlanningConstruction.Clone(plan);
+            plan.Root.Outputs.AddRange(projected.Outputs);
+        }
+        foreach (var name in promised)
+            if (!plan.Root.Outputs.Any(binding => binding.Name == name))
+                yield return new("CONSTRUCTION_REQUIREMENT_OUTPUT_MISSING", "/step/closeRequirementIds",
+                    $"The selected block promises public output '{name}', but the tentative plan has no root binding for it. Keep the claim open until its public result is bound. A local export does not bind a root output.");
+
+        // Use the ordinary lineage proof. Conditional execution can remain
+        // unverified for the Judge. Only demonstrable disconnections block it.
+        if (!clauses.Any(r => r.Commitments?.Any(c => c.Result is { } result && promised.Contains(result.Output)) == true)) yield break;
+        var bindings = projected is null && invocations is not null ? invocations : new CommitmentBindings(plan);
+        foreach (var clause in clauses)
+            foreach (var commitment in clause.Commitments ?? [])
+                if (commitment.Result is { } result && promised.Contains(result.Output) &&
+                    plan.Root.Outputs.FirstOrDefault(b => b.Name == result.Output) is { } bound &&
+                    bindings.Result(bound.Value, commitment.Operation, result.Port) == CommitmentBindings.Evidence.Disconnected)
+                    yield return new(PlanningCommitments.DisconnectedResult, "/root/outputs/" + result.Output,
+                        $"Public output '{result.Output}' must derive from committed operation '{commitment.Operation}', port '{result.Port}'.", Rule: commitment.Operation);
     }
 
     private static bool ReviewsAcceptedResults(PlanningSession state, PlanningConstructionCandidate candidate)

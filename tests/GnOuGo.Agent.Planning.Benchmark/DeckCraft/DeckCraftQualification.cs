@@ -11,6 +11,10 @@ internal static class DeckCraftQualification
     internal const string Version = "deckcraft-eight-slides-v2";
     private const string Source = "4a980c33ddf37eb64157777fcaeab6d19baa5878";
     private static string Fixture(string name) => Path.Combine("tests", "GnOuGo.Agent.Planning.Benchmark", "DeckCraft", name);
+    internal static string IllustrationDigest() => Hash(Fixture("panel-k.png"));
+    internal static bool ReleasedStagedInput(JsonArray events) => events.OfType<JsonObject>().Any(e =>
+        e["server"]?.ToString() == "GnOuGo.Document.Mcp" && e["tool"]?.ToString() == "document_release_temporary" &&
+        e["error"]?.GetValue<bool>() == false && e["result"]?["released"]?.GetValue<bool>() == true);
     private static string Hash(string path)
     {
         using var input = File.OpenRead(path);
@@ -25,6 +29,9 @@ internal static class DeckCraftQualification
             if (p.LinkTarget is not null) throw new PlanningConflictException("A linked DeckCraft workspace is outside the run grant.");
         var source = Fixture("panel-k.png");
         var owned = Path.Combine(path, "illustration.png");
+        if (!requireExisting && Path.Exists(owned))
+            throw new PlanningConflictException("A fresh run cannot adopt an existing file as its staged input.");
+        if (new FileInfo(owned).LinkTarget is not null) throw new PlanningConflictException("The staged input is linked.");
         if (!File.Exists(owned))
         {
             if (requireExisting) throw new PlanningConflictException("The captured DeckCraft illustration is missing.");
@@ -166,7 +173,9 @@ internal static class DeckCraftQualification
         }
         evidence["renders"] = archive;
         if (journal.FinalizationCompleted)
-            evidence["staged_illustration_released"] = ReleaseIllustration(report, workspace, folder);
+            evidence["staged_illustration_released"] = report["verified_publication"]?.GetValue<bool>() == true
+                ? ReleasedStagedInput(report["events"]!.AsArray()) && !Path.Exists(Path.Combine(folder, "illustration.png"))
+                : ReleaseIllustration(report, workspace, folder);
         if (journal.Result?.Success != true || !journal.FinalizationCompleted) return evidence;
         var initialOpen = Array.FindIndex(events, e => e["tool"]?.ToString() == "open_presentation" &&
             e["arguments"]?["path"]?.ToString() is { } path && Path.GetFullPath(path) == Path.GetFullPath(Path.Combine(folder, "before.pptx")));
@@ -378,9 +387,16 @@ internal static class DeckCraftQualification
         catch (System.Text.Json.JsonException) { return null; }
     }
 
-    private static DateTimeOffset? Timestamp(JsonObject receipt, string field) =>
-        DateTimeOffset.TryParse(receipt[field]?.ToString(), System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.None, out var timestamp) ? timestamp : null;
+    private static DateTimeOffset? Timestamp(JsonObject receipt, string field)
+    {
+        if (receipt[field] is not JsonValue value) return null;
+        // Live vision receipts hold typed instants. Formatting them first loses
+        // subsecond ordering and can introduce a locale-specific calendar date.
+        if (value.TryGetValue<DateTimeOffset>(out var timestamp)) return timestamp;
+        return value.TryGetValue<string>(out var text) &&
+            DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out timestamp) ? timestamp : null;
+    }
 
     private static bool Reviewed(JsonObject render, JsonObject review) =>
         Timestamp(review, "started") >= Timestamp(render, "started") && Findings(review) is not null &&

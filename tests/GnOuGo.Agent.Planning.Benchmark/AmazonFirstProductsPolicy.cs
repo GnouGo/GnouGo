@@ -28,7 +28,7 @@ internal static class AmazonFirstProductsPolicy
     }
     internal const string PlanningFacts =
         "Acquire the encoded input query at amazon.fr/s with browser_get_content, format=observation_complete and no selector. " +
-        "Set prefixAttribute=data-asin and prefixGroups=10. The complete search retains observationSnapshot.pages[].records[].ancestorAttributes. " +
+        "Use source-position protocol v2. Set prefixAttribute=data-asin and prefixGroups=0 for the complete ordered link index, including later groups. The complete search retains observationSnapshot.pages[].records[].ancestorAttributes. " +
         "observedSourceAccepted=true establishes the observed 2xx GET, complete capture and publication of the requested prefix, including an empty link list. " +
         "If the first search explicitly reports observedSourceAccepted=false, perform one fresh browser_get_content with the exact same URL and complete-search arguments. " +
         "Use a conditional to export the active search result for one shared downstream review and selection. Use only the second result after recovery, including its own publication, link indices and detail permissions. A second refusal ends acquisition with the observed reason. " +
@@ -39,13 +39,13 @@ internal static class AmazonFirstProductsPolicy
         "If the compact review is absent, inspect exact bounded pages or report insufficient evidence. Never infer clear from missing evidence. " +
         "Return a boolean for a nonempty, entirely clear capture and the observed reason. " +
         "Select only when this boolean and observedSourceAccepted each equal true and the prefix exists. Otherwise return the actual reason. " +
-        "Bind observationSnapshot.linkPrefix alone to ordered selection. Its links and ancestor table retain original order, grouping, heading, href and page/offset. " +
+        "Check linkPrefix.contractVersion=2, reachedEnd=true and linkPrefix.snapshotId equal to the active observationSnapshot.id before selection. Return incomplete on missing or mismatched provenance. Bind observationSnapshot.linkPrefix alone to ordered selection. Its links and ancestor table retain original order, grouping, heading, href and page/offset. " +
         "Select the first ten actual product occurrences, including sponsored cards and repeated ASINs. Use the heading or a same-card product link when no heading exists. " +
         "Keep auxiliary reviews and offers associated with their cards. A populated ASIN alone does not establish a product. " +
         "Resolve only earlier ambiguous empty-ASIN groups using their exact observed hrefs in order. A necessary observed /deals GET may redirect to /blackfriday. Exclude stores and listings. " +
         "The prefix decision returns one status, ordered evidence and a reason. Use complete for ten established products, needs_navigation for an unresolved earlier group, or incomplete for an observed shortfall or failure. " +
         "Branch on that status. Keep the bounded navigation agent inside the needs_navigation branch. The other branch retains the prefix decision. Both branches export the same proposed list before any validation or product visit. " +
-        "Stop selecting at ten. A short prefix requires further original groups in order or an explicit observed shortfall. " +
+        "Continue through the indexed original groups in order until ten actual products are established or every group is exhausted. Report any observed shortfall. " +
         "Use the same selection schema after resolution, with status, ordered products and reason. Retain only observed entries on partial or empty outcomes. " +
         "Keep each selected product's exact signed href and its zero-based sourceIndex in the original linkPrefix.links array in both selection branches. " +
         "Preserve the Browser href pattern in the agent output schema. " +

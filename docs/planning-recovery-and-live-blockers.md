@@ -127,3 +127,32 @@ model found no product URLs in a truncated page response. Execution completed an
 cleanup ran, but independent workbook validation failed. That remains a failure;
 successful compilation or truthful missing-data reporting does not satisfy the
 requested spreadsheet oracle.
+
+## Pre-dispatch read refusals
+
+In a bounded adaptive invocation, a filesystem policy refusal for a read
+uses one action and records `denied_before_dispatch` under the invocation
+scope. It has no dispatch claim, host result or successful read evidence.
+The SDK must independently report a failed denial for the same session,
+call, tool and canonical arguments with an ordered start and completion.
+The journal and SDK identity sets must agree. A missing record, contradictory
+completion, duplicate event or persistence failure keeps reconciliation open.
+
+This rule applies only to newly journaled refusals. An older invocation with
+a missing admission still requires reconciliation. Never repeat an effect or
+clean up a retained workspace to manufacture a successful result.
+
+## Qualification and interrupted repair requests
+
+The benchmark reports settled execution input and output tokens separately
+from planning. Unknown usage stays in the reservation and unresolved counts.
+
+During a replanning call the stopped owner can carry a pre-dispatch finding
+and a terminal transport failure together. Before a structural stall is
+eligible for inspection, the inspector checks the exact terminal diagnosis.
+If there is a preceding finding, it must be a single required construction
+diagnostic without a financial finding. Its canonical representation must
+equal all diagnostics in the issued repair request. The ordinary owner,
+transport, retry, usage, sibling reservation and receipt checks still apply.
+Inspection grants no authority to retain a request. Permanent retention
+requires separate authorization bound to the exact evidence hash.

@@ -1,0 +1,421 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
+using GnOuGo.Flow.Planning.Capabilities;
+
+namespace GnOuGo.Flow.Planning;
+
+internal static partial class PlanningCompactConstruction
+{
+    internal sealed class ContributionTrace
+    {
+        internal string Reason { get; set; } = "offered";
+        internal int Candidates { get; set; }
+        internal int Contracts { get; set; }
+        internal long MinimumTokens { get; set; }
+        internal long SchemaTokens { get; set; }
+        internal int Limit { get; set; }
+        internal int InvalidSchemas { get; set; }
+    }
+
+    // Only the request factory may prepare a new projection. The coordinator
+    // recovers a pending request verbatim before reaching this point.
+    internal static LLMRequest OfferContribution(PlanningSession state, Func<LLMRequest> create, string purpose, ContributionTrace? trace = null)
+    {
+        trace ??= new();
+        LLMRequest? staged = null;
+        LLMRequest Navigation() => staged ??= create();
+        LLMRequest Skip(string reason)
+        {
+            trace.Reason = reason;
+            return Navigation();
+        }
+        if (purpose == "replan") return Skip("repair");
+        if (purpose is not (ImplementationPurpose or DiscoveryPurpose)) return Skip("phase");
+        if (state.Construction is not { Compact: { } compact } construction) return Skip("no_construction");
+        if (construction.Candidate is not null || state.EditablePaths is not null) return Skip("repair");
+        if (state.ApprovedHash is not null) return Skip("approved");
+        if (compact.ReplacementScope is not null || HasUnfinishedRebuild(state)) return Skip("reconstruction");
+        if (state.Diagnostics.Any(d => d.Required)) return Skip("correction");
+        if (CurrentBlock(state) is not { } block) return Skip("no_block");
+        if (CompletionOnly(state)) return Skip("completion_only");
+        var discovery = purpose == DiscoveryPurpose;
+        var field = discovery ? "binding" : "step";
+        var selected = compact.CurrentStep;
+        if (discovery && (selected is not { Kind: null, GroupId: null } || selected.BlockId != block.Id))
+            return Skip("bound_step");
+        if (!discovery && selected is not null) return Skip("bound_step");
+        if (block.RequirementIds.Count == 0) return Skip("no_obligation");
+        if (discovery ? !construction.OpenScopes.Contains(selected!.Scope) : construction.OpenScopes.Count != 1)
+            return Skip("scope");
+        // A read can add evidence without changing the decision. Keep the
+        // requested menu until another choice or a change to its exact basis.
+        if (NavigationRequested(state, purpose, field))
+            return Skip("requested_navigation");
+
+        var budget = PlanningConstructionPhasePolicies.Resolve(state.Request, PlanningConstruction.DraftPurpose);
+        trace.Limit = budget.MaxInputTokens;
+        var scope = selected?.Scope ?? construction.OpenScopes.Single();
+        var directory = discovery ? null : new ImplementationDirectory(state);
+        var page = discovery ? null : ImplementationContext(state, directory);
+        var decision = discovery ? null : ImplementationDecision(state, page!, directory);
+        if (decision is not null && !decision.Scopes.Contains(scope)) return Skip("scope");
+        // Source selection and binding are different actions. An inspection
+        // does not imply a commitment to invoke anything in that catalogue.
+        LLMRequest InspectOrStage(string reason)
+        {
+            var navigation = Skip(reason);
+            if (decision is null || state.Discovery.Sources.Count == 0 ||
+                navigation.StructuredOutputSchema?["properties"]?["step"]?["anyOf"] is null) return navigation;
+            return OfferInspection(state, navigation, decision, scope);
+        }
+        if (!RetainedContracts(state).Any()) return InspectOrStage("no_contract");
+        var known = KnownOperationContracts(state).ToDictionary(c => TaskOperations.Describe(c).Id, StringComparer.Ordinal);
+        if (known.Count == 0) return InspectOrStage("unavailable_contract");
+        var inspected = (construction.Evidence ?? []).Where(pair => pair.Value is JsonObject value &&
+            pair.Key.StartsWith("contract:", StringComparison.Ordinal) && ContractEvidenceCurrent(state, pair.Key, value) &&
+            known.TryGetValue(value["id"]!.ToString(), out var contract) && value["version"]!.ToString() == contract.Version)
+            .Select(pair => pair.Value!["id"]!.ToString()).ToHashSet(StringComparer.Ordinal);
+        var focus = (page?["nextDecision"]?["unmetCommitments"] as JsonArray ?? [])
+            .Select(row => row?["operation"]?.ToString()).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        if (discovery)
+        {
+            // The inspected evidence page may have moved into history. Resolve
+            // against the current source, exact descriptor, focus and policy.
+            var current = BindableDescriptors(state, known);
+            // Rank only the eligible contracts. Provider order and opaque IDs
+            // convey no relevance when an entire catalogue was inspected.
+            known = CapabilityRelevance.Rank(current, selected!.Objective).Select(candidate => candidate.Operation!.Id)
+                .ToDictionary(id => id, id => known[id], StringComparer.Ordinal);
+            if (known.Count == 0) return Skip("no_current_descriptor");
+            focus.UnionWith(state.Requirements!.Outcomes.Where(row => selected!.RequirementIds.Contains(row.Id))
+                .SelectMany(row => row.Commitments ?? []).Select(item => item.Operation));
+            inspected.IntersectWith(known.Keys);
+        }
+        // A requested field or port can outlive the compact contract page. Re-resolve
+        // the exact address against the allowed version and prioritize that interface
+        // over other inspected contracts without selecting it.
+        var identities = known.ToDictionary(pair => ContractIdentity(pair.Key, pair.Value.Version), pair => pair.Key, StringComparer.Ordinal);
+        foreach (var address in construction.InspectedEvidenceWindow ?? [])
+        {
+            if (address.Split(':', 3) is not ["schema" or "schema-page" or "port-page", var identity, _] ||
+                !identities.TryGetValue(identity, out var operation) || construction.Evidence?[address] is not { } original) continue;
+            try
+            {
+                if (JsonNode.DeepEquals(original, LoadContractEvidence(state, address, recordSchemaSelection: false)))
+                    focus.Add(operation);
+            }
+            catch (PlanningResponseException) { /* Stale navigation cannot focus a contract. */ }
+        }
+        var limit = PlanningOptimizationThresholds.Maximum(state, construction.Limits.MaxTasksPerDraft) ?? CompactContractDescriptorPageSize;
+        var operations = known.Keys.Where(id => known.Count <= CompactContractDescriptorPageSize || focus.Contains(id) || inspected.Contains(id))
+            .OrderByDescending(focus.Contains).ThenByDescending(inspected.Contains)
+            .Take(Math.Min(CompactContractDescriptorPageSize, limit)).ToList();
+        trace.Candidates = operations.Count;
+        if (operations.Count == 0) return InspectOrStage("unfocused_catalog");
+        var probe = CloneTransitionState(state);
+        var step = State(probe).CurrentStep ??= BlockStep(probe, scope);
+        if (decision is not null)
+        {
+            step.CloseRequirementIds = [.. decision.ClosingRequirements];
+            step.OutputNames = [.. decision.Outputs];
+        }
+        step.Kind = "operation";
+        step.DiscoveryComplete = true;
+        step.OperationIds = operations;
+        var superseded = discovery ? SupersededDescriptions(state, known, inspected) : [];
+        var primary = ContributionContext(state, probe, page, purpose);
+        var views = primary["operations"]!.AsArray().OfType<JsonObject>().ToDictionary(row => row["id"]!.ToString(), StringComparer.Ordinal);
+        foreach (var (id, view) in views)
+        {
+            view["outputSchema"] = known[id].OutputSchema?.DeepClone();
+            view.Remove("view");
+            // Direct authoring has no port-page action. The full output schema
+            // and every port alias are present. Keep the staged links in navigation.
+            view.Remove("outputDirectory");
+            view.Remove("outputSchemaDirectory");
+            view.Remove("inputDirectory");
+            if (view["omittedOptionalInputCount"]?.GetValue<int>() == 0)
+            {
+                view.Remove("omittedOptionalInputCount");
+                view.Remove("omittedOptionalInputs");
+            }
+        }
+        var bindingOnly = false;
+        // Pack whole interfaces. Dropping the largest unprioritized member
+        // also lets a later small contract fit behind an oversized first one.
+        while (operations.Count > 0)
+        {
+            step.OperationIds = operations;
+            primary["operations"] = new JsonArray(operations.Select(id => views[id].DeepClone()).ToArray());
+            var draft = DraftSchema(probe, out var controls, direct: true, bindingOnly: bindingOnly);
+            // Both documents can define recursive binding types. Isolate their
+            // references before the shared compactor factors identical shapes.
+            PlanningSchemas.CompactDefinitionNames(draft, draft["$defs"]!.AsObject(), "draft_");
+            var properties = draft["properties"]!;
+            var extension = properties["extension"]!["anyOf"]!.AsArray().Where(item => item!["type"]?.ToString() != "null")
+                .Select(item => item!.DeepClone()).ToArray();
+            // The navigation envelope must not add another two levels to
+            // recursive boundary transitions or typed public result claims.
+            draft["$defs"]!["contributionBody"] = extension.Length == 1 ? extension[0] : new JsonObject { ["anyOf"] = new JsonArray(extension) };
+            draft["$defs"]!["contributionClaims"] = properties["commitments"]?.DeepClone() ?? PlanningSchemas.Type("null");
+            var branch = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("contribute")),
+                ("extension", PlanningSchemas.Ref("contributionBody")), ("commitments", PlanningSchemas.Ref("contributionClaims")));
+            if (decision is { ClosingRequirements.Length: > 0 })
+            {
+                branch["properties"]!["closeRequirementIds"] = PlanningSchemas.Array(PlanningSchemas.Enum([.. decision.ClosingRequirements]),
+                    0, PlanningOptimizationThresholds.Maximum(state, 4));
+                branch["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("closeRequirementIds"));
+            }
+            var instructions = $"Prefer {field}.kind=contribute for the largest connected, executable fragment in contributionScope. " +
+                "Chain compatible shown operations in one extension. Bind later tasks to earlier outputs directly. Preserve explicit ordering, nested controls and cleanup. Check assessments before exporting them. Route required results and failure reasons to the caller on every path. " +
+                "Use completeBlock:false for partial work. Use continueInScope:null for more root work or review with completeBlock:true. Claim complete only with all original obligations and public results. " +
+                ValueSemantics + " " + RecursiveTaskBudgetGuidance(state) + " " + PlanningConditionGroups.Guidance + controls;
+            // Keep the staged choices on a small single-obligation decision.
+            // A catalogue, evidence history or large original must never consume
+            // the space needed for a usable authoring request.
+            if (!bindingOnly && block.RequirementIds.Count == 1 && construction.Evidence is not { Count: > 4 } &&
+                known.Count <= CompactContractDescriptorPageSize && operations.Count == trace.Candidates)
+            {
+                var menu = InspectOrStage("combined_budget");
+                if (menu.StructuredOutputSchema?["properties"]?[field]?["anyOf"] is JsonArray)
+                {
+                    var combined = PlanningRepairPatch.RequestContext(menu);
+                    foreach (var key in new[] { "operations", "contributionScope", "baseHash", "maxTasksPerDraft" })
+                        combined[key] = primary[key]?.DeepClone();
+                    if (step.Inputs.Count > 0) combined["interfaces"] = primary["interfaces"]?.DeepClone();
+                    var schema = menu.StructuredOutputSchema.DeepClone().AsObject();
+                    schema["properties"]![field]!["anyOf"]!.AsArray().Insert(0, branch.DeepClone());
+                    if (Admitted(schema, combined, menu.Prompt[..menu.Prompt.LastIndexOf('\n')] + "\n" + instructions) is { } both)
+                        return both;
+                }
+            }
+
+            if (bindingOnly)
+                instructions = $"Use {field}.kind=contribute for the connected typed prefix. Chain compatible shown operations in one extension using exact earlier outputs and accepted inputs. " +
+                    "Preserve exact guards, branch results and failure cleanup. Use completeBlock:false while work remains. " +
+                    "Choose navigate if you need a transform, computed value or different control. " +
+                    RecursiveTaskBudgetGuidance(state) + " " + PlanningConditionGroups.Guidance;
+            var navigate = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("navigate")),
+                ("need", PlanningSchemas.Enum("contract", "producer", "scope", "other_action")));
+            var action = new JsonObject { ["anyOf"] = new JsonArray(branch, navigate) };
+            var focused = discovery ? PlanningSchemas.Object((field, action)) :
+                PlanningSchemas.Object(("baseHash", PlanningSchemas.Enum(step.BaseHash!)), (field, action));
+            if (Admitted(focused, CompactSelectedProducerContractMetadata(primary.DeepClone().AsObject()), instructions + " For missing interfaces, omitted inputs or another action choose navigate to see the staged choices.") is { } direct)
+                return direct;
+            if (!bindingOnly && trace.MinimumTokens - trace.SchemaTokens < budget.MaxInputTokens)
+            {
+                bindingOnly = true;
+                continue;
+            }
+            bindingOnly = false;
+            var remove = operations.OrderBy(id => focus.Contains(id)).ThenBy(id => inspected.Contains(id))
+                .ThenByDescending(id => views[id].ToJsonString().Length).First();
+            operations.Remove(remove);
+
+            LLMRequest? Admitted(JsonObject schema, JsonObject context, string guidance)
+            {
+                if (context["evidence"] is JsonObject evidence)
+                    foreach (var address in superseded) evidence.Remove(address);
+                schema["$defs"] ??= new JsonObject();
+                foreach (var (name, definition) in draft["$defs"]!.AsObject())
+                    schema["$defs"]!.AsObject().Add(name, definition!.DeepClone());
+                var request = Request(guidance, context, PlanningSchemas.Compact(schema, preserveDescriptions: discovery && schema["description"] is not null), PlanningConstruction.DraftPurpose);
+                var prepared = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.DraftPurpose, request.Prompt,
+                    request.StructuredOutputSchema!.AsObject(), construction.Limits.DraftOutputTokens);
+                trace.MinimumTokens = ModelRequestAdmission.EstimateTokens(prepared);
+                trace.SchemaTokens = ModelRequestAdmission.EstimateTokens(Encoding.UTF8.GetByteCount(prepared.StructuredOutputSchema!.ToJsonString()));
+                if (trace.MinimumTokens > budget.MaxInputTokens) return null;
+                if (PlanningContractValidation.ValidateSchema(prepared.StructuredOutputSchema!, strict: true).Count > 0)
+                {
+                    trace.InvalidSchemas++;
+                    return null;
+                }
+                trace.Contracts = operations.Count;
+                trace.Reason = bindingOnly || operations.Count < trace.Candidates ? "partial" : "offered";
+                return request;
+            }
+        }
+        return InspectOrStage(trace.MinimumTokens <= trace.Limit && trace.InvalidSchemas > 0 ? "schema_profile" :
+            trace.SchemaTokens >= trace.Limit ? "schema_budget" :
+            trace.MinimumTokens - trace.SchemaTokens + 256 >= trace.Limit ? "mandatory_budget" : "combined_budget");
+    }
+
+    // A provider inspection is a new metadata batch. The older description
+    // window still belongs to staged navigation. In the direct projection,
+    // retire only exact pages superseded by that specific contract read.
+    private static List<string> SupersededDescriptions(PlanningSession state,
+        Dictionary<string, PlanningCapability> known, HashSet<string> inspected)
+    {
+        var result = new List<string>();
+        var construction = state.Construction!;
+        if (construction.InspectedEvidenceWindow is not { Count: > 0 } window ||
+            state.StrategyAttempts?.LastOrDefault() is not { } last || last["phase"]?.ToString() != DiscoveryPurpose ||
+            last["blockId"]?.ToString() != State(state).CurrentBlockId ||
+            last["strategy"]?["action"]?["discoveryRequests"] is not JsonArray requests) return result;
+        var selected = requests.SelectMany(row => row?["operationIds"] as JsonArray ?? [])
+            .Select(node => node?.ToString()).OfType<string>().Where(inspected.Contains).ToHashSet(StringComparer.Ordinal);
+        var required = CurrentPrerequisiteAddresses(state);
+        foreach (var address in window)
+        {
+            if (!address.StartsWith("description:", StringComparison.Ordinal) || required.Contains(address) ||
+                construction.Evidence?[address] is not JsonObject page || page["id"]?.ToString() is not { } id ||
+                !selected.Contains(id) || !known.TryGetValue(id, out var contract) ||
+                page["version"]?.ToString() != contract.Version || page["text"]?.ToString() is not { } text ||
+                !contract.Description.Contains(text, StringComparison.Ordinal)) continue;
+            try
+            {
+                if (JsonNode.DeepEquals(page, LoadContractEvidence(state, address, recordSchemaSelection: false)))
+                    result.Add(address);
+            }
+            catch (PlanningResponseException) { /* Keep original evidence when the address no longer resolves. */ }
+        }
+        return result;
+    }
+
+    private static JsonObject ContributionContext(PlanningSession state, PlanningSession probe, JsonObject? page, string purpose)
+    {
+        // Use the ordinary draft's exact imports, enclosing controls, groups,
+        // failure evidence and original clauses. The tentative anchor belongs
+        // only to the probe. No choice or inspection is persisted here.
+        var step = State(probe).CurrentStep!;
+        var context = Context(probe);
+        context["contributionScope"] = step.Scope;
+        if (step.OutputNames.Count == state.Requirements!.Outputs?.Count) context.Remove("publicOutputs");
+        if (state.Construction!.RevisionGuidance is { } revision) context["revisionGuidance"] = revision;
+        if (page is not null)
+        {
+            foreach (var key in new[] { "overallProgress", "nextDecision", "availableResults", "dependencyCheckpoints",
+                "acceptedRevision", "currentPlanFindings", "completionBlockers", "interfaces" })
+                if (page[key] is { } value) context[key] = value.DeepClone();
+            context.Remove("step");
+        }
+        else
+        {
+            if (context["step"] is JsonObject cursor)
+            {
+                // These are packing assumptions. Only the response tasks
+                // determine the operation selection and anchor kind.
+                if (step.Objective == CurrentBlock(state)!.Objective) cursor.Remove("objective");
+                if (step.ExpectedOutputs.SequenceEqual(CurrentBlock(state)!.ExpectedResults)) cursor.Remove("expectedOutputs");
+                foreach (var key in new[] { "baseHash", "discoveryComplete", "operationIds", "kind", "inputs" }) cursor.Remove(key);
+            }
+            if (step.DependencyTaskIds.Count > 0 && state.Plan is not null)
+                AddSelectedProducers(state, context, step, new TaskPlanSymbols(state.Plan),
+                    step.Inputs.SelectMany(TaskPlanCompiler.Values).ToArray());
+        }
+        var working = WorkingEvidence(state, purpose, out var history);
+        if (working is not null)
+        {
+            // Keep the most recent explicit batch, all prerequisite citations
+            // and selected branches. Other inspected contracts remain in the
+            // versioned staged directory, including after a navigation fallback.
+            var pinned = CurrentPrerequisiteAddresses(state);
+            pinned.UnionWith(state.Construction.InspectedEvidenceWindow ?? working.TakeLast(1).Select(pair => pair.Key).ToList());
+            pinned.UnionWith(step.SchemaPointers);
+            foreach (var key in working.Select(pair => pair.Key).Where(key => !pinned.Contains(key) &&
+                (key.StartsWith("contract:", StringComparison.Ordinal) || key.StartsWith("description:", StringComparison.Ordinal) ||
+                 key.StartsWith("port-page:", StringComparison.Ordinal) || key.StartsWith("schema-page:", StringComparison.Ordinal))).ToArray())
+                working.Remove(key);
+        }
+        context["evidence"] = working;
+        if (history?["values"] is JsonObject requested)
+            context["retainedEvidence"] = new JsonObject { ["values"] = requested.DeepClone() };
+        context.Remove("companionOperations");
+        context.Remove("interfacesDirectory");
+        context.Remove("reusableInterfaces");
+        context = CompactAcceptedProgressContext(context);
+        CompactAuthoringNavigation(context, compactCheckpoints: true);
+        return TrimNavigation(context);
+    }
+
+    // The block already gives the provider query its objective. Use the same
+    // focused request choices and durable metadata batch as normal discovery.
+    private static LLMRequest OfferInspection(PlanningSession state, LLMRequest navigation, ImplementationDecisionContract decision, string scope)
+    {
+        var probe = CloneTransitionState(state);
+        State(probe).CurrentStep = BlockStep(probe, scope);
+        var context = PlanningRepairPatch.RequestContext(navigation);
+        var descriptors = DecisionOperationPage(probe);
+        var known = KnownDiscoveryContracts(probe, descriptors, null);
+        var inspection = ContractInspectionOptions(probe, known, null);
+        if (inspection.Count > 0)
+        {
+            context["descriptors"] = descriptors;
+            context["contractInspection"] = inspection;
+        }
+        context["providerRequests"] = PresentedProviderRequests(probe);
+        if (DiscoveryReads(probe, context) is not { } reads) return navigation;
+        var branch = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("inspect")), ("scope", PlanningSchemas.Enum(scope)),
+            ("closeRequirementIds", decision.ClosingRequirements.IsEmpty ? EmptyArray() :
+                PlanningSchemas.Array(PlanningSchemas.Enum([.. decision.ClosingRequirements]), 0, PlanningOptimizationThresholds.Maximum(state, 4))),
+            ("outputNames", decision.Outputs.IsEmpty ? EmptyArray() : PlanningSchemas.Array(PlanningSchemas.Enum([.. decision.Outputs]), 0, decision.Outputs.Length)),
+            ("discoveryRequests", reads));
+        var schema = navigation.StructuredOutputSchema!.DeepClone().AsObject();
+        schema["properties"]!["step"]!["anyOf"]!.AsArray().Insert(0, branch);
+        var instructions = navigation.Prompt[..navigation.Prompt.LastIndexOf('\n')] +
+            "\nFor a missing interface, step.kind=inspect requests a provider page or one of the displayed contracts for this block. Use its focusId and explain the unmet dependency. Leave query null.";
+        var request = Request(instructions, context, PlanningSchemas.Compact(schema, preserveDescriptions: true), ImplementationPurpose);
+        var prepared = PlanningModelCalls.PrepareRequest(state, ImplementationPurpose, request.Prompt,
+            request.StructuredOutputSchema!.AsObject(), state.Construction!.Limits.DraftOutputTokens);
+        return ModelRequestAdmission.EstimateTokens(prepared) <= PlanningConstructionPhasePolicies.Resolve(state.Request, ImplementationPurpose).MaxInputTokens &&
+            PlanningContractValidation.ValidateSchema(prepared.StructuredOutputSchema!, strict: true).Count == 0
+            ? request : navigation;
+    }
+
+    internal static PlanningConstructionStep BlockStep(PlanningSession state, string scope, PlanningConstructionStep? step = null)
+    {
+        var block = CurrentBlock(state) ?? throw new PlanningConflictException("Implementation requires a retained business block.");
+        step ??= new() { Scope = scope };
+        step.Id = "step_" + (State(state).NextStep + 1);
+        step.BlockId = block.Id;
+        step.Objective = block.Objective;
+        step.RequirementIds = [.. block.RequirementIds];
+        step.ExpectedOutputs = [.. block.ExpectedResults];
+        step.DiscoveryProtocol = 2;
+        step.BaseHash = PlanningConstruction.Hash(state.Plan);
+        return step;
+    }
+
+    internal static (PlanningConstructionStep Step, PlanningConstructionResponse Proposal) ReadContribution(
+        PlanningSession state, LLMRequest request, JsonNode action)
+    {
+        var context = PlanningRepairPatch.RequestContext(request);
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        if (context["baseHash"]?.ToString() != baseline || context["contributionScope"]?.ToString() is not { } scope ||
+            State(state).CurrentStep is { } current && (current.Scope != scope || current.BaseHash != baseline))
+            throw new PlanningConflictException("The contribution lost its issued scope or checkpoint.");
+        var step = State(state).CurrentStep ?? BlockStep(state, scope);
+        var wire = action.DeepClone().AsObject();
+        var body = wire["extension"]!.AsObject();
+        body["scope"] = scope;
+        PlanningConstruction.RestoreTaskDeclarations(body);
+        var proposal = wire.Deserialize(ConstructionJsonContext.Default.PlanningConstructionResponse)!;
+        var extension = proposal.Extension!;
+        var tasks = TaskPlanRevisions.Tasks(new TaskScope { Tasks = extension.Tasks, Always = extension.Always }).ToArray();
+        if (tasks.Length == 0)
+            PlanningConstruction.Fail("CONSTRUCTION_STEP_INVALID", "/extension", "Contribute executable behavior or use the existing closure action.");
+        var operations = tasks.Select(task => task.Operation).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        foreach (var id in operations)
+            if (FindContract(state, id) is not { } original || !(context["operations"] as JsonArray ?? []).Any(view =>
+                view!["id"]?.ToString() == id && view["version"]?.ToString() == original.Version && view["hash"]?.ToString() == ContractHash(original)))
+                PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/operations", "The operation must match its exact allowed issued contract.");
+        if (State(state).CurrentStep is null)
+        {
+            step.CloseRequirementIds = (action["closeRequirementIds"] as JsonArray ?? []).Select(id => id!.ToString()).ToList();
+            if (scope == "/root")
+                step.OutputNames = extension.Outputs.Select(output => output.Name)
+                    .Union((proposal.Commitments ?? []).Select(claim => claim.Result?.Output).OfType<string>(), StringComparer.Ordinal).ToList();
+        }
+        step.OperationIds = operations;
+        step.Kind = extension.Tasks.Concat(extension.Always).Select(task => task.Kind).FirstOrDefault(kind => NestedControlKinds.Contains(kind))
+            ?? (operations.Count > 0 ? "operation" : tasks[0].Kind);
+        ValidateSelection(state, step);
+        ValidateSelectedCloseScopes(state, step);
+        if (extension.Complete && !ClosurePresentation(state, step).Complete)
+            PlanningConstruction.Fail("CONSTRUCTION_STEP_INVALID", "/extension/complete", "Claim only the requirements closed by this step.");
+        return (step, proposal);
+    }
+}

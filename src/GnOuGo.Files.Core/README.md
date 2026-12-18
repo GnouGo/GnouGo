@@ -9,3 +9,7 @@
 - `SweepAsync` retries abandoned writes and unlinks unheld objects after temporary expiry. A matching vault manifest authorizes physical deletion.
 
 File keys, names and grants are encrypted through the local KeyVault. File content is AES-256-GCM encrypted in 128 KiB frames beneath the storage directory. The HTTP adapter is distributed separately in GnOuGo.Files.Server.
+
+`CopyVerifiedAsync` returns the authenticated file identity, length and SHA-256
+after streaming and validating the stored contents. Publication passes
+`Stream.Null` to verify the object before exposing its download reference.

@@ -592,7 +592,15 @@ public sealed partial class JintSandbox
                     var scope = new HashSet<string>(bound, StringComparer.Ordinal);
                     foreach (var parameter in arrow.Params)
                         if (parameter is Identifier variable && variable.Name is not ("source" or "m")) scope.Add(variable.Name);
-                        else throw Unsatisfied("Mapping callbacks require plain local parameters.");
+                        else
+                        {
+                            var invalidParameter = InvalidProgram("Mapping callbacks require plain local parameters.");
+                            invalidParameter.Details!["mapping_failure_reason"] = "invalid_callback_parameter";
+                            invalidParameter.Details["mapping_node_kind"] = parameter.Type.ToString();
+                            invalidParameter.Details["script_start"] = parameter.Start;
+                            invalidParameter.Details["script_length"] = parameter.End - parameter.Start;
+                            throw invalidParameter;
+                        }
                     Check(arrow.Body, scope, depth + 1); return;
                 case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier method } call } invocation:
                     var permitted = call.Object is Identifier { Name: "m" } ? MappingHelpers.Contains(method.Name) || !learned && method.Name is "lookup" or "atIndex" :
@@ -610,6 +618,13 @@ public sealed partial class JintSandbox
                     Check(lambda, bound, depth + 1);
                     foreach (var argument in callLambda.Arguments) Check(argument, bound, depth + 1);
                     return;
+                case CallExpression { Callee: Identifier callee } local when learned && bound.Contains(callee.Name):
+                    var localCall = InvalidProgram("Local parameters cannot be called. Inline the projection or map the observed values with an expression-only arrow.");
+                    localCall.Details!["mapping_failure_reason"] = "local_function_call";
+                    localCall.Details["mapping_node_kind"] = local.Type.ToString();
+                    localCall.Details["script_start"] = local.Start;
+                    localCall.Details["script_length"] = local.End - local.Start;
+                    throw localCall;
                 case BinaryExpression binary when binary.Operator is Acornima.Operator.StrictEquality or Acornima.Operator.StrictInequality or Acornima.Operator.LogicalOr or Acornima.Operator.LogicalAnd:
                     if (learned && (!Control(binary.Left) || !Control(binary.Right)))
                     {
@@ -688,7 +703,7 @@ public sealed partial class JintSandbox
                         if (expression[offset] != '\\') continue;
                         var escape = expression[++offset];
                         if (escape is '\\' or '\'' or '"' or '/' or 'b' or 'f' or 'n' or 'r' or 't' or 'v' or '0' or 'x' or 'u' or '\r' or '\n') continue;
-                        var error = InvalidProgram("A regex argument contains a JavaScript escape that discards its backslash; use an explicitly escaped pattern string.", helper: name);
+                        var error = InvalidProgram("A regex argument contains a JavaScript escape that discards its backslash. For nonblank text use m.test(m.trim(value),'.'). Otherwise encode each regex backslash twice in JavaScript and four times in JSON.", helper: name);
                         error.Details!["mapping_failure_reason"] = "lost_regex_escape";
                         error.Details!["script_start"] = offset - 1;
                         error.Details["script_length"] = 2;

@@ -103,7 +103,7 @@ internal static partial class PlanningCompactConstruction
             var groupScopes = candidateGroup ? candidate.OpenScopes : construction.OpenScopes;
             var path = "/groups/" + id + "/body";
             if (groupPlan?.Groups.SingleOrDefault(g => g.Id == id) is { } group &&
-                !groupScopes.Any(s => s == path || s.StartsWith(path + "/", StringComparison.Ordinal)))
+                !GroupBodyOpen(groupScopes, id))
                 (candidateGroup ? candidateInterfaces : acceptedInterfaces)[path + "/always"] = group.Body.Outputs.Select(o => o.Value).ToArray();
         }
         var bindings = ImportRequests(imports);

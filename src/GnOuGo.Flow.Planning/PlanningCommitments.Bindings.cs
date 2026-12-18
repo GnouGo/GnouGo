@@ -78,8 +78,7 @@ internal sealed class CommitmentBindings
                     return iteration.Owner?.Items is { } items && iteration.Parent is not null
                         ? Trace(items, iteration.Parent, new string?[] { null }.Concat(path).ToArray(), operation, port) : Evidence.Unknown;
                 case "input":
-                    var root = scope; while (root.Parent is not null) root = root.Parent;
-                    var group = _plan.Groups.SingleOrDefault(g => ReferenceEquals(g.Body, root.Source));
+                    var group = scope.Group;
                     if (group is null) return Evidence.Disconnected;
                     var callers = _reached.Values.Where(o => o.Task.Kind == "call" && o.Task.Group == group.Id).ToArray();
                     if (callers.Length != 1 || callers[0].Conditional) return Evidence.Unknown;

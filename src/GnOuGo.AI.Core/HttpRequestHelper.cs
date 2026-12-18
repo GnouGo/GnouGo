@@ -276,25 +276,29 @@ public static class HttpRequestHelper
                     previous.StreamFailure is null && previous.ProviderErrorCode is null;
                 if (confirmedOnly && previous.Status is not null && (previous.Body is null || previous.Failure is not null))
                     throw new InvalidOperationException("A confirmed HTTP response requires a complete durably recorded body and outcome.");
+                var overload = context?.RetryInterruptedPlanning == true && InterruptedPlanningGeneration.IsOverload(state, previous);
                 if (streaming && previous.ObservedStatus is >= 200 and < 300 &&
-                    (previous.ProtocolComplete != true || previous.AssembledBody is null) && !independent)
+                    (previous.ProtocolComplete != true || previous.AssembledBody is null) && !independent && !overload)
                 {
                     var incomplete = new HttpRequestException("The native stream is incomplete; exact receipt recovery is required before independent generation.", originalFailure);
+                    var failureKind = previous.TerminationStatus == "provider_error" && previous.ProviderErrorCode is { } providerCode
+                        ? LLMProviderFailureClassifier.ClassifyStreamError(providerCode)
+                        : previous.Failure == "timeout" ? LLMProviderFailureKind.Timeout : LLMProviderFailureKind.Transport;
                     incomplete.Data[ExceptionRetryMetadataKey] = new LLMHttpRetryMetadata(state.Attempts.Count, false, null,
-                        previous.Failure == "timeout" ? LLMProviderFailureKind.Timeout : LLMProviderFailureKind.Transport, previous.ProviderErrorCode, FailurePhase: previous.FailurePhase ?? "response_body", PhysicalRequestId: previous.Id, ProviderRequestIdHash: previous.ProviderRequestIdHash);
+                        failureKind, previous.ProviderErrorCode, FailurePhase: previous.FailurePhase ?? "response_body", PhysicalRequestId: previous.Id, ProviderRequestIdHash: previous.ProviderRequestIdHash);
                     throw incomplete;
                 }
                 var response = previous.Status is { } code ? Restore(previous, code) : null;
                 var classification = response is null ? null : LLMProviderFailureClassifier.ClassifyResponse(response.StatusCode, previous.Body ?? "", permanentFirst: true);
-                var uncertain = response is null;
+                var uncertain = response is null && !overload;
                 var providerDelay = previous.ProviderRetryDelay ?? (response is null ? null : ProviderRetryDelay.Read(response.Headers, previous.CompletedAtUtc ?? utcNow()));
                 var retryAfter = providerDelay?.Remaining(utcNow());
                 var retryable = response is not null
                     ? safeToRepeat && (confirmedOnly ? ConfirmedTransient(response.StatusCode, classification!, retryAfter)
                         : IsRetryableStatus(response.StatusCode) && classification!.Kind is not (LLMProviderFailureKind.QuotaOrBilling or LLMProviderFailureKind.Authentication or LLMProviderFailureKind.Authorization))
-                    : independent || !streaming && !confirmedOnly && safeToRepeat && previous.Failure is null or "transport" or "timeout";
+                    : overload || independent || !streaming && !confirmedOnly && safeToRepeat && previous.Failure is null or "transport" or "timeout";
                 var exhausted = state.Attempts.Count >= retryPolicy.MaxAttempts || uncertain &&
-                    state.Attempts.Count(a => a.Status is null) > retryPolicy.MaxUncertainRetries;
+                    state.Attempts.Count(a => a.Status is null && !InterruptedPlanningGeneration.IsOverload(state, a)) > retryPolicy.MaxUncertainRetries;
                 var delay = !retryable || exhausted || response?.IsSuccessStatusCode == true ? TimeSpan.Zero : previous.NotBefore is { } due ? due - utcNow() : retryAfter ?? CalculateJitterDelay(retryPolicy, state.Attempts.Count, jitter);
                 if (delay < TimeSpan.Zero) delay = TimeSpan.Zero;
                 var waitReserved = previous.NotBefore is not null && previous.WaitReserved != false;
@@ -304,12 +308,13 @@ public static class HttpRequestHelper
                     (previous.IndependentGenerationDurationExhausted == true || IndependentRemaining() <= delay);
                 exhausted |= durationExhausted;
                 var metadata = new LLMHttpRetryMetadata(state.Attempts.Count, retryable && exhausted, ToMilliseconds(providerDelay?.Remaining(providerDelay.ObservedAtUtc)),
-                    classification?.Kind ?? (previous.Failure == "permanent" ? LLMProviderFailureKind.Unknown : previous.Failure == "timeout" ? LLMProviderFailureKind.Timeout : LLMProviderFailureKind.Transport), classification?.SafeProviderCode,
+                    classification?.Kind ?? (overload ? LLMProviderFailureKind.ServiceUnavailable : previous.Failure == "permanent" ? LLMProviderFailureKind.Unknown : previous.Failure == "timeout" ? LLMProviderFailureKind.Timeout : LLMProviderFailureKind.Transport), classification?.SafeProviderCode ?? previous.ProviderErrorCode,
                     providerDelay?.NotBeforeUtc ?? previous.NotBefore, previous.FailurePhase ?? (previous.Status >= 400 ? "provider_rejection" : null), previous.Id, previous.ProviderRequestIdHash);
                 var decision = response?.IsSuccessStatusCode == true ? CompletedDecision :
                     durationExhausted ? "blocked; captured generation duration exhausted" :
                     uncertain && confirmedOnly && !independent ? "blocked; uncertain outcome" :
                     !retryable ? "blocked; nonretryable outcome" : exhausted ? "blocked; captured retry allowance exhausted" :
+                    overload ? InterruptedPlanningGeneration.RetryDecision :
                     independent ? "abandoned; independent tool-free generation retry" : "retry; captured transient-response policy";
                 if (retryable && exhausted && previous.NotBefore is null && (providerDelay is not null || delay > TimeSpan.Zero))
                 {
@@ -390,7 +395,9 @@ public static class HttpRequestHelper
             try
             {
                 timeout.Token.ThrowIfCancellationRequested();
+                if (context is not null) attempt.SendInvokedAtUtc = utcNow();
                 received = await http.SendAsync(request, context is null && !streaming ? completionOption : HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                if (context is not null) attempt.HeadersReceivedAtUtc = utcNow();
                 attempt.ObservedStatus = (int)received.StatusCode;
                 if (!received.IsSuccessStatusCode) attempt.FailurePhase = "provider_rejection";
                 attempt.ProviderRetryDelay = ProviderRetryDelay.Read(received.Headers, utcNow());
@@ -462,7 +469,7 @@ public static class HttpRequestHelper
             catch (Exception ex) when (streaming && ex is IOException or InvalidDataException or JsonException)
             {
                 originalFailure = ex;
-                if (ex is InvalidDataException or JsonException) attempt.StreamFailure = "invalid_protocol";
+                if (ex is InvalidDataException or JsonException) attempt.StreamFailure = attempt.TerminationStatus == "provider_error" ? "provider_error" : "invalid_protocol";
                 attempt.Failure = ct.IsCancellationRequested ? "cancelled" : "transport";
             }
             catch (HttpRequestException ex)

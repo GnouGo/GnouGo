@@ -178,6 +178,9 @@ public sealed class CompactRequirementClosureReselectionTests
         authority.RevisionScope = authority.EditablePaths!;
         authority.Diagnostics = authority.Construction.Candidate.Diagnostics;
         var request = PlanningConstruction.RepairRequest(state, authority);
+        Assert.Equal("null", request.StructuredOutputSchema!["properties"]!["reselectStep"]!["type"]!.ToString());
+        Assert.Contains("outside the issued slots", request.Prompt);
+        Assert.DoesNotContain("reselectStep may give", request.Prompt);
         Assert.True(PlanningRepairPatch.Issued(request.StructuredOutputSchema!.AsObject()));
         Assert.Equal("null", request.StructuredOutputSchema!["properties"]!["reselectStep"]!["type"]!.ToString());
         var slot = Assert.Single(PlanningRepairPatch.RequestContext(request)["repair"]!["slots"]!.AsArray())!;

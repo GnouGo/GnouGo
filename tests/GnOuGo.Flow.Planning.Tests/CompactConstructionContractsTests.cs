@@ -29,6 +29,60 @@ public sealed class CompactConstructionContractsTests
     }
 
     [Fact]
+    public void OpaqueMcpDraftBindsTheWholeResultWithoutOfferingEmptyDirectories()
+    {
+        var state = State();
+        var original = Assert.Single(state.Discovery!.Resolved);
+        original.OutputSchema.Clear();
+        var hash = PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(original, PlanningJsonContext.Default.PlanningCapability));
+        var request = PlanningConstruction.DraftRequest(state, repair: false);
+        var view = Assert.Single(PlanningRepairPatch.RequestContext(request)["operations"]!.AsArray())!;
+        Assert.NotNull(view["opaqueResultBinding"]);
+        Assert.Contains("port=null", view["opaqueResultBinding"]!.ToString(), StringComparison.Ordinal);
+        Assert.Contains("transform extract", view["opaqueResultBinding"]!.ToString(), StringComparison.Ordinal);
+        Assert.Equal(hash, view["hash"]!.ToString());
+        Assert.Null(view["outputDirectory"]);
+        Assert.Null(view["outputSchemaDirectory"]);
+        Assert.Null(view["outputs"]);
+        Assert.Empty(TaskOperations.Describe(original).Outputs);
+
+        var typed = Assert.Single(PlanningCompactConstruction.ContractViews(State()))!;
+        Assert.Null(typed["opaqueResultBinding"]);
+        Assert.NotNull(typed["outputDirectory"]);
+        Assert.NotNull(typed["outputSchemaDirectory"]);
+        Assert.Equal("result", Assert.Single(typed["outputs"]!.AsArray())!["name"]!.ToString());
+    }
+
+    [Fact]
+    public void ClosedAlternativeLimitsNewExportsToItsRemainingNames()
+    {
+        var state = State();
+        var value = new TaskValue { Kind = "boolean", Boolean = true };
+        var task = new PlanTask { Id = "choice", Kind = "conditional", Objective = "Report the observed state",
+            Condition = value, Body = new() { Outputs = [new("done", value)] },
+            Otherwise = new() { Outputs = [new("done", value), new("status", value)] } };
+        state.Plan = new() { Root = new() { Tasks = [task] } };
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.Scope = "/tasks/choice/body";
+        step.BaseHash = PlanningConstruction.Hash(state.Plan);
+        state.Construction.OpenScopes = ["/root", step.Scope];
+        static JsonNode?[] Outputs(PlanningSession state)
+        {
+            var alternatives = PlanningCompactConstruction.DraftSchema(state, out _, direct: true)["properties"]!["extension"]!["anyOf"]!;
+            var fields = alternatives.AsArray().OfType<JsonObject>().Where(item => item["properties"] is not null)
+                .Select(item => item["properties"]!["outputs"]).ToArray();
+            Assert.NotEmpty(fields);
+            return fields;
+        }
+        Assert.All(Outputs(state), field => Assert.Equal("status",
+            Assert.Single(field!["items"]!["properties"]!["name"]!["enum"]!.AsArray())!.ToString()));
+        task.Body.Outputs.Add(new("status", value));
+        Assert.All(Outputs(state), field => Assert.Null(field));
+        state.Construction.OpenScopes.Add("/tasks/choice/otherwise");
+        Assert.All(Outputs(state), field => Assert.Equal("#/$defs/scopeOutput", field!["items"]!["$ref"]!.ToString()));
+    }
+
+    [Fact]
     public void IntermediateControlDerivesCommitmentsFromContributedOperations()
     {
         var state = State();

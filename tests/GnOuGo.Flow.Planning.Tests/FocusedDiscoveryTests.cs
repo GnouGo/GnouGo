@@ -65,6 +65,7 @@ public sealed class FocusedDiscoveryTests
         var page = PlanningCompactConstruction.ProviderRequestPage(state, 0, 4);
         var other = page["items"]!.AsArray().Single(row => row!["focusId"]!.ToString() == focuses[1].Id)!;
         Assert.Equal(canList, other["canRequestPage"]!.GetValue<bool>());
+        Assert.Equal(!canList, PlanningCompactConstruction.CanReportCapabilityGap(state));
         if (!canList)
         {
             Assert.Equal(9, other["resultCount"]!.GetValue<int>());
@@ -78,6 +79,29 @@ public sealed class FocusedDiscoveryTests
         }
         Assert.Empty(state.Discovery.Resolved);
         Assert.Equal(1, source.Reads);
+    }
+
+    [Fact]
+    public async Task DiscoveryCanSuspendForAMissingEffectBeforeAnyDraft()
+    {
+        var source = new Source("archive", 1);
+        var (state, runtime) = Ready(source);
+        var catalog = Assert.IsType<CapabilityDiscovery>(runtime.Capabilities);
+        var snapshot = await catalog.CaptureAsync(source.Id, Ct);
+        var focus = PlanningDiscoveryFocus.Choices(state)[0];
+        state.Discovery.Pages = [catalog.ReadPage(snapshot, null, focus.Query) with
+        { FocusId = focus.Id, SnapshotVersion = new string('a', 64) }];
+        var step = state.Construction!.Compact!.CurrentStep!;
+        runtime.Respond = (request, _) => new() { Json = PlanningCorpus.Transport(new JsonObject
+        {
+            ["capabilityGap"] = new JsonObject { ["requirementId"] = step.RequirementIds[0], ["missingEffect"] = "Publish a verified object.",
+                ["compositionConsidered"] = "The archive can read inputs. Local transformation has no external publication effect." }
+        }, request.StructuredOutputSchema!.AsObject(), request.StructuredOutputSchema.AsObject()) };
+        state = await Advance(state, runtime);
+        Assert.Equal(PlanningStatus.Clarification, state.Status);
+        Assert.Equal("capability_gap", Assert.Single(state.PendingQuestions!).Id);
+        Assert.Contains(state.Diagnostics, issue => issue.Code == "DISCOVERY_CAPABILITY_GAP");
+        Assert.Empty(state.Construction!.Checkpoints);
     }
 
     [Fact]

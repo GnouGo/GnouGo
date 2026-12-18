@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Expressions;
 using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
 using GnOuGo.Flow.Planning.Capabilities;
 
 namespace GnOuGo.Flow.Planning;
@@ -148,6 +149,39 @@ internal static partial class PlanningCompactConstruction
         return page;
     }
 
+    // Read only a linked local continuation for a selected producer or a
+    // directory the decision already inspected. Recovery never re-queries a
+    // provider, promotes a descriptor to a contract or selects a business action.
+    internal static PlanningSession? PrepareDiscoveryPage(PlanningSession state, out string? address)
+    {
+        address = null;
+        if (state.PendingCall is not null || state.EditablePaths is not null || state.ApprovedHash is not null ||
+            state.Diagnostics.Any(d => d.Required) || state.Construction is not { Candidate: null,
+                Compact.CurrentStep: { PendingDiscovery: null, DiscoveryComplete: false } step } construction ||
+            step.BaseHash != PlanningConstruction.Hash(state.Plan)) return null;
+        var directory = construction.InspectedEvidenceWindow?.Any(key => key.StartsWith("page:operations:", StringComparison.Ordinal)) == true;
+        if (!directory && step.InputTaskIds.Count <= CompactContractDescriptorPageSize) return null;
+        var context = DiscoveryContext(state);
+        address = context["describedOperations"]?["next"]?.ToString() ??
+            (directory ? context["directoryEvidence"]?["operations"]?.ToString() : null);
+        if (address is not { } link || !link.StartsWith("page:operations:", StringComparison.Ordinal) ||
+            construction.Evidence?.ContainsKey(link) == true ||
+            construction.EvidenceRequests.Contains(PlanningConstruction.EvidenceBatchFingerprint(state, [link]))) return null;
+        var schema = CompactDiscoverySchema(state, context);
+        if (schema["properties"]?["evidenceRequests"]?["anyOf"] is not JsonArray alternatives ||
+            !alternatives.Any(option => option?["items"]?["enum"] is JsonArray values && values.Any(value => value?.ToString() == link)))
+            return null;
+        var probe = CloneTransitionState(state);
+        PlanningConstruction.LoadEvidence(probe, [link], purpose: DiscoveryPurpose, issuedDiscoverySchema: schema);
+        var next = DiscoveryRequest(probe);
+        var prepared = PlanningModelCalls.PrepareRequest(probe, DiscoveryPurpose, next.Prompt,
+            next.StructuredOutputSchema!.AsObject(), construction.Limits.DraftOutputTokens);
+        if (ModelRequestAdmission.EstimateTokens(prepared) > PlanningConstructionInputPolicy.EffectiveLimit(state.Request, DiscoveryPurpose))
+            return null;
+        PlanningConstruction.AdmitEvidenceFollowup(probe, prepared, DiscoveryPurpose);
+        return probe;
+    }
+
     private static JsonObject? DecisionOperationPage(PlanningSession state)
     {
         var page = ContractDescriptorPage(state);
@@ -159,12 +193,22 @@ internal static partial class PlanningCompactConstruction
     // Names summarize a bounded selection from the current provider response.
     // The menu fingerprint binds every offered name to its original source and
     // version. An ambiguous name remains available only by exact operation ID.
+    private static IEnumerable<CapabilitySummary> BindableDescriptors(PlanningSession state, Dictionary<string, PlanningCapability> known) =>
+        InspectionCandidates(state).Where(candidate =>
+            known.TryGetValue(candidate.Operation!.Id, out var contract) && CanBindDescriptor(state, contract, candidate));
+
     private static JsonObject? DiscoveryNameMenu(PlanningSession state, out Dictionary<string, string> operations)
     {
         operations = new(StringComparer.Ordinal);
         var step = State(state).CurrentStep!;
         var candidates = DescriptorCandidates(state, PlanningDiscoveryFocus.VisiblePages(state)
             .Where(page => page.Query == step.Objective && page.ProducedArtifactKind is null)).ToArray();
+        // Focused provider queries can differ from the block objective. Reuse
+        // only exact, already resolved interfaces when no literal menu exists.
+        var resolved = candidates.All(candidate => candidate.SourceId == "runtime");
+        if (resolved)
+            candidates = BindableDescriptors(state, KnownOperationContracts(state)
+                .ToDictionary(contract => TaskOperations.Describe(contract).Id, StringComparer.Ordinal)).ToArray();
         if (candidates.Length == 0) return null;
         var retained = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
             .ToLookup(contract => TaskOperations.Describe(contract).Id, StringComparer.Ordinal);
@@ -178,7 +222,7 @@ internal static partial class PlanningCompactConstruction
         foreach (var candidate in CapabilityRelevance.Rank(unique, CapabilityRelevance.Query(step.Objective)).Take(12))
         {
             var operation = candidate.Operation!;
-            descriptions[candidate.Name] = BoundedDescription(operation.Description, 96);
+            descriptions[candidate.Name] = resolved ? operation.Id : BoundedDescription(operation.Description, 96);
             if (System.Text.Encoding.UTF8.GetByteCount(descriptions.ToJsonString()) > 1536)
             { descriptions.Remove(candidate.Name); continue; }
             operations.Add(candidate.Name, operation.Id);
@@ -332,19 +376,20 @@ internal static partial class PlanningCompactConstruction
         return hash;
     }
 
-    private static JsonObject? DiscoveryEvidence(PlanningSession state)
+    private static JsonObject? DiscoveryEvidence(PlanningSession state, out JsonObject? directory)
     {
-        var evidence = state.Construction!.Evidence?.DeepClone().AsObject();
+        var evidence = WorkingEvidence(state, DiscoveryPurpose, out directory);
         if (evidence is null) return evidence;
         var prerequisiteAddresses = CurrentPrerequisiteAddresses(state);
-        var schema = new JsonObject { ["description"] = DescriptionKnowledgePrefix +
-            DescriptionKnowledgeHash(DescriptionKnowledge(state, state.Discovery.Pages.Count)) };
+        JsonObject? schema = null;
         foreach (var (address, original) in evidence.ToArray())
         {
             if (!address.StartsWith("description:", StringComparison.Ordinal) || original is not JsonObject page ||
-                prerequisiteAddresses.Contains(address) || !state.Construction.EvidenceRequests.Contains(
+                prerequisiteAddresses.Contains(address) || !state.Construction!.EvidenceRequests.Contains(
                     PlanningConstruction.EvidenceBatchFingerprint(state, [address]), StringComparer.Ordinal)) continue;
             var response = new JsonObject { ["evidenceRequests"] = new JsonArray(address) };
+            schema ??= new JsonObject { ["description"] = DescriptionKnowledgePrefix +
+                DescriptionKnowledgeHash(DescriptionKnowledge(state, state.Discovery.Pages.Count)) };
             if (DescriptionReadKey(state, schema, response) is not { } readKey ||
                 state.Construction.EvidenceRequests.Contains(readKey, StringComparer.Ordinal) ||
                 State(state).FailedActions.Any(action => action.EndsWith(":" + readKey, StringComparison.Ordinal)) ||
@@ -529,18 +574,23 @@ internal static partial class PlanningCompactConstruction
         if (displayed.Count == 0) return null;
         var candidates = InspectionCandidates(state).Where(c => displayed.Contains((c.Operation!.Id, c.Version)))
             .ToDictionary(c => (c.Operation!.Id, c.Version));
-        var focus = PlanningDiscoveryFocus.Enabled(state) ? PlanningDiscoveryFocus.Choices(state)[0].Id : null;
         var matches = new JsonArray();
         foreach (var contract in KnownOperationContracts(state))
         {
             var id = TaskOperations.Describe(contract).Id;
-            if (!candidates.TryGetValue((id, contract.Version), out var candidate) || !PlanningDiscoveryContext.MatchesDescriptor(contract, candidate) ||
-                PlanningDiscoveryFocus.Failure(state, candidate.SourceId, PlanningDiscoveryFocus.Query(state, focus), focus) is not null) continue;
+            if (!candidates.TryGetValue((id, contract.Version), out var candidate) || !CanBindDescriptor(state, contract, candidate)) continue;
             var address = "contract:" + ContractIdentity(id, contract.Version);
             if (state.Construction!.Evidence?.ContainsKey(address) == true) continue;
             matches.Add((JsonNode)new JsonObject { ["id"] = id, ["version"] = contract.Version, ["hash"] = ContractHash(contract), ["evidence"] = address });
         }
         return matches.Count > 0 ? new JsonObject { ["items"] = matches } : null;
+    }
+
+    private static bool CanBindDescriptor(PlanningSession state, PlanningCapability contract, CapabilitySummary candidate)
+    {
+        var focus = PlanningDiscoveryFocus.Enabled(state) ? PlanningDiscoveryFocus.Choices(state)[0].Id : null;
+        return contract.Version == candidate.Version && PlanningDiscoveryContext.MatchesDescriptor(contract, candidate) &&
+            PlanningDiscoveryFocus.Failure(state, candidate.SourceId, PlanningDiscoveryFocus.Query(state, focus), focus) is null;
     }
 
     private static JsonArray ContractInspectionOptions(PlanningSession state, JsonObject? known, JsonObject? describedOperations)
@@ -568,7 +618,7 @@ internal static partial class PlanningCompactConstruction
             }).ToArray());
     }
 
-    private static JsonObject CompactDiscoverySchema(PlanningSession state)
+    private static JsonObject? DiscoveryReads(PlanningSession state, JsonObject context)
     {
         var requests = PresentedProviderRequests(state)?["items"]?.AsArray() ?? [];
         IEnumerable<JsonNode?> visible = requests;
@@ -578,7 +628,6 @@ internal static partial class PlanningCompactConstruction
                 .DistinctBy(item => (item!["sourceId"]!.ToString(), item["cursor"]?.ToString(), item["focusId"]?.ToString())).ToArray();
             if (supplied.Length > 0) visible = supplied;
         }
-        var context = DiscoveryContext(state);
         var available = visible.Where(request => (request!["canRequestPage"] ?? request["available"])!.GetValue<bool>())
             .Concat(AvailableSourceDirectoryRequests(state, context)).DistinctBy(row =>
                 (row!["sourceId"]!.ToString(), row["cursor"]?.ToString(), row["focusId"]?.ToString()));
@@ -614,53 +663,55 @@ internal static partial class PlanningCompactConstruction
             }
             alternatives.Add((JsonNode)branch);
         }
+        return alternatives.Count == 0 ? null : PlanningSchemas.Array(alternatives.Count == 1
+            ? alternatives[0]!.DeepClone().AsObject() : new JsonObject { ["anyOf"] = alternatives },
+            1, PlanningOptimizationThresholds.Maximum(state, 2));
+    }
+
+    private static JsonObject CompactDiscoverySchema(PlanningSession state, JsonObject context)
+    {
+        var groups = PresentedGroups(state, context);
+        var maximum = PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft);
+        var localKinds = TaskKinds.Where(kind => kind is not ("operation" or "call" or "close")).ToArray();
+        var composedKinds = localKinds.Where(SupportsBusinessFragment).ToArray();
+        var branches = new JsonArray();
+        AddBinding(["operation"], Strings(state, 1, maximum), OptionalGroup());
+        if (!groups.IsEmpty) AddBinding(["call"], Strings(state, 0, maximum), PlanningSchemas.Enum([.. groups]));
+        AddBinding(localKinds, EmptyArray(), PlanningSchemas.Type("null"));
+        AddBinding(composedKinds, Strings(state, 1, maximum), OptionalGroup());
+        if (!groups.IsEmpty) AddBinding(composedKinds, EmptyArray(), PlanningSchemas.Enum([.. groups]));
+        if (DiscoveryCloseCanProgress(state))
+            AddBinding(["close"], EmptyArray(), PlanningSchemas.Type("null"), ClosurePresentation(state).CloseScope
+                ? PlanningSchemas.Array(PlanningSchemas.Enum(State(state).CurrentStep!.Scope), 0, 1) : EmptyArray());
+
         var schema = PlanningSchemas.Object(
-            ("operationIds", PlanningSchemas.Nullable(Strings(state, 1, PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft)))),
-            ("discoveryRequests", alternatives.Count == 0 ? PlanningSchemas.Type("null") : PlanningSchemas.Nullable(
-                PlanningSchemas.Array(alternatives.Count == 1 ? alternatives[0]!.DeepClone().AsObject() : new JsonObject { ["anyOf"] = alternatives }, 1, PlanningOptimizationThresholds.Maximum(state, 2)))),
-            ("evidenceRequests", PlanningSchemas.Nullable(PlanningSchemas.Array(Text(state, 2048), 1,
-                8))),
+            ("discoveryRequests", DiscoveryReads(state, context) is { } reads ? PlanningSchemas.Nullable(reads) : PlanningSchemas.Type("null")),
+            ("evidenceRequests", PlanningSchemas.Nullable(PlanningSchemas.Array(Text(state, 2048), 1, 8))),
             ("reselectStep", CanReselectDiscovery(state) ? PlanningSchemas.Nullable(new JsonObject { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 512 }) : PlanningSchemas.Type("null")),
-            ("clarifications", PlanningSchemas.Nullable(PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request)))));
+            ("clarifications", PlanningSchemas.Nullable(PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request)))),
+            ("binding", PlanningSchemas.Nullable(new JsonObject { ["anyOf"] = branches })));
+
+        JsonObject OptionalGroup() => groups.IsEmpty ? PlanningSchemas.Type("null") : PlanningSchemas.Nullable(PlanningSchemas.Enum([.. groups]));
+        void AddBinding(string[] kinds, JsonObject operations, JsonObject group, JsonObject? closes = null) =>
+            branches.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum(kinds)), ("operationIds", operations),
+                ("groupId", group), ("closeScopes", closes ?? PlanningSchemas.Type("null"))));
+        if (CanReportCapabilityGap(state))
         {
-            schema["properties"]!.AsObject().Remove("operationIds");
-            schema["required"]!.AsArray().RemoveAt(0);
-            var binding = new JsonObject { ["anyOf"] = new JsonArray(
-                    PlanningSchemas.Object(("kind", PlanningSchemas.Enum("operation")),
-                        ("operationIds", Strings(state, 1, PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft))), ("groupId", PlanningSchemas.Nullable(Text(state, 96)))),
-                    PlanningSchemas.Object(("kind", PlanningSchemas.Enum("call")),
-                        ("operationIds", Strings(state, 0, PlanningOptimizationThresholds.Maximum(state, state.Construction.Limits.MaxTasksPerDraft))), ("groupId", Text(state, 96))),
-                    PlanningSchemas.Object(("kind", PlanningSchemas.Enum(TaskKinds.Where(kind => kind is not ("operation" or "call") &&
-                        (kind != "close" || DiscoveryCloseCanProgress(state))).ToArray())),
-                        ("operationIds", Strings(state, 0, 0)), ("groupId", PlanningSchemas.Type("null")))) };
-            {
-                var branches = binding["anyOf"]!.AsArray();
-                branches[2]!["properties"]!["kind"] = PlanningSchemas.Enum(TaskKinds.Where(kind => kind is not ("operation" or "call" or "close")).ToArray());
-                branches.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum(TaskKinds.Where(kind => SupportsBusinessFragment(kind) && kind is not ("operation" or "call")).ToArray())),
-                    ("operationIds", Strings(state, 1, PlanningOptimizationThresholds.Maximum(state, state.Construction.Limits.MaxTasksPerDraft))), ("groupId", PlanningSchemas.Nullable(Text(state, 96)))));
-                branches.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum(TaskKinds.Where(kind => SupportsBusinessFragment(kind) && kind is not ("operation" or "call")).ToArray())),
-                    ("operationIds", EmptyArray()), ("groupId", Text(state, 96))));
-                foreach (var branch in branches.OfType<JsonObject>())
-                {
-                    branch["properties"]!["closeScopes"] = PlanningSchemas.Type("null");
-                    branch["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("closeScopes"));
-                }
-                if (DiscoveryCloseCanProgress(state))
-                {
-                    var selected = State(state).CurrentStep!;
-                    branches.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("close")), ("operationIds", EmptyArray()),
-                        ("groupId", PlanningSchemas.Type("null")), ("closeScopes", ClosurePresentation(state).CloseScope
-                            ? PlanningSchemas.Array(PlanningSchemas.Enum(selected.Scope), 0, 1) : EmptyArray())));
-                }
-            }
-            schema["properties"]!["binding"] = PlanningSchemas.Nullable(binding);
-            schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("binding"));
+            schema["properties"]!["capabilityGap"] = PlanningSchemas.Nullable(PlanningSchemas.Object(
+                ("requirementId", PlanningSchemas.Enum(State(state).CurrentStep!.RequirementIds.ToArray())),
+                ("missingEffect", Text(state, 512)), ("compositionConsidered", Text(state, 768))));
+            schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("capabilityGap"));
         }
         schema["description"] = DescriptionKnowledgePrefix + DescriptionKnowledgeHash(DescriptionKnowledge(state, state.Discovery.Pages.Count));
         ConstrainDiscoveryEvidence(state, context, schema);
         ConstrainReselectionSchema(state, schema);
         return schema;
     }
+
+    internal static bool CanReportCapabilityGap(PlanningSession state) =>
+        PlanningDiscoveryFocus.Enabled(state) && State(state).CurrentStep!.RequirementIds.Count > 0 &&
+        state.Discovery.Sources.Count > 0 && state.Discovery.Sources.All(source =>
+            PlanningDiscoveryFocus.CompleteDirectoryCount(state, source.Id) is not null);
 
     private static IEnumerable<JsonObject> AvailableSourceDirectoryRequests(PlanningSession state, JsonObject context)
     {

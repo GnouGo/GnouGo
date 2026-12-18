@@ -34,84 +34,140 @@ public sealed partial class HybridWorkflowPlanner
             { await IndexConstructionIntentAsync(state, runtime, sourcePage, ct); return; }
         if (!PlanningCompactConstruction.IntentDeclarationsComplete(construction.Compact))
             throw new PlanningConflictException("Complete the captured original interface declarations before generation or review.");
-        if (construction.Candidate is { } candidate)
+        // Drain only continuations proved by this session. A pending request
+        // belongs to its original phase and always goes through receipt recovery.
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        while (true)
         {
-            if (candidate.BaseHash != PlanningConstruction.Hash(state.Plan)) throw new PlanningConflictException("The candidate baseline changed.");
-            if (HasPendingBusinessReconsideration(state))
-            { await ReviewConstructionAsync(state, runtime, candidate.Extension.Complete, ct); return; }
-            if (candidate.Diagnostics.Count > 0) { await CorrectConstructionAsync(state, runtime, ct); return; }
-            if (NeedsBusinessReview(state, candidate) && !ConstructionBusinessReviewValid(state, candidate, candidate.Extension.Complete))
+            ct.ThrowIfCancellationRequested();
+            construction = state.Construction!;
+            var compact = construction.Compact!;
+            if (construction.Candidate is { } candidate)
             {
-                if (candidate.Extension.Complete)
-                    PlanningInspection.Record(state, PlanningConstruction.LocalPurpose, "skipped", "The complete workflow receives the mandatory global review directly.");
-                await ReviewConstructionAsync(state, runtime, candidate.Extension.Complete, ct); return;
-            }
-            await AcceptConstructionAsync(state, runtime, ct); return;
-        }
-        if (PlanningOptimizationThresholds.Exceeded(state, "construction", "checkpoints", construction.Checkpoints.Count + 1L, construction.Limits.MaxCheckpoints))
-        {
-            state.Diagnostics = [new("CONSTRUCTION_CHECKPOINT_LIMIT", "/construction", "The captured checkpoint allowance is exhausted.")];
-            Stop(state); return;
-        }
-        var compact = construction.Compact;
-        if (state.Requirements is null || state.Requirements.Outcomes.Count == 0)
-            throw new WorkflowRuntimeException("CONSTRUCTION_INTENT_EMPTY", "The retained source pages contain no explicit business requirement.");
-        if (state.Catalog is null && compact.CurrentBlockId is not null)
-        {
-            state.Catalog = await runtime.DiscoverAsync(state.Request, ct);
-            state.Discovery.Sources = (await runtime.Capabilities.ListSourcesAsync(ct)).ToList();
-        }
-        if (compact.CurrentStep is null)
-        {
-            if (state.PendingCall is null)
-            {
-                var transition = PlanningCompactConstruction.PrepareAcceptedTransition(state);
-                if (transition is not null && transition.Construction!.Candidate is null)
+                if (candidate.BaseHash != PlanningConstruction.Hash(state.Plan)) throw new PlanningConflictException("The candidate baseline changed.");
+                if (state.PendingCall is null && candidate.Reviews.All(row => row["purpose"]?.ToString() != PlanningConstruction.LocalPurpose) &&
+                    !candidate.BusinessReviewed && candidate.Extension is { CompleteBlock: true, Complete: false })
                 {
-                    state.Construction = transition.Construction;
-                    state.Diagnostics = transition.Diagnostics;
-                    await runtime.CheckpointAsync(state, ct);
+                    if (candidate.Diagnostics.Count == 0)
+                    {
+                        candidate.Diagnostics.AddRange(PlanningCompactConstruction.BlockDeliveryFindings(state, candidate));
+                        if (candidate.Diagnostics.Count > 0) state.Diagnostics = candidate.Diagnostics.ToList();
+                    }
+                    if (TryWithdrawImpossibleClaim(state, candidate))
+                    {
+                        Observe();
+                        await runtime.CheckpointAsync(state, ct);
+                        continue;
+                    }
+                }
+                var reconsider = HasPendingBusinessReconsideration(state);
+                if (reconsider || candidate.Diagnostics.Count == 0 && NeedsBusinessReview(state, candidate) &&
+                    !ConstructionBusinessReviewValid(state, candidate, candidate.Extension.Complete))
+                {
+                    if (seen.Count != 0) return;
+                    if (!reconsider && candidate.Extension.Complete)
+                        PlanningInspection.Record(state, PlanningConstruction.LocalPurpose, "skipped", "The complete workflow receives the mandatory global review directly.");
+                    await ReviewConstructionAsync(state, runtime, candidate.Extension.Complete, ct);
                     return;
                 }
-                var closure = transition;
-                if (closure is not null)
+                if (candidate.Diagnostics.Count > 0)
                 {
-                    await ValidateConstructionCandidateAsync(closure, runtime, ct);
-                    if (closure.Construction!.Candidate!.Diagnostics.Count == 0)
+                    if (seen.Count == 0) await CorrectConstructionAsync(state, runtime, ct);
+                    return;
+                }
+                // Publish a received contribution as its own revision. Its receipt,
+                // claims and progress must precede any derived consumer handoff.
+                var authored = seen.Count == 0 && !candidate.Reviews.Any(row =>
+                    row["purpose"]?.ToString() == "construction_transition" || row["transition"] is not null);
+                Observe();
+                await AcceptConstructionAsync(state, runtime, ct);
+                if (authored || construction.Complete || state.Status != PlanningStatus.Generating) return;
+                continue;
+            }
+            if (PlanningOptimizationThresholds.Exceeded(state, "construction", "checkpoints", construction.Checkpoints.Count + 1L, construction.Limits.MaxCheckpoints))
+            {
+                state.Diagnostics = [new("CONSTRUCTION_CHECKPOINT_LIMIT", "/construction", "The captured checkpoint allowance is exhausted.")];
+                Stop(state); return;
+            }
+            if (state.Requirements is null || state.Requirements.Outcomes.Count == 0)
+                throw new WorkflowRuntimeException("CONSTRUCTION_INTENT_EMPTY", "The retained source pages contain no explicit business requirement.");
+            if (state.Catalog is null && compact.CurrentBlockId is not null)
+            {
+                state.Catalog = await runtime.DiscoverAsync(state.Request, ct);
+                state.Discovery.Sources = (await runtime.Capabilities.ListSourcesAsync(ct)).ToList();
+            }
+            var step = compact.CurrentStep;
+            if (step is not null && step.BaseHash != PlanningConstruction.Hash(state.Plan))
+                throw new PlanningConflictException("The selected step has a stale baseline.");
+            if (state.PendingCall is null)
+            {
+                if (step is { DiscoveryComplete: false, Kind: not null } &&
+                    (step.OperationIds.Count > 0 || step is { Kind: "call", GroupId: not null }) &&
+                    !state.Diagnostics.Any(d => d.Required) && state.EditablePaths is null)
+                {
+                    Observe();
+                    await BindConstructionStepAsync(state, runtime, step, step.Kind, step.OperationIds.ToArray(),
+                        step.GroupId, step.CloseScopes, admit: true, ct);
+                    PlanningCompactConstruction.RetainPrerequisiteEvidence(state);
+                    PlanningInspection.Record(state, PlanningCompactConstruction.DiscoveryPurpose, "skipped",
+                        "Recovered the explicit selection against its exact operation or group interface.");
+                    await runtime.CheckpointAsync(state, ct);
+                    continue;
+                }
+                if (step is { DiscoveryComplete: false } && PlanningCompactConstruction.PrepareDiscoveryPage(state, out var address) is { } page)
+                {
+                    Observe(address);
+                    state.Construction = page.Construction;
+                    PlanningInspection.Record(state, PlanningCompactConstruction.DiscoveryPurpose, "skipped",
+                        "Resolved the exact continuation of the selected directory: " + address);
+                    await runtime.CheckpointAsync(state, ct);
+                    continue;
+                }
+                var phase = step is not null ? PlanningConstruction.DraftPurpose :
+                    compact.CurrentBlockId is null ? PlanningCompactConstruction.SelectPurpose : PlanningCompactConstruction.ImplementationPurpose;
+                var transition = PlanningCompactConstruction.PrepareAcceptedTransition(state, out var resolution);
+                if (transition is not null)
+                {
+                    Observe();
+                    if (transition.Construction!.Candidate is not null)
+                        await ValidateConstructionCandidateAsync(transition, runtime, ct);
+                    if (step is not null || transition.Construction.Candidate is not { Diagnostics.Count: > 0 })
                     {
-                        // This host-prepared boundary candidate has no fabricated model receipt.
-                        // Persist it before the ordinary mandatory review can be issued.
-                        state.Construction = closure.Construction;
-                        state.Phase = closure.Phase;
-                        state.Diagnostics = closure.Diagnostics;
+                        state.Construction = transition.Construction;
+                        state.Phase = transition.Phase;
+                        state.Diagnostics = transition.Diagnostics;
+                        PlanningInspection.Record(state, phase, "skipped", resolution!);
                         await runtime.CheckpointAsync(state, ct);
-                        return;
+                        continue;
                     }
-                    // Final validation can expose a defect despite reviewed claims.
-                    // Keep the accepted state and existing repair/reselection escape.
-                    state.Diagnostics = closure.Diagnostics;
+                    // A speculative closure failed. Retain the accepted plan and
+                    // surface its precise diagnostics for ordinary reselection.
+                    state.Diagnostics = transition.Diagnostics;
                 }
             }
-            if (compact.CurrentBlockId is null) await SelectBusinessBlockAsync(state, runtime, ct);
-            else await SelectConstructionStepAsync(state, runtime, ct);
+            // Yield at the decision boundary. The next advance starts from
+            // the last persisted state, without admitting a speculative call.
+            if (seen.Count != 0) return;
+            if (step is null)
+            {
+                if (compact.CurrentBlockId is null) await SelectBusinessBlockAsync(state, runtime, ct);
+                else await SelectConstructionStepAsync(state, runtime, ct);
+                return;
+            }
+            if (!step.DiscoveryComplete) { await DiscoverConstructionStepAsync(state, runtime, ct); return; }
+            var repair = state.PendingCall is { } pending ? pending.Purpose == "replan" :
+                state.Diagnostics.Any(d => d.Required) && !PlanningCompactConstruction.EvidenceAdmissionOnly(state);
+            if (repair && state.PendingCall is null && (!PlanningModelCalls.HasDraftRepairCapacity(state, construction.DraftCorrections) || !PlanningModelCalls.HasRepairCapacity(state)))
+            { Stop(state); return; }
+            await GenerateConstructionAsync(state, runtime, repair, ct);
             return;
         }
-        if (compact.CurrentStep.BaseHash != PlanningConstruction.Hash(state.Plan)) throw new PlanningConflictException("The selected step has a stale baseline.");
-        if (!compact.CurrentStep.DiscoveryComplete) { await DiscoverConstructionStepAsync(state, runtime, ct); return; }
-        var repair = state.PendingCall is { } pending ? pending.Purpose == "replan" :
-            state.Diagnostics.Any(d => d.Required) && !PlanningCompactConstruction.EvidenceAdmissionOnly(state);
-        if (!repair && PlanningCompactConstruction.PrepareSelectedClosure(state) is { } selectedClosure)
+
+        void Observe(string? address = null)
         {
-            await ValidateConstructionCandidateAsync(selectedClosure, runtime, ct);
-            state.Construction = selectedClosure.Construction;
-            state.Phase = selectedClosure.Phase;
-            state.Diagnostics = selectedClosure.Diagnostics;
-            await runtime.CheckpointAsync(state, ct);
-            return;
+            if (seen.Count >= 4096 || !seen.Add(PlanningCompactConstruction.DecisionBasis(state) + "/" + address))
+                throw new WorkflowRuntimeException("CONSTRUCTION_TRANSITION_CYCLE", "Automatic construction repeated a decision state or exhausted its technical transition bound.");
         }
-        if (repair && state.PendingCall is null && (!PlanningModelCalls.HasDraftRepairCapacity(state, construction.DraftCorrections) || !PlanningModelCalls.HasRepairCapacity(state)))
-        { Stop(state); return; }
-        await GenerateConstructionAsync(state, runtime, repair, ct);
     }
 
     private static async Task ReserveCompactContinuationAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)
@@ -149,11 +205,27 @@ public sealed partial class HybridWorkflowPlanner
                 throw new WorkflowRuntimeException("CONSTRUCTION_CORRECTION_ALLOWANCE", "The captured correction allowance cannot retry this rejected navigation action.");
             if (!correction.Enabled) state.ReplanAttempts++;
         }
-        await ReserveCompactContinuationAsync(state, runtime, ct);
-        state.Phase = purpose;
-        var request = state.PendingCall?.Request ?? create();
+        var request = state.PendingCall?.Request;
+        if (request is null)
+        {
+            using var offer = PlanningModelCalls.Timing.StartActivity("prepare_contribution");
+            var trace = new PlanningCompactConstruction.ContributionTrace();
+            request = PlanningCompactConstruction.OfferContribution(state, create, purpose, trace);
+            offer?.SetTag("planning.contribution.reason", trace.Reason);
+            offer?.SetTag("planning.contribution.candidates", trace.Candidates);
+            offer?.SetTag("planning.contribution.contracts", trace.Contracts);
+            offer?.SetTag("planning.contribution.tokens", trace.MinimumTokens);
+            offer?.SetTag("planning.contribution.schema_tokens", trace.SchemaTokens);
+            offer?.SetTag("planning.contribution.limit", trace.Limit);
+            offer?.SetTag("planning.contribution.invalid_schemas", trace.InvalidSchemas);
+        }
+        var dispatch = request.StructuredOutputSchema!["title"]?.ToString() == PlanningConstruction.DraftPurpose
+            ? PlanningConstruction.DraftPurpose : purpose;
+        if (dispatch == PlanningConstruction.DraftPurpose) await ReserveConstructionReviewAsync(state, runtime, ct);
+        else await ReserveCompactContinuationAsync(state, runtime, ct);
+        state.Phase = dispatch;
         PlanningModelCall? completedCall = null;
-        var response = await PlanningModelCalls.CallAsync(state, runtime, purpose, request.Prompt,
+        var response = await PlanningModelCalls.CallAsync(state, runtime, dispatch, request.Prompt,
             request.StructuredOutputSchema!.AsObject(), ct, state.Construction!.Limits.DraftOutputTokens, correction,
             received: (call, _) => completedCall = call);
         request = PlanningModelCalls.CanonicalEvidenceRequest(completedCall!);
@@ -163,7 +235,10 @@ public sealed partial class HybridWorkflowPlanner
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
             PlanningCompactConstruction.RecordPresentedOperations(state, request.Prompt);
         var compact = PlanningCompactConstruction.State(state);
-        var hash = PlanningProgress.AssessAttempt(state, purpose, response, completedCall!.Id, suffix: descriptionReadKey);
+        var direct = (response["step"] ?? response["binding"])?["kind"]?.ToString() == "contribute";
+        var hash = PlanningProgress.AssessAttempt(state, direct ? dispatch : purpose, response, completedCall!.Id,
+            prefix: direct ? "strategy:" : "", suffix: descriptionReadKey);
+        if (direct) state.Construction!.LastProposalHash = hash;
         // Retain the attempt before validation. Successful state transitions change phase/context.
         compact.FailedActions.Add(hash);
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
@@ -230,25 +305,28 @@ public sealed partial class HybridWorkflowPlanner
             exactRequest = PlanningCompactConstruction.ImplementationRequest(state), ct, correction, request => exactRequest = request);
         if (response["baseHash"]!.ToString() != PlanningConstruction.Hash(state.Plan))
             throw new PlanningConflictException("The step selection identifies a stale accepted checkpoint.");
-        if (response["completionRequirementIds"] is JsonArray claims)
+        var action = ConstructionDecisionActions.Selected(exactRequest!.StructuredOutputSchema!, response);
+        if (response["step"]?["kind"]?.ToString() == "navigate") return;
+        if (response["step"]?["kind"]?.ToString() == "contribute")
         {
-            if (new[] { "step", "rollback", "resumeStep", "evidenceRequests", "clarifications" }.Any(name => response[name] is not null))
-                PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/completionRequirementIds", "Choose final review as the only selection action.");
-            PlanningCompactConstruction.RequestReviewInsteadOfRepeatingBlock(state, claims.Select(id => id!.ToString()).ToArray());
+            await ApplyDirectContributionAsync(state, runtime, exactRequest, response["step"]!, ct);
             return;
         }
-        if (response["rollback"] is { } rollback)
+        if (action == ConstructionAction.RequestCompletion)
         {
-            if (new[] { "step", "resumeStep", "evidenceRequests", "clarifications" }.Any(name => response[name] is not null))
-                PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/rollback", "Choose one cited rollback as the only selection action.");
+            PlanningCompactConstruction.RequestReviewInsteadOfRepeatingBlock(state, response["completionRequirementIds"]!.AsArray()
+                .Select(id => id!.ToString()).ToArray());
+            return;
+        }
+        if (action == ConstructionAction.Rollback)
+        {
             correction.Reselect();
-            PlanningCompactConstruction.RollbackReplacement(state, rollback);
+            PlanningCompactConstruction.RollbackReplacement(state, response["rollback"]!);
             return;
         }
-        if (response["resumeStep"] is { } resume)
+        if (action == ConstructionAction.Resume)
         {
-            if (new[] { "step", "evidenceRequests", "clarifications" }.Any(name => response[name] is not null))
-                PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/resumeStep", "Resume one retained consumer as the only selection action.");
+            var resume = response["resumeStep"]!;
             PlanningCompactConstruction.ResumeStep(state, resume["continuationId"]!.ToString(), resume["producerCheckpoint"]!.GetValue<int>(),
                 resume["binding"]!.Deserialize(PlanningJsonContext.Default.TaskValue)!);
             if (PlanningCompactConstruction.State(state).CurrentStep!.Kind is null)
@@ -256,25 +334,29 @@ public sealed partial class HybridWorkflowPlanner
             state.Diagnostics.Clear();
             return;
         }
-        if (await CompactOtherActionAsync(state, runtime, response, "step", ct, correction: correction)) return;
+        if (await CompactOtherActionAsync(state, runtime, response, action, PlanningCompactConstruction.ImplementationPurpose, ct, correction: correction)) return;
         var compact = PlanningCompactConstruction.State(state);
-        var step = response["step"]!.Deserialize(PlanningJsonContext.Default.PlanningConstructionStep)!;
-        step.DiscoveryProtocol = 2; // New action protocol; already-issued historical discoveries remain unchanged.
-        var block = PlanningCompactConstruction.CurrentBlock(state) ?? throw new PlanningConflictException("Implementation requires a retained business block.");
-        step.BlockId = block.Id; step.Objective = block.Objective;
-        step.RequirementIds = block.RequirementIds.ToList(); step.ExpectedOutputs = block.ExpectedResults.ToList();
+        var selection = response["step"]!.DeepClone().AsObject();
+        var inspect = selection["kind"]?.ToString() == "inspect";
+        var reads = inspect ? selection["discoveryRequests"]!.Deserialize(PlanningJsonContext.Default.ListPlanningDiscoveryRequest) : null;
+        if (inspect)
+        {
+            selection.Remove("discoveryRequests");
+            selection["kind"] = null;
+        }
+        var step = selection.Deserialize(PlanningJsonContext.Default.PlanningConstructionStep)!;
+        PlanningCompactConstruction.BlockStep(state, step.Scope, step);
         PlanningCompactConstruction.ValidateSelection(state, step);
         var known = step.OperationIds.Count > 0;
         {
             PlanningCompactConstruction.ValidateSelectedCloseScopes(state, step);
-            if (step.ContinuationBinding is not null || !known && step.OperationIds.Count != 0)
+            if (step.ContinuationBinding is not null)
                 PlanningConstruction.Fail("CONSTRUCTION_STEP_INVALID", "/step", "Selection binds only offered operations; reviewed continuation bindings belong to the producer draft.");
         }
-        step.Id = "step_" + (compact.NextStep + 1);
         if (known)
         {
             PlanningCompactConstruction.ValidateKnownSelection(state, step.OperationIds, exactRequest!);
-            await BindConstructionStepAsync(state, runtime, step, step.Kind!, step.OperationIds.ToArray(), step.GroupId, step.CloseScopes, knownOnly: true, admit: true, ct);
+            await BindConstructionStepAsync(state, runtime, step, step.Kind!, step.OperationIds.ToArray(), step.GroupId, step.CloseScopes, admit: true, ct);
         }
         else step.DiscoveryComplete = step.Kind is not null && step.Kind != "operation";
         compact.NextStep++;
@@ -285,6 +367,7 @@ public sealed partial class HybridWorkflowPlanner
         if (!known) compact.PendingCommitments.Clear();
         PlanningCompactConstruction.RetainPrerequisiteEvidence(state);
         state.Diagnostics.Clear();
+        if (reads is not null) await ConstructionDiscoveryAsync(state, runtime, reads, ct, correction);
     }
 
     private static async Task DiscoverConstructionStepAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)
@@ -293,14 +376,34 @@ public sealed partial class HybridWorkflowPlanner
         var issued = state.PendingCall?.Request;
         var exactRequest = issued;
         var correcting = state.Diagnostics.Any(d => d.Required);
-        var primary = "binding";
         using var correction = new PlanningCorrectionAttempt(state, correcting);
         var response = await CompactCallAsync(state, runtime, PlanningCompactConstruction.DiscoveryPurpose, () =>
-            exactRequest = PlanningCompactConstruction.Request(state, PlanningCompactConstruction.DiscoveryGuidance(state), PlanningCompactConstruction.DiscoveryContext(state),
-                PlanningCompactConstruction.DiscoverySchema(state), PlanningCompactConstruction.DiscoveryPurpose), ct, correction, request => exactRequest = request);
-        if (response["reselectStep"] is { } reason)
+            exactRequest = PlanningCompactConstruction.DiscoveryRequest(state), ct, correction, request => exactRequest = request);
+        var action = ConstructionDecisionActions.Selected(exactRequest!.StructuredOutputSchema!, response);
+        if (response["binding"]?["kind"]?.ToString() == "navigate") return;
+        if (response["binding"]?["kind"]?.ToString() == "contribute")
         {
-            var decision = PlanningCompactConstruction.ReadReselection(state, reason, exactRequest!.StructuredOutputSchema!);
+            await ApplyDirectContributionAsync(state, runtime, exactRequest, response["binding"]!, ct);
+            return;
+        }
+        if (action == ConstructionAction.CapabilityGap)
+        {
+            var gap = response["capabilityGap"]!;
+            if (!PlanningCompactConstruction.CanReportCapabilityGap(state) ||
+                !step.RequirementIds.Contains(gap["requirementId"]?.ToString() ?? "") ||
+                string.IsNullOrWhiteSpace(gap["missingEffect"]?.ToString()) || string.IsNullOrWhiteSpace(gap["compositionConsidered"]?.ToString()))
+                PlanningConstruction.Fail("DISCOVERY_GAP_INVALID", "/capabilityGap", "A technical gap needs the complete current directories, a selected obligation and the evaluated composition.");
+            var gapDescription = $"Required effect for {gap["requirementId"]}: {gap["missingEffect"]}. Composition examined: {gap["compositionConsidered"]}.";
+            List<PlanningQuestion> questions = [new("capability_gap", gapDescription + " Which approved capability or alternative composition is available?", [], null)];
+            PlanningClarifications.Suspend(state, questions);
+            state.PendingQuestions = questions;
+            state.Diagnostics.Add(new("DISCOVERY_CAPABILITY_GAP", "/capabilityGap", gapDescription, Required: false));
+            state.Status = PlanningStatus.Clarification;
+            return;
+        }
+        if (action == ConstructionAction.Reselect)
+        {
+            var decision = PlanningCompactConstruction.ReadReselection(state, response["reselectStep"]!, exactRequest!.StructuredOutputSchema!);
             // Interruption diagnostics can be added after dispatch. Only the exact
             // issued context establishes whether this navigation call was charged
             // as a correction before its durable pending checkpoint.
@@ -309,8 +412,7 @@ public sealed partial class HybridWorkflowPlanner
                 var context = JsonNode.Parse(issued.Prompt[(issued.Prompt.LastIndexOf('\n') + 1)..]);
                 correcting = context?["diagnostics"]?.AsArray().Any(d => d?["required"]?.GetValue<bool>() == true) == true;
             }
-            if (new[] { primary, "evidenceRequests", "clarifications", "discoveryRequests" }.Any(name => response[name] is not null) ||
-                !PlanningCompactConstruction.CanReselectDiscovery(state) || string.IsNullOrWhiteSpace(decision.Reason))
+            if (!PlanningCompactConstruction.CanReselectDiscovery(state) || string.IsNullOrWhiteSpace(decision.Reason))
                 PlanningConstruction.Fail("CONSTRUCTION_RESELECTION_INVALID", "/reselectStep", "Reselect only an inspected tentative operation step, as one bounded action within its retained correction authority.");
             if (!correcting && !PlanningModelCalls.HasRepairCapacity(state))
                 PlanningConstruction.Fail("CONSTRUCTION_CORRECTION_ALLOWANCE", "/reselectStep", "The retained correction allowance cannot admit tentative-step reselection.");
@@ -328,20 +430,41 @@ public sealed partial class HybridWorkflowPlanner
             return;
         }
         var descriptionReadKey = PlanningCompactConstruction.DescriptionReadKey(state, exactRequest!.StructuredOutputSchema!, response);
-        if (await CompactOtherActionAsync(state, runtime, response, primary, ct, descriptionReadKey, correction, exactRequest.StructuredOutputSchema)) return;
-        var binding = primary == "binding" ? response[primary]!.AsObject() : null;
+        if (await CompactOtherActionAsync(state, runtime, response, action, PlanningCompactConstruction.DiscoveryPurpose, ct, descriptionReadKey, correction, exactRequest.StructuredOutputSchema)) return;
+        var binding = response["binding"] as JsonObject;
         var operations = (binding?["operationIds"] ?? response["operationIds"])!.AsArray().Select(o => o!.ToString()).ToArray();
         operations = PlanningCompactConstruction.ResolveDiscoveryNames(state, exactRequest.Prompt, operations);
         var kind = binding?["kind"]?.ToString() ?? "operation";
         var groupId = binding?["groupId"]?.ToString();
         var closeScopes = binding?["closeScopes"]?.AsArray().Select(value => value!.ToString()).ToList();
-        await BindConstructionStepAsync(state, runtime, step, kind, operations, groupId, closeScopes, knownOnly: false, admit: binding is not null, ct);
+        await BindConstructionStepAsync(state, runtime, step, kind, operations, groupId, closeScopes, admit: binding is not null, ct);
         PlanningCompactConstruction.RetainPrerequisiteEvidence(state);
         state.Diagnostics.Clear();
     }
 
+    private static async Task ApplyDirectContributionAsync(PlanningSession state, IPlanningRuntime runtime,
+        LLMRequest request, JsonNode action, CancellationToken ct)
+    {
+        var probe = PlanningCompactConstruction.CloneTransitionState(state);
+        var compact = PlanningCompactConstruction.State(probe);
+        var (step, proposal) = PlanningCompactConstruction.ReadContribution(probe, request, action);
+        if (compact.CurrentStep is null) compact.NextStep++;
+        compact.CurrentStep = step;
+        await BindConstructionStepAsync(probe, runtime, step, step.Kind!, [.. step.OperationIds], null, null, admit: false, ct);
+        probe.Construction!.IssuedBaseHash = step.BaseHash;
+        probe.Diagnostics.Clear();
+        await ApplyContributionAsync(probe, runtime, proposal, repair: false, ct);
+        state.Construction = probe.Construction;
+        state.Requirements = probe.Requirements;
+        state.Catalog = probe.Catalog;
+        state.Diagnostics = probe.Diagnostics;
+        state.Status = probe.Status;
+        state.InspectionEvents = probe.InspectionEvents;
+        state.ThresholdWarnings = probe.ThresholdWarnings;
+    }
+
     private static async Task BindConstructionStepAsync(PlanningSession state, IPlanningRuntime runtime, PlanningConstructionStep step,
-        string kind, string[] operations, string? groupId, List<string>? closeScopes, bool knownOnly, bool admit, CancellationToken ct)
+        string kind, string[] operations, string? groupId, List<string>? closeScopes, bool admit, CancellationToken ct)
     {
         if (PlanningOptimizationThresholds.Exceeded(state, "binding", "operations", operations.Length, state.Construction!.Limits.MaxTasksPerDraft) ||
             kind == "operation" && operations.Length == 0 ||
@@ -349,22 +472,19 @@ public sealed partial class HybridWorkflowPlanner
             kind == "call" && groupId is null ||
             !PlanningCompactConstruction.SupportsBusinessFragment(kind) && groupId is not null)
             PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/binding", "Bind only exact operations within this business fragment's captured allowance and selected group authority.");
-        if (knownOnly && operations.Any(operation => !PlanningCompactConstruction.SelectionOperationIds(state).Contains(operation, StringComparer.Ordinal)))
-            PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/operationIds", "Select only an unambiguous, validated, policy-allowed cached contract from the current offered directory.");
         foreach (var operation in operations)
         {
-            var retained = state.Catalog!.Capabilities.Concat(state.Discovery.Resolved)
-                .Where(c => TaskOperations.Describe(c).Id == operation).DistinctBy(c => (c.Id, c.Version)).ToArray();
-            if (retained.Length == 1)
+            var retained = PlanningCompactConstruction.RetainedContracts(state).Where(c => TaskOperations.Describe(c).Id == operation).ToArray();
+            if (retained.Length != 0)
             {
-                if (!state.Catalog.AllowedStepTypes.Contains(retained[0].StepType) || state.Catalog.Policy.DeniedCapabilityIds.Contains(retained[0].Id))
-                    PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/operationIds", "The selected operation is not policy-allowed.");
+                if (PlanningCompactConstruction.UniqueAllowedContract(state, retained) is null)
+                    PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/operationIds", "The retained operation must have one exact, policy-allowed original.");
                 continue;
             }
-            var discovered = PlanningDiscoveryFocus.VisiblePages(state).SelectMany(p => p.Capabilities).Where(c => c.Operation?.Id == operation)
-                .DistinctBy(c => (c.Id, c.Version)).ToArray();
-            if (discovered.Length != 1) PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/operationIds", "Select an unambiguous discovered operation.");
-            await PlanningDiscoveryContext.ResolveAsync(state, runtime, discovered[0], ct);
+            var discovered = PlanningCompactConstruction.DescriptorCandidates(state, PlanningDiscoveryFocus.VisiblePages(state))
+                .SingleOrDefault(summary => summary.Operation!.Id == operation);
+            if (discovered is null) PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/operationIds", "Select an unambiguous discovered operation.");
+            await PlanningDiscoveryContext.ResolveAsync(state, runtime, discovered!, ct);
         }
         if (admit)
         {
@@ -400,22 +520,18 @@ public sealed partial class HybridWorkflowPlanner
     }
 
     private static async Task<bool> CompactOtherActionAsync(PlanningSession state, IPlanningRuntime runtime,
-        JsonNode response, string primary, CancellationToken ct, string? descriptionReadKey = null, PlanningCorrectionAttempt? correction = null,
+        JsonNode response, ConstructionAction action, string purpose, CancellationToken ct, string? descriptionReadKey = null, PlanningCorrectionAttempt? correction = null,
         JsonNode? issuedDiscoverySchema = null)
     {
-        var names = new[] { primary, "evidenceRequests", "clarifications", "discoveryRequests" };
-        if (names.Count(name => response[name] is not null) != 1)
-            PlanningConstruction.Fail("PROPOSAL_ACTION_INVALID", "/", "Return exactly one compact construction action.");
-        if (response["evidenceRequests"] is JsonArray evidence)
+        if (action == ConstructionAction.ReadEvidence)
         {
-            var purpose = primary == "step" ? PlanningCompactConstruction.ImplementationPurpose : PlanningCompactConstruction.DiscoveryPurpose;
+            var evidence = response["evidenceRequests"]!.AsArray();
             PlanningConstruction.LoadEvidence(state, evidence.Select(e => e!.ToString()).ToList(), descriptionReadKey,
                 followup: next =>
                 {
-                    var request = primary == "step"
+                    var request = purpose == PlanningCompactConstruction.ImplementationPurpose
                         ? PlanningCompactConstruction.ImplementationRequest(next)
-                        : PlanningCompactConstruction.Request(next, PlanningCompactConstruction.DiscoveryGuidance(next), PlanningCompactConstruction.DiscoveryContext(next),
-                            PlanningCompactConstruction.DiscoverySchema(next), purpose);
+                        : PlanningCompactConstruction.DiscoveryRequest(next);
                     return PlanningModelCalls.PrepareRequest(next, purpose, request.Prompt, request.StructuredOutputSchema!.AsObject(), next.Construction!.Limits.DraftOutputTokens);
                 }, purpose: purpose, issuedDiscoverySchema: issuedDiscoverySchema);
             state.Diagnostics.RemoveAll(d => d.Location == "/evidenceRequests" &&
@@ -423,15 +539,15 @@ public sealed partial class HybridWorkflowPlanner
             correction?.EvidenceAccepted();
             return true;
         }
-        if (response["clarifications"] is JsonArray questions)
+        if (action == ConstructionAction.Clarify)
         {
-            var parsed = questions.Deserialize(PlanningJsonContext.Default.ListPlanningQuestion)!;
+            var parsed = response["clarifications"]!.Deserialize(PlanningJsonContext.Default.ListPlanningQuestion)!;
             PlanningClarifications.Suspend(state, parsed); state.PendingQuestions = parsed; state.Status = PlanningStatus.Clarification;
             return true;
         }
-        if (response["discoveryRequests"] is JsonArray requests)
+        if (action == ConstructionAction.Discover)
         {
-            await ConstructionDiscoveryAsync(state, runtime, requests.Deserialize(PlanningJsonContext.Default.ListPlanningDiscoveryRequest)!, ct, correction);
+            await ConstructionDiscoveryAsync(state, runtime, response["discoveryRequests"]!.Deserialize(PlanningJsonContext.Default.ListPlanningDiscoveryRequest)!, ct, correction);
             return true;
         }
         return false;

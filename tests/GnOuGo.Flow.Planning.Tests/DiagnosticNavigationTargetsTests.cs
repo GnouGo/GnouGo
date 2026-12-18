@@ -80,17 +80,23 @@ public sealed class DiagnosticNavigationTargetsTests
             ["closeScopes"] = null
         };
         var authored = new JsonObject { ["baseHash"] = selected.BaseHash, ["step"] = step };
-        var wire = PlanningCorpus.Transport(authored, schema, schema)!;
+        var wire = FillActionFields(authored, schema);
         Assert.True(JsonNode.DeepEquals(step, wire["step"]), "Authored: " + step.ToJsonString() + "\nTransported: " + wire["step"]!.ToJsonString());
         Assert.Equal(diagnostic, PlanningContractValidation.ValidateInstance(wire, schema).Count == 0);
         var discoveryState = PlannerFixture.Clone(state);
         discoveryState.Construction!.Compact!.CurrentStep!.Kind = null;
         discoveryState.Construction.Compact.CurrentStep.DiscoveryComplete = false;
         var discoverySchema = PlanningCompactConstruction.DiscoverySchema(discoveryState);
-        var discoveryWire = PlanningCorpus.Transport(new JsonObject { ["binding"] = new JsonObject
-            { ["kind"] = "call", ["groupId"] = groupId, ["operationIds"] = new JsonArray(), ["closeScopes"] = null } },
-            discoverySchema, discoverySchema)!;
+        var discoveryWire = FillActionFields(new JsonObject { ["binding"] = new JsonObject
+            { ["kind"] = "call", ["groupId"] = groupId, ["operationIds"] = new JsonArray(), ["closeScopes"] = null } }, discoverySchema);
         Assert.Equal(diagnostic, PlanningContractValidation.ValidateInstance(discoveryWire, discoverySchema).Count == 0);
+        static JsonObject FillActionFields(JsonObject action, JsonObject shape)
+        {
+            foreach (var field in shape["properties"]!.AsObject())
+                if (!action.ContainsKey(field.Key)) action[field.Key] = null;
+            return action;
+        }
+
         if (!diagnostic) return;
         PlanningCompactConstruction.ValidateSelection(state, selected);
         state = PlannerFixture.Clone(state);

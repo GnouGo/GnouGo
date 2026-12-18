@@ -11,6 +11,11 @@ public sealed class CompactSelectionObjectiveNavigationTests
     public async Task RawObservationLinksToAnAcceptedExtractionInTheSameScope()
     {
         var state = await EmptyState();
+        state.Catalog!.AllowedStepTypes.AddRange(["mcp.call", "mapping.dynamic", "llm.call", "template.render", "set"]);
+        state.Catalog.Capabilities.Add(new() { Id = "read_shape", Kind = "tool", StepType = "mcp.call", Server = "drawing",
+            Method = "inspect", EffectKind = "read",
+            InputSchema = JsonNode.Parse("""{"type":"object","properties":{},"additionalProperties":false}""")!.AsObject(),
+            OutputSchema = JsonNode.Parse("""{"type":"object","properties":{"shapeId":{"type":"integer"}},"required":["shapeId"],"additionalProperties":false}""")!.AsObject() });
         PlanTask Extraction(string id, string mode) => new()
         {
             Id = id, Kind = "transform", Mode = mode, Objective = "Return the observed shape ID.",
@@ -18,17 +23,28 @@ public sealed class CompactSelectionObjectiveNavigationTests
             ResultType = new() { Kind = "object", Fields = [new() { Name = "shapeId", Type = new() { Kind = "integer" } }] }
         };
         state.Plan!.Root.Tasks.AddRange([
-            new() { Id = "inspect", Kind = "operation", Objective = "Read the native object." },
+            new() { Id = "inspect", Kind = "operation", Operation = "read_shape", Objective = "Read the native object." },
             Extraction("interpret_observation", "interpret"),
-            new() { Id = "nested", Kind = "sequence", Body = new() { Tasks = [Extraction("child_projection", "extract")] } }]);
+            new() { Id = "nested", Kind = "sequence", Objective = "Project within the isolated sequence.",
+                Body = new() { Tasks = [Extraction("child_projection", "extract")] } }]);
         for (var index = 0; index < 4; index++)
-            state.Plan.Root.Tasks.Add(new() { Id = $"retained_{index}", Kind = "value", Objective = "Retain the observation." });
+            state.Plan.Root.Tasks.Add(new() { Id = $"retained_{index}", Kind = "value", Objective = "Retain the observation.",
+                Outputs = [new("index", new() { Kind = "number", Number = index })] });
         state.Plan.Root.Tasks.Add(Extraction("existing_shape", "extract"));
         var request = PlanningCompactConstruction.ImplementationRequest(state);
         var raw = Assert.Single(PlanningCompactConstruction.ImplementationContext(state)["interfaces"]!.AsArray(), row => row?["task"]?.ToString() == "inspect")!;
         var link = Assert.Single(raw["extractedBy"]!.AsArray())!;
         Assert.Equal("existing_shape", link["producer"]!.ToString());
         Assert.Equal("shapeId", Assert.Single(link["ports"]!.AsArray())!.ToString());
+        Assert.Equal("integer", Assert.Single(link["portKinds"]!.AsArray())!.ToString());
+        var action = LocalInputAction(state, "caller_value");
+        action["step"]!["inputs"] = new JsonArray(new JsonObject { ["kind"] = "output", ["source"] = "existing_shape", ["port"] = "shapeId" });
+        var validation = TaskPlanCompiler.ValidateConstruction(state.Plan, state.Catalog, state.Request, state.Construction!.OpenScopes.ToHashSet(),
+            new Dictionary<string, IReadOnlyList<TaskValue>> { ["/root"] = [new() { Kind = "output", Source = "existing_shape", Port = "shapeId" }] });
+        Assert.Empty(validation.Diagnostics);
+        Assert.Empty(PlanningContractValidation.ValidateInstance(action, request.StructuredOutputSchema!));
+        action["step"]!["inputs"]![0]!["source"] = "child_projection";
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(action, request.StructuredOutputSchema!));
         const string address = "page:interfaces:8";
         Assert.Equal(address, link["address"]!.ToString());
         Assert.DoesNotContain(address, PlanningCompactConstruction.NavigationEvidence([raw]));
@@ -92,6 +108,43 @@ public sealed class CompactSelectionObjectiveNavigationTests
         var producer = Assert.Single(state.Construction.Evidence[target]!.AsArray(), row => row?["task"]?.ToString() == "producer_66")!;
         Assert.Contains(producer["ports"]!.AsArray(), port => port?.ToString() == "result");
         Assert.Equal(hash, PlanningConstruction.Hash(state.Plan));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReopeningAnInterfacePageOffersOnlyItsCurrentAcceptedProducers(bool superseded)
+    {
+        var state = await EmptyState();
+        for (var index = 0; index < 12; index++)
+            state.Plan!.Root.Tasks.Add(new() { Id = $"producer_{index}", Kind = "value", Objective = "Retain the observation.",
+                Outputs = [new("observed", new() { Kind = "number", Number = index })] });
+        const string address = "page:interfaces:4";
+        var evidence = state.Construction!.Evidence = [];
+        for (var i = 0; i < 9; i++) evidence[$"original:1:former_{i}"] = new JsonObject { ["contextRole"] = "invalidated_original" };
+        PlanningConstruction.LoadEvidence(state, [address], purpose: PlanningCompactConstruction.ImplementationPurpose);
+        PlanningConstruction.LoadEvidence(state, ["page:interfaces:0"], purpose: PlanningCompactConstruction.ImplementationPurpose);
+        if (superseded) state.Plan!.Root.Tasks[6].Objective = "Use the replacement observation.";
+        var hash = PlanningConstruction.Hash(state.Plan);
+        var first = PlanningCompactConstruction.ImplementationRequest(state);
+        var page = PlanningRepairPatch.RequestContext(first);
+        var item = Assert.Single(page["retainedEvidence"]!["items"]!.AsArray()
+            .SelectMany(group => group!["items"]!.AsArray()), entry => entry!["original"]!.ToString() == address)!;
+        var action = LocalInputAction(state, "caller_value");
+        action["step"]!["inputs"] = new JsonArray(new JsonObject { ["kind"] = "output", ["source"] = "producer_6", ["port"] = "observed" });
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(action, first.StructuredOutputSchema!));
+
+        var token = item["evidence"]!.ToString();
+        Assert.Empty(PlanningContractValidation.ValidateInstance(EvidenceAction(state, token), first.StructuredOutputSchema!));
+        var recovered = PlannerFixture.Clone(state);
+        PlanningConstruction.LoadEvidence(recovered, [token], purpose: PlanningCompactConstruction.ImplementationPurpose);
+        var next = PlanningCompactConstruction.ImplementationRequest(recovered);
+        Assert.Equal(!superseded, PlanningContractValidation.ValidateInstance(action, next.StructuredOutputSchema!).Count == 0);
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(action, first.StructuredOutputSchema!));
+        action["step"]!["inputs"]![0]!["source"] = "producer_11";
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(action, next.StructuredOutputSchema!));
+        Assert.Equal(hash, PlanningConstruction.Hash(recovered.Plan));
+        Assert.Empty(recovered.Construction!.Checkpoints);
     }
 
     [Theory]

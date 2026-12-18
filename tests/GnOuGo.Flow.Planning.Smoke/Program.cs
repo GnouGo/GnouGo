@@ -7,6 +7,14 @@ using GnOuGo.Flow.Core.Runtime;
 using GnOuGo.Flow.Planning;
 using GnOuGo.Planning.Examples;
 
+if (args is ["--compare-literal"])
+{
+    // Warm up both paths, then balance their execution order in one process.
+    foreach (var combined in new[] { false, true, true, false, false, true })
+        await CompactConstructionSmoke.RunAsync(combined);
+    return;
+}
+
 if (args is ["--decimal-boundary-host"])
 {
     var inputSchema = JsonDocument.Parse("""{"type":"object","properties":{"amount":{"type":"number","format":"decimal"},"ordinary":{"type":"number"}},"required":["amount","ordinary"]}""").RootElement.Clone();

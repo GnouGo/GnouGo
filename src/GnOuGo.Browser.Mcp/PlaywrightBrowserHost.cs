@@ -78,9 +78,9 @@ public sealed partial class PlaywrightBrowserHost : IAsyncDisposable
             var navigationAuthorityGeneration = _observedNavigation.Generation;
             var contentFormat = NormalizeFormat(format);
             if ((prefixAttribute is not null || prefixGroups.HasValue) &&
-                (contentFormat != "observation_complete" || cursor is not null || prefixGroups is not (>= 1 and <= 100) ||
+                (contentFormat != "observation_complete" || cursor is not null || prefixGroups is not (>= 0 and <= 100) ||
                  !_observationAncestorAttributes.Contains(prefixAttribute, StringComparer.Ordinal)))
-                throw new ArgumentException("A link prefix requires observation_complete, a configured ancestor attribute and 1–100 groups.");
+                throw new ArgumentException("A link index requires observation_complete, a configured ancestor attribute and 0–100 groups.");
             lock (_observationLock) _sourceAuthorityAcquisition = contentFormat == "observation_complete" && _observedNavigation.IsSource(url);
             if (cursor is not null)
             {

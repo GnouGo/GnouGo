@@ -34,4 +34,9 @@ public sealed class StructuredOutputStalledException() : Exception(
 {
     public const string Failure = "structural_whitespace";
     public const string Regenerate = "abandoned; regenerate tool-free structured output after whitespace stall";
+
+    public static bool IsRecordedRegeneration(LLMHttpAttempt? attempt) =>
+        attempt is { Failure: Failure, StreamFailure: Failure, TerminationStatus: Failure, RetryDecision: Regenerate,
+            CompletedAtUtc: not null, ObservedStatus: >= 200 and < 300, Status: null, Body: null, AssembledBody: null,
+            ProtocolComplete: not true, UsageKnown: not true };
 }

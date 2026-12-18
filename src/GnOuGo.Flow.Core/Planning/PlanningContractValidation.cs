@@ -9,6 +9,9 @@ public sealed record PlanningInstanceFinding(string InstancePointer, string Mess
 /// <summary>Public deterministic validation boundary shared by independent planning implementations.</summary>
 public static class PlanningContractValidation
 {
+    /// <summary>Maximum total number of enum members in a strict response schema.</summary>
+    public const int MaximumStrictEnumValues = JsonSchemaContractValidator.MaximumStrictEnumValues;
+
     /// <summary>Clone a completed model response schema, omitting only valid runtime
     /// patterns outside the conservative wire profile. Authoritative contracts must
     /// still validate the returned values. Invalid schemas remain invalid.</summary>

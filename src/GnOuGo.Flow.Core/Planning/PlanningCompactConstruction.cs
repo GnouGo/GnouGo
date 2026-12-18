@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace GnOuGo.Flow.Core.Planning;
 
@@ -48,6 +49,8 @@ public sealed class PlanningConstructionReselection
     public string Reason { get; set; } = "";
     public string Disposition { get; set; } = "";
     public PlanningConstructionTypedPrerequisite? Prerequisite { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DependencyScope { get; set; }
 }
 
 /// <summary>A needed value and its original evidence; no future executable producer identity.</summary>

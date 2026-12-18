@@ -17,7 +17,7 @@ internal static partial class PlanningConstruction
         var schema = PlanningCompactConstruction.DraftSchema(state, out var controlGuidance);
         PlanningCompactConstruction.ConstrainDraftEvidence(state, context, schema);
         if (!repair && OfferOriginalSubtree(state, context, schema))
-            controlGuidance += "\nUse reuseOriginal to contribute the checked, selected original subtree exactly as retained. Set other actions to null. Its ordinary validation and review still apply.";
+            controlGuidance += "\nCompare rollbackReason with the selected original subtree. reuseOriginal restores its behavior exactly. Use it alone when appropriate. If a protected change needs permission, explain its business effect and request only that permission. Keep technical edit paths internal. Preserve a single implementation of each required effect.";
         var prefix = "step_" + state.Construction!.Checkpoints.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + "_";
         if (state.Plan is { } accepted)
         {
@@ -30,6 +30,35 @@ internal static partial class PlanningConstruction
             : "");
         return PlanningCompactConstruction.Request(state, instructions, context, schema,
             state.Phase == PlanningPhase.Replanning ? "replan" : DraftPurpose);
+    }
+
+    // Only declarations from the validated wire response are visited.
+    // Previously issued declarations keep their explicit output for validation.
+    internal static void RestoreTaskDeclarations(JsonObject scope)
+    {
+        foreach (var owner in (scope["boundaryTransitions"] as JsonArray ?? []).OfType<JsonObject>().Prepend(scope))
+            foreach (var output in (owner["outputs"] as JsonArray ?? []).OfType<JsonObject>())
+                PlanningConditionGroups.NormalizeField(output, "value");
+        foreach (var group in (scope["groups"] as JsonArray ?? []).OfType<JsonObject>())
+            if (group["body"] is JsonObject groupBody) RestoreTaskDeclarations(groupBody);
+        foreach (var task in (scope["tasks"] as JsonArray ?? []).Concat(scope["always"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            PlanningConditionGroups.NormalizeField(task, "requires");
+            PlanningConditionGroups.NormalizeField(task, "condition");
+            if (task["kind"]?.ToString() == "foreach" && task["itemLimit"] is { } limit)
+            {
+                if (task.ContainsKey("maxItems")) throw new PlanningConflictException("The loop contains two iteration limits.");
+                task.Remove("itemLimit");
+                task["maxItems"] = limit;
+            }
+            if (task["kind"]?.ToString() == "transform" && task["mode"]?.ToString() == "extract" &&
+                task["each"] is JsonObject each && !each.ContainsKey("output") &&
+                task["resultType"]?["fields"] is JsonArray { Count: 1 } fields && fields[0]?["name"] is JsonValue name)
+                each["output"] = name.DeepClone();
+            if (task["body"] is JsonObject body) RestoreTaskDeclarations(body);
+            if (task["otherwise"] is JsonObject otherwise) RestoreTaskDeclarations(otherwise);
+            foreach (var branch in (task["branches"] as JsonArray ?? []).OfType<JsonObject>()) RestoreTaskDeclarations(branch);
+        }
     }
 
     internal static JsonNode NormalizeDraftResponse(PlanningSession state, JsonNode response, LLMRequest issuedRequest)
@@ -60,38 +89,9 @@ internal static partial class PlanningConstruction
                 throw new PlanningConflictException("The response supplied a host-owned draft scope.");
             extension["scope"] = issuedScope;
         }
-        if (normalized["extension"] is JsonObject contribution)
-        {
-            RestoreTaskDeclarations(contribution);
-            foreach (var group in (contribution["groups"] as JsonArray ?? []).OfType<JsonObject>())
-                if (group["body"] is JsonObject body) RestoreTaskDeclarations(body);
-        }
+        if (normalized["extension"] is JsonObject contribution) RestoreTaskDeclarations(contribution);
         ExpandOriginalSubtree(state, normalized.AsObject(), issuedContext!, properties);
         return normalized;
-
-        // Only task declarations from the validated wire response are visited.
-        // Previously issued declarations keep their explicit output for validation.
-        static void RestoreTaskDeclarations(JsonObject scope)
-        {
-            foreach (var task in (scope["tasks"] as JsonArray ?? []).Concat(scope["always"] as JsonArray ?? []).OfType<JsonObject>())
-            {
-                PlanningConditionGroups.NormalizeField(task, "requires");
-                PlanningConditionGroups.NormalizeField(task, "condition");
-                if (task["kind"]?.ToString() == "foreach" && task["itemLimit"] is { } limit)
-                {
-                    if (task.ContainsKey("maxItems")) throw new PlanningConflictException("The loop contains two iteration limits.");
-                    task.Remove("itemLimit");
-                    task["maxItems"] = limit;
-                }
-                if (task["kind"]?.ToString() == "transform" && task["mode"]?.ToString() == "extract" &&
-                    task["each"] is JsonObject each && !each.ContainsKey("output") &&
-                    task["resultType"]?["fields"] is JsonArray { Count: 1 } fields && fields[0]?["name"] is JsonValue name)
-                    each["output"] = name.DeepClone();
-                if (task["body"] is JsonObject body) RestoreTaskDeclarations(body);
-                if (task["otherwise"] is JsonObject otherwise) RestoreTaskDeclarations(otherwise);
-                foreach (var branch in (task["branches"] as JsonArray ?? []).OfType<JsonObject>()) RestoreTaskDeclarations(branch);
-            }
-        }
 
         JsonObject? ObjectShape(JsonNode? node, int depth = 0)
         {
