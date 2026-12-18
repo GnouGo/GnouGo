@@ -19,3 +19,20 @@ Agent.Server and the workflow runtime inject the same `IWorkflowPlanner` impleme
 Recovery uses the encrypted session, original issued requests, receipts and reservations. Uncertain effects require reconciliation. A model call, compiler pass, business review and verified deliverable are separate observations.
 
 See [construction and recovery](incremental-taskplan-construction.md), [workflow lowering](compact-workflow-bindings.md), [runtime mapping](runtime-mappings.md) and [qualification](../tests/GnOuGo.Agent.Planning.Benchmark/README.md).
+
+## Convergence audit at f3a02901
+
+The unit of work is an original obligation and its observable results. A business block owns one or more contributions. A technical step owns its selected contracts, scope and imports. The accepted TaskPlan, original sources, exact catalog versions and review journals remain authoritative. There is no independent executable plan in the prompt.
+
+| Responsibility | Existing path and failure mode | Design constraint |
+| --- | --- | --- |
+| Coordination | HybridWorkflowPlanner drains mechanical transitions on clones. It must yield for issued work and receipt recovery. Two authoring entrances end in ApplyContributionAsync. | Share the same fragment, validation and review. A navigational choice is still needed for an ambiguous scope or contract. |
+| Progress | PlanningProgress combines novelty of evidence and even tentative behavior in a repeat guard. AddEvidenceStall forgets a read streak on the next fragment. Neither answers how long an original outcome has remained open. | Keep useful information and strategy identity for replay. Derive delivery pressure independently from accepted checkpoints, including periods with many distinct tasks. |
+| Discovery | Source snapshots already paginate. Model requests also navigate retained history, operation pages, producers, scope exports and checkpoints. Knowing a link after seeing a receipt is hindsight. | Resolve only owned, current links. Offer complementary evidence within the full serialized request budget. Preserve selectable alternatives and explicit navigation. |
+| Construction | Compact partials cover intent, selection, decisions, contracts, discovery, imports, continuations, reconstruction, schemas, presentation and validation. Direct and staged routes differ in envelope, authority and visibility. | Keep one implementation directory and one selection assessment per decision. Never let a size estimate choose the business decomposition. |
+| Validation | PlanningConstruction applies structural edits. TaskPlanCompiler checks lexical references, guards, branch types, ordering, artifacts and cleanup. Block delivery checks consider only the selected requirements while final commitment coverage examines all originals. | A public binding can commit several producers from different responsibilities. Validate proved disconnections at that boundary. Preserve uncertainty for conditional or opaque lineage. |
+| Revision | TaskPlanDependencies separates impact from unavailable exports. Rollback retains placement and definitions. The restoration loop scans only the most recent invalidation, with a blanket same-block test on all subsequent checkpoints. | Prove identity, ownership, contract and dependency availability per affected region. Recompile ordinary candidates before acceptance. A restored definition may need another review and never proves execution. |
+| Review and delivery | Local review checks a coherent block. Final global review checks composition against every original. A report, approval or public binding cannot establish a runtime outcome. | Preserve scoped defect evidence, review invalidation, effect confirmations and external checks. |
+
+The [qualification record](evidence/planner-convergence/refactor-qualification.md) separates historical provider outcomes, offline measurements and verification.
+
