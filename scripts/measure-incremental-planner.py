@@ -99,8 +99,10 @@ def qualification(data):
                      case.get("repairCalls"), case.get("repairInput")])
     if {r[2] for r in rows if r[0] == "DiverseReaders" and r[1] == 500 and not r[22]} != {20, 50, 100, 500}:
         raise ValueError("Incomplete operation diversity measurements")
-    if not any(r[22] for r in rows) or not any(r[3] == 50 for r in rows) or not nested or not projections or len(windows) < 2:
+    if not any(r[22] for r in rows) or not any(r[3] == 50 for r in rows) or not nested or not projections:
         raise ValueError("Missing discovery, multi-block execution or projection measurements")
+    if not {(500, 50, 1, 0), (500, 1, 50, 0), (500, 1, 1, 50)} <= {tuple(row[:4]) for row in windows}:
+        raise ValueError("Incomplete review span measurements")
     return dict(fields=("scenario tasks distinct blocks obligations outputs intent selection implementation discovery "
                         "draft local global repair input calls cpuMs allocatedBytes processPeakBytes finalReview execution "
                         "policy fresh forcedRecovery catalog inputCeiling snapshotBytes checkpointWrites changedTaskIndices "
@@ -108,7 +110,7 @@ def qualification(data):
                 rows=sorted(rows, key=lambda r: (r[0], r[1], r[2], str(r[25]), str(r[28]))),
                 lastSpanFields="tasks distinct obligations outputs input".split(), lastSpans=sorted(projections),
                 nestedFields="tasks groups maximumInput".split(), nested=sorted(nested),
-                allSpanFields="tasks obligations outputs maximumInput".split(), allSpans=sorted(windows),
+                allSpanFields="tasks obligations outputs constraints maximumInput".split(), allSpans=sorted(windows),
                 impactFields="tasks sharedSeedAffected firstBranchAffected".split(), impactProbes=sorted(impacts),
                 wideSelectionFields="obligations outputs input maxFollowup maximum".split(), wideSelection=sorted(starts))
 

@@ -328,7 +328,8 @@ public sealed partial class CompactDeferredBindingTests
     [InlineData(500, 500)]
     [InlineData(500, 1, 50)]
     [InlineData(500, 1, 1, 50)]
-    public void CompositionProjection(int tasks, int distinct, int originals = 1, int outputs = 1)
+    [InlineData(500, 1, 1, 1, 50)]
+    public void CompositionProjection(int tasks, int distinct, int originals = 1, int outputs = 1, int constraints = 0)
     {
         var (state, _) = Ready(true, "Follow the declared route and return the final records.", true);
         var construction = state.Construction!;
@@ -411,6 +412,14 @@ public sealed partial class CompactDeferredBindingTests
                 }
             }
         }
+        var rules = Enumerable.Range(1, constraints).Select(i => $"Never expose internal field {i} to the caller.").ToArray();
+        foreach (var rule in rules)
+        {
+            var source = $"request:0:clause:{construction.Compact!.Sources.Count}";
+            construction.Compact.Sources.Add(new() { Id = source, Version = PlanningGraphCompiler.Fingerprint(rule),
+                Text = rule, Kind = "global", Inputs = [], Outputs = [], Indexed = true });
+            construction.Compact.GlobalSourceIds.Add(source);
+        }
         construction.Candidate = new() { Plan = plan, Hash = PlanningConstruction.Hash(plan), BaseHash = PlanningConstruction.Hash(state.Plan!),
             TaskIds = plan.Root.Tasks.Select(t => t.Id).ToList(),
             Extension = new() { Scope = "/root", Complete = true, RequirementIds = construction.Requirements.Select(r => r.Id).ToList() } };
@@ -418,24 +427,25 @@ public sealed partial class CompactDeferredBindingTests
         var review = HybridWorkflowPlanner.ReviewRequest(state, true, context).Request;
         var wire = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.GlobalPurpose, review.Prompt, review.StructuredOutputSchema!.AsObject());
         var estimate = ModelRequestAdmission.EstimateTokens(wire);
-        TestContext.Current.TestOutputHelper!.WriteLine($"PROBE {tasks} {distinct} {originals} {outputs} {estimate} " +
+        if (constraints == 0) TestContext.Current.TestOutputHelper!.WriteLine($"PROBE {tasks} {distinct} {originals} {outputs} {estimate} " +
             $"composition={context["verification"]!["composition"]!.ToJsonString().Length} requirements={context["requirements"]!.AsArray().Count} " +
             $"actions={context["actions"]!.AsArray().Count} schema={wire.StructuredOutputSchema!.ToJsonString().Length}");
         Assert.Equal(distinct, plan.Root.Tasks.Select(t => t.Operation).Distinct().Count());
         Assert.InRange(estimate, 1, 8000);
-        if (outputs > 1 || originals > 1)
+        if (outputs > 1 || originals > 1 || constraints > 0)
         {
             long maximum = 0;
             for (var offset = 0; offset < tasks; offset += 5)
             {
                 var span = PlanningBusinessProjection.Build(state, true, offset, 5, offset == 0 ? null : new string('a', 64));
+                if (constraints > 0) Assert.Equal(rules, span["globalConstraints"]!.AsArray().Select(r => r!["text"]!.ToString()));
                 Assert.Equal(state.Requirements!.Outcomes.Select(r => r.Description), span["requirements"]!.AsArray().Select(r => r!["original"]!.ToString()));
                 Assert.Equal(plan.Root.Outputs.Select(o => o.Value.Source), span["publicOutputs"]!.AsArray().Select(o => o!["value"]!["source"]!.ToString()));
                 foreach (var task in plan.Root.Tasks.Skip(offset).Take(5))
                     Assert.Contains(span["actions"]!.AsArray(), a => a!["id"]!.ToString() == task.Id);
                 maximum = Math.Max(maximum, EstimateReview(state, span));
             }
-            TestContext.Current.TestOutputHelper!.WriteLine($"ALLSPANS {tasks} {originals} {outputs} {maximum}");
+            TestContext.Current.TestOutputHelper!.WriteLine($"ALLSPANS {tasks} {originals} {outputs} {constraints} {maximum}");
             Assert.InRange(maximum, 1, 8000);
         }
         TaskValue Link(int index) => new() { Kind = "output", Source = plan.Root.Tasks[index].Id, Port = "next" };
