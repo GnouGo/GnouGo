@@ -44,9 +44,9 @@ internal static partial class PlanningCompactConstruction
     // ran; otherwise coverage and contribution reachability share one traversal.
     private sealed class SelectionFacts
     {
-        internal SelectionFacts(PlanningSession state, bool reconsiderUnstartedBlock = false)
+        internal SelectionFacts(PlanningSession state, bool implementation = false)
         {
-            CompletionIds = FinalReviewRequirementIds(state, out var assessment, reconsiderUnstartedBlock);
+            CompletionIds = FinalReviewRequirementIds(state, out var assessment, reconsiderUnstartedBlock: implementation);
             TechnicalFindings = assessment?.Diagnostics.Where(diagnostic => diagnostic.Required).ToArray() ?? [];
             TechnicalValidation = assessment is null ? "not_assessed" : TechnicalFindings.Count > 0 ? "blocked" : "passed";
             var bindings = assessment is null && state.Plan is { } plan ? new CommitmentBindings(plan) : null;
@@ -54,10 +54,14 @@ internal static partial class PlanningCompactConstruction
             Coverage = assessment?.Coverage ?? PlanningCommitments.Assess(state, bindings);
             var reachable = assessment?.ReachableTaskIds ?? bindings?.ReachableTaskIds ?? new HashSet<string>(StringComparer.Ordinal);
             RequirementIds = BusinessRequirementIds(state, Coverage);
-            Results = BusinessResults(state, reachable);
+            Active = implementation ? CurrentBlock(state) : null;
+            Results = BusinessResults(state, reachable, this);
             Findings = BusinessCoverageFindings(state, RequirementIds, Coverage);
         }
 
+        private PlanningConstructionBlock? Active { get; }
+        internal bool Relevant(PlanningConstructionBlock block) => Active is null || block.Id == Active.Id ||
+            Active.Dependencies.Any(d => d.ResultId == "result:" + block.Id) || block.RequirementIds.Any(Active.RequirementIds.Contains);
         internal CommitmentBindings? Bindings { get; }
         internal IReadOnlyList<PlanningValidationResult> Coverage { get; }
         internal string[] RequirementIds { get; }
@@ -195,8 +199,11 @@ internal static partial class PlanningCompactConstruction
     private static IEnumerable<TaskInput> RequiredOutputs(PlanningSession state) =>
         (state.Requirements?.Outputs ?? []).Where(output => output.Required);
 
-    private static IEnumerable<TaskInput> MissingOutputs(PlanningSession state) =>
-        RequiredOutputs(state).Where(output => state.Plan?.Root.Outputs.Any(binding => binding.Name == output.Name) != true);
+    private static IEnumerable<TaskInput> MissingOutputs(PlanningSession state)
+    {
+        var bound = state.Plan?.Root.Outputs.Select(binding => binding.Name).ToHashSet(StringComparer.Ordinal);
+        return RequiredOutputs(state).Where(output => bound?.Contains(output.Name) != true);
+    }
 
     private static IEnumerable<(string Requirement, string Name)> DeclaredOutputs(PlanningSession state)
     {
@@ -287,7 +294,7 @@ internal static partial class PlanningCompactConstruction
             ["globalReview"] = "required", ["globalReviewCurrent"] = HybridWorkflowPlanner.ConstructionArtifactReviewValid(state),
             ["executionObserved"] = false
         };
-        var reviewedClaims = ReviewedDependencyClaims(state);
+        var reviewedClaims = ReviewedDependencyClaims(state, facts);
         if (reviewedClaims.Count > 0) view["reviewedDependencyClaims"] = reviewedClaims;
         // Complete small pages already carry their counts. Omitted metadata is
         // inferred from those complete arrays; partial pages retain exact totals

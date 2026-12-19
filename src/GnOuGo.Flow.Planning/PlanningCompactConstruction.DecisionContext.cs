@@ -18,12 +18,9 @@ internal static partial class PlanningCompactConstruction
         else directory ??= new(state);
         if (purpose is not (ImplementationPurpose or DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan"))
             return Request(instructions, context, schema!, purpose);
-        if (CurrentRepeat(state) is { } attempt)
-        {
-            context["repeatedDecision"] = RepeatContext(state, attempt);
-            instructions += "\nThe same decisions produced no change. Use the displayed evidence together. Choose a different offered binding, contribution or completion claim. Ask only for a missing business fact or permission.";
-        }
         AddEvidenceStall(state, context);
+        if (context["repeatedDecision"] is not null)
+            instructions += "\nThe same decisions produced no change. Use the displayed evidence together. Choose a different offered binding, contribution or completion claim. Ask only for a missing business fact or permission.";
         if (state.Construction?.RevisionGuidance is { } guidance)
         {
             if (purpose is DiscoveryPurpose or PlanningConstruction.DraftPurpose && context["acceptedRevision"] is null &&
@@ -119,21 +116,32 @@ internal static partial class PlanningCompactConstruction
         last["blockId"]?.ToString() == State(state).CurrentBlockId &&
         last["usefulState"]?.ToString() == PlanningProgress.Fingerprint(state) ? last : null;
 
-    private static JsonObject OpenWork(PlanningSession state)
+    private static JsonObject OpenWork(PlanningSession state, JsonObject? context = null)
     {
+        // A stall, read streak and repeat can coincide. Share a single page in
+        // this request, without creating an evidence address or a new cursor.
+        foreach (var key in new[] { "businessStall", "repeatedDecision" })
+            if (context?[key] is not null) return new() { ["workAt"] = "/" + key };
         var owner = State(state).CurrentStep?.RequirementIds ?? CurrentBlock(state)?.RequirementIds;
-        var open = state.Construction!.Requirements.Where(item => item.Status != "closed" && (owner is null || owner.Contains(item.Id)));
-        var outputs = MissingOutputs(state);
-        var result = new JsonObject { ["openRequirements"] = List(open.Select(item => item.Id)),
-            ["missingOutputs"] = List(outputs.Select(output => output.Name)) };
+        var open = state.Construction!.Requirements.Where(item => item.Status != "closed" && (owner is null || owner.Contains(item.Id))).ToArray();
+        var result = new JsonObject { ["openRequirements"] = List(open.Take(8).Select(item => item.Id)) };
+        if (open.Length > 8) result["openRequirementCount"] = open.Length;
+        if (context?["overallProgress"]?["missingDeliverableBindings"] is JsonArray)
+            result["missingOutputsAt"] = "/overallProgress/missingDeliverableBindings";
+        else
+        {
+            var outputs = MissingOutputs(state).ToArray();
+            result["missingOutputs"] = List(outputs.Take(8).Select(output => output.Name));
+            if (outputs.Length > 8) result["missingOutputCount"] = outputs.Length;
+        }
         if (State(state).SuspendedSteps?.LastOrDefault(Active) is { } consumer)
             result["missingPrerequisite"] = consumer.Prerequisite.Need;
         return result;
     }
 
-    internal static JsonObject RepeatContext(PlanningSession state, JsonObject attempt)
+    internal static JsonObject RepeatContext(PlanningSession state, JsonObject attempt, JsonObject? context = null)
     {
-        var result = OpenWork(state);
+        var result = OpenWork(state, context);
         result["phase"] = attempt["phase"]?.DeepClone();
         result["previousRequest"] = attempt["previousRequestId"]?.DeepClone();
         if (PlanningProgress.RepeatedCycle(state) is { Period: > 0 } cycle)
@@ -149,7 +157,7 @@ internal static partial class PlanningCompactConstruction
         // The captured window prompts a change of focus. A long legitimate
         // dependency chain is never rejected for taking this many decisions.
         if (PlanningProgress.DeliveryDelay(state) is not { } calls) return;
-        var focus = OpenWork(state);
+        var focus = OpenWork(state, context);
         focus["callsWithoutClosure"] = calls;
         focus["next"] = state.Diagnostics.FirstOrDefault(d => d.Required) is { } defect
             ? $"Resolve {defect.Code} at {defect.Location} before adding unrelated work."
@@ -163,6 +171,7 @@ internal static partial class PlanningCompactConstruction
     internal static void AddEvidenceStall(PlanningSession state, JsonObject context)
     {
         FocusOpenWork(state, context);
+        if (CurrentRepeat(state) is { } repeat) context["repeatedDecision"] = RepeatContext(state, repeat, context);
         var attempts = state.StrategyAttempts;
         if (attempts is not { Count: >= 2 } || state.RequestMeasurements is null) return;
         var reads = PlanningProgress.UnfinishedAttempts(state)
@@ -170,7 +179,7 @@ internal static partial class PlanningCompactConstruction
             .Select(item => item.Call).ToList();
         if (reads.Count < 2) return;
         var last = attempts[^1];
-        var stalled = RepeatContext(state, last);
+        var stalled = RepeatContext(state, last, context);
         stalled.Remove("previousRequest");
         stalled["lastRequest"] = last["requestId"]?.DeepClone();
         stalled["consecutiveReadCalls"] = reads.Count;
@@ -331,11 +340,17 @@ internal static partial class PlanningCompactConstruction
         }
         // An optional directory must never displace mandatory context. Selection
         // needs a current contract match, other phases only display historical bytes.
-        if (page["retainedEvidence"]?["items"] is JsonArray pages && state.Construction!.Evidence is { } originals)
+        // After a complete search was abandoned, the next directory page
+        // can expose alternatives without another read. It must still match
+        // the pinned rejected selection and fit the ordinary preview budget.
+        var next = selection?.Operations is [_, var successor, ..] && ExhaustedDiscovery(state, true)
+            ? successor : default;
+        if (next.Page is not null || page["retainedEvidence"]?["items"] is JsonArray)
         {
+            var pages = page["retainedEvidence"]?["items"] as JsonArray ?? [];
+            var originals = state.Construction!.Evidence ?? [];
             var trial = page.DeepClone().AsObject();
-            var history = trial["retainedEvidence"]!.AsObject();
-            var values = selection is null ? (history["values"] ??= new JsonObject()).AsObject()
+            var values = selection is null ? (trial["retainedEvidence"]!["values"] ??= new JsonObject()).AsObject()
                 : (trial["evidence"] ??= new JsonObject()).AsObject();
             var before = values.Count;
             var advisory = PlanningTokenThresholds.OptimizationAdvisory(state.Request) &&
@@ -359,6 +374,7 @@ internal static partial class PlanningCompactConstruction
                     .Select(entry => originals.IndexOf(entry["descriptionEvidence"]?.ToString() ?? "")).DefaultIfEmpty(-1).Max());
             // A whole page of already inspected originals can answer a comparison
             // without a separate cursor decision. Keep it in read-only history.
+            if (next.Page is not null) directories = directories.Prepend(next.Address);
             var batches = directories.Select(address => new[] { address });
             if (selection is null && before == 0 && state.Construction.RetainedEvidencePage is null &&
                 purpose is DiscoveryPurpose or PlanningConstruction.DraftPurpose &&
@@ -369,8 +385,8 @@ internal static partial class PlanningCompactConstruction
             {
                 var additions = batch.Where(key => !values.ContainsKey(key)).ToArray();
                 if (additions.Length == 0 || values.Count - before + additions.Length > EvidencePageSize ||
-                    additions.Any(key => originals[key] is null)) continue;
-                foreach (var key in additions) values[key] = originals[key]!.DeepClone();
+                    additions.Any(key => key != next.Address && originals[key] is null)) continue;
+                foreach (var key in additions) values[key] = (key == next.Address ? next.Page : originals[key])!.DeepClone();
                 var proposed = render(trial);
                 var measured = Measure(proposed);
                 var estimate = ModelRequestAdmission.EstimateTokens(measured);

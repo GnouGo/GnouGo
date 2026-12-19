@@ -99,7 +99,7 @@ internal static partial class PlanningCompactConstruction
         var requested = EvidenceRequirementIds(state);
         var shown = ids.Concat(requested).ToHashSet(StringComparer.Ordinal);
         var compact = State(state);
-        var sources = ImportedBaseline(state) is not null && ids.Length > 8
+        var sources = ids.Length > 8
             ? compact.Sources.Where(source => source.Indexed).ToDictionary(source => source.Id, StringComparer.Ordinal) : null;
         var focus = sources is null ? null : SelectionAnchor(state).Select(item => item.Id).Concat(requested).ToHashSet(StringComparer.Ordinal);
         JsonNode Original(PlanningRequirement requirement)
@@ -151,7 +151,6 @@ internal static partial class PlanningCompactConstruction
             .Select(item => (JsonNode)new JsonObject { ["requirementIds"] = List(item.Requirements),
                 ["need"] = item.Item.Prerequisite.Need, ["basis"] = "model_authored_prerequisite" }).ToArray());
         if (needs.Count > 0) context["unresolvedNeeds"] = needs;
-        if (CurrentRepeat(state) is { } repeat) context["repeatedDecision"] = RepeatContext(state, repeat);
         // A retry must see the rejected business action, while implementation
         // diagnostics and their technical identities remain in their own context.
         var findings = new JsonArray(state.Diagnostics.Where(diagnostic => diagnostic.Required &&
@@ -321,38 +320,34 @@ internal static partial class PlanningCompactConstruction
         return observations;
     }
 
-    private static JsonArray BusinessResults(PlanningSession state, IReadOnlySet<string>? reached = null)
+    private static ILookup<string, string> SurvivingBlockTasks(PlanningSession state) =>
+        state.Construction!.Checkpoints.Where(c => c.Step?.BlockId is not null)
+            .SelectMany(c => c.TaskIds.Except(c.InvalidatedTaskIds, StringComparer.Ordinal).Select(id => (c.Step!.BlockId!, id)))
+            .ToLookup(pair => pair.Item1, pair => pair.id, StringComparer.Ordinal);
+
+    private static JsonArray BusinessResults(PlanningSession state, IReadOnlySet<string> reached, SelectionFacts facts)
     {
-        reached ??= state.Plan is { } plan ? new CommitmentBindings(plan).ReachableTaskIds : new HashSet<string>(StringComparer.Ordinal);
-        return new((State(state).Blocks ?? [])
-        .Where(block => SurvivingBlockTasks(state, block).Any())
+        var tasks = SurvivingBlockTasks(state);
+        return new((State(state).Blocks ?? []).Where(block => facts.Relevant(block) && tasks.Contains(block.Id))
         .Select(block => (JsonNode)new JsonObject
         {
             ["id"] = "result:" + block.Id, ["objective"] = block.Objective, ["plannedResults"] = List(block.ExpectedResults),
             ["requirementIds"] = List(block.RequirementIds), ["successCriteria"] = List(block.SuccessCriteria),
             ["availability"] = "Accepted planned contribution only; planned results are not all established by a partial contribution.",
             ["technicalStatus"] = "accepted_contribution",
-            ["connectionStatus"] = BusinessConnectionStatus(state, block, reached),
+            ["connectionStatus"] = BusinessConnectionStatus(state, tasks[block.Id], reached),
             ["reviewStatus"] = BusinessBlockReview(state, block) is not null
                 ? "business_completion_reviewed" : "accepted_contribution_pending_business_completion",
             ["executionObserved"] = false
         }).ToArray());
     }
 
-    private static string BusinessConnectionStatus(PlanningSession state, PlanningConstructionBlock block, IReadOnlySet<string>? reached = null)
+    private static string BusinessConnectionStatus(PlanningSession state, IEnumerable<string> tasks, IReadOnlySet<string> reached)
     {
-        if (state.Plan is null) return "undetermined";
-        var tasks = SurvivingBlockTasks(state, block).ToArray();
-        reached ??= new CommitmentBindings(state.Plan).ReachableTaskIds;
-        var connected = tasks.Count(reached.Contains);
-        return tasks.Length == 0 ? "undetermined" : connected == 0 ? "not_reachable" :
-            connected == tasks.Length ? "structurally_reachable" : "partially_reachable";
+        if (state.Plan is null || !tasks.Any()) return "undetermined";
+        return tasks.All(reached.Contains) ? "structurally_reachable" :
+            tasks.Any(reached.Contains) ? "partially_reachable" : "not_reachable";
     }
-
-    private static IEnumerable<string> SurvivingBlockTasks(PlanningSession state, PlanningConstructionBlock block) =>
-        state.Construction!.Checkpoints.Where(checkpoint => checkpoint.Step?.BlockId == block.Id)
-            .SelectMany(checkpoint => checkpoint.TaskIds.Except(checkpoint.InvalidatedTaskIds, StringComparer.Ordinal))
-            .Distinct(StringComparer.Ordinal);
 
     internal static JsonObject? BusinessBlockReview(PlanningSession state, PlanningConstructionBlock block)
     {
@@ -583,8 +578,9 @@ internal static partial class PlanningCompactConstruction
         var blocks = State(state).Blocks;
         if (blocks is not { Count: > 0 } || blocks.Any(block => BusinessBlockReview(state, block) is null)) return [];
         var offered = FinalReviewRequirementIds(state, out var assessment);
-        if (offered.Length == 0 || assessment is null ||
-            blocks.Any(block => BusinessConnectionStatus(state, block, assessment.ReachableTaskIds) != "structurally_reachable") ||
+        if (offered.Length == 0 || assessment is null) return [];
+        var tasks = SurvivingBlockTasks(state);
+        if (blocks.Any(block => BusinessConnectionStatus(state, tasks[block.Id], assessment.ReachableTaskIds) != "structurally_reachable") ||
             offered.Except(blocks.SelectMany(block => block.RequirementIds), StringComparer.Ordinal).Any()) return [];
         return offered;
     }
@@ -635,7 +631,8 @@ internal static partial class PlanningCompactConstruction
         if (compact.CurrentBlockId is not null || compact.CurrentStep is not null || state.Construction!.Candidate is not null)
             throw new PlanningConflictException("Finish or explicitly suspend the retained business block before selecting another responsibility.");
         var block = proposed.Deserialize(PlanningJsonContext.Default.PlanningConstructionBlock)!;
-        var available = BusinessResults(state).Select(result => result!["id"]!.ToString()).ToHashSet(StringComparer.Ordinal);
+        var tasks = SurvivingBlockTasks(state);
+        var available = (compact.Blocks ?? []).Where(b => tasks.Contains(b.Id)).Select(b => "result:" + b.Id).ToHashSet(StringComparer.Ordinal);
         if (string.IsNullOrWhiteSpace(block.Objective) || block.ExpectedResults.Count == 0 || block.SuccessCriteria.Count == 0 ||
             block.ExpectedResults.Concat(block.SuccessCriteria).Concat(block.InformationNeeds).Any(string.IsNullOrWhiteSpace) ||
             block.RequirementIds.Count == 0 || block.RequirementIds.Distinct(StringComparer.Ordinal).Count() != block.RequirementIds.Count ||

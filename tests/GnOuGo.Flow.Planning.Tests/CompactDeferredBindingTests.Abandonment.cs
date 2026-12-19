@@ -59,6 +59,76 @@ public sealed partial class CompactDeferredBindingTests
     }
 
     [Theory]
+    [InlineData("link", false, 5)]
+    [InlineData("source", true, 5)]
+    [InlineData("alternate", true, 10)]
+    public Task ConvergencePopulatedSearchAfterDirectoryReads(string prefix, bool reverse, int count) =>
+        SearchAfterAbandonment(prefix, reverse, count, readAnotherPage: false);
+
+    [Fact]
+    public Task ANewOperationDirectoryCursorDoesNotUndoExhaustion() =>
+        SearchAfterAbandonment("resource", false, 10, readAnotherPage: true);
+
+    private static async Task SearchAfterAbandonment(string prefix, bool reverse, int count, bool readAnotherPage)
+    {
+        var (state, _) = Ready(false);
+        var guard = new RejectInference();
+        var runtime = new TestRuntime(new() { LLMClient = guard, McpClientFactory = new InMemoryMcpClientFactory() });
+        var entries = new List<CapabilitySummary>();
+        foreach (var i in Enumerable.Range(0, count).Select(n => reverse ? count - 1 - n : n))
+        {
+            var op = Contract();
+            op.Id = op.Method = $"{prefix}_{i}";
+            AddContract(state, op);
+            entries.Add(new(op.Id, "source", op.Method, op.Description, op.StepType, op.EffectKind, op.Version,
+                Operation: TaskOperations.Describe(op)));
+        }
+        state.Discovery.Pages.Add(new("source", null, entries, null, Query: Objective)
+            { SnapshotVersion = "snapshot", SourceCapabilityCount = entries.Count });
+        var before = PlanningConstruction.Hash(state.Plan);
+        var page = PlanningCompactConstruction.ImplementationContext(state)["knownOperations"]!["next"]!.ToString();
+        runtime.Respond = (request, _) => Wire(request, SelectKnown(state, null));
+        state = PlannerFixture.Clone(await Advance(state, runtime));
+        Assert.Empty(state.Diagnostics);
+        runtime.Respond = (request, _) => Wire(request, new() { ["reselectStep"] = new JsonObject
+            { ["reason"] = "No different interface was found.", ["disposition"] = "abandon", ["prerequisite"] = null } });
+        state = PlannerFixture.Clone(await Advance(state, runtime));
+        Assert.Empty(state.Diagnostics);
+        var target = prefix + "_4";
+        var view = OriginalContext(PlanningCompactConstruction.ImplementationRequest(state));
+        Assert.Contains(PlanningCompactConstruction.ImplementationDecision(state, view).Operations, operation => operation.Id == target);
+        Assert.Null(state.Construction!.InspectedEvidenceWindow);
+        if (readAnotherPage)
+        {
+            var next = view["evidence"]![page]!["next"]!.ToString();
+            Assert.NotEqual(page, next);
+            runtime.Respond = (request, purpose) => OriginalEvidence(request, purpose, next);
+            state = PlannerFixture.Clone(await Advance(state, runtime));
+            Assert.Empty(state.Diagnostics);
+            Assert.Contains(next, state.Construction!.InspectedEvidenceWindow!);
+            target = prefix + "_9";
+        }
+        Assert.Equal(before, PlanningConstruction.Hash(state.Plan));
+        runtime.Respond = (request, _) =>
+        {
+            var choice = Wire(request, SelectKnown(state, "operation", target));
+            var search = choice.Json!.DeepClone();
+            search["step"]!["kind"] = null;
+            search["step"]!.AsObject().Remove("operationIds");
+            Assert.NotEmpty(PlanningContractValidation.ValidateInstanceFindings(search, request.StructuredOutputSchema!));
+            return choice;
+        };
+        state = await Advance(state, runtime);
+        Assert.Empty(state.Diagnostics);
+        Assert.Single(state.Construction!.Compact!.CurrentStep!.OperationIds);
+        Assert.Empty(state.Construction.Checkpoints);
+        Assert.Empty(state.Plan!.Root.Outputs);
+        Assert.Equal([target], state.Construction.Compact.CurrentStep.OperationIds);
+        Assert.Equal(readAnotherPage ? 4 : 3, state.ModelCalls);
+        Assert.Equal(0, guard.Calls);
+    }
+
+    [Theory]
     [InlineData(true, false)]
     [InlineData(false, false)]
     [InlineData(true, true)]
@@ -96,5 +166,6 @@ public sealed partial class CompactDeferredBindingTests
         Assert.True(state.Construction.Compact.CurrentStep.DiscoveryComplete);
         Assert.Equal(3, state.ModelCalls);
         Assert.Equal(0, guard.Calls);
+        TestRuntime.Observe(state);
     }
 }

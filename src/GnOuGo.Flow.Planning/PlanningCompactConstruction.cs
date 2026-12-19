@@ -248,7 +248,7 @@ internal static partial class PlanningCompactConstruction
         // or later pass rewriting fragments of an already constructed schema.
         if (!decision.Requirements.IsEmpty)
         {
-            var deferred = !ExhaustedDiscovery(state, decision);
+            var deferred = !ExhaustedDiscovery(state, known.Length > 0);
             if (!decision.CompletionOnly)
             {
                 if (known.Length > 0 && deferred)
@@ -322,11 +322,11 @@ internal static partial class PlanningCompactConstruction
     private static string DiscoveryBasis(PlanningSession state) => PlanningGraphCompiler.Fingerprint(
         DecisionBasis(state) + JsonSerializer.Serialize(state.Discovery, PlanningJsonContext.Default.CapabilityDiscoveryState));
 
-    private static bool ExhaustedDiscovery(PlanningSession state, ImplementationDecisionContract decision) =>
-        decision.ReplacementScope is not null && State(state).SuspendedSteps?.Any(Active) != true &&
+    private static bool ExhaustedDiscovery(PlanningSession state, bool hasOperations) =>
+        State(state).ReplacementScope is not null && State(state).SuspendedSteps?.Any(Active) != true &&
         MatchingRejectedStep(state) is { } rejection && rejection["disposition"]?.ToString() == "abandon" &&
         (state.Discovery is { Sources.Count: 0, Pages.Count: 0 } && !RetainedContracts(state).Any() ||
-            !decision.Operations.IsEmpty && state.Construction!.Evidence is not { Count: > 0 } &&
+            hasOperations && state.Construction!.Evidence?.Any(entry => !entry.Key.StartsWith("page:operations:", StringComparison.Ordinal)) != true &&
             rejection["discoveryBasis"]?.ToString() == DiscoveryBasis(state)) &&
         rejection["step"]?["kind"] is null && rejection["step"]?["discoveryComplete"]?.GetValue<bool>() != true &&
         rejection["step"]?["inputs"] is JsonArray { Count: 0 } &&
@@ -559,7 +559,7 @@ internal static partial class PlanningCompactConstruction
     internal static JsonObject ImplementationContext(PlanningSession state, ImplementationDirectory? directory = null)
     {
         var compact = State(state);
-        var progress = new SelectionFacts(state, reconsiderUnstartedBlock: true);
+        var progress = new SelectionFacts(state, implementation: true);
         if (CurrentBlock(state) is { } activeBlock)
             foreach (var result in progress.Results.OfType<JsonObject>().Where(result => result["id"]?.ToString() == "result:" + activeBlock.Id))
             {
