@@ -4,11 +4,40 @@ import copy
 import json
 from pathlib import Path
 import runpy
+from tempfile import TemporaryDirectory
 import unittest
 
 module = runpy.run_path(str(Path(__file__).with_name("prepare-planner-qualification.py")))
 prepare = module["prepare"]
 cases = json.loads(module["CASES"].read_text(encoding="utf-8"))
+measure = runpy.run_path(str(Path(__file__).with_name("measure-planner-convergence.py")))
+
+
+class ConsultationCensus(unittest.TestCase):
+    def test_lookups_after_a_choice_cannot_establish_prior_visibility(self):
+        classify = measure["assessment"]
+        row = dict(addresses=2, information="page:interfaces task")
+        self.assertEqual("unknown", classify(row, None)["prior_projection"])
+        for displayed, expected in enumerate(("unproven", "partial", "all")):
+            result = classify(row, dict(resolvedReads=2, regeneratedDisplayedReads=displayed))
+            self.assertEqual(expected, result["prior_projection"])
+            self.assertEqual(displayed == 2, result["reasoning"] == "lookup redundant")
+
+    def test_deduplicate_revisions_without_moving_a_receipt_across_a_gap(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "replay.json"
+            replay = dict(providerCalls=0, decisions=[
+                dict(revision=4, originalRequestHash="a", logicalCall=1),
+                dict(revision=1, originalRequestHash="a", logicalCall=1),
+                dict(revision=5, finding="missing"),
+                dict(revision=7, originalRequestHash="b", logicalCall=3)])
+            path.write_text(json.dumps(replay), encoding="utf-8")
+            rows = measure["replay_rows"](path)
+            self.assertEqual([(1, 1), (7, 3)], [(r["revision"], r["logicalCall"]) for r in rows])
+            replay["providerCalls"] = 1
+            path.write_text(json.dumps(replay), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                measure["replay_rows"](path)
 
 
 class OfflineQualification(unittest.TestCase):
