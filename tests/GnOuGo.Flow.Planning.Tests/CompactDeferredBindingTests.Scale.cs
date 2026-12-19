@@ -118,9 +118,26 @@ public sealed partial class CompactDeferredBindingTests
     public Task IndependentReadsWithRepair() => RunChain(500, 20, 8000, 0, strict: true, repair: true, independent: true);
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(20)]
+    [InlineData(40)]
+    [InlineData(60)]
+    [InlineData(79)]
+    [InlineData(20, 60)]
+    public Task RepairPositions(int first, int second = -1) =>
+        RunChain(80, 20, 8000, 0, strict: true, repair: true, independent: true, restore: false,
+            faults: second < 0 ? [first] : [first, second]);
+
+    [Theory]
     [InlineData(20)]
     [InlineData(500)]
     public Task ReviewedBranches(int count) => RunChain(count, 1, 8000, 0, strict: true, branches: new Fork(count));
+
+    [Theory]
+    [InlineData(30, 3)]
+    [InlineData(500, 50)]
+    public Task IndependentBatches(int count, int blocks) =>
+        RunChain(count, 1, 8000, 0, strict: true, independent: true, restore: false, batches: blocks);
 
     // A seed, four independently reviewed traversals and a left fold over their terminal records.
     // The execution oracle uses lengths and strings only, independently of generated task IDs.
@@ -224,8 +241,11 @@ public sealed partial class CompactDeferredBindingTests
     }
 
     private static async Task RunChain(int count, int catalogSize, int ceiling, int outputLimit, bool strict, bool repair = false,
-        bool split = false, bool independent = false, Fork? branches = null, bool restore = true)
+        bool split = false, bool independent = false, Fork? branches = null, bool restore = true, int[]? faults = null, int batches = 1)
     {
+        faults ??= repair ? [count - 1] : [];
+        var perBatch = count / batches;
+        string BatchGoal(int number) => $"Read batch {number} of {batches} with {perBatch} independent lookups from start.";
         using var process = Process.GetCurrentProcess();
         var cpu = process.TotalProcessorTime;
         var allocation = GC.GetTotalAllocatedBytes();
@@ -249,6 +269,13 @@ public sealed partial class CompactDeferredBindingTests
         var goal = branches?.Goal ?? (independent ? $"Make exactly {count} successor reads, each independently from start. Return the last string as result."
             : $"Follow exactly {count} successor links from start and return the final string as result.");
         var (state, _) = Ready(true, goal, strict);
+        if (batches > 1)
+        {
+            var first = PlanningCompactConstruction.CurrentBlock(state)!;
+            first.Objective = BatchGoal(1);
+            first.ExpectedResults = ["Batch 1"];
+            first.SuccessCriteria = [first.Objective];
+        }
         if (ceiling != 0)
             state.Request.Generation.MaxInputTokensPerRequest = Math.Min(ceiling, state.Request.Generation.MaxInputTokensPerRequest);
         if (outputLimit != 0) state.Request.Generation.MaxOutputTokens = outputLimit;
@@ -256,7 +283,7 @@ public sealed partial class CompactDeferredBindingTests
         if (strict)
         {
             Assert.False(PlanningTokenThresholds.OptimizationAdvisory(state.Request));
-            state.Request.MaxModelCalls = 192;
+            state.Request.MaxModelCalls = batches > 1 ? 512 : 192;
             state.Request.Policy.MaxStepsTotal = state.Catalog.Policy.MaxStepsTotal = 1500;
             state.Request.Policy.MaxStepsPerWorkflow = state.Catalog.Policy.MaxStepsPerWorkflow = 1500;
         }
@@ -318,6 +345,7 @@ public sealed partial class CompactDeferredBindingTests
         string[]? beforePatch = null;
         string[]? beforeLocalReviews = null;
         var approvedSpans = new HashSet<int>();
+        var reusedSpans = 0;
         PlanningSession? interrupted = null;
         var savedRequests = new Dictionary<string, string>(StringComparer.Ordinal);
         if (split)
@@ -339,6 +367,17 @@ public sealed partial class CompactDeferredBindingTests
             JsonObject response;
             if (purpose == PlanningCompactConstruction.SelectPurpose && branches is not null)
                 response = branches.Select(page, done);
+            else if (purpose == PlanningCompactConstruction.SelectPurpose && batches > 1)
+            {
+                var next = 1 + done / perBatch;
+                Assert.Contains(goal, page["requirements"]!.ToJsonString(), StringComparison.Ordinal);
+                response = new JsonObject { ["action"] = new JsonObject { ["kind"] = "block", ["block"] = new JsonObject
+                {
+                    ["objective"] = BatchGoal(next), ["requirementIds"] = new JsonArray(page["requirements"]![0]!["id"]!.DeepClone()),
+                    ["informationNeeds"] = new JsonArray(), ["expectedResults"] = new JsonArray($"Batch {next}"),
+                    ["dependencies"] = new JsonArray(), ["successCriteria"] = new JsonArray(BatchGoal(next))
+                } } };
+            }
             else if (purpose == PlanningCompactConstruction.SelectPurpose)
             {
                 Assert.True(split);
@@ -353,7 +392,7 @@ public sealed partial class CompactDeferredBindingTests
             }
             else if (global || purpose == PlanningConstruction.LocalPurpose)
             {
-                var expected = global ? count : count - 1;
+                var expected = global ? count : batches > 1 ? perBatch : count - 1;
                 response = BusinessReviewProtocolTests.Report("ok");
                 if (request.Prompt.Contains(PlanningBusinessReviewPresentation.FieldReferenceGuide, StringComparison.Ordinal))
                     PlanningBusinessReviewPresentation.RestoreSharedFields(page);
@@ -372,17 +411,12 @@ public sealed partial class CompactDeferredBindingTests
                 {
                     var action = actions[start + i]!;
                     var target = action["arguments"]![0]!["value"]!;
-                    if (offset + i == 0) { Assert.Contains("start", target.ToJsonString(), StringComparison.Ordinal); continue; }
+                    if (offset + i == 0 && !independent) { Assert.Contains("start", target.ToJsonString(), StringComparison.Ordinal); continue; }
                     var source = target is JsonArray packed ? packed[1] : independent ? target["text"] : target["source"];
                     if (independent ? source?.ToString() == "start" : JsonNode.DeepEquals(source, actions[start + i - 1]!["id"])) continue;
                     Assert.True(repair);
+                    if (defects == 0) reusedSpans = approvedSpans.Count;
                     defects++;
-                    beforePatch = state.Construction!.Candidate!.Plan.Root.Tasks.Select(Declaration).ToArray();
-                    if (split)
-                    {
-                        beforeLocalReviews = LocalReviews(state);
-                        Assert.NotEmpty(beforeLocalReviews);
-                    }
                     response = new JsonObject { ["decision"] = new JsonObject
                     {
                         ["verdict"] = "needs_change", ["reason"] = independent ? "Each lookup must use the original start literal." :
@@ -403,16 +437,19 @@ public sealed partial class CompactDeferredBindingTests
             {
                 Assert.True(repair);
                 repairs++;
-                var slots = PlanningRepairPatch.RequestContext(request)["repair"]!["slots"]!.AsArray();
-                var location = $"/tasks/n{count - 1}/inputs";
-                var slot = slots.Single(s => s!["location"]!.ToString() == location || s["location"]!.ToString() == location + "/target")!;
-                var value = independent ? new JsonObject { ["kind"] = "string", ["text"] = "start" }
-                    : new JsonObject { ["kind"] = "output", ["source"] = $"n{count - 2}", ["port"] = "next" };
-                response = new JsonObject { ["patch"] = new JsonObject { ["edits"] = new JsonArray(new JsonObject
+                response = VisibleCorrection(page);
+                if (!independent)
                 {
-                    ["slot"] = slot["id"]!.DeepClone(), ["action"] = "replace", ["value"] = slot["location"]!.ToString() == location
-                        ? new JsonArray(new JsonObject { ["name"] = "target", ["value"] = value }) : value
-                }) } };
+                    // Negative control on the same issued menu. No fallback to
+                    // the fixture's counters or the accepted plan is possible.
+                    var hidden = page.DeepClone().AsObject();
+                    var scope = hidden["repair"]!["scopes"]![0]!;
+                    scope["availablePorts"] = new JsonArray();
+                    var read = VisibleCorrection(hidden);
+                    Assert.Null(read["patch"]);
+                    Assert.Equal(scope["directoryEvidence"]!.ToString(), Assert.Single(read["evidenceRequests"]!.AsArray())!.ToString());
+                    Assert.Contains(scope["directoryEvidence"]!.ToString(), request.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+                }
             }
             else if (purpose == PlanningCompactConstruction.ImplementationPurpose)
             {
@@ -427,7 +464,7 @@ public sealed partial class CompactDeferredBindingTests
             {
                 Assert.Equal(PlanningConstruction.DraftPurpose, purpose);
                 var interfaces = (page["recentProducers"] ?? page["interfaces"]) as JsonArray;
-                if (last is not null)
+                if (last is not null && (batches == 1 || done % perBatch != 0))
                     foreach (var producer in branches?.RequiredProducers(done) ?? [last])
                         if (interfaces?.Any(row => row?["task"]?.ToString() == producer && row["scope"]?.ToString() == "/root" &&
                             row["operation"]?.ToString() == operation.Id) != true)
@@ -435,16 +472,16 @@ public sealed partial class CompactDeferredBindingTests
                             TestContext.Current.TestOutputHelper!.WriteLine($"PROBE missing {producer} before task {done}");
                             missing++;
                         }
-                var remaining = branches?.Remaining(done) ?? (split && done < count - 1 ? count - 1 - done : count - done);
-                var tasks = Enumerable.Range(done, Math.Min(remaining, state.Construction!.Limits.MaxTasksPerDraft))
+                var remaining = branches?.Remaining(done) ?? (split && done < count - 1 ? count - 1 - done : perBatch - done % perBatch);
+                var tasks = Enumerable.Range(done, Math.Min(remaining, page["maxTasksPerDraft"]!.GetValue<int>()))
                     .Select(i => new PlanTask { Id = $"n{i}", Kind = "operation", Operation = operation.Id, Objective = "Read the successor.",
-                        Inputs = branches?.Arguments(i) ?? [new("target", i == 0 || independent ? new() { Kind = "string", Text = independent && i == count - 1 ? "other" : "start" }
+                        Inputs = branches?.Arguments(i) ?? [new("target", i == 0 || independent ? new() { Kind = "string", Text = independent && faults.Contains(i) ? "other" : "start" }
                             : Link(i - (repair && i == count - 1 ? 2 : 1)))] }).ToList();
                 done += tasks.Count;
                 var complete = done == count;
                 var extension = new PlanningConstructionExtension
                 {
-                    Scope = "/root", Tasks = tasks, RequirementIds = ["req_0"], Complete = complete, CompleteBlock = complete || split && done == count - 1 || branches?.StartsBlock(done) == true,
+                    Scope = "/root", Tasks = tasks, RequirementIds = ["req_0"], Complete = complete, CompleteBlock = done % perBatch == 0 || split && done == count - 1 || branches?.StartsBlock(done) == true,
                     CloseScopes = complete ? ["/root"] : [], Outputs = complete ? [new("result", Link(count - 1))] : []
                 };
                 var body = PlanningConstruction.Node(extension, PlanningJsonContext.Default.PlanningConstructionExtension);
@@ -470,6 +507,15 @@ public sealed partial class CompactDeferredBindingTests
         long review = 0;
         for (var turn = 0; turn < state.Request.MaxModelCalls * 3 && state.Status != PlanningStatus.FinalReview; turn++)
         {
+            if (repair && beforePatch is null && state.Construction!.Candidate is { Extension.Complete: true } candidate)
+            {
+                beforePatch = candidate.Plan.Root.Tasks.Select(Declaration).ToArray();
+                if (split)
+                {
+                    beforeLocalReviews = LocalReviews(state);
+                    Assert.NotEmpty(beforeLocalReviews);
+                }
+            }
             var advanced = await Advance(state, runtime);
             if (interrupted is { } saved)
             {
@@ -516,7 +562,7 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Equal(runtime.Calls.Count, state.ModelCalls);
         Assert.Equal(count, done);
         var reviews = samples.Count(sample => sample!["phase"]!.ToString() == PlanningConstruction.GlobalPurpose);
-        Assert.Equal(repair ? 1 : 0, defects);
+        Assert.Equal(faults.Length, defects);
         Assert.Equal(defects, repairs);
         if (split)
         {
@@ -535,6 +581,12 @@ public sealed partial class CompactDeferredBindingTests
             Assert.Equal(5, samples.Count(sample => sample!["phase"]!.ToString() == PlanningCompactConstruction.SelectPurpose));
             Assert.True(samples.Count(sample => sample!["phase"]!.ToString() == PlanningConstruction.LocalPurpose) >= 5);
         }
+        else if (batches > 1)
+        {
+            Assert.Equal(batches, state.Construction.Compact!.Blocks!.Count);
+            Assert.Equal(batches - 1, samples.Count(sample => sample!["phase"]!.ToString() == PlanningCompactConstruction.SelectPurpose));
+            Assert.True(samples.Count(sample => sample!["phase"]!.ToString() == PlanningConstruction.LocalPurpose) >= batches - 1);
+        }
         else Assert.Equal((count + state.Construction.Limits.MaxTasksPerDraft - 1) / state.Construction.Limits.MaxTasksPerDraft + (strict ? reviews : 1) + repairs, state.ModelCalls);
         Assert.Equal(0, missing);
         Assert.Equal(PlanningStatus.FinalReview, state.Status);
@@ -544,8 +596,7 @@ public sealed partial class CompactDeferredBindingTests
         {
             Assert.NotNull(beforePatch);
             var afterPatch = state.Plan.Root.Tasks.Select(Declaration).ToArray();
-            Assert.Equal(beforePatch[..^1], afterPatch[..^1]);
-            Assert.NotEqual(beforePatch[^1], afterPatch[^1]);
+            Assert.Equal(faults, Enumerable.Range(0, count).Where(i => beforePatch[i] != afterPatch[i]));
             if (split)
             {
                 Assert.Equal(beforeLocalReviews, LocalReviews(state));
@@ -585,11 +636,47 @@ public sealed partial class CompactDeferredBindingTests
             contributions = state.Construction.Checkpoints.Count(c => c.Progress?.NewBehaviors > 0),
             obligations = state.Construction.Requirements.Count(r => r.Status == "closed"), boundOutputs = state.Plan.Root.Outputs.Count,
             invalidated = state.Construction.Checkpoints.Count(c => c.InvalidatedTaskIds.Count != 0),
-            repairs = state.ReplanAttempts, rejectedRepairs = 0, reusedAfterRepair = repair ? approvedSpans.Count - 1 : 0,
+            repairs = state.ReplanAttempts, rejectedRepairs = 0, changedTasks = faults,
+            reusedAfterRepair = reusedSpans,
             admissionFailures = state.RequestMeasurements!.Count(m => m.Admission == "rejected_before_dispatch"),
             longestWithoutProgress = state.RequestMeasurements!.SelectMany(m => m.Transitions ?? [])
                 .Select(t => t.NonProductiveModelCalls).DefaultIfEmpty().Max()
         }));
+
+        static JsonObject VisibleCorrection(JsonObject issued)
+        {
+            var repair = issued["repair"]!;
+            var finding = issued["defectProgress"]!.ToJsonString();
+            var slot = repair["slots"]!.AsArray().Single(s =>
+            {
+                var location = s!["location"]!.ToString().Split('/');
+                if (location is not (["", "tasks", _, "inputs"] or ["", "tasks", _, "inputs", _])) return false;
+                var owner = repair["tasks"]!.AsArray().Single(t => t!["id"]!.ToString() == location[2])!;
+                return !finding.Contains("original start literal", StringComparison.Ordinal) ||
+                    owner["inputs"]![0]!["value"]!["text"]?.ToString() != "start";
+            })!;
+            var path = slot["location"]!.ToString().Split('/');
+            var task = repair["tasks"]!.AsArray().Single(t => t!["id"]!.ToString() == path[2])!;
+            var argument = Assert.Single(task["inputs"]!.AsArray())!["name"]!;
+            var scope = repair["scopes"]!.AsArray().Single(s => JsonNode.DeepEquals(s!["location"], task["scope"]))!;
+            JsonObject value;
+            if (finding.Contains("original start literal", StringComparison.Ordinal))
+                value = new() { ["kind"] = "string", ["text"] = "start" };
+            else
+            {
+                Assert.Contains("immediately preceding", finding, StringComparison.Ordinal);
+                var producer = scope["availablePorts"]!.AsArray().SingleOrDefault(row => row!["immediatelyBefore"]?.ToString() == path[2]);
+                if (producer is null)
+                    return new() { ["evidenceRequests"] = new JsonArray(scope["directoryEvidence"]!.DeepClone()) };
+                value = new() { ["kind"] = "output", ["source"] = producer["task"]!.DeepClone(),
+                    ["port"] = Assert.Single(producer["ports"]!.AsArray())!.DeepClone() };
+            }
+            return new() { ["patch"] = new JsonObject { ["edits"] = new JsonArray(new JsonObject
+            {
+                ["slot"] = slot["id"]!.DeepClone(), ["action"] = "replace", ["value"] = path.Length == 4
+                    ? new JsonArray(new JsonObject { ["name"] = argument.DeepClone(), ["value"] = value }) : value
+            }) } };
+        }
 
         static string[] LocalReviews(PlanningSession session) => session.Construction!.Checkpoints.SelectMany(c => c.Reviews)
             .Where(r => r["purpose"]?.ToString() == PlanningConstruction.LocalPurpose).Select(r => r.ToJsonString()).ToArray();

@@ -176,16 +176,26 @@ internal static class PlanningRepairContext
             // Names of alternative ports are enough to discover an explicit binding;
             // full authoritative contracts accompany the relevant producers above.
             var portTasks = scope.Source.Tasks.Where(t => !selection.Tasks.Contains(t.Id));
+            Dictionary<string, string>? adjacent = null;
             if (state.Construction is not null)
             {
-                portTasks = portTasks.TakeLast(8);
+                // Filtered taskOrder omits intervening declarations. Retain
+                // exact adjacency for the immediate alternatives beside a
+                // changed input without implying that any port is suitable.
+                adjacent = scope.Source.Tasks.Zip(scope.Source.Tasks.Skip(1))
+                    .Where(pair => selection.EditableTasks.Contains(pair.Second.Id))
+                    .ToDictionary(pair => pair.First.Id, pair => pair.Second.Id, StringComparer.Ordinal);
+                portTasks = portTasks.Where(t => adjacent.ContainsKey(t.Id)).Concat(portTasks.TakeLast(8))
+                    .DistinctBy(t => t.Id).Take(8);
                 node["taskCount"] = scope.Source.Tasks.Count; node["alwaysCount"] = scope.Source.Always.Count;
                 node["originalEvidence"] = "scope:" + scope.Path; node["directoryEvidence"] = "page:tasks:0";
             }
-            node["availablePorts"] = new JsonArray(portTasks.Select(t => (JsonNode)new JsonObject
+            node["availablePorts"] = new JsonArray(portTasks.Select(t =>
             {
-                ["task"] = t.Id,
-                ["ports"] = new JsonArray(Ports(t, state).Select(p => (JsonNode?)JsonValue.Create(p)).ToArray())
+                var row = new JsonObject { ["task"] = t.Id,
+                    ["ports"] = new JsonArray(Ports(t, state).Select(p => (JsonNode?)JsonValue.Create(p)).ToArray()) };
+                if (adjacent?.TryGetValue(t.Id, out var next) == true) row["immediatelyBefore"] = next;
+                return (JsonNode)row;
             }).ToArray());
             scopeNodes.Add((JsonNode)node);
         }

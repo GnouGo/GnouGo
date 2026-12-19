@@ -13,7 +13,7 @@ internal static partial class PlanningModelCalls
     private static readonly HashSet<string> NavigationFields = new(StringComparer.Ordinal)
     {
         "address", "evidence", "next", "previous", "nextPorts", "nextRequirements", "nextScopes", "nextInterfaces", "objectiveEvidence", "remainingEvidence",
-        "scopeEvidence", "taskEvidence", "descriptionEvidence", "schemaEvidence", "directory", "inputDirectory", "outputDirectory",
+        "scopeEvidence", "taskEvidence", "descriptionEvidence", "schemaEvidence", "directory", "directoryEvidence", "inputDirectory", "outputDirectory",
         "outputSchemaDirectory", "interfacesDirectory", "requirementsDirectory", "scopesDirectory", "schema", "contract", "bindingEvidence",
         "evidenceRequests", "contextRequests", "evidenceAddresses", "findingEvidence", "scopes", "omittedOptionalInputs", "omittedOptionalSiblings"
     };
