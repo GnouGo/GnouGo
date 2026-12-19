@@ -221,6 +221,13 @@ review targets and maxima. Lower generation limits still apply. The existing
 general defaults and captured requests remain compatible. The 500-task
 offline runs use test capacity above the ordinary 64 calls and 300 total steps.
 
+When business selection exceeds its captured limit and indexed originals
+match their verified source text, the coordinator can replace off-page
+source links with exact requirement pages. All remaining IDs stay in the
+decision. An evidence read focuses the requested originals, keeps their
+source addresses and retains links to the other pages. Unmatched text
+stays explicit. The complete request still has to pass admission.
+
 An oversized discovery request can share the selected objective with the
 business block, omit already displayed directory reads and factor repeated
 schema definitions. A selected value or operation can receive shorter

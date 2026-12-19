@@ -95,7 +95,7 @@ internal static partial class PlanningCompactConstruction
         var directory = new JsonArray();
         for (var offset = 0; offset < state.Requirements!.Outcomes.Count;)
         {
-            directory.Add("page:requirements:" + offset);
+            directory.Add((JsonNode)("page:requirements:" + offset));
             offset += RequirementPage(state, offset).Length;
         }
         context["overallProgress"]!["requirementsDirectory"] = directory;
