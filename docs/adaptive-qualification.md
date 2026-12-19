@@ -1,6 +1,363 @@
 # Incremental planner qualification
 
-## Strict scaling through 500 tasks
+## Heterogeneous and fresh-session qualification
+
+The baseline for this comparison is `b3c45dc1`. The measured planner at
+`38531256` keeps one incremental coordinator. Every reported request size
+estimates the complete serialized request, including the response schema
+and envelope. There was no provider inference. These results test particular
+scripted decisions and execution traces. They establish neither reviewer
+quality nor general semantic correctness.
+
+### Strict construction and execution
+
+A fresh run begins before intent, catalog discovery and responsibility
+selection. The other constructed workflows begin with an indexed request,
+an empty plan, a selected block and known synthetic capabilities. The other
+reader cases start with four inspected contracts. Their adapter receives the issued
+request and remembers earlier responses. Both task and operation names are
+seeded, and the catalog is shuffled. Each reader review checks the argument at
+each primary declaration, including the producer at a span boundary.
+After approval a separate oracle checks the compiled workflow, observed
+method frequencies, ordered inputs and returned string.
+
+The [machine-readable comparison](scale-comparison.json) includes smaller
+cases and per-case admission and execution checks. The tables use decimal
+GB for cumulative allocations and MB for the process peak working set.
+The peak is shared across tests in one process. CPU and allocations cover
+planning through the final review, before the independent execution check.
+The restored chain, three 500-task repairs and branch join force recovery.
+The other strict rows below run in memory.
+A dash means the phase did not run. The 500-task case with 500
+methods varies operation identity while keeping a shared, simple port
+contract. Its peak was 7,335 draft tokens and 6,675 global review tokens.
+Across 37 completed strict executions the largest request was a 7,956-token
+edit. Smaller workflows can have larger individual reviews because the
+coordinator can fit more of the plan in one window.
+
+| Scenario | Tasks | Used ops | Catalog | Blocks | Originals | Outputs | Intent | Selection | Implementation | Discovery | Draft | Local | Global | Repair | Input | Calls | CPU s | GB allocated | Peak MB | Final review | Execution |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fresh | 5 | 1 | 1 | 1 | 1 | 1 | 3,288 | 2,393 | 3,959 | 3,911 | 6,861 | - | 3,713 | - | 27,327 | 7 | 0.84 | 0.193 | 746 | yes | yes |
+| Readers | 20 | 20 | 20 | 1 | 1 | 1 | - | - | - | - | 7,334 | - | 7,678 | - | 42,405 | 6 | 0.67 | 0.190 | 746 | yes | yes |
+| Restored chain | 500 | 1 | 20 | 1 | 1 | 1 | - | - | - | - | 6,214 | - | 7,259 | - | 345,356 | 67 | 26.61 | 8.022 | 642 | yes | yes |
+| In-memory chain | 500 | 1 | 20 | 1 | 1 | 1 | - | - | - | - | 6,214 | - | 7,259 | - | 345,356 | 67 | 59.03 | 6.991 | 191 | yes | yes |
+| Fresh | 500 | 1 | 1 | 1 | 1 | 1 | 3,289 | 2,393 | 3,960 | 3,913 | 6,862 | - | 7,369 | - | 363,474 | 72 | 21.20 | 7.085 | 746 | yes | yes |
+| Readers | 500 | 20 | 20 | 1 | 1 | 1 | - | - | - | - | 7,335 | - | 6,375 | - | 762,606 | 115 | 33.48 | 10.895 | 746 | yes | yes |
+| Readers | 500 | 50 | 50 | 1 | 1 | 1 | - | - | - | - | 7,335 | - | 6,313 | - | 749,278 | 113 | 32.09 | 10.986 | 746 | yes | yes |
+| Readers | 500 | 100 | 100 | 1 | 1 | 1 | - | - | - | - | 7,335 | - | 6,375 | - | 836,852 | 125 | 43.83 | 14.502 | 746 | yes | yes |
+| Readers | 500 | 500 | 500 | 1 | 1 | 1 | - | - | - | - | 7,335 | - | 6,675 | - | 1,207,209 | 175 | 94.09 | 29.712 | 746 | yes | yes |
+| Producer edit | 500 | 1 | 20 | 1 | 1 | 1 | - | - | - | - | 6,214 | - | 7,259 | 7,783 | 358,610 | 69 | 38.42 | 10.936 | 599 | yes | yes |
+| Independent edit | 500 | 1 | 20 | 1 | 1 | 1 | - | - | - | - | 7,251 | - | 6,919 | 7,523 | 492,320 | 69 | 42.39 | 11.924 | 699 | yes | yes |
+| Handoff edit | 500 | 1 | 1 | 2 | 1 | 1 | - | 2,800 | - | - | 7,368 | 7,053 | 7,247 | 7,741 | 391,259 | 75 | 48.17 | 13.153 | 699 | yes | yes |
+| Branch join | 500 | 1 | 1 | 6 | 1 | 1 | - | 3,352 | - | - | 7,621 | 6,413 | 7,532 | - | 452,497 | 80 | 36.00 | 10.265 | 280 | yes | yes |
+| Batches | 500 | 1 | 1 | 50 | 1 | 1 | - | 3,371 | - | - | 7,952 | 3,250 | 6,864 | - | 1,046,263 | 202 | 115.12 | 39.286 | 699 | yes | yes |
+
+### Isolated projection probes
+
+These cases begin with assembled declarations. The table measures the
+complete last request with one primary task and a prior link. A request
+above 8,000 is a failed fit. These sizes say nothing about whether prior
+verdicts would be granted.
+
+| Tasks | Distinct | Originals | Outputs | Before | After |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 20 | 20 | 1 | 1 | 5,435 | 3,962 |
+| 100 | 100 | 1 | 1 | 11,863 | 3,964 |
+| 500 | 1 | 1 | 1 | 3,976 | 3,974 |
+| 500 | 1 | 1 | 50 | 9,189 | 6,055 |
+| 500 | 1 | 50 | 1 | 7,176 | 7,174 |
+| 500 | 20 | 1 | 1 | 5,450 | 4,037 |
+| 500 | 50 | 1 | 1 | 7,879 | 4,037 |
+| 500 | 100 | 1 | 1 | 11,863 | 4,037 |
+| 500 | 500 | 1 | 1 | 43,996 | 3,964 |
+
+Three 500-task probes also walked all 100 five-task spans. Peaks were
+7,286 for 50 original obligations, 6,146 for 50 public returns and 7,223
+for 50 verbatim global rules. A separate nested case combined group calls, conditions,
+loops and cleanup. Two groups with ten tasks peaked at 4,178 and 100 groups
+with 500 tasks peaked at 4,525. No execution or approval is counted for
+these tests. In particular, 50 blocks with one original is a different
+experiment from 50 independent originals.
+
+The empty-plan selection probe for 50 originals first took 5,043 against
+a limit of 4,000. Replacing off-page source menus with requirement links
+initially admitted the last, shorter page but a full page reached 4,492.
+Focusing the requested originals brought the initial menu to 3,767 and
+the largest recovered follow-up to 3,813. Each offered page was loaded
+separately and the union included all 50 texts. The selection with 50
+public returns took 3,283. The independent 500-checkpoint probe measured
+3,123 for selection and 4,000 for implementation.
+
+### What failed and what changed
+
+* A heterogeneous final composition used to repeat one row per distinct
+  classification. With 500 different operations even one primary action
+  needed 43,996 tokens. The composition field alone had 62,001 characters.
+  Each classification now travels with its first primary declaration.
+  The final decision reconciles those exact counts and the linked verdicts.
+  Every primary action and its dependencies still require semantic review.
+* An intermediate build exhausted the visible readers after 132 tasks for
+  500 operations, 473 tasks for 100 and 496 tasks for 50. The last completed
+  drafts measured 7,434, 7,977 and 5,927 tokens respectively. The next
+  menu omitted all eligible readers. The script stopped before logging the
+  failed response, so its exact input is unavailable. No admission error
+  was recorded. Each contribution repeated the invocation commitments.
+  The menu now considers the active block's accepted uses.
+  Original obligations, missing invocations and public result commitments
+  stay visible, and validation retains the entire ledger.
+* A fresh strict greeting failed before dispatch at 9,787 tokens, including
+  20,731 schema bytes. Concise guidance admitted the same typed choices
+  at 7,922. The first provider follow-up in the reader case measured
+  4,832. Factoring identical schema branches, sharing intent and shortening
+  discovery guidance made the follow-up fit. A subsequent operation draft
+  measured 8,940. Where reselection is permitted, the coordinator can
+  offer an operation binding first and keep computation selection available.
+  Calls already issued retain their requests and captured policy.
+* The first early edits measured 10,454 to 10,475 tokens. The accepted
+  tasks offered guard and input slots together, which had bypassed compact
+  repair. A second independent edit reached 9,187 because both tasks'
+  contracts and navigation were repeated. The projected edit now uses
+  the issued slots, exact input schemas and available producer ports.
+  Legacy chains still use scripted task sequences to inject defects.
+  The correction function only receives the displayed request context.
+  Its negative control removes the displayed alternative and requires a read using the issued directory
+  alias. This tests the decision to request evidence. It does not simulate
+  a complete multi-page search for a hidden producer.
+
+### Context policy and capacity
+
+The ordinary policy still permits 6,000 navigation and 16,000 drafting or
+patch tokens, with 8,000 for review. SmallContext is opt-in. The ordinary
+scale rows below use the captured defaults. A separate fresh greeting
+used 9,826 draft tokens with defaults and 7,922 with strict admission.
+
+| Scenario | Tasks | Used ops | Catalog | Blocks | Originals | Outputs | Intent | Selection | Implementation | Discovery | Draft | Local | Global | Repair | Input | Calls | CPU s | GB allocated | Peak MB | Final review | Execution |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Default chain | 1 | 1 | 5 | 1 | 1 | 1 | - | - | - | - | 8,926 | - | 2,957 | - | 11,883 | 2 | 0.33 | 0.048 | 699 | yes | yes |
+| Default chain | 80 | 1 | 20 | 1 | 1 | 1 | - | - | - | - | 8,927 | - | 5,154 | - | 58,854 | 11 | 1.31 | 0.350 | 699 | yes | yes |
+| Default chain | 160 | 1 | 100 | 1 | 1 | 1 | - | - | - | - | 8,928 | - | 7,060 | - | 111,457 | 21 | 3.97 | 1.122 | 699 | yes | yes |
+
+Changing only new-session ceilings in a temporary local build reproduced
+the compatibility problem. Earlier the failure count was 390 of 3,979.
+At `bcc4274d` the disjoint compatibility batch failed 231 of 3,947.
+The runs shared 3,941 test names, of which 383 failed earlier and 225
+failed in the repeat. Seven formerly passing cases failed in the repeat.
+The captured ceilings for existing sessions and explicit policies were
+left alone. The trial restored the default source file byte for byte.
+
+| First explicit input-limit error | Earlier count | Earlier range | Repeat count | Repeat range |
+| --- | ---: | ---: | ---: | ---: |
+| Intent | 1 | 4,001 | 1 | 4,001 |
+| Implementation | 17 | 4,047–5,704 | 19 | 4,047–5,704 |
+| Discovery | 41 | 4,037–4,958 | 3 | 4,013–4,357 |
+| Draft | 101 | 8,007–13,003 | 40 | 8,211–13,003 |
+| Replan | 10 | 8,605–10,913 | 6 | 8,609–10,918 |
+| Code without size | 3 | - | 2 | - |
+
+Of the 160 other failures, 55 reported unverifiable dispatch, 54 were
+assertion mismatches, 19 failed while admitting an evidence follow-up,
+14 hit evidence limits, nine hit discovery limits, six reported invalid
+responses and two hit contract limits. One imported selection had no
+current step while estimating the review count. The subsequent fix keeps
+the block review required when that claim is absent. These categories
+describe the first test failure. A downstream assertion does not identify
+the size or cause of a missing earlier call. The trial does not qualify
+a default policy change.
+
+Navigation, contribution, repair and review apply their captured maxima
+and any lower generation ceiling. Review evidence still shares the review
+ceiling. A separate 4,000-token retrieval limit and a separate 4,000-token
+structural repair target remain unqualified. A single large obligation,
+complex export, tightly coupled dependency set, broad enum domain,
+cross-cutting constraint or many simultaneous outstanding findings can
+still fail admission. Rejected calls do not establish completed review.
+
+The ordinary 64 calls and 300 graph steps are separate from request size.
+Trusted hosts can already configure call and graph capacity independently.
+The existing `large` construction preset supplies up to 384 model calls
+and 5,000 graph nodes by default. These tests explicitly allow 192 or
+512 scripted calls and 1,500 graph steps. They measure no entitlement to
+spend, execute external effects, relax workspace controls or bypass approval.
+
+### Repair and invalidation
+
+Positions are zero-based. The 80-task tests inject incorrect independent
+literals. The 500-task cases correct an input in the final declaration.
+All listed repairs reached a new final verdict and verified execution.
+The edit columns count the first patch request and all calls through
+acceptance, excluding the initial rejection. CPU and allocations cover
+the whole run. An invalid checkpoint is a checkpoint with invalidated task
+IDs. The final candidate can change before it has an accepted checkpoint.
+
+| Scenario | Tasks | Edits at | Unchanged declarations | Invalid checkpoints | Rejected reviews | Reused global spans | Calls from edit | Input from edit | All calls | All input | CPU s | GB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Input edit | 80 | 0 | 79 | 1 | 1 | 0 | 2 | 13,441 | 13 | 89,377 | 2.41 | 0.646 |
+| Input edit | 80 | 20 | 79 | 1 | 1 | 0 | 2 | 13,461 | 13 | 89,615 | 2.33 | 0.647 |
+| Input edit | 80 | 20, 60 | 78 | 2 | 2 | 0 | 4 | 28,164 | 15 | 104,755 | 2.97 | 0.812 |
+| Input edit | 80 | 40 | 79 | 1 | 1 | 0 | 2 | 13,461 | 13 | 89,615 | 2.50 | 0.647 |
+| Input edit | 80 | 60 | 79 | 1 | 1 | 0 | 2 | 13,461 | 13 | 89,615 | 2.22 | 0.647 |
+| Input edit | 80 | 79 | 79 | 0 | 1 | 0 | 2 | 13,282 | 13 | 89,000 | 2.45 | 0.647 |
+| Handoff edit | 500 | 499 | 499 | 0 | 1 | 3 | 2 | 12,755 | 75 | 391,259 | 48.17 | 13.153 |
+| Independent edit | 500 | 499 | 499 | 0 | 1 | 3 | 2 | 12,440 | 69 | 492,320 | 42.39 | 11.924 |
+| Producer edit | 500 | 499 | 499 | 0 | 1 | 3 | 2 | 12,809 | 69 | 358,610 | 38.42 | 10.936 |
+
+The 80-task review fits one span. Each rejected span needs a replacement
+verdict. The two-error case corrected the tasks in separate edits. The
+500-task cases reused three global spans and repeated the final one. The
+two-block case also retained four byte-identical local reviews. Recovery
+checks compare issued requests before resumption and count dispatches.
+Removing a prior link or altering the artifact prevents approval.
+
+In the 500-task fork, production dependency analysis reaches all 500
+declarations from the shared seed. An edit at the start of the first arm
+reaches 125 including the joins, leaving 375 outside the dependency set.
+Those are impact counts only. The test changes a join to read the wrong
+compatible producer, changes the shared seed and adds a conflicting global
+instruction in separate copies of the reviewed state. All three stale
+approvals fail. This tests the artifact boundary. A scripted reviewer can
+still miss a semantic error in a new plan.
+
+An unchanged ID cannot establish unchanged behavior. Each span includes
+the previous receipt fingerprint. A changed predecessor breaks that chain
+even for unrelated later spans. Earlier independent block reviews can
+survive when their evidence is unchanged. The impact test grants no
+independent suffix reuse and measures no repaired execution for the shared
+seed or policy edits.
+
+### CPU and memory
+
+The original published 250 and 500 restored chains measured 11.56 and
+48.94 CPU seconds with 3.625 and 13.083 GB allocated. The before column
+below measures the same production revision again with the new harness.
+Repeat runs the two sparse series separately from the mixed qualification
+suite. That repeat preceded the imported-cursor guard, which is outside
+the sparse workload. The memory mode advances the coordinator normally without forced
+test snapshots. Restore serializes checkpoints and round-trips the state
+after each advance. Production validation, transactional clones and
+artifact fingerprints stay active in both. Writes count harness checkpoint
+callbacks. Snapshot MB counts allocations in the harness checkpoint
+callback alone and excludes the additional restore after each advance.
+
+| Mode | Tasks | Before CPU s | Repeat CPU s | Before GB | Repeat GB | Peak MB before | Peak MB repeat | Suite CPU s | Suite GB | Writes | Snapshot MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Memory | 20 | 0.50 | 0.59 | 0.091 | 0.078 | 249 | 256 | 0.42 | 0.078 | 14 | 0 |
+| Memory | 40 | 6.17 | 4.89 | 0.185 | 0.142 | 97 | 96 | 10.48 | 0.304 | 22 | 0 |
+| Memory | 80 | 1.59 | 1.94 | 0.459 | 0.317 | 249 | 256 | 2.22 | 0.317 | 42 | 0 |
+| Memory | 160 | 10.88 | 5.70 | 1.440 | 0.906 | 249 | 256 | 5.75 | 0.905 | 82 | 0 |
+| Memory | 250 | 19.84 | 12.91 | 3.291 | 2.013 | 249 | 256 | 14.59 | 2.012 | 132 | 0 |
+| Memory | 500 | 93.83 | 58.05 | 11.918 | 6.933 | 167 | 171 | 59.03 | 6.991 | 260 | 0 |
+| Restore | 20 | 0.77 | 0.70 | 0.098 | 0.084 | 249 | 256 | 0.52 | 0.084 | 14 | 5 |
+| Restore | 40 | 1.42 | 1.06 | 0.188 | 0.148 | 249 | 256 | 0.72 | 0.148 | 22 | 9 |
+| Restore | 80 | 3.45 | 2.44 | 0.497 | 0.355 | 249 | 256 | 1.28 | 0.356 | 42 | 26 |
+| Restore | 160 | 5.97 | 3.36 | 1.560 | 1.031 | 249 | 256 | 3.47 | 1.030 | 82 | 83 |
+| Restore | 250 | 17.08 | 8.17 | 3.595 | 2.315 | 249 | 256 | 7.41 | 2.314 | 132 | 200 |
+| Restore | 500 | 53.08 | 26.16 | 12.996 | 8.024 | 249 | 256 | 26.61 | 8.022 | 260 | 738 |
+
+Doubling from 250 to 500 gives the following process CPU and allocation
+ratios. Cold starts, test order, concurrent machine load and garbage
+collection can dominate the smaller cases. No timing threshold gates CI.
+
+| Mode | Before CPU / GB | Repeat CPU / GB | Suite CPU / GB |
+| --- | ---: | ---: | ---: |
+| Memory | 4.73x/3.62x | 4.50x/3.44x | 4.04x/3.48x |
+| Restore | 3.11x/3.61x | 3.20x/3.47x | 3.59x/3.47x |
+
+The 500-task forced-recovery suite case ended with a 2.44 MB session.
+Its 260 checkpoint callbacks allocated 738 MB and took 3.45 seconds
+of wall time. One cannot subtract the two CPU columns to price recovery.
+For example, the 40-task memory run occurred while the process was
+warming up. In this order the in-memory cases have higher
+CPU at 500 than the restored cases, even though they allocate less.
+
+The remaining superlinear work includes repeated full-session transitions,
+validation against a growing graph and repeated materialization of review
+and request data. The clean chain still uses 67 calls for 345,356 estimated
+input tokens at 500 tasks, versus 34 for 175,607 at 250. Call and input
+growth do not predict CPU or working set.
+
+### Where CPU and allocations went
+
+EventPipe recorded allocation ticks and sampled stacks for the six
+in-memory sizes in a separate process, including test setup, checks and
+execution. Rows are inclusive and overlap. MB are rounded allocation
+samples. Stack counts are sample hits, not milliseconds. Different run
+lengths, inlining and unresolved frames affect the counts. Use the
+untraced table above for planning costs.
+
+| Work on sampled stacks | Before MB | After MB | Before hits | After hits |
+| --- | ---: | ---: | ---: | ---: |
+| In-memory cases | 24,337 | 10,544 | 94,418 | 34,272 |
+| Dataflow validation | 11,843 | 110 | 57,060 | 459 |
+| Dataflow index | 11,813 | 73 | 56,763 | 266 |
+| Binding identities | 1,780 | 13 | 34,649 | 164 |
+| Operation port materialization | 2,482 | 688 | 1,122 | 553 |
+| JSON deep clone | 4,175 | 874 | 1,209 | 205 |
+| Transactional session round trip | 854 | 865 | 4,273 | 4,575 |
+| Plan serialization and candidate hash | 274 | 337 | 645 | 818 |
+| Fingerprint computation | 166 | 171 | 1,506 | 1,458 |
+| TaskPlanSymbols construction | 734 | 763 | 1,513 | 1,579 |
+| Commitment binding index | 10 | 12 | 31 | 41 |
+| Review validity and receipt links | 74 | 73 | 163 | 169 |
+| Coverage reconstruction | 19 | 19 | 40 | 29 |
+| Business projection | 36 | 27 | 129 | 114 |
+| Request and context preparation | 672 | 662 | 2,649 | 2,521 |
+| Schema generation | 364 | 359 | 2,008 | 1,824 |
+| Draft schema | 113 | 109 | 357 | 330 |
+| Progress task identity | 3,446 | 3,440 | 9,537 | 9,631 |
+
+The original index repeatedly walked producers unrelated to the read
+under validation. Indexing the workflow once per validation and resolving
+the referenced sites removed most of those samples. Computing the identity
+of an operation no longer materializes every schema. The largest remaining
+progress cost includes 2,566 MB under task-node construction. The identity
+incorporates behavior, owners and producer identities. Reusing an earlier
+value just because a task ID survives an edit would be unsound.
+
+Session serialization and deserialization beneath the transition clone
+had 1,111 and 1,045 resolved serializer sample hits respectively after the
+change. Many generated serializer frames have no such match. The sparse
+profile did not resolve enough separate dependency graph or reachability
+frames to estimate their costs reliably. The branch impact probe measures
+affected declarations directly.
+
+A separate nine-case forced-recovery trace attributed 1,121 MB and
+4,177 hits to the checkpoint callback, including issued-request capture.
+Other test-fixture clones, including the restores after advances, showed
+558 MB and 2,372 hits. Within the latter, serializer and deserializer
+stacks had 1,957 and 594 hits. Production transition clones appeared
+separately at 868 MB and 4,272 hits. The timing and allocation tables
+exclude profiler overhead.
+
+### Complexity and validation
+
+The Roslyn measurement counts production code only. The compact partials
+are a subset of the planning project.
+
+| Scope | Revision | Files | Lines | Source lines | Methods | Decision nodes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Project | b3c45dc1 | 126 | 32,795 | 29,651 | 1,351 | 14,978 |
+| Compact | b3c45dc1 | 26 | 11,652 | 10,377 | 472 | 4,887 |
+| Project | 38531256 | 126 | 33,037 | 29,851 | 1,357 | 15,070 |
+| Compact | 38531256 | 26 | 11,772 | 10,479 | 474 | 4,941 |
+
+The size and decision counts increased. Reading operation identities
+directly removes repeated port construction. A per-validation dataflow
+index shares the existing workflow facts, and review trials reuse symbols.
+The extra code verifies distributed totals, retains applicable scope
+interfaces, fits issued contract choices and navigates to original text.
+No new planner, persisted cache or parallel workflow representation was
+introduced. Reducing the remaining branching and repeat traversals is
+still open.
+
+Release built with zero warnings and errors. The two disjoint planning
+batches passed 3,947 compatibility and 82 scale tests, including 37
+strict execution rows. All 130 integration, 114 selected host and 30
+selected runtime tests passed, as did ten scorecard checks and eight
+frozen execution fixtures. Release packaging, trimmed self-contained
+win-x64 Native AOT publish, smoke and literal comparison passed. The
+temporary default-policy trial is separate from those results.
+
+## Earlier five-workflow comparison through b3c45dc1
 
 **Five 500-task workflows passed.** The clean chain, corrected chain,
 corrected independent reads, repaired two-block handoff and six-block
@@ -9,7 +366,7 @@ compiler, checkpoint recovery, artifact-bound delegated test approval and
 in-memory execution. The largest request was a 7,870-token input edit.
 All token totals are estimates. No inference ran.
 
-The [scale scorecard](scale-comparison.json) compares production at
+The [historical scale scorecard](https://github.com/GnouGo/GnouGo/blob/b3c45dc10237196a8e5d6adf7d16393f55d3384d/docs/scale-comparison.json) compares production at
 `faa8c19f` with `0c57639a`. The chain starts with one indexed obligation,
 one selected block, an empty plan, and a known contract in a catalog of 20.
 Each advance serializes and restores the session. A scripted reviewer
