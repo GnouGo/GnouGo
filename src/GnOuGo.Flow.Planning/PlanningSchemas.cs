@@ -240,7 +240,7 @@ internal static class PlanningSchemas
 
     private static JsonObject Tasks(PlanningSession state, JsonObject definitions)
     {
-        var operations = OperationTasks(state, definitions, (ids, inputs) => TaskShape("operation", ("operation", ids), ("inputs", inputs)));
+        var operations = OperationTasks(state, definitions);
         return new() { ["anyOf"] = new JsonArray(operations.Concat(TaskShapes(state, null)).ToArray()) };
     }
 
@@ -272,28 +272,34 @@ internal static class PlanningSchemas
                 ("maxConcurrency", Integer(1, 100)), ("body", Ref("scope")));
         if (kind is null or "call") yield return TaskShape("call", ("group", Ref("id")), ("inputs", Array(Ref("output"))));
     }
-    private static IEnumerable<JsonNode?> OperationTasks(PlanningSession state, JsonObject definitions, Func<JsonObject, JsonObject, JsonObject> task)
+    private static IEnumerable<JsonNode?> OperationTasks(PlanningSession state, JsonObject definitions)
     {
         var fixedOperations = TaskPlanRevisions.FixedOperations(state)
             ? TaskPlanRevisions.Tasks(state.Plan!).Where(t => t.Kind == "operation").Select(t => t.Operation).ToHashSet(StringComparer.Ordinal) : null;
         var resolved = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved).DistinctBy(c => (c.Id, c.Version))
             .Where(c => state.Catalog!.AllowedStepTypes.Contains(c.StepType) && !state.Catalog.Policy.DeniedCapabilityIds.Contains(c.Id))
             .GroupBy(c => TaskOperations.Describe(c).Id, StringComparer.Ordinal).Where(g => g.Count() == 1 && TaskOperations.Validate(g.First()).Count == 0)
-            .Select(g => PlanningCapabilityArguments.Editable(g.First()))
-            .Where(o => fixedOperations is null || fixedOperations.Contains(o.Id)).OrderBy(o => o.Id, StringComparer.Ordinal).ToArray();
-        var operations = resolved.Select(o => (o.Id, Inputs: Inputs(o))).ToArray();
+            .Select(group => (Capability: group.First(), Operation: PlanningCapabilityArguments.Editable(group.First())))
+            .Where(item => fixedOperations is null || fixedOperations.Contains(item.Operation.Id))
+            .OrderBy(item => item.Operation.Id, StringComparer.Ordinal);
+        var operations = resolved.Select(item => (item.Operation.Id, Inputs: OperationInputs(item.Capability,
+            item.Operation.Inputs.OrderBy(port => port.Name, StringComparer.Ordinal), definitions)));
         foreach (var group in operations.GroupBy(o => o.Inputs.ToJsonString(), StringComparer.Ordinal))
-            yield return task(Enum(group.Select(o => o.Id).ToArray()), group.First().Inputs);
-        JsonObject Inputs(PlanningOperation operation)
-        {
-            var capability = state.Catalog!.Capabilities.Concat(state.Discovery.Resolved).First(c => TaskOperations.Describe(c).Id == operation.Id);
-            var ports = operation.Inputs.OrderBy(p => p.Name, StringComparer.Ordinal)
-                .Select(p => (p.Name, Value: PlanningBindingSchemas.ForOperation(capability, p, definitions))).ToArray();
-            if (ports.Length == 0) return Array(Ref("output"), 0, 0);
-            var bindings = ports.GroupBy(p => p.Value.ToJsonString(), StringComparer.Ordinal)
-                .Select(g => (JsonNode?)Object(("name", Enum(g.Select(p => p.Name).ToArray())), ("value", g.First().Value))).ToArray();
-            return Array(bindings.Length == 1 ? bindings[0]!.AsObject() : new JsonObject { ["anyOf"] = new JsonArray(bindings) });
-        }
+            yield return OperationTask(Enum(group.Select(o => o.Id).ToArray()), group.First().Inputs);
+    }
+
+    internal static JsonObject OperationTask(JsonObject ids, JsonObject inputs) =>
+        TaskShape("operation", ("operation", ids), ("inputs", inputs));
+
+    // Callers choose the visible ports. Group only after applying this capability's
+    // literal, workspace and artifact provenance constraints to each port.
+    internal static JsonObject OperationInputs(PlanningCapability capability, IEnumerable<OperationPort> ports, JsonObject definitions)
+    {
+        var bindings = ports.Select(port => (port.Name, Value: PlanningBindingSchemas.ForOperation(capability, port, definitions)))
+            .GroupBy(port => port.Value.ToJsonString(), StringComparer.Ordinal)
+            .Select(group => (JsonNode)Object(("name", Enum(group.Select(port => port.Name).ToArray())), ("value", group.First().Value))).ToArray();
+        if (bindings.Length == 0) return Array(String(), 0, 0);
+        return Array(bindings.Length == 1 ? bindings[0].AsObject() : new JsonObject { ["anyOf"] = new JsonArray(bindings) });
     }
 
     private static JsonObject Described(JsonObject schema, string description) { schema["description"] = description; return schema; }

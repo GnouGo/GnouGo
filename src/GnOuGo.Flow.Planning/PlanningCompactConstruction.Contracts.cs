@@ -410,13 +410,13 @@ internal static partial class PlanningCompactConstruction
         .Where(value => value.Kind is "output" or "present" && value.Source is not null)
         .Select(value => value.Source!).ToHashSet(StringComparer.Ordinal);
 
-    private static void AddAcceptedProducerPorts(PlanningSession state, JsonObject[] entries, HashSet<string> selected)
+    private static void AddAcceptedProducerPorts(PlanningSession state, JsonObject[] entries, HashSet<string>? selected = null, TaskPlanSymbols? accepted = null)
     {
-        var accepted = new TaskPlanSymbols(state.Plan!);
+        accepted ??= new TaskPlanSymbols(state.Plan!);
         var bytes = 0;
         foreach (var entry in entries)
         {
-            if (entry["task"]?.ToString() is not { } id || !selected.Contains(id) || !accepted.Tasks.TryGetValue(id, out var site) ||
+            if (entry["task"]?.ToString() is not { } id || selected?.Contains(id) == false || !accepted.Tasks.TryGetValue(id, out var site) ||
                 site.Task.Kind != "operation" || site.Task.Operation is null || entry["scope"]?.ToString() != site.Scope.Path) continue;
             var capability = ExactContract(state, site.Task.Operation);
             var operation = PlanningCapabilityArguments.Editable(capability);
@@ -728,7 +728,7 @@ internal static partial class PlanningCompactConstruction
     {
         var operation = TaskOperations.Describe(capability);
         var prefix = "schema:" + ContractIdentity(operation.Id, operation.Version) + ":";
-        var selected = state.Construction!.Compact!.CurrentStep!.SchemaPointers
+        var selected = (state.Construction!.Compact!.CurrentStep?.SchemaPointers ?? [])
             .Where(p => p.StartsWith(prefix, StringComparison.Ordinal)).Select(p => p[prefix.Length..]).ToHashSet(StringComparer.Ordinal);
         if (state.Plan is null) return selected;
         var producers = TaskPlanRevisions.Tasks(state.Plan).Where(task => task.Operation == operation.Id).ToArray();

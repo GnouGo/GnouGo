@@ -75,10 +75,12 @@ internal static partial class PlanningCompactConstruction
         return Request(SelectGuidance, context, SelectionSchema(state, facts, context), SelectPurpose);
     }
 
-    internal static LLMRequest ImplementationRequest(PlanningSession state)
+    internal static LLMRequest ImplementationRequest(PlanningSession state) => ImplementationRequest(state, null, null);
+
+    private static LLMRequest ImplementationRequest(PlanningSession state, ImplementationDirectory? directory, JsonObject? context)
     {
-        var directory = new ImplementationDirectory(state);
-        var context = ImplementationContext(state, directory);
+        directory ??= new(state);
+        context ??= ImplementationContext(state, directory);
         return Request(state, ImplementationGuidance(state), context, null, ImplementationPurpose, directory);
     }
 

@@ -317,9 +317,8 @@ internal static partial class PlanningCompactConstruction
         return result;
     }
 
-    // A plain discovery hop exposes nothing after abandoning an empty
-    // directory. Never remove the route to a provider, a retained descriptor,
-    // a hidden binding, or a suspended consumer. A new basis restores it.
+    // Reopen discovery whenever the catalog or decision basis changes.
+    // Never close the only path to a provider or a suspended consumer.
     private static string DiscoveryBasis(PlanningSession state) => PlanningGraphCompiler.Fingerprint(
         DecisionBasis(state) + JsonSerializer.Serialize(state.Discovery, PlanningJsonContext.Default.CapabilityDiscoveryState));
 
@@ -1241,7 +1240,7 @@ internal static partial class PlanningCompactConstruction
         entry["nextPorts"] = ports.Length > 8 ? TaskPortsAddress(task.Id, ports, 8) : null;
     }
 
-    internal static JsonArray InterfaceDirectory(PlanningSession state, IEnumerable<string>? selected, int offset)
+    internal static JsonArray InterfaceDirectory(PlanningSession state, IEnumerable<string>? selected, int offset, TaskPlanSymbols? symbols = null)
     {
         var plan = state.Construction?.Candidate?.Plan ?? state.Plan;
         var result = new JsonArray();
@@ -1251,7 +1250,7 @@ internal static partial class PlanningCompactConstruction
                 result.Add((JsonNode)InputDirectoryEntry(state, input));
             return result;
         }
-        var symbols = new TaskPlanSymbols(plan);
+        symbols ??= new TaskPlanSymbols(plan);
         var ids = selected?.ToHashSet(StringComparer.Ordinal);
         var tasks = ids is null ? symbols.Tasks.Values.Skip(offset).Take(TaskInterfacePageSize) : symbols.Tasks.Values.Where(t => ids.Contains(t.Task.Id));
         var observations = new Dictionary<(string Scope, string Task), JsonObject>();
@@ -1298,10 +1297,7 @@ internal static partial class PlanningCompactConstruction
             if (!scheduled.Contains(group) && !GroupBodyOpen(state.Construction!.OpenScopes, group.Id))
                 entry["groupEvidence"] = "group:" + group.Id;
         if (state.Plan is not null)
-        {
-            var rows = result.OfType<JsonObject>().ToArray();
-            AddAcceptedProducerPorts(state, rows, rows.Select(row => row["task"]?.ToString()).OfType<string>().ToHashSet(StringComparer.Ordinal));
-        }
+            AddAcceptedProducerPorts(state, result.OfType<JsonObject>().ToArray(), accepted: plan == state.Plan ? symbols : null);
         return result;
     }
 

@@ -195,7 +195,7 @@ public sealed partial class HybridWorkflowPlanner
     }
 
     private static async Task<(JsonNode Response, LLMRequest Issued)> CompactCallAsync(PlanningSession state, IPlanningRuntime runtime,
-        string purpose, Func<LLMRequest> create, CancellationToken ct, PlanningCorrectionAttempt? correction = null)
+        string purpose, Func<LLMRequest>? create, CancellationToken ct, PlanningCorrectionAttempt? correction = null)
     {
         using var ownedCorrection = correction is null ? new PlanningCorrectionAttempt(state, state.Diagnostics.Any(d => d.Required)) : null;
         correction ??= ownedCorrection!;
@@ -300,7 +300,7 @@ public sealed partial class HybridWorkflowPlanner
     {
         using var correction = new PlanningCorrectionAttempt(state, state.Diagnostics.Any(d => d.Required));
         var (response, exactRequest) = await CompactCallAsync(state, runtime, PlanningCompactConstruction.ImplementationPurpose,
-            () => PlanningCompactConstruction.ImplementationRequest(state), ct, correction);
+            null, ct, correction);
         if (response["baseHash"]!.ToString() != PlanningConstruction.Hash(state.Plan))
             throw new PlanningConflictException("The step selection identifies a stale accepted checkpoint.");
         var action = ConstructionDecisionActions.Selected(exactRequest.StructuredOutputSchema!, response);
