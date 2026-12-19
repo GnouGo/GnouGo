@@ -165,6 +165,16 @@ plan and its current checkpoints. An implementation choice retains the active
 block and its dependencies. Other producers remain available through their
 interface directory.
 
+When a block starts with named dependencies, the first contribution can
+show one recent in-scope declaration per dependency before filling spare
+rows. The host checks surviving checkpoint ownership and declaration order.
+The model still decides which result to use. Explicit evidence requests
+and moved interface cursors take precedence. For a single small contract
+with one remaining optional scalar described by its type alone, the
+coordinator can offer the exact port on the temporary draft. The resulting
+response grammar, operation identity and complete request undergo the same
+validation and admission as any other contribution.
+
 Local review follows the applicable producer, scope, group and cleanup
 relationships. Global review covers the whole candidate. Both use the same
 ordered traversal and request builder. The builder starts with up to 160

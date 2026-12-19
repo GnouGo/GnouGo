@@ -2,14 +2,15 @@
 
 ## Strict scaling through 500 tasks
 
-**The three 500-task scenarios passed.** The clean chain, corrected chain
-and corrected independent reads used the production incremental coordinator,
+**Five 500-task workflows passed.** The clean chain, corrected chain,
+corrected independent reads, repaired two-block handoff and six-block
+fan-out and fan-in used the production incremental coordinator,
 compiler, checkpoint recovery, artifact-bound delegated test approval and
 in-memory execution. The largest request was a 7,870-token input edit.
 All token totals are estimates. No inference ran.
 
 The [scale scorecard](scale-comparison.json) compares production at
-`faa8c19f` with `d3f895f7`. The chain starts with one indexed obligation,
+`faa8c19f` with `0c57639a`. The chain starts with one indexed obligation,
 one selected block, an empty plan, and a known contract in a catalog of 20.
 Each advance serializes and restores the session. A scripted reviewer
 checks the actual issued argument sequence, including the boundary producer.
@@ -35,28 +36,47 @@ at its actual prepared size. No execution is credited for that attempt.
 | 250 | 6,674 | 9,221 rejected | 162,971 | 32 | No |
 | 500 | 6,674 | 15,221 rejected | 320,110 | 63 | No |
 
-| Tasks | Selection max | Draft max | Local review max | Global review max | Repair max | Total input | Calls | Verified |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
-| 1 | — | 6,211 | — | 2,957 | — | 9,168 | 2 | Yes |
-| 5 | — | 6,211 | — | 3,981 | — | 10,192 | 2 | Yes |
-| 10 | — | 6,212 | — | 3,744 | — | 14,815 | 3 | Yes |
-| 20 | — | 6,212 | — | 4,024 | — | 19,979 | 4 | Yes |
-| 40 | — | 6,212 | — | 4,234 | — | 30,029 | 6 | Yes |
-| 80 | — | 6,212 | — | 5,154 | — | 56,139 | 11 | Yes |
-| 160 | — | 6,214 | — | 7,060 | — | 108,743 | 21 | Yes |
-| 250 | — | 6,214 | — | 7,261 | — | 175,612 | 34 | Yes |
-| 500 | — | 6,214 | — | 7,261 | — | 345,365 | 67 | Yes |
-| 5, two blocks | 2,673 | 7,188 | 3,615 | 4,124 | 7,261 | 34,969 | 7 | Yes |
-| 20, wrong producer | — | 6,212 | — | 4,556 | 7,694 | 32,469 | 6 | Yes |
-| 500, wrong producer | — | 6,214 | — | 7,261 | 7,870 | 358,707 | 69 | Yes |
-| 500, independent reads | — | 7,251 | — | 6,922 | 7,610 | 492,420 | 69 | Yes |
+| Tasks | Selection max | Draft max | Local review max | Global review max | Repair max | Total input tokens | Model calls | Final review passed | Execution verified |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- | :--- |
+| 1 | — | 6,211 | — | 2,957 | — | 9,168 | 2 | Yes | Yes |
+| 5 | — | 6,211 | — | 3,981 | — | 10,192 | 2 | Yes | Yes |
+| 10 | — | 6,212 | — | 3,744 | — | 14,815 | 3 | Yes | Yes |
+| 20 | — | 6,212 | — | 4,024 | — | 19,979 | 4 | Yes | Yes |
+| 40 | — | 6,212 | — | 4,234 | — | 30,029 | 6 | Yes | Yes |
+| 80 | — | 6,212 | — | 5,154 | — | 56,139 | 11 | Yes | Yes |
+| 160 | — | 6,214 | — | 7,060 | — | 108,743 | 21 | Yes | Yes |
+| 250 | — | 6,214 | — | 7,261 | — | 175,612 | 34 | Yes | Yes |
+| 500 | — | 6,214 | — | 7,261 | — | 345,365 | 67 | Yes | Yes |
+| 5, two blocks | 2,673 | 7,188 | 3,615 | 4,124 | 7,261 | 34,969 | 7 | Yes | Yes |
+| 500, two blocks | 2,800 | 7,368 | 7,055 | 7,250 | 7,828 | 391,365 | 75 | Yes | Yes |
+| 20, six blocks | 3,343 | 7,603 | 3,813 | 4,378 | — | 79,253 | 17 | Yes | Yes |
+| 500, six blocks | 3,352 | 7,621 | 6,413 | 7,534 | — | 452,700 | 80 | Yes | Yes |
+| 20, wrong producer | — | 6,212 | — | 4,556 | 7,694 | 32,469 | 6 | Yes | Yes |
+| 500, wrong producer | — | 6,214 | — | 7,261 | 7,870 | 358,707 | 69 | Yes | Yes |
+| 500, independent reads | — | 7,251 | — | 6,922 | 7,610 | 492,420 | 69 | Yes | Yes |
 
-An uncalled phase has a dash. The two-block run locally reviews four
+An uncalled phase has a dash. The small two-block run locally reviews four
 lookups before selecting the handoff. Its final consumer uses a technically
 compatible earlier record. The reviewer observes the mismatch on the wire,
 requests the specific input correction and then checks composition again.
-Both large edits change only the last invocation. Each reuses three spans.
+All three large edits change only the last invocation. Each reuses three spans.
 Removing a prior verdict blocks artifact approval.
+
+At 500 tasks the two-block test locally reviews 499 links in four calls.
+The first run failed the producer visibility check. The new block had seen
+the first interface page without the actual last producer. After prioritizing
+the named dependency, all ten interrupted requests (four local, five global,
+one correction) resumed byte for byte and dispatched once. The local review
+records remained identical and valid after correcting the final input.
+
+The six-block test starts from a single seed. Four independent paths of
+122, 123, 125 and 126 reads lead to a three-step join. First attempts at
+20 and 500 tasks stopped at the join because the response grammar omitted
+its optional second input. The contribution now offers the exact remaining
+scalar port on a small contract. The draft must see all four terminal
+producers. Five selections, 66 drafts, five local reviews and four global
+reviews completed the large case. The execution oracle computes the
+expected argument sequence and result separately from the task graph.
 
 At 250 and 500 tasks the clean chains took 32 and 63 drafts plus two and
 four global reviews. Input grew 1.97 times. Repeated independent calls used
@@ -67,7 +87,7 @@ The largest clean chain used 63 productive calls and no administrative
 calls. Median / P95 / maximum draft input was 5,069 / 5,069 / 6,214,
 and review input was 7,081 / 7,261 / 7,261. Four reviews used 25,715
 tokens, 7.4% of total input. A defect added one edit and one further
-composition review. None of the 13 strict execution cases had a failed
+composition review. None of the 16 strict execution cases had a failed
 admission, false completion or premature stop.
 
 | Unrelated checkpoints | Business selection before → after | Implementation before → after |
@@ -85,10 +105,10 @@ independently reviewed responsibilities.
 
 | Chain tasks | Process CPU seconds before → after | Allocated MB before → after | Session bytes before → after |
 | ---: | ---: | ---: | ---: |
-| 80 | 15.42 → 3.42 | 513 → 500 | 413,983 → 414,511 |
-| 160 | 8.56 → 4.73 | 1,553 → 1,562 | 791,858 → 792,362 |
-| 250 | 19.73 → 11.59 | 2,829 → 3,600 | 662,729 → 1,236,434 |
-| 500 | 69.52 → 59.19 | 10,198 → 13,008 | 1,290,439 → 2,441,408 |
+| 80 | 15.42 → 2.16 | 513 → 502 | 413,983 → 414,458 |
+| 160 | 8.56 → 5.14 | 1,553 → 1,573 | 791,858 → 792,324 |
+| 250 | 19.73 → 11.56 | 2,829 → 3,625 | 662,729 → 1,236,379 |
+| 500 | 69.52 → 48.94 | 10,198 → 13,083 | 1,290,439 → 2,441,332 |
 
 The snapshots stop at failure or FinalReview. Process deltas include the
 test runner, repeated checkpoint clones and recovery, exclude execution,
@@ -98,10 +118,16 @@ The harness attributes requests and bytes to phases. It measures CPU,
 allocations and storage once per scenario because an advance can cross
 several phases without dispatching a request.
 The two largest baselines stopped before persisting a completed review.
-Doubling from 250 to 500 tasks multiplied CPU by 5.1 and allocated bytes
-by 3.6. For 500 tasks the corrected chain used 121.20 CPU seconds and
-17.28 GB of allocations, and independent reads used 42.19 CPU seconds
-and 13.35 GB. These totals do not measure peak resident memory.
+Doubling from 250 to 500 tasks multiplied CPU by 4.2 and allocated bytes
+by 3.6. The table below reports decimal GB of cumulative allocations.
+Peak resident memory was not measured.
+
+| Other 500-task cases | Process CPU seconds | Allocated GB | Session bytes |
+| --- | ---: | ---: | ---: |
+| Corrected chain | 74.19 | 17.27 | 2,477,286 |
+| Independent reads | 45.38 | 13.44 | 2,426,095 |
+| Two-block handoff | 74.92 | 18.43 | 2,844,552 |
+| Six-block fan-out and fan-in | 107.70 | 14.48 | 2,896,867 |
 
 ### Limits of the strict run
 
@@ -136,7 +162,7 @@ Run `python scripts/measure-incremental-planner.py scale` for the detailed
 scorecard. `compare-scale` uses the saved pre-change TRX files described in
 the benchmark README. Keep full measurements and raw logs local.
 
-### Validation and production complexity
+### Validation and production complexity through the first 500-task pass
 
 The Release solution build completed with zero warnings and errors.
 All 3,992 planning tests and 130 integration tests passed. The focused
@@ -149,9 +175,9 @@ missing review receipts and unresolved targets across review boundaries.
 Release packaging, the trimmed win-x64 Native AOT publish, normal native
 smoke and native literal comparison all succeeded.
 
-The strict measurement revision precedes the final outstanding-target
-fix. The final suite includes the same scale assertions. The benchmark
-numbers above refer to the measured revision.
+The updated measurements at `0c57639a` include all 48 offline benchmark
+tests, with three additional multi-block cases. All 16 execution rows
+matched the compact scorecard, including their phase maxima and call counts.
 
 | Production scope | Files | Lines | Nonblank, excluding line comments | Methods | Decision nodes |
 | --- | ---: | ---: | ---: | ---: | ---: |

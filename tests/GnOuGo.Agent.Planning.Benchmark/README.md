@@ -27,6 +27,13 @@ also needs the pre-change `initial500.trx` and `selectionBefore.trx` in that
 directory. It keeps baseline admission failures and rejects an unverified
 replacement. The selection probes measure projections only. The chain cases
 start with an empty plan, an indexed obligation and a known contract.
+The two-block case interrupts every issued local review, global review
+and correction before dispatch. The six-block case fans out from one
+seed into four separate paths, then folds their terminal records into
+one public result. Its oracle compares every actual argument and the
+returned string against values computed from path lengths. The comparison
+requires both 500-task cases, checks each phase maximum and flags input
+growth above 2.2 times when doubling a sparse chain from 250 to 500 tasks.
 
 ## Run the deterministic corpus
 
