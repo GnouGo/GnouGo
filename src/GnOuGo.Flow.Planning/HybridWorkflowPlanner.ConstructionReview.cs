@@ -72,9 +72,10 @@ public sealed partial class HybridWorkflowPlanner
         }
         // This is a materialization batch, not a workflow or token limit.
         // Split on the serialized wire request, including strict schema and IDs.
+        var outstanding = PlanningConstruction.OutstandingTargets(candidate);
         for (var take = PlanningBusinessProjection.ReviewPageSize; ; take = Math.Max(1, take / 2))
         {
-            var context = PlanningBusinessProjection.Build(state, global, offset, take, prior);
+            var context = PlanningBusinessProjection.Build(state, global, offset, take, prior, outstanding);
             var proposal = ReviewRequest(state, global, context);
             if (take == 1 || context["actions"]!.AsArray().Count <= 1 || PlanningTokenThresholds.OptimizationAdvisory(state.Request))
                 return proposal;

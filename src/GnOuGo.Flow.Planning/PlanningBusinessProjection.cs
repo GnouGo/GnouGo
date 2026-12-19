@@ -9,7 +9,8 @@ namespace GnOuGo.Flow.Planning;
 internal static class PlanningBusinessProjection
 {
     internal const int ReviewPageSize = 160;
-    internal static JsonObject Build(PlanningSession state, bool global, int offset = 0, int take = int.MaxValue, string? prior = null)
+    internal static JsonObject Build(PlanningSession state, bool global, int offset = 0, int take = int.MaxValue, string? prior = null,
+        IReadOnlyList<string>? outstandingTargets = null)
     {
         var construction = state.Construction!;
         var candidate = construction.Candidate!;
@@ -107,7 +108,10 @@ internal static class PlanningBusinessProjection
             if (offset >= ordered.Length) throw new PlanningConflictException("Business review coverage exceeds the candidate.");
             var end = offset + Math.Min(take, ordered.Length - offset);
             var primary = ordered[offset..end];
-            selected = primary.ToHashSet(StringComparer.Ordinal);
+            // An outstanding finding and its current declaration are one
+            // obligation. Splitting a span must not turn a changed value into
+            // an absent snapshot while the original is still being assessed.
+            selected = primary.Concat((outstandingTargets ?? []).Where(selected.Contains)).ToHashSet(StringComparer.Ordinal);
             // Review each binding at its consumer with its actual producer.
             // Include the adjacent declaration even for a missing/wrong edge.
             if (offset > 0) selected.Add(ordered[offset - 1]);

@@ -390,6 +390,9 @@ internal static partial class PlanningConstruction
         return result;
     }
 
+    internal static string[] OutstandingTargets(PlanningConstructionCandidate candidate) => ActiveDefects(candidate)
+        .Select(item => DefectTarget(item.Entry["selector"] as JsonArray)).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+
     private static List<(JsonObject Witness, JsonObject Entry)> ActiveDefects(PlanningConstructionCandidate candidate)
     {
         var active = new Dictionary<string, (JsonObject Witness, JsonObject Entry)>(StringComparer.Ordinal);
