@@ -83,7 +83,7 @@ internal static class PlanningContractShapes
             foreach (var name in new[] { "properties", "patternProperties", "$defs", "definitions" })
                 if (schema[name] is JsonObject fields) foreach (var field in fields.Select(p => p.Value).OfType<JsonObject>()) Visit(field);
             foreach (var name in new[] { "items", "additionalProperties", "contains" }) if (schema[name] is JsonObject child) Visit(child);
-            foreach (var name in new[] { "anyOf", "oneOf", "allOf", "prefixItems" })
+            foreach (var name in PlanningSchemaReferences.Arrays)
                 if (schema[name] is JsonArray children) foreach (var child in children.OfType<JsonObject>()) Visit(child);
         }
     }
@@ -130,12 +130,12 @@ internal static class PlanningContractShapes
             bool HasType(string name) => current["type"]?.ToString() == name || current["type"] is JsonArray types && types.Any(t => t?.ToString() == name);
             if (HasType("array") && (current["items"] is null || current["items"]?.ToString() == "true")) current["items"] = Opaque();
             if (HasType("object") && (current["additionalProperties"] is null || current["additionalProperties"]?.ToString() == "true")) current["additionalProperties"] = Opaque();
-            foreach (var key in new[] { "properties", "patternProperties", "$defs", "definitions", "dependentSchemas" })
+            foreach (var key in PlanningSchemaReferences.Maps)
                 if (current[key] is JsonObject fields)
                     foreach (var name in fields.Select(p => p.Key).ToArray()) Import(fields, name, depth);
-            foreach (var key in new[] { "items", "additionalProperties", "contains", "propertyNames", "not", "if", "then", "else", "unevaluatedProperties", "unevaluatedItems" })
-                Import(current, key, depth);
-            foreach (var key in new[] { "anyOf", "oneOf", "allOf", "prefixItems" })
+            foreach (var key in PlanningSchemaReferences.Children) Import(current, key, depth);
+            Import(current, "unevaluatedItems", depth);
+            foreach (var key in PlanningSchemaReferences.Arrays)
                 if (current[key] is JsonArray alternatives)
                     for (var i = 0; i < alternatives.Count; i++)
                         if (alternatives[i] is JsonObject child) Visit(child, depth + 1);

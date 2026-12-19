@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
@@ -7,6 +8,12 @@ namespace GnOuGo.Flow.Planning;
 /// <summary>Only schema-bearing positions in declared contracts are selectable references.</summary>
 internal static class PlanningSchemaReferences
 {
+    // The selectable vocabulary is narrower than legacy schema presentation.
+    // Never use extra presentation keywords to expand evidence authority.
+    internal static readonly ImmutableArray<string> Maps = ["properties", "patternProperties", "$defs", "definitions", "dependentSchemas"];
+    internal static readonly ImmutableArray<string> Arrays = ["anyOf", "oneOf", "allOf", "prefixItems"];
+    internal static readonly ImmutableArray<string> Children = ["items", "additionalProperties", "contains", "propertyNames", "not", "if", "then", "else", "unevaluatedProperties"];
+
     internal static string Escape(string value) => value.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
 
     // Producer fields move into generated object/array contracts. Expand acyclic
@@ -103,19 +110,19 @@ internal static class PlanningSchemaReferences
         foreach (var (keyword, child) in schema.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             var childPath = path + "/" + Escape(keyword);
-            if (keyword is "properties" or "$defs" or "definitions" or "patternProperties" or "dependentSchemas" && child is JsonObject map)
+            if (child is JsonObject map && Maps.Contains(keyword))
             {
                 foreach (var property in map.OrderBy(p => p.Key, StringComparer.Ordinal))
                     if (property.Value is JsonObject target)
                         foreach (var entry in Walk(target, childPath + "/" + Escape(property.Key), depth + 1)) yield return entry;
             }
-            else if (keyword is "anyOf" or "oneOf" or "allOf" or "prefixItems" && child is JsonArray array)
+            else if (child is JsonArray array && Arrays.Contains(keyword))
             {
                 for (var i = 0; i < array.Count; i++)
                     if (array[i] is JsonObject target)
                         foreach (var entry in Walk(target, childPath + "/" + i, depth + 1)) yield return entry;
             }
-            else if (keyword is "items" or "additionalProperties" or "contains" or "not" or "if" or "then" or "else" or "propertyNames" or "unevaluatedProperties" && child is JsonObject target)
+            else if (child is JsonObject target && Children.Contains(keyword))
                 foreach (var entry in Walk(target, childPath, depth + 1)) yield return entry;
         }
     }

@@ -131,13 +131,12 @@ internal static class PlanningSchemas
         foreach (var (key, value) in schema)
         {
             if (value is null || value == skip) continue;
-            if (key is "$defs" or "definitions" or "properties" or "patternProperties" or "dependentSchemas" or "dependencies")
+            if (PlanningSchemaReferences.Maps.Contains(key) || key == "dependencies")
             {
                 if (value is JsonObject map) foreach (var (_, child) in map) Visit(child, inspect, skip);
             }
-            else if (key is "allOf" or "anyOf" or "oneOf" or "prefixItems" or "items" or "additionalItems" or
-                "additionalProperties" or "contains" or "propertyNames" or "not" or "if" or "then" or "else" or
-                "unevaluatedItems" or "unevaluatedProperties" or "contentSchema")
+            else if (PlanningSchemaReferences.Arrays.Contains(key) || PlanningSchemaReferences.Children.Contains(key) ||
+                key is "additionalItems" or "unevaluatedItems" or "contentSchema")
             {
                 if (value is JsonArray array) foreach (var item in array) Visit(item, inspect, skip);
                 else Visit(value, inspect, skip);
