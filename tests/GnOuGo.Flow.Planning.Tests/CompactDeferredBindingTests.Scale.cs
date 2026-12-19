@@ -12,6 +12,48 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed partial class CompactDeferredBindingTests
 {
+    private sealed class ScriptedReview(PlanningApprovalReview receipt) : IPlanningApprovalReviewProvider
+    {
+        public Task<PlanningApprovalReview> ResolveApprovalReviewAsync(PlanningSession session, string reviewId, CancellationToken ct)
+        {
+            Assert.Equal(receipt.Id, reviewId);
+            Assert.Equal(receipt.ArtifactHash, session.ComputeArtifactHash());
+            return Task.FromResult(receipt);
+        }
+    }
+
+    // A projection probe only. No injected plan is counted as a convergence run.
+    [Theory]
+    [InlineData(5)]
+    [InlineData(50)]
+    [InlineData(500)]
+    public void LocalRequestWithIndependentCheckpoints(int count)
+    {
+        var (state, _) = Ready(false);
+        var construction = state.Construction!;
+        var compact = construction.Compact!;
+        for (var i = 0; i < count; i++)
+        {
+            var task = $"task_{i:D3}";
+            var block = $"other_{i:D3}";
+            state.Plan!.Root.Tasks.Add(new() { Id = task, Kind = "value", Objective = "Keep the independent record.",
+                Outputs = [new("value", new() { Kind = "number", Number = i })] });
+            compact.Blocks!.Add(new() { Id = block, Objective = $"Independent block {i}", RequirementIds = [$"past_{i}"],
+                ExpectedResults = ["An independent measurement"], SuccessCriteria = ["Preserve the individual observation."] });
+            construction.Checkpoints.Add(new() { Sequence = i + 1, TaskIds = [task],
+                Step = new() { Id = $"prior_{i}", Scope = "/root", BlockId = block, Kind = "value" } });
+        }
+        PlanningCompactConstruction.CurrentBlock(state)!.Dependencies.Add(new() { ResultId = "result:other_002", Reason = "Use this measurement." });
+        const string purpose = PlanningCompactConstruction.ImplementationPurpose;
+        var offer = PlanningCompactConstruction.ImplementationRequest(state);
+        var request = PlanningModelCalls.PrepareRequest(state, purpose, offer.Prompt, offer.StructuredOutputSchema!.AsObject());
+        var measurement = PlanningRequestMeasurements.Measure(request, purpose, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose));
+        TestContext.Current.TestOutputHelper!.WriteLine($"LOCAL {count} {measurement.CompleteRequestBytes} {measurement.EstimatedInputTokens}");
+        Assert.Contains("result:other_002", request.Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("Independent block 4", request.Prompt, StringComparison.Ordinal);
+        Assert.InRange(measurement.EstimatedInputTokens, 1, Math.Min(measurement.InputLimit, 4500));
+    }
+
     [Theory]
     [InlineData(1, 5)]
     [InlineData(5, 20)]
@@ -129,6 +171,7 @@ public sealed partial class CompactDeferredBindingTests
             var tokens = ModelRequestAdmission.EstimateTokens(request);
             var outputBytes = Encoding.UTF8.GetByteCount(wire.Json!.ToJsonString());
             Assert.InRange(tokens, 1, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose));
+            if (!global && last is not null) Assert.True(tokens < 6000);
             Assert.True((outputBytes + 2) / 3 <= request.MaxTokens);
             if (outputLimit != 0) Assert.True(request.MaxTokens <= outputLimit);
             samples.Add((JsonNode)new JsonObject { ["phase"] = purpose, ["bytes"] = bytes, ["tokens"] = tokens,
@@ -164,9 +207,19 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Single(samples, sample => sample!["phase"]!.ToString() == PlanningConstruction.GlobalPurpose);
         PlanningArtifactApproval.Verify(state);
         var hash = state.ComputeArtifactHash();
+        Assert.NotNull(hash);
+        Assert.Equal(Enumerable.Range(0, count).Select(i => $"n{i}"), state.Plan.Root.Tasks.Select(t => t.Id));
+        Assert.All(state.Plan.Root.Tasks, t => Assert.Equal(operation.Id, t.Operation));
+        Assert.Equal($"n{count - 1}", Assert.Single(state.Plan.Root.Outputs).Value.Source);
+        var reviewId = "chain-oracle";
+        var receipt = new PlanningApprovalReview(reviewId, "delegated_test", "offline-chain",
+            PlanningGraphCompiler.Fingerprint(state.Request.Prompt), PlanningGraphCompiler.Fingerprint($"{hash}/{count}/{operation.Id}"),
+            state.Request.TenantId, state.Request.SessionId, state.Revision, hash, ["req_0"], DateTimeOffset.UnixEpoch);
+        var reviewer = new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask) { ApprovalReviews = new ScriptedReview(receipt) };
         state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { Kind = "approve", ExpectedRevision = state.Revision,
-            ArtifactHash = hash, ReviewedRequirementIds = ["req_0"] }, runtime, PlannerFixture.Ct);
+            ArtifactHash = hash, ApprovalReviewId = reviewId, ReviewedRequirementIds = ["req_0"] }, reviewer, PlannerFixture.Ct);
         Assert.Equal(PlanningStatus.Approved, state.Status);
+        Assert.Equal("delegated_test", state.ApprovalReview!.Origin);
         Assert.Equal(hash, state.ApprovedHash);
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml!));
         var result = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), PlannerFixture.Ct);

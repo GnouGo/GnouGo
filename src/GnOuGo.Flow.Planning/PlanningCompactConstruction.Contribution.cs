@@ -91,6 +91,7 @@ internal static partial class PlanningCompactConstruction
         // An accepted partial contribution establishes a useful local interface.
         // Reoffer only current, allowed contracts. No operation is preselected.
         JsonArray? recentInterfaces = null;
+        var operationsOnly = false;
         if (decision is not null && construction.Checkpoints.LastOrDefault() is { } last &&
             last.PlanHash == decision.PlanHash && last.Step?.Scope == scope &&
             IsCurrentBlockCheckpoint(state, construction.Checkpoints.Count - 1))
@@ -104,7 +105,15 @@ internal static partial class PlanningCompactConstruction
             foreach (var task in recent)
                 if (task.Operation is { } op) focus.Add(op);
             if (recent.Length > 0 && compact.InterfaceOffset == 0 && construction.InspectedEvidenceWindow is not { Count: > 0 })
+            {
                 recentInterfaces = InterfaceDirectory(state, recent.Select(task => task.Id), 0, symbols);
+                // A binding between invocations is evidence of a chain even
+                // when each invocation arrived in a separate contribution.
+                operationsOnly = recent.Any(task => task.Operation is { } operation &&
+                    task.Inputs.SelectMany(input => TaskPlanCompiler.Values(input.Value)).Any(value =>
+                        value is { Kind: "output", Source: { } source } && symbols.Tasks.TryGetValue(source, out var producer) &&
+                        producer.Task.Operation == operation && producer.Scope.Path == scope));
+            }
         }
         if (discovery)
         {
@@ -154,13 +163,14 @@ internal static partial class PlanningCompactConstruction
         var superseded = discovery ? SupersededDescriptions(state, known, inspected) : [];
         var primary = ContributionContext(state, probe, page, purpose);
         if (recentInterfaces is not null) primary["interfaces"] = recentInterfaces;
-        // Link matching producer contracts to the exact operation view below.
-        // Keep task identity, lexical scope, actual ports and artifact evidence.
+        // A homogeneous run on a single current contract can continue with
+        // the existing operation grammar. Navigation keeps all other actions.
         foreach (var row in (primary["interfaces"] as JsonArray ?? []).OfType<JsonObject>())
             if (row["operation"]?.ToString() is { } op && operations.Count == 1 && operations[0] == op &&
                 row["operationVersion"]?.ToString() == known[op].Version && row["contractHash"]?.ToString() == ContractHash(known[op]))
                 foreach (var key in new[] { "descriptionEvidence", "inputDirectory", "outputDirectory", "outputs", "contractHash" })
                     row.Remove(key);
+            else operationsOnly = false;
         var views = primary["operations"]!.AsArray().OfType<JsonObject>().ToDictionary(row => row["id"]!.ToString(), StringComparer.Ordinal);
         foreach (var (id, view) in views)
         {
@@ -186,8 +196,7 @@ internal static partial class PlanningCompactConstruction
                 view.Remove("omittedOptionalInputs");
             }
         }
-        var bindingOnly = false;
-        var operationsOnly = false;
+        var bindingOnly = operationsOnly;
         // Pack whole interfaces. Dropping the largest unprioritized member
         // also lets a later small contract fit behind an oversized first one.
         while (operations.Count > 0)
