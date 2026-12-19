@@ -17,6 +17,48 @@ public sealed partial class CompactDeferredBindingTests
     }
 
     [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task AdaptiveBaselineKeepsClosureBesideImplementationOnlyForUnchangedBoundWork(bool unchanged, bool bound)
+    {
+        var (state, _) = Ready(false);
+        var guard = new RejectInference();
+        var runtime = new TestRuntime(new() { LLMClient = guard, McpClientFactory = new InMemoryMcpClientFactory() });
+        AddContract(state, Contract());
+        state.Plan!.Root.Tasks.Add(new() { Id = "prior", Kind = "value", Objective = Objective,
+            Outputs = [new("record", new() { Kind = "string", Text = "original" })] });
+        var output = new TaskInput { Name = "result", Type = new() { Kind = "string" }, Required = true };
+        state.Requirements!.Outputs = [output];
+        state.Construction!.Compact!.Sources.Single(source => source.Kind == "requirement").Outputs = [output];
+        if (bound) state.Plan.Root.Outputs.Add(new("result", new() { Kind = "output", Source = "prior", Port = "record" }));
+        state.Request.Baseline = PlanningConstruction.Clone(state.Plan);
+        if (!unchanged) state.Plan.Root.Tasks[0].Outputs[0].Value.Text = "revised";
+        var before = PlanningConstruction.Hash(state.Plan);
+        var offer = PlanningCompactConstruction.OfferContribution(state, null, PlanningCompactConstruction.ImplementationPurpose);
+        Assert.Equal(unchanged && bound, OriginalContext(offer)["contributionScope"] is null);
+        if (unchanged && bound)
+        {
+            runtime.Respond = (request, purpose) =>
+            {
+                Assert.Equal(PlanningCompactConstruction.ImplementationPurpose, purpose);
+                Assert.True(ConstructionDecisionActions.OffersRootClose(request.StructuredOutputSchema!));
+                var response = SelectKnown(state, "close");
+                response["step"]!["outputNames"] = new JsonArray();
+                response["step"]!["closeRequirementIds"] = new JsonArray("req_0");
+                response["step"]!["closeScopes"] = new JsonArray("/root");
+                return Wire(request, response);
+            };
+            state = await Advance(PlannerFixture.Clone(state), runtime);
+            Assert.Empty(state.Diagnostics);
+            Assert.Single(runtime.Calls);
+            Assert.Null(state.ApprovedHash);
+        }
+        Assert.Equal(before, PlanningConstruction.Hash(state.Plan));
+        Assert.Equal(0, guard.Calls);
+    }
+
+    [Theory]
     [InlineData(true, false)]
     [InlineData(false, false)]
     [InlineData(true, true)]

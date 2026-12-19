@@ -64,6 +64,12 @@ internal static partial class PlanningCompactConstruction
         page = discovery ? null : ImplementationContext(state, directory);
         var decision = discovery ? null : ImplementationDecision(state, page!, directory);
         if (decision is not null && !decision.Scopes.Contains(scope)) return Skip("scope");
+        // An unchanged caller plan may already supply the requested behavior.
+        // Keep closure beside the implementation choices. A focused contribution
+        // requires a new executable task and would force a navigation round trip.
+        if (decision is not null && decision.ClosableScopes.Contains("/root") &&
+            state.Request.Baseline is { } baseline && RequiredOutputsBound(state, baseline) &&
+            decision.PlanHash == PlanningConstruction.Hash(baseline)) return Skip("baseline_review");
         // Source selection and binding are different actions. An inspection
         // does not imply a commitment to invoke anything in that catalogue.
         LLMRequest InspectOrStage(string reason)

@@ -26,6 +26,10 @@ internal static partial class PlanningCompactConstruction
             checkpoint.Step?.CloseRequirementIds.Contains(id, StringComparer.Ordinal) == true);
     }
 
+    private static bool RequiredOutputsBound(PlanningSession state, TaskPlan plan) =>
+        (state.Requirements?.Outputs ?? []).Where(output => output.Required)
+            .All(output => plan.Root.Outputs.Any(binding => binding.Name == output.Name));
+
     internal static bool CompletionOnly(PlanningSession state) =>
         state.Construction!.Requirements.Count > 0 && state.Construction.Requirements.All(requirement => RequirementCompletionClaimed(state, requirement.Id)) &&
         State(state).ReplacementScope is null && !state.Diagnostics.Any(diagnostic => diagnostic.Required) &&
@@ -33,7 +37,7 @@ internal static partial class PlanningCompactConstruction
         State(state).Sources.All(source => source.Kind is not ("page" or "answer_page" or "revision_page") || source.Indexed) &&
         IntentDeclarationsComplete(State(state)) &&
         State(state).SuspendedSteps?.Any(step => step.Status is "waiting" or "resuming") != true &&
-        (state.Requirements?.Outputs ?? []).Where(output => output.Required).All(output => plan.Root.Outputs.Any(binding => binding.Name == output.Name)) &&
+        RequiredOutputsBound(state, plan) &&
         !HasUnfinishedRebuild(state);
 
     // A user answer may introduce a new obligation while the unchanged graph is
