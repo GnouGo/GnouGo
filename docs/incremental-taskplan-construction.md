@@ -179,20 +179,29 @@ Local review follows the applicable producer, scope, group and cleanup
 relationships. Global review covers the whole candidate. Both use the same
 ordered traversal and request builder. The builder starts with up to 160
 primary declarations and measures the complete wire request. It halves the
-span when needed. Each consumer includes its immediate producers. Ancestor
-controls, cleanup, scope exports, original obligations and public bindings
-remain visible. An outstanding finding travels with the actual declaration
-it cites, even if the primary span is split. The final span also shows the entry, public producers and
-counts by scope, phase and operation, including reads of the immediately
-preceding declaration. Counts describe declarations. The reviewer must
-assess meaning and paths and can ask for exact evidence.
+span when needed and tries up to twice the preceding accepted length on the
+next call. Each consumer includes its immediate producers. Ancestor controls,
+cleanup and relevant scope exports remain visible. A group signature travels
+with its calls and body declarations. Empty groups have no primary declaration
+and remain visible. An outstanding finding travels with the actual declaration
+it cites. Each global span retains all original obligations and public bindings.
+The reviewer checks a direct return alongside its producer in that producer's
+primary span. Compound returns include supporting producers at composition.
+
+For multiple combinations of scope, phase, kind, operation and group,
+`verification.tallies` places each total at its first primary declaration.
+Its issued alias identifies the exact classification. The final span carries
+the entry, the number of classes, total declarations and number reading the
+immediately preceding declaration. A single class keeps its original summary.
+The reviewer must assess meaning and paths and can ask for exact evidence.
 
 The candidate's existing review records hold the frozen context, authority,
 request identity and verdict. A span gives its half-open interval and the
 fingerprint of the preceding receipt. Each additional call goes through
 ordinary admission and recovery. Intermediate acceptance advances coverage
 only. Completion and approval replay the links, verify every receipt and
-require the union of reviewed task IDs to match the declared total. At global
+require the union of reviewed task IDs to match the declared total. They
+also reconcile distributed counts and previous-producer reads. At global
 acceptance the host compares that set to the candidate. A missing, changed or
 stale link blocks approval. Historical single-review receipts have no span.
 
@@ -211,6 +220,24 @@ For new sessions, set `PlanningConstructionOptions.PhasePolicy` to
 review targets and maxima. Lower generation limits still apply. The existing
 general defaults and captured requests remain compatible. The 500-task
 offline runs use test capacity above the ordinary 64 calls and 300 total steps.
+
+An oversized discovery request can share the selected objective with the
+business block, omit already displayed directory reads and factor repeated
+schema definitions. A selected value or operation can receive shorter
+instructions. If an operation draft still exceeds the limit, the coordinator
+can offer the existing binding grammar when reselection remains available.
+This keeps a way to ask for a missing computation or prerequisite. Typed slots,
+permission checks and the captured limits still apply. The issued request
+is authoritative on recovery.
+
+Within a block that uses different operations, the contribution menu can
+offer less-used allowed contracts before repeating recent ones. Explicit
+inspection and missing commitments take priority. Technical invocation
+associations already present on unconditional paths need not repeat on every
+draft. Original intent, unresolved operations and public-result commitments
+remain visible. The full ledger still participates in validation. A repair
+menu can label the task immediately before an editable input and provide a
+directory link. Adjacency grants neither edit permission nor compatibility.
 
 ## Recovery and accounting
 

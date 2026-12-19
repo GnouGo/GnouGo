@@ -19,6 +19,8 @@ CASES = (
 )
 EXECUTION_CASES = ("StrictScale", "RepairWrongProducer", "IndependentReadsWithRepair", "CrossBlockSuccessor", "ReviewedBranches")
 SCALE_CASES = EXECUTION_CASES + ("LocalRequestWithIndependentCheckpoints",
+               "DiverseReaders", "CompositionProjection", "NestedProjection", "FreshStrictAdmission",
+               "IndependentBatches", "InMemoryScale", "RepairPositions",
                "AdaptiveScale", "GlobalFindingRepairsOnlyCited", "ConvergencePopulatedSearchAfterDirectoryReads",
                "FreshSessionSelectsAndReviews", "PendingDraftRecovers", "PendingImplementationResumes")
 
@@ -50,6 +52,80 @@ def summary(rows):
 def phases(rows):
     return {phase: summary([row for row in rows if row["phase"] == phase])
             for phase in sorted({row["phase"] for row in rows})}
+
+
+def qualification(data):
+    rows, projections, nested, windows, impacts, starts = [], [], [], [], [], []
+    for name, case in data["scenarios"].items():
+        kind = name.split("(")[0].split(".")[-1]
+        if case["test"] != "Passed":
+            raise ValueError(f"Unsuccessful case {name}")
+        if "composition" in case:
+            projections.append(case["composition"])
+        if "nested" in case:
+            nested.append(case["nested"])
+        if "allSpans" in case:
+            windows.append(case["allSpans"])
+        if "impact" in case:
+            impacts.append(case["impact"])
+        if "wideSelection" in case:
+            starts.append(case["wideSelection"])
+        if kind not in EXECUTION_CASES + ("DiverseReaders", "IndependentBatches", "InMemoryScale",
+                                           "RepairPositions", "AdaptiveScale"):
+            continue
+        outcome = case["result"]
+        if not outcome or not outcome["verified"] or outcome["status"] != "approved" or case["rejected"]:
+            raise ValueError(f"Missing approved execution {name}")
+        maxima = {p.removeprefix("construction_"): m["estimatedInput"]["maximum"] for p, m in case["phases"].items()}
+        strict = kind != "AdaptiveScale"
+        if strict and any(n > (8000 if p in ("draft", "local_judge", "global_judge", "replan") else 4000)
+                          for p, n in maxima.items()):
+            raise ValueError(f"Exceeded strict maximum {name}")
+        if not maxima.get("global_judge") or case["finalReview"] != "final_review":
+            raise ValueError(f"No final review {name}")
+        rows.append([kind, case["tasks"], case.get("distinct", 1), case.get("blocks", 1),
+                     outcome.get("obligations", 1), outcome.get("boundOutputs", 1),
+                     *[maxima.get(p) for p in ("intent", "select", "implementation", "discovery", "draft", "local_judge", "global_judge", "replan")],
+                     case["total"]["estimatedInput"]["total"], case["total"]["calls"], round(case["cpuMs"]),
+                     case["allocatedBytes"], case["processPeakBytes"], True, outcome["verified"],
+                     "strict" if strict else "default" if not case.get("ceiling") else "captured",
+                     case.get("fresh", False), case.get("forcedRecovery", False), case.get("catalog", case.get("distinct")),
+                     case.get("ceiling"), case.get("snapshotBytes"), case.get("checkpointWrites"),
+                     outcome.get("changedTasks"), outcome.get("reusedAfterRepair")])
+    if {r[2] for r in rows if r[0] == "DiverseReaders" and r[1] == 500 and not r[22]} != {20, 50, 100, 500}:
+        raise ValueError("Incomplete operation diversity measurements")
+    if not any(r[22] for r in rows) or not any(r[3] == 50 for r in rows) or not nested or not projections or len(windows) < 2:
+        raise ValueError("Missing discovery, multi-block execution or projection measurements")
+    return dict(fields=("scenario tasks distinct blocks obligations outputs intent selection implementation discovery "
+                        "draft local global repair input calls cpuMs allocatedBytes processPeakBytes finalReview execution "
+                        "policy fresh forcedRecovery catalog inputCeiling snapshotBytes checkpointWrites changedTaskIndices "
+                        "reusedPrefixSpans").split(),
+                rows=sorted(rows, key=lambda r: (r[0], r[1], r[2], str(r[25]), str(r[28]))),
+                lastSpanFields="tasks distinct obligations outputs input".split(), lastSpans=sorted(projections),
+                nestedFields="tasks groups maximumInput".split(), nested=sorted(nested),
+                allSpanFields="tasks obligations outputs maximumInput".split(), allSpans=sorted(windows),
+                impactFields="tasks sharedSeedAffected firstBranchAffected".split(), impactProbes=sorted(impacts),
+                wideSelectionFields="obligations outputs input maximum fit".split(), wideSelection=sorted(starts))
+
+
+def resource_baseline(capture):
+    """Keep failed projections visible and require real execution for timing rows."""
+    sparse, projections = [], []
+    for name, row in capture["scenarios"].items():
+        if "composition" in row:
+            projections.append([*row["composition"], row["test"] == "Passed"])
+        if not any(k in name for k in ("StrictScale(", "InMemoryScale(")) or row["tasks"] < 20:
+            continue
+        outcome = row["result"]
+        if row["test"] != "Passed" or row["rejected"] or not outcome or not outcome["verified"] or outcome["status"] != "approved":
+            raise ValueError(f"Unverified resource measurement {name}")
+        sparse.append([row["tasks"], row["forcedRecovery"], round(row["cpuMs"]), row["allocatedBytes"],
+                       row["processPeakBytes"], row["snapshotBytes"], row["checkpointWrites"]])
+    if len(sparse) != 12 or not projections:
+        raise ValueError("Incomplete offline comparison baseline")
+    return dict(fields="tasks forcedRecovery cpuMs allocatedBytes processPeakBytes snapshotBytes checkpointWrites".split(),
+                rows=sorted(sparse), lastSpanFields="tasks distinct obligations outputs input fit".split(),
+                lastSpans=sorted(projections))
 
 
 def scale_comparison(before, after, selection):
@@ -111,7 +187,8 @@ def scale_comparison(before, after, selection):
         phaseFields="calls administrative p50 p95 max maxBytes input output schemaBytes contextBytes evidenceBytes".split(),
         totalFields="blocks checkpoints productive calls input firstReviewEstimate rejected closed verified stop cpuMs allocatedBytes sessionBytes reusedSpans falseCompletion falseStagnation".split(),
         probeFields="selectionTokens selectionBytes implementationTokens implementationBytes".split(),
-        before=run(before, False), after=run(after, True), probesBefore=probes(selection), probesAfter=current)
+        before=run(before, False), after=run(after, True), probesBefore=probes(selection), probesAfter=current,
+        qualification=qualification(after))
 
 
 def score(trx, probes_only=False):
@@ -131,11 +208,26 @@ def score(trx, probes_only=False):
         details = dict(test=test.attrib["outcome"], phases=phases(rows),
                        result=outcome or (observed[0] if len(observed) == 1 else observed or None))
         for line in lines:
+            if line.startswith("PROBE ") and "CompositionProjection" in name:
+                details["composition"] = list(map(int, line.split()[1:6]))
+            if line.startswith("NESTED "):
+                details["nested"] = list(map(int, line.split()[1:]))
+            if line.startswith("ALLSPANS "):
+                details["allSpans"] = list(map(int, line.split()[1:]))
+            if line.startswith("IMPACT "):
+                details["impact"] = list(map(int, line.split()[1:]))
+            if line.startswith("WIDESELECTION "):
+                counts = list(map(int, line.split()[1:5]))
+                details["wideSelection"] = [*counts, counts[2] <= counts[3]]
             if line.startswith(("LOCAL ", "SELECT ")):
                 kind, count, size, tokens = line.split()
                 details[kind] = dict(tasks=int(count), requestBytes=int(size), input=int(tokens))
         if rows:
             details["total"] = summary(rows)
+        if diverse := next(iter(records("DIVERSE ")), None):
+            if len(rows) != diverse["ModelCalls"] or diverse["accepted"] != diverse["tasks"]:
+                raise ValueError(f"Incomplete measurement {name}")
+            details.update(diverse, finalReview=diverse["Status"], processPeakBytes=diverse["peakBytes"])
         if scale:
             if passed and (not outcome or len(rows) != len(scale["samples"])):
                 raise ValueError(f"Incomplete measurement {name}")
@@ -274,6 +366,9 @@ if __name__ == "__main__":
         # A standalone probe TRX contains no dispatched calls.
         captures.append(score(directory / "selectionBefore.trx", probes_only=True))
         report = scale_comparison(*captures)
+        baseline = directory / "div-baseline.trx"
+        if baseline.exists():
+            report["qualification"]["before"] = resource_baseline(score(baseline))
         (directory / "scale-comparison.json").write_text(json.dumps(report, separators=(",", ":")) + "\n", encoding="utf-8")
         raise SystemExit(0)
     if args.name == "compare":

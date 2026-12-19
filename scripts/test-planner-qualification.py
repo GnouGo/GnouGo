@@ -15,6 +15,26 @@ incremental = runpy.run_path(str(Path(__file__).with_name("measure-incremental-p
 
 
 class IncrementalScorecard(unittest.TestCase):
+    def test_scale_requires_review_execution_and_admission(self):
+        case = dict(test="Passed", result=dict(status="approved", verified=True),
+                    phases={}, rejected=1, finalReview="final_review")
+        data = dict(scenarios={"Suite.DiverseReaders": case})
+        with self.assertRaisesRegex(ValueError, "approved execution"):
+            incremental["qualification"](data)
+        case["rejected"] = 0
+        with self.assertRaisesRegex(ValueError, "No final review"):
+            incremental["qualification"](data)
+        case["phases"]["construction_global_judge"] = dict(estimatedInput=dict(maximum=8001))
+        with self.assertRaisesRegex(ValueError, "strict maximum"):
+            incremental["qualification"](data)
+        case["phases"]["construction_global_judge"]["estimatedInput"]["maximum"] = 7999
+        case["phases"]["construction_discovery"] = dict(estimatedInput=dict(maximum=4001))
+        with self.assertRaisesRegex(ValueError, "strict maximum"):
+            incremental["qualification"](data)
+        case["result"]["verified"] = False
+        with self.assertRaisesRegex(ValueError, "approved execution"):
+            incremental["qualification"](data)
+
     def test_refuses_unmatched_scenarios_and_unverified_stops(self):
         chain = dict(finalReview="final_review", result=dict(status="approved", verified=True, obligations=1,
                                                              boundOutputs=1), stop="CONSTRUCTION_REVIEW_INCONCLUSIVE")

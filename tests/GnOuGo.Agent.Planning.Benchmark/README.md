@@ -35,6 +35,25 @@ returned string against values computed from path lengths. The comparison
 requires both 500-task cases, checks each phase maximum and flags input
 growth above 2.2 times when doubling a sparse chain from 250 to 500 tasks.
 
+The `qualification` table also distinguishes ordinary and strict ceilings,
+forced checkpoint round trips and in-memory advances. `DiverseReaders`
+uses shuffled, seeded operation and task IDs. Its fresh rows start before
+intent and provider discovery. Other rows start with an indexed request,
+a selected block, an empty plan and an available synthetic catalog.
+`IndependentBatches` visits 50 business blocks, and `RepairPositions` checks
+one or two separate input corrections. `NestedProjection` and
+`CompositionProjection` measure serialized review units on preassembled
+plans. Their results never count toward approved executions.
+
+The optional local `div-baseline.trx` contains the same
+`InMemoryScale`, `StrictScale` and last-span probes run against the original
+production implementation with measurement access to the request builder.
+If present, `compare-scale` includes those resource deltas and failed probe
+sizes under `qualification.before`. The process peak is a high-water mark
+shared by successive cases. Allocated bytes are cumulative deltas for a
+case and include coordinator and test harness work. Compare repeated runs
+on the same machine before interpreting small timing differences.
+
 ## Run the deterministic corpus
 
 From the repository root, run one repetition of each fixture. Fixture mode compiles the eight frozen TaskPlans with the production compiler and executes their variants against in-memory capabilities. It makes zero provider requests. The planning status is `compiled_fixture`. Progressive generation is measured separately in live runs.

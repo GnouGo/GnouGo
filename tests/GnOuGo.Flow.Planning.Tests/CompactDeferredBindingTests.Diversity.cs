@@ -358,6 +358,26 @@ public sealed partial class CompactDeferredBindingTests
             state.Requirements!.Outcomes.Add(new(id, text) { Commitments = [] });
             construction.Requirements.Add(new() { Id = id });
         }
+        if (outputs > 1 || originals > 1)
+        {
+            // Separate startup probe, before a plan or responsibility exists.
+            var selection = PlannerFixture.Clone(state);
+            var cursor = selection.Construction!.Compact!;
+            cursor.CurrentStep = null;
+            cursor.CurrentBlockId = null;
+            cursor.Blocks!.Clear();
+            var returns = plan.Root.Outputs.Select(o => new TaskInput
+                { Name = o.Name, Type = new() { Kind = "string" }, Required = true }).ToList();
+            selection.Requirements!.Outputs = returns;
+            cursor.Sources.First(source => source.Kind == "requirement").Outputs = returns;
+            Assert.Empty(selection.Plan!.Root.Tasks);
+            var menu = PlanningCompactConstruction.SelectionRequest(selection);
+            const string purpose = PlanningCompactConstruction.SelectPurpose;
+            var wireMenu = PlanningModelCalls.PrepareRequest(selection, purpose, menu.Prompt, menu.StructuredOutputSchema!.AsObject());
+            var size = PlanningRequestMeasurements.Measure(wireMenu, purpose, PlanningConstructionInputPolicy.EffectiveLimit(selection.Request, purpose));
+            TestContext.Current.TestOutputHelper!.WriteLine($"WIDESELECTION {originals} {outputs} {size.EstimatedInputTokens} {size.InputLimit} " +
+                string.Join(" ", size.Components.Select(c => $"{c.Component}={c.SerializedBytes}")));
+        }
         construction.Candidate = new() { Plan = plan, Hash = PlanningConstruction.Hash(plan), BaseHash = PlanningConstruction.Hash(state.Plan!),
             TaskIds = plan.Root.Tasks.Select(t => t.Id).ToList(),
             Extension = new() { Scope = "/root", Complete = true, RequirementIds = construction.Requirements.Select(r => r.Id).ToList() } };

@@ -606,6 +606,33 @@ public sealed partial class CompactDeferredBindingTests
         if (strict) Assert.True(reviews > 0);
         else Assert.Single(samples, sample => sample!["phase"]!.ToString() == PlanningConstruction.GlobalPurpose);
         PlanningArtifactApproval.Verify(state);
+        if (branches is not null)
+        {
+            // Adversarial post-review probes on a separate snapshot. These
+            // exercise the production dependency index and stale approval,
+            // without counting a hypothetical edit as a repaired workflow.
+            var stale = PlannerFixture.Clone(state);
+            var tasks = stale.Plan!.Root.Tasks;
+            var dependencies = new TaskPlanDependencies(new TaskPlanSymbols(stale.Plan), stale.Catalog);
+            var shared = dependencies.Impact([tasks[0].Id]).Affected;
+            var branch = dependencies.Impact([tasks[1].Id]).Affected;
+            Assert.Equal(count, shared.Count);
+            Assert.Equal(branches.Remaining(1) + 3, branch.Count);
+            Assert.DoesNotContain(tasks[1 + branches.Remaining(1)].Id, branch);
+            Assert.All(tasks.TakeLast(3), task => Assert.Contains(task.Id, branch));
+            var join = tasks[^3].Inputs[0].Value;
+            var source = join.Source;
+            join.Source = tasks[0].Id;
+            Assert.Throws<PlanningConflictException>(() => PlanningArtifactApproval.Verify(stale));
+            join.Source = source;
+            tasks[0].Inputs[0].Value.Text = "changed";
+            Assert.Throws<PlanningConflictException>(() => PlanningArtifactApproval.Verify(stale));
+            tasks[0].Inputs[0].Value.Text = "start";
+            PlanningArtifactApproval.Verify(stale);
+            stale.Request.Policy.Instructions = "Do not return the combined record.";
+            Assert.Throws<PlanningConflictException>(() => PlanningArtifactApproval.Verify(stale));
+            TestContext.Current.TestOutputHelper!.WriteLine($"IMPACT {count} {shared.Count} {branch.Count}");
+        }
         if (approvedSpans.Count > 1)
         {
             var broken = PlannerFixture.Clone(state);
