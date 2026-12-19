@@ -187,7 +187,7 @@ internal static partial class PlanningModelCalls
         }
     }
 
-    private static (string Prefix, JsonObject? Context) PromptContext(string prompt)
+    internal static (string Prefix, JsonObject? Context) PromptContext(string prompt)
     {
         var offset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
         if (offset < 0) return (prompt, null);

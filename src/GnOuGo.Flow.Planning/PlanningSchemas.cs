@@ -5,11 +5,13 @@ namespace GnOuGo.Flow.Planning;
 /// <summary>The model sees business tasks and ports, never executor graph plumbing.</summary>
 internal static class PlanningSchemas
 {
-    internal static JsonObject RepairSchema(PlanningSession state)
+    internal static JsonObject RepairSchema(PlanningSession state) => RepairSchema(state, out _, out _);
+
+    internal static JsonObject RepairSchema(PlanningSession state, out IReadOnlyList<PlanningRepairPatch.Slot> slots, out string authority)
     {
         if (!PlanningRepairPatch.Active(state))
             throw new PlanningConflictException("Typed repair requires an existing plan and exact edit authority.");
-        return PlanningRepairPatch.Schema(state, PlanningRepairPatch.Template(state));
+        return PlanningRepairPatch.Schema(state, PlanningRepairPatch.Template(state), out slots, out authority);
     }
 
     // A shared semantic type grammar for compiler/repair tooling. This is not a
@@ -121,17 +123,32 @@ internal static class PlanningSchemas
         definitions.Clear(); foreach (var (name, value) in renamed) definitions.Add(name, value);
     }
 
-    private static void Visit(JsonNode? node, Action<JsonObject> inspect, JsonObject? skip = null)
+    // Visit schema positions only. Instance data (including const, enum,
+    // default and examples) may itself contain keys like $ref and anyOf.
+    internal static void Visit(JsonNode? node, Action<JsonObject> inspect, JsonObject? skip = null)
     {
-        if (node is JsonArray array) foreach (var item in array) Visit(item, inspect, skip);
-        if (node is not JsonObject obj || obj == skip) return;
-        inspect(obj);
-        foreach (var (_, value) in obj) Visit(value, inspect, skip);
+        if (node is not JsonObject schema) return;
+        foreach (var (key, value) in schema)
+        {
+            if (value is null || value == skip) continue;
+            if (key is "$defs" or "definitions" or "properties" or "patternProperties" or "dependentSchemas" or "dependencies")
+            {
+                if (value is JsonObject map) foreach (var (_, child) in map) Visit(child, inspect, skip);
+            }
+            else if (key is "allOf" or "anyOf" or "oneOf" or "prefixItems" or "items" or "additionalItems" or
+                "additionalProperties" or "contains" or "propertyNames" or "not" or "if" or "then" or "else" or
+                "unevaluatedItems" or "unevaluatedProperties" or "contentSchema")
+            {
+                if (value is JsonArray array) foreach (var item in array) Visit(item, inspect, skip);
+                else Visit(value, inspect, skip);
+            }
+        }
+        inspect(schema);
     }
 
     // Follow only reachable references. Collapse aliases while walking the
     // dependency graph so unused recursive definitions never need a second scan.
-    private static void ResolveDefinitions(JsonObject root, JsonObject definitions)
+    internal static void ResolveDefinitions(JsonObject root, JsonObject definitions)
     {
         var used = new HashSet<string>(StringComparer.Ordinal);
         Visit(root, Resolve, definitions);

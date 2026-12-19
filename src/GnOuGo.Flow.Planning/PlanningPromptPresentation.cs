@@ -46,26 +46,10 @@ public static class PlanningPromptPresentation
     public static JsonNode OrderBoundedArrayAlternativesFirst(JsonNode schema)
     {
         var result = schema.DeepClone();
-        Visit(result);
-        return result;
-
         static string? TypeOf(JsonNode? node) => node is JsonObject schemaObject &&
             schemaObject["type"] is JsonValue type && type.TryGetValue<string>(out var name) ? name : null;
-        static void Visit(JsonNode? node)
+        PlanningSchemas.Visit(result, valueObject =>
         {
-            if (node is not JsonObject valueObject) return;
-            // Traverse schema positions only. Constants, enum values, defaults,
-            // examples and extension data are not schemas and must stay exact.
-            foreach (var keyword in new[] { "$defs", "definitions", "properties", "patternProperties", "dependentSchemas", "dependencies" })
-                if (valueObject[keyword] is JsonObject dictionary)
-                    foreach (var entry in dictionary) Visit(entry.Value);
-            foreach (var keyword in new[] { "allOf", "anyOf", "oneOf", "prefixItems" })
-                if (valueObject[keyword] is JsonArray children)
-                    foreach (var child in children) Visit(child);
-            foreach (var keyword in new[] { "items", "additionalItems", "additionalProperties", "contains", "propertyNames", "not", "if", "then", "else", "unevaluatedItems", "unevaluatedProperties", "contentSchema" })
-                if (valueObject[keyword] is JsonArray legacyItems)
-                    foreach (var item in legacyItems) Visit(item);
-                else Visit(valueObject[keyword]);
             if (valueObject["anyOf"] is not JsonArray alternatives ||
                 alternatives.Count(a => TypeOf(a) == "array") < 2 ||
                 alternatives.Any(a => TypeOf(a) is not ("array" or "null"))) return;
@@ -74,7 +58,8 @@ public static class PlanningPromptPresentation
                     pair.alternative?["maxItems"] is JsonValue maximum && maximum.TryGetValue<int>(out _) ? 0 : 1)
                 .ThenBy(pair => pair.index).Select(pair => pair.alternative!.DeepClone()).ToArray();
             valueObject["anyOf"] = new JsonArray(ordered);
-        }
+        });
+        return result;
     }
 
     /// <summary>Explain the existing transition from inspected operation descriptions to exact contract retrieval.</summary>
@@ -162,11 +147,7 @@ public static class PlanningPromptPresentation
     /// </summary>
     public static string ShareDuplicateContractSchemas(string prompt)
     {
-        var offset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        if (offset < 0) return prompt;
-        JsonObject? context;
-        try { context = JsonNode.Parse(prompt[(offset + 1)..]) as JsonObject; }
-        catch (JsonException) { return prompt; }
+        var (instructions, context) = PlanningModelCalls.PromptContext(prompt);
         if (context is null) return prompt;
         // Bound interfaces can repeat large record shapes even when their
         // producer contracts differ through compiler-applied constraints. Factor
@@ -363,7 +344,7 @@ public static class PlanningPromptPresentation
             context["taskPresentation"] = "taskPresentedAt is a JSON pointer within this same context to the byte-identical task declaration under the same task id, scope and tasks/always phase. Location metadata stays on each view. Read its original arguments and behavior there; distinct task results remain distinct. This presentation link grants no binding, repair or execution authority.";
         if (sharedTaskPages)
             context["taskPagePresentation"] = "A task page's itemsPresentedAt points to its complete ordered items array in this context. Its offset, total and continuation belong to the page.";
-        return prompt[..(offset + 1)] + PlanningJsonTransport.Prompt(context);
+        return instructions + "\n" + PlanningJsonTransport.Prompt(context);
     }
 
     internal static bool ShareViewInstruction(JsonObject owner, string sharedField, IReadOnlyList<JsonObject> rows)

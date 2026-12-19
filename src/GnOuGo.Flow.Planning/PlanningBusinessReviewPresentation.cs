@@ -18,11 +18,7 @@ internal static class PlanningBusinessReviewPresentation
     // evidence domains and repair pointers continue to use the original objects.
     internal static string CompactValues(string prompt)
     {
-        var offset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        if (offset < 0) return prompt;
-        JsonObject? context;
-        try { context = JsonNode.Parse(prompt[(offset + 1)..]) as JsonObject; }
-        catch (JsonException) { return prompt; }
+        var (instructions, context) = PlanningModelCalls.PromptContext(prompt);
         if (context?["review"]?.ToString() is not ("current_block" or "completed_workflow")) return prompt;
 
         foreach (var action in (context["actions"] as JsonArray ?? []).OfType<JsonObject>())
@@ -38,7 +34,7 @@ internal static class PlanningBusinessReviewPresentation
             "\nIn an unchanged prior concern, presentedAt points to the identical full obligation in this request." : ValueGuide;
         var rows = context["actions"] as JsonArray;
         if (rows is not null && ShareActions(rows)) guide += "\n" + RowGuide;
-        var prefix = prompt[..offset] + "\n" + guide;
+        var prefix = instructions + "\n" + guide;
         var compact = prefix + "\n" + PlanningJsonTransport.Prompt(context);
         var compactSize = JsonEncodedText.Encode(compact).EncodedUtf8Bytes.Length;
         var originalSize = JsonEncodedText.Encode(prompt).EncodedUtf8Bytes.Length;
@@ -46,10 +42,10 @@ internal static class PlanningBusinessReviewPresentation
         // value representation. Its canonical replay must recover the same fields.
         if (compactSize >= originalSize)
         {
-            context = JsonNode.Parse(prompt[(offset + 1)..])!.AsObject();
+            context = PlanningModelCalls.PromptContext(prompt).Context!;
             compact = prompt;
             compactSize = originalSize;
-            prefix = prompt[..offset];
+            prefix = instructions;
         }
         if (!ShareRepeatedFields(context)) return compact;
         var shared = prefix + "\n" + FieldReferenceGuide + "\n" + PlanningJsonTransport.Prompt(context);

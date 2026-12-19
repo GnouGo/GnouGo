@@ -89,8 +89,9 @@ internal static partial class PlanningModelCalls
         if (ReissueSource(state) is not null) request.DisableTransportRetries = true;
         request.Prompt = PlanningPromptPresentation.ShareDuplicateContractSchemas(request.Prompt);
         evidenceAddresses = PrepareEvidenceAddresses(state, request);
+        var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
         if (purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose or "replan" &&
-            ModelRequestAdmission.EstimateTokens(request) > PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose))
+            ModelRequestAdmission.EstimateTokens(request) > phase.TargetInputTokens)
             request.Prompt = PlanningBusinessReviewPresentation.CompactValues(request.Prompt);
         if (request.StructuredOutputSchema?["$defs"] is JsonObject)
             request.StructuredOutputSchema = PlanningSchemas.Compact(request.StructuredOutputSchema.AsObject(), preserveDescriptions: true);
@@ -103,7 +104,6 @@ internal static partial class PlanningModelCalls
             request.Prompt = PlanningPromptPresentation.PresentBusinessDependencyFields(request.Prompt);
         var compactPrompt = request.Prompt;
         var strict = !PlanningTokenThresholds.OptimizationAdvisory(state.Request);
-        var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
         bool OverTarget() => strict && ModelRequestAdmission.EstimateTokens(request) > phase.TargetInputTokens;
         var groupComposition = purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose &&
             ConstructionDecisionActions.OffersGroup(request.StructuredOutputSchema!);

@@ -17,7 +17,9 @@ internal static class PlanningBusinessProjection
         var selected = ReviewedTaskIds(state, global, symbols);
         var groups = new HashSet<string>(StringComparer.Ordinal);
         var invokedGroups = new HashSet<string>(StringComparer.Ordinal);
-        var pending = new Queue<string>(selected);
+        // Global selection already contains every task. Only a local boundary
+        // needs transitive provenance and lexical cleanup expansion.
+        var pending = global ? new Queue<string>() : new Queue<string>(selected);
         var openScopes = candidate.OpenScopes.ToHashSet(StringComparer.Ordinal);
         var closedChildren = symbols.Scopes.Where(scope => scope.Owner is not null && !openScopes.Contains(scope.Path))
             .ToLookup(scope => scope.Owner!.Id, StringComparer.Ordinal);
@@ -134,14 +136,14 @@ internal static class PlanningBusinessProjection
         // claim also exposes unexpected declarations; neither grants group access.
         var claimedSources = PlanningCompactConstruction.CandidateCompletionClaims(state)
             .SelectMany(id => compact.RequirementSources.GetValueOrDefault(id) ?? []).ToHashSet(StringComparer.Ordinal);
-        var applicableSources = PlanningCompactConstruction.LocalRequirementIds(state, selected,
+        var applicableSources = global ? null : PlanningCompactConstruction.LocalRequirementIds(state, selected,
                 exportScopes.Select(scope => scope.Path), includeCompleteOriginal: false)
             .SelectMany(id => compact.RequirementSources.GetValueOrDefault(id) ?? [])
             .Concat(compact.GlobalSourceIds).ToHashSet(StringComparer.Ordinal);
         var currentSources = compact.Sources.Where(source => source.Indexed && source.Version == PlanningGraphCompiler.Fingerprint(source.Text)).ToArray();
         var interfaceClaims = currentSources.Where(source => global || claimedSources.Contains(source.Id) || source.ContinuationOf is { } previous && claimedSources.Contains(previous))
             .SelectMany(source => source.Inputs ?? []).Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
-        var applicableInputs = currentSources.Where(source => global || applicableSources.Contains(source.Id) || source.ContinuationOf is { } previous && applicableSources.Contains(previous))
+        var applicableInputs = currentSources.Where(source => applicableSources is null || applicableSources.Contains(source.Id) || source.ContinuationOf is { } previous && applicableSources.Contains(previous))
             .SelectMany(source => source.Inputs ?? []).Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
         var isolated = !global && symbols.Scopes.SingleOrDefault(scope => scope.Path == candidate.Extension.Scope) is { } reviewedScope && InGroup(reviewedScope);
         var rootValues = symbols.Tasks.Where(pair => selected.Contains(pair.Key) && !InGroup(pair.Value.Scope))

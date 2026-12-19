@@ -25,6 +25,19 @@ public sealed class ArrayAlternativePresentationTests
     }
 
     [Fact]
+    public void SchemaCompactionNeverRewritesLiteralReferences()
+    {
+        var literal = JsonNode.Parse("""{"$ref":"#/$defs/alias","type":"string","description":"An instance value"}""")!;
+        var schema = new JsonObject { ["anyOf"] = new JsonArray(new JsonObject { ["const"] = literal.DeepClone() },
+            new JsonObject { ["enum"] = new JsonArray(literal.DeepClone()) }, PlanningSchemas.Ref("alias")),
+            ["$defs"] = new JsonObject { ["alias"] = PlanningSchemas.Ref("actual"), ["actual"] = PlanningSchemas.String() } };
+        var compact = PlanningSchemas.Compact(schema);
+        Assert.True(JsonNode.DeepEquals(literal, compact["anyOf"]![0]!["const"]));
+        Assert.True(JsonNode.DeepEquals(literal, compact["anyOf"]![1]!["enum"]![0]));
+        Assert.Equal("#/$defs/0", compact["anyOf"]![2]!["$ref"]!.ToString());
+    }
+
+    [Fact]
     public void LiteralAndAnnotationObjectsAreNotReinterpretedAsSchemas()
     {
         var literal = JsonNode.Parse("""{"anyOf":[{"type":"array"},{"type":"array","maxItems":1},{"type":"null"}]}""")!;
