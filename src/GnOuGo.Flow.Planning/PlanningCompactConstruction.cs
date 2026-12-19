@@ -320,11 +320,15 @@ internal static partial class PlanningCompactConstruction
     // A plain discovery hop exposes nothing after abandoning an empty
     // directory. Never remove the route to a provider, a retained descriptor,
     // a hidden binding, or a suspended consumer. A new basis restores it.
+    private static string DiscoveryBasis(PlanningSession state) => PlanningGraphCompiler.Fingerprint(
+        DecisionBasis(state) + JsonSerializer.Serialize(state.Discovery, PlanningJsonContext.Default.CapabilityDiscoveryState));
+
     private static bool ExhaustedDiscovery(PlanningSession state, ImplementationDecisionContract decision) =>
-        decision.ReplacementScope is not null && state.Discovery.Sources.Count == 0 &&
-        state.Discovery.Pages.Count == 0 && !RetainedContracts(state).Any() &&
-        State(state).SuspendedSteps?.Any(Active) != true &&
+        decision.ReplacementScope is not null && State(state).SuspendedSteps?.Any(Active) != true &&
         MatchingRejectedStep(state) is { } rejection && rejection["disposition"]?.ToString() == "abandon" &&
+        (state.Discovery is { Sources.Count: 0, Pages.Count: 0 } && !RetainedContracts(state).Any() ||
+            !decision.Operations.IsEmpty && state.Construction!.Evidence is not { Count: > 0 } &&
+            rejection["discoveryBasis"]?.ToString() == DiscoveryBasis(state)) &&
         rejection["step"]?["kind"] is null && rejection["step"]?["discoveryComplete"]?.GetValue<bool>() != true &&
         rejection["step"]?["inputs"] is JsonArray { Count: 0 } &&
         rejection["step"]?["dependencyTaskIds"] is JsonArray { Count: 0 };
