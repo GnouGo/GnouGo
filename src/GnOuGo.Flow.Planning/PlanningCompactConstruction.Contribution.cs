@@ -80,7 +80,7 @@ internal static partial class PlanningCompactConstruction
             return OfferInspection(state, navigation, decision, scope);
         }
         if (!RetainedContracts(state).Any()) return InspectOrStage("no_contract");
-        var known = (directory?.Contracts ?? KnownOperationContracts(state)).ToDictionary(c => TaskOperations.Describe(c).Id, StringComparer.Ordinal);
+        var known = (directory?.Contracts ?? KnownOperationContracts(state)).ToDictionary(c => TaskOperations.Id(c), StringComparer.Ordinal);
         if (known.Count == 0) return InspectOrStage("unavailable_contract");
         var inspected = (construction.Evidence ?? []).Where(pair => pair.Value is JsonObject value &&
             pair.Key.StartsWith("contract:", StringComparison.Ordinal) && ContractEvidenceCurrent(state, pair.Key, value) &&
@@ -92,6 +92,7 @@ internal static partial class PlanningCompactConstruction
         // Reoffer only current, allowed contracts. No operation is preselected.
         JsonArray? recentInterfaces = null;
         var operationsOnly = false;
+        Dictionary<string, int>? uses = null;
         if (decision is not null && construction.Checkpoints.LastOrDefault() is { } last &&
             last.PlanHash == decision.PlanHash && last.Step?.Scope == scope &&
             IsCurrentBlockCheckpoint(state, construction.Checkpoints.Count - 1))
@@ -102,6 +103,15 @@ internal static partial class PlanningCompactConstruction
             var symbols = directory!.Symbols;
             var recent = (symbols.FindScope(scope)?.Source.Tasks ?? []).Where(task => members.Contains(task.Id))
                 .TakeLast(TaskInterfacePageSize).ToArray();
+            // In a block using several operations a menu containing only
+            // previous invocations can strand other already resolved choices.
+            // Rotate the offer, never the binding. Keep explicit focus first.
+            if (known.Count > CompactContractDescriptorPageSize && focus.Count == 0 && inspected.Count == 0 &&
+                compact.InterfaceOffset == 0 && construction.InspectedEvidenceWindow is not { Count: > 0 } &&
+                recent.Select(task => task.Operation).OfType<string>().Distinct(StringComparer.Ordinal).Skip(1).Any())
+                uses = SurvivingBlockTasks(state)[block.Id].Where(symbols.Tasks.ContainsKey)
+                    .Select(id => symbols.Tasks[id].Task.Operation).OfType<string>().CountBy(id => id, StringComparer.Ordinal)
+                    .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
             foreach (var task in recent)
                 if (task.Operation is { } op) focus.Add(op);
             if (recent.Length > 0 && compact.InterfaceOffset == 0 && construction.InspectedEvidenceWindow is not { Count: > 0 })
@@ -160,8 +170,8 @@ internal static partial class PlanningCompactConstruction
             catch (PlanningResponseException) { /* Stale navigation cannot focus a contract. */ }
         }
         var limit = PlanningOptimizationThresholds.Maximum(state, construction.Limits.MaxTasksPerDraft) ?? CompactContractDescriptorPageSize;
-        var operations = known.Keys.Where(id => known.Count <= CompactContractDescriptorPageSize || focus.Contains(id) || inspected.Contains(id))
-            .OrderByDescending(focus.Contains).ThenByDescending(inspected.Contains)
+        var operations = known.Keys.Where(id => uses is not null || known.Count <= CompactContractDescriptorPageSize || focus.Contains(id) || inspected.Contains(id))
+            .OrderBy(id => uses?.GetValueOrDefault(id) ?? 0).ThenByDescending(focus.Contains).ThenByDescending(inspected.Contains)
             .Take(Math.Min(CompactContractDescriptorPageSize, limit)).ToList();
         trace.Candidates = operations.Count;
         if (operations.Count == 0) return InspectOrStage("unfocused_catalog");
