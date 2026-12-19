@@ -2219,30 +2219,30 @@ public sealed partial class CompactDeferredBindingTests
         new JsonObject { ["baseHash"] = request.StructuredOutputSchema!["properties"]?["baseHash"]?["enum"]?[0]?.DeepClone(),
             ["evidenceRequests"] = new JsonArray(address) });
 
-    internal static (PlanningSession, TestRuntime) Ready(bool selected = true)
+    internal static (PlanningSession, TestRuntime) Ready(bool selected = true, string objective = Objective)
     {
-        var state = new PlanningSession { Request = new() { TenantId = "test", Prompt = Objective,
+        var state = new PlanningSession { Request = new() { TenantId = "test", Prompt = objective,
             Options = new JsonObject { ["automatic_correction"] = true } } };
         PlanningSessionCreation.Capture(state);
         var compact = state.Construction!.Compact!;
 
         PlanningCompactConstruction.InitializeSources(state);
         compact.Sources[0].Indexed = true;
-        compact.Sources.Add(new() { Id = "request:0:clause:0", Version = PlanningGraphCompiler.Fingerprint(Objective),
-            Text = Objective, Kind = "requirement", Inputs = [], Outputs = [], Indexed = true });
+        compact.Sources.Add(new() { Id = "request:0:clause:0", Version = PlanningGraphCompiler.Fingerprint(objective),
+            Text = objective, Kind = "requirement", Inputs = [], Outputs = [], Indexed = true });
         compact.RequirementSources["req_0"] = ["request:0:clause:0"];
 
-        state.Requirements = new() { Summary = Objective, Outcomes = [new("req_0", Objective) { Commitments = [] }], Inputs = [], Outputs = [] };
+        state.Requirements = new() { Summary = objective, Outcomes = [new("req_0", objective) { Commitments = [] }], Inputs = [], Outputs = [] };
         state.Construction!.Requirements = [new() { Id = "req_0" }];
         state.Plan = new(); state.Catalog = new() { AllowedStepTypes = ["mcp.call"] };
         state.Discovery.Sources = [new("source", "Original record-reading capabilities.")];
         PlanningCompactConstruction.SelectBlock(state, new JsonObject
         {
-            ["objective"] = Objective, ["requirementIds"] = new JsonArray("req_0"),
-            ["informationNeeds"] = new JsonArray(), ["expectedResults"] = new JsonArray("The requested exact record"),
-            ["dependencies"] = new JsonArray(), ["successCriteria"] = new JsonArray("The original record is retained exactly without external changes")
+            ["objective"] = objective, ["requirementIds"] = new JsonArray("req_0"),
+            ["informationNeeds"] = new JsonArray(), ["expectedResults"] = new JsonArray(objective == Objective ? "The requested exact record" : objective),
+            ["dependencies"] = new JsonArray(), ["successCriteria"] = new JsonArray(objective == Objective ? "The original record is retained exactly without external changes" : objective)
         });
-        if (selected) compact.CurrentStep = new() { BlockId = compact.CurrentBlockId, Id = "selected", Kind = null, Scope = "/root", Objective = Objective,
+        if (selected) compact.CurrentStep = new() { BlockId = compact.CurrentBlockId, Id = "selected", Kind = null, Scope = "/root", Objective = objective,
             RequirementIds = ["req_0"], BaseHash = PlanningConstruction.Hash(state.Plan) };
         return (PlannerFixture.Clone(state), new TestRuntime());
     }
