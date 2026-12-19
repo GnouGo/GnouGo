@@ -5,11 +5,13 @@ namespace GnOuGo.Flow.Planning;
 /// <summary>The model sees business tasks and ports, never executor graph plumbing.</summary>
 internal static class PlanningSchemas
 {
-    internal static JsonObject RepairSchema(PlanningSession state)
+    internal static JsonObject RepairSchema(PlanningSession state) => RepairSchema(state, out _, out _);
+
+    internal static JsonObject RepairSchema(PlanningSession state, out IReadOnlyList<PlanningRepairPatch.Slot> slots, out string authority)
     {
         if (!PlanningRepairPatch.Active(state))
             throw new PlanningConflictException("Typed repair requires an existing plan and exact edit authority.");
-        return PlanningRepairPatch.Schema(state, PlanningRepairPatch.Template(state));
+        return PlanningRepairPatch.Schema(state, PlanningRepairPatch.Template(state), out slots, out authority);
     }
 
     // A shared semantic type grammar for compiler/repair tooling. This is not a
@@ -93,7 +95,7 @@ internal static class PlanningSchemas
             foreach (var (_, schema) in PlanningSchemaReferences.Walk(root, "", 0)) schema.Remove("description");
         var definitions = root["$defs"]!.AsObject();
         ShareRepeatedSchemas(root, definitions);
-        for (var pass = 0; pass < 3; pass++) { ShareRepeatedSchemas(root, definitions, 30); CollapseAliases(root, definitions); PruneDefinitions(root, definitions); }
+        for (var pass = 0; pass < 3; pass++) { ShareRepeatedSchemas(root, definitions, 30); ResolveDefinitions(root, definitions); }
         CompactDefinitionNames(root, definitions);
         return root;
     }
@@ -112,56 +114,56 @@ internal static class PlanningSchemas
     {
         var names = definitions.Select((p, i) => (p.Key, Name: prefix + i.ToString("x", System.Globalization.CultureInfo.InvariantCulture)))
             .ToDictionary(p => p.Key, p => p.Name, StringComparer.Ordinal);
-        void Visit(JsonNode? node)
+        Visit(root, obj =>
         {
-            if (node is JsonObject obj)
-            {
-                if (obj["$ref"]?.ToString() is { } reference && reference.StartsWith("#/$defs/", StringComparison.Ordinal))
-                    obj["$ref"] = "#/$defs/" + names[reference[8..]];
-                foreach (var value in obj.Select(p => p.Value)) Visit(value);
-            }
-            else if (node is JsonArray array) foreach (var value in array) Visit(value);
-        }
-        Visit(root);
+            if (obj["$ref"]?.ToString() is { } reference && reference.StartsWith("#/$defs/", StringComparison.Ordinal))
+                obj["$ref"] = "#/$defs/" + names[reference[8..]];
+        });
         var renamed = definitions.Select(p => (Name: names[p.Key], p.Value)).ToArray();
         definitions.Clear(); foreach (var (name, value) in renamed) definitions.Add(name, value);
     }
 
-    private static void PruneDefinitions(JsonObject root, JsonObject definitions)
+    // Visit schema positions only. Instance data (including const, enum,
+    // default and examples) may itself contain keys like $ref and anyOf.
+    internal static void Visit(JsonNode? node, Action<JsonObject> inspect, JsonObject? skip = null)
     {
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        void Visit(JsonNode? node)
+        if (node is not JsonObject schema) return;
+        foreach (var (key, value) in schema)
         {
-            if (node is JsonObject obj)
+            if (value is null || value == skip) continue;
+            if (PlanningSchemaReferences.Maps.Contains(key) || key == "dependencies")
             {
-                if (obj["$ref"]?.ToString() is { } reference && reference.StartsWith("#/$defs/", StringComparison.Ordinal) && used.Add(reference[8..]))
-                    Visit(definitions[reference[8..]]);
-                foreach (var (key, value) in obj) if (key != "$defs") Visit(value);
+                if (value is JsonObject map) foreach (var (_, child) in map) Visit(child, inspect, skip);
             }
-            else if (node is JsonArray array) foreach (var value in array) Visit(value);
+            else if (PlanningSchemaReferences.Arrays.Contains(key) || PlanningSchemaReferences.Children.Contains(key) ||
+                key is "additionalItems" or "unevaluatedItems" or "contentSchema")
+            {
+                if (value is JsonArray array) foreach (var item in array) Visit(item, inspect, skip);
+                else Visit(value, inspect, skip);
+            }
         }
-        Visit(root);
-        foreach (var key in definitions.Select(p => p.Key).Where(k => !used.Contains(k)).ToArray()) definitions.Remove(key);
+        inspect(schema);
     }
 
-    private static void CollapseAliases(JsonObject root, JsonObject definitions)
+    // Follow only reachable references. Collapse aliases while walking the
+    // dependency graph so unused recursive definitions never need a second scan.
+    internal static void ResolveDefinitions(JsonObject root, JsonObject definitions)
     {
-        void Visit(JsonNode? node)
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        Visit(root, Resolve, definitions);
+        foreach (var name in definitions.Select(pair => pair.Key).Where(key => !used.Contains(key)).ToArray()) definitions.Remove(name);
+
+        void Resolve(JsonObject obj)
         {
-            if (node is JsonObject obj)
-            {
-                if (obj["$ref"]?.ToString() is { } reference)
-                {
-                    var seen = new HashSet<string>(StringComparer.Ordinal);
-                    while (reference.StartsWith("#/$defs/", StringComparison.Ordinal) && seen.Add(reference) &&
-                        definitions[reference[8..]] is JsonObject { Count: 1 } alias && alias["$ref"]?.ToString() is { } next) reference = next;
-                    obj["$ref"] = reference;
-                }
-                foreach (var value in obj.Select(p => p.Value)) Visit(value);
-            }
-            else if (node is JsonArray array) foreach (var value in array) Visit(value);
+            if (obj["$ref"]?.ToString() is not { } reference) return;
+            var hops = 0;
+            while (reference.StartsWith("#/$defs/", StringComparison.Ordinal) &&
+                definitions[reference[8..]] is JsonObject { Count: 1 } alias && alias["$ref"]?.ToString() is { } next &&
+                hops++ < definitions.Count) reference = next;
+            obj["$ref"] = reference;
+            if (reference.StartsWith("#/$defs/", StringComparison.Ordinal) && used.Add(reference[8..]))
+                Visit(definitions[reference[8..]], Resolve);
         }
-        Visit(root);
     }
 
     // Lossless JSON Schema factoring keeps per-operation domains affordable.
@@ -170,40 +172,30 @@ internal static class PlanningSchemas
         IEnumerable<JsonObject>? schemaNodes = null)
     {
         var nodes = new List<JsonObject>();
-        void Visit(JsonNode? node)
+        if (schemaNodes is not null) nodes.AddRange(schemaNodes);
+        else Visit(root, obj =>
         {
-            if (node is JsonObject obj)
-            {
-                if ((obj["type"] is JsonValue || obj["anyOf"] is JsonArray) && obj["properties"]?["dependsOn"] is null &&
-                    !(obj.Parent is JsonObject parent && (ReferenceEquals(parent["kind"], obj) || ReferenceEquals(parent["slot"], obj) || ReferenceEquals(parent["action"], obj))))
-                    nodes.Add(obj);
-                foreach (var value in obj.Select(p => p.Value)) Visit(value);
-            }
-            else if (node is JsonArray array) foreach (var value in array) Visit(value);
-        }
-        if (schemaNodes is null) Visit(root); else nodes.AddRange(schemaNodes);
+            if ((obj["type"] is JsonValue || obj["anyOf"] is JsonArray) && obj["properties"]?["dependsOn"] is null &&
+                !(obj.Parent is JsonObject && obj.GetPropertyName() is "kind" or "slot" or "action")) nodes.Add(obj);
+        });
         var groups = nodes.GroupBy(n => n.ToJsonString(), StringComparer.Ordinal).Where(g => g.Count() > 1 && g.Key.Length > minimumSize)
             .OrderByDescending(g => g.Key.Length).ThenBy(g => g.Key, StringComparer.Ordinal).ToArray();
         foreach (var group in groups)
         {
             // Factoring a parent detaches its old children. Count only live sites.
-            var attached = group.Where(n =>
-            {
-                JsonNode top = n; while (top.Parent is not null) top = top.Parent;
-                return ReferenceEquals(top, root);
-            }).ToArray();
+            var attached = group.Where(node => ReferenceEquals(node.Root, root)).ToArray();
             if (attached.Length < 2) continue;
             var schema = attached[0]; var ordinal = definitions.Count;
             while (definitions.ContainsKey("s" + ordinal)) ordinal++;
             var name = "s" + ordinal;
             JsonObject Reference() => new() { ["$ref"] = "#/$defs/" + name };
             var referenceLength = Reference().ToJsonString().Length;
-            var size = schema.ToJsonString().Length;
+            var size = group.Key.Length;
             if ((size - referenceLength) * attached.Length <= size + name.Length + 4) continue;
             definitions[name] = schema.DeepClone();
             foreach (var node in attached)
-                if (node.Parent is JsonArray array) array[array.IndexOf(node)] = Reference();
-                else if (node.Parent is JsonObject obj) obj[obj.Single(p => ReferenceEquals(p.Value, node)).Key] = Reference();
+                if (node.Parent is JsonArray array) array[node.GetElementIndex()] = Reference();
+                else node.Parent![node.GetPropertyName()] = Reference();
         }
     }
     // Omitted flags use the existing DTO defaults. Every actual business value stays explicit.
@@ -264,7 +256,7 @@ internal static class PlanningSchemas
 
     private static JsonObject Tasks(PlanningSession state, JsonObject definitions)
     {
-        var operations = OperationTasks(state, definitions, (ids, inputs) => TaskShape("operation", ("operation", ids), ("inputs", inputs)));
+        var operations = OperationTasks(state, definitions);
         return new() { ["anyOf"] = new JsonArray(operations.Concat(TaskShapes(state, null)).ToArray()) };
     }
 
@@ -296,28 +288,34 @@ internal static class PlanningSchemas
                 ("maxConcurrency", Integer(1, 100)), ("body", Ref("scope")));
         if (kind is null or "call") yield return TaskShape("call", ("group", Ref("id")), ("inputs", Array(Ref("output"))));
     }
-    private static IEnumerable<JsonNode?> OperationTasks(PlanningSession state, JsonObject definitions, Func<JsonObject, JsonObject, JsonObject> task)
+    private static IEnumerable<JsonNode?> OperationTasks(PlanningSession state, JsonObject definitions)
     {
         var fixedOperations = TaskPlanRevisions.FixedOperations(state)
             ? TaskPlanRevisions.Tasks(state.Plan!).Where(t => t.Kind == "operation").Select(t => t.Operation).ToHashSet(StringComparer.Ordinal) : null;
         var resolved = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved).DistinctBy(c => (c.Id, c.Version))
             .Where(c => state.Catalog!.AllowedStepTypes.Contains(c.StepType) && !state.Catalog.Policy.DeniedCapabilityIds.Contains(c.Id))
-            .GroupBy(c => TaskOperations.Describe(c).Id, StringComparer.Ordinal).Where(g => g.Count() == 1 && TaskOperations.Validate(g.First()).Count == 0)
-            .Select(g => PlanningCapabilityArguments.Editable(g.First()))
-            .Where(o => fixedOperations is null || fixedOperations.Contains(o.Id)).OrderBy(o => o.Id, StringComparer.Ordinal).ToArray();
-        var operations = resolved.Select(o => (o.Id, Inputs: Inputs(o))).ToArray();
+            .GroupBy(c => TaskOperations.Id(c), StringComparer.Ordinal).Where(g => g.Count() == 1 && TaskOperations.Validate(g.First()).Count == 0)
+            .Select(group => (Capability: group.First(), Operation: PlanningCapabilityArguments.Editable(group.First())))
+            .Where(item => fixedOperations is null || fixedOperations.Contains(item.Operation.Id))
+            .OrderBy(item => item.Operation.Id, StringComparer.Ordinal);
+        var operations = resolved.Select(item => (item.Operation.Id, Inputs: OperationInputs(item.Capability,
+            item.Operation.Inputs.OrderBy(port => port.Name, StringComparer.Ordinal), definitions)));
         foreach (var group in operations.GroupBy(o => o.Inputs.ToJsonString(), StringComparer.Ordinal))
-            yield return task(Enum(group.Select(o => o.Id).ToArray()), group.First().Inputs);
-        JsonObject Inputs(PlanningOperation operation)
-        {
-            var capability = state.Catalog!.Capabilities.Concat(state.Discovery.Resolved).First(c => TaskOperations.Describe(c).Id == operation.Id);
-            var ports = operation.Inputs.OrderBy(p => p.Name, StringComparer.Ordinal)
-                .Select(p => (p.Name, Value: PlanningBindingSchemas.ForOperation(capability, p, definitions))).ToArray();
-            if (ports.Length == 0) return Array(Ref("output"), 0, 0);
-            var bindings = ports.GroupBy(p => p.Value.ToJsonString(), StringComparer.Ordinal)
-                .Select(g => (JsonNode?)Object(("name", Enum(g.Select(p => p.Name).ToArray())), ("value", g.First().Value))).ToArray();
-            return Array(bindings.Length == 1 ? bindings[0]!.AsObject() : new JsonObject { ["anyOf"] = new JsonArray(bindings) });
-        }
+            yield return OperationTask(Enum(group.Select(o => o.Id).ToArray()), group.First().Inputs);
+    }
+
+    internal static JsonObject OperationTask(JsonObject ids, JsonObject inputs) =>
+        TaskShape("operation", ("operation", ids), ("inputs", inputs));
+
+    // Callers choose the visible ports. Group only after applying this capability's
+    // literal, workspace and artifact provenance constraints to each port.
+    internal static JsonObject OperationInputs(PlanningCapability capability, IEnumerable<OperationPort> ports, JsonObject definitions)
+    {
+        var bindings = ports.Select(port => (port.Name, Value: PlanningBindingSchemas.ForOperation(capability, port, definitions)))
+            .GroupBy(port => port.Value.ToJsonString(), StringComparer.Ordinal)
+            .Select(group => (JsonNode)Object(("name", Enum(group.Select(port => port.Name).ToArray())), ("value", group.First().Value))).ToArray();
+        if (bindings.Length == 0) return Array(String(), 0, 0);
+        return Array(bindings.Length == 1 ? bindings[0].AsObject() : new JsonObject { ["anyOf"] = new JsonArray(bindings) });
     }
 
     private static JsonObject Described(JsonObject schema, string description) { schema["description"] = description; return schema; }

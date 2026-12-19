@@ -264,10 +264,10 @@ public sealed partial class HybridWorkflowPlanner(TimeProvider? timeProvider = n
         if (PlanningClarifications.InputFindings(state) is { Count: > 0 } inputFindings)
         { state.Diagnostics = inputFindings; state.Graph = null; Stop(state); return; }
         var selectedOperations = TaskPlanRevisions.Tasks(plan).Where(t => t.Kind == "operation").Select(t => t.Operation).ToHashSet(StringComparer.Ordinal);
-        foreach (var capability in state.Catalog!.Capabilities.Where(c => c.Kind != "registered" && !selectedOperations.Contains(TaskOperations.Describe(c).Id)))
+        foreach (var capability in state.Catalog!.Capabilities.Where(c => c.Kind != "registered" && !selectedOperations.Contains(TaskOperations.Id(c))))
             if (!state.Discovery.Resolved.Any(c => c.Id == capability.Id && c.Version == capability.Version)) state.Discovery.Resolved.Add(capability);
         // Only selected contracts authorize execution. Discovery receipts retain resolved contracts across repairs.
-        state.Catalog!.Capabilities.RemoveAll(c => !selectedOperations.Contains(TaskOperations.Describe(c).Id) && c.Kind != "registered");
+        state.Catalog!.Capabilities.RemoveAll(c => !selectedOperations.Contains(TaskOperations.Id(c)) && c.Kind != "registered");
         // Validate the recommendation by compiling it before either automatic selection or a human pause.
         var candidate = PlanningConstruction.Clone(plan);
         foreach (var choice in candidate.Choices.Where(c => c.Selected is null)) choice.Selected = choice.Recommended;

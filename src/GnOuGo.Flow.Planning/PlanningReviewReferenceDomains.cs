@@ -16,7 +16,7 @@ internal static class PlanningReviewReferenceDomains
             Domains(root) is not { } domains ||
             domains.Targets["items"]?["enum"] is not JsonArray targets ||
             domains.Addresses["items"]?["enum"] is not JsonArray addresses ||
-            targets.Count + addresses.Count + domains.Obligations + 3 <= PlanningContractValidation.MaximumStrictEnumValues)
+            targets.Count < 32 && targets.Count + addresses.Count + domains.Obligations + 3 <= PlanningContractValidation.MaximumStrictEnumValues)
             return;
 
         var targetIds = Strings(targets);

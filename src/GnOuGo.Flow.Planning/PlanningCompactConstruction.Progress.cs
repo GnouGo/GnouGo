@@ -44,9 +44,9 @@ internal static partial class PlanningCompactConstruction
     // ran; otherwise coverage and contribution reachability share one traversal.
     private sealed class SelectionFacts
     {
-        internal SelectionFacts(PlanningSession state, bool reconsiderUnstartedBlock = false)
+        internal SelectionFacts(PlanningSession state, bool implementation = false)
         {
-            CompletionIds = FinalReviewRequirementIds(state, out var assessment, reconsiderUnstartedBlock);
+            CompletionIds = FinalReviewRequirementIds(state, out var assessment, reconsiderUnstartedBlock: implementation);
             TechnicalFindings = assessment?.Diagnostics.Where(diagnostic => diagnostic.Required).ToArray() ?? [];
             TechnicalValidation = assessment is null ? "not_assessed" : TechnicalFindings.Count > 0 ? "blocked" : "passed";
             var bindings = assessment is null && state.Plan is { } plan ? new CommitmentBindings(plan) : null;
@@ -54,10 +54,14 @@ internal static partial class PlanningCompactConstruction
             Coverage = assessment?.Coverage ?? PlanningCommitments.Assess(state, bindings);
             var reachable = assessment?.ReachableTaskIds ?? bindings?.ReachableTaskIds ?? new HashSet<string>(StringComparer.Ordinal);
             RequirementIds = BusinessRequirementIds(state, Coverage);
-            Results = BusinessResults(state, reachable);
+            Active = implementation ? CurrentBlock(state) : null;
+            (Results, ResultCount, NextResults) = BusinessResults(state, reachable, this);
             Findings = BusinessCoverageFindings(state, RequirementIds, Coverage);
         }
 
+        private PlanningConstructionBlock? Active { get; }
+        internal bool Relevant(PlanningConstructionBlock block) => Active is null || block.Id == Active.Id ||
+            Active.Dependencies.Any(d => d.ResultId == "result:" + block.Id) || block.RequirementIds.Any(Active.RequirementIds.Contains);
         internal CommitmentBindings? Bindings { get; }
         internal IReadOnlyList<PlanningValidationResult> Coverage { get; }
         internal string[] RequirementIds { get; }
@@ -65,6 +69,9 @@ internal static partial class PlanningCompactConstruction
         internal string TechnicalValidation { get; }
         internal IReadOnlyList<PlanningDiagnostic> TechnicalFindings { get; }
         internal JsonArray Results { get; }
+        internal int ResultCount { get; }
+        internal string? NextResults { get; }
+        internal bool Selecting => Active is null;
         internal JsonArray Findings { get; }
     }
 
@@ -72,13 +79,36 @@ internal static partial class PlanningCompactConstruction
     {
         var facts = new SelectionFacts(state);
         var context = SelectionContext(state, facts);
-        return Request(SelectGuidance, context, SelectionSchema(state, facts, context), SelectPurpose);
+        var schema = SelectionSchema(state, facts, context);
+        var request = Request(SelectGuidance, context, schema, SelectPurpose);
+        if (context["overallProgress"]?["requirementsDirectory"] is null ||
+            context["requirements"] is not JsonArray rows || !rows.Any(row => row?["evidence"] is JsonArray)) return request;
+        var wire = PlanningModelCalls.PrepareRequest(state, SelectPurpose, request.Prompt, schema);
+        if (ModelRequestAdmission.EstimateTokens(wire) <= PlanningConstructionInputPolicy.EffectiveLimit(state.Request, SelectPurpose))
+            return request;
+
+        // Keep every remaining ID. Focus the requested originals and link
+        // back to the other pages using the existing evidence protocol.
+        context["requirements"] = SelectionRequirements(state, facts.RequirementIds, paged: true);
+        if (context.Remove("originalPageClauseOrder") && VisibleOriginalPageOrder(state, context) is { Count: > 0 } order)
+            context["originalPageClauseOrder"] = order;
+        var directory = new JsonArray();
+        for (var offset = 0; offset < state.Requirements!.Outcomes.Count;)
+        {
+            directory.Add((JsonNode)("page:requirements:" + offset));
+            offset += RequirementPage(state, offset).Length;
+        }
+        context["overallProgress"]!["requirementsDirectory"] = directory;
+        return Request(SelectGuidance + " Read the offered requirement pages in original order for remaining IDs without text.",
+            context, SelectionSchema(state, facts, context), SelectPurpose);
     }
 
-    internal static LLMRequest ImplementationRequest(PlanningSession state)
+    internal static LLMRequest ImplementationRequest(PlanningSession state) => ImplementationRequest(state, null, null);
+
+    private static LLMRequest ImplementationRequest(PlanningSession state, ImplementationDirectory? directory, JsonObject? context)
     {
-        var directory = new ImplementationDirectory(state);
-        var context = ImplementationContext(state, directory);
+        directory ??= new(state);
+        context ??= ImplementationContext(state, directory);
         return Request(state, ImplementationGuidance(state), context, null, ImplementationPurpose, directory);
     }
 
@@ -94,6 +124,7 @@ internal static partial class PlanningCompactConstruction
         var groups = ClosedGroups(state);
         var bindings = facts.Bindings;
         var remaining = ContinuedScopePreviewBytes;
+        var contracts = RetainedContracts(state).ToLookup(TaskOperations.Id, StringComparer.Ordinal);
         var obligations = state.Requirements!.Outcomes.Where(r => facts.RequirementIds.Contains(r.Id) &&
             (block is null || block.RequirementIds.Contains(r.Id)))
             .SelectMany(requirement => (requirement.Commitments ?? []).Select((commitment, index) => (requirement, index, commitment)))
@@ -102,7 +133,7 @@ internal static partial class PlanningCompactConstruction
         {
             var prefix = "coverage:" + Uri.EscapeDataString(requirement.Id) + ":" + index;
             var missing = violations.Contains(prefix + ":operation");
-            var capability = FindContract(state, commitment.Operation);
+            var capability = UniqueAllowedContract(state, contracts[commitment.Operation]);
             if (capability is not null && !missing && !violations.Contains(prefix + ":result")) continue;
             var row = new JsonObject { ["requirementId"] = requirement.Id, ["operation"] = commitment.Operation,
                 ["version"] = capability?.Version, ["gap"] = capability is null ? "contract" : missing ? "invocation" : "producer_connection" };
@@ -184,7 +215,7 @@ internal static partial class PlanningCompactConstruction
     private static HashSet<string> ProgressEvidence(PlanningSession state, JsonObject context)
     {
         var progress = context["overallProgress"];
-        return NavigationEvidence(state, new[] { progress?["requirementsDirectory"], progress?["nextDeclaredResults"],
+        return NavigationEvidence(state, new[] { progress?["requirementsDirectory"], progress?["nextDeclaredResults"], progress?["nextResults"],
             progress?["expectedResults"], progress?["declaredResults"], progress?["missingDeliverableBindings"] }
             .Concat((context["evidence"] as JsonObject ?? []).Where(pair => pair.Key.StartsWith("page:requirements:", StringComparison.Ordinal) ||
                 pair.Key.StartsWith("page:outputs:", StringComparison.Ordinal)).Select(pair => pair.Value?["next"])));
@@ -193,8 +224,11 @@ internal static partial class PlanningCompactConstruction
     private static IEnumerable<TaskInput> RequiredOutputs(PlanningSession state) =>
         (state.Requirements?.Outputs ?? []).Where(output => output.Required);
 
-    private static IEnumerable<TaskInput> MissingOutputs(PlanningSession state) =>
-        RequiredOutputs(state).Where(output => state.Plan?.Root.Outputs.Any(binding => binding.Name == output.Name) != true);
+    private static IEnumerable<TaskInput> MissingOutputs(PlanningSession state)
+    {
+        var bound = state.Plan?.Root.Outputs.Select(binding => binding.Name).ToHashSet(StringComparer.Ordinal);
+        return RequiredOutputs(state).Where(output => bound?.Contains(output.Name) != true);
+    }
 
     private static IEnumerable<(string Requirement, string Name)> DeclaredOutputs(PlanningSession state)
     {
@@ -285,8 +319,13 @@ internal static partial class PlanningCompactConstruction
             ["globalReview"] = "required", ["globalReviewCurrent"] = HybridWorkflowPlanner.ConstructionArtifactReviewValid(state),
             ["executionObserved"] = false
         };
-        var reviewedClaims = ReviewedDependencyClaims(state);
+        var reviewedClaims = ReviewedDependencyClaims(state, facts);
         if (reviewedClaims.Count > 0) view["reviewedDependencyClaims"] = reviewedClaims;
+        if (facts.ResultCount > facts.Results.Count)
+        {
+            view["acceptedResultCount"] = facts.ResultCount;
+            view["nextResults"] = facts.NextResults;
+        }
         // Complete small pages already carry their counts. Omitted metadata is
         // inferred from those complete arrays; partial pages retain exact totals
         // and existing retrieval links, never silently clipped originals.

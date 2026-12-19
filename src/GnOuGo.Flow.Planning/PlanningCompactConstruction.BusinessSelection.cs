@@ -93,16 +93,16 @@ internal static partial class PlanningCompactConstruction
 
     internal static JsonObject SelectionContext(PlanningSession state) => SelectionContext(state, new SelectionFacts(state));
 
-    private static JsonObject SelectionContext(PlanningSession state, SelectionFacts facts)
+    private static JsonArray SelectionRequirements(PlanningSession state, string[] ids, bool paged)
     {
-        var ids = facts.RequirementIds;
         var requested = EvidenceRequirementIds(state);
         var shown = ids.Concat(requested).ToHashSet(StringComparer.Ordinal);
         var compact = State(state);
-        var sources = ImportedBaseline(state) is not null && ids.Length > 8
+        var sources = ids.Length > 8
             ? compact.Sources.Where(source => source.Indexed).ToDictionary(source => source.Id, StringComparer.Ordinal) : null;
-        var focus = sources is null ? null : SelectionAnchor(state).Select(item => item.Id).Concat(requested).ToHashSet(StringComparer.Ordinal);
-        JsonNode Original(PlanningRequirement requirement)
+        var focus = sources is null ? null : paged && requested.Count > 0 ? requested :
+            SelectionAnchor(state).Select(item => item.Id).Concat(requested).ToHashSet(StringComparer.Ordinal);
+        JsonNode? Original(PlanningRequirement requirement)
         {
             var id = requirement.Id;
             var text = requirement.Description;
@@ -110,12 +110,18 @@ internal static partial class PlanningCompactConstruction
                 compact.RequirementSources.TryGetValue(id, out var links) && links.Count > 0 &&
                 links.All(link => sources.TryGetValue(link, out var source) && source.Version == PlanningGraphCompiler.Fingerprint(source.Text)) &&
                 string.Concat(links.Select(link => sources[link].Text)) == text)
-                return new JsonObject { ["id"] = id, ["evidence"] = List(links.Select(link => "source:" + link)) };
+                return paged ? null : new JsonObject { ["id"] = id, ["evidence"] = List(links.Select(link => "source:" + link)) };
             return new JsonObject { ["id"] = id, ["original"] = text };
         }
+        return new JsonArray(state.Requirements!.Outcomes.Where(item => shown.Contains(item.Id)).Select(Original).OfType<JsonNode>().ToArray());
+    }
+
+    private static JsonObject SelectionContext(PlanningSession state, SelectionFacts facts)
+    {
+        var ids = facts.RequirementIds;
         var context = new JsonObject
         {
-            ["requirements"] = new JsonArray(state.Requirements!.Outcomes.Where(item => shown.Contains(item.Id)).Select(Original).ToArray()),
+            ["requirements"] = SelectionRequirements(state, ids, paged: false),
             ["globalConstraints"] = new JsonArray(OriginalGlobalRows(state).OfType<JsonObject>().Select(row => (JsonNode)new JsonObject
                 { ["id"] = row["id"]!.DeepClone(), ["text"] = row["text"]!.DeepClone() }).ToArray()),
             ["remainingObligations"] = List(ids),
@@ -151,7 +157,6 @@ internal static partial class PlanningCompactConstruction
             .Select(item => (JsonNode)new JsonObject { ["requirementIds"] = List(item.Requirements),
                 ["need"] = item.Item.Prerequisite.Need, ["basis"] = "model_authored_prerequisite" }).ToArray());
         if (needs.Count > 0) context["unresolvedNeeds"] = needs;
-        if (CurrentRepeat(state) is { } repeat) context["repeatedDecision"] = RepeatContext(state, repeat);
         // A retry must see the rejected business action, while implementation
         // diagnostics and their technical identities remain in their own context.
         var findings = new JsonArray(state.Diagnostics.Where(diagnostic => diagnostic.Required &&
@@ -321,38 +326,56 @@ internal static partial class PlanningCompactConstruction
         return observations;
     }
 
-    private static JsonArray BusinessResults(PlanningSession state, IReadOnlySet<string>? reached = null)
+    private static ILookup<string, string> SurvivingBlockTasks(PlanningSession state) =>
+        state.Construction!.Checkpoints.Where(c => c.Step?.BlockId is not null)
+            .SelectMany(c => c.TaskIds.Except(c.InvalidatedTaskIds, StringComparer.Ordinal).Select(id => (c.Step!.BlockId!, id)))
+            .ToLookup(pair => pair.Item1, pair => pair.id, StringComparer.Ordinal);
+
+    private const string ResultPage = "page:results:";
+
+    private static (JsonArray Rows, int Total, string? Next) BusinessResults(PlanningSession state, IReadOnlySet<string> reached, SelectionFacts facts)
     {
-        reached ??= state.Plan is { } plan ? new CommitmentBindings(plan).ReachableTaskIds : new HashSet<string>(StringComparer.Ordinal);
-        return new((State(state).Blocks ?? [])
-        .Where(block => SurvivingBlockTasks(state, block).Any())
+        var tasks = SurvivingBlockTasks(state);
+        var available = (State(state).Blocks ?? []).Where(block => facts.Relevant(block) && tasks.Contains(block.Id)).ToArray();
+        IEnumerable<PlanningConstructionBlock> page = available;
+        string? next = null;
+        if (available.Length > TaskInterfacePageSize)
+        {
+            // The evidence cursor belongs to the accepted plan. Rebuild the
+            // displayed authority from surviving tasks, never a saved synopsis.
+            var offset = (state.Construction!.Evidence ?? []).Where(pair => pair.Key.StartsWith(ResultPage, StringComparison.Ordinal))
+                .Select(pair => pair.Value?["offset"]?.GetValue<int>() ?? 0).LastOrDefault();
+            if (offset >= available.Length) offset = 0;
+            page = available.Reverse().Skip(offset).Take(TaskInterfacePageSize);
+            // Sharing an obligation is only a relevance signal. Keep the
+            // active block and its explicit dependencies on every page.
+            if (!facts.Selecting && CurrentBlock(state) is { } active)
+            {
+                var required = active.Dependencies.Select(d => d.ResultId).ToHashSet(StringComparer.Ordinal);
+                page = available.Where(b => b.Id == active.Id || required.Contains("result:" + b.Id)).Union(page);
+            }
+            if (offset + TaskInterfacePageSize < available.Length) next = ResultPage + (offset + TaskInterfacePageSize);
+        }
+        return (new JsonArray(page
         .Select(block => (JsonNode)new JsonObject
         {
             ["id"] = "result:" + block.Id, ["objective"] = block.Objective, ["plannedResults"] = List(block.ExpectedResults),
             ["requirementIds"] = List(block.RequirementIds), ["successCriteria"] = List(block.SuccessCriteria),
             ["availability"] = "Accepted planned contribution only; planned results are not all established by a partial contribution.",
             ["technicalStatus"] = "accepted_contribution",
-            ["connectionStatus"] = BusinessConnectionStatus(state, block, reached),
+            ["connectionStatus"] = BusinessConnectionStatus(state, tasks[block.Id], reached),
             ["reviewStatus"] = BusinessBlockReview(state, block) is not null
                 ? "business_completion_reviewed" : "accepted_contribution_pending_business_completion",
             ["executionObserved"] = false
-        }).ToArray());
+        }).ToArray()), available.Length, next);
     }
 
-    private static string BusinessConnectionStatus(PlanningSession state, PlanningConstructionBlock block, IReadOnlySet<string>? reached = null)
+    private static string BusinessConnectionStatus(PlanningSession state, IEnumerable<string> tasks, IReadOnlySet<string> reached)
     {
-        if (state.Plan is null) return "undetermined";
-        var tasks = SurvivingBlockTasks(state, block).ToArray();
-        reached ??= new CommitmentBindings(state.Plan).ReachableTaskIds;
-        var connected = tasks.Count(reached.Contains);
-        return tasks.Length == 0 ? "undetermined" : connected == 0 ? "not_reachable" :
-            connected == tasks.Length ? "structurally_reachable" : "partially_reachable";
+        if (state.Plan is null || !tasks.Any()) return "undetermined";
+        return tasks.All(reached.Contains) ? "structurally_reachable" :
+            tasks.Any(reached.Contains) ? "partially_reachable" : "not_reachable";
     }
-
-    private static IEnumerable<string> SurvivingBlockTasks(PlanningSession state, PlanningConstructionBlock block) =>
-        state.Construction!.Checkpoints.Where(checkpoint => checkpoint.Step?.BlockId == block.Id)
-            .SelectMany(checkpoint => checkpoint.TaskIds.Except(checkpoint.InvalidatedTaskIds, StringComparer.Ordinal))
-            .Distinct(StringComparer.Ordinal);
 
     internal static JsonObject? BusinessBlockReview(PlanningSession state, PlanningConstructionBlock block)
     {
@@ -399,7 +422,13 @@ internal static partial class PlanningCompactConstruction
         var visibleClauses = context["evidence"]!.AsObject().Where(pair => pair.Value is JsonObject source && source["clauseUtf8Lengths"] is JsonArray)
             .SelectMany(pair => Enumerable.Range(0, pair.Value!["clauseUtf8Lengths"]!.AsArray().Count)
                 .Select(index => pair.Key + ":clause:" + index.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToHashSet(StringComparer.Ordinal);
-        var addresses = State(state).Sources.Where(source => source.Indexed).Select(source => "source:" + source.Id)
+        var compact = State(state);
+        var pages = context["overallProgress"]?["requirementsDirectory"] as JsonArray;
+        var shown = pages is null ? null : context["requirements"]!.AsArray()
+            .SelectMany(row => compact.RequirementSources.GetValueOrDefault(row!["id"]!.ToString()) ?? []).ToHashSet(StringComparer.Ordinal);
+        var addresses = compact.Sources.Where(source => source.Indexed &&
+                (shown is null || source.Kind != "requirement" || shown.Contains(source.Id))).Select(source => "source:" + source.Id)
+            .Concat((pages ?? []).Select(page => page!.ToString()))
             .Concat(ProgressEvidence(state, context).Order(StringComparer.Ordinal))
             .Where(address => !(address.StartsWith("source:", StringComparison.Ordinal) && context["originalPageClauseOrder"]?[address[7..]] is not null))
             .Where(address => !visibleClauses.Contains(address) && state.Construction!.Evidence?.ContainsKey(address) != true).Distinct(StringComparer.Ordinal).ToArray();
@@ -583,8 +612,9 @@ internal static partial class PlanningCompactConstruction
         var blocks = State(state).Blocks;
         if (blocks is not { Count: > 0 } || blocks.Any(block => BusinessBlockReview(state, block) is null)) return [];
         var offered = FinalReviewRequirementIds(state, out var assessment);
-        if (offered.Length == 0 || assessment is null ||
-            blocks.Any(block => BusinessConnectionStatus(state, block, assessment.ReachableTaskIds) != "structurally_reachable") ||
+        if (offered.Length == 0 || assessment is null) return [];
+        var tasks = SurvivingBlockTasks(state);
+        if (blocks.Any(block => BusinessConnectionStatus(state, tasks[block.Id], assessment.ReachableTaskIds) != "structurally_reachable") ||
             offered.Except(blocks.SelectMany(block => block.RequirementIds), StringComparer.Ordinal).Any()) return [];
         return offered;
     }
@@ -635,7 +665,8 @@ internal static partial class PlanningCompactConstruction
         if (compact.CurrentBlockId is not null || compact.CurrentStep is not null || state.Construction!.Candidate is not null)
             throw new PlanningConflictException("Finish or explicitly suspend the retained business block before selecting another responsibility.");
         var block = proposed.Deserialize(PlanningJsonContext.Default.PlanningConstructionBlock)!;
-        var available = BusinessResults(state).Select(result => result!["id"]!.ToString()).ToHashSet(StringComparer.Ordinal);
+        var tasks = SurvivingBlockTasks(state);
+        var available = (compact.Blocks ?? []).Where(b => tasks.Contains(b.Id)).Select(b => "result:" + b.Id).ToHashSet(StringComparer.Ordinal);
         if (string.IsNullOrWhiteSpace(block.Objective) || block.ExpectedResults.Count == 0 || block.SuccessCriteria.Count == 0 ||
             block.ExpectedResults.Concat(block.SuccessCriteria).Concat(block.InformationNeeds).Any(string.IsNullOrWhiteSpace) ||
             block.RequirementIds.Count == 0 || block.RequirementIds.Distinct(StringComparer.Ordinal).Count() != block.RequirementIds.Count ||

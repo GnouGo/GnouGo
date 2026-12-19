@@ -8,6 +8,14 @@ namespace GnOuGo.Flow.Planning;
 
 internal static class PlanningJsonTransport
 {
+    internal static JsonNode? Canonical(JsonNode? value) => value switch
+    {
+        JsonObject obj => new JsonObject(obj.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Canonical(pair.Value)))),
+        JsonArray array => new JsonArray(array.Select(Canonical).ToArray()),
+        _ => value?.DeepClone()
+    };
+
     // This is a view of the existing DTO, not a second plan. Drop only irrelevant
     // representation defaults; round-tripping must preserve every semantic slot.
     internal static JsonNode? TaskPlanPrompt(TaskPlan? plan)

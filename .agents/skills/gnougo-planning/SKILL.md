@@ -249,6 +249,8 @@ funding authority; it is never an automatic response to a refusal.
 ## Maintained references
 
 - [Incremental construction](../../../docs/incremental-taskplan-construction.md)
+- Keep partial business verdicts bound to their issued spans. Recheck the receipt chain and complete task coverage at composition and approval. Measure strict runs with `python scripts/measure-incremental-planner.py scale`. Report rejected requests separately.
+- [Offline incremental comparison](../../../docs/adaptive-qualification.md). Pair complete request measurements with calls and verified outcomes. Keep projection probes, navigation, scoped recovery and frozen execution fixtures distinct from delivered workflows.
 - [Architecture](../../../docs/workflow-planning-v9.md)
 - [Compiler and repair](../../../src/GnOuGo.Flow.Planning/README.md)
 - [Compact compilation](../../../docs/compact-workflow-bindings.md)

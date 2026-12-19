@@ -7,6 +7,7 @@ namespace GnOuGo.Flow.Planning;
 internal static class PlanningBusinessReviewPresentation
 {
     internal const string FieldReferenceGuide = "An action or scope field containing only presentedAt has the exact value at that JSON Pointer in this request. Evaluate it at the referring action or scope. Its own evidence address still identifies the producer.";
+    internal const string RowGuide = "In actions, each array is a separate invocation of the preceding full action. Its first entry replaces id and evidence. Remaining entries replace output source IDs in argument order. A zero refers to the immediately preceding invocation. All other fields, including ports, scope and failure behavior, are identical.";
     private static readonly string[] ReviewSections = ["actions", "scopes"];
     private static readonly string[] ReviewFields = ["arguments", "outputs", "result", "ports", "requires", "condition", "items", "instruction", "meaning", "inputMeaning", "outputMeaning"];
     private const string ValueGuide = """
@@ -17,11 +18,7 @@ internal static class PlanningBusinessReviewPresentation
     // evidence domains and repair pointers continue to use the original objects.
     internal static string CompactValues(string prompt)
     {
-        var offset = prompt.LastIndexOf("\n{", StringComparison.Ordinal);
-        if (offset < 0) return prompt;
-        JsonObject? context;
-        try { context = JsonNode.Parse(prompt[(offset + 1)..]) as JsonObject; }
-        catch (JsonException) { return prompt; }
+        var (instructions, context) = PlanningModelCalls.PromptContext(prompt);
         if (context?["review"]?.ToString() is not ("current_block" or "completed_workflow")) return prompt;
 
         foreach (var action in (context["actions"] as JsonArray ?? []).OfType<JsonObject>())
@@ -35,7 +32,9 @@ internal static class PlanningBusinessReviewPresentation
         PackBindings(context["publicOutputs"]);
         var guide = ShareReviewedObligations(context) ? ValueGuide +
             "\nIn an unchanged prior concern, presentedAt points to the identical full obligation in this request." : ValueGuide;
-        var prefix = prompt[..offset] + "\n" + guide;
+        var rows = context["actions"] as JsonArray;
+        if (rows is not null && ShareActions(rows)) guide += "\n" + RowGuide;
+        var prefix = instructions + "\n" + guide;
         var compact = prefix + "\n" + PlanningJsonTransport.Prompt(context);
         var compactSize = JsonEncodedText.Encode(compact).EncodedUtf8Bytes.Length;
         var originalSize = JsonEncodedText.Encode(prompt).EncodedUtf8Bytes.Length;
@@ -43,19 +42,80 @@ internal static class PlanningBusinessReviewPresentation
         // value representation. Its canonical replay must recover the same fields.
         if (compactSize >= originalSize)
         {
-            context = JsonNode.Parse(prompt[(offset + 1)..])!.AsObject();
+            context = PlanningModelCalls.PromptContext(prompt).Context!;
             compact = prompt;
             compactSize = originalSize;
-            prefix = prompt[..offset];
+            prefix = instructions;
         }
         if (!ShareRepeatedFields(context)) return compact;
         var shared = prefix + "\n" + FieldReferenceGuide + "\n" + PlanningJsonTransport.Prompt(context);
         return JsonEncodedText.Encode(shared).EncodedUtf8Bytes.Length < compactSize ? shared : compact;
     }
 
+    // Factor only a byte-equivalent invocation after explicit ID substitutions.
+    // The full action stays in place. Order, multiplicity and target aliases survive.
+    private static bool ShareActions(JsonArray actions)
+    {
+        JsonObject? previous = null;
+        var shared = false;
+        for (var index = 0; index < actions.Count; index++)
+        {
+            if (actions[index] is not JsonObject action) { previous = null; continue; }
+            if (previous is not null && action["id"] is JsonValue id && JsonNode.DeepEquals(id, action["evidence"]) &&
+                action["arguments"] is JsonArray arguments)
+            {
+                var row = new JsonArray(id.DeepClone());
+                if (arguments.All(item => item?["value"] is JsonArray { Count: 3 } value &&
+                    value[0]?.ToString() == "output" && value[1] is JsonValue))
+                    foreach (var argument in arguments) row.Add(argument!["value"]![1]!.DeepClone());
+                if (JsonNode.DeepEquals(action, ExpandAction(previous, row)))
+                {
+                    var prior = actions[index - 1] is JsonArray priorRow ? priorRow[0] : previous["id"];
+                    for (var i = 1; i < row.Count; i++)
+                        if (JsonNode.DeepEquals(row[i], prior)) row[i] = 0;
+                    actions[index] = row;
+                    shared = true;
+                    continue;
+                }
+            }
+            previous = action["kind"]?.ToString() == "operation" ? action : null;
+        }
+        return shared;
+    }
+
+    private static JsonObject? ExpandAction(JsonObject? previous, JsonArray row)
+    {
+        if (previous?.DeepClone() is not JsonObject action || action["arguments"] is not JsonArray arguments ||
+            row.Count != 1 && row.Count != arguments.Count + 1 || row[0] is not JsonValue id || !id.TryGetValue<string>(out _)) return null;
+        action["id"] = id.DeepClone();
+        action["evidence"] = id.DeepClone();
+        if (row.Count == 1) return action;
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            if (arguments[i]?["value"] is not JsonArray { Count: 3 } value || value[0]?.ToString() != "output") return null;
+            if (row[i + 1] is not JsonValue source) return null;
+            if (source.TryGetValue<string>(out _)) value[1] = source.DeepClone();
+            else if (source.TryGetValue<int>(out var marker) && marker == 0) value[1] = previous["id"]!.DeepClone();
+            else return null;
+        }
+        return action;
+    }
+
+    internal static void RestoreActions(JsonObject context)
+    {
+        var actions = context["actions"]!.AsArray();
+        JsonObject? previous = null;
+        for (var index = 0; index < actions.Count; index++)
+            if (actions[index] is JsonObject action) previous = action;
+            else actions[index] = previous = ExpandAction(previous, actions[index]!.AsArray()) ??
+                throw new PlanningConflictException("A repeated action is missing its exact original.");
+    }
+
     private static bool ShareRepeatedFields(JsonObject context)
     {
         var first = new Dictionary<(string Field, string Value), string>();
+        if (context["publicOutputs"] is JsonArray outputs)
+            first[("outputs", outputs.ToJsonString())] = "/publicOutputs";
         var shared = false;
         foreach (var (row, field, path, value) in Fields(context))
         {
@@ -76,6 +136,7 @@ internal static class PlanningBusinessReviewPresentation
     internal static void RestoreSharedFields(JsonObject context)
     {
         var originals = new Dictionary<(string Field, string Pointer), JsonNode>();
+        if (context["publicOutputs"] is JsonArray outputs) originals[("outputs", "/publicOutputs")] = outputs;
         foreach (var (row, field, path, value) in Fields(context))
         {
             if (value is JsonObject { Count: 1 } reference && reference["presentedAt"] is JsonValue address)

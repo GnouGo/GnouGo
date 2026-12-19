@@ -33,12 +33,9 @@ internal static class PlanningSessionCreation
         var policy = state.Construction.Limits.PhasePolicy ?? PlanningConstructionPhasePolicies.Read(state.Request) ??
             new PlanningConstructionPhasePolicy
             {
-                Navigation = new() { TargetInputTokens = 3_000, MaxInputTokens = 6_000,
-                    Reasoning = state.Request.Generation.Reasoning, OutputTokens = state.Construction.Limits.DraftOutputTokens },
-                Draft = new() { TargetInputTokens = 8_000, MaxInputTokens = 16_000,
-                    Reasoning = state.Request.Generation.Reasoning, OutputTokens = state.Construction.Limits.DraftOutputTokens },
-                Review = new() { TargetInputTokens = 4_000, MaxInputTokens = 8_000,
-                    Reasoning = state.Request.Generation.Reasoning, OutputTokens = state.Construction.Limits.ReviewOutputTokens }
+                Navigation = { Reasoning = state.Request.Generation.Reasoning, OutputTokens = state.Construction.Limits.DraftOutputTokens },
+                Draft = { Reasoning = state.Request.Generation.Reasoning, OutputTokens = state.Construction.Limits.DraftOutputTokens },
+                Review = { Reasoning = state.Request.Generation.Reasoning, OutputTokens = state.Construction.Limits.ReviewOutputTokens }
             };
         state.Construction.Limits.PhasePolicy = PlanningConstructionPhasePolicies.Capture(state.Request, policy);
         options["construction_limits"] = System.Text.Json.JsonSerializer.SerializeToNode(

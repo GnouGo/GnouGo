@@ -93,6 +93,43 @@ public sealed class BusinessProgressTests
     }
 
     [Fact]
+    public void CoincidentStallsShareOneBoundedPageOfOpenWork()
+    {
+        var (state, _) = CompactDeferredBindingTests.Ready(false);
+        state.RequestMeasurements = [];
+        state.StrategyAttempts = [];
+        var compact = state.Construction!.Compact!;
+        state.ModelCalls = state.Construction.Limits.MaxNonProductiveModelCalls!.Value;
+        state.Construction.Checkpoints.Add(new() { Sequence = 1, Progress = new(1, 0, null, null, 1, 0, 0) });
+        for (var index = 0; index < 2; index++)
+        {
+            var id = "issued-" + index;
+            state.StrategyAttempts.Add(new() { ["requestId"] = id, ["phase"] = "construction_implementation",
+                ["blockId"] = compact.CurrentBlockId, ["repeated"] = true, ["identity"] = "consult",
+                ["strategy"] = new JsonObject { ["action"] = new JsonObject { ["evidenceRequests"] = new JsonArray("page:interfaces:" + index) } } });
+            state.RequestMeasurements.Add(new() { RequestId = id, Admission = "admitted", Result = "complete",
+                Transitions = [new(index, "administrative", 0, 0, 0, 0)] });
+        }
+        int Size(int count)
+        {
+            state.Requirements!.Outputs = Enumerable.Range(0, count).Select(i => new TaskInput
+                { Name = $"public_result_{i:D3}", Required = true, Type = new() { Kind = "string" } }).ToList();
+            state.StrategyAttempts![^1]["usefulState"] = PlanningProgress.Fingerprint(state);
+            var context = new JsonObject();
+            PlanningCompactConstruction.AddEvidenceStall(state, context);
+            Assert.Equal(8, context["businessStall"]!["missingOutputs"]!.AsArray().Count);
+            Assert.Equal(count, context["businessStall"]!["missingOutputCount"]!.GetValue<int>());
+            foreach (var key in new[] { "repeatedDecision", "stalledEvidence" })
+            {
+                Assert.Null(context[key]!["missingOutputs"]);
+                Assert.Equal("/businessStall", context[key]!["workAt"]!.ToString());
+            }
+            return context.ToJsonString().Length;
+        }
+        Assert.InRange(Size(500) - Size(50), 0, 2);
+    }
+
+    [Fact]
     public void FreshMetadataCannotErasePriorUnproductiveCalls()
     {
         var state = PlannerFixture.Session();

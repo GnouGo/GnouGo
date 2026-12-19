@@ -50,6 +50,10 @@ internal sealed class TestRuntime : IPlanningRuntime, IPlanningConstructionAdmis
 {
     internal readonly List<LLMRequest> Calls = [];
     internal readonly List<PlanningSession> Checkpoints = [];
+    internal bool SnapshotCheckpoints { get; set; } = true;
+    internal int CheckpointCount;
+    internal long SnapshotAllocations;
+    internal long SnapshotTicks;
     private readonly Dictionary<string, PlanningEvidenceAddresses> _evidenceAddresses = new(StringComparer.Ordinal);
     internal bool EncodeCanonicalEvidence = true;
     internal string EvidenceId(LLMRequest request, string canonical)
@@ -100,7 +104,92 @@ internal sealed class TestRuntime : IPlanningRuntime, IPlanningConstructionAdmis
                 canonical = WireEvidence(canonical, addresses);
             response.Json = request.StructuredOutputSchema is null ? canonical : PlanningEvidenceSelectionWire.WireResponse(canonical, request.StructuredOutputSchema);
         }
+        if (Environment.GetEnvironmentVariable("GNOUGO_OFFLINE_MEASURE") == "1")
+            MeasureScript(request, purpose, response);
         return Task.FromResult(response);
+    }
+
+    private sealed class ScriptedReview(PlanningApprovalReview receipt) : IPlanningApprovalReviewProvider
+    {
+        public Task<PlanningApprovalReview> ResolveApprovalReviewAsync(PlanningSession session, string reviewId, CancellationToken ct)
+        {
+            Assert.Equal(receipt.Id, reviewId);
+            Assert.Equal(receipt.ArtifactHash, session.ComputeArtifactHash());
+            return Task.FromResult(receipt);
+        }
+    }
+
+    internal static async Task<PlanningSession> ApproveAsync(PlanningSession state, WorkflowEngine engine,
+        string requirementId, string expectedBehavior)
+    {
+        Assert.Equal(PlanningStatus.FinalReview, state.Status);
+        Assert.Equal(requirementId, Assert.Single(state.Requirements!.Outcomes).Id);
+        Assert.Empty(state.Diagnostics);
+        var hash = state.ComputeArtifactHash();
+        Assert.NotNull(hash);
+        var reviewId = "offline-oracle";
+        var receipt = new PlanningApprovalReview(reviewId, "delegated_test", "offline-test",
+            PlanningGraphCompiler.Fingerprint(state.Request.Prompt), PlanningGraphCompiler.Fingerprint($"{hash}/{expectedBehavior}"),
+            state.Request.TenantId, state.Request.SessionId, state.Revision, hash, [requirementId], DateTimeOffset.UnixEpoch);
+        var reviewer = new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask) { ApprovalReviews = new ScriptedReview(receipt) };
+        state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { Kind = "approve", ExpectedRevision = state.Revision,
+            ArtifactHash = hash, ApprovalReviewId = reviewId, ReviewedRequirementIds = [requirementId] }, reviewer, PlannerFixture.Ct);
+        Assert.Equal(PlanningStatus.Approved, state.Status);
+        Assert.Equal("delegated_test", state.ApprovalReview!.Origin);
+        Assert.Equal(hash, state.ApprovedHash);
+        return state;
+    }
+
+    internal static void Observe(PlanningSession state, bool? verified = null, int? rejectedRepairs = null,
+        int? reusedDefinitions = null)
+    {
+        if (Environment.GetEnvironmentVariable("GNOUGO_OFFLINE_MEASURE") != "1") return;
+        var construction = state.Construction;
+        var measurements = state.RequestMeasurements;
+        TestContext.Current.TestOutputHelper!.WriteLine("OBSERVED " + JsonSerializer.Serialize(new
+        {
+            status = state.Status, verified, diagnostics = state.Diagnostics.Select(d => d.Code).ToArray(),
+            contributions = construction?.Checkpoints.Count(c => c.Progress?.NewBehaviors > 0),
+            obligations = construction?.Requirements.Count(r => r.Status == "closed"),
+            declaredBindings = state.Plan?.Root.Outputs.Count, boundOutputs = verified == true ? state.Plan?.Root.Outputs.Count : null,
+            invalidated = construction?.Checkpoints.Count(c => c.InvalidatedTaskIds.Count != 0),
+            invalidations = construction?.Invalidations.Count, correctionAttempts = state.ReplanAttempts, rejectedRepairs,
+            repairs = measurements?.Count(m => m.Phase == "replan" && m.Admission == "admitted"),
+            reusedDefinitions,
+            admissionFailures = measurements?.Count(m => m.Admission == "rejected_before_dispatch"),
+            preparedOnly = measurements?.Count(m => m.Admission == "prepared"),
+            longestWithoutProgress = measurements?.SelectMany(m => m.Transitions ?? [])
+                .Select(t => t.NonProductiveModelCalls).DefaultIfEmpty().Max()
+        }));
+    }
+
+    // Measure the exact request and the post-alias scripted response. Never
+    // export the prompt, evidence, session IDs or receipts to the scorecard.
+    private readonly HashSet<string> _seenEvidence = new(StringComparer.Ordinal);
+    private void MeasureScript(LLMRequest request, string purpose, LLMResponse response)
+    {
+        var measured = PlanningRequestMeasurements.Measure(request, purpose, 0);
+        Assert.Equal(measured.CompleteRequestBytes, measured.Components.Sum(part => part.SerializedBytes));
+        var repeated = 0;
+        var offset = request.Prompt.LastIndexOf("\n{", StringComparison.Ordinal);
+        if (offset >= 0 && JsonNode.Parse(request.Prompt[(offset + 1)..]) is JsonObject context)
+        {
+            foreach (var entries in new[] { context["evidence"], context["retainedEvidence"]?["values"] }.OfType<JsonObject>())
+                foreach (var (key, value) in entries)
+                    if (value is not null && !_seenEvidence.Add(PlanningGraphCompiler.Fingerprint(key + "\n" + value.ToJsonString())))
+                        repeated += JsonEncodedText.Encode(value.ToJsonString()).EncodedUtf8Bytes.Length;
+        }
+        var result = response.Json;
+        var administrative = result?["evidenceRequests"] is JsonArray { Count: > 0 } or JsonObject ||
+            result?["action"]?["kind"]?.ToString() == "evidence" || (result?["step"] ?? result?["binding"])?["kind"]?.ToString() == "navigate";
+        var components = measured.Components.ToDictionary(part => part.Component, part => part.SerializedBytes);
+        var outputBytes = System.Text.Encoding.UTF8.GetByteCount(result?.ToJsonString() ?? response.Text ?? "");
+        TestContext.Current.TestOutputHelper!.WriteLine("WIRE " + JsonSerializer.Serialize(new
+        {
+            phase = purpose, input = measured.EstimatedInputTokens, bytes = measured.CompleteRequestBytes, components,
+            outputBytes, output = ModelRequestAdmission.EstimateTokens(outputBytes) - ModelRequestAdmission.EstimateTokens(0),
+            outputLimit = request.MaxTokens, repeated, administrative
+        }));
     }
     internal static JsonNode WireEvidence(JsonNode response, PlanningEvidenceAddresses? addresses)
     {
@@ -135,7 +224,17 @@ internal sealed class TestRuntime : IPlanningRuntime, IPlanningConstructionAdmis
     public Task CheckpointAsync(PlanningSession state, CancellationToken ct)
     {
         if (state.PendingCall is { } call) CaptureIssued(call);
-        Checkpoints.Add(PlannerFixture.Clone(state)); Checkpointed?.Invoke(state); return Task.CompletedTask;
+        CheckpointCount++;
+        if (SnapshotCheckpoints)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            Checkpoints.Add(PlannerFixture.Clone(state));
+            SnapshotTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
+            SnapshotAllocations += GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        Checkpointed?.Invoke(state);
+        return Task.CompletedTask;
     }
     public Task AdmitConstructionAsync(LLMRequest request, int inputTokenCeiling, IReadOnlyList<int> outputTokenCeilings, CancellationToken ct)
     { AdmitConstruction?.Invoke(request, inputTokenCeiling, outputTokenCeilings); return Task.CompletedTask; }

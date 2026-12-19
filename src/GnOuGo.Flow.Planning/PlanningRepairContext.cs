@@ -9,7 +9,7 @@ internal static class PlanningRepairContext
 {
     internal sealed record Selection(TaskPlanSymbols Symbols, HashSet<string> EditableTasks, HashSet<string> Tasks, HashSet<string> Scopes,
         HashSet<string> IterationProducers);
-    internal static Selection Select(PlanningSession state)
+    private static Selection Select(PlanningSession state)
     {
         var symbols = new TaskPlanSymbols(state.Plan!);
         var editable = state.RevisionScope.Select(p => p.Split('/')).Where(p => p.Length >= 3 && p[1] == "tasks")
@@ -82,7 +82,10 @@ internal static class PlanningRepairContext
             foreach (var scope in symbols.Scopes.Where(s => path == s.Path + "/outputs" || path.StartsWith(s.Path + "/outputs/", StringComparison.Ordinal)))
             {
                 Scope(scope);
-                foreach (var output in scope.Source.Outputs) References(output.Value);
+                // A named export already has an exact symbol above. A whole
+                // interface revision still requires all of its producers.
+                if (path == scope.Path + "/outputs" || state.Construction is null)
+                    foreach (var output in scope.Source.Outputs) References(output.Value);
             }
         }
         foreach (var id in editable)
@@ -113,16 +116,15 @@ internal static class PlanningRepairContext
         return new(symbols, editable, tasks, scopes, iterationProducers);
     }
 
-    internal static HashSet<string> Operations(PlanningSession state)
-    {
-        var selected = Select(state);
-        return selected.Tasks.Select(id => selected.Symbols.Tasks[id].Task.Operation).OfType<string>().ToHashSet(StringComparer.Ordinal);
-    }
-
     internal static JsonObject Build(PlanningSession state)
     {
+        PlanningRepairPatch.Schema(state, PlanningRepairPatch.Template(state), out var slots, out var authority);
+        return Build(state, slots, authority);
+    }
+
+    internal static JsonObject Build(PlanningSession state, IReadOnlyList<PlanningRepairPatch.Slot> slots, string authority)
+    {
         var selection = Select(state); var symbols = selection.Symbols;
-        var slots = PlanningRepairPatch.Slots(state, PlanningRepairPatch.Template(state)["$defs"]!.AsObject());
         var taskNodes = new JsonArray(); var scopeNodes = new JsonArray();
         var inputs = new HashSet<string>(StringComparer.Ordinal); var choices = new HashSet<string>(StringComparer.Ordinal);
         void Referenced(TaskValue value)
@@ -159,31 +161,48 @@ internal static class PlanningRepairContext
         }
         foreach (var scope in symbols.Scopes.Where(s => selection.Scopes.Contains(s.Path)).OrderBy(s => s.Path, StringComparer.Ordinal))
         {
+            var outputs = scope.Source.Outputs;
+            if (state.Construction is not null && scope.Path == "/root" && outputs.Count > 8 &&
+                !state.RevisionScope.Contains("/root/outputs"))
+                outputs = outputs.Where(o => state.RevisionScope.Contains("/root/outputs/" + o.Name) ||
+                    state.Diagnostics.Any(d => d.Required && d.Location == "/root/outputs/" + o.Name) ||
+                    TaskPlanCompiler.Values(o.Value).Any(v => v.Source is { } id && selection.Tasks.Contains(id))).ToList();
             var node = new JsonObject { ["location"] = scope.Path,
                 ["taskOrder"] = new JsonArray(scope.Source.Tasks.Where(t => state.Construction is null || presentedTasks.Contains(t.Id)).Select(t => (JsonNode?)JsonValue.Create(t.Id)).ToArray()),
                 ["alwaysOrder"] = new JsonArray(scope.Source.Always.Where(t => state.Construction is null || presentedTasks.Contains(t.Id)).Select(t => (JsonNode?)JsonValue.Create(t.Id)).ToArray()),
-                ["outputs"] = PlanningJsonTransport.TaskPlanPart(JsonSerializer.SerializeToNode(scope.Source.Outputs, PlanningJsonContext.Default.ListTaskOutput)) };
+                ["outputs"] = PlanningJsonTransport.TaskPlanPart(JsonSerializer.SerializeToNode(outputs, PlanningJsonContext.Default.ListTaskOutput)) };
+            if (outputs.Count != scope.Source.Outputs.Count) node["outputCount"] = scope.Source.Outputs.Count;
             if (scope.Owner?.Kind == "foreach") node["items"] = PlanningJsonTransport.TaskPlanPart(JsonSerializer.SerializeToNode(scope.Owner.Items, PlanningJsonContext.Default.TaskValue));
             // Names of alternative ports are enough to discover an explicit binding;
             // full authoritative contracts accompany the relevant producers above.
             var portTasks = scope.Source.Tasks.Where(t => !selection.Tasks.Contains(t.Id));
+            Dictionary<string, string>? adjacent = null;
             if (state.Construction is not null)
             {
-                portTasks = portTasks.TakeLast(8);
+                // Filtered taskOrder omits intervening declarations. Retain
+                // exact adjacency for the immediate alternatives beside a
+                // changed input without implying that any port is suitable.
+                adjacent = scope.Source.Tasks.Zip(scope.Source.Tasks.Skip(1))
+                    .Where(pair => selection.EditableTasks.Contains(pair.Second.Id))
+                    .ToDictionary(pair => pair.First.Id, pair => pair.Second.Id, StringComparer.Ordinal);
+                portTasks = portTasks.Where(t => adjacent.ContainsKey(t.Id)).Concat(portTasks.TakeLast(8))
+                    .DistinctBy(t => t.Id).Take(8);
                 node["taskCount"] = scope.Source.Tasks.Count; node["alwaysCount"] = scope.Source.Always.Count;
                 node["originalEvidence"] = "scope:" + scope.Path; node["directoryEvidence"] = "page:tasks:0";
             }
-            node["availablePorts"] = new JsonArray(portTasks.Select(t => (JsonNode)new JsonObject
+            node["availablePorts"] = new JsonArray(portTasks.Select(t =>
             {
-                ["task"] = t.Id,
-                ["ports"] = new JsonArray(Ports(t, state).Select(p => (JsonNode?)JsonValue.Create(p)).ToArray())
+                var row = new JsonObject { ["task"] = t.Id,
+                    ["ports"] = new JsonArray(Ports(t, state).Select(p => (JsonNode?)JsonValue.Create(p)).ToArray()) };
+                if (adjacent?.TryGetValue(t.Id, out var next) == true) row["immediatelyBefore"] = next;
+                return (JsonNode)row;
             }).ToArray());
             scopeNodes.Add((JsonNode)node);
         }
         if (state.Diagnostics.Any(d => d.Required && d.Code == "TASK_ARTIFACT_BINDING" && state.RevisionScope.Contains(d.Location)))
         {
             var allowed = PlanningStructuralRepair.Catalog(state).Capabilities
-                .ToDictionary(capability => TaskOperations.Describe(capability).Id, StringComparer.Ordinal);
+                .ToDictionary(capability => TaskOperations.Id(capability), StringComparer.Ordinal);
             var availablePorts = scopeNodes.SelectMany(scope => scope!["availablePorts"]!.AsArray());
             var bytes = 0;
             foreach (var row in taskNodes.Concat(availablePorts).OfType<JsonObject>())
@@ -203,7 +222,7 @@ internal static class PlanningRepairContext
             selection.Tasks.Any(id => symbols.Tasks[id].Task.Group == g.Id));
         var result = new JsonObject
         {
-            ["version"] = PlanningRepairPatch.Version(state), ["authority"] = PlanningRepairPatch.Authority(state),
+            ["version"] = PlanningRepairPatch.Version(state), ["authority"] = authority,
             ["editablePaths"] = state.EditablePaths is null ? null : new JsonArray(state.EditablePaths.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray()),
             ["slots"] = new JsonArray(slots.Select(s => (JsonNode)new JsonObject { ["id"] = s.Id, ["location"] = s.Location, ["kind"] = s.Kind,
                 ["actions"] = new JsonArray(s.Actions.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()) }).ToArray()),
@@ -244,7 +263,7 @@ internal static class PlanningRepairContext
     internal static IEnumerable<string> Ports(PlanTask task, PlanningSession state)
     {
         if (task.Kind == "transform") return task.ResultType?.Fields.Select(f => f.Name) ?? [];
-        if (task.Kind == "operation") return state.Catalog!.Capabilities.Concat(state.Discovery.Resolved).FirstOrDefault(c => TaskOperations.Describe(c).Id == task.Operation) is { } cap
+        if (task.Kind == "operation") return state.Catalog!.Capabilities.Concat(state.Discovery.Resolved).FirstOrDefault(c => TaskOperations.Id(c) == task.Operation) is { } cap
             ? TaskOperations.Describe(cap).Outputs.Select(o => o.Name) : [];
         if (task.Kind == "value") return task.Outputs.Select(o => o.Name);
         return (task.Body?.Outputs.Select(o => o.Name) ?? []).Concat(task.Branches.SelectMany(b => b.Outputs.Select(o => o.Name))).Distinct(StringComparer.Ordinal);

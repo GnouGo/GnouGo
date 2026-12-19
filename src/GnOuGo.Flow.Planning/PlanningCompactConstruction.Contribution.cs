@@ -22,11 +22,13 @@ internal static partial class PlanningCompactConstruction
 
     // Only the request factory may prepare a new projection. The coordinator
     // recovers a pending request verbatim before reaching this point.
-    internal static LLMRequest OfferContribution(PlanningSession state, Func<LLMRequest> create, string purpose, ContributionTrace? trace = null)
+    internal static LLMRequest OfferContribution(PlanningSession state, Func<LLMRequest>? create, string purpose, ContributionTrace? trace = null)
     {
         trace ??= new();
         LLMRequest? staged = null;
-        LLMRequest Navigation() => staged ??= create();
+        ImplementationDirectory? directory = null;
+        JsonObject? page = null;
+        LLMRequest Navigation() => staged ??= create?.Invoke() ?? ImplementationRequest(state, directory, page);
         LLMRequest Skip(string reason)
         {
             trace.Reason = reason;
@@ -58,10 +60,16 @@ internal static partial class PlanningCompactConstruction
         var budget = PlanningConstructionPhasePolicies.Resolve(state.Request, PlanningConstruction.DraftPurpose);
         trace.Limit = budget.MaxInputTokens;
         var scope = selected?.Scope ?? construction.OpenScopes.Single();
-        var directory = discovery ? null : new ImplementationDirectory(state);
-        var page = discovery ? null : ImplementationContext(state, directory);
+        directory = discovery ? null : new ImplementationDirectory(state);
+        page = discovery ? null : ImplementationContext(state, directory);
         var decision = discovery ? null : ImplementationDecision(state, page!, directory);
         if (decision is not null && !decision.Scopes.Contains(scope)) return Skip("scope");
+        // An unchanged caller plan may already supply the requested behavior.
+        // Keep closure beside the implementation choices. A focused contribution
+        // requires a new executable task and would force a navigation round trip.
+        if (decision is not null && decision.ClosableScopes.Contains("/root") &&
+            state.Request.Baseline is { } baseline && RequiredOutputsBound(state, baseline) &&
+            decision.PlanHash == PlanningConstruction.Hash(baseline)) return Skip("baseline_review");
         // Source selection and binding are different actions. An inspection
         // does not imply a commitment to invoke anything in that catalogue.
         LLMRequest InspectOrStage(string reason)
@@ -72,7 +80,7 @@ internal static partial class PlanningCompactConstruction
             return OfferInspection(state, navigation, decision, scope);
         }
         if (!RetainedContracts(state).Any()) return InspectOrStage("no_contract");
-        var known = (directory?.Contracts ?? KnownOperationContracts(state)).ToDictionary(c => TaskOperations.Describe(c).Id, StringComparer.Ordinal);
+        var known = (directory?.Contracts ?? KnownOperationContracts(state)).ToDictionary(c => TaskOperations.Id(c), StringComparer.Ordinal);
         if (known.Count == 0) return InspectOrStage("unavailable_contract");
         var inspected = (construction.Evidence ?? []).Where(pair => pair.Value is JsonObject value &&
             pair.Key.StartsWith("contract:", StringComparison.Ordinal) && ContractEvidenceCurrent(state, pair.Key, value) &&
@@ -80,6 +88,60 @@ internal static partial class PlanningCompactConstruction
             .Select(pair => pair.Value!["id"]!.ToString()).ToHashSet(StringComparer.Ordinal);
         var focus = (page?["nextDecision"]?["unmetCommitments"] as JsonArray ?? [])
             .Select(row => row?["operation"]?.ToString()).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        // An accepted partial contribution establishes a useful local interface.
+        // Reoffer only current, allowed contracts. No operation is preselected.
+        JsonArray? recentInterfaces = null;
+        var operationsOnly = false;
+        Dictionary<string, int>? uses = null;
+        if (decision is not null && construction.Checkpoints.LastOrDefault() is { } last &&
+            last.PlanHash == decision.PlanHash && last.Step?.Scope == scope &&
+            IsCurrentBlockCheckpoint(state, construction.Checkpoints.Count - 1))
+        {
+            // Checkpoint IDs are sorted by name. Only the owning scope gives
+            // declaration order, including across lexically unrelated task IDs.
+            var members = last.TaskIds.ToHashSet(StringComparer.Ordinal);
+            var symbols = directory!.Symbols;
+            var recent = (symbols.FindScope(scope)?.Source.Tasks ?? []).Where(task => members.Contains(task.Id))
+                .TakeLast(TaskInterfacePageSize).ToArray();
+            // In a block using several operations a menu containing only
+            // previous invocations can strand other already resolved choices.
+            // Rotate the offer, never the binding. Keep explicit focus first.
+            if (known.Count > CompactContractDescriptorPageSize && focus.Count == 0 && inspected.Count == 0 &&
+                compact.InterfaceOffset == 0 && construction.InspectedEvidenceWindow is not { Count: > 0 })
+            {
+                var counts = SurvivingBlockTasks(state)[block.Id].Where(symbols.Tasks.ContainsKey)
+                    .Select(id => symbols.Tasks[id].Task.Operation).OfType<string>().CountBy(id => id, StringComparer.Ordinal)
+                    .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+                if (counts.Count > 1) uses = counts;
+            }
+            foreach (var task in recent)
+                if (task.Operation is { } op) focus.Add(op);
+            if (recent.Length > 0 && compact.InterfaceOffset == 0 && construction.InspectedEvidenceWindow is not { Count: > 0 })
+            {
+                recentInterfaces = InterfaceDirectory(state, recent.Select(task => task.Id), 0, symbols);
+                // A binding between invocations is evidence of a chain even
+                // when each invocation arrived in a separate contribution.
+                operationsOnly = recent.Any(task => task.Operation is { } operation &&
+                    task.Inputs.SelectMany(input => TaskPlanCompiler.Values(input.Value)).Any(value =>
+                        value is { Kind: "output", Source: { } source } && symbols.Tasks.TryGetValue(source, out var producer) &&
+                        producer.Task.Operation == operation && producer.Scope.Path == scope));
+            }
+        }
+        else if (directory is not null && block.Dependencies.Count > 0 && compact.InterfaceOffset == 0 &&
+            construction.InspectedEvidenceWindow is not { Count: > 0 } && directory.Symbols.Tasks.Count > TaskInterfacePageSize)
+        {
+            // A new block has no preceding contribution of its own. Prefer one
+            // recent declaration per named dependency before filling spare rows.
+            // These are navigation hints only. Never infer a binding from order.
+            var dependencies = block.Dependencies.Select(d => d.ResultId).ToHashSet(StringComparer.Ordinal);
+            var owners = SurvivingBlockTasks(state).Where(group => dependencies.Contains("result:" + group.Key))
+                .SelectMany(group => group.Select(id => (id, group.Key))).ToLookup(pair => pair.id, pair => pair.Key, StringComparer.Ordinal);
+            var recent = (directory.Symbols.FindScope(scope)?.Source.Tasks ?? []).AsEnumerable().Reverse()
+                .SelectMany(task => owners[task.Id].Select(owner => (task.Id, owner))).ToArray();
+            var ids = recent.DistinctBy(pair => pair.owner).Concat(recent).Select(pair => pair.Id)
+                .Distinct(StringComparer.Ordinal).Take(TaskInterfacePageSize).ToArray();
+            if (ids.Length > 0) recentInterfaces = InterfaceDirectory(state, ids, 0, directory.Symbols);
+        }
         if (discovery)
         {
             // The inspected evidence page may have moved into history. Resolve
@@ -110,8 +172,8 @@ internal static partial class PlanningCompactConstruction
             catch (PlanningResponseException) { /* Stale navigation cannot focus a contract. */ }
         }
         var limit = PlanningOptimizationThresholds.Maximum(state, construction.Limits.MaxTasksPerDraft) ?? CompactContractDescriptorPageSize;
-        var operations = known.Keys.Where(id => known.Count <= CompactContractDescriptorPageSize || focus.Contains(id) || inspected.Contains(id))
-            .OrderByDescending(focus.Contains).ThenByDescending(inspected.Contains)
+        var operations = known.Keys.Where(id => uses is not null || known.Count <= CompactContractDescriptorPageSize || focus.Contains(id) || inspected.Contains(id))
+            .OrderBy(id => uses?.GetValueOrDefault(id) ?? 0).ThenByDescending(focus.Contains).ThenByDescending(inspected.Contains)
             .Take(Math.Min(CompactContractDescriptorPageSize, limit)).ToList();
         trace.Candidates = operations.Count;
         if (operations.Count == 0) return InspectOrStage("unfocused_catalog");
@@ -125,11 +187,37 @@ internal static partial class PlanningCompactConstruction
         step.Kind = "operation";
         step.DiscoveryComplete = true;
         step.OperationIds = operations;
+        // For a single small contract, exposing its last scalar port can be
+        // cheaper than describing its omission. Select it on the offer clone
+        // only. The resulting exact schema and envelope still face admission.
+        if (decision is not null && operations is [var only] && known[only] is { } single &&
+            Encoding.UTF8.GetByteCount(single.InputSchema.ToJsonString()) <= CompactCompoundInputBytes &&
+            PlanningCapabilityArguments.Editable(single).Inputs.Where(port => !port.Required).ToArray() is [var optional] &&
+            optional.Schema.Count == 1 && optional.Schema["type"]?.ToString() is "string" or "number" or "integer" or "boolean")
+            step.SchemaPointers.Add("schema:" + ContractIdentity(only, single.Version) + ":" + PortPointer("/input", optional.Path));
         var superseded = discovery ? SupersededDescriptions(state, known, inspected) : [];
         var primary = ContributionContext(state, probe, page, purpose);
+        if (recentInterfaces is not null) primary["interfaces"] = recentInterfaces;
+        // A homogeneous run on a single current contract can continue with
+        // the existing operation grammar. Navigation keeps all other actions.
+        foreach (var row in (primary["interfaces"] as JsonArray ?? []).OfType<JsonObject>())
+            if (row["operation"]?.ToString() is { } op && operations.Count == 1 && operations[0] == op &&
+                row["operationVersion"]?.ToString() == known[op].Version && row["contractHash"]?.ToString() == ContractHash(known[op]))
+                foreach (var key in new[] { "descriptionEvidence", "inputDirectory", "outputDirectory", "outputs", "contractHash" })
+                    row.Remove(key);
+            else operationsOnly = false;
         var views = primary["operations"]!.AsArray().OfType<JsonObject>().ToDictionary(row => row["id"]!.ToString(), StringComparer.Ordinal);
         foreach (var (id, view) in views)
         {
+            // Before stripping staged navigation fields, remove an identical
+            // implicit preview only if this contract cannot be dropped from the offer.
+            if (!discovery && operations.Count == 1 && construction.InspectedEvidenceWindow is not { Count: > 0 } &&
+                primary["evidence"] is JsonObject evidence)
+            {
+                var address = "contract:" + ContractIdentity(id, known[id].Version);
+                if (JsonNode.DeepEquals(evidence[address], view) && !CurrentPrerequisiteAddresses(state).Contains(address))
+                    evidence.Remove(address);
+            }
             view["outputSchema"] = known[id].OutputSchema?.DeepClone();
             view.Remove("view");
             // Direct authoring has no port-page action. The full output schema
@@ -143,14 +231,14 @@ internal static partial class PlanningCompactConstruction
                 view.Remove("omittedOptionalInputs");
             }
         }
-        var bindingOnly = false;
+        var bindingOnly = operationsOnly;
         // Pack whole interfaces. Dropping the largest unprioritized member
         // also lets a later small contract fit behind an oversized first one.
         while (operations.Count > 0)
         {
             step.OperationIds = operations;
             primary["operations"] = new JsonArray(operations.Select(id => views[id].DeepClone()).ToArray());
-            var draft = DraftSchema(probe, out var controls, direct: true, bindingOnly: bindingOnly);
+            var draft = DraftSchema(probe, out var controls, direct: true, bindingOnly: bindingOnly, operationsOnly: operationsOnly);
             // Both documents can define recursive binding types. Isolate their
             // references before the shared compactor factors identical shapes.
             PlanningSchemas.CompactDefinitionNames(draft, draft["$defs"]!.AsObject(), "draft_");
@@ -169,9 +257,10 @@ internal static partial class PlanningCompactConstruction
                     0, PlanningOptimizationThresholds.Maximum(state, 4));
                 branch["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("closeRequirementIds"));
             }
-            var instructions = $"Prefer {field}.kind=contribute for the largest connected, executable fragment in contributionScope. " +
-                "Chain compatible shown operations in one extension. Bind later tasks to earlier outputs directly. Preserve explicit ordering, nested controls and cleanup. Check assessments before exporting them. Route required results and failure reasons to the caller on every path. " +
-                "Use completeBlock:false for partial work. Use continueInScope:null for more root work or review with completeBlock:true. Claim complete only with all original obligations and public results. " +
+            var prefix = $"Use {field}.kind=contribute in contributionScope within {budget.OutputTokens} output tokens. ";
+            var instructions = prefix +
+                "Chain compatible operations through earlier outputs. Preserve order, nested controls and cleanup. Check assessments before export. Return required results and failure reasons on every path. " +
+                "Use completeBlock:false for partial work, continueInScope:null for more root work or block review. Claim complete only with all obligations and public results. " +
                 ValueSemantics + " " + RecursiveTaskBudgetGuidance(state) + " " + PlanningConditionGroups.Guidance + controls;
             // The complete measured request decides whether the navigation
             // alternatives fit. History length and clause count carry no authority.
@@ -183,16 +272,23 @@ internal static partial class PlanningCompactConstruction
                     var combined = PlanningRepairPatch.RequestContext(menu);
                     foreach (var key in new[] { "operations", "contributionScope", "baseHash", "maxTasksPerDraft" })
                         combined[key] = primary[key]?.DeepClone();
+                    if (recentInterfaces is not null && directory!.Symbols.Tasks.Count > TaskInterfacePageSize)
+                        combined["recentProducers"] = recentInterfaces.DeepClone();
                     if (step.Inputs.Count > 0) combined["interfaces"] = primary["interfaces"]?.DeepClone();
                     var schema = menu.StructuredOutputSchema.DeepClone().AsObject();
                     schema["properties"]![field]!["anyOf"]!.AsArray().Insert(0, branch.DeepClone());
-                    if (Admitted(schema, combined, menu.Prompt[..menu.Prompt.LastIndexOf('\n')] + "\n" + instructions) is { } both)
+                    var guidance = menu.Prompt[..menu.Prompt.LastIndexOf('\n')];
+                    var extra = guidance.Contains(ValueSemantics, StringComparison.Ordinal)
+                        ? instructions.Replace(ValueSemantics, "", StringComparison.Ordinal) : instructions;
+                    if (Admitted(schema, combined, guidance + "\n" + extra) is { } both)
                         return both;
                 }
             }
 
-            if (bindingOnly)
-                instructions = $"Use {field}.kind=contribute for the connected typed prefix. Chain compatible shown operations in one extension using exact earlier outputs and accepted inputs. " +
+            if (operationsOnly)
+                instructions = prefix + "Chain operations through exact outputs. Preserve cleanup. Use completeBlock:false while work remains. Navigate for controls or computations.";
+            else if (bindingOnly)
+                instructions = prefix + "Chain compatible operations using exact earlier outputs and accepted inputs. " +
                     "Preserve exact guards, branch results and failure cleanup. Use completeBlock:false while work remains. " +
                     "Choose navigate if you need a transform, computed value or different control. " +
                     RecursiveTaskBudgetGuidance(state) + " " + PlanningConditionGroups.Guidance;
@@ -201,15 +297,17 @@ internal static partial class PlanningCompactConstruction
             var action = new JsonObject { ["anyOf"] = new JsonArray(branch, navigate) };
             var focused = discovery ? PlanningSchemas.Object((field, action)) :
                 PlanningSchemas.Object(("baseHash", PlanningSchemas.Enum(step.BaseHash!)), (field, action));
-            if (Admitted(focused, CompactSelectedProducerContractMetadata(primary.DeepClone().AsObject()), instructions + " For missing interfaces, omitted inputs or another action choose navigate to see the staged choices.") is { } direct)
-                return direct;
-            if (!bindingOnly && trace.MinimumTokens - trace.SchemaTokens < budget.MaxInputTokens)
+            if (Admitted(focused, CompactSelectedProducerContractMetadata(primary.DeepClone().AsObject()), instructions + " Choose navigate for omitted inputs, other interfaces or actions.") is { } focusedRequest)
+                return focusedRequest;
+            if (!operationsOnly && trace.MinimumTokens - trace.SchemaTokens < budget.MaxInputTokens)
             {
+                operationsOnly = bindingOnly;
                 bindingOnly = true;
                 continue;
             }
-            bindingOnly = false;
-            var remove = operations.OrderBy(id => focus.Contains(id)).ThenBy(id => inspected.Contains(id))
+            operationsOnly = bindingOnly = false;
+            var remove = operations.OrderByDescending(id => uses?.GetValueOrDefault(id) ?? 0)
+                .ThenBy(id => focus.Contains(id)).ThenBy(id => inspected.Contains(id))
                 .ThenByDescending(id => views[id].ToJsonString().Length).First();
             operations.Remove(remove);
 
@@ -321,10 +419,30 @@ internal static partial class PlanningCompactConstruction
         context["evidence"] = working;
         if (history?["values"] is JsonObject requested)
             context["retainedEvidence"] = new JsonObject { ["values"] = requested.DeepClone() };
+        // Draft navigation is offered separately. Keep the actual interfaces and
+        // latest requested evidence, not another preview of the same tasks.
+        if (page is not null) context.Remove("taskEvidence");
         context.Remove("companionOperations");
         context.Remove("interfacesDirectory");
         context.Remove("reusableInterfaces");
         FocusOpenWork(state, context);
+        // The contribution offers navigation to the full implementation menu.
+        // Do not resend every invocation association in every new draft. Keep
+        // unresolved operations, result obligations and the original prose.
+        if (state.Plan is { } plan && context["requirements"] is JsonArray rows &&
+            rows.Any(row => row?["commitments"] is JsonArray { Count: > 16 }))
+        {
+            var invoked = new CommitmentBindings(plan).ReachableOperations.Where(o => !o.Conditional)
+                .Select(o => o.Task.Operation).ToHashSet(StringComparer.Ordinal);
+            foreach (var row in rows.OfType<JsonObject>())
+            {
+                if (row["commitments"] is not JsonArray { Count: > 16 } commitments) continue;
+                var open = commitments.Where(item => item!["result"] is not null || !invoked.Contains(item["operation"]?.ToString())).ToArray();
+                if (open.Length == commitments.Count) continue;
+                row["invocationAssociationsInAcceptedPlan"] = commitments.Count - open.Length;
+                row["commitments"] = new JsonArray(open.Select(item => item!.DeepClone()).ToArray());
+            }
+        }
         context = CompactAcceptedProgressContext(context);
         CompactAuthoringNavigation(context, compactCheckpoints: true);
         return TrimNavigation(context);

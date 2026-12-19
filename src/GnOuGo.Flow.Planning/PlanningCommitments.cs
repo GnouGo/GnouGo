@@ -13,9 +13,12 @@ internal static class PlanningCommitments
     internal static IEnumerable<PlanningCapability> Contracts(PlanningSession state) =>
         (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved).DistinctBy(c => (c.Id, c.Version));
 
-    internal static PlanningCapability? Contract(PlanningSession state, string operation)
+    internal static PlanningCapability? Contract(PlanningSession state, string operation) =>
+        Validated(Contracts(state).Where(c => TaskOperations.Id(c) == operation));
+
+    private static PlanningCapability? Validated(IEnumerable<PlanningCapability> candidates)
     {
-        var matches = Contracts(state).Where(c => TaskOperations.Describe(c).Id == operation).ToArray();
+        var matches = candidates.Take(2).ToArray();
         return matches.Length == 1 && TaskOperations.Validate(matches[0]).Count == 0 ? matches[0] : null;
     }
 
@@ -36,6 +39,7 @@ internal static class PlanningCommitments
     internal static List<PlanningDiagnostic> Validate(PlanningSession state, PlanningRequirements requirements, bool final)
     {
         var findings = new List<PlanningDiagnostic>();
+        var contracts = Contracts(state).ToLookup(TaskOperations.Id, StringComparer.Ordinal);
         for (var i = 0; i < requirements.Outcomes.Count; i++)
         {
             var seen = new HashSet<(string, string?, string?)>();
@@ -57,10 +61,10 @@ internal static class PlanningCommitments
                     else if (requirements.Outputs?.Count(o => o.Name == result.Output) != 1)
                         Reject("/result/output", "The result output must name exactly one declared public output, not a path, value or description. " + OutputNames());
                 }
-                var contract = Contract(state, obligation.Operation);
+                var contract = Validated(contracts[obligation.Operation]);
                 if (final && contract is null)
                     Reject("/operation", "The exact committed operation is not unambiguously inspected. Inspect it before accepting the first TaskPlan. Inspected operation IDs: " +
-                        Names(Contracts(state).Where(c => TaskOperations.Validate(c).Count == 0).Select(c => TaskOperations.Describe(c).Id)));
+                        Names(Contracts(state).Where(c => TaskOperations.Validate(c).Count == 0).Select(c => TaskOperations.Id(c))));
                 if (contract is not null && obligation.Result is { } committed && !string.IsNullOrWhiteSpace(committed.Port) &&
                     TaskOperations.Describe(contract).Outputs.Count(p => p.Name == committed.Port) != 1)
                     Reject("/result/port", "The result port is not declared by the inspected operation. Declared result ports: " +
@@ -86,6 +90,13 @@ internal static class PlanningCommitments
         if (state.Requirements is null || state.Plan is null) return [];
         var results = new List<PlanningValidationResult>();
         bindings ??= new CommitmentBindings(state.Plan);
+        var contracts = Contracts(state).ToLookup(TaskOperations.Id, StringComparer.Ordinal);
+        var checkedContracts = new Dictionary<string, PlanningCapability?>(StringComparer.Ordinal);
+        PlanningCapability? Resolve(string id) => checkedContracts.TryGetValue(id, out var contract)
+            ? contract : checkedContracts[id] = Validated(contracts[id]);
+        var associations = state.Requirements.Outcomes.SelectMany(r => (r.Commitments ?? [])
+            .Select(c => c.Operation).Distinct(StringComparer.Ordinal).Select(operation => (operation, r.Id)))
+            .ToLookup(item => item.operation, item => item.Id, StringComparer.Ordinal);
         for (var i = 0; i < state.Requirements.Outcomes.Count; i++)
         {
             var requirement = state.Requirements.Outcomes[i];
@@ -93,7 +104,7 @@ internal static class PlanningCommitments
             var commitments = requirement.Commitments ?? [];
             for (var j = 0; j < commitments.Count; j++)
             {
-                var clause = commitments[j]; var contract = Contract(state, clause.Operation);
+                var clause = commitments[j]; var contract = Resolve(clause.Operation);
                 var location = $"/requirements/outcomes/{i}/commitments/{j}";
                 var occurrences = bindings.Operations(clause.Operation);
                 var reference = string.Join(", ", occurrences.Select(o => "/tasks/" + o.Task.Id));
@@ -129,12 +140,13 @@ internal static class PlanningCommitments
         foreach (var occurrence in bindings.ReachableOperations)
         {
             var task = occurrence.Task;
-            var requirements = state.Requirements.Outcomes.Where(r => r.Commitments?.Any(c => c.Operation == task.Operation) == true).ToArray();
+            var requirements = associations[task.Operation!].ToArray();
+            var contract = Resolve(task.Operation!);
             var established = requirements.Length == 1 && !occurrence.Conditional && bindings.Operations(task.Operation!).Count == 1;
             results.Add(new("association:" + task.Id, established ? "declared" : "unverified",
-                $"Operation '{task.Operation}', effect '{Contract(state, task.Operation!)?.EffectKind ?? "unknown"}'. " +
-                (Contract(state, task.Operation!) is { } contract ? PlanningReviewFormatter.OperationOutputs(contract) : "Output contract unavailable. ") +
-                (requirements.Length == 0 ? "No exact requirement association established." : "Declared by: " + string.Join(", ", requirements.Select(r => r.Id)) + ".") +
+                $"Operation '{task.Operation}', effect '{contract?.EffectKind ?? "unknown"}'. " +
+                (contract is not null ? PlanningReviewFormatter.OperationOutputs(contract) : "Output contract unavailable. ") +
+                (requirements.Length == 0 ? "No exact requirement association established." : "Declared by: " + string.Join(", ", requirements) + ".") +
                 (established ? " Presence only; intent, arguments and execution remain unverified." : " Association is unverified; this does not establish an unauthorized effect."), []));
         }
         return results;

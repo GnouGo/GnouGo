@@ -317,7 +317,7 @@ internal static class PlanningProgress
 
     internal static string Strategy(PlanningSession state, string purpose, JsonNode response, out JsonObject evidence)
     {
-        evidence = Canonical(StrategyEvidence(state, response))!.AsObject();
+        evidence = PlanningJsonTransport.Canonical(StrategyEvidence(state, response))!.AsObject();
         return purpose + ":" + Hash(evidence);
     }
 
@@ -385,7 +385,8 @@ internal static class PlanningProgress
             ? action.DeepClone() : response.DeepClone();
         var behavior = new Behavior(state.Plan ?? new(), state.Construction?.OpenScopes ?? []);
         var declarations = new List<(JsonObject Task, string Id, string Path)>();
-        if (projected is JsonObject proposal && proposal["extension"] is JsonObject extension)
+        if (projected is JsonObject proposal &&
+            (proposal["extension"] ?? (proposal["step"] as JsonObject)?["extension"] ?? (proposal["binding"] as JsonObject)?["extension"]) is JsonObject extension)
         {
             Tasks(extension["tasks"], "/tasks"); Tasks(extension["always"], "/always");
             if (extension["groups"] is JsonArray groups)
@@ -511,6 +512,12 @@ internal static class PlanningProgress
     {
         var evidence = (state.Construction?.Compact?.Progress?.Evidence ?? []).ToHashSet(StringComparer.Ordinal);
         evidence.UnionWith(SuppliedOriginals(state));
+        // Count a verified interval once per candidate. Rewording a verdict,
+        // retrying a request or merely inspecting evidence cannot advance it.
+        if (state.Construction?.Candidate is { } reviewed && reviewed.Reviews.LastOrDefault() is { } receipt &&
+            receipt["outcome"]?.ToString() == "ok" && receipt["candidateHash"]?.ToString() == reviewed.Hash &&
+            receipt["context"]?["verification"] is JsonObject span)
+            evidence.Add($"review:{reviewed.Hash}:{span["offset"]}:{span["end"]}");
         foreach (var source in state.Construction?.Compact?.Sources ?? [])
             // Source coordinates are host-owned coverage of the unchanged original.
             // Identical text at two original positions still requires both pages.
@@ -521,7 +528,7 @@ internal static class PlanningProgress
             .ToHashSet(StringComparer.Ordinal);
         if (selectedOperations.Count > 0)
         {
-            foreach (var group in PlanningCompactConstruction.RetainedContracts(state).ToLookup(capability => TaskOperations.Describe(capability).Id))
+            foreach (var group in PlanningCompactConstruction.RetainedContracts(state).ToLookup(capability => TaskOperations.Id(capability)))
                 if (selectedOperations.Contains(group.Key) && PlanningCompactConstruction.UniqueAllowedContract(state, group) is { } capability)
                     evidence.Add("contract:" + Hash(JsonSerializer.SerializeToNode(capability, PlanningJsonContext.Default.PlanningCapability)!));
         }
@@ -576,15 +583,7 @@ internal static class PlanningProgress
     private static string OriginalIdentity(string text) => "supplied_original:" + Hash(JsonValue.Create(text));
 
     private static JsonArray Strings(IEnumerable<string> values) => new(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
-    private static string Hash(JsonNode? value) => PlanningGraphCompiler.Fingerprint(Canonical(value)?.ToJsonString() ?? "null");
-    private static JsonNode? Canonical(JsonNode? value) => value switch
-    {
-        JsonObject obj => new JsonObject(obj.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-            .Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Canonical(pair.Value)))),
-        JsonArray array => new JsonArray(array.Select(Canonical).ToArray()),
-        _ => value?.DeepClone()
-    };
-
+    private static string Hash(JsonNode? value) => PlanningGraphCompiler.Fingerprint(PlanningJsonTransport.Canonical(value)?.ToJsonString() ?? "null");
     private sealed class Behavior(TaskPlan plan, IEnumerable<string> openScopes)
     {
         private readonly TaskPlanSymbols _symbols = new(plan);

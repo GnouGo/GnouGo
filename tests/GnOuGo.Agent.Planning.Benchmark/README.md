@@ -12,6 +12,58 @@ saved artifact hash, revision, owner, accepted checkpoint and indexed sources.
 An expiry fence, a missing payload or an unsaved plan prevents this import.
 The source stays expired. The destination rechecks permissions and contracts.
 
+The [adaptive planner qualification](../../docs/adaptive-qualification.md)
+includes the offline coordinator, cold discovery, repair and context measurements.
+Its scripted responses and in-memory tools require no inference configuration.
+Run `python scripts/measure-incremental-planner.py before` before editing the
+planner and `python scripts/measure-incremental-planner.py after` after editing it.
+Use `--summarize` to read a saved TRX. Per-case and per-phase measurements stay
+under `artifacts/local-planner`. This filter is independent of the frozen fixtures.
+
+Run `python scripts/measure-incremental-planner.py scale` for the offline
+coordinator, repair, recovery and growth tests. The full report is
+`artifacts/local-planner/scale.json`. The optional `compare-scale` command
+also needs the pre-change `initial500.trx` and `selectionBefore.trx` in that
+directory. It keeps baseline admission failures and rejects an unverified
+replacement. The selection probes measure projections only. The chain cases
+start with an empty plan, an indexed obligation and a known contract.
+The two-block case interrupts every issued local review, global review
+and correction before dispatch. The six-block case fans out from one
+seed into four separate paths, then folds their terminal records into
+one public result. Its oracle compares every actual argument and the
+returned string against values computed from path lengths. The comparison
+requires both 500-task cases, checks each phase maximum and flags input
+growth above 2.2 times when doubling a sparse chain from 250 to 500 tasks.
+
+The `qualification` table also distinguishes ordinary and strict ceilings,
+forced checkpoint round trips and in-memory advances. `DiverseReaders`
+uses shuffled, seeded operation and task IDs. Its fresh rows start before
+intent and provider discovery. Other rows start with an indexed request,
+a selected block, an empty plan and an available synthetic catalog.
+`IndependentBatches` visits 50 business blocks, and `RepairPositions` checks
+one or two separate input corrections. `NestedProjection` and
+`CompositionProjection` measure serialized review units on preassembled
+plans. Their results never count toward approved executions.
+The wide selection probe measures startup separately and loads each offered
+requirement page from the same initial state. It checks every original and
+the largest recovered follow-up. For corrections, calls and input from the
+first edit include the subsequent reviews through final acceptance.
+
+The optional local `div-baseline.trx` contains the same
+`InMemoryScale`, `StrictScale` and last-span probes run against the original
+production implementation with measurement access to the request builder.
+If present, `compare-scale` includes those resource deltas and failed probe
+sizes under `qualification.before`. The process peak is a high-water mark
+shared by successive cases. Allocated bytes are cumulative deltas for a
+case and include coordinator and test harness work. Compare repeated runs
+on the same machine before interpreting small timing differences.
+To include a second measurement, run the Release planning tests with
+`GNOUGO_OFFLINE_MEASURE=1`, filter
+`FullyQualifiedName~InMemoryScale|FullyQualifiedName~StrictScale` and
+the TRX logger. Pass this file to `compare-scale --observations <path>`.
+The comparison requires approved, executed results for both modes at 20,
+40, 80, 160, 250 and 500 tasks.
+
 ## Run the deterministic corpus
 
 From the repository root, run one repetition of each fixture. Fixture mode compiles the eight frozen TaskPlans with the production compiler and executes their variants against in-memory capabilities. It makes zero provider requests. The planning status is `compiled_fixture`. Progressive generation is measured separately in live runs.

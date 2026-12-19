@@ -99,6 +99,153 @@ When selecting the next implementation step in a plan with more than eight tasks
 
 Technical validation checks types, dependencies, contract versions, visibility and provenance on a candidate copy. The business reviewer assesses behavior against the original request. A scoped repair invalidates dependent work and requires renewed review. During an unfinished rollback, an explicit revision can correct fields of an already restored task. The engine checks its unchanged base and applies only authorized field changes to the current rebuild contract after acceptance. The invalidation retains the original declaration, lexical scope and task order. Repair evidence can retrieve the accepted or tentative objective by its exact version. Only global review of the completed workflow can lead to artifact-bound approval.
 
+### Continuing a partially implemented block
+
+For a current checkpoint in the same scope and block, the host prioritizes
+the tail of its task interfaces within the existing page allowance. Only
+operations still present in the authorized directory are eligible. Explicit
+navigation retains its requested page. An operation view can supply a
+producer's port declarations when identity, version and contract hash agree.
+The producer keeps its identity and lexical scope. The model can still
+navigate to other contracts, exact declarations or different work.
+
+Selection and drafting share the request-local directory. The contribution
+schema embeds the ordinary draft extension without constructing another
+rollback and navigation menu. The semantic grammar and draft grammar use
+the same argument grouping after applying each port's artifact, literal and
+workspace constraints. Each narrower offer still has to pass strict schema
+checks and complete request admission. The captured response allowance
+and cumulative limits continue to apply.
+
+When a caller supplies a plan, the host keeps closure beside the implementation
+choices if the exact plan is unchanged, every required return has a binding
+and the root is eligible for closure. A contribution requires executable work.
+Offering only that action and navigation could force the caller through an
+unnecessary extra decision. The model still assesses whether to claim
+completion. The compiler and business judge still validate the claim.
+
+After an unbound search is abandoned, the host can suppress that identical
+search only when the directory is exhausted, its descriptors are resolved
+and the decision basis is unchanged. The retained rejection binds the discovery
+snapshot. A changed source, unanswered prerequisite or unfinished search
+keeps exploration available. This restriction never selects an operation.
+
+### Review size and recovery
+
+The final judge still needs the applicable original obligations, observable
+effects, failure routes, outputs and their provenance. The host indexes used
+ports once per projection. Within an oversized review, a row can repeat the
+preceding full operation only when substituting its evidence identity and
+ordered argument sources reconstructs exactly the same action. Zero in a
+source position denotes the immediately preceding invocation. Every row
+counts as a separate effect. Changed ports, guards, scope or cleanup stay
+explicit. Shared fields and rows are restored before validating evidence
+aliases or interpreting review targets. This encoding never changes the
+candidate, its approval hash or the editable paths.
+
+Distinct mandatory behavior can still exceed the review ceiling. The
+coordinator must then report an inconclusive review and withhold approval.
+Implementation shows accepted results for the current responsibility, its
+declared dependencies and shared obligations. Business selection still sees
+candidate dependencies. Producer and checkpoint directories remain navigable.
+When stalls coincide, `workAt` and `missingOutputsAt` point inside the same
+request. They grant no evidence access. A named public return repair follows
+its producer and keeps a link to the original scope. Whole-interface edits
+retain all affected exports.
+
+The [offline qualification](adaptive-qualification.md)
+describes the tested dependency shapes and the limits of these measurements.
+
+## Review coverage and recovery
+
+Selection lists a page of surviving business results. The next page is an
+issued evidence address. The response schema offers only the displayed
+dependency IDs. On retrieval the host resolves the page against the accepted
+plan and its current checkpoints. An implementation choice retains the active
+block and its dependencies. Other producers remain available through their
+interface directory.
+
+When a block starts with named dependencies, the first contribution can
+show one recent in-scope declaration per dependency before filling spare
+rows. The host checks surviving checkpoint ownership and declaration order.
+The model still decides which result to use. Explicit evidence requests
+and moved interface cursors take precedence. For a single small contract
+with one remaining optional scalar described by its type alone, the
+coordinator can offer the exact port on the temporary draft. The resulting
+response grammar, operation identity and complete request undergo the same
+validation and admission as any other contribution.
+
+Local review follows the applicable producer, scope, group and cleanup
+relationships. Global review covers the whole candidate. Both use the same
+ordered traversal and request builder. The builder starts with up to 160
+primary declarations and measures the complete wire request. It halves the
+span when needed and tries up to twice the preceding accepted length on the
+next call. Each consumer includes its immediate producers. Ancestor controls,
+cleanup and relevant scope exports remain visible. A group signature travels
+with its calls and body declarations. Empty groups have no primary declaration
+and remain visible. An outstanding finding travels with the actual declaration
+it cites. Each global span retains all original obligations and public bindings.
+The reviewer checks a direct return alongside its producer in that producer's
+primary span. Compound returns include supporting producers at composition.
+
+For multiple combinations of scope, phase, kind, operation and group,
+`verification.tallies` places each total at its first primary declaration.
+Its issued alias identifies the exact classification. The final span carries
+the entry, the number of classes, total declarations and number reading the
+immediately preceding declaration. A single class keeps its original summary.
+The reviewer must assess meaning and paths and can ask for exact evidence.
+
+The candidate's existing review records hold the frozen context, authority,
+request identity and verdict. A span gives its half-open interval and the
+fingerprint of the preceding receipt. Each additional call goes through
+ordinary admission and recovery. Intermediate acceptance advances coverage
+only. Completion and approval replay the links, verify every receipt and
+require the union of reviewed task IDs to match the declared total. They
+also reconcile distributed counts and previous-producer reads. At global
+acceptance the host compares that set to the candidate. A missing, changed or
+stale link blocks approval. Historical single-review receipts have no span.
+
+After a correction the coordinator can retain a contiguous, unchanged prefix
+of a flat operation or value plan. It rechecks the original receipt, claims,
+baseline, sources, policy, contracts and exact current projection. Any change
+to that evidence stops prefix reuse. The final composition verdict always
+binds the corrected candidate. Complex control changes can require a wider
+recheck. This mechanism does not prove arbitrary global properties from counts.
+Wide mandatory interfaces or a single large interaction can still exceed the
+captured allowance and must fail closed.
+
+For new sessions, set `PlanningConstructionOptions.PhasePolicy` to
+`PlanningConstructionPhasePolicy.SmallContext()` before capture to use
+3,000/4,000 navigation, 6,000/8,000 drafting and patching, and 4,000/8,000
+review targets and maxima. Lower generation limits still apply. The existing
+general defaults and captured requests remain compatible. The 500-task
+offline runs use test capacity above the ordinary 64 calls and 300 total steps.
+
+When business selection exceeds its captured limit and indexed originals
+match their verified source text, the coordinator can replace off-page
+source links with exact requirement pages. All remaining IDs stay in the
+decision. An evidence read focuses the requested originals, keeps their
+source addresses and retains links to the other pages. Unmatched text
+stays explicit. The complete request still has to pass admission.
+
+An oversized discovery request can share the selected objective with the
+business block, omit already displayed directory reads and factor repeated
+schema definitions. A selected value or operation can receive shorter
+instructions. If an operation draft still exceeds the limit, the coordinator
+can offer the existing binding grammar when reselection remains available.
+This keeps a way to ask for a missing computation or prerequisite. Typed slots,
+permission checks and the captured limits still apply. The issued request
+is authoritative on recovery.
+
+Within a block that uses different operations, the contribution menu can
+offer less-used allowed contracts before repeating recent ones. Explicit
+inspection and missing commitments take priority. Technical invocation
+associations already present on unconditional paths need not repeat on every
+draft. Original intent, unresolved operations and public-result commitments
+remain visible. The full ledger still participates in validation. A repair
+menu can label the task immediately before an editable input and provide a
+directory link. Adjacency grants neither edit permission nor compatibility.
+
 ## Recovery and accounting
 
 An advance follows proven transitions through active selections, exact accepted

@@ -11,6 +11,67 @@ module = runpy.run_path(str(Path(__file__).with_name("prepare-planner-qualificat
 prepare = module["prepare"]
 cases = json.loads(module["CASES"].read_text(encoding="utf-8"))
 measure = runpy.run_path(str(Path(__file__).with_name("measure-planner-convergence.py")))
+incremental = runpy.run_path(str(Path(__file__).with_name("measure-incremental-planner.py")))
+
+
+class IncrementalScorecard(unittest.TestCase):
+    def test_selection_requires_admitted_followups(self):
+        case = dict(test="Passed", wideSelection=[50, 1, 3800, 4000])
+        for followup in (None, 4001):
+            case["wideFollowup"] = followup
+            with self.assertRaisesRegex(ValueError, "selection pages"):
+                incremental["qualification"](dict(scenarios={"Suite.CompositionProjection": case}))
+
+    def test_scale_requires_review_execution_and_admission(self):
+        case = dict(test="Passed", result=dict(status="approved", verified=True),
+                    phases={}, rejected=1, finalReview="final_review")
+        data = dict(scenarios={"Suite.DiverseReaders": case})
+        with self.assertRaisesRegex(ValueError, "approved execution"):
+            incremental["qualification"](data)
+        case["rejected"] = 0
+        with self.assertRaisesRegex(ValueError, "No final review"):
+            incremental["qualification"](data)
+        case["phases"]["construction_global_judge"] = dict(estimatedInput=dict(maximum=8001))
+        with self.assertRaisesRegex(ValueError, "strict maximum"):
+            incremental["qualification"](data)
+        case["phases"]["construction_global_judge"]["estimatedInput"]["maximum"] = 7999
+        case["phases"]["construction_discovery"] = dict(estimatedInput=dict(maximum=4001))
+        with self.assertRaisesRegex(ValueError, "strict maximum"):
+            incremental["qualification"](data)
+        case["result"]["verified"] = False
+        with self.assertRaisesRegex(ValueError, "approved execution"):
+            incremental["qualification"](data)
+
+    def test_refuses_unmatched_scenarios_and_unverified_stops(self):
+        chain = dict(finalReview="final_review", result=dict(status="approved", verified=True, obligations=1,
+                                                             boundOutputs=1), stop="CONSTRUCTION_REVIEW_INCONCLUSIVE")
+        before = dict(failures=0, scenarios={"chain": chain})
+        with self.assertRaisesRegex(ValueError, "same scenarios"):
+            incremental["comparison"](before, dict(failures=0, scenarios={}))
+        with self.assertRaisesRegex(ValueError, "undelivered"):
+            incremental["comparison"](before, before)
+        chain.update(stop=None)
+        chain["result"]["verified"] = False
+        with self.assertRaisesRegex(ValueError, "undelivered"):
+            incremental["comparison"](before, before)
+        after = copy.deepcopy(before)
+        chain["result"]["verified"] = True
+        with self.assertRaisesRegex(ValueError, "Lost verified outcome"):
+            incremental["comparison"](before, after)
+
+    def test_prepared_state_can_only_supplement_equal_phase_measurements(self):
+        report = dict(scenarios={"repair": dict(phases={"replan": dict(calls=2)}, result=None)})
+        observed = copy.deepcopy(report)
+        observed.update(failures=0)
+        observed["scenarios"]["repair"].update(result=dict(status="generating"))
+        observed["scenarios"]["repair"]["phases"]["replan"]["calls"] = 1
+        with self.assertRaisesRegex(ValueError, "Unmatched"):
+            incremental["supplement"](report, observed)
+        self.assertIsNone(report["scenarios"]["repair"]["result"])
+
+    def test_even_sample_median_and_nearest_rank_p95(self):
+        self.assertEqual(dict(total=210, median=10.5, p95=19, maximum=20),
+                         incremental["distribution"](list(range(20, 0, -1))))
 
 
 class ConsultationCensus(unittest.TestCase):

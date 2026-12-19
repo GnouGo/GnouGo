@@ -9,25 +9,54 @@ internal static class PlanningDataflow
 {
     internal const string WorkflowOutputs = "$outputs";
 
-    internal static Dictionary<string, PlanningBinding> Index(PlanningWorkflow workflow, PlanningCatalog catalog, Func<PlanningValue, JsonObject> resolve, string? consumer = null, bool includeUnresolved = false)
+    // Locations and declaration order belong to this validation pass only.
+    // Keep all enclosing controls even when a value reads just one producer.
+    private sealed class Sites
+    {
+        private readonly PlanningNode[] nodes;
+        private readonly Dictionary<string, int> order;
+        internal readonly Dictionary<string, string> Locations;
+        internal readonly PlanningNode[] Loops, Guarded;
+        internal Sites(PlanningWorkflow workflow)
+        {
+            nodes = PlanningGraphCompiler.Enumerate(workflow.Steps.Concat(workflow.Finally)).ToArray();
+            order = nodes.Select((node, i) => (node.Key, i)).ToDictionary(p => p.Key, p => p.i, StringComparer.Ordinal);
+            Locations = PlanningGraphValidation.Located(workflow.Steps, "/steps")
+                .Concat(PlanningGraphValidation.Located(workflow.Finally, "/finally")).ToDictionary(p => p.Node.Key, p => p.Path, StringComparer.Ordinal);
+            Loops = nodes.Where(n => n.Type is "loop.sequential" or "loop.parallel").ToArray();
+            Guarded = nodes.Where(n => n.If is not null || n.Type == "switch").ToArray();
+        }
+        internal PlanningNode[] Before(string? consumer, PlanningValue[]? reads)
+        {
+            var end = consumer is null or WorkflowOutputs ? nodes.Length : order.GetValueOrDefault(consumer, -1);
+            return reads is null ? nodes.Take(end).ToArray() : reads.Select(r => r.Source).OfType<string>().Distinct(StringComparer.Ordinal)
+                .Select(id => order.GetValueOrDefault(id, -1)).Where(i => i >= 0 && i < end).Select(i => nodes[i]).ToArray();
+        }
+    }
+
+    internal static Dictionary<string, PlanningBinding> Index(PlanningWorkflow workflow, PlanningCatalog catalog, Func<PlanningValue, JsonObject> resolve, string? consumer = null, bool includeUnresolved = false) =>
+        Index(workflow, catalog, resolve, consumer, new Sites(workflow), null, includeUnresolved);
+
+    private static Dictionary<string, PlanningBinding> Index(PlanningWorkflow workflow, PlanningCatalog catalog, Func<PlanningValue, JsonObject> resolve,
+        string? consumer, Sites sites, PlanningValue[]? reads, bool includeUnresolved = false)
     {
         var result = new Dictionary<string, PlanningBinding>(StringComparer.Ordinal);
-        var nodes = PlanningGraphCompiler.Enumerate(workflow.Steps.Concat(workflow.Finally)).ToArray();
-        var locations = PlanningGraphValidation.Located(workflow.Steps, "/steps").Concat(PlanningGraphValidation.Located(workflow.Finally, "/finally")).ToDictionary(p => p.Node.Key, p => p.Path, StringComparer.Ordinal);
-        var consumerIndex = consumer is null or WorkflowOutputs ? nodes.Length : Array.FindIndex(nodes, n => n.Key == consumer);
-        var loopSources = consumer is null or WorkflowOutputs ? Enumerable.Empty<PlanningValue>() : nodes.Where(n => n.Type is "loop.sequential" or "loop.parallel" &&
+        var nodes = sites.Before(consumer, reads);
+        var locations = sites.Locations;
+        var loopSources = consumer is null or WorkflowOutputs ? Enumerable.Empty<PlanningValue>() : sites.Loops.Where(n =>
             locations[consumer].StartsWith(locations[n.Key] + "/steps/", StringComparison.Ordinal))
             .SelectMany(n => new[] { new PlanningValue { Kind = "loop_item", Source = n.Key }, new PlanningValue { Kind = "loop_index", Source = n.Key } });
-        var previousSources = consumer is null or WorkflowOutputs ? Enumerable.Empty<PlanningValue>() : nodes.Where(n => n.Type == "loop.sequential" &&
+        var previousSources = consumer is null or WorkflowOutputs ? Enumerable.Empty<PlanningValue>() : sites.Loops.Where(n => n.Type == "loop.sequential" &&
             (n.Key == consumer || locations[consumer].StartsWith(locations[n.Key] + "/steps/", StringComparison.Ordinal)))
             .Select(n => new PlanningValue { Kind = "loop_previous", Source = n.Key });
-        previousSources = previousSources.Concat(nodes.Where(n => n.Key == consumer && n.Type == "loop.sequential").Select(n => new PlanningValue { Kind = "loop_index", Source = n.Key }));
-        var sources = workflow.Inputs.Select(p => new PlanningValue { Kind = "input", Source = p.Name }).Concat(loopSources).Concat(previousSources).Concat(nodes.Take(Math.Max(0, consumerIndex)).Where(n => Available(n.Key)).SelectMany(n => n.StructuredOutput is null
+        previousSources = previousSources.Concat(sites.Loops.Where(n => n.Key == consumer && n.Type == "loop.sequential").Select(n => new PlanningValue { Kind = "loop_index", Source = n.Key }));
+        var sources = workflow.Inputs.Where(p => reads is null || reads.Any(r => r.Kind == "input" && r.Source == p.Name))
+            .Select(p => new PlanningValue { Kind = "input", Source = p.Name }).Concat(loopSources).Concat(previousSources).Concat(nodes.Where(n => Available(n.Key)).SelectMany(n => n.StructuredOutput is null
             ? new[] { new PlanningValue { Kind = "output", Source = n.Key } }
             : new[] { new PlanningValue { Kind = "output", Source = n.Key }, new PlanningValue { Kind = "output", Source = n.Key, ResultChannel = "structured" } }))
-            .Concat(nodes.Take(Math.Max(0, consumerIndex)).Where(n => n.Type == "mcp.call" && n.OnError.Any(h => h.Action == "continue") && Available(n.Key))
+            .Concat(nodes.Where(n => n.Type == "mcp.call" && n.OnError.Any(h => h.Action == "continue") && Available(n.Key))
                 .Select(n => new PlanningValue { Kind = "output", Source = n.Key, ResultChannel = "envelope" }));
-        sources = sources.Concat(nodes.Take(Math.Max(0, consumerIndex)).Where(n => Available(n.Key, presence: true))
+        sources = sources.Concat(nodes.Where(n => Available(n.Key, presence: true))
             .Select(n => new PlanningValue { Kind = "present", Source = n.Key }));
         foreach (var source in sources)
         {
@@ -48,7 +77,7 @@ internal static class PlanningDataflow
             var id = PlanningBindingIdentity.Id(source);
             result[id] = new(id, workflow.Key, source, schema, availability);
         }
-        foreach (var loop in nodes.Take(Math.Max(0, consumerIndex)).Where(n => n.Type is "loop.sequential" or "loop.parallel" && Available(n.Key)))
+        foreach (var loop in nodes.Where(n => n.Type is "loop.sequential" or "loop.parallel" && Available(n.Key)))
             foreach (var child in loop.Steps.Where(n => n.Type == "mcp.call"))
                 foreach (var artifact in catalog.Capabilities.FirstOrDefault(c => c.Id == child.CapabilityId)?.ArtifactContract?.Produces.Where(p => p.Encoding == "json_array") ?? [])
                 {
@@ -93,14 +122,14 @@ internal static class PlanningDataflow
                     start += marker.Length;
                 }
             }
-            foreach (var node in nodes.Where(n => n.Type is "loop.sequential" or "loop.parallel"))
+            foreach (var node in sites.Loops)
                 if (path.StartsWith(locations[node.Key] + "/steps/", StringComparison.Ordinal) && !target.StartsWith(locations[node.Key] + "/steps/", StringComparison.Ordinal)) return false;
             return true;
         }
 
         IEnumerable<PlanningValue> Guards(string key)
         {
-            foreach (var node in nodes)
+            foreach (var node in sites.Guarded)
             {
                 var path = locations[node.Key]; var target = locations[key];
                 if (node.If is not null && (node.Key == key || target.StartsWith(path + "/", StringComparison.Ordinal))) yield return node.If;
@@ -126,6 +155,7 @@ internal static class PlanningDataflow
         {
             var workflow = graph.Workflows[wi];
             Func<PlanningValue, JsonObject>? resolve = null;
+            Sites? sites = null;
             foreach (var (node, path) in PlanningGraphValidation.Located(workflow.Steps, $"/workflows/{wi}/steps").Concat(PlanningGraphValidation.Located(workflow.Finally, $"/workflows/{wi}/finally")))
             {
                 foreach (var value in PlanningGraphTopology.Values(node))
@@ -153,7 +183,7 @@ internal static class PlanningDataflow
                 try
                 {
                     resolve ??= PlanningGraphValidation.ValueContractResolver(graph, workflow, catalog);
-                    available = Index(workflow, catalog, resolve, consumer);
+                    available = Index(workflow, catalog, resolve, consumer, sites ??= new(workflow), reads);
                 }
                 catch (InvalidOperationException) { yield break; }
                 Dictionary<string, PlanningBinding>? unresolved = null;
@@ -168,7 +198,7 @@ internal static class PlanningDataflow
                         string? rule = null;
                         if (reference.Kind == "output")
                         {
-                            unresolved ??= Index(workflow, catalog, resolve, consumer, includeUnresolved: true);
+                            unresolved ??= Index(workflow, catalog, resolve, consumer, sites, reads, includeUnresolved: true);
                             var id = PlanningBindingIdentity.Id(new() { Kind = reference.Kind, Source = reference.Source, ResultChannel = reference.ResultChannel });
                             rule = (unresolved.TryGetValue(id, out var source) && source.Availability == "opaque" ? "producer:" :
                                 path.Contains("/finally/", StringComparison.Ordinal) ? "finalizer:" : "availability:") + reference.Source;

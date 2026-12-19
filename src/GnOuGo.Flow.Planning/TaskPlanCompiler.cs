@@ -501,7 +501,7 @@ public sealed partial class TaskPlanCompiler
 
     private Dictionary<string, Bound> Operation(PlanTask task, Scope scope, List<PlanningNode> target, string key)
     {
-        var matches = _catalog.Capabilities.Where(c => TaskOperations.Describe(c).Id == task.Operation).ToArray();
+        var matches = _catalog.Capabilities.Where(c => TaskOperations.Id(c) == task.Operation).ToArray();
         if (matches.Length != 1) Fail("TASK_OPERATION_UNKNOWN", "Select one issued, unambiguous operation.");
         var capability = matches[0]; var operation = OperationInputs(task, capability, scope);
         if (_catalog.Policy.DeniedCapabilityIds.Contains(capability.Id) || !_catalog.AllowedStepTypes.Contains(capability.StepType)) Fail("TASK_OPERATION_DENIED", "The operation is outside the approved host policy.");

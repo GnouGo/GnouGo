@@ -9,14 +9,11 @@ internal static partial class PlanningConstruction
     internal static LLMRequest DraftRequest(PlanningSession state, bool repair)
     {
         var context = PlanningCompactConstruction.Context(state);
-        if (context["step"] is JsonObject step && context["block"] is JsonObject block)
-        {
-            if (JsonNode.DeepEquals(step["objective"], block["objective"])) step.Remove("objective");
-            if (JsonNode.DeepEquals(step["expectedOutputs"], block["expectedResults"])) step.Remove("expectedOutputs");
-        }
+        PlanningCompactConstruction.ShareBlockIntent(context, context["block"]);
         var schema = PlanningCompactConstruction.DraftSchema(state, out var controlGuidance);
         PlanningCompactConstruction.ConstrainDraftEvidence(state, context, schema);
-        if (!repair && OfferOriginalSubtree(state, context, schema))
+        var original = !repair && OfferOriginalSubtree(state, context, schema);
+        if (original)
             controlGuidance += "\nCompare rollbackReason with the selected original subtree. reuseOriginal restores its behavior exactly. Use it alone when appropriate. If a protected change needs permission, explain its business effect and request only that permission. Keep technical edit paths internal. Preserve a single implementation of each required effect.";
         var prefix = "step_" + state.Construction!.Checkpoints.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + "_";
         if (state.Plan is { } accepted)
@@ -28,8 +25,10 @@ internal static partial class PlanningConstruction
             $"\nUse the available prefix {prefix} for distinct new task, group and choice IDs, including nested declarations. Keep existing IDs in references to accepted work." + (repair
             ? "\nFor a replacement extension, preserve its target scope and accepted requirements; the accepted TaskPlan is immutable."
             : "");
+        var concise = !original && !repair && state.Construction.Compact?.CurrentStep?.Kind is "value" or "operation"
+            ? $"Use {prefix} for new IDs. Count all nested tasks and cleanup in maxTasksPerDraft. Preserve original goals, literals, order, guards and cleanup. Bind exact declared ports. Request missing evidence alone. Never invent results or permission. Keep completeBlock:false while partial. Close children first. Claim complete:true only with all obligations and returns." : null;
         return PlanningCompactConstruction.Request(state, instructions, context, schema,
-            state.Phase == PlanningPhase.Replanning ? "replan" : DraftPurpose);
+            state.Phase == PlanningPhase.Replanning ? "replan" : DraftPurpose, concise: concise);
     }
 
     // Only declarations from the validated wire response are visited.

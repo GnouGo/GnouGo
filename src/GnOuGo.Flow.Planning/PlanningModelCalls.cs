@@ -89,8 +89,9 @@ internal static partial class PlanningModelCalls
         if (ReissueSource(state) is not null) request.DisableTransportRetries = true;
         request.Prompt = PlanningPromptPresentation.ShareDuplicateContractSchemas(request.Prompt);
         evidenceAddresses = PrepareEvidenceAddresses(state, request);
+        var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
         if (purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose or "replan" &&
-            ModelRequestAdmission.EstimateTokens(request) > PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose))
+            ModelRequestAdmission.EstimateTokens(request) > phase.TargetInputTokens)
             request.Prompt = PlanningBusinessReviewPresentation.CompactValues(request.Prompt);
         if (request.StructuredOutputSchema?["$defs"] is JsonObject)
             request.StructuredOutputSchema = PlanningSchemas.Compact(request.StructuredOutputSchema.AsObject(), preserveDescriptions: true);
@@ -103,7 +104,6 @@ internal static partial class PlanningModelCalls
             request.Prompt = PlanningPromptPresentation.PresentBusinessDependencyFields(request.Prompt);
         var compactPrompt = request.Prompt;
         var strict = !PlanningTokenThresholds.OptimizationAdvisory(state.Request);
-        var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
         bool OverTarget() => strict && ModelRequestAdmission.EstimateTokens(request) > phase.TargetInputTokens;
         var groupComposition = purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose &&
             ConstructionDecisionActions.OffersGroup(request.StructuredOutputSchema!);
@@ -215,9 +215,12 @@ internal static partial class PlanningModelCalls
             {
                 await RejectMeasurement();
                 var message = $"The conservative input estimate for the complete {purpose} request (prompt and response schema) is {inputTokens} tokens; the captured limit is {inputLimit}. Planning stopped before dispatch without consuming another model call or repair. Required context must fit the captured phase allowance; retained requests and cumulative budgets remain unchanged.";
+                var largest = measurement.Components.MaxBy(component => component.SerializedBytes);
+                if (largest is not null) message += $" The largest serialized component is {largest.Component} ({largest.SerializedBytes} bytes).";
                 throw new WorkflowRuntimeException("MODEL_INPUT_LIMIT", message,
                     details: new JsonObject { ["location"] = "/phases/" + purpose, ["limit_kind"] = "request_input_allowance",
                         ["limit"] = inputLimit, ["current"] = inputTokens, ["measurement"] = "estimated_tokens", ["unit"] = "tokens",
+                        ["largest_component"] = largest?.Component, ["component_bytes"] = largest?.SerializedBytes,
                         ["stage"] = purpose, ["dispatch_status"] = "not_started" });
             }
             try { if (runtime is WorkflowPlanningRuntime actual) await actual.AdmitAsync(request, inputLimit, purpose, ct, PlanningTokenThresholds.Advisory(state.Request)); }

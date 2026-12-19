@@ -112,8 +112,22 @@ internal static partial class PlanningConstruction
     internal static JsonArray? DefectProgressContext(PlanningSession state, JsonObject currentContext)
     {
         if (state.Construction!.Candidate is not { } candidate) return null;
-        if (currentContext["actions"] is not JsonArray) currentContext = PlanningBusinessProjection.Build(state, global: false);
         var active = ActiveDefects(candidate);
+        if (active.Count == 0) return null;
+        if (currentContext["actions"] is not JsonArray)
+        {
+            // Recompute the same bounded view when explaining the current
+            // rejection to the editor. Older findings still need comparison.
+            if (candidate.Reviews.LastOrDefault() is { } last && last["candidateHash"]?.ToString() == candidate.Hash &&
+                last["context"]?["verification"] is JsonObject window &&
+                active.All(item => ReferenceEquals(item.Witness, last["defectWitness"])))
+            {
+                var start = window["offset"]!.GetValue<int>();
+                currentContext = PlanningBusinessProjection.Build(state, last["purpose"]?.ToString() == GlobalPurpose,
+                    start, window["end"]!.GetValue<int>() - start, window["prior"]?.ToString());
+            }
+            else currentContext = PlanningBusinessProjection.Build(state, global: false);
+        }
         // The verdict bounds new targets per response, not accumulated concerns
         // across completed reviews. Present every unresolved concern; request
         // admission bounds calls, and only business review can resolve findings.
@@ -376,6 +390,9 @@ internal static partial class PlanningConstruction
         return result;
     }
 
+    internal static string[] OutstandingTargets(PlanningConstructionCandidate candidate) => ActiveDefects(candidate)
+        .Select(item => DefectTarget(item.Entry["selector"] as JsonArray)).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+
     private static List<(JsonObject Witness, JsonObject Entry)> ActiveDefects(PlanningConstructionCandidate candidate)
     {
         var active = new Dictionary<string, (JsonObject Witness, JsonObject Entry)>(StringComparer.Ordinal);
@@ -422,8 +439,8 @@ internal static partial class PlanningConstruction
             new KeyValuePair<string, JsonNode?>(pair.Key, Set(pair.Value)))),
         ["globalSources"] = Set(state.Construction.Compact.GlobalSourceIds),
         ["contracts"] = new JsonArray((state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
-            .Where(capability => state.Construction.Compact.CurrentStep!.OperationIds.Contains(TaskOperations.Describe(capability).Id, StringComparer.Ordinal))
-            .Select(capability => new { Id = TaskOperations.Describe(capability).Id, capability.Version,
+            .Where(capability => state.Construction.Compact.CurrentStep!.OperationIds.Contains(TaskOperations.Id(capability), StringComparer.Ordinal))
+            .Select(capability => new { Id = TaskOperations.Id(capability), capability.Version,
                 Hash = DefectHash(Node(capability, PlanningJsonContext.Default.PlanningCapability)) })
             .Distinct().OrderBy(contract => contract.Id, StringComparer.Ordinal).ThenBy(contract => contract.Version, StringComparer.Ordinal).ThenBy(contract => contract.Hash, StringComparer.Ordinal)
             .Select(contract => (JsonNode)new JsonObject { ["id"] = contract.Id, ["version"] = contract.Version, ["hash"] = contract.Hash }).ToArray())
@@ -460,15 +477,7 @@ internal static partial class PlanningConstruction
         return value;
     }
 
-    private static string DefectHash(JsonNode? node) => PlanningGraphCompiler.Fingerprint(Canonical(node)?.ToJsonString() ?? "null");
-
-    private static JsonNode? Canonical(JsonNode? node) => node switch
-    {
-        JsonObject obj => new JsonObject(obj.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-            .Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Canonical(pair.Value)))),
-        JsonArray array => new JsonArray(array.Select(Canonical).ToArray()),
-        _ => node?.DeepClone()
-    };
+    private static string DefectHash(JsonNode? node) => PlanningGraphCompiler.Fingerprint(PlanningJsonTransport.Canonical(node)?.ToJsonString() ?? "null");
 
     private static JsonArray? DefectSelector(JsonObject context, string pointer)
     {

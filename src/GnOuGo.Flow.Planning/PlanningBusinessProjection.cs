@@ -8,16 +8,20 @@ namespace GnOuGo.Flow.Planning;
 // and contains neither a generated outline nor technical contract schema trees.
 internal static class PlanningBusinessProjection
 {
-    internal static JsonObject Build(PlanningSession state, bool global)
+    internal const int ReviewPageSize = 160;
+    internal static JsonObject Build(PlanningSession state, bool global, int offset = 0, int take = int.MaxValue, string? prior = null,
+        IReadOnlyList<string>? outstandingTargets = null, TaskPlanSymbols? symbols = null)
     {
         var construction = state.Construction!;
         var candidate = construction.Candidate!;
         var plan = candidate.Plan;
-        var symbols = new TaskPlanSymbols(plan);
+        symbols ??= new TaskPlanSymbols(plan);
         var selected = ReviewedTaskIds(state, global, symbols);
         var groups = new HashSet<string>(StringComparer.Ordinal);
         var invokedGroups = new HashSet<string>(StringComparer.Ordinal);
-        var pending = new Queue<string>(selected);
+        // Global selection already contains every task. Only a local boundary
+        // needs transitive provenance and lexical cleanup expansion.
+        var pending = global ? new Queue<string>() : new Queue<string>(selected);
         var openScopes = candidate.OpenScopes.ToHashSet(StringComparer.Ordinal);
         var closedChildren = symbols.Scopes.Where(scope => scope.Owner is not null && !openScopes.Contains(scope.Path))
             .ToLookup(scope => scope.Owner!.Id, StringComparer.Ordinal);
@@ -95,8 +99,78 @@ internal static class PlanningBusinessProjection
         if (global) foreach (var group in plan.Groups) groups.Add(group.Id);
         else if (plan.Groups.SingleOrDefault(group => candidate.Extension.Scope.StartsWith("/groups/" + group.Id + "/", StringComparison.Ordinal)) is { } selectedGroup)
             groups.Add(selectedGroup.Id);
-        var requirements = new JsonArray();
         var localRequirements = global ? null : PlanningCompactConstruction.LocalRequirementIds(state, selected, exportScopes.Select(scope => scope.Path));
+        JsonObject? verification = null;
+        if (offset > 0 || selected.Count > take)
+        {
+            var ordered = symbols.Tasks.Keys.Where(selected.Contains).ToArray();
+            if (offset >= ordered.Length) throw new PlanningConflictException("Business review coverage exceeds the candidate.");
+            var end = offset + Math.Min(take, ordered.Length - offset);
+            var primary = ordered[offset..end];
+            // An outstanding finding and its current declaration are one
+            // obligation. Splitting a span must not turn a changed value into
+            // an absent snapshot while the original is still being assessed.
+            selected = primary.Concat((outstandingTargets ?? []).Where(selected.Contains)).ToHashSet(StringComparer.Ordinal);
+            // Review each binding at its consumer with its actual producer.
+            // Include the adjacent declaration even for a missing/wrong edge.
+            if (offset > 0) selected.Add(ordered[offset - 1]);
+            if (end == ordered.Length)
+            {
+                selected.Add(ordered[0]);
+                // Every span includes the exact public bindings. A direct
+                // return is reviewed with its producer on that producer's
+                // primary span. Keep compound exports together at composition.
+                foreach (var value in exportScopes.SelectMany(scope => scope.Source.Outputs)
+                    .Where(output => !global || output.Value.Kind != "output")
+                    .SelectMany(output => TaskPlanCompiler.Values(output.Value)).Concat(claimedValues))
+                    if (value.Kind is "output" or "present" && value.Source is { } producer) selected.Add(producer);
+            }
+            foreach (var id in selected.ToArray())
+                selected.UnionWith(PlanningConstruction.References(symbols.Tasks[id].Task));
+            foreach (var id in selected.ToArray())
+                for (var scope = symbols.Tasks[id].Scope; scope is not null; scope = scope.Parent)
+                {
+                    if (scope.Owner is { } owner) selected.Add(owner.Id);
+                    foreach (var cleanup in scope.Source.Always) selected.Add(cleanup.Id);
+                }
+            verification = new JsonObject
+            {
+                ["offset"] = offset, ["end"] = end, ["total"] = ordered.Length, ["prior"] = prior,
+                ["first"] = primary[0], ["last"] = primary[^1], ["directory"] = "page:tasks:0"
+            };
+            // Put each class total beside its first real declaration. With
+            // heterogeneous workflows a separate row per class in the final
+            // verdict would recreate the unbounded action list.
+            var previous = ordered.Skip(1).Zip(ordered).ToDictionary(pair => pair.First, pair => pair.Second, StringComparer.Ordinal);
+            var classes = ordered.GroupBy(id =>
+            {
+                var (task, scope) = symbols.Tasks[id];
+                return (scope.Path, Phase: symbols.Phase(id), task.Kind, task.Operation, task.Group);
+            }).ToArray();
+            if (classes.Length > 1)
+            {
+                var current = primary.ToHashSet(StringComparer.Ordinal);
+                verification["tallies"] = new JsonArray(classes.Where(group => current.Contains(group.First()))
+                    .Select(group => (JsonNode)new JsonObject
+                    {
+                        ["at"] = group.First(), ["count"] = group.Count(), ["readsPrevious"] = group.Count(ReadsPrevious)
+                    }).ToArray());
+            }
+            if (end == ordered.Length)
+            {
+                var key = classes[0].Key;
+                var totals = new JsonObject { ["count"] = ordered.Length, ["readsPrevious"] = ordered.Count(ReadsPrevious) };
+                if (classes.Length == 1)
+                {
+                    totals["scope"] = key.Path; totals["phase"] = key.Phase; totals["kind"] = key.Kind;
+                    totals["operation"] = key.Operation; totals["group"] = key.Group;
+                }
+                else totals["classes"] = classes.Length;
+                verification["composition"] = new JsonArray(totals);
+            }
+            bool ReadsPrevious(string id) => previous.TryGetValue(id, out var source) &&
+                TaskPlanCompiler.Values(symbols.Tasks[id].Task).Any(value => value.Kind == "output" && value.Source == source);
+        }
         var compact = construction.Compact!;
         if (localRequirements is not null && candidate.AuthorizedPaths?.Any(TaskPlanRevisions.IsReconstructedTask) == true)
         {
@@ -110,9 +184,11 @@ internal static class PlanningBusinessProjection
                     if (clauses.Any(clause => clause.StartsWith(prefix, StringComparison.Ordinal))) localRequirements.Add(id);
             }
         }
-        foreach (var row in PlanningCompactConstruction.OriginalRequirementRows(state, localRequirements).OfType<JsonObject>())
-            requirements.Add((JsonNode)new JsonObject { ["id"] = row["id"]!.DeepClone(), ["original"] = row["original"]!.DeepClone(),
-                ["evidence"] = "requirement:" + row["id"]!.ToString() });
+        // Review needs the original obligations, not the implementation
+        // menu's checkpoint, port and commitment navigation for each one.
+        var requirements = new JsonArray(state.Requirements!.Outcomes.Where(row => localRequirements is null || localRequirements.Contains(row.Id))
+            .Select(row => (JsonNode)new JsonObject { ["id"] = row.Id, ["original"] = row.Description,
+                ["evidence"] = "requirement:" + row.Id }).ToArray());
         var globals = new JsonArray(PlanningCompactConstruction.OriginalGlobalRows(state).OfType<JsonObject>()
             .Select(row => (JsonNode)new JsonObject { ["id"] = row["id"]!.DeepClone(), ["text"] = row["text"]!.DeepClone(),
                 ["evidence"] = "source:" + row["id"]!.ToString() }).ToArray());
@@ -120,21 +196,28 @@ internal static class PlanningBusinessProjection
             globals.Add((JsonNode)new JsonObject { ["id"] = "policy:instructions", ["text"] = state.Request.Policy.Instructions });
         if (!string.IsNullOrWhiteSpace(state.Catalog?.Policy.Instructions) && state.Catalog.Policy.Instructions != state.Request.Policy.Instructions)
             globals.Add((JsonNode)new JsonObject { ["id"] = "catalog-policy:instructions", ["text"] = state.Catalog.Policy.Instructions });
+        // Index actual uses once, including exports and pending boundary claims.
+        var consumed = symbols.Tasks.Values.SelectMany(site => TaskPlanCompiler.Values(site.Task))
+            .Concat(symbols.Scopes.SelectMany(scope => scope.Source.Outputs).SelectMany(output => TaskPlanCompiler.Values(output.Value)))
+            .Concat(claimedValues).Where(value => value.Kind == "output" && value.Source is not null)
+            .ToLookup(value => value.Source!, value => value.Port, StringComparer.Ordinal);
+        var indexedContracts = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
+            .ToLookup(capability => TaskOperations.Id(capability), StringComparer.Ordinal);
         var actions = new JsonArray(symbols.Tasks.Where(pair => selected.Contains(pair.Key))
-            .Select(pair => (JsonNode)Action(state, pair.Value.Task, pair.Value.Scope.Path)).ToArray());
+            .Select(pair => (JsonNode)Action(pair.Value.Task, pair.Value.Scope.Path, consumed, indexedContracts)).ToArray());
         // Applicable original interface obligations need their actual declarations,
         // even when the candidate omits the required consumer. A complete interface
         // claim also exposes unexpected declarations; neither grants group access.
         var claimedSources = PlanningCompactConstruction.CandidateCompletionClaims(state)
             .SelectMany(id => compact.RequirementSources.GetValueOrDefault(id) ?? []).ToHashSet(StringComparer.Ordinal);
-        var applicableSources = PlanningCompactConstruction.LocalRequirementIds(state, selected,
+        var applicableSources = global ? null : PlanningCompactConstruction.LocalRequirementIds(state, selected,
                 exportScopes.Select(scope => scope.Path), includeCompleteOriginal: false)
             .SelectMany(id => compact.RequirementSources.GetValueOrDefault(id) ?? [])
             .Concat(compact.GlobalSourceIds).ToHashSet(StringComparer.Ordinal);
         var currentSources = compact.Sources.Where(source => source.Indexed && source.Version == PlanningGraphCompiler.Fingerprint(source.Text)).ToArray();
         var interfaceClaims = currentSources.Where(source => global || claimedSources.Contains(source.Id) || source.ContinuationOf is { } previous && claimedSources.Contains(previous))
             .SelectMany(source => source.Inputs ?? []).Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
-        var applicableInputs = currentSources.Where(source => global || applicableSources.Contains(source.Id) || source.ContinuationOf is { } previous && applicableSources.Contains(previous))
+        var applicableInputs = currentSources.Where(source => applicableSources is null || applicableSources.Contains(source.Id) || source.ContinuationOf is { } previous && applicableSources.Contains(previous))
             .SelectMany(source => source.Inputs ?? []).Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
         var isolated = !global && symbols.Scopes.SingleOrDefault(scope => scope.Path == candidate.Extension.Scope) is { } reviewedScope && InGroup(reviewedScope);
         var rootValues = symbols.Tasks.Where(pair => selected.Contains(pair.Key) && !InGroup(pair.Value.Scope))
@@ -144,9 +227,22 @@ internal static class PlanningBusinessProjection
                 symbols.Scopes.SingleOrDefault(scope => scope.Path == transition.Scope) is { } scope && !InGroup(scope))
                 .SelectMany(transition => transition.Outputs).SelectMany(output => TaskPlanCompiler.Values(output.Value))).ToArray();
         var rootInputs = rootValues.Where(value => value.Kind == "input").Select(value => value.Source).ToHashSet(StringComparer.Ordinal);
-        var visibleScopes = symbols.Scopes.Where(scope => global || scope.Path == candidate.Extension.Scope ||
+        if (global && verification is not null)
+        {
+            // Put a group's full signature beside every call and every
+            // declaration in its body. Empty groups have no primary task.
+            groups.Clear();
+            foreach (var id in selected)
+            {
+                var (task, scope) = symbols.Tasks[id];
+                if (task.Group is { } call) groups.Add(call);
+                if (scope.Group is { } owner) groups.Add(owner.Id);
+            }
+            foreach (var group in plan.Groups.Where(g => g.Body.Tasks.Count == 0 && g.Body.Always.Count == 0)) groups.Add(group.Id);
+        }
+        var visibleScopes = symbols.Scopes.Where(scope => global && (verification is null || scope.Path == "/root") || scope.Path == candidate.Extension.Scope ||
                 scope.Owner is { } owner && selected.Contains(owner.Id) ||
-                scope.Path.StartsWith("/groups/", StringComparison.Ordinal) && groups.Any(group => scope.Path == "/groups/" + group + "/body")).ToHashSet();
+                scope.Parent is null && scope.Group is { } group && groups.Contains(group.Id)).ToHashSet();
         foreach (var scope in visibleScopes.ToArray())
             for (var parent = scope.Parent; parent is not null; parent = parent.Parent) visibleScopes.Add(parent);
         var scopes = new JsonArray(symbols.Scopes.Where(visibleScopes.Contains)
@@ -190,6 +286,7 @@ internal static class PlanningBusinessProjection
             ["claims"] = new JsonObject { ["completedRequirements"] = Strings(PlanningCompactConstruction.CandidateCompletionClaims(state)),
                 ["workflowComplete"] = candidate.Extension.Complete }
         };
+        if (verification is not null) context["verification"] = verification;
         // Planning-time discovery is observable without a runtime lookup
         // task. Only link successful source pages to the exact resolved
         // contracts used by actions visible in this review.
@@ -259,7 +356,7 @@ internal static class PlanningBusinessProjection
         }
     }
 
-    private static JsonObject Action(PlanningSession state, PlanTask task, string scope)
+    private static JsonObject Action(PlanTask task, string scope, ILookup<string, string?> consumed, ILookup<string, PlanningCapability> contracts)
     {
         var result = new JsonObject { ["id"] = task.Id, ["kind"] = task.Kind, ["scope"] = scope, ["evidence"] = "task:" + task.Id };
         if (task.DependsOn.Count > 0) result["after"] = Strings(task.DependsOn);
@@ -283,10 +380,9 @@ internal static class PlanningBusinessProjection
         if (task.Kind == "parallel") result["maxConcurrency"] = task.MaxConcurrency;
         if (task.Operation is { } operationId)
         {
-            var contracts = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
-                .Where(capability => TaskOperations.Describe(capability).Id == operationId).DistinctBy(capability => (capability.Id, capability.Version)).ToArray();
-            if (contracts.Length != 1) throw new PlanningConflictException("Business review requires one exact original operation contract.");
-            var capability = contracts[0]; var operation = TaskOperations.Describe(capability);
+            if (contracts[operationId].DistinctBy(capability => (capability.Id, capability.Version)).ToArray() is not [var capability])
+                throw new PlanningConflictException("Business review requires one exact original operation contract.");
+            var operation = TaskOperations.Describe(capability);
             result["operation"] = operationId; result["effect"] = capability.EffectKind;
             result["meaning"] = operation.Description;
             if (capability.InputSchema["description"] is { } inputMeaning) result["inputMeaning"] = inputMeaning.DeepClone();
@@ -298,16 +394,8 @@ internal static class PlanningBusinessProjection
             if (capability.RequestBindings.Count > 0)
                 result["boundArguments"] = new JsonArray(capability.RequestBindings.Select(binding => (JsonNode)new JsonObject
                     { ["path"] = binding.Path, ["value"] = binding.Value?.DeepClone() }).ToArray());
-            var candidate = state.Construction!.Candidate!;
-            var consumed = TaskPlanRevisions.Tasks(candidate.Plan).SelectMany(TaskPlanCompiler.Values)
-                .Concat(new TaskPlanSymbols(candidate.Plan).Scopes.SelectMany(scope => scope.Source.Outputs)
-                    .SelectMany(output => TaskPlanCompiler.Values(output.Value)))
-                .Concat((candidate.Extension.BoundaryTransitions ?? []).SelectMany(transition => transition.Outputs)
-                    .SelectMany(output => TaskPlanCompiler.Values(output.Value)))
-                .Concat(candidate.Extension.ContinuationBinding is { } association ? TaskPlanCompiler.Values(association.Binding) : [])
-                .Where(value => value.Kind == "output" && value.Source == task.Id).Select(value => value.Port).ToHashSet(StringComparer.Ordinal);
             var ports = operation.Inputs.Where(port => task.Inputs.Any(argument => argument.Name == port.Name) || port.Schema.ContainsKey("default"))
-                .Select(port => Port(port, "input")).Concat(operation.Outputs.Where(port => consumed.Contains(port.Name)).Select(port => Port(port, "output")));
+                .Select(port => Port(port, "input")).Concat(operation.Outputs.Where(port => consumed[task.Id].Contains(port.Name)).Select(port => Port(port, "output")));
             result["ports"] = new JsonArray(ports.Select(port => (JsonNode)port).ToArray());
         }
         return result;
