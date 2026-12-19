@@ -17,6 +17,9 @@ CASES = (
     "DiscoveryCanSuspendForAMissingEffect", "RepeatedScopedPatchPresents", "TwoLocalCorrectionsRestore",
     "RejectedBehaviorSurvives", "ConvergenceSelectionAfter", "ResumedIntentIndexes",
 )
+SCALE_CASES = ("StrictScale", "RepairWrongProducer", "IndependentReadsWithRepair", "CrossBlockSuccessor", "LocalRequestWithIndependentCheckpoints",
+               "AdaptiveScale", "GlobalFindingRepairsOnlyCited", "ConvergencePopulatedSearchAfterDirectoryReads",
+               "FreshSessionSelectsAndReviews", "PendingDraftRecovers", "PendingImplementationResumes")
 
 
 def distribution(values):
@@ -36,6 +39,8 @@ def summary(rows):
                 # payload-only conversion for those rows, excluding request overhead.
                 estimatedOutput=distribution([row.get("output", (row["outputBytes"] + 2) // 3) for row in rows]),
                 requestBytes=sum(row["bytes"] for row in rows),
+                maxRequestBytes=max(row["bytes"] for row in rows),
+                schemaBytes=parts.get("response_schema", 0), evidenceBytes=parts.get("evidence", 0),
                 responseBytes=sum(row["outputBytes"] for row in rows),
                 contextBytes=sum(v for k, v in parts.items() if k not in ("response_schema", "instructions", "envelope")),
                 repeatedEvidenceValueBytes=sum(row["repeated"] for row in rows), components=parts)
@@ -46,7 +51,64 @@ def phases(rows):
             for phase in sorted({row["phase"] for row in rows})}
 
 
-def score(trx):
+def scale_comparison(before, after, selection):
+    """Keep admission stops in the baseline. Never infer execution from a verdict."""
+    sizes = {1, 5, 10, 20, 40, 80, 160, 250, 500}
+
+    def run(data, revised):
+        cases = {}
+        for name, row in data["scenarios"].items():
+            case = name.split("(")[0].split(".")[-1]
+            if case not in ("StrictScale", "RepairWrongProducer", "IndependentReadsWithRepair", "CrossBlockSuccessor"):
+                continue
+            result = row["result"] or {}
+            verified = row["test"] == "Passed" and result.get("status") == "approved" and result.get("verified") is True
+            if revised and (not verified or row["rejected"] or row["stop"] or row["missingPredecessor"]):
+                raise ValueError(f"Unverified scale case {name}")
+            phases = {}
+            for phase, info in row["phases"].items():
+                maximum = 4000 if phase in ("construction_select", "construction_implementation",
+                    "construction_intent", "construction_discovery") else 8000
+                if revised and info["estimatedInput"]["maximum"] > maximum:
+                    raise ValueError(f"Over-limit request in {name}")
+                phases[phase.removeprefix("construction_")] = [
+                    info["calls"], info["administrative"], info["estimatedInput"]["median"],
+                    info["estimatedInput"]["p95"], info["estimatedInput"]["maximum"], info["maxRequestBytes"],
+                    info["estimatedInput"]["total"], info["estimatedOutput"]["total"],
+                    info["schemaBytes"], info["contextBytes"], info["evidenceBytes"]]
+            cases.setdefault(case, {})[row["tasks"]] = dict(phases=phases,
+                totals=[row["blocks"], row["checkpoints"], result.get("contributions", row["checkpoints"]),
+                        row["total"]["calls"], row["total"]["estimatedInput"]["total"], row["reviewEstimate"],
+                        row["rejected"], row["closed"], verified, row["stop"], round(row["cpuMs"]),
+                        row["allocatedBytes"], row["sessionBytes"], result.get("reusedAfterRepair"),
+                        row["finalReview"] == "final_review" and not verified, row.get("falseStagnation")])
+        if set(cases["StrictScale"]) != sizes:
+            raise ValueError("Missing scale case")
+        if revised and (set(cases["RepairWrongProducer"]) != {20, 500} or not cases["CrossBlockSuccessor"]
+                        or 500 not in cases["IndependentReadsWithRepair"]):
+            raise ValueError("Missing repair case")
+        return cases
+
+    def probes(data):
+        rows = {r["SELECT"]["tasks"]: [r["SELECT"]["input"], r["SELECT"]["requestBytes"],
+                r["LOCAL"]["input"], r["LOCAL"]["requestBytes"]]
+                for r in data["scenarios"].values() if "SELECT" in r}
+        if not {5, 20, 80, 160, 500} <= rows.keys():
+            raise ValueError("Missing selection probe")
+        return rows
+
+    current = probes(after)
+    for i in (0, 2):
+        if max(row[i] for row in current.values()) > current[5][i] + max(256, current[5][i] * .1):
+            raise ValueError("Unrelated growth exceeded tolerance")
+    return dict(units="Estimated tokens and serialized bytes. One obligation per chain. CPU and allocations are process deltas including checkpoint recovery. Verified requires compilation, approval, execution and trace checks.",
+        phaseFields="calls administrative p50 p95 max maxBytes input output schemaBytes contextBytes evidenceBytes".split(),
+        totalFields="blocks checkpoints productive calls input firstReviewEstimate rejected closed verified stop cpuMs allocatedBytes sessionBytes reusedSpans falseCompletion falseStagnation".split(),
+        probeFields="selectionTokens selectionBytes implementationTokens implementationBytes".split(),
+        before=run(before, False), after=run(after, True), probesBefore=probes(selection), probesAfter=current)
+
+
+def score(trx, probes_only=False):
     scenarios, calls, verified = {}, [], []
     for test in ET.parse(trx).iterfind(".//{*}UnitTestResult"):
         name = test.attrib["testName"].removeprefix("GnOuGo.Flow.Planning.Tests.")
@@ -62,6 +124,10 @@ def score(trx):
         observed = records("OBSERVED ")
         details = dict(test=test.attrib["outcome"], phases=phases(rows),
                        result=outcome or (observed[0] if len(observed) == 1 else observed or None))
+        for line in lines:
+            if line.startswith(("LOCAL ", "SELECT ")):
+                kind, count, size, tokens = line.split()
+                details[kind] = dict(tasks=int(count), requestBytes=int(size), input=int(tokens))
         if rows:
             details["total"] = summary(rows)
         if scale:
@@ -69,6 +135,7 @@ def score(trx):
                 raise ValueError(f"Incomplete measurement {name}")
             details.update(stop=scale["stop"], checkpoints=scale["checkpoints"],
                            finalReview=scale["status"], missingPredecessor=scale["missingPredecessor"])
+            details.update({key: value for key, value in scale.items() if key not in ("samples", "detail")})
             if passed and outcome:
                 verified.extend(rows)
                 details.update(falseCompletion=not outcome["verified"], falseStagnation=False,
@@ -78,6 +145,8 @@ def score(trx):
                 details["continuations"] = summary(drafts[1:])
         scenarios[name] = details
         calls.extend(rows)
+    if probes_only:
+        return dict(scenarios=scenarios)
     if not calls or not scenarios:
         raise ValueError("Missing scripted call measurements")
     return dict(tests=len(scenarios), failures=sum(row["test"] != "Passed" for row in scenarios.values()),
@@ -102,7 +171,7 @@ def probes(log):
         if current is not None and line.startswith("WIRE "):
             current.append(json.loads(line[5:]))
             calls.append(current[-1])
-    if len(local) != 3 or len(navigation) != 3 or any(len(n) < 3 for n in navigation.values()):
+    if not {"5", "50", "500"} <= local.keys() or len(navigation) != 3 or any(len(n) < 3 for n in navigation.values()):
         raise ValueError(f"Incomplete probe log {log}")
     return dict(local=local, navigation={key: dict(total=summary(rows), phases=phases(rows),
                 status="operation_selected", verified=None, contributions=0, boundOutputs=0, obligations=0)
@@ -187,13 +256,20 @@ def comparison(before, after):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("name", choices=("before", "after", "compare"))
+    parser.add_argument("name", choices=("before", "after", "compare", "scale", "compare-scale"))
     parser.add_argument("--summarize", action="store_true", help="use the saved TRX without executing tests")
     parser.add_argument("--probes", type=Path, help="detailed console log of the six separate presentation/navigation probes")
     parser.add_argument("--observations", type=Path, help="optional matched TRX with additional state observations")
     args = parser.parse_args()
     directory = Path("artifacts/local-planner")
     directory.mkdir(parents=True, exist_ok=True)
+    if args.name == "compare-scale":
+        captures = [score(directory / (name + ".trx")) for name in ("initial500", "scale")]
+        # A standalone probe TRX contains no dispatched calls.
+        captures.append(score(directory / "selectionBefore.trx", probes_only=True))
+        report = scale_comparison(*captures)
+        (directory / "scale-comparison.json").write_text(json.dumps(report, separators=(",", ":")) + "\n", encoding="utf-8")
+        raise SystemExit(0)
     if args.name == "compare":
         report = comparison(*(json.loads((directory / (name + ".json")).read_text(encoding="utf-8"))
                               for name in ("before", "after")))
@@ -201,10 +277,13 @@ if __name__ == "__main__":
         raise SystemExit(0)
     trx = directory / (args.name + ".trx")
     if not args.summarize:
-        subprocess.run(["dotnet", "test", "tests/GnOuGo.Flow.Planning.Tests", "-c", "Release", "-warnaserror",
-                        "-m:1", "--filter", "|".join("FullyQualifiedName~" + case for case in CASES),
+        cases = SCALE_CASES if args.name == "scale" else CASES
+        run = subprocess.run(["dotnet", "test", "tests/GnOuGo.Flow.Planning.Tests", "-c", "Release", "-warnaserror",
+                        "-m:1", "--filter", "|".join("FullyQualifiedName~" + case for case in cases),
                         "--logger", "trx;LogFileName=" + trx.name, "--results-directory", str(directory)],
-                       env=dict(os.environ, GNOUGO_OFFLINE_MEASURE="1"), check=True)
+                       env=dict(os.environ, GNOUGO_OFFLINE_MEASURE="1"), check=False)
+        if run.returncode and (args.name != "scale" or not trx.exists()):
+            run.check_returncode()
     report = score(trx)
     if args.observations:
         supplement(report, score(args.observations))
@@ -212,4 +291,4 @@ if __name__ == "__main__":
         report["probes"] = probes(args.probes)
     trx.with_suffix(".json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps({key: value for key, value in report.items() if key != "scenarios"}, indent=2))
-    raise SystemExit(1 if report["failures"] else 0)
+    raise SystemExit(1 if report["failures"] or not args.summarize and run.returncode else 0)
