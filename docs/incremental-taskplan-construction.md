@@ -156,6 +156,52 @@ retain all affected exports.
 The [offline qualification](adaptive-qualification.md)
 describes the tested dependency shapes and the limits of these measurements.
 
+## Review coverage and recovery
+
+Selection lists a page of surviving business results. The next page is an
+issued evidence address. The response schema offers only the displayed
+dependency IDs. On retrieval the host resolves the page against the accepted
+plan and its current checkpoints. An implementation choice retains the active
+block and its dependencies. Other producers remain available through their
+interface directory.
+
+Local review follows the applicable producer, scope, group and cleanup
+relationships. Global review covers the whole candidate. Both use the same
+ordered traversal and request builder. The builder starts with up to 160
+primary declarations and measures the complete wire request. It halves the
+span when needed. Each consumer includes its immediate producers. Ancestor
+controls, cleanup, scope exports, original obligations and public bindings
+remain visible. An outstanding finding travels with the actual declaration
+it cites, even if the primary span is split. The final span also shows the entry, public producers and
+counts by scope, phase and operation, including reads of the immediately
+preceding declaration. Counts describe declarations. The reviewer must
+assess meaning and paths and can ask for exact evidence.
+
+The candidate's existing review records hold the frozen context, authority,
+request identity and verdict. A span gives its half-open interval and the
+fingerprint of the preceding receipt. Each additional call goes through
+ordinary admission and recovery. Intermediate acceptance advances coverage
+only. Completion and approval replay the links, verify every receipt and
+require the union of reviewed task IDs to match the declared total. At global
+acceptance the host compares that set to the candidate. A missing, changed or
+stale link blocks approval. Historical single-review receipts have no span.
+
+After a correction the coordinator can retain a contiguous, unchanged prefix
+of a flat operation or value plan. It rechecks the original receipt, claims,
+baseline, sources, policy, contracts and exact current projection. Any change
+to that evidence stops prefix reuse. The final composition verdict always
+binds the corrected candidate. Complex control changes can require a wider
+recheck. This mechanism does not prove arbitrary global properties from counts.
+Wide mandatory interfaces or a single large interaction can still exceed the
+captured allowance and must fail closed.
+
+For new sessions, set `PlanningConstructionOptions.PhasePolicy` to
+`PlanningConstructionPhasePolicy.SmallContext()` before capture to use
+3,000/4,000 navigation, 6,000/8,000 drafting and patching, and 4,000/8,000
+review targets and maxima. Lower generation limits still apply. The existing
+general defaults and captured requests remain compatible. The 500-task
+offline runs use test capacity above the ordinary 64 calls and 300 total steps.
+
 ## Recovery and accounting
 
 An advance follows proven transitions through active selections, exact accepted

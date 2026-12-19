@@ -47,6 +47,12 @@ and competes for space in the measured request.
 The [offline comparison](adaptive-qualification.md)
 records the measured envelopes, failure cases and limits of scripted verification.
 
+Large business reviews continue in the same coordinator. The host checks a
+contiguous sequence of receipts and a final composition verdict against the
+compiled candidate. Each review shows actual bindings across its boundaries.
+An intermediate verdict cannot close a block or authorize an artifact. See
+[review coverage and recovery](incremental-taskplan-construction.md#review-coverage-and-recovery).
+
 ## Convergence audit at f3a02901
 
 The unit of work is an original obligation and its observable results. A business block owns one or more contributions. A technical step owns its selected contracts, scope and imports. The accepted TaskPlan, original sources, exact catalog versions and review journals remain authoritative. There is no independent executable plan in the prompt.

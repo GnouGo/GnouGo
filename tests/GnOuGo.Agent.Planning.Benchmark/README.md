@@ -20,6 +20,14 @@ planner and `python scripts/measure-incremental-planner.py after` after editing 
 Use `--summarize` to read a saved TRX. Per-case and per-phase measurements stay
 under `artifacts/local-planner`. This filter is independent of the frozen fixtures.
 
+Run `python scripts/measure-incremental-planner.py scale` for the offline
+coordinator, repair, recovery and growth tests. The full report is
+`artifacts/local-planner/scale.json`. The optional `compare-scale` command
+also needs the pre-change `initial500.trx` and `selectionBefore.trx` in that
+directory. It keeps baseline admission failures and rejects an unverified
+replacement. The selection probes measure projections only. The chain cases
+start with an empty plan, an indexed obligation and a known contract.
+
 ## Run the deterministic corpus
 
 From the repository root, run one repetition of each fixture. Fixture mode compiles the eight frozen TaskPlans with the production compiler and executes their variants against in-memory capabilities. It makes zero provider requests. The planning status is `compiled_fixture`. Progressive generation is measured separately in live runs.
