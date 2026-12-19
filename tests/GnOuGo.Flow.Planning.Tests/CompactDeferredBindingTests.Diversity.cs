@@ -377,6 +377,39 @@ public sealed partial class CompactDeferredBindingTests
             var size = PlanningRequestMeasurements.Measure(wireMenu, purpose, PlanningConstructionInputPolicy.EffectiveLimit(selection.Request, purpose));
             TestContext.Current.TestOutputHelper!.WriteLine($"WIDESELECTION {originals} {outputs} {size.EstimatedInputTokens} {size.InputLimit} " +
                 string.Join(" ", size.Components.Select(c => $"{c.Component}={c.SerializedBytes}")));
+            Assert.InRange(size.EstimatedInputTokens, 1, size.InputLimit);
+            if (originals > 1)
+            {
+                var displayed = PlanningRepairPatch.RequestContext(menu);
+                var directory = displayed["overallProgress"]!["requirementsDirectory"]!.AsArray();
+                var offered = OriginalContext(wireMenu)["overallProgress"]!["requirementsDirectory"]!.AsArray();
+                var texts = new HashSet<string>(StringComparer.Ordinal);
+                long maximum = 0;
+                Collect(wireMenu.Prompt);
+                for (var index = 0; index < directory.Count; index++)
+                {
+                    var page = directory[index]!.ToString();
+                    Assert.Contains(page, menu.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+                    Assert.Contains(offered[index]!.ToString(), wireMenu.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+                    var pageState = PlannerFixture.Clone(selection);
+                    PlanningConstruction.LoadEvidence(pageState, [page]);
+                    var restored = PlannerFixture.Clone(pageState);
+                    var next = PlanningCompactConstruction.SelectionRequest(restored);
+                    var issued = PlanningModelCalls.PrepareRequest(restored, purpose, next.Prompt, next.StructuredOutputSchema!.AsObject());
+                    Assert.Equal(originals, OriginalContext(issued)["remainingObligations"]!.AsArray().Count);
+                    Collect(issued.Prompt);
+                    maximum = Math.Max(maximum, ModelRequestAdmission.EstimateTokens(issued));
+                }
+                TestContext.Current.TestOutputHelper!.WriteLine($"WIDEFOLLOWUP {maximum}");
+                Assert.Equal(originals, texts.Count);
+                Assert.InRange(maximum, 1, size.InputLimit);
+
+                void Collect(string prompt)
+                {
+                    foreach (var original in selection.Requirements!.Outcomes)
+                        if (prompt.Contains(original.Description, StringComparison.Ordinal)) texts.Add(original.Id);
+                }
+            }
         }
         construction.Candidate = new() { Plan = plan, Hash = PlanningConstruction.Hash(plan), BaseHash = PlanningConstruction.Hash(state.Plan!),
             TaskIds = plan.Root.Tasks.Select(t => t.Id).ToList(),

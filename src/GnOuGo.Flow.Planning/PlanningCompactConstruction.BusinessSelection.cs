@@ -93,16 +93,16 @@ internal static partial class PlanningCompactConstruction
 
     internal static JsonObject SelectionContext(PlanningSession state) => SelectionContext(state, new SelectionFacts(state));
 
-    private static JsonObject SelectionContext(PlanningSession state, SelectionFacts facts)
+    private static JsonArray SelectionRequirements(PlanningSession state, string[] ids, bool paged)
     {
-        var ids = facts.RequirementIds;
         var requested = EvidenceRequirementIds(state);
         var shown = ids.Concat(requested).ToHashSet(StringComparer.Ordinal);
         var compact = State(state);
         var sources = ids.Length > 8
             ? compact.Sources.Where(source => source.Indexed).ToDictionary(source => source.Id, StringComparer.Ordinal) : null;
-        var focus = sources is null ? null : SelectionAnchor(state).Select(item => item.Id).Concat(requested).ToHashSet(StringComparer.Ordinal);
-        JsonNode Original(PlanningRequirement requirement)
+        var focus = sources is null ? null : paged && requested.Count > 0 ? requested :
+            SelectionAnchor(state).Select(item => item.Id).Concat(requested).ToHashSet(StringComparer.Ordinal);
+        JsonNode? Original(PlanningRequirement requirement)
         {
             var id = requirement.Id;
             var text = requirement.Description;
@@ -110,12 +110,18 @@ internal static partial class PlanningCompactConstruction
                 compact.RequirementSources.TryGetValue(id, out var links) && links.Count > 0 &&
                 links.All(link => sources.TryGetValue(link, out var source) && source.Version == PlanningGraphCompiler.Fingerprint(source.Text)) &&
                 string.Concat(links.Select(link => sources[link].Text)) == text)
-                return new JsonObject { ["id"] = id, ["evidence"] = List(links.Select(link => "source:" + link)) };
+                return paged ? null : new JsonObject { ["id"] = id, ["evidence"] = List(links.Select(link => "source:" + link)) };
             return new JsonObject { ["id"] = id, ["original"] = text };
         }
+        return new JsonArray(state.Requirements!.Outcomes.Where(item => shown.Contains(item.Id)).Select(Original).OfType<JsonNode>().ToArray());
+    }
+
+    private static JsonObject SelectionContext(PlanningSession state, SelectionFacts facts)
+    {
+        var ids = facts.RequirementIds;
         var context = new JsonObject
         {
-            ["requirements"] = new JsonArray(state.Requirements!.Outcomes.Where(item => shown.Contains(item.Id)).Select(Original).ToArray()),
+            ["requirements"] = SelectionRequirements(state, ids, paged: false),
             ["globalConstraints"] = new JsonArray(OriginalGlobalRows(state).OfType<JsonObject>().Select(row => (JsonNode)new JsonObject
                 { ["id"] = row["id"]!.DeepClone(), ["text"] = row["text"]!.DeepClone() }).ToArray()),
             ["remainingObligations"] = List(ids),
@@ -416,7 +422,13 @@ internal static partial class PlanningCompactConstruction
         var visibleClauses = context["evidence"]!.AsObject().Where(pair => pair.Value is JsonObject source && source["clauseUtf8Lengths"] is JsonArray)
             .SelectMany(pair => Enumerable.Range(0, pair.Value!["clauseUtf8Lengths"]!.AsArray().Count)
                 .Select(index => pair.Key + ":clause:" + index.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToHashSet(StringComparer.Ordinal);
-        var addresses = State(state).Sources.Where(source => source.Indexed).Select(source => "source:" + source.Id)
+        var compact = State(state);
+        var pages = context["overallProgress"]?["requirementsDirectory"] as JsonArray;
+        var shown = pages is null ? null : context["requirements"]!.AsArray()
+            .SelectMany(row => compact.RequirementSources.GetValueOrDefault(row!["id"]!.ToString()) ?? []).ToHashSet(StringComparer.Ordinal);
+        var addresses = compact.Sources.Where(source => source.Indexed &&
+                (shown is null || source.Kind != "requirement" || shown.Contains(source.Id))).Select(source => "source:" + source.Id)
+            .Concat((pages ?? []).Select(page => page!.ToString()))
             .Concat(ProgressEvidence(state, context).Order(StringComparer.Ordinal))
             .Where(address => !(address.StartsWith("source:", StringComparison.Ordinal) && context["originalPageClauseOrder"]?[address[7..]] is not null))
             .Where(address => !visibleClauses.Contains(address) && state.Construction!.Evidence?.ContainsKey(address) != true).Distinct(StringComparer.Ordinal).ToArray();

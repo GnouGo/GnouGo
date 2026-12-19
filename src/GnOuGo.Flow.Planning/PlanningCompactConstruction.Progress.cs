@@ -79,7 +79,28 @@ internal static partial class PlanningCompactConstruction
     {
         var facts = new SelectionFacts(state);
         var context = SelectionContext(state, facts);
-        return Request(SelectGuidance, context, SelectionSchema(state, facts, context), SelectPurpose);
+        var schema = SelectionSchema(state, facts, context);
+        var request = Request(SelectGuidance, context, schema, SelectPurpose);
+        if (context["overallProgress"]?["requirementsDirectory"] is null ||
+            context["requirements"] is not JsonArray rows || !rows.Any(row => row?["evidence"] is JsonArray)) return request;
+        var wire = PlanningModelCalls.PrepareRequest(state, SelectPurpose, request.Prompt, schema);
+        if (ModelRequestAdmission.EstimateTokens(wire) <= PlanningConstructionInputPolicy.EffectiveLimit(state.Request, SelectPurpose))
+            return request;
+
+        // Keep every remaining ID. Focus the requested originals and link
+        // back to the other pages using the existing evidence protocol.
+        context["requirements"] = SelectionRequirements(state, facts.RequirementIds, paged: true);
+        if (context.Remove("originalPageClauseOrder") && VisibleOriginalPageOrder(state, context) is { Count: > 0 } order)
+            context["originalPageClauseOrder"] = order;
+        var directory = new JsonArray();
+        for (var offset = 0; offset < state.Requirements!.Outcomes.Count;)
+        {
+            directory.Add("page:requirements:" + offset);
+            offset += RequirementPage(state, offset).Length;
+        }
+        context["overallProgress"]!["requirementsDirectory"] = directory;
+        return Request(SelectGuidance + " Read the offered requirement pages in original order for remaining IDs without text.",
+            context, SelectionSchema(state, facts, context), SelectPurpose);
     }
 
     internal static LLMRequest ImplementationRequest(PlanningSession state) => ImplementationRequest(state, null, null);

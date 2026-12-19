@@ -15,6 +15,13 @@ incremental = runpy.run_path(str(Path(__file__).with_name("measure-incremental-p
 
 
 class IncrementalScorecard(unittest.TestCase):
+    def test_selection_requires_admitted_followups(self):
+        case = dict(test="Passed", wideSelection=[50, 1, 3800, 4000])
+        for followup in (None, 4001):
+            case["wideFollowup"] = followup
+            with self.assertRaisesRegex(ValueError, "selection pages"):
+                incremental["qualification"](dict(scenarios={"Suite.CompositionProjection": case}))
+
     def test_scale_requires_review_execution_and_admission(self):
         case = dict(test="Passed", result=dict(status="approved", verified=True),
                     phases={}, rejected=1, finalReview="final_review")

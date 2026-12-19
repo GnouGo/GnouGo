@@ -69,7 +69,11 @@ def qualification(data):
         if "impact" in case:
             impacts.append(case["impact"])
         if "wideSelection" in case:
-            starts.append(case["wideSelection"])
+            originals, outputs, size, maximum = case["wideSelection"]
+            followup = case.get("wideFollowup")
+            if size > maximum or (followup or 0) > maximum or (originals > 1 and not followup):
+                raise ValueError(f"Incomplete or oversized selection pages {name}")
+            starts.append([originals, outputs, size, followup, maximum])
         if kind not in EXECUTION_CASES + ("DiverseReaders", "IndependentBatches", "InMemoryScale",
                                            "RepairPositions", "AdaptiveScale"):
             continue
@@ -105,7 +109,7 @@ def qualification(data):
                 nestedFields="tasks groups maximumInput".split(), nested=sorted(nested),
                 allSpanFields="tasks obligations outputs maximumInput".split(), allSpans=sorted(windows),
                 impactFields="tasks sharedSeedAffected firstBranchAffected".split(), impactProbes=sorted(impacts),
-                wideSelectionFields="obligations outputs input maximum fit".split(), wideSelection=sorted(starts))
+                wideSelectionFields="obligations outputs input maxFollowup maximum".split(), wideSelection=sorted(starts))
 
 
 def resource_baseline(capture):
@@ -217,8 +221,9 @@ def score(trx, probes_only=False):
             if line.startswith("IMPACT "):
                 details["impact"] = list(map(int, line.split()[1:]))
             if line.startswith("WIDESELECTION "):
-                counts = list(map(int, line.split()[1:5]))
-                details["wideSelection"] = [*counts, counts[2] <= counts[3]]
+                details["wideSelection"] = list(map(int, line.split()[1:5]))
+            if line.startswith("WIDEFOLLOWUP "):
+                details["wideFollowup"] = int(line.split()[1])
             if line.startswith(("LOCAL ", "SELECT ")):
                 kind, count, size, tokens = line.split()
                 details[kind] = dict(tasks=int(count), requestBytes=int(size), input=int(tokens))
