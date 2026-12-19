@@ -15,7 +15,7 @@ internal static class PlanningCommitments
 
     internal static PlanningCapability? Contract(PlanningSession state, string operation)
     {
-        var matches = Contracts(state).Where(c => TaskOperations.Describe(c).Id == operation).ToArray();
+        var matches = Contracts(state).Where(c => TaskOperations.Id(c) == operation).ToArray();
         return matches.Length == 1 && TaskOperations.Validate(matches[0]).Count == 0 ? matches[0] : null;
     }
 
@@ -60,7 +60,7 @@ internal static class PlanningCommitments
                 var contract = Contract(state, obligation.Operation);
                 if (final && contract is null)
                     Reject("/operation", "The exact committed operation is not unambiguously inspected. Inspect it before accepting the first TaskPlan. Inspected operation IDs: " +
-                        Names(Contracts(state).Where(c => TaskOperations.Validate(c).Count == 0).Select(c => TaskOperations.Describe(c).Id)));
+                        Names(Contracts(state).Where(c => TaskOperations.Validate(c).Count == 0).Select(c => TaskOperations.Id(c))));
                 if (contract is not null && obligation.Result is { } committed && !string.IsNullOrWhiteSpace(committed.Port) &&
                     TaskOperations.Describe(contract).Outputs.Count(p => p.Name == committed.Port) != 1)
                     Reject("/result/port", "The result port is not declared by the inspected operation. Declared result ports: " +

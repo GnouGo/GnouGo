@@ -439,8 +439,8 @@ internal static partial class PlanningConstruction
             new KeyValuePair<string, JsonNode?>(pair.Key, Set(pair.Value)))),
         ["globalSources"] = Set(state.Construction.Compact.GlobalSourceIds),
         ["contracts"] = new JsonArray((state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
-            .Where(capability => state.Construction.Compact.CurrentStep!.OperationIds.Contains(TaskOperations.Describe(capability).Id, StringComparer.Ordinal))
-            .Select(capability => new { Id = TaskOperations.Describe(capability).Id, capability.Version,
+            .Where(capability => state.Construction.Compact.CurrentStep!.OperationIds.Contains(TaskOperations.Id(capability), StringComparer.Ordinal))
+            .Select(capability => new { Id = TaskOperations.Id(capability), capability.Version,
                 Hash = DefectHash(Node(capability, PlanningJsonContext.Default.PlanningCapability)) })
             .Distinct().OrderBy(contract => contract.Id, StringComparer.Ordinal).ThenBy(contract => contract.Version, StringComparer.Ordinal).ThenBy(contract => contract.Hash, StringComparer.Ordinal)
             .Select(contract => (JsonNode)new JsonObject { ["id"] = contract.Id, ["version"] = contract.Version, ["hash"] = contract.Hash }).ToArray())

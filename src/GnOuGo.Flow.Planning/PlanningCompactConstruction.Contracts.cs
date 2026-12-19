@@ -253,7 +253,7 @@ internal static partial class PlanningCompactConstruction
             bool shown;
             try
             {
-                if ((state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved).Any(contract => TaskOperations.Describe(contract).Id == operation.Id) &&
+                if ((state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved).Any(contract => TaskOperations.Id(contract) == operation.Id) &&
                     ExactContract(state, operation.Id).Version != operation.Version) return null;
                 var original = OperationDescription(state, operation.Id, operation.Version, identity, 0);
                 shown = complete && original["next"] is null && original["text"]?.ToString() == description &&
@@ -387,7 +387,7 @@ internal static partial class PlanningCompactConstruction
     }
 
     private static PlanningCapability? FindContract(PlanningSession state, string operation, string? version = null) =>
-        UniqueAllowedContract(state, RetainedContracts(state).Where(c => TaskOperations.Describe(c).Id == operation &&
+        UniqueAllowedContract(state, RetainedContracts(state).Where(c => TaskOperations.Id(c) == operation &&
             (version is null || c.Version == version)));
 
     private static PlanningCapability ExactContract(PlanningSession state, string operation, string? version = null)
@@ -518,7 +518,7 @@ internal static partial class PlanningCompactConstruction
             }
         }
         return selected.Any(id => accepted.Tasks.TryGetValue(id, out var site) && site.Task.Kind == "operation" &&
-            site.Task.Operation == TaskOperations.Describe(capability).Id &&
+            site.Task.Operation == TaskOperations.Id(capability) &&
             ContractHash(ExactContract(state, site.Task.Operation)) == ContractHash(capability));
     }
 

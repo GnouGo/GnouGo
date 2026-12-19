@@ -528,7 +528,7 @@ internal static class PlanningProgress
             .ToHashSet(StringComparer.Ordinal);
         if (selectedOperations.Count > 0)
         {
-            foreach (var group in PlanningCompactConstruction.RetainedContracts(state).ToLookup(capability => TaskOperations.Describe(capability).Id))
+            foreach (var group in PlanningCompactConstruction.RetainedContracts(state).ToLookup(capability => TaskOperations.Id(capability)))
                 if (selectedOperations.Contains(group.Key) && PlanningCompactConstruction.UniqueAllowedContract(state, group) is { } capability)
                     evidence.Add("contract:" + Hash(JsonSerializer.SerializeToNode(capability, PlanningJsonContext.Default.PlanningCapability)!));
         }

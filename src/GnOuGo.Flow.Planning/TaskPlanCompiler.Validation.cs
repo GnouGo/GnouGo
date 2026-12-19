@@ -341,7 +341,7 @@ public sealed partial class TaskPlanCompiler
                     else scope.Blocked.Add(("output", task.Id, "*"));
                     break;
                 case "operation":
-                    var matches = _catalog.Capabilities.Where(c => TaskOperations.Describe(c).Id == task.Operation).ToArray();
+                    var matches = _catalog.Capabilities.Where(c => TaskOperations.Id(c) == task.Operation).ToArray();
                     if (matches.Length != 1) { findings.Add(new("TASK_OPERATION_UNKNOWN", path + "/operation", "Select one issued, unambiguous operation.")); scope.Blocked.Add(("output", task.Id, "*")); break; }
                     var capability = matches[0];
                     if (TaskOperations.Validate(capability).Count > 0) { scope.Blocked.Add(("output", task.Id, "*")); break; }

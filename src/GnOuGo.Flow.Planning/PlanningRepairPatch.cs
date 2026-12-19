@@ -152,7 +152,7 @@ internal static class PlanningRepairPatch
                         schema = TypedValue(path) ?? schema;
                     if (path.Split('/') is ["", "tasks", var id, "inputs", var name] && symbols.Tasks.TryGetValue(id, out var task))
                     {
-                        var contracts = state.Catalog!.Capabilities.Where(c => TaskOperations.Describe(c).Id == task.Task.Operation).ToArray();
+                        var contracts = state.Catalog!.Capabilities.Where(c => TaskOperations.Id(c) == task.Task.Operation).ToArray();
                         if (contracts.Length == 1 && TaskOperations.Describe(contracts[0]).Inputs.SingleOrDefault(p => p.Name == name) is { } port)
                             schema = PlanningBindingSchemas.ForOperation(contracts[0], port, definitions, constrainResult: true);
                         if (TaskPlanRevisions.RemovableInput(task.Task, name, state.Catalog)) actions.Add("remove");
@@ -193,7 +193,7 @@ internal static class PlanningRepairPatch
                     "objective" => PlanningSchemas.Ref("goal"),
                     "operation" => PlanningSchemas.Enum(state.Catalog!.Capabilities.Concat(state.Discovery.Resolved)
                         .Where(c => state.Catalog.AllowedStepTypes.Contains(c.StepType) && !state.Catalog.Policy.DeniedCapabilityIds.Contains(c.Id) && TaskOperations.Validate(c).Count == 0)
-                        .Select(c => TaskOperations.Describe(c).Id).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()),
+                        .Select(c => TaskOperations.Id(c)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()),
                     "group" => PlanningSchemas.Enum(plan.Groups.Select(g => g.Id).ToArray()),
                     "dependsOn" => symbols.DependencyTargets(ownerId) is { Count: > 0 } targets
                         ? PlanningSchemas.Array(PlanningSchemas.Enum(targets.ToArray()), 0, targets.Count)
@@ -239,7 +239,7 @@ internal static class PlanningRepairPatch
                 t.Task.Inputs.Count(i => location == "/tasks/" + t.Task.Id + "/inputs/" + i.Name) == 1).ToArray();
             if (consumers.Length != 1) return null;
             var consumer = consumers[0].Task;
-            var contracts = state.Catalog!.Capabilities.Where(c => TaskOperations.Describe(c).Id == consumer.Operation).ToArray();
+            var contracts = state.Catalog!.Capabilities.Where(c => TaskOperations.Id(c) == consumer.Operation).ToArray();
             if (contracts.Length != 1) return null;
             var ports = TaskOperations.Describe(contracts[0]).Inputs.Where(p => location == "/tasks/" + consumer.Id + "/inputs/" + p.Name).ToArray();
             if (ports.Length != 1 || ports[0].Path.Count == 0) return null;

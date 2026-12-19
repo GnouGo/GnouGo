@@ -464,7 +464,7 @@ public sealed partial class HybridWorkflowPlanner
             PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/binding", "Bind only exact operations within this business fragment's captured allowance and selected group authority.");
         foreach (var operation in operations)
         {
-            var retained = PlanningCompactConstruction.RetainedContracts(state).Where(c => TaskOperations.Describe(c).Id == operation).ToArray();
+            var retained = PlanningCompactConstruction.RetainedContracts(state).Where(c => TaskOperations.Id(c) == operation).ToArray();
             if (retained.Length != 0)
             {
                 if (PlanningCompactConstruction.UniqueAllowedContract(state, retained) is null)

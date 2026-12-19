@@ -208,10 +208,10 @@ internal static partial class PlanningCompactConstruction
         var resolved = candidates.All(candidate => candidate.SourceId == "runtime");
         if (resolved)
             candidates = BindableDescriptors(state, KnownOperationContracts(state)
-                .ToDictionary(contract => TaskOperations.Describe(contract).Id, StringComparer.Ordinal)).ToArray();
+                .ToDictionary(contract => TaskOperations.Id(contract), StringComparer.Ordinal)).ToArray();
         if (candidates.Length == 0) return null;
         var retained = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
-            .ToLookup(contract => TaskOperations.Describe(contract).Id, StringComparer.Ordinal);
+            .ToLookup(contract => TaskOperations.Id(contract), StringComparer.Ordinal);
         var unique = candidates.GroupBy(candidate => candidate.Name, StringComparer.Ordinal)
             .Where(group => group.Count() == 1).Select(group => group.First())
             .Where(candidate => candidate.SourceId != "runtime" &&
@@ -576,7 +576,7 @@ internal static partial class PlanningCompactConstruction
         var matches = new JsonArray();
         foreach (var contract in KnownOperationContracts(state))
         {
-            var id = TaskOperations.Describe(contract).Id;
+            var id = TaskOperations.Id(contract);
             if (!candidates.TryGetValue((id, contract.Version), out var candidate) || !CanBindDescriptor(state, contract, candidate)) continue;
             var address = "contract:" + ContractIdentity(id, contract.Version);
             if (state.Construction!.Evidence?.ContainsKey(address) == true) continue;

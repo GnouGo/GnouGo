@@ -26,6 +26,9 @@ public static class TaskOperations
         return false;
     }
 
+    // Identity lookups need neither schema copies nor materialized ports.
+    internal static string Id(PlanningCapability capability) => capability.Operation is { } mapped ? mapped.Id : capability.Id;
+
     public static PlanningOperation Describe(PlanningCapability capability) => capability.Operation ?? new()
     {
         Id = capability.Id, Version = capability.Version, Description = capability.Description,

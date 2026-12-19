@@ -192,7 +192,7 @@ internal static class PlanningRepairContext
         if (state.Diagnostics.Any(d => d.Required && d.Code == "TASK_ARTIFACT_BINDING" && state.RevisionScope.Contains(d.Location)))
         {
             var allowed = PlanningStructuralRepair.Catalog(state).Capabilities
-                .ToDictionary(capability => TaskOperations.Describe(capability).Id, StringComparer.Ordinal);
+                .ToDictionary(capability => TaskOperations.Id(capability), StringComparer.Ordinal);
             var availablePorts = scopeNodes.SelectMany(scope => scope!["availablePorts"]!.AsArray());
             var bytes = 0;
             foreach (var row in taskNodes.Concat(availablePorts).OfType<JsonObject>())
@@ -253,7 +253,7 @@ internal static class PlanningRepairContext
     internal static IEnumerable<string> Ports(PlanTask task, PlanningSession state)
     {
         if (task.Kind == "transform") return task.ResultType?.Fields.Select(f => f.Name) ?? [];
-        if (task.Kind == "operation") return state.Catalog!.Capabilities.Concat(state.Discovery.Resolved).FirstOrDefault(c => TaskOperations.Describe(c).Id == task.Operation) is { } cap
+        if (task.Kind == "operation") return state.Catalog!.Capabilities.Concat(state.Discovery.Resolved).FirstOrDefault(c => TaskOperations.Id(c) == task.Operation) is { } cap
             ? TaskOperations.Describe(cap).Outputs.Select(o => o.Name) : [];
         if (task.Kind == "value") return task.Outputs.Select(o => o.Name);
         return (task.Body?.Outputs.Select(o => o.Name) ?? []).Concat(task.Branches.SelectMany(b => b.Outputs.Select(o => o.Name))).Distinct(StringComparer.Ordinal);

@@ -294,7 +294,7 @@ internal static class PlanningSchemas
             ? TaskPlanRevisions.Tasks(state.Plan!).Where(t => t.Kind == "operation").Select(t => t.Operation).ToHashSet(StringComparer.Ordinal) : null;
         var resolved = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved).DistinctBy(c => (c.Id, c.Version))
             .Where(c => state.Catalog!.AllowedStepTypes.Contains(c.StepType) && !state.Catalog.Policy.DeniedCapabilityIds.Contains(c.Id))
-            .GroupBy(c => TaskOperations.Describe(c).Id, StringComparer.Ordinal).Where(g => g.Count() == 1 && TaskOperations.Validate(g.First()).Count == 0)
+            .GroupBy(c => TaskOperations.Id(c), StringComparer.Ordinal).Where(g => g.Count() == 1 && TaskOperations.Validate(g.First()).Count == 0)
             .Select(group => (Capability: group.First(), Operation: PlanningCapabilityArguments.Editable(group.First())))
             .Where(item => fixedOperations is null || fixedOperations.Contains(item.Operation.Id))
             .OrderBy(item => item.Operation.Id, StringComparer.Ordinal);

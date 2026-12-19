@@ -10,8 +10,8 @@ internal static partial class PlanningConstruction
     {
         foreach (var operation in TaskPlanRevisions.Tasks(plan).Select(task => task.Operation).OfType<string>().Distinct(StringComparer.Ordinal))
         {
-            if (state.Catalog!.Capabilities.Any(capability => TaskOperations.Describe(capability).Id == operation)) continue;
-            var matches = state.Discovery.Resolved.Where(capability => TaskOperations.Describe(capability).Id == operation)
+            if (state.Catalog!.Capabilities.Any(capability => TaskOperations.Id(capability) == operation)) continue;
+            var matches = state.Discovery.Resolved.Where(capability => TaskOperations.Id(capability) == operation)
                 .DistinctBy(capability => (capability.Id, capability.Version)).ToArray();
             if (matches.Length == 1) state.Catalog.Capabilities.Add(matches[0]);
         }

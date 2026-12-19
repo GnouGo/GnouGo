@@ -345,9 +345,9 @@ internal static partial class PlanningCompactConstruction
     // Selection reuses exact cached contracts, not descriptor-only discoveries.
     // Pages are derived from current identities; no new cursor or cache is retained.
     private static IEnumerable<PlanningCapability> KnownOperationContracts(PlanningSession state) => RetainedContracts(state)
-            .GroupBy(capability => TaskOperations.Describe(capability).Id, StringComparer.Ordinal)
+            .GroupBy(capability => TaskOperations.Id(capability), StringComparer.Ordinal)
             .Select(group => UniqueAllowedContract(state, group)).OfType<PlanningCapability>()
-            .OrderBy(capability => TaskOperations.Describe(capability).Id, StringComparer.Ordinal);
+            .OrderBy(capability => TaskOperations.Id(capability), StringComparer.Ordinal);
 
     private static List<(string Address, JsonObject Page)> KnownOperationPages(PlanningSession state, PlanningCapability[]? contracts = null)
     {

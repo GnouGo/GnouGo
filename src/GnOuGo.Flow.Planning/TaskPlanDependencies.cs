@@ -20,7 +20,7 @@ internal sealed class TaskPlanDependencies
         _symbols = symbols;
         var calls = symbols.Tasks.Values.Where(site => site.Task.Group is not null)
             .ToLookup(site => site.Task.Group!, site => site.Task.Id, StringComparer.Ordinal);
-        var contracts = catalog?.Capabilities.ToLookup(c => TaskOperations.Describe(c).Id, StringComparer.Ordinal);
+        var contracts = catalog?.Capabilities.ToLookup(c => TaskOperations.Id(c), StringComparer.Ordinal);
         foreach (var (task, scope) in symbols.Tasks.Values)
         {
             var contract = task.Operation is { } op ? contracts?[op].FirstOrDefault() : null;
