@@ -138,6 +138,7 @@ public sealed class CompactIntentIndexingTests
         Assert.Equal("measurements", Assert.Single(state.Requirements!.Outputs!).Name);
         Assert.True(PlanningCompactConstruction.SourcesComplete(state));
         Assert.Equal(2, state.ModelCalls);
+        TestRuntime.Observe(state);
     }
 
     [Fact]

@@ -126,6 +126,7 @@ public sealed class IncrementalRepairTests
         Assert.Equal(["left", "right", "check"], state.Plan!.Root.Tasks.Single(task => task.Id == "join").DependsOn);
         Assert.Equal(2, state.Plan.Root.Tasks[0].Outputs[0].Value.Items[1].Number);
         Assert.Equal(9, new TaskPlanSymbols(state.Plan).Tasks.Count);
+        TestRuntime.Observe(state);
 
         async Task Correct(string target, string reason, int kept, int reused)
         {

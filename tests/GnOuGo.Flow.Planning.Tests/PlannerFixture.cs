@@ -105,6 +105,25 @@ internal sealed class TestRuntime : IPlanningRuntime, IPlanningConstructionAdmis
         return Task.FromResult(response);
     }
 
+    internal static void Observe(PlanningSession state, bool? verified = null, int? rejectedRepairs = null)
+    {
+        if (Environment.GetEnvironmentVariable("GNOUGO_OFFLINE_MEASURE") != "1") return;
+        var construction = state.Construction;
+        var measurements = state.RequestMeasurements;
+        TestContext.Current.TestOutputHelper!.WriteLine("OBSERVED " + JsonSerializer.Serialize(new
+        {
+            status = state.Status, verified, diagnostics = state.Diagnostics.Select(d => d.Code).ToArray(),
+            contributions = construction?.Checkpoints.Count(c => c.Progress?.NewBehaviors > 0),
+            obligations = construction?.Requirements.Count(r => r.Status == "closed"),
+            declaredBindings = state.Plan?.Root.Outputs.Count, boundOutputs = verified == true ? state.Plan?.Root.Outputs.Count : null,
+            invalidated = construction?.Checkpoints.Count(c => c.InvalidatedTaskIds.Count != 0),
+            invalidations = construction?.Invalidations.Count, repairs = state.ReplanAttempts, rejectedRepairs,
+            admissionFailures = measurements?.Count(m => m.Admission != "admitted"),
+            longestWithoutProgress = measurements?.SelectMany(m => m.Transitions ?? [])
+                .Select(t => t.NonProductiveModelCalls).DefaultIfEmpty().Max()
+        }));
+    }
+
     // Measure the exact request and the post-alias scripted response. Never
     // export the prompt, evidence, session IDs or receipts to the scorecard.
     private readonly HashSet<string> _seenEvidence = new(StringComparer.Ordinal);
@@ -125,10 +144,11 @@ internal sealed class TestRuntime : IPlanningRuntime, IPlanningConstructionAdmis
         var administrative = result?["evidenceRequests"] is JsonArray { Count: > 0 } or JsonObject ||
             result?["action"]?["kind"]?.ToString() == "evidence" || (result?["step"] ?? result?["binding"])?["kind"]?.ToString() == "navigate";
         var components = measured.Components.ToDictionary(part => part.Component, part => part.SerializedBytes);
+        var outputBytes = System.Text.Encoding.UTF8.GetByteCount(result?.ToJsonString() ?? response.Text ?? "");
         TestContext.Current.TestOutputHelper!.WriteLine("WIRE " + JsonSerializer.Serialize(new
         {
             phase = purpose, input = measured.EstimatedInputTokens, bytes = measured.CompleteRequestBytes, components,
-            outputBytes = System.Text.Encoding.UTF8.GetByteCount(result?.ToJsonString() ?? response.Text ?? ""),
+            outputBytes, output = ModelRequestAdmission.EstimateTokens(outputBytes) - ModelRequestAdmission.EstimateTokens(0),
             outputLimit = request.MaxTokens, repeated, administrative
         }));
     }

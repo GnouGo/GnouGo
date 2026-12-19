@@ -98,6 +98,7 @@ public sealed class GlobalReviewedInstructionRepairTests
         {
             Assert.Contains(state.Diagnostics, diagnostic => diagnostic.Code == "BUSINESS_REVIEW_REQUIRED");
             Assert.Null(state.Construction!.Candidate!.AuthorizedPaths);
+            TestRuntime.Observe(state);
             return;
         }
         Assert.Contains(state.Diagnostics, diagnostic => diagnostic.Code == "CONSTRUCTION_BUSINESS_REVIEW");
@@ -163,6 +164,7 @@ public sealed class GlobalReviewedInstructionRepairTests
             LlmDefaults = new() { Model = "deterministic" } }.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject { ["x"] = 7 }, PlannerFixture.Ct);
         Assert.True(result.Success, result.Error?.Message);
         Assert.Equal(1, calls); Assert.Equal(1, model.Calls);
+        TestRuntime.Observe(state, verified: true, rejectedRepairs: 0);
     }
 
     [Theory]

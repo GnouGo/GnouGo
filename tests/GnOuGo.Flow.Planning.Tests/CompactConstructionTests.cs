@@ -150,6 +150,7 @@ public sealed class CompactConstructionTests
         Assert.DoesNotContain("operationDirectory", runtime.Calls[^1].Prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("\"request\":", runtime.Calls[^1].Prompt, StringComparison.Ordinal);
         Assert.Null(runtime.Calls[1].StructuredOutputSchema!["$defs"]?["task"]);
+        TestRuntime.Observe(state);
     }
 
     [Fact]
@@ -233,6 +234,7 @@ public sealed class CompactConstructionTests
         var resumed = await planner.AdvanceAsync(saved, new() { ExpectedRevision = saved.Revision }, recovery, PlannerFixture.Ct);
         Assert.Equal(issued, JsonSerializer.Serialize(Assert.Single(recovery.Calls), PlanningJsonContext.Default.LLMRequest));
         Assert.Equal(count, resumed.ModelCalls);
+        TestRuntime.Observe(resumed);
         Assert.NotNull(resumed.Construction!.Compact!.CurrentStep);
     }
 
@@ -261,6 +263,7 @@ public sealed class CompactConstructionTests
         var resumed = await planner.AdvanceAsync(saved, new() { ExpectedRevision = saved.Revision }, recovery, PlannerFixture.Ct);
         Assert.Equal(issued, JsonSerializer.Serialize(Assert.Single(recovery.Calls), PlanningJsonContext.Default.LLMRequest));
         Assert.Equal(count, resumed.ModelCalls);
+        TestRuntime.Observe(resumed);
         Assert.Equal(saved.Construction!.IssuedBaseHash, resumed.Construction!.Candidate!.BaseHash);
         Assert.Equal(saved.Construction.Compact!.CurrentStep!.Scope, resumed.Construction.Candidate.Extension.Scope);
         Assert.Empty(resumed.Construction.Candidate.Diagnostics);
@@ -417,6 +420,7 @@ public sealed class CompactConstructionTests
         Assert.Equal("Hello again", corrected.Plan.Root.Tasks.Single().Outputs.Single().Value.Text);
         Assert.DoesNotContain(corrected.Diagnostics, finding => finding.Code == "REPLAN_NO_PROGRESS");
         Assert.Null(corrected.LastRejectedRepair);
+        TestRuntime.Observe(state, rejectedRepairs: runtime.Calls.Count - 1);
     }
 
     [Fact]

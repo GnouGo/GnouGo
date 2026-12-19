@@ -102,6 +102,7 @@ public sealed class FocusedDiscoveryTests
         Assert.Equal("capability_gap", Assert.Single(state.PendingQuestions!).Id);
         Assert.Contains(state.Diagnostics, issue => issue.Code == "DISCOVERY_CAPABILITY_GAP");
         Assert.Empty(state.Construction!.Checkpoints);
+        TestRuntime.Observe(state);
     }
 
     [Fact]
@@ -598,6 +599,7 @@ public sealed class FocusedDiscoveryTests
         Assert.Equal(count, state.Discovery.Pages.SelectMany(p => p.Capabilities).Select(c => c.Id).Distinct().Count());
         Assert.Single(state.Discovery.Pages.Select(page => page.SnapshotVersion).Distinct());
         TestContext.Current.TestOutputHelper!.WriteLine($"COLD {count} {turns} {state.Discovery.Pages.Count}");
+        TestRuntime.Observe(state);
     }
 
     internal static (PlanningSession State, TestRuntime Runtime) Ready(Source source)

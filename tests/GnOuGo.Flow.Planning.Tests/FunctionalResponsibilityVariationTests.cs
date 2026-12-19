@@ -166,6 +166,7 @@ public sealed class FunctionalResponsibilityVariationTests
             Assert.Equal(2 * input, double.Parse(outputs["result"]!.ToJsonString(), CultureInfo.InvariantCulture));
             Assert.Equal(layout == "coarse" ? new[] { "double", "reset" } : ["identity", "sum", "reset"], calls);
         }
+        TestRuntime.Observe(state, verified: true);
 
         void Register(string server, string method, JsonNode schema, Func<JsonNode?, double> calculate)
         {
