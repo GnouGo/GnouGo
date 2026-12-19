@@ -62,11 +62,12 @@ internal static class PlanningBusinessReviewPresentation
         {
             if (actions[index] is not JsonObject action) { previous = null; continue; }
             if (previous is not null && action["id"] is JsonValue id && JsonNode.DeepEquals(id, action["evidence"]) &&
-                action["arguments"] is JsonArray arguments && arguments.All(item => item?["value"] is JsonArray { Count: 3 } value &&
-                    value[0]?.ToString() == "output" && value[1] is JsonValue))
+                action["arguments"] is JsonArray arguments)
             {
                 var row = new JsonArray(id.DeepClone());
-                foreach (var argument in arguments) row.Add(argument!["value"]![1]!.DeepClone());
+                if (arguments.All(item => item?["value"] is JsonArray { Count: 3 } value &&
+                    value[0]?.ToString() == "output" && value[1] is JsonValue))
+                    foreach (var argument in arguments) row.Add(argument!["value"]![1]!.DeepClone());
                 if (JsonNode.DeepEquals(action, ExpandAction(previous, row)))
                 {
                     var prior = actions[index - 1] is JsonArray priorRow ? priorRow[0] : previous["id"];
@@ -85,9 +86,10 @@ internal static class PlanningBusinessReviewPresentation
     private static JsonObject? ExpandAction(JsonObject? previous, JsonArray row)
     {
         if (previous?.DeepClone() is not JsonObject action || action["arguments"] is not JsonArray arguments ||
-            row.Count != arguments.Count + 1 || row[0] is not JsonValue id || !id.TryGetValue<string>(out _)) return null;
+            row.Count != 1 && row.Count != arguments.Count + 1 || row[0] is not JsonValue id || !id.TryGetValue<string>(out _)) return null;
         action["id"] = id.DeepClone();
         action["evidence"] = id.DeepClone();
+        if (row.Count == 1) return action;
         for (var i = 0; i < arguments.Count; i++)
         {
             if (arguments[i]?["value"] is not JsonArray { Count: 3 } value || value[0]?.ToString() != "output") return null;

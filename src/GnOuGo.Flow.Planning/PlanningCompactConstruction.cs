@@ -13,9 +13,19 @@ internal static partial class PlanningCompactConstruction
     // Keep room for the final business review throughout construction.
     internal static int RequiredReviewCalls(PlanningSession state)
     {
-        if (state.Construction?.Candidate is not { } candidate) return 1;
-        if (candidate.Extension.Complete) return candidate.BusinessReviewed ? 0 : 1;
-        return HybridWorkflowPlanner.NeedsBusinessReview(state, candidate) && !candidate.BusinessReviewed ? 2 : 1;
+        var candidate = state.Construction?.Candidate;
+        if (candidate is { Extension.Complete: true, BusinessReviewed: true }) return 0;
+        // Reserve the known minimum. Further splits depend on the complete
+        // serialized request and remain subject to ordinary per-call admission.
+        var remaining = (candidate?.Plan ?? state.Plan)?.Root.Tasks.Count ?? 0;
+        if (candidate is { Extension.Complete: true } &&
+            candidate.Reviews.LastOrDefault(row => row["outcome"]?.ToString() == "ok" &&
+                row["purpose"]?.ToString() == PlanningConstruction.GlobalPurpose &&
+                row["candidateHash"]?.ToString() == candidate.Hash)?["context"]?["verification"] is JsonObject window)
+            remaining = window["total"]!.GetValue<int>() - window["end"]!.GetValue<int>();
+        var global = 1 + Math.Max(0, remaining - 1) / PlanningBusinessProjection.ReviewPageSize;
+        return candidate is { Extension.Complete: false, BusinessReviewed: false } &&
+            HybridWorkflowPlanner.NeedsBusinessReview(state, candidate) ? global + 1 : global;
     }
 
     internal static readonly string IterationCapacityGuidance = FormattableString.Invariant(
