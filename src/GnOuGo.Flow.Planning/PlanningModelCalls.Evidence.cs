@@ -72,6 +72,7 @@ internal static partial class PlanningModelCalls
         if (context["verification"] is JsonObject window)
         {
             Field(window, "first", "task"); Field(window, "last", "task");
+            foreach (var tally in (window["tallies"] as JsonArray ?? []).OfType<JsonObject>()) Field(tally, "at", "task");
             foreach (var group in (window["composition"] as JsonArray ?? []).OfType<JsonObject>()) Field(group, "scope", "scope");
         }
         foreach (var action in (context["actions"] as JsonArray ?? []).OfType<JsonObject>())

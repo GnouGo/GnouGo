@@ -86,7 +86,7 @@ public sealed partial class HybridWorkflowPlanner
         }
     }
 
-    private static (JsonObject Context, LLMRequest Request) ReviewRequest(PlanningSession state, bool global, JsonObject context)
+    internal static (JsonObject Context, LLMRequest Request) ReviewRequest(PlanningSession state, bool global, JsonObject context)
     {
         var candidate = state.Construction!.Candidate!;
         context.Remove("interpretationReconsideration");
@@ -101,7 +101,8 @@ public sealed partial class HybridWorkflowPlanner
         var instructions = global ? PlanningPromptPresentation.PresentDeliveryChannelGuidance(BusinessReviewInstructions) : BusinessReviewInstructions;
         if (context["verification"] is JsonObject window)
             instructions += "\nReview the ordered span [offset,end) from first through last and its connections. Supporting actions may repeat. " +
-                "Other actions have separate reviews. Check actual bindings, prior effects, ordering, guards, failure and cleanup against all applicable originals. " +
+                "Check bindings including public returns from these producers, effects, order, guards, failure and cleanup against all applicable originals. " +
+                (window["tallies"] is null ? "" : "Each tally covers all declarations sharing the scope, phase, kind, operation and group of action at. It appears once, with the first such action. readsPrevious counts actual reads of the immediately previous declaration. ") +
                 (window["composition"] is null ? "An ok verifies only this span. Defer whole-workflow closure to composition." :
                 "Now check composition and delivery across the verified spans. Counts cover declarations, not executions. readsPrevious counts tasks reading the immediately preceding declaration. Reject incompatible totals, connections or paths. Request evidence for uncertain interactions.");
         if (context["claims"]?["completeBlock"]?.GetValue<bool>() == true)
@@ -469,7 +470,13 @@ public sealed partial class HybridWorkflowPlanner
         if (final["context"]?["verification"] is not JsonObject window) return true;
         if (window["composition"] is not JsonArray || !JsonNode.DeepEquals(window["end"], window["total"])) return false;
         var covered = new HashSet<string>(StringComparer.Ordinal);
-        void Include(JsonObject row) => covered.UnionWith(row["context"]!["actions"]!.AsArray().Select(action => action!["id"]!.ToString()));
+        var totals = window["composition"]![0]!;
+        var tallies = new List<JsonObject>();
+        void Include(JsonObject row)
+        {
+            covered.UnionWith(row["context"]!["actions"]!.AsArray().Select(action => action!["id"]!.ToString()));
+            if (row["context"]!["verification"]?["tallies"] is JsonArray rows) tallies.AddRange(rows.OfType<JsonObject>());
+        }
         Include(final);
         var index = reviews.Count;
         while (index > 0 && !ReferenceEquals(reviews[--index], final)) { }
@@ -489,6 +496,9 @@ public sealed partial class HybridWorkflowPlanner
         }
         if (window["prior"] is not null || window["offset"]!.GetValue<int>() != 0 ||
             covered.Count != window["total"]!.GetValue<int>()) return false;
+        if (totals["classes"] is JsonValue classes &&
+            (tallies.Count != classes.GetValue<int>() || tallies.Sum(t => t["count"]!.GetValue<int>()) != covered.Count ||
+             tallies.Sum(t => t["readsPrevious"]!.GetValue<int>()) != totals["readsPrevious"]!.GetValue<int>())) return false;
         if (record)
         {
             if (final["purpose"]!.ToString() == PlanningConstruction.GlobalPurpose &&
@@ -582,7 +592,7 @@ public sealed partial class HybridWorkflowPlanner
     private static JsonArray BusinessContracts(PlanningSession state)
     {
         var operations = TaskPlanRevisions.Tasks(state.Construction!.Candidate!.Plan).Select(task => task.Operation).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        return new((state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved).Where(capability => operations.Contains(TaskOperations.Describe(capability).Id))
+        return new((state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved).Where(capability => operations.Contains(TaskOperations.Id(capability)))
             .DistinctBy(capability => (capability.Id, capability.Version)).OrderBy(capability => capability.Id, StringComparer.Ordinal).ThenBy(capability => capability.Version, StringComparer.Ordinal)
             .Select(capability => (JsonNode)new JsonObject { ["id"] = capability.Id, ["version"] = capability.Version,
                 ["hash"] = Hash(capability, PlanningJsonContext.Default.PlanningCapability) }).ToArray());

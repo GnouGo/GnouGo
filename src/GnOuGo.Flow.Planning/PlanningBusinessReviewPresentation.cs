@@ -114,6 +114,8 @@ internal static class PlanningBusinessReviewPresentation
     private static bool ShareRepeatedFields(JsonObject context)
     {
         var first = new Dictionary<(string Field, string Value), string>();
+        if (context["publicOutputs"] is JsonArray outputs)
+            first[("outputs", outputs.ToJsonString())] = "/publicOutputs";
         var shared = false;
         foreach (var (row, field, path, value) in Fields(context))
         {
@@ -134,6 +136,7 @@ internal static class PlanningBusinessReviewPresentation
     internal static void RestoreSharedFields(JsonObject context)
     {
         var originals = new Dictionary<(string Field, string Pointer), JsonNode>();
+        if (context["publicOutputs"] is JsonArray outputs) originals[("outputs", "/publicOutputs")] = outputs;
         foreach (var (row, field, path, value) in Fields(context))
         {
             if (value is JsonObject { Count: 1 } reference && reference["presentedAt"] is JsonValue address)

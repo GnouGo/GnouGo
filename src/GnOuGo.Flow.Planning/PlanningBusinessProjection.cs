@@ -118,7 +118,11 @@ internal static class PlanningBusinessProjection
             if (end == ordered.Length)
             {
                 selected.Add(ordered[0]);
+                // Every span includes the exact public bindings. A direct
+                // return is reviewed with its producer on that producer's
+                // primary span. Keep compound exports together at composition.
                 foreach (var value in exportScopes.SelectMany(scope => scope.Source.Outputs)
+                    .Where(output => !global || output.Value.Kind != "output")
                     .SelectMany(output => TaskPlanCompiler.Values(output.Value)).Concat(claimedValues))
                     if (value.Kind is "output" or "present" && value.Source is { } producer) selected.Add(producer);
             }
@@ -135,23 +139,38 @@ internal static class PlanningBusinessProjection
                 ["offset"] = offset, ["end"] = end, ["total"] = ordered.Length, ["prior"] = prior,
                 ["first"] = primary[0], ["last"] = primary[^1], ["directory"] = "page:tasks:0"
             };
+            // Put each class total beside its first real declaration. With
+            // heterogeneous workflows a separate row per class in the final
+            // verdict would recreate the unbounded action list.
+            var previous = ordered.Skip(1).Zip(ordered).ToDictionary(pair => pair.First, pair => pair.Second, StringComparer.Ordinal);
+            var classes = ordered.GroupBy(id =>
+            {
+                var (task, scope) = symbols.Tasks[id];
+                return (scope.Path, Phase: symbols.Phase(id), task.Kind, task.Operation, task.Group);
+            }).ToArray();
+            if (classes.Length > 1)
+            {
+                var current = primary.ToHashSet(StringComparer.Ordinal);
+                verification["tallies"] = new JsonArray(classes.Where(group => current.Contains(group.First()))
+                    .Select(group => (JsonNode)new JsonObject
+                    {
+                        ["at"] = group.First(), ["count"] = group.Count(), ["readsPrevious"] = group.Count(ReadsPrevious)
+                    }).ToArray());
+            }
             if (end == ordered.Length)
             {
-                // Exact multiplicity and data flow across the entire traversal.
-                // Count a predecessor only for an actual read, never mere order.
-                var previous = ordered.Skip(1).Zip(ordered).ToDictionary(pair => pair.First, pair => pair.Second, StringComparer.Ordinal);
-                verification["composition"] = new JsonArray(ordered.GroupBy(id =>
+                var key = classes[0].Key;
+                var totals = new JsonObject { ["count"] = ordered.Length, ["readsPrevious"] = ordered.Count(ReadsPrevious) };
+                if (classes.Length == 1)
                 {
-                    var (task, scope) = symbols.Tasks[id];
-                    return (scope.Path, Phase: symbols.Phase(id), task.Kind, task.Operation, task.Group);
-                }).Select(group => (JsonNode)new JsonObject
-                {
-                    ["scope"] = group.Key.Path, ["phase"] = group.Key.Phase, ["kind"] = group.Key.Kind,
-                    ["operation"] = group.Key.Operation, ["group"] = group.Key.Group, ["count"] = group.Count(),
-                    ["readsPrevious"] = group.Count(id => previous.TryGetValue(id, out var source) &&
-                        TaskPlanCompiler.Values(symbols.Tasks[id].Task).Any(value => value.Kind == "output" && value.Source == source))
-                }).ToArray());
+                    totals["scope"] = key.Path; totals["phase"] = key.Phase; totals["kind"] = key.Kind;
+                    totals["operation"] = key.Operation; totals["group"] = key.Group;
+                }
+                else totals["classes"] = classes.Length;
+                verification["composition"] = new JsonArray(totals);
             }
+            bool ReadsPrevious(string id) => previous.TryGetValue(id, out var source) &&
+                TaskPlanCompiler.Values(symbols.Tasks[id].Task).Any(value => value.Kind == "output" && value.Source == source);
         }
         var compact = construction.Compact!;
         if (localRequirements is not null && candidate.AuthorizedPaths?.Any(TaskPlanRevisions.IsReconstructedTask) == true)
@@ -182,7 +201,7 @@ internal static class PlanningBusinessProjection
             .Concat(claimedValues).Where(value => value.Kind == "output" && value.Source is not null)
             .ToLookup(value => value.Source!, value => value.Port, StringComparer.Ordinal);
         var indexedContracts = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
-            .ToLookup(capability => TaskOperations.Describe(capability).Id, StringComparer.Ordinal);
+            .ToLookup(capability => TaskOperations.Id(capability), StringComparer.Ordinal);
         var actions = new JsonArray(symbols.Tasks.Where(pair => selected.Contains(pair.Key))
             .Select(pair => (JsonNode)Action(pair.Value.Task, pair.Value.Scope.Path, consumed, indexedContracts)).ToArray());
         // Applicable original interface obligations need their actual declarations,
