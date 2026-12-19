@@ -16,10 +16,9 @@ public sealed partial class HybridWorkflowPlanner
         PlanningConstructionSource source, CancellationToken ct)
     {
         using var correction = new PlanningCorrectionAttempt(state, state.Diagnostics.Any(d => d.Required));
-        LLMRequest? issued = null;
-        var response = await CompactCallAsync(state, runtime, PlanningCompactConstruction.IntentPurpose,
-            () => PlanningCompactConstruction.IntentRequest(state, source), ct, correction, request => issued = request);
-        var selected = ConstructionDecisionActions.Selected(issued!.StructuredOutputSchema!, response);
+        var (response, issued) = await CompactCallAsync(state, runtime, PlanningCompactConstruction.IntentPurpose,
+            () => PlanningCompactConstruction.IntentRequest(state, source), ct, correction);
+        var selected = ConstructionDecisionActions.Selected(issued.StructuredOutputSchema!, response);
         response = response["intent"] ?? response;
         if (selected == ConstructionAction.ReadEvidence && response["evidenceRequests"] is JsonArray evidence)
         {
@@ -50,7 +49,7 @@ public sealed partial class HybridWorkflowPlanner
         if (clauses.Any(clause => clause!["kind"]!.ToString() == "requirement" && string.IsNullOrWhiteSpace(clause["text"]!.ToString())))
             PlanningConstruction.Fail("REQUIREMENTS_INVALID", "/clauses", "Whitespace cannot be a business requirement.");
         ExpandFixedInterfaceReferences(clauses, issued!);
-        var next = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
+        var next = PlanningCompactConstruction.CloneTransitionState(state);
         var compact = PlanningCompactConstruction.State(next);
         var original = compact.Sources.Single(s => s.Id == source.Id && s.Version == source.Version);
         if (source.ContinuationOf is not null && compact.Sources.Last(s => s.Id.StartsWith(source.ContinuationOf + ":clause:", StringComparison.Ordinal)).Kind != clauses[0]!["kind"]!.ToString())

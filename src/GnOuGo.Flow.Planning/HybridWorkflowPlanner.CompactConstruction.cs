@@ -46,14 +46,14 @@ public sealed partial class HybridWorkflowPlanner
             {
                 if (candidate.BaseHash != PlanningConstruction.Hash(state.Plan)) throw new PlanningConflictException("The candidate baseline changed.");
                 if (state.PendingCall is null && candidate.Reviews.All(row => row["purpose"]?.ToString() != PlanningConstruction.LocalPurpose) &&
-                    !candidate.BusinessReviewed && candidate.Extension is { CompleteBlock: true, Complete: false })
+                    !candidate.BusinessReviewed && !candidate.Extension.Complete)
                 {
                     if (candidate.Diagnostics.Count == 0)
                     {
                         candidate.Diagnostics.AddRange(PlanningCompactConstruction.BlockDeliveryFindings(state, candidate));
                         if (candidate.Diagnostics.Count > 0) state.Diagnostics = candidate.Diagnostics.ToList();
                     }
-                    if (TryWithdrawImpossibleClaim(state, candidate))
+                    if (candidate.Extension.CompleteBlock == true && TryWithdrawImpossibleClaim(state, candidate))
                     {
                         Observe();
                         await runtime.CheckpointAsync(state, ct);
@@ -194,8 +194,8 @@ public sealed partial class HybridWorkflowPlanner
         }
     }
 
-    private static async Task<JsonNode> CompactCallAsync(PlanningSession state, IPlanningRuntime runtime, string purpose,
-        Func<LLMRequest> create, CancellationToken ct, PlanningCorrectionAttempt? correction = null, Action<LLMRequest>? completedRequest = null)
+    private static async Task<(JsonNode Response, LLMRequest Issued)> CompactCallAsync(PlanningSession state, IPlanningRuntime runtime,
+        string purpose, Func<LLMRequest> create, CancellationToken ct, PlanningCorrectionAttempt? correction = null)
     {
         using var ownedCorrection = correction is null ? new PlanningCorrectionAttempt(state, state.Diagnostics.Any(d => d.Required)) : null;
         correction ??= ownedCorrection!;
@@ -229,7 +229,6 @@ public sealed partial class HybridWorkflowPlanner
             request.StructuredOutputSchema!.AsObject(), ct, state.Construction!.Limits.DraftOutputTokens, correction,
             received: (call, _) => completedCall = call);
         request = PlanningModelCalls.CanonicalEvidenceRequest(completedCall!);
-        completedRequest?.Invoke(request);
         var descriptionReadKey = purpose == PlanningCompactConstruction.DiscoveryPurpose
             ? PlanningCompactConstruction.DescriptionReadKey(state, request.StructuredOutputSchema!, response) : null;
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
@@ -243,7 +242,7 @@ public sealed partial class HybridWorkflowPlanner
         compact.FailedActions.Add(hash);
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
             PlanningCompactConstruction.ValidateOperationPageAuthority(request.StructuredOutputSchema!, response);
-        return response;
+        return (response, request);
     }
 
     private static PlanningRequirements ReadConstructionInterfaces(PlanningSession state, JsonNode response, string sourceKind)
@@ -300,18 +299,12 @@ public sealed partial class HybridWorkflowPlanner
     private static async Task SelectConstructionStepAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)
     {
         using var correction = new PlanningCorrectionAttempt(state, state.Diagnostics.Any(d => d.Required));
-        var exactRequest = state.PendingCall?.Request;
-        var response = await CompactCallAsync(state, runtime, PlanningCompactConstruction.ImplementationPurpose, () =>
-            exactRequest = PlanningCompactConstruction.ImplementationRequest(state), ct, correction, request => exactRequest = request);
+        var (response, exactRequest) = await CompactCallAsync(state, runtime, PlanningCompactConstruction.ImplementationPurpose,
+            () => PlanningCompactConstruction.ImplementationRequest(state), ct, correction);
         if (response["baseHash"]!.ToString() != PlanningConstruction.Hash(state.Plan))
             throw new PlanningConflictException("The step selection identifies a stale accepted checkpoint.");
-        var action = ConstructionDecisionActions.Selected(exactRequest!.StructuredOutputSchema!, response);
-        if (response["step"]?["kind"]?.ToString() == "navigate") return;
-        if (response["step"]?["kind"]?.ToString() == "contribute")
-        {
-            await ApplyDirectContributionAsync(state, runtime, exactRequest, response["step"]!, ct);
-            return;
-        }
+        var action = ConstructionDecisionActions.Selected(exactRequest.StructuredOutputSchema!, response);
+        if (await ApplyContributionChoiceAsync(state, runtime, exactRequest, response["step"], ct)) return;
         if (action == ConstructionAction.RequestCompletion)
         {
             PlanningCompactConstruction.RequestReviewInsteadOfRepeatingBlock(state, response["completionRequirementIds"]!.AsArray()
@@ -355,7 +348,7 @@ public sealed partial class HybridWorkflowPlanner
         }
         if (known)
         {
-            PlanningCompactConstruction.ValidateKnownSelection(state, step.OperationIds, exactRequest!);
+            PlanningCompactConstruction.ValidateKnownSelection(state, step.OperationIds, exactRequest);
             await BindConstructionStepAsync(state, runtime, step, step.Kind!, step.OperationIds.ToArray(), step.GroupId, step.CloseScopes, admit: true, ct);
         }
         else step.DiscoveryComplete = step.Kind is not null && step.Kind != "operation";
@@ -374,18 +367,12 @@ public sealed partial class HybridWorkflowPlanner
     {
         var compact = PlanningCompactConstruction.State(state); var step = compact.CurrentStep!;
         var issued = state.PendingCall?.Request;
-        var exactRequest = issued;
         var correcting = state.Diagnostics.Any(d => d.Required);
         using var correction = new PlanningCorrectionAttempt(state, correcting);
-        var response = await CompactCallAsync(state, runtime, PlanningCompactConstruction.DiscoveryPurpose, () =>
-            exactRequest = PlanningCompactConstruction.DiscoveryRequest(state), ct, correction, request => exactRequest = request);
-        var action = ConstructionDecisionActions.Selected(exactRequest!.StructuredOutputSchema!, response);
-        if (response["binding"]?["kind"]?.ToString() == "navigate") return;
-        if (response["binding"]?["kind"]?.ToString() == "contribute")
-        {
-            await ApplyDirectContributionAsync(state, runtime, exactRequest, response["binding"]!, ct);
-            return;
-        }
+        var (response, exactRequest) = await CompactCallAsync(state, runtime, PlanningCompactConstruction.DiscoveryPurpose,
+            () => PlanningCompactConstruction.DiscoveryRequest(state), ct, correction);
+        var action = ConstructionDecisionActions.Selected(exactRequest.StructuredOutputSchema!, response);
+        if (await ApplyContributionChoiceAsync(state, runtime, exactRequest, response["binding"], ct)) return;
         if (action == ConstructionAction.CapabilityGap)
         {
             var gap = response["capabilityGap"]!;
@@ -442,9 +429,11 @@ public sealed partial class HybridWorkflowPlanner
         state.Diagnostics.Clear();
     }
 
-    private static async Task ApplyDirectContributionAsync(PlanningSession state, IPlanningRuntime runtime,
-        LLMRequest request, JsonNode action, CancellationToken ct)
+    private static async Task<bool> ApplyContributionChoiceAsync(PlanningSession state, IPlanningRuntime runtime,
+        LLMRequest request, JsonNode? action, CancellationToken ct)
     {
+        if (action?["kind"]?.ToString() == "navigate") return true;
+        if (action?["kind"]?.ToString() != "contribute") return false;
         var probe = PlanningCompactConstruction.CloneTransitionState(state);
         var compact = PlanningCompactConstruction.State(probe);
         var (step, proposal) = PlanningCompactConstruction.ReadContribution(probe, request, action);
@@ -461,6 +450,7 @@ public sealed partial class HybridWorkflowPlanner
         state.Status = probe.Status;
         state.InspectionEvents = probe.InspectionEvents;
         state.ThresholdWarnings = probe.ThresholdWarnings;
+        return true;
     }
 
     private static async Task BindConstructionStepAsync(PlanningSession state, IPlanningRuntime runtime, PlanningConstructionStep step,
@@ -488,7 +478,7 @@ public sealed partial class HybridWorkflowPlanner
         }
         if (admit)
         {
-            var probe = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
+            var probe = PlanningCompactConstruction.CloneTransitionState(state);
             var selected = JsonSerializer.Deserialize(JsonSerializer.Serialize(step, PlanningJsonContext.Default.PlanningConstructionStep), PlanningJsonContext.Default.PlanningConstructionStep)!;
             probe.Construction!.Compact!.CurrentStep = selected;
             selected.Kind = kind; selected.GroupId = groupId;

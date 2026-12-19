@@ -72,7 +72,7 @@ internal static partial class PlanningCompactConstruction
             return OfferInspection(state, navigation, decision, scope);
         }
         if (!RetainedContracts(state).Any()) return InspectOrStage("no_contract");
-        var known = KnownOperationContracts(state).ToDictionary(c => TaskOperations.Describe(c).Id, StringComparer.Ordinal);
+        var known = (directory?.Contracts ?? KnownOperationContracts(state)).ToDictionary(c => TaskOperations.Describe(c).Id, StringComparer.Ordinal);
         if (known.Count == 0) return InspectOrStage("unavailable_contract");
         var inspected = (construction.Evidence ?? []).Where(pair => pair.Value is JsonObject value &&
             pair.Key.StartsWith("contract:", StringComparison.Ordinal) && ContractEvidenceCurrent(state, pair.Key, value) &&
@@ -173,11 +173,9 @@ internal static partial class PlanningCompactConstruction
                 "Chain compatible shown operations in one extension. Bind later tasks to earlier outputs directly. Preserve explicit ordering, nested controls and cleanup. Check assessments before exporting them. Route required results and failure reasons to the caller on every path. " +
                 "Use completeBlock:false for partial work. Use continueInScope:null for more root work or review with completeBlock:true. Claim complete only with all original obligations and public results. " +
                 ValueSemantics + " " + RecursiveTaskBudgetGuidance(state) + " " + PlanningConditionGroups.Guidance + controls;
-            // Keep the staged choices on a small single-obligation decision.
-            // A catalogue, evidence history or large original must never consume
-            // the space needed for a usable authoring request.
-            if (!bindingOnly && block.RequirementIds.Count == 1 && construction.Evidence is not { Count: > 4 } &&
-                known.Count <= CompactContractDescriptorPageSize && operations.Count == trace.Candidates)
+            // The complete measured request decides whether the navigation
+            // alternatives fit. History length and clause count carry no authority.
+            if (!bindingOnly && operations.Count == known.Count)
             {
                 var menu = InspectOrStage("combined_budget");
                 if (menu.StructuredOutputSchema?["properties"]?[field]?["anyOf"] is JsonArray)
@@ -326,6 +324,7 @@ internal static partial class PlanningCompactConstruction
         context.Remove("companionOperations");
         context.Remove("interfacesDirectory");
         context.Remove("reusableInterfaces");
+        FocusOpenWork(state, context);
         context = CompactAcceptedProgressContext(context);
         CompactAuthoringNavigation(context, compactCheckpoints: true);
         return TrimNavigation(context);

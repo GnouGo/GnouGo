@@ -280,23 +280,23 @@ internal static partial class PlanningCompactConstruction
     internal static IEnumerable<PlanningDiagnostic> BlockDeliveryFindings(PlanningSession state,
         PlanningConstructionCandidate candidate, PlanningRequirements? tentative = null)
     {
-        if (candidate.AuthorizedPaths is not null || candidate.Extension.Complete || !CandidateCompletesBlock(candidate) ||
+        if (candidate.AuthorizedPaths is not null || candidate.Extension.Complete ||
             State(state).CurrentStep is not { BlockId: not null } step || CurrentBlock(state)?.Id != step.BlockId) yield break;
-        var promised = step.OutputNames.ToHashSet(StringComparer.Ordinal);
-        var compact = State(state);
-        foreach (var id in step.CloseRequirementIds)
+        // An appended root return occupies its public name even during a partial
+        // contribution. A local export can still be composed in a later block.
+        var closing = CandidateCompletesBlock(candidate);
+        var promised = new HashSet<string>(StringComparer.Ordinal);
+        if (candidate.Extension.Scope == "/root")
+            promised.UnionWith(candidate.Extension.Outputs.Select(output => output.Name));
+        if (closing)
         {
-            var sources = compact.RequirementSources.GetValueOrDefault(id) ?? [];
-            var names = compact.Sources.Where(source => source.Indexed && sources.Contains(source.Id) &&
-                source.Version == PlanningGraphCompiler.Fingerprint(source.Text)).SelectMany(source => source.Outputs ?? [])
-                .Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
-            foreach (var output in (state.Requirements!.Outputs ?? []).Where(output => output.Required && names.Contains(output.Name)))
-                promised.Add(output.Name);
+            promised.UnionWith(step.OutputNames);
+            var declared = DeclaredOutputs(state).Where(link => step.CloseRequirementIds.Contains(link.Requirement));
+            promised.UnionWith(declared.Select(link => link.Name).Intersect(RequiredOutputs(state).Select(output => output.Name)));
         }
         tentative ??= CandidateRequirements(state);
-        var clauses = tentative.Outcomes.Where(r => step.RequirementIds.Contains(r.Id)).ToArray();
         CommitmentBindings? invocations = null;
-        foreach (var clause in clauses.Where(r => step.CloseRequirementIds.Contains(r.Id)))
+        foreach (var clause in tentative.Outcomes.Where(r => closing && step.CloseRequirementIds.Contains(r.Id)))
             foreach (var commitment in clause.Commitments ?? [])
             {
                 if (commitment.Result is { } result) promised.Add(result.Output);
@@ -309,7 +309,6 @@ internal static partial class PlanningCompactConstruction
                         $"Requirement '{clause.Id}' still needs a reachable invocation of '{commitment.Operation}'. A group declaration alone cannot perform it.",
                         Rule: commitment.Operation);
             }
-        if (promised.Count == 0) yield break;
 
         // ValidateBoundaryTransition already checked these ordered exports on a
         // clone. Count only the exact root claims retained by that validation.
@@ -317,6 +316,8 @@ internal static partial class PlanningCompactConstruction
         var projected = step.BoundaryTransitions is { } validated && candidate.Extension.BoundaryTransitions is { } claims &&
             JsonNode.DeepEquals(PlanningConstruction.Node(claims, type), PlanningConstruction.Node(validated, type))
             ? validated.SingleOrDefault(claim => claim.Scope == "/root") : null;
+        if (projected is not null) promised.UnionWith(projected.Outputs.Select(output => output.Name));
+        if (promised.Count == 0) yield break;
         var plan = candidate.Plan;
         if (projected is not null)
         {
@@ -330,15 +331,13 @@ internal static partial class PlanningCompactConstruction
 
         // Use the ordinary lineage proof. Conditional execution can remain
         // unverified for the Judge. Only demonstrable disconnections block it.
-        if (!clauses.Any(r => r.Commitments?.Any(c => c.Result is { } result && promised.Contains(result.Output)) == true)) yield break;
-        var bindings = projected is null && invocations is not null ? invocations : new CommitmentBindings(plan);
-        foreach (var clause in clauses)
+        foreach (var clause in tentative.Outcomes)
             foreach (var commitment in clause.Commitments ?? [])
                 if (commitment.Result is { } result && promised.Contains(result.Output) &&
                     plan.Root.Outputs.FirstOrDefault(b => b.Name == result.Output) is { } bound &&
-                    bindings.Result(bound.Value, commitment.Operation, result.Port) == CommitmentBindings.Evidence.Disconnected)
+                    (invocations ??= new(plan)).Result(bound.Value, commitment.Operation, result.Port) == CommitmentBindings.Evidence.Disconnected)
                     yield return new(PlanningCommitments.DisconnectedResult, "/root/outputs/" + result.Output,
-                        $"Public output '{result.Output}' must derive from committed operation '{commitment.Operation}', port '{result.Port}'.", Rule: commitment.Operation);
+                        $"Requirement '{clause.Id}' needs public output '{result.Output}' from '{commitment.Operation}.{result.Port}'. Keep the result local until connected.", Rule: commitment.Operation);
     }
 
     private static bool ReviewsAcceptedResults(PlanningSession state, PlanningConstructionCandidate candidate)

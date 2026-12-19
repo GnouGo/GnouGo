@@ -16,8 +16,7 @@ internal static class PlanningCompletionValidation
         // Eligibility probes must not write through an ambient host observer.
         // Ordinary candidate/final validation retains its journaled warnings.
         using var warnings = publishWarnings ? null : PlanningTokenThresholds.Observe((_, _, _, _) => { }, includePrevious: false);
-        var probe = JsonSerializer.Deserialize(JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession),
-            PlanningJsonContext.Default.PlanningSession)!;
+        var probe = PlanningCompactConstruction.CloneTransitionState(state);
         probe.Plan = PlanningConstruction.Clone(plan);
         if (requirements is not null)
             probe.Requirements = JsonSerializer.Deserialize(JsonSerializer.Serialize(requirements, PlanningJsonContext.Default.PlanningRequirements),

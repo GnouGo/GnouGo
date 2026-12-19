@@ -347,8 +347,7 @@ internal static partial class PlanningCompactConstruction
                 if (issued || read)
                 {
                     var original = ContractDescriptorPage(state, offset, retained: true);
-                    if ((issued || JsonNode.DeepEquals(supplied, original)) &&
-                        address == "page:operations:" + PlanningGraphCompiler.Fingerprint(original.ToJsonString()) + ":" + offset.ToString(CultureInfo.InvariantCulture))
+                    if ((issued || JsonNode.DeepEquals(supplied, original)) && address == OperationPageAddress(original))
                     { value = original; return true; }
                 }
             }
@@ -620,14 +619,10 @@ internal static partial class PlanningCompactConstruction
 
     private static JsonObject? DiscoveryReads(PlanningSession state, JsonObject context)
     {
-        var requests = PresentedProviderRequests(state)?["items"]?.AsArray() ?? [];
-        IEnumerable<JsonNode?> visible = requests;
-        {
-            var supplied = ProviderEvidencePages(state).Concat(DescribedProviderRequestPages(state))
-                .SelectMany(page => page["items"]!.AsArray())
-                .DistinctBy(item => (item!["sourceId"]!.ToString(), item["cursor"]?.ToString(), item["focusId"]?.ToString())).ToArray();
-            if (supplied.Length > 0) visible = supplied;
-        }
+        var supplied = ProviderEvidencePages(state).Concat(DescribedProviderRequestPages(state))
+            .SelectMany(page => page["items"]!.AsArray()).DistinctBy(item =>
+                (item!["sourceId"]!.ToString(), item["cursor"]?.ToString(), item["focusId"]?.ToString())).ToArray();
+        IEnumerable<JsonNode?> visible = supplied.Length > 0 ? supplied : PresentedProviderRequests(state)?["items"]?.AsArray() ?? [];
         var available = visible.Where(request => (request!["canRequestPage"] ?? request["available"])!.GetValue<bool>())
             .Concat(AvailableSourceDirectoryRequests(state, context)).DistinctBy(row =>
                 (row!["sourceId"]!.ToString(), row["cursor"]?.ToString(), row["focusId"]?.ToString()));
@@ -635,28 +630,20 @@ internal static partial class PlanningCompactConstruction
         // stay exact; grouping every source with every cursor would widen authority.
         var alternatives = new JsonArray();
         foreach (var group in available.GroupBy(request => (Cursor: request!["cursor"]?.ToString(), Focus: request["focusId"]?.ToString())))
-        {
-            var branch = PlanningSchemas.Object(("sourceId", PlanningSchemas.Enum(group.Select(r => r!["sourceId"]!.ToString()).ToArray())),
-                ("cursor", group.Key.Cursor is { } cursor ? PlanningSchemas.Enum(cursor) : PlanningSchemas.Type("null")),
-                ("query", PlanningSchemas.Type("null")), ("operationIds", PlanningSchemas.Type("null")));
-            if (PlanningDiscoveryFocus.Enabled(state))
-            {
-                branch["properties"]!["focusId"] = PlanningSchemas.Enum(group.Key.Focus!);
-                branch["properties"]!["justification"] = Text(state, 256);
-                branch["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("focusId"));
-                branch["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("justification"));
-            }
-            alternatives.Add((JsonNode)branch);
-        }
+            AddRead(group.Select(r => r!["sourceId"]!.ToString()).ToArray(), group.Key.Cursor, group.Key.Focus, null);
         foreach (var option in context["contractInspection"] as JsonArray ?? [])
+            AddRead([option!["sourceId"]!.ToString()], null, option["focusId"]?.ToString(),
+                option["operationIds"]!.AsArray().Select(id => id!.ToString()).ToArray());
+
+        void AddRead(string[] sources, string? cursor, string? focus, string[]? ids)
         {
-            var branch = PlanningSchemas.Object(("sourceId", PlanningSchemas.Enum(option!["sourceId"]!.ToString())),
-                ("cursor", PlanningSchemas.Type("null")), ("query", PlanningSchemas.Type("null")),
-                ("operationIds", PlanningSchemas.Array(PlanningSchemas.Enum(option["operationIds"]!.AsArray()
-                    .Select(c => c!.ToString()).ToArray()), 1, null)));
+            var branch = PlanningSchemas.Object(("sourceId", PlanningSchemas.Enum(sources)),
+                ("cursor", cursor is null ? PlanningSchemas.Type("null") : PlanningSchemas.Enum(cursor)),
+                ("query", PlanningSchemas.Type("null")), ("operationIds", ids is null ? PlanningSchemas.Type("null") :
+                    PlanningSchemas.Array(PlanningSchemas.Enum(ids), 1, null)));
             if (PlanningDiscoveryFocus.Enabled(state))
             {
-                branch["properties"]!["focusId"] = PlanningSchemas.Enum(option["focusId"]!.ToString());
+                branch["properties"]!["focusId"] = PlanningSchemas.Enum(focus!);
                 branch["properties"]!["justification"] = Text(state, 256);
                 branch["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("focusId"));
                 branch["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("justification"));

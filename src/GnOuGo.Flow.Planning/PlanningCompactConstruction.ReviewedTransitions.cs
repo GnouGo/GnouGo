@@ -200,7 +200,7 @@ internal static partial class PlanningCompactConstruction
     };
 
     internal static PlanningSession CloneTransitionState(PlanningSession state) => JsonSerializer.Deserialize(
-        JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
+        JsonSerializer.SerializeToUtf8Bytes(state, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
 
     private static PlanningSession? PrepareReviewedBoundaryTransition(PlanningSession state, PlanningConstructionCheckpoint checkpoint)
     {

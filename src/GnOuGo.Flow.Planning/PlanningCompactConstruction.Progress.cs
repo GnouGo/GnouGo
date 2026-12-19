@@ -190,6 +190,23 @@ internal static partial class PlanningCompactConstruction
                 pair.Key.StartsWith("page:outputs:", StringComparison.Ordinal)).Select(pair => pair.Value?["next"])));
     }
 
+    private static IEnumerable<TaskInput> RequiredOutputs(PlanningSession state) =>
+        (state.Requirements?.Outputs ?? []).Where(output => output.Required);
+
+    private static IEnumerable<TaskInput> MissingOutputs(PlanningSession state) =>
+        RequiredOutputs(state).Where(output => state.Plan?.Root.Outputs.Any(binding => binding.Name == output.Name) != true);
+
+    private static IEnumerable<(string Requirement, string Name)> DeclaredOutputs(PlanningSession state)
+    {
+        var compact = State(state);
+        return (from source in compact.Sources
+                where source.Indexed && source.Outputs is { Count: > 0 } && source.Version == PlanningGraphCompiler.Fingerprint(source.Text)
+                join origin in compact.RequirementSources.SelectMany(pair => pair.Value.Select(id => (id, pair.Key)))
+                    on source.Id equals origin.id
+                from output in source.Outputs!
+                select (origin.Key, output.Name)).Distinct();
+    }
+
     private static JsonObject OverallProgress(PlanningSession state, SelectionFacts facts)
     {
         var compact = State(state);
@@ -200,15 +217,8 @@ internal static partial class PlanningCompactConstruction
         var outputs = state.Requirements?.Outputs ?? [];
         var outputPage = OutputPage(state);
         var shownOutputs = outputPage.Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
-        var missing = outputs.Where(output => output.Required && state.Plan?.Root.Outputs.Any(binding => binding.Name == output.Name) != true);
-        // Index only explicit links in the indexed originals. A workflow-wide
-        // missing return does not make the active block responsible for it.
-        var links = (from source in compact.Sources
-                     where source.Indexed && source.Outputs is { Count: > 0 }
-                     join origin in compact.RequirementSources.SelectMany(pair => pair.Value.Select(id => (id, pair.Key)))
-                         on source.Id equals origin.id
-                     from output in source.Outputs!
-                     select (Requirement: origin.Key, output.Name)).Distinct().ToArray();
+        var missing = MissingOutputs(state);
+        var links = DeclaredOutputs(state).ToArray();
         var declarations = links.ToLookup(link => link.Name, link => link.Requirement, StringComparer.Ordinal);
         if (CurrentBlock(state) is { } block)
             missing = missing.OrderByDescending(output => declarations[output.Name].Any(block.RequirementIds.Contains));
@@ -228,6 +238,7 @@ internal static partial class PlanningCompactConstruction
                 ["producerConnection"] = connections.Length == 0 ? "not_required" : connections.Contains("violation", StringComparer.Ordinal)
                     ? "disconnected" : connections.All(outcome => outcome == "verified") ? "established" : "unverified"
             };
+            if (declarations.Contains(output.Name)) declaration["declaredBy"] = List(declarations[output.Name]);
             if (binding?.Value is { Kind: "output", Source: { } source } &&
                 state.Plan!.Root.Tasks.Any(task => task.Id == source))
             {

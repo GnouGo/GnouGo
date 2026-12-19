@@ -151,17 +151,30 @@ public sealed class IncrementalRepairTests
             Assert.Equal(reused + 1, invalidation.Tasks.Count);
             Assert.True(new TaskPlanDependencies(before).Impact([target]).Affected.SetEquals(invalidation.Tasks.Select(t => t.Id)));
             var changed = PlanningConstruction.Clone(original).Root.Tasks.Single(task => task.Id == target);
+            var repairBase = invalidation.AfterHash;
             if (target == "compute") changed.Outputs[0].Value.Items[1] = new() { Kind = "number", Number = 2 };
             else
             {
                 state.Plan!.Root.Tasks.Add(new() { Id = "check", Kind = "value", Objective = reason, Requires = new()
                     { Kind = "predicate", Predicate = "equal", Items = [Output("left"), Output("compute")] } });
+                Checkpoint(state, repairBase, ["check"]);
+                state.Construction!.Checkpoints[^1].Step!.BlockId = "prerequisites";
+                repairBase = PlanningConstruction.Hash(state.Plan);
                 changed.DependsOn.Add("check");
             }
             state.Plan!.Root.Tasks.Add(changed);
             PlanningConstruction.RestoreRebuildPositions(state, state.Plan, new HashSet<string> { target });
-            Checkpoint(state, invalidation.AfterHash, target == "compute" ? [target] : ["check", target]);
+            Checkpoint(state, repairBase, [target]);
             state = BusinessReviewProtocolTests.Clone(state);
+            if (target == "join")
+            {
+                var broken = BusinessReviewProtocolTests.Clone(state);
+                broken.Construction!.Checkpoints[^1].BaseHash = baseline;
+                Assert.Null(PlanningCompactConstruction.PrepareAcceptedTransition(broken, out _));
+                var foreign = BusinessReviewProtocolTests.Clone(state);
+                foreign.Construction!.Checkpoints[^1].Step!.BlockId = "prerequisites";
+                Assert.Null(PlanningCompactConstruction.PrepareAcceptedTransition(foreign, out _));
+            }
             var restored = PlanningCompactConstruction.PrepareAcceptedTransition(state, out var resolution);
             Assert.Equal("restore_accepted_definitions", resolution);
             var candidate = BusinessReviewProtocolTests.Clone(restored!).Construction!.Candidate!;
@@ -187,6 +200,52 @@ public sealed class IncrementalRepairTests
 
         void AssertValid(TaskPlan plan) => Assert.Empty(TaskPlanCompiler.ValidateConstruction(plan, state.Catalog!, state.Request,
             state.Construction!.OpenScopes.ToHashSet(StringComparer.Ordinal)).Diagnostics);
+    }
+
+    [Fact]
+    public async Task RevisionsReopenControlAndClosureReviewsAcrossBlocksWithoutGrantingSiblingEdits()
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        var construction = state.Construction!;
+        var plan = new TaskPlan { Root = new() { Tasks = [
+            new() { Id = "route", Kind = "conditional", Condition = new() { Kind = "boolean", Boolean = true },
+                Body = new() { Tasks = [Value("first")], Outputs = [new("result", Output("first"))] },
+                Otherwise = new() { Tasks = [Value("second")], Outputs = [new("result", Output("second"))] } },
+            Value("publish", "route")] } };
+        state.Plan = plan;
+        construction.Requirements.Clear();
+        foreach (var id in new[] { "first", "second", "route", "publish" })
+        {
+            construction.Requirements.Add(new() { Id = id, Status = "closed" });
+            construction.Checkpoints.Add(new() { Sequence = construction.Checkpoints.Count + 1,
+                RequirementIds = [id], TaskIds = [id], Step = new() { BlockId = id } });
+        }
+        construction.Checkpoints.Add(new() { Sequence = 5, RequirementIds = ["route"], ClosedRequirementIds = ["route"] });
+        construction.Checkpoints.Add(new() { Sequence = 6, ImportedTaskIds = ["route"] });
+        foreach (var (target, sibling) in new[] { ("first", "second"), ("second", "first") })
+        {
+            construction = state.Construction!;
+            var edited = PlanningConstruction.Clone(state.Plan!);
+            new TaskPlanSymbols(edited).Tasks[target].Task.Outputs[0].Value.Text = "changed";
+            var path = "/tasks/" + target + "/outputs/result";
+            construction.Candidate = new() { Plan = edited, BaseHash = PlanningConstruction.Hash(state.Plan), AuthorizedPaths = [path] };
+            PlanningConstruction.InvalidateRevisedCheckpoints(state);
+            state = BusinessReviewProtocolTests.Clone(state);
+            construction = state.Construction!;
+            Assert.Equal([path], construction.Candidate!.AuthorizedPaths);
+            Assert.Equal(new[] { target, "publish" }.Order(), construction.Candidate.TaskIds.Order());
+            Assert.Equal([sibling], construction.Requirements.Where(r => r.Status == "closed").Select(r => r.Id));
+            Assert.Equal([sibling], construction.Checkpoints.Where(cp => cp.InvalidatedTaskIds.Count == 0).Select(cp => cp.Step!.BlockId));
+            Assert.All(construction.Checkpoints.Where(cp => cp.Step?.BlockId != sibling),
+                cp => Assert.True(cp.Fragment["businessReviewPending"]!.GetValue<bool>()));
+            PlanningConstruction.DiscardCandidateInvalidations(state);
+            Assert.All(construction.Requirements, r => Assert.Equal("closed", r.Status));
+            Assert.All(construction.Checkpoints, cp =>
+            {
+                Assert.Empty(cp.InvalidatedTaskIds);
+                Assert.Null(cp.Fragment["businessReviewPending"]);
+            });
+        }
     }
 
     private static TaskValue Output(string id) => new() { Kind = "output", Source = id, Port = "result" };

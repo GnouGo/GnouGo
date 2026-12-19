@@ -43,7 +43,7 @@ public sealed partial class HybridWorkflowPlanner(TimeProvider? timeProvider = n
             throw new PlanningConflictException("This planning session is closed.");
         if (command.Kind is "configure_generation" or "revise" && !PlanningModelCalls.HasCallCapacity(session))
             throw new PlanningConflictException("The session model-call budget is exhausted. Token settings and revisions cannot extend it. Start a new planning session; retained requests and accounting remain unchanged.");
-        var state = JsonSerializer.Deserialize(JsonSerializer.Serialize(session, PlanningJsonContext.Default.PlanningSession), PlanningJsonContext.Default.PlanningSession)!;
+        var state = PlanningCompactConstruction.CloneTransitionState(session);
         PlanningSessionCreation.Capture(state, session);
         if (command.Kind != "cancel" && state.Request.Options.ContainsKey("construction_limits"))
             PlanningCompactConstruction.ValidateBusinessContract(state);
@@ -269,7 +269,7 @@ public sealed partial class HybridWorkflowPlanner(TimeProvider? timeProvider = n
         // Only selected contracts authorize execution. Discovery receipts retain resolved contracts across repairs.
         state.Catalog!.Capabilities.RemoveAll(c => !selectedOperations.Contains(TaskOperations.Describe(c).Id) && c.Kind != "registered");
         // Validate the recommendation by compiling it before either automatic selection or a human pause.
-        var candidate = JsonSerializer.Deserialize(JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan), PlanningJsonContext.Default.TaskPlan)!;
+        var candidate = PlanningConstruction.Clone(plan);
         foreach (var choice in candidate.Choices.Where(c => c.Selected is null)) choice.Selected = choice.Recommended;
         var assessment = PlanningCompletionValidation.Assess(state, candidate, publishWarnings: true);
         var compilation = assessment.Compilation;

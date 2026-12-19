@@ -116,10 +116,25 @@ internal static class PlanningProgress
         var behavior = Since(mark => mark.NewBehaviors > 0 || mark.ChangedPublicBindings > 0);
         var obligation = Since(mark => mark.NewlyClosedRequirements > 0);
         if (behavior is null && obligation is null) return null;
-        var result = new JsonObject { ["sinceAcceptedBehavior"] = behavior, ["sinceClosedObligation"] = obligation };
+        var result = new JsonObject { ["sinceAcceptedBehavior"] = behavior, ["sinceClosedObligation"] = obligation,
+            ["sincePublicBinding"] = Since(mark => mark.ChangedPublicBindings > 0) };
         // Historical series belong in inspection, never in the bounded decision prompt.
-        if (includeHistory) AddMilestoneGaps(state, result);
+        if (includeHistory)
+        {
+            result["sinceAcceptedTask"] = Since(mark => mark.NewBehaviors > 0);
+            AddMilestoneGaps(state, result);
+        }
         return result;
+    }
+
+    internal static int? DeliveryDelay(PlanningSession state)
+    {
+        if (state.Construction is not { Limits.MaxNonProductiveModelCalls: { } window } construction ||
+            state.ModelCalls < window || !construction.Requirements.Any(item => item.Status != "closed")) return null;
+        var last = construction.Checkpoints.LastOrDefault(cp => cp.Progress is null or { NewlyClosedRequirements: > 0 });
+        if (last is { Progress: null }) return null;
+        var calls = state.ModelCalls - (last?.Progress?.LogicalCalls ?? 0);
+        return calls >= window ? calls : null;
     }
 
     private static void AddMilestoneGaps(PlanningSession state, JsonObject intervals)
@@ -189,7 +204,11 @@ internal static class PlanningProgress
         var kind = completed.Length > 0 ? "business_completion" : behaviors.Length > 0 ? "executable_behavior" :
             boundPrerequisite ? "prerequisite_binding" :
             evidence.Length > 0 ? "new_evidence" : "administrative";
-        progress.NonProductiveModelCalls = kind == "administrative" ? progress.NonProductiveModelCalls + calls : 0;
+        // Newly inspected metadata is useful information. Keep the existing
+        // exploration debt until an original, binding or behavior actually changes.
+        if (kind == "administrative") progress.NonProductiveModelCalls += calls;
+        else if (kind != "new_evidence" || evidence.Any(id => !id.StartsWith("retrieved:", StringComparison.Ordinal)))
+            progress.NonProductiveModelCalls = 0;
         progress.CountedModelCalls = state.ModelCalls;
         progress.Evidence.AddRange(evidence.Order(StringComparer.Ordinal));
         progress.Behaviors.AddRange(behaviors.Order(StringComparer.Ordinal));
@@ -233,6 +252,27 @@ internal static class PlanningProgress
             ["completed"] = Strings(facts.Completed.Order(StringComparer.Ordinal)) });
     }
 
+    // Both read chains and repeated strategies require uninterrupted receipts
+    // for the active block. A read can acquire information without satisfying
+    // a prerequisite. A cycle additionally requires identical knowledge.
+    internal static IEnumerable<(JsonObject Attempt, PlanningRequestMeasurement Call)> UnfinishedAttempts(PlanningSession state)
+    {
+        if (state.StrategyAttempts is not { Count: > 0 } attempts || state.RequestMeasurements is null) yield break;
+        var index = attempts.Count;
+        foreach (var call in state.RequestMeasurements.AsEnumerable().Reverse())
+        {
+            if (call.Admission != "admitted" || call.Result is null && call.RequestId == state.PendingCall?.Id) continue;
+            if (index == 0 || call.Result != "complete" || call.Transitions is not { Count: > 0 } changes ||
+                changes.Any(change => change.ProductiveChanges > 0 || change.CompletedRequirements > 0 ||
+                    change.Kind == "prerequisite_binding" || change.Signals?.Any(signal => signal is
+                        "checkpoint_accepted" or "prerequisite_bound" or "dependency_satisfied" or "effective_correction") == true)) yield break;
+            var attempt = attempts[--index];
+            if (attempt["requestId"]?.ToString() != call.RequestId ||
+                attempt["blockId"]?.ToString() != state.Construction?.Compact?.CurrentBlockId) yield break;
+            yield return (attempt, call);
+        }
+    }
+
     // A repeat may be separated from its predecessor by several other decisions.
     // Compare canonical attempts only across contiguous completed calls. A missing
     // receipt, changed scope, new evidence or accepted checkpoint breaks the chain.
@@ -245,17 +285,11 @@ internal static class PlanningProgress
         // New cycle observations also pin permissions, scope and exact contracts.
         var context = attempts[^1]["cycleBasis"]?.ToString();
         if (context is not null && context != PlanningCompactConstruction.DecisionBasis(state)) return default;
-        var block = state.Construction?.Compact?.CurrentBlockId;
         var identities = new List<string>();
-        foreach (var row in state.RequestMeasurements.AsEnumerable().Reverse())
+        foreach (var (attempt, row) in UnfinishedAttempts(state))
         {
-            if (row.Admission != "admitted" || row.Result is null && row.RequestId == state.PendingCall?.Id) continue;
-            if (identities.Count == attempts.Count || row.Result != "complete" || row.Transitions is not { Count: > 0 } changes ||
-                changes.Any(change => change.Kind != "administrative" || change.NewEvidence != 0 ||
-                    change.ProductiveChanges != 0 || change.CompletedRequirements != 0 ||
-                    change.Signals?.Any(signal => signal is "checkpoint_accepted" or "prerequisite_bound" or "dependency_satisfied" or "effective_correction") == true)) break;
-            var attempt = attempts[attempts.Count - 1 - identities.Count];
-            if (attempt["requestId"]?.ToString() != row.RequestId || attempt["blockId"]?.ToString() != block ||
+            if (row.Transitions!.Any(change => change.Kind != "administrative" || change.NewEvidence != 0 ||
+                    change.ProductiveChanges != 0 || change.CompletedRequirements != 0) ||
                 attempt["cycleBasis"]?.ToString() != context ||
                 attempt["usefulState"]?.ToString() != basis || attempt["identity"]?.ToString() is not { Length: > 0 } identity) break;
             identities.Add(identity);
@@ -491,8 +525,8 @@ internal static class PlanningProgress
                 if (selectedOperations.Contains(group.Key) && PlanningCompactConstruction.UniqueAllowedContract(state, group) is { } capability)
                     evidence.Add("contract:" + Hash(JsonSerializer.SerializeToNode(capability, PlanningJsonContext.Default.PlanningCapability)!));
         }
-        // New catalog rows alone are exploration. Only exact selected contracts
-        // or deliberately retrieved missing originals can reset productive work.
+        // Track deliberately retrieved originals separately from newly selected
+        // contracts. Catalog rows by themselves are exploration.
         foreach (var entry in state.Construction?.Evidence ?? [])
             if (entry.Key.StartsWith("schema", StringComparison.Ordinal) || entry.Key.StartsWith("description:", StringComparison.Ordinal) ||
                 entry.Key.StartsWith("requirement:", StringComparison.Ordinal) || entry.Key.StartsWith("source:", StringComparison.Ordinal))

@@ -125,11 +125,11 @@ internal static partial class PlanningCompactConstruction
             new(source.Value.Kind, source.Value.Source, source.Value.Port);
     }
 
-    private static void ConstrainSelectionBindings(PlanningSession state, JsonObject page, JsonObject schema, ImplementationDecisionContract decision)
+    private static Func<string, int, JsonObject> SelectionImports(PlanningSession state,
+        ImplementationDecisionContract decision, JsonObject definitions)
     {
-        var definitions = new JsonObject(); schema["$defs"] = definitions;
         var cached = new Dictionary<(string Scope, int Checkpoint), JsonObject>();
-        JsonObject Imports(string scope, int checkpoint = 0)
+        JsonObject Imports(string scope, int checkpoint)
         {
             var key = (scope, checkpoint);
             if (cached.TryGetValue(key, out var existing)) return existing.DeepClone().AsObject();
@@ -152,45 +152,29 @@ internal static partial class PlanningCompactConstruction
             definitions[name] = new JsonObject { ["anyOf"] = branches };
             return PlanningSchemas.Array(PlanningSchemas.Ref(name), 0, PlanningOptimizationThresholds.Maximum(state, 8));
         }
-        var steps = schema["properties"]!["step"]!["anyOf"]?.AsArray();
-        var variants = steps?.FirstOrDefault(node => node?["anyOf"] is JsonArray)?["anyOf"]?.AsArray();
-        if (variants is not null)
-        {
-            var narrowed = new JsonArray();
-            foreach (var branch in variants)
-                foreach (var scope in branch!["properties"]!["scope"]!["enum"]!.AsArray().Select(item => item!.ToString()))
-                {
-                    var selected = branch.DeepClone(); selected["properties"]!["scope"] = PlanningSchemas.Enum(scope);
-                    if (selected["properties"]!["inputs"] is not null) selected["properties"]!["inputs"] = Imports(scope);
-                    narrowed.Add(selected);
-                }
-            var container = steps!.First(node => node?["anyOf"] is JsonArray)!;
-            container["anyOf"] = narrowed;
-        }
-        if (page["continuation"] is JsonObject continuation)
-        {
-            var choices = new JsonArray();
-            if (continuation["canAttemptResume"]!.GetValue<bool>())
-                foreach (var entry in continuation["acceptedCheckpoints"]!.AsArray())
-                {
-                    var number = entry!["sequence"]!.GetValue<int>();
-                    var bindings = Imports(continuation["scope"]!.ToString(), number);
-                    if (bindings["items"]?["$ref"] is not { } reference) continue;
-                    var checkpoint = PlanningSchemas.Type("integer"); checkpoint["enum"] = new JsonArray(number);
-                    choices.Add((JsonNode)PlanningSchemas.Object(("continuationId", PlanningSchemas.Enum(continuation["id"]!.ToString())),
-                        ("producerCheckpoint", checkpoint), ("binding", new JsonObject { ["$ref"] = reference.DeepClone() })));
-                }
-            schema["properties"]!["resumeStep"] = choices.Count == 0 ? PlanningSchemas.Type("null") :
-                PlanningSchemas.Nullable(new JsonObject { ["anyOf"] = choices });
-            schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("resumeStep"));
-            if (page["continuation"] is JsonObject displayed)
+        return Imports;
+    }
+
+    private static void AddResumeChoices(JsonObject schema, JsonObject continuation, Func<string, int, JsonObject> imports)
+    {
+        var choices = new JsonArray();
+        if (continuation["canAttemptResume"]!.GetValue<bool>())
+            foreach (var entry in continuation["acceptedCheckpoints"]!.AsArray())
             {
-                displayed["canAttemptResume"] = choices.Count > 0;
-                var eligible = choices.Select(choice => choice!["properties"]!["producerCheckpoint"]!["enum"]![0]!.GetValue<int>()).ToHashSet();
-                displayed["acceptedCheckpoints"] = new JsonArray(continuation["acceptedCheckpoints"]!.AsArray()
-                    .Where(entry => eligible.Contains(entry!["sequence"]!.GetValue<int>())).Select(entry => entry!.DeepClone()).ToArray());
+                var number = entry!["sequence"]!.GetValue<int>();
+                var bindings = imports(continuation["scope"]!.ToString(), number);
+                if (bindings["items"]?["$ref"] is not { } reference) continue;
+                var checkpoint = PlanningSchemas.Type("integer"); checkpoint["enum"] = new JsonArray(number);
+                choices.Add((JsonNode)PlanningSchemas.Object(("continuationId", PlanningSchemas.Enum(continuation["id"]!.ToString())),
+                    ("producerCheckpoint", checkpoint), ("binding", new JsonObject { ["$ref"] = reference.DeepClone() })));
             }
-        }
+        schema["properties"]!["resumeStep"] = choices.Count == 0 ? PlanningSchemas.Type("null") :
+            PlanningSchemas.Nullable(new JsonObject { ["anyOf"] = choices });
+        schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("resumeStep"));
+        continuation["canAttemptResume"] = choices.Count > 0;
+        var eligible = choices.Select(choice => choice!["properties"]!["producerCheckpoint"]!["enum"]![0]!.GetValue<int>()).ToHashSet();
+        continuation["acceptedCheckpoints"] = new JsonArray(continuation["acceptedCheckpoints"]!.AsArray()
+            .Where(entry => eligible.Contains(entry!["sequence"]!.GetValue<int>())).Select(entry => entry!.DeepClone()).ToArray());
     }
 
     private static JsonObject Field(PlanningSession state, string reference) => PlanningSchemas.Object(("kind", PlanningSchemas.Enum("field")), ("port", Text(state, 96)),

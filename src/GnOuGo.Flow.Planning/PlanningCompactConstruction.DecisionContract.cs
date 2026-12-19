@@ -17,7 +17,9 @@ internal static partial class PlanningCompactConstruction
     internal sealed class ImplementationDirectory(PlanningSession state)
     {
         internal TaskPlanSymbols Symbols { get; } = new(state.Plan ?? PlanningConstruction.InitialPlan(state));
-        internal List<(string Address, JsonObject Page)> Operations { get; } = KnownOperationPages(state);
+        internal PlanningCapability[] Contracts { get; } = KnownOperationContracts(state).ToArray();
+        private List<(string Address, JsonObject Page)>? _operations;
+        internal List<(string Address, JsonObject Page)> Operations => _operations ??= KnownOperationPages(state, Contracts);
         private readonly Dictionary<string, bool> _evidence = new(StringComparer.Ordinal);
 
         internal bool CanOfferEvidence(string address)

@@ -157,10 +157,17 @@ internal static partial class PlanningCompactConstruction
             state.Plan is null || state.EditablePaths is not null || state.Diagnostics.Any(item => item.Required)) return request;
         var step = State(state).CurrentStep;
         var selecting = purpose == ImplementationPurpose;
-        if (selecting && (step is not null || State(state).ReplacementScope is not null || construction.RebuildTasks.Count != 0) ||
-            !selecting && step is null) return request;
+        if (selecting != (step is null)) return request;
+        var delayed = PlanningProgress.DeliveryDelay(state) is not null;
+        if (selecting && !delayed && (State(state).ReplacementScope is not null || construction.RebuildTasks.Count != 0)) return request;
         var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
-        var remaining = Math.Min(phase.TargetInputTokens / 4, phase.MaxInputTokens - ModelRequestAdmission.EstimateTokens(bytes));
+        // A diagnostic request may already exceed the advisory input target.
+        // Use the same bounded share for open work, even then. The final request
+        // still needs ordinary provider, workflow and financial admission.
+        var baseline = ModelRequestAdmission.EstimateTokens(bytes);
+        var limit = delayed && PlanningTokenThresholds.OptimizationAdvisory(state.Request)
+            ? baseline + phase.TargetInputTokens / 4 : phase.MaxInputTokens;
+        var remaining = Math.Min(phase.TargetInputTokens / 4, limit - baseline);
         if (remaining <= 0) return request;
         var offered = PlanningModelCalls.OfferedEvidence(request.StructuredOutputSchema!);
         var scope = step?.Scope;
@@ -171,7 +178,7 @@ internal static partial class PlanningCompactConstruction
             .Distinct(StringComparer.Ordinal).ToList();
         if (scope is not null && (producers.Count > 0 || step!.OperationIds.Count > 0 || step.Inputs.Count > 0 ||
             construction.RetainedEvidencePage is not null) && symbols.FindScope(scope)?.Owner is { } owner) producers.Add(owner.Id);
-        var checkpoints = new Dictionary<string, int>(StringComparer.Ordinal);
+        var checkpoints = new HashSet<string>(StringComparer.Ordinal);
         // The selected block and its explicit result dependencies identify relevant
         // producers before a technical binding exists. A directory entry alone
         // grants no such relevance. Only exact, currently offered tasks qualify.
@@ -181,7 +188,9 @@ internal static partial class PlanningCompactConstruction
             {
                 if (!IsCurrentBlockCheckpoint(state, index) && SelectedCheckpointResult(state, index) is null) continue;
                 var checkpoint = construction.Checkpoints[index];
-                checkpoints.Add($"page:checkpoint-contribution:{index}:0", index);
+                checkpoints.Add($"page:checkpoint-contribution:{index}:0");
+                checkpoints.Add($"page:checkpoint:{index}");
+                checkpoints.Add($"page:checkpoint-fragment:{index}:0");
                 foreach (var id in checkpoint.TaskIds)
                 {
                     if (!offered.Contains("task:" + id) || producers.Contains(id) ||
@@ -195,7 +204,7 @@ internal static partial class PlanningCompactConstruction
             .Select(id => symbols.Tasks[id].Task.Operation).OfType<string>()).Distinct(StringComparer.Ordinal)
             .Select(id => FindContract(state, id) is { } contract ? ContractIdentity(id, contract.Version) : null)
             .OfType<string>().ToHashSet(StringComparer.Ordinal);
-        if (producers.Count == 0 && contracts.Count == 0 && checkpoints.Count == 0 && construction.RetainedEvidencePage is null) return request;
+        if (!delayed && producers.Count == 0 && contracts.Count == 0 && checkpoints.Count == 0 && construction.RetainedEvidencePage is null) return request;
         var exports = symbols.Scopes.Where(site => site.Source.Outputs.Count > 0 &&
             (site.Path == scope || site.Owner is { } control && producers.Contains(control.Id)))
             .Select(site => ScopeInterfaceAddress(site.Path, false, ScopeInterfaceVersion(state.Plan, construction.OpenScopes, site.Path), 0)).ToArray();
@@ -204,8 +213,12 @@ internal static partial class PlanningCompactConstruction
                 (offered.Contains(row["evidence"]!.ToString()) || offered.Contains(item["evidence"]!.ToString()))))
             .Select(item => item["original"]!.ToString()).ToHashSet(StringComparer.Ordinal);
         var supporting = new JsonObject();
-        var candidates = exports.Concat(producers.Select(id => "task:" + id)).Append("scope:" + scope).Concat(checkpoints.Keys)
-            .Concat(retained).Concat(offered.Order(StringComparer.Ordinal)).Distinct(StringComparer.Ordinal);
+        // Once delivery falls behind, resolve the offered rejection and producer
+        // directory together. Reading either by hand cannot repair the defect.
+        var linked = delayed ? offered.Where(address => address.StartsWith("rejected:", StringComparison.Ordinal) ||
+            address.StartsWith("page:producer-index:", StringComparison.Ordinal)) : [];
+        var candidates = linked.Concat(exports).Concat(producers.Select(id => "task:" + id)).Append("scope:" + scope)
+            .Concat(checkpoints).Concat(retained).Concat(offered.Order(StringComparer.Ordinal)).Distinct(StringComparer.Ordinal);
         foreach (var address in candidates)
         {
             if (supporting.Count >= EvidencePageSize || remaining <= 0) break;
@@ -217,8 +230,10 @@ internal static partial class PlanningCompactConstruction
                 value = address.Split(':', 3) switch
                 {
                     ["scope-exports", ..] when exports.Contains(address) && LoadScopeInterfaceEvidence(state, address, out var fields) => fields,
-                    ["page", "checkpoint-contribution", _] when checkpoints.TryGetValue(address, out var index) =>
-                        AcceptedCheckpointPage(state, index, 0),
+                    ["page", "checkpoint-contribution" or "checkpoint" or "checkpoint-fragment", _] when checkpoints.Contains(address) =>
+                        LoadEvidence(state, address, out var checkpoint) ? checkpoint : null,
+                    ["rejected", _] or ["page", "producer-index", _] when delayed =>
+                        LoadEvidence(state, address, out var original) ? original : null,
                     ["task", var id] when producers.Contains(id) && symbols.Tasks.ContainsKey(id) =>
                         PlanningConstruction.LocatedTaskNode(symbols, id),
                     ["scope", var path] when path == scope && page["scopeContext"] is null =>
@@ -244,7 +259,7 @@ internal static partial class PlanningCompactConstruction
             Prompt = request.Prompt[..request.Prompt.LastIndexOf('\n')] + "\n" + PlanningJsonTransport.Prompt(context),
             StructuredOutputSchema = request.StructuredOutputSchema!.DeepClone()
         };
-        return ModelRequestAdmission.EstimateTokens(measure(trial)) <= phase.MaxInputTokens ? trial : request;
+        return ModelRequestAdmission.EstimateTokens(measure(trial)) <= limit ? trial : request;
     }
 
     private static IEnumerable<JsonObject> RecentDecisions(PlanningSession state, string purpose, bool sameEvidence = true)
@@ -346,9 +361,9 @@ internal static partial class PlanningCompactConstruction
 
         bool AlreadyShown(string key)
         {
-            if (!selectedPage && !key.StartsWith("page:operations:", StringComparison.Ordinal)) return false;
             if (state.Construction!.Evidence?.TryGetPropertyValue(key, out var original) != true) return false;
             return directory["values"] is JsonObject history && history.TryGetPropertyValue(key, out var value) && JsonNode.DeepEquals(original, value) ||
+                (selectedPage || key.StartsWith("page:operations:", StringComparison.Ordinal)) &&
                 context["evidence"] is JsonObject active && active.TryGetPropertyValue(key, out var current) && JsonNode.DeepEquals(original, current);
         }
     }
