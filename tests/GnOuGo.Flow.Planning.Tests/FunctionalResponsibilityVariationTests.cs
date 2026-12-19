@@ -41,7 +41,8 @@ public sealed class FunctionalResponsibilityVariationTests
         factory.RegisterServer("temporary", new() { Tools = [new() { Name = "reset", Description = "Reset temporary work after success or failure.",
             InputSchema = empty.DeepClone(), OutputSchema = empty.DeepClone(), EffectKind = "lifecycle" }],
             ToolHandlers = new() { ["reset"] = _ => { calls.Add("reset"); return new() { Content = new JsonObject() }; } } });
-        var engine = new WorkflowEngine { McpClientFactory = factory, HumanInputProvider = new PlanningCorpus.Human(true) };
+        var guard = new CompactDeferredBindingTests.RejectInference();
+        var engine = new WorkflowEngine { McpClientFactory = factory, LLMClient = guard, HumanInputProvider = new PlanningCorpus.Human(true) };
         var runtime = new TestRuntime(engine);
         // All variants capture the same trusted diagnostic policy before session
         // creation. Its token targets remain warnings; ordinary admission remains
@@ -155,6 +156,7 @@ public sealed class FunctionalResponsibilityVariationTests
         Assert.All(state.Construction!.Checkpoints, checkpoint => Assert.Equal("block_1", checkpoint.Step!.BlockId));
         Assert.Equal(new[] { "work" }, Assert.Single(state.Construction.Compact!.Blocks!).RequirementIds);
         PlanningArtifactApproval.Verify(state);
+        state = await TestRuntime.ApproveAsync(state, engine, "work", goal + constraints);
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml!));
         foreach (var input in new[] { -3, 0, 8 })
         {
@@ -166,6 +168,7 @@ public sealed class FunctionalResponsibilityVariationTests
             Assert.Equal(2 * input, double.Parse(outputs["result"]!.ToJsonString(), CultureInfo.InvariantCulture));
             Assert.Equal(layout == "coarse" ? new[] { "double", "reset" } : ["identity", "sum", "reset"], calls);
         }
+        Assert.Equal(0, guard.Calls);
         TestRuntime.Observe(state, verified: true);
 
         void Register(string server, string method, JsonNode schema, Func<JsonNode?, double> calculate)

@@ -105,7 +105,39 @@ internal sealed class TestRuntime : IPlanningRuntime, IPlanningConstructionAdmis
         return Task.FromResult(response);
     }
 
-    internal static void Observe(PlanningSession state, bool? verified = null, int? rejectedRepairs = null)
+    private sealed class ScriptedReview(PlanningApprovalReview receipt) : IPlanningApprovalReviewProvider
+    {
+        public Task<PlanningApprovalReview> ResolveApprovalReviewAsync(PlanningSession session, string reviewId, CancellationToken ct)
+        {
+            Assert.Equal(receipt.Id, reviewId);
+            Assert.Equal(receipt.ArtifactHash, session.ComputeArtifactHash());
+            return Task.FromResult(receipt);
+        }
+    }
+
+    internal static async Task<PlanningSession> ApproveAsync(PlanningSession state, WorkflowEngine engine,
+        string requirementId, string expectedBehavior)
+    {
+        Assert.Equal(PlanningStatus.FinalReview, state.Status);
+        Assert.Equal(requirementId, Assert.Single(state.Requirements!.Outcomes).Id);
+        Assert.Empty(state.Diagnostics);
+        var hash = state.ComputeArtifactHash();
+        Assert.NotNull(hash);
+        var reviewId = "offline-oracle";
+        var receipt = new PlanningApprovalReview(reviewId, "delegated_test", "offline-test",
+            PlanningGraphCompiler.Fingerprint(state.Request.Prompt), PlanningGraphCompiler.Fingerprint($"{hash}/{expectedBehavior}"),
+            state.Request.TenantId, state.Request.SessionId, state.Revision, hash, [requirementId], DateTimeOffset.UnixEpoch);
+        var reviewer = new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask) { ApprovalReviews = new ScriptedReview(receipt) };
+        state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { Kind = "approve", ExpectedRevision = state.Revision,
+            ArtifactHash = hash, ApprovalReviewId = reviewId, ReviewedRequirementIds = [requirementId] }, reviewer, PlannerFixture.Ct);
+        Assert.Equal(PlanningStatus.Approved, state.Status);
+        Assert.Equal("delegated_test", state.ApprovalReview!.Origin);
+        Assert.Equal(hash, state.ApprovedHash);
+        return state;
+    }
+
+    internal static void Observe(PlanningSession state, bool? verified = null, int? rejectedRepairs = null,
+        int? reusedDefinitions = null)
     {
         if (Environment.GetEnvironmentVariable("GNOUGO_OFFLINE_MEASURE") != "1") return;
         var construction = state.Construction;
@@ -117,8 +149,11 @@ internal sealed class TestRuntime : IPlanningRuntime, IPlanningConstructionAdmis
             obligations = construction?.Requirements.Count(r => r.Status == "closed"),
             declaredBindings = state.Plan?.Root.Outputs.Count, boundOutputs = verified == true ? state.Plan?.Root.Outputs.Count : null,
             invalidated = construction?.Checkpoints.Count(c => c.InvalidatedTaskIds.Count != 0),
-            invalidations = construction?.Invalidations.Count, repairs = state.ReplanAttempts, rejectedRepairs,
-            admissionFailures = measurements?.Count(m => m.Admission != "admitted"),
+            invalidations = construction?.Invalidations.Count, correctionAttempts = state.ReplanAttempts, rejectedRepairs,
+            repairs = measurements?.Count(m => m.Phase == "replan" && m.Admission == "admitted"),
+            reusedDefinitions,
+            admissionFailures = measurements?.Count(m => m.Admission == "rejected_before_dispatch"),
+            preparedOnly = measurements?.Count(m => m.Admission == "prepared"),
             longestWithoutProgress = measurements?.SelectMany(m => m.Transitions ?? [])
                 .Select(t => t.NonProductiveModelCalls).DefaultIfEmpty().Max()
         }));

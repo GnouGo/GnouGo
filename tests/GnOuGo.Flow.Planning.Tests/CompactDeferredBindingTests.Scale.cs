@@ -12,16 +12,6 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed partial class CompactDeferredBindingTests
 {
-    private sealed class ScriptedReview(PlanningApprovalReview receipt) : IPlanningApprovalReviewProvider
-    {
-        public Task<PlanningApprovalReview> ResolveApprovalReviewAsync(PlanningSession session, string reviewId, CancellationToken ct)
-        {
-            Assert.Equal(receipt.Id, reviewId);
-            Assert.Equal(receipt.ArtifactHash, session.ComputeArtifactHash());
-            return Task.FromResult(receipt);
-        }
-    }
-
     // A projection probe only. No injected plan is counted as a convergence run.
     [Theory]
     [InlineData(5)]
@@ -172,7 +162,7 @@ public sealed partial class CompactDeferredBindingTests
             var outputBytes = Encoding.UTF8.GetByteCount(wire.Json!.ToJsonString());
             Assert.InRange(tokens, 1, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose));
             if (!global && last is not null) Assert.True(tokens < 6000);
-            Assert.True((outputBytes + 2) / 3 <= request.MaxTokens);
+            Assert.True(ModelRequestAdmission.EstimateTokens(outputBytes) - ModelRequestAdmission.EstimateTokens(0) <= request.MaxTokens);
             if (outputLimit != 0) Assert.True(request.MaxTokens <= outputLimit);
             samples.Add((JsonNode)new JsonObject { ["phase"] = purpose, ["bytes"] = bytes, ["tokens"] = tokens,
                 ["schema"] = Encoding.UTF8.GetByteCount(request.StructuredOutputSchema!.ToJsonString()),
@@ -206,21 +196,10 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Equal(count, state.Plan!.Root.Tasks.Count);
         Assert.Single(samples, sample => sample!["phase"]!.ToString() == PlanningConstruction.GlobalPurpose);
         PlanningArtifactApproval.Verify(state);
-        var hash = state.ComputeArtifactHash();
-        Assert.NotNull(hash);
         Assert.Equal(Enumerable.Range(0, count).Select(i => $"n{i}"), state.Plan.Root.Tasks.Select(t => t.Id));
         Assert.All(state.Plan.Root.Tasks, t => Assert.Equal(operation.Id, t.Operation));
         Assert.Equal($"n{count - 1}", Assert.Single(state.Plan.Root.Outputs).Value.Source);
-        var reviewId = "chain-oracle";
-        var receipt = new PlanningApprovalReview(reviewId, "delegated_test", "offline-chain",
-            PlanningGraphCompiler.Fingerprint(state.Request.Prompt), PlanningGraphCompiler.Fingerprint($"{hash}/{count}/{operation.Id}"),
-            state.Request.TenantId, state.Request.SessionId, state.Revision, hash, ["req_0"], DateTimeOffset.UnixEpoch);
-        var reviewer = new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask) { ApprovalReviews = new ScriptedReview(receipt) };
-        state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { Kind = "approve", ExpectedRevision = state.Revision,
-            ArtifactHash = hash, ApprovalReviewId = reviewId, ReviewedRequirementIds = ["req_0"] }, reviewer, PlannerFixture.Ct);
-        Assert.Equal(PlanningStatus.Approved, state.Status);
-        Assert.Equal("delegated_test", state.ApprovalReview!.Origin);
-        Assert.Equal(hash, state.ApprovedHash);
+        state = await TestRuntime.ApproveAsync(state, engine, "req_0", $"{count}/{operation.Id}");
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml!));
         var result = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), PlannerFixture.Ct);
         Assert.True(result.Success, result.Error?.Message);
@@ -236,7 +215,7 @@ public sealed partial class CompactDeferredBindingTests
             obligations = state.Construction.Requirements.Count(r => r.Status == "closed"), boundOutputs = state.Plan.Root.Outputs.Count,
             invalidated = state.Construction.Checkpoints.Count(c => c.InvalidatedTaskIds.Count != 0),
             repairs = state.ReplanAttempts, rejectedRepairs = 0, reusedAfterRepair = 0,
-            admissionFailures = state.RequestMeasurements!.Count(m => m.Admission != "admitted"),
+            admissionFailures = state.RequestMeasurements!.Count(m => m.Admission == "rejected_before_dispatch"),
             longestWithoutProgress = state.RequestMeasurements!.SelectMany(m => m.Transitions ?? [])
                 .Select(t => t.NonProductiveModelCalls).DefaultIfEmpty().Max()
         }));

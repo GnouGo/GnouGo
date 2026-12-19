@@ -120,13 +120,14 @@ public sealed class IncrementalRepairTests
         compute.Outputs[0].Value.Items[1] = new() { Kind = "number", Number = 3 };
         Checkpoint(state, "", new TaskPlanSymbols(state.Plan).Tasks.Keys);
         AssertValid(state.Plan);
+        var reusedDefinitions = 0;
         await Correct("compute", "Use the requested factor.", kept: 1, reused: 6);
         await Correct("join", "Require a check of the first copy before comparing.", kept: 4, reused: 3);
         Assert.Equal(2, state.Construction!.Invalidations.Count);
         Assert.Equal(["left", "right", "check"], state.Plan!.Root.Tasks.Single(task => task.Id == "join").DependsOn);
         Assert.Equal(2, state.Plan.Root.Tasks[0].Outputs[0].Value.Items[1].Number);
         Assert.Equal(9, new TaskPlanSymbols(state.Plan).Tasks.Count);
-        TestRuntime.Observe(state);
+        TestRuntime.Observe(state, reusedDefinitions: reusedDefinitions);
 
         async Task Correct(string target, string reason, int kept, int reused)
         {
@@ -181,6 +182,7 @@ public sealed class IncrementalRepairTests
             var candidate = BusinessReviewProtocolTests.Clone(restored!).Construction!.Candidate!;
             Assert.False(candidate.BusinessReviewed);
             Assert.Equal(reused, candidate.TaskIds.Count);
+            reusedDefinitions += candidate.TaskIds.Count;
             Assert.Equal(PlanningConstruction.Hash(state.Plan), candidate.BaseHash);
             Assert.Empty(PlanningConstruction.RebuildFindings(state, candidate.Plan, complete: true));
             AssertValid(candidate.Plan);

@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Compilation;
+using GnOuGo.Flow.Core.Parsing;
 using GnOuGo.Flow.Core.Planning;
 using GnOuGo.Flow.Core.Runtime;
 using GnOuGo.Planning.Examples;
@@ -130,7 +132,9 @@ public sealed class CompactConstructionTests
     [Fact]
     public async Task FreshSessionSelectsAndReviewsOneDraftWithSmallPhaseRequests()
     {
-        var runtime = new TestRuntime { Respond = Simple };
+        var guard = new CompactDeferredBindingTests.RejectInference();
+        var engine = new WorkflowEngine { LLMClient = guard, HumanInputProvider = new PlanningCorpus.Human(true) };
+        var runtime = new TestRuntime(engine) { Respond = Simple };
         var state = await PlannerFixture.RunAsync(runtime, Fresh());
         Assert.True(state.Status == PlanningStatus.FinalReview, string.Join(';', state.Diagnostics.Select(d => d.Code + ":" + d.Message)));
         Assert.Equal(new[] { PlanningCompactConstruction.IntentPurpose, PlanningCompactConstruction.SelectPurpose,
@@ -150,7 +154,14 @@ public sealed class CompactConstructionTests
         Assert.DoesNotContain("operationDirectory", runtime.Calls[^1].Prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("\"request\":", runtime.Calls[^1].Prompt, StringComparison.Ordinal);
         Assert.Null(runtime.Calls[1].StructuredOutputSchema!["$defs"]?["task"]);
-        TestRuntime.Observe(state);
+        Assert.Equal("Hello", Assert.Single(Assert.Single(state.Plan!.Root.Tasks).Outputs).Value.Text);
+        state = await TestRuntime.ApproveAsync(state, engine, "req_0", "Return exactly Hello.");
+        var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml!));
+        var result = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), PlannerFixture.Ct);
+        Assert.True(result.Success, result.Error?.Message);
+        Assert.Equal("Hello", result.Outputs!["message"]!.ToString());
+        Assert.Equal(0, guard.Calls);
+        TestRuntime.Observe(state, verified: true);
     }
 
     [Fact]
