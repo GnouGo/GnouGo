@@ -15,7 +15,10 @@ public sealed partial class CompactDeferredBindingTests
     // A projection probe only. No injected plan is counted as a convergence run.
     [Theory]
     [InlineData(5)]
+    [InlineData(20)]
     [InlineData(50)]
+    [InlineData(80)]
+    [InlineData(160)]
     [InlineData(500)]
     public void LocalRequestWithIndependentCheckpoints(int count)
     {
@@ -42,6 +45,14 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Contains("result:other_002", request.Prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("Independent block 4", request.Prompt, StringComparison.Ordinal);
         Assert.InRange(measurement.EstimatedInputTokens, 1, Math.Min(measurement.InputLimit, 4500));
+        compact.CurrentStep = null;
+        compact.CurrentBlockId = null;
+        var select = PlanningCompactConstruction.SelectionRequest(state);
+        const string selection = PlanningCompactConstruction.SelectPurpose;
+        var issued = PlanningModelCalls.PrepareRequest(state, selection, select.Prompt, select.StructuredOutputSchema!.AsObject());
+        var estimate = ModelRequestAdmission.EstimateTokens(issued);
+        TestContext.Current.TestOutputHelper!.WriteLine($"SELECT {count} {JsonSerializer.SerializeToUtf8Bytes(issued, PlanningJsonContext.Default.LLMRequest).Length} {estimate}");
+        Assert.InRange(estimate, 1, 4000);
     }
 
     [Theory]
@@ -61,8 +72,26 @@ public sealed partial class CompactDeferredBindingTests
     [InlineData(1, 5, 12288)]
     [InlineData(1, 5, 16384)]
     [InlineData(40, 100)]
-    public async Task AdaptiveScale(int count, int catalogSize, int ceiling = 0, int outputLimit = 0)
+    public Task AdaptiveScale(int count, int catalogSize, int ceiling = 0, int outputLimit = 0) =>
+        RunChain(count, catalogSize, ceiling, outputLimit, strict: false);
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(10)]
+    [InlineData(20)]
+    [InlineData(40)]
+    [InlineData(80)]
+    [InlineData(160)]
+    [InlineData(250)]
+    [InlineData(500)]
+    public Task StrictScale(int count) => RunChain(count, 20, 8000, 0, strict: true);
+
+    private static async Task RunChain(int count, int catalogSize, int ceiling, int outputLimit, bool strict)
     {
+        using var process = Process.GetCurrentProcess();
+        var cpu = process.TotalProcessorTime;
+        var allocation = GC.GetTotalAllocatedBytes();
         var guard = new RejectInference();
         var factory = new InMemoryMcpClientFactory();
         var invoked = new List<string>();
@@ -82,6 +111,13 @@ public sealed partial class CompactDeferredBindingTests
             state.Request.Generation.MaxInputTokensPerRequest = Math.Min(ceiling, state.Request.Generation.MaxInputTokensPerRequest);
         if (outputLimit != 0) state.Request.Generation.MaxOutputTokens = outputLimit;
         state.Catalog = await TaskPlanCompilerTests.Catalog(runtime.Actual);
+        if (strict)
+        {
+            Assert.False(PlanningTokenThresholds.OptimizationAdvisory(state.Request));
+            state.Request.MaxModelCalls = 192;
+            state.Request.Policy.MaxStepsTotal = state.Catalog.Policy.MaxStepsTotal = 1500;
+            state.Request.Policy.MaxStepsPerWorkflow = state.Catalog.Policy.MaxStepsPerWorkflow = 1500;
+        }
         var original = state.Catalog.Capabilities.Single(capability => capability.Method == method);
         var operation = TaskOperations.Describe(original);
         AddContract(state, original);
@@ -170,11 +206,11 @@ public sealed partial class CompactDeferredBindingTests
             return wire;
         };
         long review = 0;
-        for (var turn = 0; turn < 100 && state.Status != PlanningStatus.FinalReview; turn++)
+        for (var turn = 0; turn < state.Request.MaxModelCalls * 3 && state.Status != PlanningStatus.FinalReview; turn++)
         {
             state = PlannerFixture.Clone(await Advance(state, runtime));
             runtime.Checkpoints.Clear();
-            if (state.Construction!.Candidate is { Extension.Complete: true, Diagnostics.Count: 0, BusinessReviewed: false })
+            if (review == 0 && state.Construction!.Candidate is { Extension.Complete: true, Diagnostics.Count: 0, BusinessReviewed: false })
             {
                 var proposal = HybridWorkflowPlanner.CreateConstructionReviewRequest(state, true).Request;
                 review = ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state, PlanningConstruction.GlobalPurpose,
@@ -185,16 +221,23 @@ public sealed partial class CompactDeferredBindingTests
         var row = new JsonObject { ["ceiling"] = ceiling, ["tasks"] = count, ["catalog"] = catalogSize, ["samples"] = samples, ["reviewEstimate"] = review,
             ["missingPredecessor"] = missing, ["status"] = state.Status, ["stop"] = state.Diagnostics.FirstOrDefault()?.Code,
             ["elapsedMs"] = stopwatch.ElapsedMilliseconds, ["checkpoints"] = state.Construction!.Checkpoints.Count,
+            ["cpuMs"] = (process.TotalProcessorTime - cpu).TotalMilliseconds, ["allocatedBytes"] = GC.GetTotalAllocatedBytes() - allocation,
+            ["sessionBytes"] = JsonSerializer.SerializeToUtf8Bytes(state, PlanningJsonContext.Default.PlanningSession).Length,
+            ["closed"] = state.Construction.Requirements.Count(r => r.Status == "closed"), ["blocks"] = state.Construction.Compact!.Blocks!.Count,
+            ["rejected"] = state.RequestMeasurements?.Count(m => m.Admission == "rejected_before_dispatch"),
+            ["detail"] = state.Diagnostics.FirstOrDefault()?.Message,
             ["automatic"] = state.InspectionEvents?.Count(item => item.State == "skipped") };
         TestContext.Current.TestOutputHelper!.WriteLine("SCALE " + row.ToJsonString());
         Assert.Equal(0, guard.Calls);
         Assert.Equal(runtime.Calls.Count, state.ModelCalls);
         Assert.Equal(count, done);
-        Assert.Equal((count + state.Construction.Limits.MaxTasksPerDraft - 1) / state.Construction.Limits.MaxTasksPerDraft + 1, state.ModelCalls);
+        var reviews = samples.Count(sample => sample!["phase"]!.ToString() == PlanningConstruction.GlobalPurpose);
+        Assert.Equal((count + state.Construction.Limits.MaxTasksPerDraft - 1) / state.Construction.Limits.MaxTasksPerDraft + (strict ? reviews : 1), state.ModelCalls);
         Assert.Equal(0, missing);
         Assert.Equal(PlanningStatus.FinalReview, state.Status);
         Assert.Equal(count, state.Plan!.Root.Tasks.Count);
-        Assert.Single(samples, sample => sample!["phase"]!.ToString() == PlanningConstruction.GlobalPurpose);
+        if (strict) Assert.True(reviews > 0);
+        else Assert.Single(samples, sample => sample!["phase"]!.ToString() == PlanningConstruction.GlobalPurpose);
         PlanningArtifactApproval.Verify(state);
         Assert.Equal(Enumerable.Range(0, count).Select(i => $"n{i}"), state.Plan.Root.Tasks.Select(t => t.Id));
         Assert.All(state.Plan.Root.Tasks, t => Assert.Equal(operation.Id, t.Operation));
