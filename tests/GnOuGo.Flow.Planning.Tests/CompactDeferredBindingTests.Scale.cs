@@ -97,6 +97,15 @@ public sealed partial class CompactDeferredBindingTests
 
     [Theory]
     [InlineData(20)]
+    [InlineData(40)]
+    [InlineData(80)]
+    [InlineData(160)]
+    [InlineData(250)]
+    [InlineData(500)]
+    public Task InMemoryScale(int count) => RunChain(count, 20, 8000, 0, strict: true, restore: false);
+
+    [Theory]
+    [InlineData(20)]
     [InlineData(500)]
     public Task RepairWrongProducer(int count) => RunChain(count, 20, 8000, 0, strict: true, repair: true);
 
@@ -215,7 +224,7 @@ public sealed partial class CompactDeferredBindingTests
     }
 
     private static async Task RunChain(int count, int catalogSize, int ceiling, int outputLimit, bool strict, bool repair = false,
-        bool split = false, bool independent = false, Fork? branches = null)
+        bool split = false, bool independent = false, Fork? branches = null, bool restore = true)
     {
         using var process = Process.GetCurrentProcess();
         var cpu = process.TotalProcessorTime;
@@ -236,7 +245,7 @@ public sealed partial class CompactDeferredBindingTests
                 return new() { Content = new JsonObject { ["next"] = invoked[^1] + "." } };
             } } });
         var engine = new WorkflowEngine { LLMClient = guard, McpClientFactory = factory, HumanInputProvider = new PlanningCorpus.Human(true) };
-        var runtime = new TestRuntime(engine);
+        var runtime = new TestRuntime(engine) { SnapshotCheckpoints = restore };
         var goal = branches?.Goal ?? (independent ? $"Make exactly {count} successor reads, each independently from start. Return the last string as result."
             : $"Follow exactly {count} successor links from start and return the final string as result.");
         var (state, _) = Ready(true, goal, strict);
@@ -469,7 +478,7 @@ public sealed partial class CompactDeferredBindingTests
                 runtime.Checkpoints.Clear();
                 continue;
             }
-            state = PlannerFixture.Clone(advanced);
+            state = restore ? PlannerFixture.Clone(advanced) : advanced;
             runtime.Checkpoints.Clear();
             if (review == 0 && state.Construction!.Candidate is { Extension.Complete: true, Diagnostics.Count: 0, BusinessReviewed: false })
             {
@@ -482,6 +491,8 @@ public sealed partial class CompactDeferredBindingTests
         var row = new JsonObject { ["ceiling"] = ceiling, ["tasks"] = count, ["catalog"] = catalogSize, ["samples"] = samples, ["reviewEstimate"] = review,
             ["missingPredecessor"] = missing, ["status"] = state.Status, ["stop"] = state.Diagnostics.FirstOrDefault()?.Code,
             ["elapsedMs"] = stopwatch.ElapsedMilliseconds, ["checkpoints"] = state.Construction!.Checkpoints.Count,
+            ["forcedRecovery"] = restore, ["checkpointWrites"] = runtime.CheckpointCount, ["snapshotBytes"] = runtime.SnapshotAllocations,
+            ["snapshotMs"] = 1000.0 * runtime.SnapshotTicks / Stopwatch.Frequency, ["processPeakBytes"] = process.PeakWorkingSet64,
             ["cpuMs"] = (process.TotalProcessorTime - cpu).TotalMilliseconds, ["allocatedBytes"] = GC.GetTotalAllocatedBytes() - allocation,
             ["sessionBytes"] = JsonSerializer.SerializeToUtf8Bytes(state, PlanningJsonContext.Default.PlanningSession).Length,
             ["closed"] = state.Construction.Requirements.Count(r => r.Status == "closed"), ["blocks"] = state.Construction.Compact!.Blocks!.Count,

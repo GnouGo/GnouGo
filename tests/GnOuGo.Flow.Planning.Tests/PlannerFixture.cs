@@ -50,6 +50,10 @@ internal sealed class TestRuntime : IPlanningRuntime, IPlanningConstructionAdmis
 {
     internal readonly List<LLMRequest> Calls = [];
     internal readonly List<PlanningSession> Checkpoints = [];
+    internal bool SnapshotCheckpoints { get; set; } = true;
+    internal int CheckpointCount;
+    internal long SnapshotAllocations;
+    internal long SnapshotTicks;
     private readonly Dictionary<string, PlanningEvidenceAddresses> _evidenceAddresses = new(StringComparer.Ordinal);
     internal bool EncodeCanonicalEvidence = true;
     internal string EvidenceId(LLMRequest request, string canonical)
@@ -220,7 +224,17 @@ internal sealed class TestRuntime : IPlanningRuntime, IPlanningConstructionAdmis
     public Task CheckpointAsync(PlanningSession state, CancellationToken ct)
     {
         if (state.PendingCall is { } call) CaptureIssued(call);
-        Checkpoints.Add(PlannerFixture.Clone(state)); Checkpointed?.Invoke(state); return Task.CompletedTask;
+        CheckpointCount++;
+        if (SnapshotCheckpoints)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            Checkpoints.Add(PlannerFixture.Clone(state));
+            SnapshotTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
+            SnapshotAllocations += GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        Checkpointed?.Invoke(state);
+        return Task.CompletedTask;
     }
     public Task AdmitConstructionAsync(LLMRequest request, int inputTokenCeiling, IReadOnlyList<int> outputTokenCeilings, CancellationToken ct)
     { AdmitConstruction?.Invoke(request, inputTokenCeiling, outputTokenCeilings); return Task.CompletedTask; }
