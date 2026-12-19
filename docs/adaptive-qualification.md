@@ -1,11 +1,182 @@
 # Incremental planner qualification
 
+## Strict scaling through 500 tasks
+
+**The three 500-task scenarios passed.** The clean chain, corrected chain
+and corrected independent reads used the production incremental coordinator,
+compiler, checkpoint recovery, artifact-bound delegated test approval and
+in-memory execution. The largest request was a 7,870-token input edit.
+All token totals are estimates. No inference ran.
+
+The [scale scorecard](scale-comparison.json) compares production at
+`faa8c19f` with `d3f895f7`. The chain starts with one indexed obligation,
+one selected block, an empty plan, and a known contract in a catalog of 20.
+Each advance serializes and restores the session. A scripted reviewer
+checks the actual issued argument sequence, including the boundary producer.
+The execution oracle checks every invocation and the public result.
+Test capacity was 192 calls and 1,500 steps. Ordinary limits of 64 calls
+and 300 total steps independently constrain this workload.
+
+The baseline had an 8,000-token generation ceiling. The new runs use
+`SmallContext()` with the same ceiling, a lower draft target and 4,000
+for navigation. Input includes instructions, schema and the entire envelope.
+Baseline totals include dispatched calls only. A rejected review is shown
+at its actual prepared size. No execution is credited for that attempt.
+
+| Tasks | Draft max before | Global max before | Input before | Calls before | Verified before |
+| ---: | ---: | ---: | ---: | ---: | :--- |
+| 1 | 6,671 | 2,957 | 9,628 | 2 | Yes |
+| 5 | 6,671 | 3,981 | 10,652 | 2 | Yes |
+| 10 | 6,673 | 3,744 | 15,276 | 3 | Yes |
+| 20 | 6,673 | 4,024 | 20,440 | 4 | Yes |
+| 40 | 6,673 | 4,234 | 30,490 | 6 | Yes |
+| 80 | 6,673 | 5,154 | 56,600 | 11 | Yes |
+| 160 | 6,674 | 7,060 | 109,203 | 21 | Yes |
+| 250 | 6,674 | 9,221 rejected | 162,971 | 32 | No |
+| 500 | 6,674 | 15,221 rejected | 320,110 | 63 | No |
+
+| Tasks | Selection max | Draft max | Local review max | Global review max | Repair max | Total input | Calls | Verified |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| 1 | — | 6,211 | — | 2,957 | — | 9,168 | 2 | Yes |
+| 5 | — | 6,211 | — | 3,981 | — | 10,192 | 2 | Yes |
+| 10 | — | 6,212 | — | 3,744 | — | 14,815 | 3 | Yes |
+| 20 | — | 6,212 | — | 4,024 | — | 19,979 | 4 | Yes |
+| 40 | — | 6,212 | — | 4,234 | — | 30,029 | 6 | Yes |
+| 80 | — | 6,212 | — | 5,154 | — | 56,139 | 11 | Yes |
+| 160 | — | 6,214 | — | 7,060 | — | 108,743 | 21 | Yes |
+| 250 | — | 6,214 | — | 7,261 | — | 175,612 | 34 | Yes |
+| 500 | — | 6,214 | — | 7,261 | — | 345,365 | 67 | Yes |
+| 5, two blocks | 2,673 | 7,188 | 3,615 | 4,124 | 7,261 | 34,969 | 7 | Yes |
+| 20, wrong producer | — | 6,212 | — | 4,556 | 7,694 | 32,469 | 6 | Yes |
+| 500, wrong producer | — | 6,214 | — | 7,261 | 7,870 | 358,707 | 69 | Yes |
+| 500, independent reads | — | 7,251 | — | 6,922 | 7,610 | 492,420 | 69 | Yes |
+
+An uncalled phase has a dash. The two-block run locally reviews four
+lookups before selecting the handoff. Its final consumer uses a technically
+compatible earlier record. The reviewer observes the mismatch on the wire,
+requests the specific input correction and then checks composition again.
+Both large edits change only the last invocation. Each reuses three spans.
+Removing a prior verdict blocks artifact approval.
+
+At 250 and 500 tasks the clean chains took 32 and 63 drafts plus two and
+four global reviews. Input grew 1.97 times. Repeated independent calls used
+a wider contribution grammar than linked successors. These measurements
+cannot establish provider quality, latency or actual inference cost.
+
+The largest clean chain used 63 productive calls and no administrative
+calls. Median / P95 / maximum draft input was 5,069 / 5,069 / 6,214,
+and review input was 7,081 / 7,261 / 7,261. Four reviews used 25,715
+tokens, 7.4% of total input. A defect added one edit and one further
+composition review. None of the 13 strict execution cases had a failed
+admission, false completion or premature stop.
+
+| Unrelated checkpoints | Business selection before → after | Implementation before → after |
+| ---: | ---: | ---: |
+| 5 | 3,329 → 3,117 | 4,174 → 3,892 |
+| 20 | 6,996 → 3,120 | 4,283 → 4,000 |
+| 50 | 14,336 → 3,120 | 4,283 → 4,000 |
+| 80 | 21,676 → 3,120 | 4,283 → 4,000 |
+| 160 | 41,289 → 3,123 | 4,283 → 4,000 |
+| 500 | 124,702 → 3,123 | 4,283 → 4,000 |
+
+These are separate projection probes with fixed dependencies. The final
+requests grew by 6 and 108 tokens. They do not prove construction of 500
+independently reviewed responsibilities.
+
+| Chain tasks | Process CPU seconds before → after | Allocated MB before → after | Session bytes before → after |
+| ---: | ---: | ---: | ---: |
+| 80 | 15.42 → 3.42 | 513 → 500 | 413,983 → 414,511 |
+| 160 | 8.56 → 4.73 | 1,553 → 1,562 | 791,858 → 792,362 |
+| 250 | 19.73 → 11.59 | 2,829 → 3,600 | 662,729 → 1,236,434 |
+| 500 | 69.52 → 59.19 | 10,198 → 13,008 | 1,290,439 → 2,441,408 |
+
+The snapshots stop at failure or FinalReview. Process deltas include the
+test runner, repeated checkpoint clones and recovery, exclude execution,
+and are sensitive to test order and concurrent test classes. Allocations
+are cumulative. Restoring a growing session on every advance remains costly.
+The harness attributes requests and bytes to phases. It measures CPU,
+allocations and storage once per scenario because an advance can cross
+several phases without dispatching a request.
+The two largest baselines stopped before persisting a completed review.
+Doubling from 250 to 500 tasks multiplied CPU by 5.1 and allocated bytes
+by 3.6. For 500 tasks the corrected chain used 121.20 CPU seconds and
+17.28 GB of allocations, and independent reads used 42.19 CPU seconds
+and 13.35 GB. These totals do not measure peak resident memory.
+
+### Limits of the strict run
+
+* The strict profile is opt-in. A universal-default experiment failed 390 of
+  3,979 compatibility tests. Many existing discovery and repair grammars
+  still need work. The single-task limit probes passed at 4,096 (512 output),
+  8,192, 12,288, 16,384 and general defaults, with maxima of 4,047, 6,671,
+  8,926, 8,926 and 8,926. A separate fresh-session default draft reached
+  9,826. The strict profile therefore has a narrower demonstrated scope.
+* The fixture suite separately exercises groups, controls, collections,
+  fan-in and cleanup. No 500-task result is claimed for arbitrary nested
+  controls, broad fan-in, 500 public outputs or hundreds of original clauses.
+  Mandatory cross-cutting context can still fail admission. A review evidence
+  follow-up uses the captured review policy. A separate 4,000-token retrieval
+  maximum has not been demonstrated.
+* Reuse covers a contiguous unchanged prefix of simple plans. Repairs early
+  in an ordered traversal or changes to shared assumptions may trigger wider
+  review. The linked records prove which decisions occurred. Semantic quality
+  still depends on the reviewer. Arbitrary nonlocal invariants can require
+  further exact evidence.
+* Final composition groups declarations by scope, phase, kind, operation
+  and group. The number of distinct combinations, original clauses, scope
+  interfaces and outputs can itself grow. Extending this result to wide
+  workflows requires separate coverage for these items and their interactions.
+  Discarding rows to meet the ceiling would lose review authority.
+* The earlier convergence detector and shared stalled-work presentation
+  remain in use. The long runs show continued productive work. They say
+  little about a model alternating between unrelated administrative actions.
+  Existing cycle and recovery tests remain separate from these measurements.
+
+Run `python scripts/measure-incremental-planner.py scale` for the detailed
+scorecard. `compare-scale` uses the saved pre-change TRX files described in
+the benchmark README. Keep full measurements and raw logs local.
+
+### Validation and production complexity
+
+The Release solution build completed with zero warnings and errors.
+All 3,992 planning tests and 130 integration tests passed. The focused
+offline runs passed 114 host tests and 30 Flow tests. No .NET tests in
+these runs were skipped. Eight Python qualification tests passed. All
+eight frozen deliverables verified separately. The 45-test measurement
+run overlaps the planning suite. The final planning run also checked
+recovery of exact pending calls, unchanged declarations outside the patch,
+missing review receipts and unresolved targets across review boundaries.
+Release packaging, the trimmed win-x64 Native AOT publish, normal native
+smoke and native literal comparison all succeeded.
+
+The strict measurement revision precedes the final outstanding-target
+fix. The final suite includes the same scale assertions. The benchmark
+numbers above refer to the measured revision.
+
+| Production scope | Files | Lines | Nonblank, excluding line comments | Methods | Decision nodes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Planning before | 126 | 32,489 | 29,382 | 1,347 | 14,810 |
+| Planning after | 126 | 32,772 | 29,634 | 1,351 | 14,962 |
+| Compact partials before | 26 | 11,577 | 10,313 | 472 | 4,851 |
+| Compact partials after | 26 | 11,629 | 10,360 | 472 | 4,871 |
+
+`scripts/measure-planner-source.cs` measured the planning project from
+`faa8c19f` through `a25c6f1f`. The partials are a subset. The Core phase
+policy factory adds seven lines outside this count. Across production
+files Git reports 316 additions and 26 deletions. The complexity reduction
+goal remains open. Review target selection now groups identifiers once
+and action presentation already indexed consumed ports. The new receipt,
+pagination and correction checks increased branching. Repeated recovery,
+symbol indexing and candidate hashing still merit profiling.
+
+## Earlier adaptive comparison
+
 The [compact scorecard](adaptive-comparison.json) compares the planner at
 `b9458214` (unchanged through `3ce7f0af`) with `e69551ba`. Earlier PR and
 historical consultation figures use different populations. No inference ran.
 All operations, judgments and approvals below are scripted tests.
 
-## Complete requests
+### Complete requests
 
 The same 50 tests produced 212 scripted exchanges on each side, including
 2 explicit evidence or navigation calls. The totals fell from
@@ -43,7 +214,7 @@ discovery instructions were eight bytes longer per call in this checkout.
 The implementation median still exceeds 4,000. The largest typed repair
 remained at 9,606. No threshold was raised.
 
-## Approved and executed chains
+### Approved and executed chains
 
 All 16 runs on each side reached FinalReview, approved the exact artifact and
 executed it in memory. The oracle checked every invocation and the final string.
@@ -69,7 +240,7 @@ this slice. One task with five operations also passed at 4,096 (512 output),
 8,192, 12,288 and 16,384 input tokens. This does not establish feasibility
 for large chains at those smaller limits.
 
-## Decision boundaries and failures
+### Decision boundaries and failures
 
 * With one dependency fixed and 5, 50 and 500 independent checkpoints,
   implementation selection measured 5,122 / 15,765 / 123,282 then 4,174 / 4,283 / 4,283.
@@ -90,7 +261,7 @@ for large chains at those smaller limits.
   then three task definitions. These scoped checks include prepared plans and
   are separate from planning success. Frozen fixtures test execution only.
 
-## Scope and limits
+### Scope and limits
 
 Intent, business ownership, choice of source, operation, binding, public return,
 review and correction need semantic decisions. The host resolves exact references,
@@ -108,7 +279,7 @@ multiple choices and typed correction contracts still exceed the experimental
 targets in some cases. No ceiling changed. Scripted runs establish neither
 model quality nor universal convergence.
 
-## Production structure
+### Production structure
 
 `scripts/measure-planner-source.cs` counts method declarations and syntax
 decisions across the planning project, excluding build outputs.
@@ -130,7 +301,7 @@ to 116, tying DraftSchema. The next three stayed at 86 for ExtensionFindings,
 authoring entry points, an inline extension and a staged draft. They share
 TaskPlan contribution validation, checkpoint acceptance and review.
 
-## Validation
+### Validation
 
 The Release solution build reported zero warnings and errors. All 3,976
 planning tests, 130 integration tests, 114 selected offline server tests,
@@ -142,7 +313,7 @@ binary and matched the original phase measurements. The two 27-step/churn
 variants retain their original baseline wire measurements only. The rejection
 identity test makes no dispatch.
 
-## Reproduction
+### Reproduction
 
 Run `python scripts/measure-incremental-planner.py before` at the instrumented
 baseline and `python scripts/measure-incremental-planner.py after` after the edit.
