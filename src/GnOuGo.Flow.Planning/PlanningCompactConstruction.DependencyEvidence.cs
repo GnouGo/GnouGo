@@ -107,6 +107,12 @@ internal static partial class PlanningCompactConstruction
 
     internal static string? OriginalPageContinuation(PlanningSession state, string address)
     {
+        if (address.StartsWith("page:operations:", StringComparison.Ordinal) && State(state).CurrentStep is null)
+        {
+            var page = LoadKnownOperationPage(state, address);
+            return page is not null && JsonNode.DeepEquals(page, state.Construction!.Evidence?[address])
+                ? page["next"]?.ToString() : null;
+        }
         if (IsOriginalDescriptionAddress(address)) return OriginalDescriptionContinuation(state, address);
         if (IsContractDirectory(address))
         {

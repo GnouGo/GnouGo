@@ -822,7 +822,9 @@ public sealed partial class CompactDeferredBindingTests
 
     [Theory]
     [InlineData(true, false, false, true)]
-    [InlineData(false, false, false, false)]
+    [InlineData(false, false, false, true)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, true, false)]
     [InlineData(true, true, false, false)]
     [InlineData(true, false, true, false)]
     [InlineData(true, false, false, true, 10)]

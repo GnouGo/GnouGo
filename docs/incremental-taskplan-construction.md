@@ -2,6 +2,13 @@
 
 ## Authoring from an active business block
 
+An implementation request reuses the most recently inspected small operation
+page when the complete request fits. Both strict and diagnostic selection
+recheck the content against the current allowed contracts. Only the displayed
+identities can be selected. An explicit directory read also follows its exact
+successors within the shared evidence allowance and follow-up admission.
+An archived page with changed content remains historical evidence.
+
 For a single offered scope with exact allowed contracts, the implementation or discovery decision can include `kind=contribute`. The response contains an ordinary TaskPlan v11 extension and optional commitments. Its operation tasks select the contracts, including those in child scopes and cleanup. The step retains the block's original requirement IDs. The model can submit a partial extension or close its own eligible obligations. Whole contract views and the recursive task grammar must fit the captured draft policy. Larger or ambiguous directories keep their paged choices. A bare descriptor grants no invocation rights.
 
 When an interface is missing, `step.kind=inspect` starts the existing focused metadata batch directly from the block. The ordinary source, cursor, focus, justification and recovery rules apply. Authoring still runs through the same candidate assembler, technical validation, local review when due and independent global review before approval. An issued request keeps its original wire format across recovery.

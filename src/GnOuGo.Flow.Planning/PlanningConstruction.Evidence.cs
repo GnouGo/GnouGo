@@ -141,6 +141,7 @@ internal static partial class PlanningConstruction
         var pageBytesRemaining = 16 * 1024;
         var pending = new Queue<string>(requests.Where(address => PlanningCompactConstruction.IsOriginalDescriptionAddress(address) ||
             PlanningCompactConstruction.RequestedCheckpointChain(state, address) ||
+            purpose == PlanningCompactConstruction.ImplementationPurpose && address.StartsWith("page:operations:", StringComparison.Ordinal) ||
             purpose is DraftPurpose or PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose or "replan" &&
                 PlanningCompactConstruction.IsContractDirectory(address)));
         while (pending.TryDequeue(out var address))

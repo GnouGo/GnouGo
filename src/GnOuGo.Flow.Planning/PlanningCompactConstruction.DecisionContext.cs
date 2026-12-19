@@ -56,14 +56,7 @@ internal static partial class PlanningCompactConstruction
         if (purpose != DiscoveryPurpose && state.Construction!.Evidence is { Count: > 1 } originals &&
             context["evidence"] is JsonObject shown && WorkingEvidence(state, purpose, out var history) is { } working && history is not null)
         {
-            // Only a page matching the current authority can add selectable
-            // contracts. Keep the most recent small match at any depth.
-            var tail = purpose == ImplementationPurpose && PlanningOptimizationThresholds.RepeatsAdvisory(state)
-                ? directory!.Operations.Skip(1).Where(p => originals.ContainsKey(p.Address) &&
-                    JsonNode.DeepEquals(originals[p.Address], p.Page) &&
-                    Encoding.UTF8.GetByteCount(p.Page.ToJsonString()) <= ContractDescriptionPageSize)
-                    .OrderByDescending(p => originals.IndexOf(p.Address)).Select(p => p.Address).FirstOrDefault() : null;
-            foreach (var address in shown.Select(pair => pair.Key).Where(key => key != tail && originals.ContainsKey(key) && !working.ContainsKey(key)).ToArray())
+            foreach (var address in shown.Select(pair => pair.Key).Where(key => originals.ContainsKey(key) && !working.ContainsKey(key)).ToArray())
                 shown.Remove(address);
             if (purpose == ImplementationPurpose && history["values"] is JsonObject inspected)
                 PresentCurrentInterfacePages(state, inspected, shown);
@@ -105,7 +98,7 @@ internal static partial class PlanningCompactConstruction
         }
         var compacted = purpose == ImplementationPurpose ? displayed : CompactSelectedProducerContractMetadata(displayed);
         var reuse = initialRequest is not null && ReferenceEquals(compacted, displayed);
-        return FitNavigation(state, compacted, purpose, Render, reuse ? request : null, reuse ? prepared : null);
+        return FitNavigation(state, compacted, purpose, Render, reuse ? request : null, reuse ? prepared : null, directory);
 
         LLMRequest Render(JsonObject page)
         {
@@ -304,7 +297,7 @@ internal static partial class PlanningCompactConstruction
     // Every packing trial is rendered from the proposed page and measured
     // including the schema, request-bound evidence map and review reservation.
     private static LLMRequest FitNavigation(PlanningSession state, JsonObject page, string purpose,
-        Func<JsonObject, LLMRequest> render, LLMRequest? rendered, LLMRequest? prepared)
+        Func<JsonObject, LLMRequest> render, LLMRequest? rendered, LLMRequest? prepared, ImplementationDirectory? selection)
     {
         var request = rendered ?? render(page);
         var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
@@ -348,20 +341,26 @@ internal static partial class PlanningCompactConstruction
             if (best is not { } chosen) break;
             page = chosen.Page; request = chosen.Request; bytes = chosen.Bytes;
         }
-        // Reuse a short inspected directory in any new decision with room.
-        // Its content-bound identity cannot authorize a binding.
-        if (purpose != ImplementationPurpose && page["retainedEvidence"]?["items"] is JsonArray pages && state.Construction!.Evidence is { } originals)
+        // An optional directory must never displace mandatory context. Selection
+        // needs a current contract match, other phases only display historical bytes.
+        if (page["retainedEvidence"]?["items"] is JsonArray pages && state.Construction!.Evidence is { } originals)
         {
             var trial = page.DeepClone().AsObject();
             var history = trial["retainedEvidence"]!.AsObject();
-            var values = (history["values"] ??= new JsonObject()).AsObject();
+            var values = selection is null ? (history["values"] ??= new JsonObject()).AsObject()
+                : (trial["evidence"] ??= new JsonObject()).AsObject();
             var before = values.Count;
             var advisory = purpose == DiscoveryPurpose && PlanningTokenThresholds.OptimizationAdvisory(state.Request);
             var baseline = ModelRequestAdmission.EstimateTokens(bytes);
             // The history cursor sorts by content hash. For automatic
             // presentation, prefer the pages whose descriptions the model
             // just inspected, then the most recently inspected originals.
-            var directories = pages.OfType<JsonObject>().SelectMany(row => row["items"]!.AsArray()).OfType<JsonObject>()
+            var directories = selection is not null
+                ? selection.Operations.Skip(1).Where(p => !values.ContainsKey(p.Address) &&
+                    JsonNode.DeepEquals(originals[p.Address], p.Page) &&
+                    Encoding.UTF8.GetByteCount(p.Page.ToJsonString()) <= ContractDescriptionPageSize)
+                    .OrderByDescending(p => originals.IndexOf(p.Address)).Select(p => p.Address).Take(1)
+                : pages.OfType<JsonObject>().SelectMany(row => row["items"]!.AsArray()).OfType<JsonObject>()
                 .Where(item => item["status"] is null).Select(item => item["original"]!.ToString())
                 .Where(address => address.StartsWith("page:operations:", StringComparison.Ordinal) && !values.ContainsKey(address) &&
                     originals[address] is JsonObject directory && directory["items"] is JsonArray &&

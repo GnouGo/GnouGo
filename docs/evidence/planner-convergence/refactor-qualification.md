@@ -53,6 +53,22 @@ exact content of all 27 historical responses. The selection fixtures took
 11 strict and 6 advisory decisions to bind six requested contracts. These
 are scripted choices, not predictions of live usage.
 
+The same 331-test slice passed 323 cases at f3a02901 and all 331 at
+44a79837. The base fails both new selection traces at the issued choice,
+two progress cases, both disconnected-return cases and two incremental
+repair cases. Its 27-call traces used 364,450 / 1,051,185 bytes and
+128,407 / 357,310 estimated input tokens. Do not count the interrupted
+selection traces as savings.
+
+The next 67-test slice passed. Reusing an exact archived directory after
+packing makes all six strict targets actionable in six scripted decisions
+instead of eleven. The six initial prompt + schema pairs grew from 60,684
+to 63,720 bytes (+5.0%). Advisory stayed at six decisions and 78,072 bytes.
+Two differently packaged 14-operation catalogs each take one explicit
+directory read and one binding decision across restart. The two host-read
+successors are part of the same admitted transition. They establish no
+commitment to invoke an operation.
+
 ## First phase
 
 The branch starts at PR #121 head `f3a02901`. The project and CI pin SDK 11.0.100 and net11.0. The comparison uses the whole production assembly, including untouched files. Roslyn counts methods and branch syntax nodes as in [the previous study](incremental-qualification.md), including logical operators and pattern branches. The compact partials are a subset. Physical lines include comments and blank lines.

@@ -136,8 +136,43 @@ public sealed partial class CompactDeferredBindingTests
             calls += runtime.Calls.Count;
         }
         TestContext.Current.TestOutputHelper!.WriteLine($"immediate={immediate} calls={calls} bytes={bytes}");
-        Assert.Equal(diagnostic ? 6 : 1, immediate);
+        Assert.Equal(6, immediate);
         Assert.Equal(12 - immediate, calls);
+    }
+
+    [Theory]
+    [InlineData("fetch", false)]
+    [InlineData("collect", true)]
+    public async Task ConvergenceOneDirectoryReadKeepsTheWholeAdmittedChain(string prefix, bool distributed)
+    {
+        var (state, runtime) = ReadyKnown();
+        for (var index = 0; index < 14; index++)
+        {
+            var operation = Contract();
+            operation.Id = operation.Method = $"{prefix}_{(distributed ? 13 - index : index):00}";
+            if (distributed)
+            {
+                operation.Server = "provider_" + index % 3;
+                operation.InputSchema!["description"] = new string('a', 100 * index);
+            }
+            AddContract(state, operation);
+        }
+        var next = PlanningCompactConstruction.ImplementationContext(state)["knownOperations"]!["next"]!.ToString();
+        runtime.Respond = (request, purpose) => OriginalEvidence(request, purpose, next);
+        state = PlannerFixture.Clone(await Advance(state, runtime));
+        Assert.Empty(state.Diagnostics);
+        Assert.Single(runtime.Calls);
+        Assert.Null(state.Construction!.Compact!.CurrentStep);
+        Assert.Equal(3, state.Construction.InspectedEvidenceWindow!.Distinct().Count());
+        var last = prefix + "_13";
+        runtime.Respond = (request, _) => Wire(request, SelectKnown(state, "operation", last));
+        state = await Advance(state, runtime);
+        Assert.Empty(state.Diagnostics);
+        Assert.Equal([last], state.Construction!.Compact!.CurrentStep!.OperationIds);
+        Assert.Equal(2, runtime.Calls.Count);
+        Assert.Equal(2, state.ModelCalls);
+        Assert.Empty(state.Construction.Checkpoints);
+        MeasureCampaign(runtime);
     }
 
     private static void MeasureCampaign(TestRuntime runtime)
