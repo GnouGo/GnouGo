@@ -357,6 +357,20 @@ internal static partial class PlanningModelCalls
         finally { request.ClientRequestId = id; }
     }
 
+    private static (string Prefix, JsonObject? Context) RestoredContext(string prompt)
+    {
+        var (prefix, context) = PromptContext(prompt);
+        if (context?["review"] is not null)
+        {
+            var guides = prefix.Split('\n');
+            if (guides.Contains(PlanningBusinessReviewPresentation.FieldReferenceGuide))
+                PlanningBusinessReviewPresentation.RestoreSharedFields(context);
+            if (guides.Contains(PlanningBusinessReviewPresentation.RowGuide))
+                PlanningBusinessReviewPresentation.RestoreActions(context);
+        }
+        return (prefix, context);
+    }
+
     internal static void ValidateEvidenceAddresses(PlanningModelCall call)
     {
         if (call.Id != call.Request.ClientRequestId) throw new PlanningConflictException("The issued evidence request identity changed.");
@@ -372,7 +386,7 @@ internal static partial class PlanningModelCalls
         var schema = call.Request.StructuredOutputSchema?.DeepClone();
         PlanningReviewReferenceDomains.Expand(schema);
         VisitSchema(schema, Check);
-        var context = PromptContext(call.Request.Prompt).Context;
+        var context = RestoredContext(call.Request.Prompt).Context;
         VisitContext(context, Check);
         if (mapping?.ReviewImplementationIds == true)
         {
@@ -410,7 +424,7 @@ internal static partial class PlanningModelCalls
         try { projected = PlanningEvidenceSelectionWire.CanonicalResponse(projected, issuedSchema); }
         catch (PlanningConflictException) { }
         if (mapping is null) return projected;
-        Visit(projected);
+        ResolveEvidenceFields(projected, Resolve);
         if (projected is JsonObject root && root["action"]?["block"] is JsonObject block && block["dependencies"] is JsonArray dependencies)
             foreach (var dependency in dependencies.OfType<JsonObject>())
                 if (Resolve(dependency["resultId"]) is { } canonical && CanonicalBusinessResult(canonical)) dependency["resultId"] = canonical;
@@ -422,24 +436,29 @@ internal static partial class PlanningModelCalls
 
         string? Resolve(JsonNode? value) => value is JsonValue scalar && scalar.TryGetValue<string>(out var id) &&
             mapping.Addresses.TryGetValue(id, out var canonical) ? canonical : null;
-        void Visit(JsonNode? node)
-        {
-            if (node is JsonArray array) { foreach (var item in array) Visit(item); return; }
-            if (node is not JsonObject obj) return;
-            foreach (var pair in obj)
-                if (EvidenceFields.Contains(pair.Key) && pair.Value is JsonArray addresses)
-                {
-                    for (var index = 0; index < addresses.Count; index++)
-                        if (Resolve(addresses[index]) is { } canonical) addresses[index] = canonical;
-                }
-                else if (pair.Key is not ("extension" or "patch" or "interfaces")) Visit(pair.Value);
-        }
+    }
+
+    private static void ResolveEvidenceFields(JsonNode? node, Func<JsonNode?, string?> resolve)
+    {
+        if (node is JsonArray array) { foreach (var item in array) ResolveEvidenceFields(item, resolve); return; }
+        if (node is not JsonObject obj) return;
+        foreach (var pair in obj)
+            if (EvidenceFields.Contains(pair.Key) && pair.Value is JsonArray addresses)
+            {
+                for (var index = 0; index < addresses.Count; index++)
+                    if (resolve(addresses[index]) is { } canonical) addresses[index] = canonical;
+            }
+            else if (pair.Key is not ("extension" or "patch" or "interfaces")) ResolveEvidenceFields(pair.Value, resolve);
     }
 
     internal static JsonNode NormalizeEvidenceResponse(JsonNode response, PlanningEvidenceAddresses? mapping)
     {
         var normalized = response.DeepClone();
-        VisitResponse(normalized);
+        ResolveEvidenceFields(normalized, value =>
+        {
+            var id = value?.GetValue<string>() ?? throw new PlanningConflictException("An evidence ID is missing.");
+            return mapping?.Addresses.GetValueOrDefault(id) ?? throw new PlanningConflictException("The response used an unknown evidence ID.");
+        });
         foreach (var dependency in (normalized["action"]?["block"]?["dependencies"] as JsonArray ?? []).OfType<JsonObject>())
         {
             var id = dependency["resultId"]?.GetValue<string>();
@@ -458,23 +477,6 @@ internal static partial class PlanningModelCalls
                 targets[index] = canonical[(canonical.IndexOf(':') + 1)..];
             }
         return normalized;
-        void VisitResponse(JsonNode? node)
-        {
-            if (node is JsonArray array) { foreach (var item in array) VisitResponse(item); return; }
-            if (node is not JsonObject obj) return;
-            foreach (var pair in obj)
-                if (EvidenceFields.Contains(pair.Key) && pair.Value is JsonArray addresses)
-                {
-                    for (var index = 0; index < addresses.Count; index++)
-                    {
-                        var id = addresses[index]?.GetValue<string>() ?? throw new PlanningConflictException("An evidence ID is missing.");
-                        if (mapping?.Addresses.TryGetValue(id, out var canonical) != true)
-                            throw new PlanningConflictException("The response used an unknown evidence ID.");
-                        addresses[index] = canonical;
-                    }
-                }
-                else if (pair.Key is not ("extension" or "patch" or "interfaces")) VisitResponse(pair.Value);
-        }
     }
 
     // Existing host validators consume canonical navigation; the provider and
@@ -485,15 +487,14 @@ internal static partial class PlanningModelCalls
         var request = JsonSerializer.Deserialize(JsonSerializer.Serialize(call.Request, PlanningJsonContext.Default.LLMRequest), PlanningJsonContext.Default.LLMRequest)!;
         if (request.StructuredOutputSchema is not null)
             request.StructuredOutputSchema = PlanningEvidenceSelectionWire.CanonicalSchema(request.StructuredOutputSchema);
-        var fieldReferences = request.Prompt.Contains(PlanningBusinessReviewPresentation.FieldReferenceGuide, StringComparison.Ordinal);
-        if (call.EvidenceAddresses is null && !fieldReferences) return request;
-        var (prefix, context) = PromptContext(request.Prompt);
-        if (fieldReferences && context is not null && prefix.Split('\n').Contains(PlanningBusinessReviewPresentation.FieldReferenceGuide, StringComparer.Ordinal))
+        if (call.EvidenceAddresses is null && !request.Prompt.Contains(PlanningBusinessReviewPresentation.FieldReferenceGuide, StringComparison.Ordinal) &&
+            !request.Prompt.Contains(PlanningBusinessReviewPresentation.RowGuide, StringComparison.Ordinal)) return request;
+        var (prefix, context) = RestoredContext(request.Prompt);
+        if (call.EvidenceAddresses is not { } mapping)
         {
-            PlanningBusinessReviewPresentation.RestoreSharedFields(context);
-            request.Prompt = prefix + "\n" + PlanningJsonTransport.Prompt(context);
+            if (context is not null) request.Prompt = prefix + "\n" + PlanningJsonTransport.Prompt(context);
+            return request;
         }
-        if (call.EvidenceAddresses is not { } mapping) return request;
         var shared = PlanningReviewReferenceDomains.Expand(request.StructuredOutputSchema);
         string Resolve(string value) => mapping.Addresses.GetValueOrDefault(value, value);
         VisitContext(context, Resolve);
