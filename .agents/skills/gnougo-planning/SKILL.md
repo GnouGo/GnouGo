@@ -249,6 +249,7 @@ funding authority; it is never an automatic response to a refusal.
 ## Maintained references
 
 - [Incremental construction](../../../docs/incremental-taskplan-construction.md)
+- [Offline incremental comparison](../../../docs/adaptive-qualification.md). Pair complete request measurements with calls and verified outcomes. Keep projection probes, navigation, scoped recovery and frozen execution fixtures distinct from delivered workflows.
 - [Architecture](../../../docs/workflow-planning-v9.md)
 - [Compiler and repair](../../../src/GnOuGo.Flow.Planning/README.md)
 - [Compact compilation](../../../docs/compact-workflow-bindings.md)

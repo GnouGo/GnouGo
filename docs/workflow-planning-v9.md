@@ -37,7 +37,14 @@ operations serve the outstanding result. A new task, a selected port and a
 reviewed outcome are distinct facts. Scoped correction can invalidate that
 review without discarding independent declarations.
 
-The [offline comparison](evidence/planner-convergence/adaptive-qualification.md)
+A chain of invocations linked by output bindings can reuse the compact
+operation grammar when its visible producers match one current contract.
+The host checks scope, version and contract hash. Navigation keeps other
+actions available. A directory cursor alone cannot reopen an exhausted
+search on an unchanged decision and catalog. The next page is optional
+and competes for space in the measured request.
+
+The [offline comparison](adaptive-qualification.md)
 records the measured envelopes, failure cases and limits of scripted verification.
 
 ## Convergence audit at f3a02901

@@ -145,7 +145,15 @@ candidate, its approval hash or the editable paths.
 
 Distinct mandatory behavior can still exceed the review ceiling. The
 coordinator must then report an inconclusive review and withhold approval.
-The [offline qualification](evidence/planner-convergence/adaptive-qualification.md)
+Implementation shows accepted results for the current responsibility, its
+declared dependencies and shared obligations. Business selection still sees
+candidate dependencies. Producer and checkpoint directories remain navigable.
+When stalls coincide, `workAt` and `missingOutputsAt` point inside the same
+request. They grant no evidence access. A named public return repair follows
+its producer and keeps a link to the original scope. Whole-interface edits
+retain all affected exports.
+
+The [offline qualification](adaptive-qualification.md)
 describes the tested dependency shapes and the limits of these measurements.
 
 ## Recovery and accounting

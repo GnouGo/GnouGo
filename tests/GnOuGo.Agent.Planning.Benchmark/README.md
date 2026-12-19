@@ -12,9 +12,13 @@ saved artifact hash, revision, owner, accepted checkpoint and indexed sources.
 An expiry fence, a missing payload or an unsaved plan prevents this import.
 The source stays expired. The destination rechecks permissions and contracts.
 
-The [adaptive planner qualification](../../docs/evidence/planner-convergence/adaptive-qualification.md)
+The [adaptive planner qualification](../../docs/adaptive-qualification.md)
 includes the offline coordinator, cold discovery, repair and context measurements.
 Its scripted responses and in-memory tools require no inference configuration.
+Run `python scripts/measure-incremental-planner.py before` before editing the
+planner and `python scripts/measure-incremental-planner.py after` after editing it.
+Use `--summarize` to read a saved TRX. Per-case and per-phase measurements stay
+under `artifacts/local-planner`. This filter is independent of the frozen fixtures.
 
 ## Run the deterministic corpus
 
