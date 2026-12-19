@@ -17,7 +17,8 @@ CASES = (
     "DiscoveryCanSuspendForAMissingEffect", "RepeatedScopedPatchPresents", "TwoLocalCorrectionsRestore",
     "RejectedBehaviorSurvives", "ConvergenceSelectionAfter", "ResumedIntentIndexes",
 )
-SCALE_CASES = ("StrictScale", "RepairWrongProducer", "IndependentReadsWithRepair", "CrossBlockSuccessor", "LocalRequestWithIndependentCheckpoints",
+EXECUTION_CASES = ("StrictScale", "RepairWrongProducer", "IndependentReadsWithRepair", "CrossBlockSuccessor", "ReviewedBranches")
+SCALE_CASES = EXECUTION_CASES + ("LocalRequestWithIndependentCheckpoints",
                "AdaptiveScale", "GlobalFindingRepairsOnlyCited", "ConvergencePopulatedSearchAfterDirectoryReads",
                "FreshSessionSelectsAndReviews", "PendingDraftRecovers", "PendingImplementationResumes")
 
@@ -59,7 +60,7 @@ def scale_comparison(before, after, selection):
         cases = {}
         for name, row in data["scenarios"].items():
             case = name.split("(")[0].split(".")[-1]
-            if case not in ("StrictScale", "RepairWrongProducer", "IndependentReadsWithRepair", "CrossBlockSuccessor"):
+            if case not in EXECUTION_CASES:
                 continue
             result = row["result"] or {}
             verified = row["test"] == "Passed" and result.get("status") == "approved" and result.get("verified") is True
@@ -84,9 +85,14 @@ def scale_comparison(before, after, selection):
                         row["finalReview"] == "final_review" and not verified, row.get("falseStagnation")])
         if set(cases["StrictScale"]) != sizes:
             raise ValueError("Missing scale case")
-        if revised and (set(cases["RepairWrongProducer"]) != {20, 500} or not cases["CrossBlockSuccessor"]
+        if revised and (set(cases["RepairWrongProducer"]) != {20, 500} or set(cases["CrossBlockSuccessor"]) != {5, 500}
+                        or set(cases["ReviewedBranches"]) != {20, 500}
                         or 500 not in cases["IndependentReadsWithRepair"]):
-            raise ValueError("Missing repair case")
+            raise ValueError("Missing repair or multi-block case")
+        if revised:
+            chain = cases["StrictScale"]
+            if chain[500]["totals"][4] > 2.2 * chain[250]["totals"][4]:
+                raise ValueError("Sparse chain input grew by more than twice plus 10%")
         return cases
 
     def probes(data):
