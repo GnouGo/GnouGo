@@ -12,6 +12,15 @@ cases = json.loads(module["CASES"].read_text(encoding="utf-8"))
 
 
 class OfflineQualification(unittest.TestCase):
+    def test_amazon_counts_occurrences_in_both_arms(self):
+        case = next(row for row in cases if row["case"] == "amazon")
+        self.assertIn("sponsored listings and repeats", case["request"])
+        checks = " ".join(case["verification"])
+        self.assertIn("repeated ASINs", checks)
+        self.assertNotIn("unique products", checks)
+        policy = Path("tests/GnOuGo.Agent.Planning.Benchmark/AmazonFirstProductsPolicy.cs")
+        self.assertIn("including sponsored cards and repeated ASINs", policy.read_text(encoding="utf-8"))
+
     def test_only_the_request_and_approved_context_reach_the_template(self):
         manifest = prepare(cases)
         self.assertFalse(manifest["dispatch"])

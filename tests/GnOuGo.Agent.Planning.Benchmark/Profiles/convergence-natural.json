@@ -1,7 +1,7 @@
 [
   {
     "case": "amazon",
-    "request": "Given a shopping query, I want an Excel workbook with the first ten products on Amazon.fr in order. Include the name, description and price from each product page. Tell me if the list is incomplete or a value is missing. I need a checked file I can download.",
+    "request": "Given a shopping query, I want an Excel workbook with the first ten product listings on Amazon.fr in order, including sponsored listings and repeats. Include the name, description and price from each product page. Tell me if the list is incomplete or a value is missing. I need a checked file I can download.",
     "environment": "Use the approved browser session and run workspace. Close the session on every exit. Keep the existing observation and public file delivery policies. Never infer missing data.",
     "interface": "One required string input query. Save {run}/products.xlsx with columns Nom, Description, Prix. Deliver the verified workbook. Return finalOutcome as JSON text containing verified, workbookPath and downloadPath on success or verified=false with the observed reason and missing evidence on failure.",
     "technical": [],
@@ -12,7 +12,7 @@
       "ServerFileDelivery.cs"
     ],
     "verification": [
-      "Independently match ten ordered unique products to the complete observed search prefix and detail visits.",
+      "Match the first ten product occurrences in the complete observed prefix to detail visits in order. Include sponsored cards and repeated ASINs at their distinct original positions.",
       "Check saved bytes, readback, header, row order, missing values and public delivery against observations.",
       "Require cleanup on failure. Reject fabricated data, wrong query, incomplete provenance or hidden failure."
     ]

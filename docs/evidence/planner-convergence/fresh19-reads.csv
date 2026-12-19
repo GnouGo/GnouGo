@@ -1,0 +1,87 @@
+run,call,phase,information,addresses,measured_in,measured_out
+amazon-69ee178e,8,discovery,page:retained-values,1,9197,200
+amazon-69ee178e,9,discovery,page:retained-item,1,21115,146
+amazon-69ee178e,18,discovery,page:operations,1,10444,94
+amazon-69ee178e,23,implementation,page:checkpoint task*4,5,8251,215
+amazon-69ee178e,24,implementation,page:operations task,2,9771,383
+amazon-69ee178e,27,implementation,page:checkpoint page:interfaces page:producer-index,3,8906,610
+amazon-69ee178e,35,implementation,task*3,3,8103,319
+amazon-69ee178e,37,draft,scope scope-exports,2,12911,184
+amazon-69ee178e,40,draft,scope scope-exports,2,14079,134
+amazon-69ee178e,42,implementation,page:producer-index,1,8208,948
+amazon-69ee178e,43,implementation,page:interfaces page:operations task,3,8560,279
+amazon-69ee178e,47,draft,page:retained-item,1,26939,1153
+amazon-69ee178e,55,implementation,page:checkpoint-directory page:checkpoint-fragment page:interfaces page:producer-index,4,9420,227
+amazon-69ee178e,56,implementation,page:checkpoint-contribution*3 page:interfaces*2,5,13601,193
+code-69ee178e,10,draft,page:retained-item,1,26492,331
+deckcraft-69ee178e,9,discovery,page:retained-item,1,11097,195
+deckcraft-69ee178e,13,discovery,page:retained-values,1,12444,448
+deckcraft-69ee178e,14,discovery,page:retained-index,1,16113,86
+deckcraft-69ee178e,17,draft,page:retained-values,1,28723,572
+deckcraft-69ee178e,19,implementation,page:operations,1,6884,263
+deckcraft-69ee178e,24,discovery,contract*2 page:operations rejected,4,15927,211
+deckcraft-69ee178e,26,discovery,page:retained-index,1,15962,372
+deckcraft-69ee178e,27,discovery,page:retained-item,1,15705,375
+deckcraft-69ee178e,28,discovery,page:retained-item,1,16361,117
+deckcraft-69ee178e,34,implementation,page:interfaces page:operations task*2,4,8873,214
+deckcraft-69ee178e,35,implementation,page:interfaces page:operations task*2,4,9423,169
+deckcraft-69ee178e,37,draft,schema*18,18,22727,282
+deckcraft-69ee178e,38,draft,task*2,2,28070,216
+deckcraft-69ee178e,40,draft,task*5,5,24882,228
+deckcraft-69ee178e,46,replan,port-page*3 schema-page*2 scope scope-exports task*2,9,31767,297
+deckcraft-69ee178e,47,replan,page:retained-item,1,34376,202
+deckcraft-69ee178e,51,implementation,page:checkpoint-fragment page:interfaces page:producer-index rejected,4,11089,201
+deckcraft-69ee178e,53,draft,page:tasks port-page scope scope-exports task,5,15991,224
+deckcraft-69ee178e,58,implementation,page:interfaces page:producer-index rejected scope-exports task,5,10959,315
+deckcraft-69ee178e,60,draft,page:checkpoint-directory page:checkpoint-fragment scope scope-exports,4,17211,297
+deckcraft-69ee178e,61,draft,page:checkpoint-fragment task,2,20162,242
+deckcraft-69ee178e,63,implementation,page:checkpoint scope-exports,2,10487,156
+deckcraft-69ee178e,65,replan,scope-exports task,2,11900,241
+deckcraft-69ee178e,67,implementation,page:checkpoint page:interfaces rejected scope scope-exports task,6,10526,185
+deckcraft-69ee178e,69,discovery,page:checkpoint-contribution page:interfaces rejected scope-exports*2 task,6,12903,139
+deckcraft-69ee178e,70,discovery,page:checkpoint page:interfaces rejected scope-exports*2 task,6,13741,234
+deckcraft-69ee178e,71,discovery,page:checkpoint-directory page:checkpoint-fragment*4 page:interfaces page:operations,7,18373,911
+deckcraft-69ee178e,72,discovery,page:retained-values,1,19350,105
+deckcraft-69ee178e,74,implementation,page:checkpoint rejected scope-exports task,4,10514,181
+deckcraft-69ee178e,76,discovery,page:interfaces page:operations rejected scope-exports*2 task*2,7,9241,169
+deckcraft-69ee178e,77,discovery,page:checkpoint page:checkpoint-directory page:checkpoint-fragment page:interfaces rejected,5,21610,433
+deckcraft-69ee178e,78,discovery,page:retained-item,1,17935,168
+deckcraft-69ee178e,79,discovery,page:retained-values,1,19891,208
+deckcraft-69ee178e,81,implementation,page:checkpoint rejected scope scope-exports,4,10445,297
+deckcraft-69ee178e,83,discovery,description page:checkpoint-contribution*2 page:interfaces rejected scope-exports*2 task*2,9,9274,181
+deckcraft-69ee178e,85,implementation,page:producer-index rejected scope-exports task,4,10618,311
+deckcraft-69ee178e,86,implementation,page:checkpoint-contribution*2 page:scopes scope,4,14563,383
+deckcraft-69ee178e,88,discovery,page:interfaces page:operations rejected scope-exports*2,5,12568,209
+deckcraft-4a14927b,17,discovery,page:operations,1,11399,162
+deckcraft-4a14927b,19,discovery,page:operations,1,11784,175
+deckcraft-4a14927b,23,draft,page:retained-values,1,22474,458
+deckcraft-4a14927b,25,implementation,page:operations,1,6729,149
+deckcraft-4a14927b,26,implementation,page:operations,1,7227,99
+deckcraft-4a14927b,27,implementation,page:operations,1,8337,292
+deckcraft-4a14927b,33,implementation,page:operations,1,9364,169
+deckcraft-4a14927b,34,implementation,page:interfaces page:operations page:producer-index,3,10468,266
+deckcraft-4a14927b,35,implementation,page:operations,1,12419,505
+deckcraft-4a14927b,38,implementation,page:operations page:producer-index,2,9436,147
+deckcraft-4a14927b,39,implementation,page:operations,1,10703,121
+deckcraft-4a14927b,40,implementation,page:operations,1,11514,225
+deckcraft-4a14927b,46,discovery,description*2 page:interfaces page:operations,4,11723,148
+deckcraft-4a14927b,47,discovery,page:retained-item,1,13475,123
+deckcraft-4a14927b,48,discovery,page:operations,1,14597,159
+deckcraft-4a14927b,49,discovery,page:retained-item,1,13766,149
+deckcraft-4a14927b,50,discovery,page:retained-values,1,14711,432
+deckcraft-4a14927b,52,discovery,page:retained-values,1,14766,251
+deckcraft-4a14927b,55,draft,page:retained-values,1,24476,171
+deckcraft-4a14927b,57,implementation,page:checkpoint page:interfaces*2 page:operations page:producer-index,5,9919,167
+deckcraft-4a14927b,59,draft,page:tasks port-page schema-page scope task*2,6,21616,401
+deckcraft-4a14927b,61,implementation,page:checkpoint page:interfaces page:operations page:producer-index,4,10292,149
+deckcraft-4a14927b,62,implementation,page:operations rejected,2,14505,237
+deckcraft-4a14927b,65,implementation,page:checkpoint page:operations*2 rejected,4,11233,178
+amazon-96f879e6,13,draft,schema*13,13,15894,209
+amazon-96f879e6,19,implementation,page:checkpoint-fragment page:interfaces page:producer-index task*4 task-objective,8,8025,311
+amazon-96f879e6,20,implementation,page:checkpoint-contribution*2 page:checkpoint-fragment page:interfaces*3 task*2,8,9358,250
+amazon-96f879e6,22,draft,scope*2,2,15441,644
+amazon-7aa9dc34,10,discovery,page:provider-requests page:sources,2,10026,260
+amazon-7aa9dc34,11,discovery,page:provider-requests page:sources source-description*2,4,10541,401
+amazon-7aa9dc34,12,discovery,page:retained-item,1,11217,195
+amazon-7aa9dc34,19,implementation,page:interfaces task*2,3,10013,568
+amazon-7aa9dc34,21,draft,port-page schema-page,2,21697,2108

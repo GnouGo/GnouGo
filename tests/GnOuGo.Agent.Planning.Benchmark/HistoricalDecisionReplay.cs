@@ -146,7 +146,7 @@ internal static class HistoricalDecisionReplay
             throw new InvalidDataException("Regeneration changed the archived plan or its issued request.");
         return new()
         {
-            ["revision"] = state.Revision, ["phase"] = call.Purpose, ["acceptedPlanHash"] = before,
+            ["revision"] = state.Revision, ["logicalCall"] = state.ModelCalls, ["phase"] = call.Purpose, ["acceptedPlanHash"] = before,
             ["originalRequestHash"] = PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(call.Request, PlanningJsonContext.Default.LLMRequest)),
             ["originalReceipt"] = findings is null ? "missing" : "paired", ["originalResponseSchemaFindings"] = findings,
             ["originalRequestBytes"] = JsonSerializer.SerializeToUtf8Bytes(call.Request, PlanningJsonContext.Default.LLMRequest).Length,

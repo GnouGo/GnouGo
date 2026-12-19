@@ -1,5 +1,60 @@
 # Planner convergence qualification
 
+## Second phase · offline coordinator campaign
+
+The six read-only `fresh19` exports are present. The build identifier is part of
+each run name. These are historical outcomes of earlier code, not executions of
+any of the three versions compared below.
+
+| Run prefix | Calls | Consultations | Host skips | Replans | Checkpoints | Definitions | Closed | Exit |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| deckcraft-69ee178e | 89 | 38 | 5 | 7 | 7 | 41 | 0 | cancelled |
+| deckcraft-4a14927b | 65 | 24 | 4 | 0 | 2 | 38 | 0 | cancelled |
+| amazon-69ee178e | 60 | 14 | 9 | 1 | 10 | 34 | 0 | stopped |
+| amazon-96f879e6 | 26 | 4 | 3 | 2 | 3 | 14 | 0 | stopped |
+| amazon-7aa9dc34 | 23 | 5 | 2 | 0 | 2 | 10 | 0 | stopped |
+| code-69ee178e | 13 | 1 | 3 | 0 | 2 | 9 | 2 | saved |
+
+Calls 63–89 in the first run have the same abbreviated useful-state identifier
+and only administrative transitions. The last accepted behavior was at 62.
+The [consultation census](fresh19-reads.csv) keeps one row per decision, including
+mixed batches. Only the three 69ee178e rows enter the 53/162 denominator.
+Use `python scripts/measure-planner-convergence.py artifacts/pr121-construction19 <csv>`
+to check the exports. To join an arm, add `--arm ref=<prefix>` with one
+`<prefix>-<run>-fresh19.json` per run from the benchmark's read-only
+`--schema-portability decision-replay --all-revisions` command. The join uses
+journal call numbers. No prompt, response body, business identifier or private
+workspace path belongs in the census.
+
+Run the Release planner tests filtered by `CompactDeferredBindingTests.Convergence`,
+`BusinessProgressTests`, `OverallProgressTests`, `CompactCachedDiscoveryTests`,
+`CompactDraftReselectionTests`, `CompactReviewedTransitionTests`,
+`CompactSuspendedConsumerTests`, `CompactEvidenceStopTests`,
+`ConstructionDefectProgressTests`, `TentativeContinuationRepairTests`,
+`BusinessSelectionCoverageContextTests`, `BusinessBlockCompletionAffordanceTests`,
+`ScopedReconstructionTests` and `IncrementalRepairTests`. The two
+`BusinessReviewProtocolTests` cases starting with `MaintainedRealFinding` and
+`RecoveredIdentical` exercise an earlier producer and a repeated verdict.
+Keep the provider interruption and selected directory cases in
+`CompactDeferredBindingTests` with that set. A scripted turn runs the production
+coordinator on a deserialized snapshot. The projections and dependency tests
+are complementary checks. No partial plan establishes delivery.
+
+The natural shopping arm now uses the historical occurrence policy. Two cards
+with the same identifier at different positions count twice. A distinct-product
+experiment would be a different task and is outside this comparison.
+
+At 44a79837 the four new cases passed. The two 27-call fixtures respectively
+accepted zero and 27 dependent checkpoints. They sent 378,221 and 1,056,881
+serialized logical request bytes (132,991 and 359,218 estimated input tokens)
+to a local test double. The idle fixture alternates an unbound selection and
+abandonment with no available provider. It models the observed churn, not the
+exact content of all 27 historical responses. The selection fixtures took
+11 strict and 6 advisory decisions to bind six requested contracts. These
+are scripted choices, not predictions of live usage.
+
+## First phase
+
 The branch starts at PR #121 head `f3a02901`. The project and CI pin SDK 11.0.100 and net11.0. The comparison uses the whole production assembly, including untouched files. Roslyn counts methods and branch syntax nodes as in [the previous study](incremental-qualification.md), including logical operators and pattern branches. The compact partials are a subset. Physical lines include comments and blank lines.
 
 | Production | Before files / lines / source / methods / branches | After |
