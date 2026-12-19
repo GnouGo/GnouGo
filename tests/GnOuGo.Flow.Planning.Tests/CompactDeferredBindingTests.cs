@@ -2219,10 +2219,11 @@ public sealed partial class CompactDeferredBindingTests
         new JsonObject { ["baseHash"] = request.StructuredOutputSchema!["properties"]?["baseHash"]?["enum"]?[0]?.DeepClone(),
             ["evidenceRequests"] = new JsonArray(address) });
 
-    internal static (PlanningSession, TestRuntime) Ready(bool selected = true, string objective = Objective)
+    internal static (PlanningSession, TestRuntime) Ready(bool selected = true, string objective = Objective, bool smallContext = false)
     {
         var state = new PlanningSession { Request = new() { TenantId = "test", Prompt = objective,
             Options = new JsonObject { ["automatic_correction"] = true } } };
+        if (smallContext) state.Construction = new() { Limits = new() { PhasePolicy = PlanningConstructionPhasePolicy.SmallContext() } };
         PlanningSessionCreation.Capture(state);
         var compact = state.Construction!.Compact!;
 
