@@ -103,6 +103,7 @@ internal static partial class PlanningCompactConstruction
         var groups = ClosedGroups(state);
         var bindings = facts.Bindings;
         var remaining = ContinuedScopePreviewBytes;
+        var contracts = RetainedContracts(state).ToLookup(TaskOperations.Id, StringComparer.Ordinal);
         var obligations = state.Requirements!.Outcomes.Where(r => facts.RequirementIds.Contains(r.Id) &&
             (block is null || block.RequirementIds.Contains(r.Id)))
             .SelectMany(requirement => (requirement.Commitments ?? []).Select((commitment, index) => (requirement, index, commitment)))
@@ -111,7 +112,7 @@ internal static partial class PlanningCompactConstruction
         {
             var prefix = "coverage:" + Uri.EscapeDataString(requirement.Id) + ":" + index;
             var missing = violations.Contains(prefix + ":operation");
-            var capability = FindContract(state, commitment.Operation);
+            var capability = UniqueAllowedContract(state, contracts[commitment.Operation]);
             if (capability is not null && !missing && !violations.Contains(prefix + ":result")) continue;
             var row = new JsonObject { ["requirementId"] = requirement.Id, ["operation"] = commitment.Operation,
                 ["version"] = capability?.Version, ["gap"] = capability is null ? "contract" : missing ? "invocation" : "producer_connection" };
