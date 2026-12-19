@@ -259,10 +259,17 @@ internal static class PlanningRepairPatch
         return schema;
     }
 
-    internal static JsonObject Schema(PlanningSession state, JsonObject template, int version = CurrentVersion)
+    internal static JsonObject Schema(PlanningSession state, JsonObject template, int version = CurrentVersion) =>
+        Schema(state, template, out _, out _, version);
+
+    internal static JsonObject Schema(PlanningSession state, JsonObject template, out IReadOnlyList<Slot> slots,
+        out string authority, int version = CurrentVersion)
     {
         var definitions = template["$defs"]!.DeepClone().AsObject();
-        var slots = Slots(state, definitions, version); var edits = new JsonArray();
+        slots = Slots(state, definitions, version);
+        // Bind the unabridged permissions before projecting the wire grammar.
+        authority = Authority(state, version, definitions, slots);
+        var edits = new JsonArray();
         foreach (var slot in slots)
             foreach (var action in slot.Actions)
                 edits.Add((JsonNode)(action is "remove" or "remove_owned" or "remove_forwarder"
@@ -272,27 +279,17 @@ internal static class PlanningRepairPatch
             ("patch", PlanningSchemas.Nullable(PlanningSchemas.Object(("edits", PlanningSchemas.Array(new JsonObject { ["anyOf"] = edits }, 0, slots.Count))))),
             ("clarifications", PlanningClarifications.RepairChoices(state)));
         schema["$defs"] = definitions;
-        // Unreachable task/plan definitions must not leak back into repair responses.
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        void Visit(JsonNode? node)
-        {
-            if (node is JsonObject obj)
-            {
-                if (obj["$ref"] is JsonValue reference && reference.ToString().StartsWith("#/$defs/", StringComparison.Ordinal))
-                {
-                    var name = reference.ToString()[8..];
-                    if (used.Add(name)) Visit(definitions[name]);
-                }
-                foreach (var (key, value) in obj) if (key != "$defs") Visit(value);
-            }
-            else if (node is JsonArray array) foreach (var value in array) Visit(value);
-        }
-        Visit(schema);
-        foreach (var key in definitions.Select(p => p.Key).Where(k => !used.Contains(k)).ToArray()) definitions.Remove(key);
+        PlanningSchemas.ResolveDefinitions(schema, definitions);
         return PlanningSchemas.Compact(schema);
     }
 
     internal static string Authority(PlanningSession state, int version = CurrentVersion)
+    {
+        var definitions = Template(state)["$defs"]!.AsObject();
+        return Authority(state, version, definitions, Slots(state, definitions, version));
+    }
+
+    private static string Authority(PlanningSession state, int version, JsonObject definitions, IReadOnlyList<Slot> slots)
     {
         var authority = new JsonObject
         {
@@ -301,7 +298,9 @@ internal static class PlanningRepairPatch
         ["baseline"] = JsonSerializer.SerializeToNode(state.Plan, PlanningJsonContext.Default.TaskPlan),
         ["requirements"] = JsonSerializer.SerializeToNode(state.Requirements, PlanningJsonContext.Default.PlanningRequirements),
         ["scope"] = new JsonArray(state.RevisionScope.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray()),
-        ["permissions"] = PermissionDescriptors(state, version),
+        ["permissions"] = new JsonObject { ["definitions"] = definitions.DeepClone(), ["slots"] = new JsonArray(slots.Select(s => (JsonNode)new JsonObject
+        { ["id"] = s.Id, ["location"] = s.Location, ["kind"] = s.Kind, ["schema"] = s.ValueSchema.DeepClone(),
+            ["actions"] = new JsonArray(s.Actions.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()) }).ToArray()) },
         ["diagnostics"] = new JsonArray(state.Diagnostics.Where(d => d.Required && d.Code is not ("MODEL_DISPATCH_UNVERIFIABLE" or "LLM_BUDGET_UNVERIFIABLE" or "PLANNING_HOST_FAILURE"))
             .OrderBy(d => d.Location, StringComparer.Ordinal).ThenBy(d => d.Code, StringComparer.Ordinal)
             .Select(d => (JsonNode)new JsonObject { ["code"] = d.Code, ["location"] = d.Location }).ToArray()),
@@ -316,15 +315,6 @@ internal static class PlanningRepairPatch
         return PlanningGraphCompiler.Fingerprint(authority.ToJsonString());
     }
 
-    private static JsonObject PermissionDescriptors(PlanningSession state, int version)
-    {
-        var definitions = Template(state)["$defs"]!.AsObject();
-        var slots = Slots(state, definitions, version);
-        return new() { ["definitions"] = definitions.DeepClone(), ["slots"] = new JsonArray(slots.Select(s => (JsonNode)new JsonObject
-        { ["id"] = s.Id, ["location"] = s.Location, ["kind"] = s.Kind, ["schema"] = s.ValueSchema.DeepClone(),
-            ["actions"] = new JsonArray(s.Actions.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()) }).ToArray()) };
-    }
-
     internal static JsonObject RequestContext(LLMRequest request)
     {
         var start = request.Prompt.IndexOf("\n{", StringComparison.Ordinal);
@@ -334,11 +324,11 @@ internal static class PlanningRepairPatch
 
     internal static bool Verify(PlanningSession state, LLMRequest request)
     {
-        VerifyVersion(state, request);
+        VerifiedSlots(state, request);
         return true;
     }
 
-    private static int VerifyVersion(PlanningSession state, LLMRequest request)
+    private static IReadOnlyList<Slot> VerifiedSlots(PlanningSession state, LLMRequest request)
     {
         var repair = RequestContext(request)["repair"];
         var version = repair?["version"]?.GetValue<int>();
@@ -350,16 +340,16 @@ internal static class PlanningRepairPatch
                 if (!state.EditablePaths.SequenceEqual(state.RevisionScope, StringComparer.Ordinal))
                     throw new PlanningConflictException("The explicit revision authority changed.");
             }
-            if (repair!["authority"]?.ToString() == Authority(state, version.Value)) return version.Value;
+            var definitions = Template(state)["$defs"]!.AsObject();
+            var slots = Slots(state, definitions, version.Value);
+            if (repair!["authority"]?.ToString() == Authority(state, version.Value, definitions, slots)) return slots;
         }
         throw new PlanningConflictException("The repair baseline, scope or contracts changed. The retained request cannot be rebased or redispatched.");
     }
 
     internal static TaskPlan Apply(PlanningSession state, RepairPatch patch, LLMRequest request, IReadOnlySet<string>? constructionScopes = null)
     {
-        var version = VerifyVersion(state, request);
-        var definitions = Template(state)["$defs"]!.AsObject();
-        var slots = Slots(state, definitions, version).ToDictionary(s => s.Id, StringComparer.Ordinal);
+        var slots = VerifiedSlots(state, request).ToDictionary(s => s.Id, StringComparer.Ordinal);
         // Recovery and direct callers both enforce the exact issued response schema.
         var response = new JsonObject { ["discoveryRequests"] = null, ["patch"] = JsonSerializer.SerializeToNode(patch, RepairJsonContext.Default.RepairPatch) };
         if (request.StructuredOutputSchema?["properties"]?["clarifications"] is not null) response["clarifications"] = null;

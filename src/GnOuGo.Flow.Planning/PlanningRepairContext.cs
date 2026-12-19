@@ -9,7 +9,7 @@ internal static class PlanningRepairContext
 {
     internal sealed record Selection(TaskPlanSymbols Symbols, HashSet<string> EditableTasks, HashSet<string> Tasks, HashSet<string> Scopes,
         HashSet<string> IterationProducers);
-    internal static Selection Select(PlanningSession state)
+    private static Selection Select(PlanningSession state)
     {
         var symbols = new TaskPlanSymbols(state.Plan!);
         var editable = state.RevisionScope.Select(p => p.Split('/')).Where(p => p.Length >= 3 && p[1] == "tasks")
@@ -82,7 +82,10 @@ internal static class PlanningRepairContext
             foreach (var scope in symbols.Scopes.Where(s => path == s.Path + "/outputs" || path.StartsWith(s.Path + "/outputs/", StringComparison.Ordinal)))
             {
                 Scope(scope);
-                foreach (var output in scope.Source.Outputs) References(output.Value);
+                // A named export already has an exact symbol above. A whole
+                // interface revision still requires all of its producers.
+                if (path == scope.Path + "/outputs" || state.Construction is null)
+                    foreach (var output in scope.Source.Outputs) References(output.Value);
             }
         }
         foreach (var id in editable)
@@ -113,16 +116,15 @@ internal static class PlanningRepairContext
         return new(symbols, editable, tasks, scopes, iterationProducers);
     }
 
-    internal static HashSet<string> Operations(PlanningSession state)
-    {
-        var selected = Select(state);
-        return selected.Tasks.Select(id => selected.Symbols.Tasks[id].Task.Operation).OfType<string>().ToHashSet(StringComparer.Ordinal);
-    }
-
     internal static JsonObject Build(PlanningSession state)
     {
+        PlanningRepairPatch.Schema(state, PlanningRepairPatch.Template(state), out var slots, out var authority);
+        return Build(state, slots, authority);
+    }
+
+    internal static JsonObject Build(PlanningSession state, IReadOnlyList<PlanningRepairPatch.Slot> slots, string authority)
+    {
         var selection = Select(state); var symbols = selection.Symbols;
-        var slots = PlanningRepairPatch.Slots(state, PlanningRepairPatch.Template(state)["$defs"]!.AsObject());
         var taskNodes = new JsonArray(); var scopeNodes = new JsonArray();
         var inputs = new HashSet<string>(StringComparer.Ordinal); var choices = new HashSet<string>(StringComparer.Ordinal);
         void Referenced(TaskValue value)
@@ -159,10 +161,17 @@ internal static class PlanningRepairContext
         }
         foreach (var scope in symbols.Scopes.Where(s => selection.Scopes.Contains(s.Path)).OrderBy(s => s.Path, StringComparer.Ordinal))
         {
+            var outputs = scope.Source.Outputs;
+            if (state.Construction is not null && scope.Path == "/root" && outputs.Count > 8 &&
+                !state.RevisionScope.Contains("/root/outputs"))
+                outputs = outputs.Where(o => state.RevisionScope.Contains("/root/outputs/" + o.Name) ||
+                    state.Diagnostics.Any(d => d.Required && d.Location == "/root/outputs/" + o.Name) ||
+                    TaskPlanCompiler.Values(o.Value).Any(v => v.Source is { } id && selection.Tasks.Contains(id))).ToList();
             var node = new JsonObject { ["location"] = scope.Path,
                 ["taskOrder"] = new JsonArray(scope.Source.Tasks.Where(t => state.Construction is null || presentedTasks.Contains(t.Id)).Select(t => (JsonNode?)JsonValue.Create(t.Id)).ToArray()),
                 ["alwaysOrder"] = new JsonArray(scope.Source.Always.Where(t => state.Construction is null || presentedTasks.Contains(t.Id)).Select(t => (JsonNode?)JsonValue.Create(t.Id)).ToArray()),
-                ["outputs"] = PlanningJsonTransport.TaskPlanPart(JsonSerializer.SerializeToNode(scope.Source.Outputs, PlanningJsonContext.Default.ListTaskOutput)) };
+                ["outputs"] = PlanningJsonTransport.TaskPlanPart(JsonSerializer.SerializeToNode(outputs, PlanningJsonContext.Default.ListTaskOutput)) };
+            if (outputs.Count != scope.Source.Outputs.Count) node["outputCount"] = scope.Source.Outputs.Count;
             if (scope.Owner?.Kind == "foreach") node["items"] = PlanningJsonTransport.TaskPlanPart(JsonSerializer.SerializeToNode(scope.Owner.Items, PlanningJsonContext.Default.TaskValue));
             // Names of alternative ports are enough to discover an explicit binding;
             // full authoritative contracts accompany the relevant producers above.
@@ -203,7 +212,7 @@ internal static class PlanningRepairContext
             selection.Tasks.Any(id => symbols.Tasks[id].Task.Group == g.Id));
         var result = new JsonObject
         {
-            ["version"] = PlanningRepairPatch.Version(state), ["authority"] = PlanningRepairPatch.Authority(state),
+            ["version"] = PlanningRepairPatch.Version(state), ["authority"] = authority,
             ["editablePaths"] = state.EditablePaths is null ? null : new JsonArray(state.EditablePaths.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray()),
             ["slots"] = new JsonArray(slots.Select(s => (JsonNode)new JsonObject { ["id"] = s.Id, ["location"] = s.Location, ["kind"] = s.Kind,
                 ["actions"] = new JsonArray(s.Actions.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()) }).ToArray()),

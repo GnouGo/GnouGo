@@ -39,7 +39,7 @@ internal static partial class PlanningConstruction
 
     internal static GnOuGo.Flow.Core.Runtime.LLMRequest RepairRequest(PlanningSession state, PlanningSession authority, string? guidance = null)
     {
-        var schema = PlanningSchemas.RepairSchema(authority);
+        var schema = PlanningSchemas.RepairSchema(authority, out var slots, out var permissionHash);
         schema["properties"]!["evidenceRequests"] = PlanningSchemas.Nullable(PlanningSchemas.Array(PlanningSchemas.String(), 1, PlanningOptimizationThresholds.Maximum(state, 8)));
         schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("evidenceRequests"));
         var withdrawClaim = HybridWorkflowPlanner.CanWithdrawRejectedClaim(state);
@@ -49,7 +49,7 @@ internal static partial class PlanningConstruction
         PlanningCompactConstruction.ConstrainReselectionSchema(state, schema, abandonOnly: withdrawClaim);
         var projected = PlanningContractValidation.ProjectStructuredOutputSchema(schema);
         var context = PlanningCompactConstruction.Context(state, useCandidate: true);
-        context["repair"] = PlanningRepairContext.Build(authority);
+        context["repair"] = PlanningRepairContext.Build(authority, slots, permissionHash);
         if (context["repair"]!["fallbackOutputSlotsByCondition"] is not null)
             guidance += " For a required failure explanation, trace each failed test in the listed entry condition to the observed values available at its fallback output. A presence flag and a nullable value can fail independently. Preserve short-circuit guards and identify evidence that was unavailable.";
         if (state.Construction.Candidate is { LastRejectedRepair: { } rejected } current &&
