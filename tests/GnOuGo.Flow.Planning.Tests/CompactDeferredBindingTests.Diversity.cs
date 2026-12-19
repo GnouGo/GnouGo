@@ -12,12 +12,14 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed partial class CompactDeferredBindingTests
 {
     [Theory]
+    [InlineData(5, 1, true)]
+    [InlineData(500, 1, true)]
     [InlineData(20, 20)]
     [InlineData(500, 20)]
     [InlineData(500, 50)]
     [InlineData(500, 100)]
     [InlineData(500, 500)]
-    public async Task DiverseReaders(int tasks, int distinct)
+    public async Task DiverseReaders(int tasks, int distinct, bool fresh = false)
     {
         var rng = new Random(671 + distinct);
         var methods = Enumerable.Range(0, distinct).Select(_ => $"r{rng.Next():x8}").ToArray();
@@ -42,23 +44,38 @@ public sealed partial class CompactDeferredBindingTests
         var engine = new WorkflowEngine { LLMClient = guard, McpClientFactory = factory, HumanInputProvider = new PlanningCorpus.Human(true) };
         var script = new ReaderAdapter();
         var runtime = new TestRuntime(engine) { SnapshotCheckpoints = false, Respond = script.Respond };
-        var (state, _) = Ready(false, $"Use {distinct} readers {tasks / distinct} times each. Start at start and pass next into target in one chain. Return the final string as result.", true);
-        state.Request.MaxModelCalls = 512;
-        state.Request.Generation.MaxInputTokensPerRequest = Math.Min(8000, state.Request.Generation.MaxInputTokensPerRequest);
-        state.Catalog = await TaskPlanCompilerTests.Catalog(runtime.Actual);
-        state.Request.Policy.MaxStepsTotal = state.Catalog.Policy.MaxStepsTotal = 1500;
-        state.Request.Policy.MaxStepsPerWorkflow = state.Catalog.Policy.MaxStepsPerWorkflow = 1500;
-        var output = new TaskInput { Name = "result", Type = new() { Kind = "string" }, Required = true };
-        state.Requirements!.Outputs = [output];
-        state.Construction!.Compact!.Sources.Single(s => s.Kind == "requirement").Outputs = [output];
-        var resolved = state.Catalog.Capabilities.Where(c => c.Server == "records").ToArray();
-        Assert.Equal(distinct, resolved.Length);
-        state.Catalog.Capabilities.RemoveAll(c => c.Server != "records");
-        state.Construction.Evidence = new JsonObject();
-        foreach (var capability in resolved.Take(4))
+        var goal = $"Use {distinct} readers {tasks / distinct} times each. Start at start and pass next into target in one chain. Return the final string as result.";
+        var state = fresh ? PlannerFixture.Capture(new()
         {
-            var address = "contract:" + PlanningCompactConstruction.ContractIdentity(capability.Id, capability.Version);
-            state.Construction.Evidence[address] = PlanningCompactConstruction.LoadContractEvidence(state, address, false);
+            Request = new() { TenantId = "test", Prompt = goal, Options = new JsonObject { ["automatic_correction"] = true },
+                MaxModelCalls = 192, Policy = new() { MaxStepsTotal = 1500, MaxStepsPerWorkflow = 1500 } },
+            Construction = new() { Limits = new() { PhasePolicy = PlanningConstructionPhasePolicy.SmallContext() } }
+        }) : Ready(false, goal, true).Item1;
+        if (fresh)
+        {
+            Assert.Null(state.Plan);
+            Assert.Null(state.Catalog);
+            Assert.Null(PlanningCompactConstruction.CurrentBlock(state));
+        }
+        else
+        {
+            state.Catalog = await TaskPlanCompilerTests.Catalog(runtime.Actual);
+            state.Request.MaxModelCalls = 512;
+            state.Request.Generation.MaxInputTokensPerRequest = Math.Min(8000, state.Request.Generation.MaxInputTokensPerRequest);
+            state.Request.Policy.MaxStepsTotal = state.Catalog.Policy.MaxStepsTotal = 1500;
+            state.Request.Policy.MaxStepsPerWorkflow = state.Catalog.Policy.MaxStepsPerWorkflow = 1500;
+            var output = new TaskInput { Name = "result", Type = new() { Kind = "string" }, Required = true };
+            state.Requirements!.Outputs = [output];
+            state.Construction!.Compact!.Sources.Single(s => s.Kind == "requirement").Outputs = [output];
+            var resolved = state.Catalog.Capabilities.Where(c => c.Server == "records").ToArray();
+            Assert.Equal(distinct, resolved.Length);
+            state.Catalog.Capabilities.RemoveAll(c => c.Server != "records");
+            state.Construction.Evidence = new JsonObject();
+            foreach (var capability in resolved.Take(4))
+            {
+                var address = "contract:" + PlanningCompactConstruction.ContractIdentity(capability.Id, capability.Version);
+                state.Construction.Evidence[address] = PlanningCompactConstruction.LoadContractEvidence(state, address, false);
+            }
         }
         Assert.False(PlanningTokenThresholds.OptimizationAdvisory(state.Request));
         using var process = Process.GetCurrentProcess();
@@ -71,14 +88,23 @@ public sealed partial class CompactDeferredBindingTests
         }
         TestContext.Current.TestOutputHelper!.WriteLine("DIVERSE " + JsonSerializer.Serialize(new
         {
-            tasks, distinct, accepted = state.Plan!.Root.Tasks.Count, state.Status, state.ModelCalls,
+            tasks, distinct, fresh, accepted = state.Plan?.Root.Tasks.Count, state.Status, state.ModelCalls,
             cpuMs = (process.TotalProcessorTime - cpu).TotalMilliseconds, allocatedBytes = GC.GetTotalAllocatedBytes() - allocation,
             peakBytes = process.PeakWorkingSet64, state.Construction!.Checkpoints.Count,
             rejected = state.RequestMeasurements!.Count(m => m.Admission == "rejected_before_dispatch"),
+            firstRejection = state.RequestMeasurements!.Where(m => m.Admission == "rejected_before_dispatch")
+                .Select(m => new { m.Phase, m.EstimatedInputTokens }).FirstOrDefault(),
             stop = state.Diagnostics.FirstOrDefault()?.Message
         }));
+        foreach (var m in state.RequestMeasurements!.Where(m => m.Admission == "rejected_before_dispatch"))
+            TestContext.Current.TestOutputHelper!.WriteLine($"REJECTED {m.Phase} {m.EstimatedInputTokens} " +
+                string.Join(" ", m.Components.Select(c => $"{c.Component}={c.SerializedBytes}")));
         Assert.True(state.Status == PlanningStatus.FinalReview, string.Join(" ", state.Diagnostics.Select(d => d.Code + " " + d.Message)));
-        Assert.Equal(tasks, state.Plan.Root.Tasks.Count);
+        Assert.Equal(tasks, state.Plan!.Root.Tasks.Count);
+        if (fresh)
+            foreach (var phase in new[] { PlanningCompactConstruction.IntentPurpose, PlanningCompactConstruction.SelectPurpose,
+                PlanningCompactConstruction.DiscoveryPurpose })
+                Assert.Contains(runtime.Calls, r => r.StructuredOutputSchema!["title"]!.ToString() == phase);
         Assert.Equal(tasks, script.Reviewed);
         Assert.Equal(distinct, state.Plan.Root.Tasks.Select(t => t.Operation).Distinct().Count());
         Assert.DoesNotContain(state.RequestMeasurements!, m => m.Admission == "rejected_before_dispatch");
@@ -103,13 +129,17 @@ public sealed partial class CompactDeferredBindingTests
         private readonly Dictionary<string, int> issued = new(StringComparer.Ordinal);
         private readonly Dictionary<string, int> seen = new(StringComparer.Ordinal);
         private string? previous;
+        private string? original;
         internal int Reviewed { get; private set; }
 
         internal LLMResponse Respond(LLMRequest request, string purpose)
         {
             Assert.InRange(ModelRequestAdmission.EstimateTokens(request), 1, 8000);
             var page = OriginalContext(request);
-            var match = System.Text.RegularExpressions.Regex.Match(request.Prompt, @"Use (\d+) readers (\d+) times each");
+            if (purpose is PlanningCompactConstruction.IntentPurpose or PlanningCompactConstruction.SelectPurpose or
+                PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose)
+                return Start(request, purpose, page);
+            var match = System.Text.RegularExpressions.Regex.Match(original ?? request.Prompt, @"Use (\d+) readers (\d+) times each");
             Assert.True(match.Success, $"Missing original in {purpose}");
             var readers = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
             var times = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
@@ -167,17 +197,123 @@ public sealed partial class CompactDeferredBindingTests
             }
             Assert.True(tasks.Count > 0, $"No remaining reader in issued menu after {issued.Count} distinct readers.");
             var complete = issued.Values.Sum() == readers * times;
+            var requirement = Assert.Single(page["requirements"]!.AsArray())!["id"]!.ToString();
             var extension = new PlanningConstructionExtension
             {
-                Scope = "/root", Tasks = tasks, RequirementIds = ["req_0"], Complete = complete, CompleteBlock = complete,
+                Scope = "/root", Tasks = tasks, RequirementIds = [requirement], Complete = complete, CompleteBlock = complete,
                 CloseScopes = complete ? ["/root"] : [], Outputs = complete ? [new("result", new() { Kind = "output", Source = previous, Port = "next" })] : []
             };
-            return Wire(request, new JsonObject { ["baseHash"] = page["baseHash"]!.DeepClone(), ["step"] = new JsonObject
+            if (page["contributionScope"] is null)
+                return Wire(request, new() { ["baseHash"] = page["baseHash"]!.DeepClone(),
+                    ["extension"] = PlanningConstruction.Node(extension, PlanningJsonContext.Default.PlanningConstructionExtension) });
+            var step = new JsonObject
             {
-                ["kind"] = "contribute", ["closeRequirementIds"] = complete ? new JsonArray("req_0") : new JsonArray(),
+                ["kind"] = "contribute",
                 ["extension"] = PlanningConstruction.Node(extension, PlanningJsonContext.Default.PlanningConstructionExtension)
-            } });
+            };
+            if (request.StructuredOutputSchema!["properties"]!["binding"] is not null)
+                return Wire(request, new JsonObject { ["binding"] = step });
+            step["closeRequirementIds"] = complete ? new JsonArray(requirement) : new JsonArray();
+            return Wire(request, new JsonObject { ["baseHash"] = page["baseHash"]!.DeepClone(), ["step"] = step });
         }
+
+        private LLMResponse Start(LLMRequest request, string purpose, JsonObject page)
+        {
+            if (purpose == PlanningCompactConstruction.IntentPurpose)
+            {
+                original = page["sources"]![0]!["text"]!.ToString();
+                return Wire(request, new() { ["clauses"] = new JsonArray(new JsonObject
+                {
+                    ["text"] = original, ["kind"] = "requirement", ["inputs"] = new JsonArray(),
+                    ["outputs"] = new JsonArray(new JsonObject { ["name"] = "result", ["type"] = new JsonObject
+                        { ["kind"] = "string", ["nullable"] = false }, ["required"] = true })
+                }) });
+            }
+            if (purpose == PlanningCompactConstruction.SelectPurpose)
+                return Wire(request, new() { ["action"] = new JsonObject { ["kind"] = "block", ["block"] = new JsonObject
+                {
+                    ["objective"] = original, ["requirementIds"] = new JsonArray(page["requirements"]![0]!["id"]!.DeepClone()),
+                    ["informationNeeds"] = new JsonArray(), ["expectedResults"] = new JsonArray("Final successor string"),
+                    ["dependencies"] = new JsonArray(), ["successCriteria"] = new JsonArray("Exact reader sequence and final result.")
+                } } });
+            if (purpose == PlanningCompactConstruction.ImplementationPurpose)
+                return Wire(request, new() { ["baseHash"] = request.StructuredOutputSchema!["properties"]!["baseHash"]!["enum"]![0]!.DeepClone(), ["step"] = new JsonObject
+                {
+                    ["scope"] = "/root", ["kind"] = null, ["operationIds"] = new JsonArray(), ["inputs"] = new JsonArray(),
+                    ["dependencyTaskIds"] = new JsonArray(), ["closeRequirementIds"] = new JsonArray(page["requirements"]![0]!["id"]!.DeepClone()),
+                    ["outputNames"] = new JsonArray("result")
+                } });
+            if (page["descriptors"]?["items"] is JsonArray { Count: 1 } listed && listed[0]!["effect"]?.ToString() == "read")
+                return Wire(request, new() { ["binding"] = new JsonObject { ["kind"] = "operation",
+                    ["operationIds"] = new JsonArray(listed[0]!["id"]!.DeepClone()) } });
+            var offer = (page["contractInspection"] as JsonArray)?.FirstOrDefault() ??
+                page["providerRequests"]!["items"]!.AsArray().First(item => item!["canRequestPage"]!.GetValue<bool>())!;
+            return Wire(request, new() { ["discoveryRequests"] = new JsonArray(new JsonObject
+            {
+                ["sourceId"] = offer["sourceId"]!.DeepClone(), ["cursor"] = offer["cursor"]?.DeepClone(),
+                ["operationIds"] = offer["operationIds"]?.DeepClone(), ["focusId"] = offer["focusId"]?.DeepClone(),
+                ["justification"] = "Find readers with a next result."
+            }) });
+        }
+    }
+
+    // Measure each unit in isolation, including empty branch interfaces,
+    // group signatures and cleanup. This does not claim executable approval.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(100)]
+    public void NestedProjection(int units)
+    {
+        var (state, _) = Ready(true, "Perform each conditional group call inside its loop. Always record cleanup.", true);
+        var plan = new TaskPlan();
+        for (var i = 0; i < units; i++)
+        {
+            plan.Groups.Add(new() { Id = $"group{i}", Body = new() { Tasks = [Flag($"value{i}")] } });
+            plan.Root.Tasks.Add(new()
+            {
+                Id = $"loop{i}", Kind = "foreach", Items = new() { Kind = "array", Items = [new() { Kind = "boolean", Boolean = true }] },
+                Body = new() { Tasks = [new()
+                {
+                    Id = $"check{i}", Kind = "conditional", Condition = new() { Kind = "item" },
+                    Body = new() { Tasks = [new() { Id = $"call{i}", Kind = "call", Group = $"group{i}" }] },
+                    Otherwise = new()
+                }], Always = [Flag($"cleanup{i}")] }
+            });
+        }
+        var ids = TaskPlanRevisions.Tasks(plan).Select(t => t.Id).ToList();
+        state.Construction!.Candidate = new() { Plan = plan, Hash = PlanningConstruction.Hash(plan),
+            BaseHash = PlanningConstruction.Hash(state.Plan!), TaskIds = ids,
+            Extension = new() { Scope = "/root", Complete = true, RequirementIds = ["req_0"] } };
+        var seen = new HashSet<string>();
+        long maximum = 0;
+        for (var offset = 0; offset < ids.Count; offset += 5)
+        {
+            var context = PlanningBusinessProjection.Build(state, true, offset, 5, offset == 0 ? null : new string('b', 64));
+            var groups = context["groups"]!.AsArray().Select(g => g!["id"]!.ToString()).ToHashSet();
+            var scopes = context["scopes"]!.AsArray().Select(s => s!["id"]!.ToString()).ToHashSet();
+            foreach (var action in context["actions"]!.AsArray())
+            {
+                var id = action!["id"]!.ToString();
+                seen.Add(id);
+                Assert.Contains(action["scope"]!.ToString(), scopes);
+                if (action["group"] is { } group) Assert.Contains(group.ToString(), groups);
+                if (id.StartsWith("check", StringComparison.Ordinal)) Assert.Contains($"/tasks/{id}/otherwise", scopes);
+            }
+            maximum = Math.Max(maximum, EstimateReview(state, context));
+        }
+        Assert.True(seen.SetEquals(ids));
+        TestContext.Current.TestOutputHelper!.WriteLine($"NESTED {ids.Count} {units} {maximum}");
+        Assert.InRange(maximum, 1, 8000);
+
+        static PlanTask Flag(string id) => new() { Id = id, Kind = "value",
+            Outputs = [new("flag", new() { Kind = "boolean", Boolean = true })] };
+    }
+
+    private static long EstimateReview(PlanningSession state, JsonObject context)
+    {
+        var review = HybridWorkflowPlanner.ReviewRequest(state, true, context).Request;
+        return ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state,
+            PlanningConstruction.GlobalPurpose, review.Prompt, review.StructuredOutputSchema!.AsObject()));
     }
 
     // Isolate the smallest possible last review. No construction, approval
@@ -234,6 +370,21 @@ public sealed partial class CompactDeferredBindingTests
             $"actions={context["actions"]!.AsArray().Count} schema={wire.StructuredOutputSchema!.ToJsonString().Length}");
         Assert.Equal(distinct, plan.Root.Tasks.Select(t => t.Operation).Distinct().Count());
         Assert.InRange(estimate, 1, 8000);
+        if (outputs > 1 || originals > 1)
+        {
+            long maximum = 0;
+            for (var offset = 0; offset < tasks; offset += 5)
+            {
+                var span = PlanningBusinessProjection.Build(state, true, offset, 5, offset == 0 ? null : new string('a', 64));
+                Assert.Equal(state.Requirements!.Outcomes.Select(r => r.Description), span["requirements"]!.AsArray().Select(r => r!["original"]!.ToString()));
+                Assert.Equal(plan.Root.Outputs.Select(o => o.Value.Source), span["publicOutputs"]!.AsArray().Select(o => o!["value"]!["source"]!.ToString()));
+                foreach (var task in plan.Root.Tasks.Skip(offset).Take(5))
+                    Assert.Contains(span["actions"]!.AsArray(), a => a!["id"]!.ToString() == task.Id);
+                maximum = Math.Max(maximum, EstimateReview(state, span));
+            }
+            TestContext.Current.TestOutputHelper!.WriteLine($"ALLSPANS {tasks} {originals} {outputs} {maximum}");
+            Assert.InRange(maximum, 1, 8000);
+        }
         TaskValue Link(int index) => new() { Kind = "output", Source = plan.Root.Tasks[index].Id, Port = "next" };
     }
 }
