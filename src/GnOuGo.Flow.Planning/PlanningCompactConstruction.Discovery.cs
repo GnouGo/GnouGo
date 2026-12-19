@@ -662,10 +662,9 @@ internal static partial class PlanningCompactConstruction
         var localKinds = TaskKinds.Where(kind => kind is not ("operation" or "call" or "close")).ToArray();
         var composedKinds = localKinds.Where(SupportsBusinessFragment).ToArray();
         var branches = new JsonArray();
-        AddBinding(["operation"], Strings(state, 1, maximum), OptionalGroup());
+        AddBinding(["operation", .. composedKinds], Strings(state, 1, maximum), OptionalGroup());
         if (!groups.IsEmpty) AddBinding(["call"], Strings(state, 0, maximum), PlanningSchemas.Enum([.. groups]));
         AddBinding(localKinds, EmptyArray(), PlanningSchemas.Type("null"));
-        AddBinding(composedKinds, Strings(state, 1, maximum), OptionalGroup());
         if (!groups.IsEmpty) AddBinding(composedKinds, EmptyArray(), PlanningSchemas.Enum([.. groups]));
         if (DiscoveryCloseCanProgress(state))
             AddBinding(["close"], EmptyArray(), PlanningSchemas.Type("null"), ClosurePresentation(state).CloseScope

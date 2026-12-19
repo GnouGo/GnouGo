@@ -8,9 +8,17 @@ namespace GnOuGo.Flow.Planning;
 
 internal static partial class PlanningCompactConstruction
 {
-    internal static LLMRequest Request(PlanningSession state, string instructions, JsonObject context, JsonObject? schema, string purpose,
-        ImplementationDirectory? directory = null)
+    internal static void ShareBlockIntent(JsonObject context, JsonNode? block)
     {
+        if (context["step"] is not JsonObject step || block is null) return;
+        if (JsonNode.DeepEquals(step["objective"], block["objective"])) step.Remove("objective");
+        if (JsonNode.DeepEquals(step["expectedOutputs"], block["expectedResults"])) step.Remove("expectedOutputs");
+    }
+
+    internal static LLMRequest Request(PlanningSession state, string instructions, JsonObject context, JsonObject? schema, string purpose,
+        ImplementationDirectory? directory = null, string? concise = null)
+    {
+        var guidanceLength = instructions.Length;
         using var presentation = PlanningModelCalls.Timing.StartActivity("pack_construction_context");
         // Selection derives its schema from the final displayed page. Every
         // other phase supplies an independently issued response contract.
@@ -42,7 +50,7 @@ internal static partial class PlanningCompactConstruction
             context["bindByName"] = names;
         if (context["producerPageIndex"] is not null)
             instructions += "\nUse producerPageIndex to find the interface page for a known task. That page supplies its selectable bindings.";
-        if (purpose is not ImplementationPurpose && state.Construction?.Compact?.CurrentStep?.OutputNames is { Count: > 0 })
+        if (purpose is not (ImplementationPurpose or DiscoveryPurpose) && state.Construction?.Compact?.CurrentStep?.OutputNames is { Count: > 0 })
             instructions += "\nOn workflow completion the runtime returns bound root outputs to the caller. Bind a declared return directly. A separately requested delivery to another destination requires its own effect. A public object declaring its fields is closed. For a structured producer returned directly, match that extra-field policy at every declared object, including array items.";
         if (context["operationCompositions"] is not null || (context["operations"] as JsonArray ?? []).Any(op => op?["composition"] is not null))
             instructions += "\nA complete_operation performs its listed same-provider phases. Bind it once for that result and reuse its outputs. Schedule lower-level operations only for independent work or an explicitly required session lifecycle.";
@@ -79,12 +87,33 @@ internal static partial class PlanningCompactConstruction
         }
         if (purpose == DiscoveryPurpose && PlanningTokenThresholds.OptimizationAdvisory(state.Request))
             displayed = OmitDisplayedDirectoryReads(state, displayed);
+            ShareBlockIntent(displayed, displayed["businessResponsibility"]);
+            if (displayed["businessResponsibility"] is JsonObject block) block.Remove("returnBoundary");
+        var compactDiscovery = false;
         var request = Render(displayed);
         var initialRequest = request;
         var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
         var prepared = PlanningModelCalls.PrepareRequest(state, purpose, request.Prompt,
             request.StructuredOutputSchema!.AsObject(), state.Construction!.Limits.DraftOutputTokens);
         var estimate = ModelRequestAdmission.EstimateTokens(prepared);
+        compactDiscovery = estimate > phase.MaxInputTokens && purpose == DiscoveryPurpose;
+        if (compactDiscovery)
+        {
+            displayed = OmitDisplayedDirectoryReads(state, displayed);
+            instructions = "Choose one action. Inspect sources by issued focus, description and cursor, or inspect offered IDs with cursor:null. Use query:null. Justify choices. Metadata grants no permission. Bind exact operations for the goal, prerequisites and cleanup. Check direct and composed effects before reporting absence. Clarify missing facts or permissions." +
+                instructions[guidanceLength..];
+            initialRequest = null;
+        }
+        if (estimate > phase.MaxInputTokens && purpose == PlanningConstruction.DraftPurpose && concise is not null &&
+            schema!["description"]?.ToString() is { } description &&
+            DraftSemantics(state, State(state).CurrentStep!) is { } common && description.StartsWith(common, StringComparison.Ordinal))
+        {
+            // Replace generic guidance only. Keep the phase-specific suffix,
+            // original obligations and evidence.
+            schema["description"] = "Child outputs define ports. Match both branches. requires aborts. Return failure reasons via otherwise. foreach yields ordered arrays and fails above itemLimit." + description[common.Length..];
+            instructions = concise + instructions[guidanceLength..];
+            initialRequest = null;
+        }
         if (estimate > phase.TargetInputTokens && (!PlanningTokenThresholds.OptimizationAdvisory(state.Request) ||
             estimate > phase.MaxInputTokens || PlanningApplicationBudget.EnforceSessionLimits(state.Request) ||
             PlanningApplicationBudget.DiagnosticFunding(state.Request) is not null))
@@ -95,7 +124,20 @@ internal static partial class PlanningCompactConstruction
         }
         var compacted = purpose == ImplementationPurpose ? displayed : CompactSelectedProducerContractMetadata(displayed);
         var reuse = initialRequest is not null && ReferenceEquals(compacted, displayed);
-        return FitNavigation(state, compacted, purpose, Render, reuse ? request : null, reuse ? prepared : null, directory);
+        var fitted = FitNavigation(state, compacted, purpose, Render, reuse ? request : null, reuse ? prepared : null, directory);
+        if (concise is null || purpose != PlanningConstruction.DraftPurpose || State(state).CurrentStep?.Kind != "operation" ||
+            estimate <= phase.MaxInputTokens || !CanReselectInitialDraft(state)) return fitted;
+        var issued = PlanningModelCalls.PrepareRequest(state, purpose, fitted.Prompt, fitted.StructuredOutputSchema!.AsObject(),
+            state.Construction!.Limits.DraftOutputTokens);
+        if (ModelRequestAdmission.EstimateTokens(issued) <= phase.MaxInputTokens) return fitted;
+        // An operation anchor can contribute its bindings first. Offer the
+        // same restricted fragment grammar as direct contributions only
+        // when the model can still reselect a computation or prerequisite.
+        var bindings = DraftSchema(state, out _, bindingOnly: true);
+        bindings["description"] = schema!["description"]?.DeepClone();
+        schema = bindings;
+        instructions += " Use reselectStep for missing computation or prerequisites.";
+        return FitNavigation(state, compacted, purpose, Render, null, null, directory);
 
         LLMRequest Render(JsonObject page)
         {
@@ -106,6 +148,11 @@ internal static partial class PlanningCompactConstruction
             {
                 if (purpose == DiscoveryPurpose) ConstrainDiscoveryEvidence(state, page, response);
                 else ConstrainDraftEvidence(state, page, response);
+            }
+            if (compactDiscovery)
+            {
+                response["$defs"] ??= new JsonObject();
+                PlanningSchemas.Compact(response, preserveDescriptions: true);
             }
             return Request(instructions, page, response, purpose);
         }
@@ -154,6 +201,7 @@ internal static partial class PlanningCompactConstruction
 
     private static void FocusOpenWork(PlanningSession state, JsonObject context)
     {
+        if (context["repair"] is not null && context["defectProgress"] is JsonArray { Count: > 0 }) return;
         // The captured window prompts a change of focus. A long legitimate
         // dependency chain is never rejected for taking this many decisions.
         if (PlanningProgress.DeliveryDelay(state) is not { } calls) return;

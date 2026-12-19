@@ -190,7 +190,9 @@ public sealed partial class CompactDiscoveryProtocolTests
         // Freeze a fixture ceiling that admits the exact singleton, but not the
         // complete three-page follow-up, before either evidence response is issued.
         var policy = state.Construction!.Limits.PhasePolicy!;
-        policy.Navigation.MaxInputTokens = checked((int)((singleSize + batchSize) / 2));
+        // A midpoint can now admit the full batch after concise guidance is
+        // selected. Use the measured singleton as the stricter ceiling.
+        policy.Navigation.MaxInputTokens = checked((int)singleSize);
         policy.Navigation.TargetInputTokens = Math.Min(policy.Navigation.TargetInputTokens, policy.Navigation.MaxInputTokens);
         state.Request.Options["construction_limits"]!["phasePolicy"] = JsonSerializer.SerializeToNode(policy, PlanningJsonContext.Default.PlanningConstructionPhasePolicy);
         var settings = state.Request.Options["construction_limits"]!.ToJsonString();

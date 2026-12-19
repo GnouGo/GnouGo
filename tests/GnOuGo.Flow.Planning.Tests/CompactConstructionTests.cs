@@ -130,6 +130,24 @@ public sealed class CompactConstructionTests
     });
 
     [Fact]
+    public async Task FreshStrictAdmission()
+    {
+        var guard = new CompactDeferredBindingTests.RejectInference();
+        var engine = new WorkflowEngine { LLMClient = guard, HumanInputProvider = new PlanningCorpus.Human(true) };
+        var runtime = new TestRuntime(engine) { Respond = Simple };
+        var state = NewSession();
+        state.Construction = new() { Limits = new() { PhasePolicy = PlanningConstructionPhasePolicy.SmallContext() } };
+        state = await PlannerFixture.RunAsync(runtime, PlannerFixture.Capture(state));
+        Assert.False(PlanningTokenThresholds.OptimizationAdvisory(state.Request));
+        foreach (var m in state.RequestMeasurements!)
+            TestContext.Current.TestOutputHelper!.WriteLine($"STRICT {m.Phase} {m.EstimatedInputTokens} {m.InputLimit} {m.Admission} " +
+                string.Join(" ", m.Components.Select(c => $"{c.Component}={c.SerializedBytes}")));
+        Assert.Equal(0, guard.Calls);
+        Assert.Equal(PlanningStatus.FinalReview, state.Status);
+        PlanningArtifactApproval.Verify(state);
+    }
+
+    [Fact]
     public async Task FreshSessionSelectsAndReviewsOneDraftWithSmallPhaseRequests()
     {
         var guard = new CompactDeferredBindingTests.RejectInference();
