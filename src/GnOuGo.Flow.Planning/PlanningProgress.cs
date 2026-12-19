@@ -512,6 +512,12 @@ internal static class PlanningProgress
     {
         var evidence = (state.Construction?.Compact?.Progress?.Evidence ?? []).ToHashSet(StringComparer.Ordinal);
         evidence.UnionWith(SuppliedOriginals(state));
+        // Count a verified interval once per candidate. Rewording a verdict,
+        // retrying a request or merely inspecting evidence cannot advance it.
+        if (state.Construction?.Candidate is { } reviewed && reviewed.Reviews.LastOrDefault() is { } receipt &&
+            receipt["outcome"]?.ToString() == "ok" && receipt["candidateHash"]?.ToString() == reviewed.Hash &&
+            receipt["context"]?["verification"] is JsonObject span)
+            evidence.Add($"review:{reviewed.Hash}:{span["offset"]}:{span["end"]}");
         foreach (var source in state.Construction?.Compact?.Sources ?? [])
             // Source coordinates are host-owned coverage of the unchanged original.
             // Identical text at two original positions still requires both pages.

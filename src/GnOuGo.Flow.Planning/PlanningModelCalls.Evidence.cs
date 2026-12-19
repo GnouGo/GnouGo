@@ -69,6 +69,11 @@ internal static partial class PlanningModelCalls
     private static void VisitReviewIdentifiers(JsonObject? context, JsonNode? schema, Func<string, string, string> replace)
     {
         if (context is null) return;
+        if (context["verification"] is JsonObject window)
+        {
+            Field(window, "first", "task"); Field(window, "last", "task");
+            foreach (var group in (window["composition"] as JsonArray ?? []).OfType<JsonObject>()) Field(group, "scope", "scope");
+        }
         foreach (var action in (context["actions"] as JsonArray ?? []).OfType<JsonObject>())
             Action(action);
         foreach (var scope in (context["scopes"] as JsonArray ?? []).OfType<JsonObject>())
@@ -209,6 +214,7 @@ internal static partial class PlanningModelCalls
     private static void VisitContext(JsonNode? node, Func<string, string> replace)
     {
         if (node is not JsonObject context) return;
+        if (context["verification"] is JsonObject window) Links(window, "directory", window["directory"]);
         if (context["overallProgress"] is JsonObject progress)
         {
             Links(progress, "acceptedResults", progress["acceptedResults"]);

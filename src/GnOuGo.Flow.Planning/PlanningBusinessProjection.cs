@@ -8,7 +8,8 @@ namespace GnOuGo.Flow.Planning;
 // and contains neither a generated outline nor technical contract schema trees.
 internal static class PlanningBusinessProjection
 {
-    internal static JsonObject Build(PlanningSession state, bool global)
+    internal const int ReviewPageSize = 160;
+    internal static JsonObject Build(PlanningSession state, bool global, int offset = 0, int take = int.MaxValue, string? prior = null)
     {
         var construction = state.Construction!;
         var candidate = construction.Candidate!;
@@ -99,6 +100,55 @@ internal static class PlanningBusinessProjection
             groups.Add(selectedGroup.Id);
         var requirements = new JsonArray();
         var localRequirements = global ? null : PlanningCompactConstruction.LocalRequirementIds(state, selected, exportScopes.Select(scope => scope.Path));
+        JsonObject? verification = null;
+        if (offset > 0 || selected.Count > take)
+        {
+            var ordered = symbols.Tasks.Keys.Where(selected.Contains).ToArray();
+            if (offset >= ordered.Length) throw new PlanningConflictException("Business review coverage exceeds the candidate.");
+            var end = offset + Math.Min(take, ordered.Length - offset);
+            var primary = ordered[offset..end];
+            selected = primary.ToHashSet(StringComparer.Ordinal);
+            // Review each binding at its consumer with its actual producer.
+            // Include the adjacent declaration even for a missing/wrong edge.
+            if (offset > 0) selected.Add(ordered[offset - 1]);
+            if (end == ordered.Length)
+            {
+                selected.Add(ordered[0]);
+                foreach (var value in exportScopes.SelectMany(scope => scope.Source.Outputs)
+                    .SelectMany(output => TaskPlanCompiler.Values(output.Value)).Concat(claimedValues))
+                    if (value.Kind is "output" or "present" && value.Source is { } producer) selected.Add(producer);
+            }
+            foreach (var id in selected.ToArray())
+                selected.UnionWith(PlanningConstruction.References(symbols.Tasks[id].Task));
+            foreach (var id in selected.ToArray())
+                for (var scope = symbols.Tasks[id].Scope; scope is not null; scope = scope.Parent)
+                {
+                    if (scope.Owner is { } owner) selected.Add(owner.Id);
+                    foreach (var cleanup in scope.Source.Always) selected.Add(cleanup.Id);
+                }
+            verification = new JsonObject
+            {
+                ["offset"] = offset, ["end"] = end, ["total"] = ordered.Length, ["prior"] = prior,
+                ["first"] = primary[0], ["last"] = primary[^1], ["directory"] = "page:tasks:0"
+            };
+            if (end == ordered.Length)
+            {
+                // Exact multiplicity and data flow across the entire traversal.
+                // Count a predecessor only for an actual read, never mere order.
+                var previous = ordered.Skip(1).Zip(ordered).ToDictionary(pair => pair.First, pair => pair.Second, StringComparer.Ordinal);
+                verification["composition"] = new JsonArray(ordered.GroupBy(id =>
+                {
+                    var (task, scope) = symbols.Tasks[id];
+                    return (scope.Path, Phase: symbols.Phase(id), task.Kind, task.Operation, task.Group);
+                }).Select(group => (JsonNode)new JsonObject
+                {
+                    ["scope"] = group.Key.Path, ["phase"] = group.Key.Phase, ["kind"] = group.Key.Kind,
+                    ["operation"] = group.Key.Operation, ["group"] = group.Key.Group, ["count"] = group.Count(),
+                    ["readsPrevious"] = group.Count(id => previous.TryGetValue(id, out var source) &&
+                        TaskPlanCompiler.Values(symbols.Tasks[id].Task).Any(value => value.Kind == "output" && value.Source == source))
+                }).ToArray());
+            }
+        }
         var compact = construction.Compact!;
         if (localRequirements is not null && candidate.AuthorizedPaths?.Any(TaskPlanRevisions.IsReconstructedTask) == true)
         {
@@ -199,6 +249,7 @@ internal static class PlanningBusinessProjection
             ["claims"] = new JsonObject { ["completedRequirements"] = Strings(PlanningCompactConstruction.CandidateCompletionClaims(state)),
                 ["workflowComplete"] = candidate.Extension.Complete }
         };
+        if (verification is not null) context["verification"] = verification;
         // Planning-time discovery is observable without a runtime lookup
         // task. Only link successful source pages to the exact resolved
         // contracts used by actions visible in this review.

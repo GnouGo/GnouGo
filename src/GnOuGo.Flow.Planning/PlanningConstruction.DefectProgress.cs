@@ -112,8 +112,22 @@ internal static partial class PlanningConstruction
     internal static JsonArray? DefectProgressContext(PlanningSession state, JsonObject currentContext)
     {
         if (state.Construction!.Candidate is not { } candidate) return null;
-        if (currentContext["actions"] is not JsonArray) currentContext = PlanningBusinessProjection.Build(state, global: false);
         var active = ActiveDefects(candidate);
+        if (active.Count == 0) return null;
+        if (currentContext["actions"] is not JsonArray)
+        {
+            // Recompute the same bounded view when explaining the current
+            // rejection to the editor. Older findings still need comparison.
+            if (candidate.Reviews.LastOrDefault() is { } last && last["candidateHash"]?.ToString() == candidate.Hash &&
+                last["context"]?["verification"] is JsonObject window &&
+                active.All(item => ReferenceEquals(item.Witness, last["defectWitness"])))
+            {
+                var start = window["offset"]!.GetValue<int>();
+                currentContext = PlanningBusinessProjection.Build(state, last["purpose"]?.ToString() == GlobalPurpose,
+                    start, window["end"]!.GetValue<int>() - start, window["prior"]?.ToString());
+            }
+            else currentContext = PlanningBusinessProjection.Build(state, global: false);
+        }
         // The verdict bounds new targets per response, not accumulated concerns
         // across completed reviews. Present every unresolved concern; request
         // admission bounds calls, and only business review can resolve findings.

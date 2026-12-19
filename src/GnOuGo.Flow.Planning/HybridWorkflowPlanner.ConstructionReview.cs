@@ -44,7 +44,50 @@ public sealed partial class HybridWorkflowPlanner
     {
         var candidate = state.Construction!.Candidate!;
         var reconsideration = PendingBusinessReconsideration(state);
-        var context = reconsideration?["context"]?.DeepClone().AsObject() ?? PlanningBusinessProjection.Build(state, global);
+        if (reconsideration?["context"] is JsonObject previous)
+            return ReviewRequest(state, global, previous.DeepClone().AsObject());
+        var purpose = global ? PlanningConstruction.GlobalPurpose : PlanningConstruction.LocalPurpose;
+        var limit = PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose);
+        var offset = 0;
+        string? prior = null;
+        // A receipt advances only its own contiguous span. A corrected flat
+        // prefix may be reused after replaying its exact projection. Dependencies
+        // in a closed group or control can reach outside that prefix.
+        foreach (var row in candidate.Reviews)
+        {
+            if (row["context"]?["verification"] is not JsonObject window || window["composition"] is not null ||
+                window["offset"]?.GetValue<int>() != offset || window["prior"]?.ToString() != prior ||
+                row["purpose"]?.ToString() != purpose || row["candidateHash"]?.ToString() is not { } hash ||
+                !ReviewValid(state, row, hash, candidate.BaseHash, ConstructionClaimsHash(state), global)) continue;
+            var end = window["end"]!.GetValue<int>();
+            if (hash != candidate.Hash)
+            {
+                var plan = candidate.Plan;
+                if (plan.Groups.Count > 0 || plan.Root.Always.Count > 0 || plan.Root.Tasks.Count != window["total"]!.GetValue<int>() ||
+                    plan.Root.Tasks.Any(task => task.Kind is not ("operation" or "value")) ||
+                    !JsonNode.DeepEquals(row["context"], PlanningBusinessProjection.Build(state, global, offset, end - offset, prior))) continue;
+            }
+            offset = end;
+            prior = ReceiptLink(row);
+        }
+        // This is a materialization batch, not a workflow or token limit.
+        // Split on the serialized wire request, including strict schema and IDs.
+        for (var take = PlanningBusinessProjection.ReviewPageSize; ; take = Math.Max(1, take / 2))
+        {
+            var context = PlanningBusinessProjection.Build(state, global, offset, take, prior);
+            var proposal = ReviewRequest(state, global, context);
+            if (take == 1 || context["actions"]!.AsArray().Count <= 1 || PlanningTokenThresholds.OptimizationAdvisory(state.Request))
+                return proposal;
+            var request = proposal.Request;
+            var prepared = PlanningModelCalls.PrepareRequest(state, purpose, request.Prompt, request.StructuredOutputSchema!.AsObject());
+            if (ModelRequestAdmission.EstimateTokens(prepared) <= limit) return proposal;
+            take = Math.Min(take, context["actions"]!.AsArray().Count);
+        }
+    }
+
+    private static (JsonObject Context, LLMRequest Request) ReviewRequest(PlanningSession state, bool global, JsonObject context)
+    {
+        var candidate = state.Construction!.Candidate!;
         context.Remove("interpretationReconsideration");
         if (PlanningConstruction.DefectProgressContext(state, context) is { } concerns)
             context["priorConcerns"] = new JsonArray(concerns.OfType<JsonObject>().Select(concern => (JsonNode)new JsonObject
@@ -55,6 +98,11 @@ public sealed partial class HybridWorkflowPlanner
             }).ToArray());
         var purpose = global ? PlanningConstruction.GlobalPurpose : PlanningConstruction.LocalPurpose;
         var instructions = global ? PlanningPromptPresentation.PresentDeliveryChannelGuidance(BusinessReviewInstructions) : BusinessReviewInstructions;
+        if (context["verification"] is JsonObject window)
+            instructions += "\nReview the ordered span [offset,end) from first through last and its connections. Supporting actions may repeat. " +
+                "Other actions have separate reviews. Check actual bindings, prior effects, ordering, guards, failure and cleanup against all applicable originals. " +
+                (window["composition"] is null ? "An ok verifies only this span. Defer whole-workflow closure to composition." :
+                "Now check composition and delivery across the verified spans. Counts cover declarations, not executions. readsPrevious counts tasks reading the immediately preceding declaration. Reject incompatible totals, connections or paths. Request evidence for uncertain interactions.");
         if (context["claims"]?["completeBlock"]?.GetValue<bool>() == true)
             instructions += "\nThe candidate claims this entire business block is complete. Trace each of its success criteria on the applicable paths. " +
                 "Use needs_change when a required effect or caller return belonging to this block is deferred to an open scope. " +
@@ -169,6 +217,13 @@ public sealed partial class HybridWorkflowPlanner
             return;
         }
         if (verdict != "ok") { Incomplete("The business report supplied no supported verdict."); return; }
+        if (context["verification"] is JsonObject span && span["composition"] is null)
+        {
+            construction.PendingReviewContext = null; construction.PendingReviewHash = null;
+            return;
+        }
+        if (!CompleteCoverage(state, candidate.Reviews, row, record: true))
+        { Incomplete("The composition verdict lacks a complete sequence of bound business reviews."); return; }
         row["resolvedWitnesses"] = new JsonArray(candidate.Reviews.Where(review => review["defectWitness"] is JsonObject)
             .SelectMany(review => review["defectWitness"]!["findings"]!.AsArray()).Select(finding => finding!["id"]!.DeepClone()).ToArray());
         candidate.BusinessReviewed = true;
@@ -379,7 +434,8 @@ public sealed partial class HybridWorkflowPlanner
     internal static bool ConstructionBusinessReviewValid(PlanningSession state, PlanningConstructionCandidate candidate, bool global) =>
         candidate.BusinessReviewed && candidate.Hash == PlanningConstruction.Hash(candidate.Plan) && candidate.BaseHash == PlanningConstruction.Hash(state.Plan) &&
         candidate.Reviews.Any(row => JsonNode.DeepEquals(row["openScopes"], Strings(candidate.OpenScopes)) &&
-            ReviewValid(state, row, candidate.Hash, candidate.BaseHash, ConstructionClaimsHash(state), global));
+            ReviewValid(state, row, candidate.Hash, candidate.BaseHash, ConstructionClaimsHash(state), global) &&
+            CompleteCoverage(state, candidate.Reviews, row));
     internal static JsonObject? ReviewedCheckpoint(PlanningSession state, PlanningConstructionCheckpoint checkpoint)
         => checkpoint.InvalidatedTaskIds.Count == 0 ? RecordedCheckpointReview(state, checkpoint) : null;
 
@@ -388,7 +444,8 @@ public sealed partial class HybridWorkflowPlanner
     internal static JsonObject? RecordedCheckpointReview(PlanningSession state, PlanningConstructionCheckpoint checkpoint)
     {
         if (CheckpointClaimsHash(state, checkpoint) is not { } claims) return null;
-        return checkpoint.Reviews.LastOrDefault(row => ReviewValid(state, row, checkpoint.PlanHash, checkpoint.BaseHash, claims, global: false));
+        return checkpoint.Reviews.LastOrDefault(row => ReviewValid(state, row, checkpoint.PlanHash, checkpoint.BaseHash, claims, global: false) &&
+            CompleteCoverage(state, checkpoint.Reviews, row));
     }
     internal static string? CheckpointClaimsHash(PlanningSession state, PlanningConstructionCheckpoint checkpoint)
     {
@@ -402,6 +459,43 @@ public sealed partial class HybridWorkflowPlanner
     internal static bool ConstructionArtifactReviewValid(PlanningSession state) => state.Construction?.Checkpoints.LastOrDefault() is { } checkpoint &&
         checkpoint.PlanHash == PlanningConstruction.Hash(state.Plan) && ReviewedCheckpoint(state, checkpoint) is { } row &&
         row["purpose"]?.ToString() == PlanningConstruction.GlobalPurpose;
+
+    private static string ReceiptLink(JsonObject row) => PlanningGraphCompiler.Fingerprint(
+        row["fingerprint"] + "\n" + row["requestHash"] + "\n" + row["responseHash"]);
+
+    private static bool CompleteCoverage(PlanningSession state, IReadOnlyList<JsonObject> reviews, JsonObject final, bool record = false)
+    {
+        if (final["context"]?["verification"] is not JsonObject window) return true;
+        if (window["composition"] is not JsonArray || !JsonNode.DeepEquals(window["end"], window["total"])) return false;
+        var covered = new HashSet<string>(StringComparer.Ordinal);
+        void Include(JsonObject row) => covered.UnionWith(row["context"]!["actions"]!.AsArray().Select(action => action!["id"]!.ToString()));
+        Include(final);
+        var index = reviews.Count;
+        while (index > 0 && !ReferenceEquals(reviews[--index], final)) { }
+        while (window["offset"]!.GetValue<int>() > 0)
+        {
+            if (window["prior"]?.ToString() is not { } link) return false;
+            while (index > 0 && ReceiptLink(reviews[index - 1]) != link) index--;
+            if (index == 0) return false;
+            var row = reviews[--index];
+            if (row["context"]?["verification"] is not JsonObject prior || prior["composition"] is not null ||
+                !JsonNode.DeepEquals(prior["end"], window["offset"]) || !JsonNode.DeepEquals(prior["total"], window["total"]) ||
+                row["purpose"]?.ToString() != final["purpose"]?.ToString() || row["candidateHash"]?.ToString() is not { } hash ||
+                !ReviewValid(state, row, hash, final["baselineHash"]!.ToString(), final["claimsHash"]!.ToString(),
+                    final["purpose"]!.ToString() == PlanningConstruction.GlobalPurpose)) return false;
+            Include(row);
+            window = prior;
+        }
+        if (window["prior"] is not null || window["offset"]!.GetValue<int>() != 0 ||
+            covered.Count != window["total"]!.GetValue<int>()) return false;
+        if (record)
+        {
+            if (final["purpose"]!.ToString() == PlanningConstruction.GlobalPurpose &&
+                !covered.SetEquals(TaskPlanRevisions.Tasks(state.Construction!.Candidate!.Plan).Select(task => task.Id))) return false;
+            final["reviewedTaskIds"] = Strings(covered.Order(StringComparer.Ordinal));
+        }
+        return final["reviewedTaskIds"] is JsonArray ids && covered.SetEquals(ids.Select(id => id!.ToString()));
+    }
     private static bool ReviewValid(PlanningSession state, JsonObject row, string candidate, string baseline, string claims, bool global, string verdict = "ok") =>
         row["candidateHash"]?.ToString() == candidate && row["baselineHash"]?.ToString() == baseline && row["claimsHash"]?.ToString() == claims && row["outcome"]?.ToString() == verdict &&
         row["purpose"]?.ToString() is { } purpose && (purpose == PlanningConstruction.GlobalPurpose || !global && purpose == PlanningConstruction.LocalPurpose) &&
@@ -504,6 +598,7 @@ public sealed partial class HybridWorkflowPlanner
         new[] { "requirements", "globalConstraints", "actions", "scopes", "groups", "inputs", "publicOutputs" }
             .SelectMany(key => context[key] is JsonArray array ? array.Cast<JsonNode?>() : context[key] is JsonObject value ? new JsonNode?[] { value } : [])
             .Concat((context["actions"] as JsonArray ?? []).Select(action => action?["contract"]))
+            .Append(context["verification"]?["directory"])
             .Concat((context["evidence"] as JsonObject ?? []).Select(pair => pair.Value)), advisoryOptimization)
         .Except((context["evidence"] as JsonObject ?? []).Select(pair => pair.Key), StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
@@ -517,7 +612,7 @@ public sealed partial class HybridWorkflowPlanner
             .SelectMany(key => (context[key] as JsonArray ?? []).Select(item => item?["id"]?.ToString()))
             .Concat((context["groups"] as JsonArray ?? []).Select(item => item?["id"] is { } id ? "group:" + id : null))
             .Concat((context["publicOutputs"] as JsonArray ?? []).Select(item => item?["name"] is { } name ? "output:" + name : null))
-            .OfType<string>().Where(id => ImplementationPointer(context, id) is not null).Distinct(StringComparer.Ordinal)
+            .OfType<string>().GroupBy(id => id, StringComparer.Ordinal).Where(group => group.Count() == 1).Select(group => group.Key)
             .Order(StringComparer.Ordinal).ToArray();
         return (obligations, targets);
     }
