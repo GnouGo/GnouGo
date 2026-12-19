@@ -84,6 +84,10 @@ internal sealed class CommitmentBindings
                     if (callers.Length != 1 || callers[0].Conditional) return Evidence.Unknown;
                     var input = callers[0].Task.Inputs.SingleOrDefault(i => i.Name == value.Source);
                     return input is null ? Evidence.Unknown : Trace(input.Value, _symbols.Tasks[callers[0].Task.Id].Scope, path, operation, port);
+                case "arithmetic":
+                    // A derived number can depend on the promised result without
+                    // being that exact result. Only absence is conclusive here.
+                    return Derived(value.Items, scope);
                 case "output":
                     if (value.Source is null || !_symbols.Tasks.TryGetValue(value.Source, out var source) || !_reached.ContainsKey(value.Source)) return Evidence.Unknown;
                     var selection = value.Port is null ? path : new[] { value.Port }.Concat(path).ToArray();
@@ -114,8 +118,7 @@ internal sealed class CommitmentBindings
                     {
                         // Inference cannot certify an exact producer-owned result. A dependency
                         // can justify uncertainty, never verification of a generated replacement.
-                        var dependencies = task.Inputs.Select(i => Trace(i.Value, source.Scope, [], operation, port)).ToArray();
-                        return dependencies.All(e => e == Evidence.Disconnected) ? Evidence.Disconnected : Evidence.Unknown;
+                        return Derived(task.Inputs.Select(i => i.Value), source.Scope);
                     }
                     return Evidence.Unknown;
                 case "string": case "number": case "boolean": case "null": case "index":
@@ -124,6 +127,10 @@ internal sealed class CommitmentBindings
             }
         }
         finally { _tracing.Remove((value, scope)); }
+
+        Evidence Derived(IEnumerable<TaskValue> inputs, TaskPlanSymbols.Scope owner) =>
+            inputs.All(input => Trace(input, owner, [], operation, port) == Evidence.Disconnected)
+                ? Evidence.Disconnected : Evidence.Unknown;
     }
 
     private Evidence ExportScope(TaskScope source, IReadOnlyList<string?> path, string operation, string port) =>

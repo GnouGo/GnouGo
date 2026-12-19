@@ -88,6 +88,14 @@ contributions and ordinary drafts still need different wire envelopes,
 issued requests still need their captured schema and tentative repairs
 still need separate authorization from edits to accepted work.
 
+At 868125a2 two technically valid partial returns crossed a later obligation
+after recovery. The third failing case was a disconnected arithmetic operand
+tree. Both unrestricted controls already passed. With the shared delivery
+check, the two reserved returns stopped with a precise disconnection and
+zero publications when correction was disabled. The two controls each
+published a checkpoint without another call. A calculation that uses the
+promised port remains uncertain. All 296 review and commitment cases passed.
+
 ## First phase
 
 The branch starts at PR #121 head `f3a02901`. The project and CI pin SDK 11.0.100 and net11.0. The comparison uses the whole production assembly, including untouched files. Roslyn counts methods and branch syntax nodes as in [the previous study](incremental-qualification.md), including logical operators and pattern branches. The compact partials are a subset. Physical lines include comments and blank lines.

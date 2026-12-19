@@ -30,6 +30,13 @@ order. Graph validation and public output lookup resolve producers through
 the same workflow contract index. Lookup no longer runs validation of every
 unrelated workflow to capture a resolver.
 
+Before accepting a recovered, unreviewed candidate the coordinator checks
+partial root returns against all original result commitments, including later
+blocks. Issued calls retain their original receipt and review path. A number
+computed entirely from unrelated operands cannot stand for a promised
+producer port. Dependence on that port alone does not establish equivalence.
+The business judge still decides whether the computation is appropriate.
+
 For a single offered scope with exact allowed contracts, the implementation or discovery decision can include `kind=contribute`. The response contains an ordinary TaskPlan v11 extension and optional commitments. Its operation tasks select the contracts, including those in child scopes and cleanup. The step retains the block's original requirement IDs. The model can submit a partial extension or close its own eligible obligations. Whole contract views and the recursive task grammar must fit the captured draft policy. Larger or ambiguous directories keep their paged choices. A bare descriptor grants no invocation rights.
 
 When an interface is missing, `step.kind=inspect` starts the existing focused metadata batch directly from the block. The ordinary source, cursor, focus, justification and recovery rules apply. Authoring still runs through the same candidate assembler, technical validation, local review when due and independent global review before approval. An issued request keeps its original wire format across recovery.

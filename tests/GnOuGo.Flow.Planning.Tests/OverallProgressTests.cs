@@ -8,6 +8,63 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class OverallProgressTests
 {
     [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task RecoveredPartialReturnRespectsLaterProducerOwnership(bool reserved, bool arithmetic)
+    {
+        var (state, runtime) = await BusinessReviewProtocolTests.Ready();
+        state.Request.Options["automatic_correction"] = false;
+        state.Requirements!.Outputs = [new() { Name = "total", Required = true, Type = new() { Kind = "number" } }];
+        if (reserved)
+            state.Requirements.Outcomes[1] = state.Requirements.Outcomes[1] with
+                { Commitments = [new("future") { Result = new("amount", "total") }] };
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.OutputNames = ["total"];
+        step.CloseRequirementIds.Clear();
+        var extension = state.Construction.Candidate!.Extension;
+        if (!arithmetic)
+            extension.Tasks[0].Outputs = [new("result", new() { Kind = "input", Source = "x" })];
+        extension.CompleteBlock = false;
+        extension.Outputs = [new("total", new() { Kind = "output", Source = "compute", Port = "result" })];
+        state.Construction.Candidate = null;
+        var candidate = state.Construction.Candidate = PlanningConstruction.Apply(state, extension);
+        Assert.Empty(TaskPlanCompiler.ValidateConstruction(candidate.Plan, state.Catalog!, state.Request,
+            candidate.OpenScopes.ToHashSet(StringComparer.Ordinal)).Diagnostics);
+        Assert.Empty(candidate.Diagnostics);
+        var resumed = await BusinessReviewProtocolTests.Advance(BusinessReviewProtocolTests.Clone(state), runtime);
+        Assert.Empty(runtime.Calls);
+        Assert.Equal(reserved, PlanningStatus.IsTerminal(resumed.Status));
+        if (reserved)
+        {
+            Assert.Equal(PlanningCommitments.DisconnectedResult, Assert.Single(resumed.Diagnostics).Code);
+            Assert.Empty(resumed.Construction!.Checkpoints);
+            Assert.Empty(resumed.Plan!.Root.Outputs);
+        }
+        else
+        {
+            Assert.Empty(resumed.Diagnostics);
+            Assert.Single(resumed.Construction!.Checkpoints);
+            Assert.Equal("compute", Assert.Single(resumed.Plan!.Root.Outputs).Value.Source);
+        }
+    }
+
+    [Fact]
+    public void DerivedNumberWithACommittedOperandStillRequiresReview()
+    {
+        var plan = new TaskPlan();
+        plan.Root.Tasks.Add(new() { Id = "producer", Kind = "operation", Operation = "measure" });
+        var bindings = new CommitmentBindings(plan);
+        var amount = new TaskValue { Kind = "output", Source = "producer", Port = "amount" };
+        var twice = new TaskValue { Kind = "arithmetic", Text = "multiply",
+            Items = [new() { Kind = "number", Number = 2 }, amount] };
+        Assert.Equal(CommitmentBindings.Evidence.Established, bindings.Result(amount, "measure", "amount"));
+        Assert.Equal(CommitmentBindings.Evidence.Unknown, bindings.Result(twice, "measure", "amount"));
+        Assert.Equal(CommitmentBindings.Evidence.Disconnected, bindings.Result(twice, "other", "amount"));
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task EarlierResponsibilityCannotPublishADisconnectedLaterResult(bool finishBlock)

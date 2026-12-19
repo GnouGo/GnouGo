@@ -46,14 +46,14 @@ public sealed partial class HybridWorkflowPlanner
             {
                 if (candidate.BaseHash != PlanningConstruction.Hash(state.Plan)) throw new PlanningConflictException("The candidate baseline changed.");
                 if (state.PendingCall is null && candidate.Reviews.All(row => row["purpose"]?.ToString() != PlanningConstruction.LocalPurpose) &&
-                    !candidate.BusinessReviewed && candidate.Extension is { CompleteBlock: true, Complete: false })
+                    !candidate.BusinessReviewed && !candidate.Extension.Complete)
                 {
                     if (candidate.Diagnostics.Count == 0)
                     {
                         candidate.Diagnostics.AddRange(PlanningCompactConstruction.BlockDeliveryFindings(state, candidate));
                         if (candidate.Diagnostics.Count > 0) state.Diagnostics = candidate.Diagnostics.ToList();
                     }
-                    if (TryWithdrawImpossibleClaim(state, candidate))
+                    if (candidate.Extension.CompleteBlock == true && TryWithdrawImpossibleClaim(state, candidate))
                     {
                         Observe();
                         await runtime.CheckpointAsync(state, ct);
