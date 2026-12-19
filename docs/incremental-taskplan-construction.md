@@ -99,6 +99,55 @@ When selecting the next implementation step in a plan with more than eight tasks
 
 Technical validation checks types, dependencies, contract versions, visibility and provenance on a candidate copy. The business reviewer assesses behavior against the original request. A scoped repair invalidates dependent work and requires renewed review. During an unfinished rollback, an explicit revision can correct fields of an already restored task. The engine checks its unchanged base and applies only authorized field changes to the current rebuild contract after acceptance. The invalidation retains the original declaration, lexical scope and task order. Repair evidence can retrieve the accepted or tentative objective by its exact version. Only global review of the completed workflow can lead to artifact-bound approval.
 
+### Continuing a partially implemented block
+
+For a current checkpoint in the same scope and block, the host prioritizes
+the tail of its task interfaces within the existing page allowance. Only
+operations still present in the authorized directory are eligible. Explicit
+navigation retains its requested page. An operation view can supply a
+producer's port declarations when identity, version and contract hash agree.
+The producer keeps its identity and lexical scope. The model can still
+navigate to other contracts, exact declarations or different work.
+
+Selection and drafting share the request-local directory. The contribution
+schema embeds the ordinary draft extension without constructing another
+rollback and navigation menu. The semantic grammar and draft grammar use
+the same argument grouping after applying each port's artifact, literal and
+workspace constraints. Each narrower offer still has to pass strict schema
+checks and complete request admission. The captured response allowance
+and cumulative limits continue to apply.
+
+When a caller supplies a plan, the host keeps closure beside the implementation
+choices if the exact plan is unchanged, every required return has a binding
+and the root is eligible for closure. A contribution requires executable work.
+Offering only that action and navigation could force the caller through an
+unnecessary extra decision. The model still assesses whether to claim
+completion. The compiler and business judge still validate the claim.
+
+After an unbound search is abandoned, the host can suppress that identical
+search only when the directory is exhausted, its descriptors are resolved
+and the decision basis is unchanged. The retained rejection binds the discovery
+snapshot. A changed source, unanswered prerequisite or unfinished search
+keeps exploration available. This restriction never selects an operation.
+
+### Review size and recovery
+
+The final judge still needs the applicable original obligations, observable
+effects, failure routes, outputs and their provenance. The host indexes used
+ports once per projection. Within an oversized review, a row can repeat the
+preceding full operation only when substituting its evidence identity and
+ordered argument sources reconstructs exactly the same action. Zero in a
+source position denotes the immediately preceding invocation. Every row
+counts as a separate effect. Changed ports, guards, scope or cleanup stay
+explicit. Shared fields and rows are restored before validating evidence
+aliases or interpreting review targets. This encoding never changes the
+candidate, its approval hash or the editable paths.
+
+Distinct mandatory behavior can still exceed the review ceiling. The
+coordinator must then report an inconclusive review and withhold approval.
+The [offline qualification](evidence/planner-convergence/adaptive-qualification.md)
+describes the tested dependency shapes and the limits of these measurements.
+
 ## Recovery and accounting
 
 An advance follows proven transitions through active selections, exact accepted

@@ -12,6 +12,10 @@ saved artifact hash, revision, owner, accepted checkpoint and indexed sources.
 An expiry fence, a missing payload or an unsaved plan prevents this import.
 The source stays expired. The destination rechecks permissions and contracts.
 
+The [adaptive planner qualification](../../docs/evidence/planner-convergence/adaptive-qualification.md)
+includes the offline coordinator, cold discovery, repair and context measurements.
+Its scripted responses and in-memory tools require no inference configuration.
+
 ## Run the deterministic corpus
 
 From the repository root, run one repetition of each fixture. Fixture mode compiles the eight frozen TaskPlans with the production compiler and executes their variants against in-memory capabilities. It makes zero provider requests. The planning status is `compiled_fixture`. Progressive generation is measured separately in live runs.
