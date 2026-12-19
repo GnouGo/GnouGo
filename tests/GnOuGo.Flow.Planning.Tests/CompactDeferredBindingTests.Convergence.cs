@@ -27,7 +27,7 @@ public sealed partial class CompactDeferredBindingTests
             operation.OutputSchema["required"] = new JsonArray("next");
             AddContract(state, operation);
         }
-        for (var index = 0; index < 27; index++)
+        for (var index = 0; index < (productive ? 27 : 2); index++)
         {
             var previous = PlanningConstruction.Hash(state.Plan);
             runtime.Respond = (request, _) =>
@@ -69,7 +69,41 @@ public sealed partial class CompactDeferredBindingTests
             Assert.Equal(index + 1, runtime.Calls.Count);
             Assert.Equal(index + 1, state.ModelCalls);
         }
-        Assert.Equal(productive ? 0 : 27, state.Construction!.Compact!.Progress!.NonProductiveModelCalls);
+        Assert.Equal(productive ? 0 : 2, state.Construction!.Compact!.Progress!.NonProductiveModelCalls);
+        if (!productive)
+        {
+            // Same accepted plan after restart. A newly available provider
+            // must still make an explicit discovery decision possible.
+            var refreshed = PlannerFixture.Clone(state);
+            refreshed.Discovery.Sources.Add(new("new_source", "Another allowed catalog."));
+            var other = new TestRuntime { Respond = (request, _) => Wire(request, SelectKnown(refreshed, null)) };
+            refreshed = await Advance(refreshed, other);
+            Assert.Empty(refreshed.Diagnostics);
+            Assert.Single(other.Calls);
+            Assert.False(refreshed.Construction!.Compact!.CurrentStep!.DiscoveryComplete);
+
+            runtime.Respond = (request, _) =>
+            {
+                var response = Wire(request, SelectKnown(state, "value"));
+                var invalid = response.Json!.DeepClone();
+                Assert.Empty(PlanningContractValidation.ValidateInstanceFindings(invalid, request.StructuredOutputSchema!));
+                invalid["step"]!["kind"] = null;
+                Assert.NotEmpty(PlanningContractValidation.ValidateInstanceFindings(invalid, request.StructuredOutputSchema!));
+                return response;
+            };
+            state = await Advance(state, runtime);
+            Assert.Empty(state.Diagnostics);
+            Assert.True(state.Construction!.Compact!.CurrentStep!.DiscoveryComplete);
+            runtime.Respond = (request, _) => Wire(request, Draft(state));
+            state = PlannerFixture.Clone(await Advance(state, runtime));
+            Assert.Empty(state.Diagnostics);
+            Assert.NotNull(state.Construction!.Candidate);
+            state = await Advance(state, runtime);
+            Assert.Equal(4, runtime.Calls.Count);
+            Assert.Equal(4, state.ModelCalls);
+            Assert.Single(state.Construction!.Checkpoints);
+            Assert.Equal("EXACT", Assert.Single(Assert.Single(state.Plan!.Root.Tasks).Outputs).Value.Text);
+        }
         Assert.Empty(state.Plan!.Root.Outputs);
         Assert.DoesNotContain(state.Construction.Requirements, row => row.Status == "closed");
         MeasureCampaign(runtime);

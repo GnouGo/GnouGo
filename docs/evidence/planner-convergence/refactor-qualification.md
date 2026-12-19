@@ -69,6 +69,25 @@ directory read and one binding decision across restart. The two host-read
 successors are part of the same admitted transition. They establish no
 commitment to invoke an operation.
 
+The second slice passed 460 cases, followed by 411 with the shared graph
+resolver and evidence changes. The unchanged empty discovery branch became
+inadmissible after the first abandonment. The scripted local alternative
+reached a verified technical checkpoint on call four (64,713 request bytes,
+22,597 estimated input tokens). It did not close an obligation or publish
+a result. A new provider restored discovery on the same saved state. All
+27 linked contributions still reached checkpoints. This only tests one
+cause of churn. The historical catalog was populated.
+
+The revised scope builder removes the template expansion and second pass
+over selection schemas. Validation and compilation share dependency ordering.
+Graph producer lookup no longer runs the whole validator to capture a
+callback. The former 336-branch method separated into a contract resolver
+and its validation consumer. The largest remaining method is now
+`Preflight` (206). The assembly-wide reduction is much smaller. Direct
+contributions and ordinary drafts still need different wire envelopes,
+issued requests still need their captured schema and tentative repairs
+still need separate authorization from edits to accepted work.
+
 ## First phase
 
 The branch starts at PR #121 head `f3a02901`. The project and CI pin SDK 11.0.100 and net11.0. The comparison uses the whole production assembly, including untouched files. Roslyn counts methods and branch syntax nodes as in [the previous study](incremental-qualification.md), including logical operators and pattern branches. The compact partials are a subset. Physical lines include comments and blank lines.

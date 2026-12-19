@@ -242,23 +242,16 @@ public sealed partial class TaskPlanCompiler
         }
         void InspectTasks(List<PlanTask> tasks, Scope scope)
         {
-            var remaining = tasks.ToList(); var done = new HashSet<string>(StringComparer.Ordinal);
-            var ids = tasks.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
-            while (remaining.Count > 0)
+            foreach (var task in Ordered(tasks, InspectBlocked)) InspectTask(task, scope);
+
+            void InspectBlocked(List<PlanTask> remaining)
             {
-                var next = remaining.FirstOrDefault(t => t.DependsOn.All(d => done.Contains(d) || !ids.Contains(d)) &&
-                    Values(t).Where(v => v.Kind is "output" or "present" && v.Source is not null && ids.Contains(v.Source)).All(v => done.Contains(v.Source!)));
-                if (next is null)
+                foreach (var blocked in remaining) scope.Blocked.Add(("output", blocked.Id, "*"));
+                foreach (var blocked in remaining)
                 {
-                    foreach (var blocked in remaining) scope.Blocked.Add(("output", blocked.Id, "*"));
-                    foreach (var blocked in remaining)
-                    {
-                        findings.Add(new("TASK_DEPENDENCY_CYCLE", "/tasks/" + blocked.Id + "/dependsOn", "Dependencies and business references must be acyclic."));
-                        InspectTask(blocked, scope);
-                    }
-                    break;
+                    findings.Add(new("TASK_DEPENDENCY_CYCLE", "/tasks/" + blocked.Id + "/dependsOn", "Dependencies and business references must be acyclic."));
+                    InspectTask(blocked, scope);
                 }
-                remaining.Remove(next); InspectTask(next, scope); done.Add(next.Id);
             }
         }
         void InspectTask(PlanTask task, Scope scope)

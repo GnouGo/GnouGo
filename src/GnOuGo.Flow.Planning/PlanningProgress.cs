@@ -252,6 +252,27 @@ internal static class PlanningProgress
             ["completed"] = Strings(facts.Completed.Order(StringComparer.Ordinal)) });
     }
 
+    // Both read chains and repeated strategies require uninterrupted receipts
+    // for the active block. A read can acquire information without satisfying
+    // a prerequisite. A cycle additionally requires identical knowledge.
+    internal static IEnumerable<(JsonObject Attempt, PlanningRequestMeasurement Call)> UnfinishedAttempts(PlanningSession state)
+    {
+        if (state.StrategyAttempts is not { Count: > 0 } attempts || state.RequestMeasurements is null) yield break;
+        var index = attempts.Count;
+        foreach (var call in state.RequestMeasurements.AsEnumerable().Reverse())
+        {
+            if (call.Admission != "admitted" || call.Result is null && call.RequestId == state.PendingCall?.Id) continue;
+            if (index == 0 || call.Result != "complete" || call.Transitions is not { Count: > 0 } changes ||
+                changes.Any(change => change.ProductiveChanges > 0 || change.CompletedRequirements > 0 ||
+                    change.Kind == "prerequisite_binding" || change.Signals?.Any(signal => signal is
+                        "checkpoint_accepted" or "prerequisite_bound" or "dependency_satisfied" or "effective_correction") == true)) yield break;
+            var attempt = attempts[--index];
+            if (attempt["requestId"]?.ToString() != call.RequestId ||
+                attempt["blockId"]?.ToString() != state.Construction?.Compact?.CurrentBlockId) yield break;
+            yield return (attempt, call);
+        }
+    }
+
     // A repeat may be separated from its predecessor by several other decisions.
     // Compare canonical attempts only across contiguous completed calls. A missing
     // receipt, changed scope, new evidence or accepted checkpoint breaks the chain.
@@ -264,17 +285,11 @@ internal static class PlanningProgress
         // New cycle observations also pin permissions, scope and exact contracts.
         var context = attempts[^1]["cycleBasis"]?.ToString();
         if (context is not null && context != PlanningCompactConstruction.DecisionBasis(state)) return default;
-        var block = state.Construction?.Compact?.CurrentBlockId;
         var identities = new List<string>();
-        foreach (var row in state.RequestMeasurements.AsEnumerable().Reverse())
+        foreach (var (attempt, row) in UnfinishedAttempts(state))
         {
-            if (row.Admission != "admitted" || row.Result is null && row.RequestId == state.PendingCall?.Id) continue;
-            if (identities.Count == attempts.Count || row.Result != "complete" || row.Transitions is not { Count: > 0 } changes ||
-                changes.Any(change => change.Kind != "administrative" || change.NewEvidence != 0 ||
-                    change.ProductiveChanges != 0 || change.CompletedRequirements != 0 ||
-                    change.Signals?.Any(signal => signal is "checkpoint_accepted" or "prerequisite_bound" or "dependency_satisfied" or "effective_correction") == true)) break;
-            var attempt = attempts[attempts.Count - 1 - identities.Count];
-            if (attempt["requestId"]?.ToString() != row.RequestId || attempt["blockId"]?.ToString() != block ||
+            if (row.Transitions!.Any(change => change.Kind != "administrative" || change.NewEvidence != 0 ||
+                    change.ProductiveChanges != 0 || change.CompletedRequirements != 0) ||
                 attempt["cycleBasis"]?.ToString() != context ||
                 attempt["usefulState"]?.ToString() != basis || attempt["identity"]?.ToString() is not { Length: > 0 } identity) break;
             identities.Add(identity);

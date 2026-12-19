@@ -231,128 +231,70 @@ internal static partial class PlanningCompactConstruction
         directory ??= new(state);
         var displayed = page ?? ImplementationContext(state, directory);
         var decision = ImplementationDecision(state, displayed, directory);
-        var replacement = decision.ReplacementScope;
-        var outputs = decision.Outputs;
-        var requirements = decision.Requirements;
-        var closingRequirements = decision.ClosingRequirements;
         var scopes = decision.Scopes;
-        var hasClosedGroup = !decision.Groups.IsEmpty;
-        JsonObject GroupId() => PlanningSchemas.Enum([.. decision.Groups]);
-        var completionOnly = decision.CompletionOnly;
+        var known = decision.Operations.Select(operation => operation.Id).ToArray();
+        var groups = decision.Groups;
+        var local = TaskKinds.Where(kind => kind is not ("operation" or "call" or "close")).ToArray();
+        var composed = local.Where(SupportsBusinessFragment).ToArray();
+        var maximum = PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft);
+        var choices = new JsonArray();
+        var definitions = new JsonObject();
+        var imports = SelectionImports(state, decision, definitions);
+        var prerequisiteIds = decision.Requirements.Concat((displayed["requirements"] as JsonArray ?? []).Select(row => row!["id"]!.ToString()))
+            .Concat(EvidenceRequirementIds(state, displayed["evidence"] as JsonObject)).Distinct(StringComparer.Ordinal);
+        var addresses = PrerequisiteAddresses(state, prerequisiteIds).ToArray();
         var offersScopeReuse = false;
-        var kinds = completionOnly ? ["close"] : TaskKinds.Where(kind => (kind != "call" || hasClosedGroup) && (kind != "operation")).ToArray();
-        var step = PlanningSchemas.Object(("scope", replacement is not null ? PlanningSchemas.Enum(replacement)
-                : scopes is { Length: > 0 } ? PlanningSchemas.Enum([.. scopes]) : Text(state, 192)),
-            ("kind", !completionOnly ? PlanningSchemas.Nullable(PlanningSchemas.Enum(kinds)) : PlanningSchemas.Enum(kinds)),
-            ("inputs", PlanningSchemas.Array(PlanningSchemas.Ref("import"), 0, PlanningOptimizationThresholds.Maximum(state, 8))),
-            ("groupId", hasClosedGroup ? PlanningSchemas.Nullable(GroupId()) : PlanningSchemas.Type("null")),
-            ("dependencyTaskIds", Strings(state, 0, PlanningOptimizationThresholds.Maximum(state, 8))),
-            ("closeRequirementIds", closingRequirements.Length == 0 ? EmptyArray() :
-                PlanningSchemas.Array(PlanningSchemas.Enum([.. closingRequirements]), 0, PlanningOptimizationThresholds.Maximum(state, 4))));
-        if (outputs.Length > 0)
+        // Emit each legal scope and binding once. There is no unscoped template
+        // or later pass rewriting fragments of an already constructed schema.
+        if (!decision.Requirements.IsEmpty)
         {
-            step["properties"]!["outputNames"] = PlanningSchemas.Array(PlanningSchemas.Enum([.. outputs]), 0, PlanningOptimizationThresholds.Maximum(state, 8));
-            step["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("outputNames"));
-        }
-        {
-            var prerequisiteRequirements = requirements.Concat((displayed["requirements"] as JsonArray ?? []).Select(row => row!["id"]!.ToString()))
-                .Concat(EvidenceRequirementIds(state, displayed["evidence"] as JsonObject)).Distinct(StringComparer.Ordinal);
-            var prerequisites = PrerequisiteAddresses(state, prerequisiteRequirements).ToArray();
-            step["properties"]!["prerequisites"] = prerequisites.Length == 0 ? PlanningSchemas.Type("null") :
-                PlanningSchemas.Nullable(PlanningSchemas.Array(PlanningSchemas.Object(
-                    ("need", Text(state, 256)), ("evidenceAddresses", PlanningSchemas.Array(PlanningSchemas.Enum(prerequisites), 1, PlanningOptimizationThresholds.Maximum(state, 4)))), 0, PlanningOptimizationThresholds.Maximum(state, 4)));
-            step["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("prerequisites"));
-            // A block may invoke one explicitly selected closed reusable group.
-            // Its exact interface remains checked for each call in the fragment.
-            var local = step.DeepClone().AsObject();
-            local["properties"]!["kind"] = completionOnly ? PlanningSchemas.Enum("close") :
-                PlanningSchemas.Nullable(PlanningSchemas.Enum(kinds.Where(kind => kind != "call").ToArray()));
-            local["properties"]!["groupId"] = PlanningSchemas.Type("null");
-            if (hasClosedGroup && !completionOnly)
+            var deferred = !ExhaustedDiscovery(state, decision);
+            if (!decision.CompletionOnly)
             {
-                step["properties"]!["kind"] = PlanningSchemas.Enum("call");
-                step["properties"]!["groupId"] = GroupId();
-                step = new JsonObject { ["anyOf"] = new JsonArray(local, step) };
-            }
-            else step = local;
-        }
-        {
-            var branches = step["anyOf"] is JsonArray alternatives ? alternatives.OfType<JsonObject>().ToArray() : [step];
-            var template = branches[0];
-            var choices = new JsonArray();
-            var known = decision.Operations.Select(operation => operation.Id).ToArray();
-            foreach (var branch in branches)
-            {
-                if (completionOnly) continue;
-                var local = branch.DeepClone().AsObject();
-                if (local["properties"]!["kind"]?["enum"] is not JsonArray callKinds || !callKinds.Any(kind => kind?.ToString() == "call"))
-                {
-                    var localKinds = PlanningSchemas.Enum(kinds.Where(kind => kind is not ("call" or "close")).ToArray());
-                    if (known.Length > 0)
-                    {
-                        // With known contracts on offer, separate deferred discovery
-                        // from any decision to bind operations. No IDs can be sent.
-                        var deferred = local.DeepClone().AsObject();
-                        deferred["properties"]!["kind"] = PlanningSchemas.Type("null");
-                        deferred["properties"]!["closeScopes"] = PlanningSchemas.Type("null");
-                        deferred["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("closeScopes"));
-                        choices.Add((JsonNode)deferred);
-                        local["properties"]!["kind"] = localKinds;
-                    }
-                    else local["properties"]!["kind"] = PlanningSchemas.Nullable(localKinds);
-                }
-                AddSelectionFields(local, local["properties"]!["kind"]?["enum"] is JsonArray selectedKinds &&
-                    selectedKinds.Any(selected => selected?.ToString() == "call") && known.Length > 0
-                    ? PlanningSchemas.Array(PlanningSchemas.Enum(known), 0, PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft)) : EmptyArray(), PlanningSchemas.Type("null"));
-                choices.Add((JsonNode)local);
+                if (known.Length > 0 && deferred)
+                    foreach (var scope in scopes) Add(scope, PlanningSchemas.Type("null"), null);
+                foreach (var scope in scopes)
+                    Add(scope, known.Length == 0 && deferred ? PlanningSchemas.Nullable(PlanningSchemas.Enum(local)) : PlanningSchemas.Enum(local), EmptyArray());
+                if (!groups.IsEmpty)
+                    foreach (var scope in scopes) Add(scope, PlanningSchemas.Enum("call"), Operations(0), group: true);
             }
             foreach (var scope in scopes)
             {
-                var close = template.DeepClone().AsObject();
-                close["properties"]!["scope"] = PlanningSchemas.Enum(scope);
-                close["properties"]!["kind"] = PlanningSchemas.Enum("close");
-                close["properties"]!["groupId"] = PlanningSchemas.Type("null");
-                var target = decision.ClosableScopes.Contains(scope)
-                    ? PlanningSchemas.Array(PlanningSchemas.Enum(scope), 0, 1) : EmptyArray();
-                AddSelectionFields(close, EmptyArray(), target);
-                choices.Add((JsonNode)close);
-                if (decision.ReusableScopes.Contains(scope))
-                {
-                    offersScopeReuse = true;
-                    choices.Add((JsonNode)PlanningSchemas.Object(("scope", PlanningSchemas.Enum(scope)), ("kind", PlanningSchemas.Enum("close")),
-                        ("closeScopes", PlanningSchemas.Array(PlanningSchemas.Enum(scope), 1, 1)),
-                        ("reuseScopeOutputs", new JsonObject { ["type"] = "boolean", ["enum"] = new JsonArray(true) })));
-                }
+                Add(scope, PlanningSchemas.Enum("close"), EmptyArray(), closes: decision.ClosableScopes.Contains(scope)
+                    ? PlanningSchemas.Array(PlanningSchemas.Enum(scope), 0, 1) : EmptyArray());
+                if (!decision.ReusableScopes.Contains(scope)) continue;
+                offersScopeReuse = true;
+                choices.Add((JsonNode)PlanningSchemas.Object(("scope", PlanningSchemas.Enum(scope)), ("kind", PlanningSchemas.Enum("close")),
+                    ("closeScopes", PlanningSchemas.Array(PlanningSchemas.Enum(scope), 1, 1)),
+                    ("reuseScopeOutputs", new JsonObject { ["type"] = "boolean", ["enum"] = new JsonArray(true) })));
             }
-            if (!completionOnly && known.Length > 0)
-            {
-                var operation = template.DeepClone().AsObject();
-                operation["properties"]!["kind"] = PlanningSchemas.Enum(new[] { "operation" }
-                    .Concat(kinds.Where(kind => SupportsBusinessFragment(kind) && kind != "call")).ToArray());
-                AddSelectionFields(operation, PlanningSchemas.Array(PlanningSchemas.Enum(known), 1, PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft)), PlanningSchemas.Type("null"));
-                choices.Add((JsonNode)operation);
-            }
-            if (!completionOnly && hasClosedGroup)
-            {
-                var composedCall = template.DeepClone().AsObject();
-                composedCall["properties"]!["kind"] = PlanningSchemas.Enum(kinds.Where(kind => SupportsBusinessFragment(kind) && kind != "call").ToArray());
-                composedCall["properties"]!["groupId"] = GroupId();
-                AddSelectionFields(composedCall, known.Length == 0 ? EmptyArray()
-                    : PlanningSchemas.Array(PlanningSchemas.Enum(known), 0, PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft)), PlanningSchemas.Type("null"));
-                choices.Add((JsonNode)composedCall);
-            }
-            step = new JsonObject { ["anyOf"] = choices };
+            if (!decision.CompletionOnly && known.Length > 0)
+                foreach (var scope in scopes) Add(scope, PlanningSchemas.Enum(["operation", .. composed]), Operations(1));
+            if (!decision.CompletionOnly && !groups.IsEmpty)
+                foreach (var scope in scopes) Add(scope, PlanningSchemas.Enum(composed), Operations(0), group: true);
+        }
+        JsonObject Operations(int minimum) => known.Length == 0 ? EmptyArray() :
+            PlanningSchemas.Array(PlanningSchemas.Enum(known), minimum, maximum);
 
-            static void AddSelectionFields(JsonObject branch, JsonObject operations, JsonObject closes)
-            {
-                branch["properties"]!["operationIds"] = operations;
-                branch["properties"]!["closeScopes"] = closes;
-                branch["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("operationIds"));
-                branch["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("closeScopes"));
-            }
+        void Add(string scope, JsonObject kind, JsonObject? operations, bool group = false, JsonObject? closes = null)
+        {
+            List<(string, JsonObject)> fields = [("scope", PlanningSchemas.Enum(scope)), ("kind", kind),
+                ("inputs", imports(scope, 0)), ("groupId", group ? PlanningSchemas.Enum([.. groups]) : PlanningSchemas.Type("null")),
+                ("dependencyTaskIds", Strings(state, 0, PlanningOptimizationThresholds.Maximum(state, 8))),
+                ("closeRequirementIds", decision.ClosingRequirements.IsEmpty ? EmptyArray() :
+                    PlanningSchemas.Array(PlanningSchemas.Enum([.. decision.ClosingRequirements]), 0, PlanningOptimizationThresholds.Maximum(state, 4)))];
+            if (!decision.Outputs.IsEmpty)
+                fields.Add(("outputNames", PlanningSchemas.Array(PlanningSchemas.Enum([.. decision.Outputs]), 0, PlanningOptimizationThresholds.Maximum(state, 8))));
+            fields.Add(("prerequisites", addresses.Length == 0 ? PlanningSchemas.Type("null") :
+                PlanningSchemas.Nullable(PlanningSchemas.Array(PlanningSchemas.Object(("need", Text(state, 256)),
+                    ("evidenceAddresses", PlanningSchemas.Array(PlanningSchemas.Enum(addresses), 1, PlanningOptimizationThresholds.Maximum(state, 4)))),
+                    0, PlanningOptimizationThresholds.Maximum(state, 4)))));
+            if (operations is not null) fields.Add(("operationIds", operations));
+            fields.Add(("closeScopes", closes ?? PlanningSchemas.Type("null")));
+            choices.Add((JsonNode)PlanningSchemas.Object([.. fields]));
         }
         var schema = PlanningSchemas.Object(("baseHash", PlanningSchemas.Enum(decision.PlanHash)),
-            ("step", requirements is { Length: 0 } || scopes is { Length: 0 } ? PlanningSchemas.Type("null") : PlanningSchemas.Nullable(step)),
+            ("step", choices.Count == 0 ? PlanningSchemas.Type("null") : PlanningSchemas.Nullable(new JsonObject { ["anyOf"] = choices })),
             ("evidenceRequests", PlanningSchemas.Nullable(PlanningSchemas.Array(Text(state, 2048), 1, PlanningOptimizationThresholds.Maximum(state, 4)))),
             ("clarifications", PlanningClarifications.RepairChoices(state)));
         if (displayed["completionRequirementIds"] is JsonArray { Count: > 0 } claims)
@@ -367,12 +309,25 @@ internal static partial class PlanningCompactConstruction
                 ("taskId", PlanningSchemas.Enum(targets.Select(id => id!.ToString()).ToArray())), ("reason", Text(2048))));
             schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("rollback"));
         }
-        ConstrainSelectionBindings(state, displayed, schema, decision);
+        schema["$defs"] = definitions;
+        if (displayed["continuation"] is JsonObject continuation) AddResumeChoices(schema, continuation, imports);
         ConstrainSelectionEvidence(state, displayed, schema, directory);
         var result = PlanningSchemas.Compact(schema);
         if (offersScopeReuse) result["description"] = "reuseScopeOutputs preserves accepted leaf exports and keeps the business block open.";
         return result;
     }
+
+    // A plain discovery hop exposes nothing after abandoning an empty
+    // directory. Never remove the route to a provider, a retained descriptor,
+    // a hidden binding, or a suspended consumer. A new basis restores it.
+    private static bool ExhaustedDiscovery(PlanningSession state, ImplementationDecisionContract decision) =>
+        decision.ReplacementScope is not null && state.Discovery.Sources.Count == 0 &&
+        state.Discovery.Pages.Count == 0 && !RetainedContracts(state).Any() &&
+        State(state).SuspendedSteps?.Any(Active) != true &&
+        MatchingRejectedStep(state) is { } rejection && rejection["disposition"]?.ToString() == "abandon" &&
+        rejection["step"]?["kind"] is null && rejection["step"]?["discoveryComplete"]?.GetValue<bool>() != true &&
+        rejection["step"]?["inputs"] is JsonArray { Count: 0 } &&
+        rejection["step"]?["dependencyTaskIds"] is JsonArray { Count: 0 };
 
     // Selection reuses exact cached contracts, not descriptor-only discoveries.
     // Pages are derived from current identities; no new cursor or cache is retained.

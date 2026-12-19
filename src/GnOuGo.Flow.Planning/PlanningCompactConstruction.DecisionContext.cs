@@ -165,21 +165,9 @@ internal static partial class PlanningCompactConstruction
         FocusOpenWork(state, context);
         var attempts = state.StrategyAttempts;
         if (attempts is not { Count: >= 2 } || state.RequestMeasurements is null) return;
-        var block = State(state).CurrentBlockId;
-        using var calls = state.RequestMeasurements.Where(row => row.Admission == "admitted" &&
-            !(row.Result is null && row.RequestId == state.PendingCall?.Id)).Reverse().GetEnumerator();
-        var reads = new List<PlanningRequestMeasurement>();
-        foreach (var attempt in attempts.AsEnumerable().Reverse())
-        {
-            if (!calls.MoveNext()) break;
-            var row = calls.Current;
-            if (row.Result != "complete" || row.RequestId != attempt["requestId"]?.ToString() ||
-                attempt["blockId"]?.ToString() != block || attempt["strategy"]?["action"]?["evidenceRequests"] is not JsonArray { Count: > 0 } ||
-                row.Transitions is not { Count: > 0 } transitions || transitions.Any(change =>
-                    change.ProductiveChanges > 0 || change.CompletedRequirements > 0 || change.Kind == "prerequisite_binding" ||
-                    change.Signals?.Any(signal => signal is "prerequisite_bound" or "dependency_satisfied" or "checkpoint_accepted") == true)) break;
-            reads.Add(row);
-        }
+        var reads = PlanningProgress.UnfinishedAttempts(state)
+            .TakeWhile(item => item.Attempt["strategy"]?["action"]?["evidenceRequests"] is JsonArray { Count: > 0 })
+            .Select(item => item.Call).ToList();
         if (reads.Count < 2) return;
         var last = attempts[^1];
         var stalled = RepeatContext(state, last);

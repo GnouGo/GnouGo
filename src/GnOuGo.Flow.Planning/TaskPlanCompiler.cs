@@ -237,7 +237,7 @@ public sealed partial class TaskPlanCompiler
 
     }
 
-    private IEnumerable<PlanTask> Ordered(List<PlanTask> tasks)
+    private IEnumerable<PlanTask> Ordered(List<PlanTask> tasks, Action<List<PlanTask>>? blocked = null)
     {
         var remaining = tasks.ToList(); var done = new HashSet<string>(StringComparer.Ordinal);
         var ids = tasks.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
@@ -245,8 +245,15 @@ public sealed partial class TaskPlanCompiler
         {
             var next = remaining.FirstOrDefault(t => t.DependsOn.All(d => done.Contains(d) || !ids.Contains(d)) &&
                 Values(t).Where(v => v.Kind is "output" or "present" && v.Source is not null && ids.Contains(v.Source)).All(v => done.Contains(v.Source!)));
-            if (next is null) Fail("TASK_DEPENDENCY_CYCLE", "Task dependencies and business references must be acyclic.");
-            remaining.Remove(next!); done.Add(next!.Id); yield return next;
+            if (next is null)
+            {
+                if (blocked is null) Fail("TASK_DEPENDENCY_CYCLE", "Task dependencies and business references must be acyclic.");
+                else blocked(remaining);
+                yield break;
+            }
+            remaining.Remove(next);
+            done.Add(next.Id);
+            yield return next;
         }
     }
 

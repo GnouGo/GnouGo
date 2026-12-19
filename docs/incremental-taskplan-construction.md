@@ -9,6 +9,27 @@ identities can be selected. An explicit directory read also follows its exact
 successors within the shared evidence allowance and follow-up admission.
 An archived page with changed content remains historical evidence.
 
+Selection builds each scope's wire choices directly from its admissible
+imports. A resumed consumer gets the imports for its own checkpoint.
+Provider and inspection reads share one schema builder. On the same baseline,
+abandoning an unbound step with no inputs or dependencies suppresses a
+second deferred choice only while discovery has no source, page, retained
+contract or suspended consumer. Local work remains available. Adding a source
+restores discovery without persisting an exclusion list.
+
+The progress view and cycle check use the same contiguous suffix of completed
+attempts since useful progress. They still distinguish repeated reads from
+repeated behavior. When delivery is delayed, advisory selection can also use
+the bounded evidence share during replacement. This share is at most one
+quarter of the phase target. Strict admission still requires remaining space.
+Finding a page grants no operation, edit or delivery authority.
+
+Partial validation and compilation use the same stable dependency ordering.
+Validation reports blocked nodes while compilation rejects an unresolved
+order. Graph validation and public output lookup resolve producers through
+the same workflow contract index. Lookup no longer runs validation of every
+unrelated workflow to capture a resolver.
+
 For a single offered scope with exact allowed contracts, the implementation or discovery decision can include `kind=contribute`. The response contains an ordinary TaskPlan v11 extension and optional commitments. Its operation tasks select the contracts, including those in child scopes and cleanup. The step retains the block's original requirement IDs. The model can submit a partial extension or close its own eligible obligations. Whole contract views and the recursive task grammar must fit the captured draft policy. Larger or ambiguous directories keep their paged choices. A bare descriptor grants no invocation rights.
 
 When an interface is missing, `step.kind=inspect` starts the existing focused metadata batch directly from the block. The ordinary source, cursor, focus, justification and recovery rules apply. Authoring still runs through the same candidate assembler, technical validation, local review when due and independent global review before approval. An issued request keeps its original wire format across recovery.

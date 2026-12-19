@@ -157,10 +157,17 @@ internal static partial class PlanningCompactConstruction
             state.Plan is null || state.EditablePaths is not null || state.Diagnostics.Any(item => item.Required)) return request;
         var step = State(state).CurrentStep;
         var selecting = purpose == ImplementationPurpose;
-        if (selecting && (step is not null || State(state).ReplacementScope is not null || construction.RebuildTasks.Count != 0) ||
-            !selecting && step is null) return request;
+        if (selecting != (step is null)) return request;
+        var delayed = PlanningProgress.DeliveryDelay(state) is not null;
+        if (selecting && !delayed && (State(state).ReplacementScope is not null || construction.RebuildTasks.Count != 0)) return request;
         var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
-        var remaining = Math.Min(phase.TargetInputTokens / 4, phase.MaxInputTokens - ModelRequestAdmission.EstimateTokens(bytes));
+        // A diagnostic request may already exceed the advisory input target.
+        // Use the same bounded share for open work, even then. The final request
+        // still needs ordinary provider, workflow and financial admission.
+        var baseline = ModelRequestAdmission.EstimateTokens(bytes);
+        var limit = delayed && PlanningTokenThresholds.OptimizationAdvisory(state.Request)
+            ? baseline + phase.TargetInputTokens / 4 : phase.MaxInputTokens;
+        var remaining = Math.Min(phase.TargetInputTokens / 4, limit - baseline);
         if (remaining <= 0) return request;
         var offered = PlanningModelCalls.OfferedEvidence(request.StructuredOutputSchema!);
         var scope = step?.Scope;
@@ -197,7 +204,6 @@ internal static partial class PlanningCompactConstruction
             .Select(id => symbols.Tasks[id].Task.Operation).OfType<string>()).Distinct(StringComparer.Ordinal)
             .Select(id => FindContract(state, id) is { } contract ? ContractIdentity(id, contract.Version) : null)
             .OfType<string>().ToHashSet(StringComparer.Ordinal);
-        var delayed = PlanningProgress.DeliveryDelay(state) is not null;
         if (!delayed && producers.Count == 0 && contracts.Count == 0 && checkpoints.Count == 0 && construction.RetainedEvidencePage is null) return request;
         var exports = symbols.Scopes.Where(site => site.Source.Outputs.Count > 0 &&
             (site.Path == scope || site.Owner is { } control && producers.Contains(control.Id)))
@@ -253,7 +259,7 @@ internal static partial class PlanningCompactConstruction
             Prompt = request.Prompt[..request.Prompt.LastIndexOf('\n')] + "\n" + PlanningJsonTransport.Prompt(context),
             StructuredOutputSchema = request.StructuredOutputSchema!.DeepClone()
         };
-        return ModelRequestAdmission.EstimateTokens(measure(trial)) <= phase.MaxInputTokens ? trial : request;
+        return ModelRequestAdmission.EstimateTokens(measure(trial)) <= limit ? trial : request;
     }
 
     private static IEnumerable<JsonObject> RecentDecisions(PlanningSession state, string purpose, bool sameEvidence = true)
