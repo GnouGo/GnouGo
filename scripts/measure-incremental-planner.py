@@ -95,7 +95,8 @@ def qualification(data):
                      "strict" if strict else "default" if not case.get("ceiling") else "captured",
                      case.get("fresh", False), case.get("forcedRecovery", False), case.get("catalog", case.get("distinct")),
                      case.get("ceiling"), case.get("snapshotBytes"), case.get("checkpointWrites"),
-                     outcome.get("changedTasks"), outcome.get("reusedAfterRepair")])
+                     outcome.get("changedTasks"), outcome.get("reusedAfterRepair"), outcome.get("invalidated"),
+                     case.get("repairCalls"), case.get("repairInput")])
     if {r[2] for r in rows if r[0] == "DiverseReaders" and r[1] == 500 and not r[22]} != {20, 50, 100, 500}:
         raise ValueError("Incomplete operation diversity measurements")
     if not any(r[22] for r in rows) or not any(r[3] == 50 for r in rows) or not nested or not projections or len(windows) < 2:
@@ -103,7 +104,7 @@ def qualification(data):
     return dict(fields=("scenario tasks distinct blocks obligations outputs intent selection implementation discovery "
                         "draft local global repair input calls cpuMs allocatedBytes processPeakBytes finalReview execution "
                         "policy fresh forcedRecovery catalog inputCeiling snapshotBytes checkpointWrites changedTaskIndices "
-                        "reusedPrefixSpans").split(),
+                        "reusedPrefixSpans invalidatedCheckpoints callsFromFirstEdit inputFromFirstEdit").split(),
                 rows=sorted(rows, key=lambda r: (r[0], r[1], r[2], str(r[25]), str(r[28]))),
                 lastSpanFields="tasks distinct obligations outputs input".split(), lastSpans=sorted(projections),
                 nestedFields="tasks groups maximumInput".split(), nested=sorted(nested),
@@ -112,7 +113,7 @@ def qualification(data):
                 wideSelectionFields="obligations outputs input maxFollowup maximum".split(), wideSelection=sorted(starts))
 
 
-def resource_baseline(capture):
+def resource_comparison(capture, *, require_projections):
     """Keep failed projections visible and require real execution for timing rows."""
     sparse, projections = [], []
     for name, row in capture["scenarios"].items():
@@ -121,12 +122,15 @@ def resource_baseline(capture):
         if not any(k in name for k in ("StrictScale(", "InMemoryScale(")) or row["tasks"] < 20:
             continue
         outcome = row["result"]
-        if row["test"] != "Passed" or row["rejected"] or not outcome or not outcome["verified"] or outcome["status"] != "approved":
+        if (row["test"] != "Passed" or row["rejected"] or not outcome or not outcome["verified"]
+                or outcome["status"] != "approved" or row["finalReview"] != "final_review"):
             raise ValueError(f"Unverified resource measurement {name}")
         sparse.append([row["tasks"], row["forcedRecovery"], round(row["cpuMs"]), row["allocatedBytes"],
                        row["processPeakBytes"], row["snapshotBytes"], row["checkpointWrites"]])
-    if len(sparse) != 12 or not projections:
-        raise ValueError("Incomplete offline comparison baseline")
+    if sorted((r[0], r[1]) for r in sparse) != [(n, f) for n in (20, 40, 80, 160, 250, 500) for f in (False, True)]:
+        raise ValueError("Incomplete offline resource comparison")
+    if require_projections and not projections:
+        raise ValueError("Missing comparison probes")
     return dict(fields="tasks forcedRecovery cpuMs allocatedBytes processPeakBytes snapshotBytes checkpointWrites".split(),
                 rows=sorted(sparse), lastSpanFields="tasks distinct obligations outputs input fit".split(),
                 lastSpans=sorted(projections))
@@ -187,7 +191,7 @@ def scale_comparison(before, after, selection):
     for i in (0, 2):
         if max(row[i] for row in current.values()) > current[5][i] + max(256, current[5][i] * .1):
             raise ValueError("Unrelated growth exceeded tolerance")
-    return dict(units="Estimated tokens and serialized bytes. One obligation per chain. CPU and allocations are process deltas including checkpoint recovery. Verified requires compilation, approval, execution and trace checks.",
+    return dict(units="Estimated full input tokens and bytes. CPU and allocations are process deltas including recovery where marked. Peak is process high-water working set. Verified requires compilation, approval, execution and trace checks.",
         phaseFields="calls administrative p50 p95 max maxBytes input output schemaBytes contextBytes evidenceBytes".split(),
         totalFields="blocks checkpoints productive calls input firstReviewEstimate rejected closed verified stop cpuMs allocatedBytes sessionBytes reusedSpans falseCompletion falseStagnation".split(),
         probeFields="selectionTokens selectionBytes implementationTokens implementationBytes".split(),
@@ -243,6 +247,9 @@ def score(trx, probes_only=False):
                 verified.extend(rows)
                 details.update(falseCompletion=not outcome["verified"], falseStagnation=False,
                                unexpectedTermination=scale["stop"] is not None)
+                if outcome.get("changedTasks"):
+                    first = next(i for i, row in enumerate(rows) if row["phase"] == "replan")
+                    details.update(repairCalls=len(rows) - first, repairInput=sum(row["input"] for row in rows[first:]))
             drafts = [row for row in rows if row["phase"] == "construction_draft"]
             if len(drafts) > 1:
                 details["continuations"] = summary(drafts[1:])
@@ -373,7 +380,9 @@ if __name__ == "__main__":
         report = scale_comparison(*captures)
         baseline = directory / "div-baseline.trx"
         if baseline.exists():
-            report["qualification"]["before"] = resource_baseline(score(baseline))
+            report["qualification"]["before"] = resource_comparison(score(baseline), require_projections=True)
+        if args.observations:
+            report["qualification"]["repeat"] = resource_comparison(score(args.observations), require_projections=False)
         (directory / "scale-comparison.json").write_text(json.dumps(report, separators=(",", ":")) + "\n", encoding="utf-8")
         raise SystemExit(0)
     if args.name == "compare":

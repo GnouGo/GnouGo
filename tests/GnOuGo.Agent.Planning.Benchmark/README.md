@@ -44,6 +44,10 @@ a selected block, an empty plan and an available synthetic catalog.
 one or two separate input corrections. `NestedProjection` and
 `CompositionProjection` measure serialized review units on preassembled
 plans. Their results never count toward approved executions.
+The wide selection probe measures startup separately and loads each offered
+requirement page from the same initial state. It checks every original and
+the largest recovered follow-up. For corrections, calls and input from the
+first edit include the subsequent reviews through final acceptance.
 
 The optional local `div-baseline.trx` contains the same
 `InMemoryScale`, `StrictScale` and last-span probes run against the original
@@ -53,6 +57,12 @@ sizes under `qualification.before`. The process peak is a high-water mark
 shared by successive cases. Allocated bytes are cumulative deltas for a
 case and include coordinator and test harness work. Compare repeated runs
 on the same machine before interpreting small timing differences.
+To include a second measurement, run the Release planning tests with
+`GNOUGO_OFFLINE_MEASURE=1`, filter
+`FullyQualifiedName~InMemoryScale|FullyQualifiedName~StrictScale` and
+the TRX logger. Pass this file to `compare-scale --observations <path>`.
+The comparison requires approved, executed results for both modes at 20,
+40, 80, 160, 250 and 500 tasks.
 
 ## Run the deterministic corpus
 
