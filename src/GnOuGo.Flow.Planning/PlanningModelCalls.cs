@@ -215,9 +215,12 @@ internal static partial class PlanningModelCalls
             {
                 await RejectMeasurement();
                 var message = $"The conservative input estimate for the complete {purpose} request (prompt and response schema) is {inputTokens} tokens; the captured limit is {inputLimit}. Planning stopped before dispatch without consuming another model call or repair. Required context must fit the captured phase allowance; retained requests and cumulative budgets remain unchanged.";
+                var largest = measurement.Components.MaxBy(component => component.SerializedBytes);
+                if (largest is not null) message += $" The largest serialized component is {largest.Component} ({largest.SerializedBytes} bytes).";
                 throw new WorkflowRuntimeException("MODEL_INPUT_LIMIT", message,
                     details: new JsonObject { ["location"] = "/phases/" + purpose, ["limit_kind"] = "request_input_allowance",
                         ["limit"] = inputLimit, ["current"] = inputTokens, ["measurement"] = "estimated_tokens", ["unit"] = "tokens",
+                        ["largest_component"] = largest?.Component, ["component_bytes"] = largest?.SerializedBytes,
                         ["stage"] = purpose, ["dispatch_status"] = "not_started" });
             }
             try { if (runtime is WorkflowPlanningRuntime actual) await actual.AdmitAsync(request, inputLimit, purpose, ct, PlanningTokenThresholds.Advisory(state.Request)); }

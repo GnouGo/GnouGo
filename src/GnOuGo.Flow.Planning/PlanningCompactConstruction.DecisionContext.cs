@@ -507,6 +507,22 @@ internal static partial class PlanningCompactConstruction
 
     private static void SelectionTrims(PlanningSession state, JsonObject page, Action<string, JsonObject> Consider)
     {
+        if (CurrentBlock(state) is { Dependencies.Count: > 0 } block && page["interfaces"] is JsonArray interfaces &&
+            page["interfacesDirectory"] is null)
+        {
+            var owners = block.Dependencies.Select(dependency => dependency.ResultId).ToHashSet(StringComparer.Ordinal);
+            var unrelated = state.Construction!.Checkpoints.Where(checkpoint => checkpoint.Step?.BlockId is { } id &&
+                id != block.Id && !owners.Contains("result:" + id)).SelectMany(checkpoint =>
+                    checkpoint.TaskIds.Except(checkpoint.InvalidatedTaskIds, StringComparer.Ordinal)).ToHashSet(StringComparer.Ordinal);
+            if (interfaces.Any(row => row?["task"]?.ToString() is { } id && unrelated.Contains(id)))
+            {
+                var probe = page.DeepClone().AsObject();
+                probe["interfaces"] = new JsonArray(interfaces.Where(row => row?["task"]?.ToString() is not { } id ||
+                    !unrelated.Contains(id)).Select(row => row!.DeepClone()).ToArray());
+                probe["interfacesDirectory"] = "page:interfaces:" + State(state).InterfaceOffset;
+                Consider("dependencyInterfaces", probe);
+            }
+        }
         if (page.ContainsKey("scopeContext"))
         {
             var probe = page.DeepClone().AsObject(); probe.Remove("scopeContext");

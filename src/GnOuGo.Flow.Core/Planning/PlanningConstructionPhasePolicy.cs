@@ -11,6 +11,13 @@ public sealed class PlanningConstructionPhasePolicy
     public PlanningPhaseSettings Navigation { get; set; } = new() { TargetInputTokens = 3_000, MaxInputTokens = 6_000 };
     public PlanningPhaseSettings Draft { get; set; } = new() { TargetInputTokens = 8_000, MaxInputTokens = 16_000 };
     public PlanningPhaseSettings Review { get; set; } = new() { TargetInputTokens = 4_000, MaxInputTokens = 8_000, OutputTokens = 2_048 };
+
+    /// <summary>Strict small-context settings for newly created sessions. Capture honors lower generation limits.</summary>
+    public static PlanningConstructionPhasePolicy SmallContext() => new()
+    {
+        Navigation = { MaxInputTokens = 4_000 },
+        Draft = { TargetInputTokens = 6_000, MaxInputTokens = 8_000 }
+    };
 }
 
 public sealed class PlanningPhaseSettings
