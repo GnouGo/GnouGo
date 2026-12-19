@@ -162,34 +162,39 @@ Run `python scripts/measure-incremental-planner.py scale` for the detailed
 scorecard. `compare-scale` uses the saved pre-change TRX files described in
 the benchmark README. Keep full measurements and raw logs local.
 
-### Validation and production complexity through the first 500-task pass
+### Validation and production complexity
 
 The Release solution build completed with zero warnings and errors.
-All 3,992 planning tests and 130 integration tests passed. The focused
+All 3,995 planning tests and 130 integration tests passed. The focused
 offline runs passed 114 host tests and 30 Flow tests. No .NET tests in
 these runs were skipped. Eight Python qualification tests passed. All
-eight frozen deliverables verified separately. The 45-test measurement
+eight frozen deliverables verified separately. The 48-test measurement
 run overlaps the planning suite. The final planning run also checked
 recovery of exact pending calls, unchanged declarations outside the patch,
 missing review receipts and unresolved targets across review boundaries.
 Release packaging, the trimmed win-x64 Native AOT publish, normal native
 smoke and native literal comparison all succeeded.
 
-The updated measurements at `0c57639a` include all 48 offline benchmark
-tests, with three additional multi-block cases. All 16 execution rows
+The updated measurements at `0c57639a` include three additional
+multi-block cases. All 16 execution rows
 matched the compact scorecard, including their phase maxima and call counts.
 
 | Production scope | Files | Lines | Nonblank, excluding line comments | Methods | Decision nodes |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Planning before | 126 | 32,489 | 29,382 | 1,347 | 14,810 |
-| Planning after | 126 | 32,772 | 29,634 | 1,351 | 14,962 |
-| Compact partials before | 26 | 11,577 | 10,313 | 472 | 4,851 |
-| Compact partials after | 26 | 11,629 | 10,360 | 472 | 4,871 |
+| Planning, PR base `74a69f71` | 126 | 32,361 | 29,297 | 1,335 | 14,752 |
+| Planning, before scale work `faa8c19f` | 126 | 32,489 | 29,382 | 1,347 | 14,810 |
+| Planning, first pass `3aab9ec4` | 126 | 32,772 | 29,634 | 1,351 | 14,962 |
+| Planning, multi-block `0c57639a` | 126 | 32,795 | 29,651 | 1,351 | 14,978 |
+| Compact partials, PR base | 26 | 11,488 | 10,245 | 468 | 4,783 |
+| Compact partials, before scale work | 26 | 11,577 | 10,313 | 472 | 4,851 |
+| Compact partials, first pass | 26 | 11,629 | 10,360 | 472 | 4,871 |
+| Compact partials, multi-block | 26 | 11,652 | 10,377 | 472 | 4,887 |
 
-`scripts/measure-planner-source.cs` measured the planning project from
-`faa8c19f` through `a25c6f1f`. The partials are a subset. The Core phase
-policy factory adds seven lines outside this count. Across production
-files Git reports 316 additions and 26 deletions. The complexity reduction
+`scripts/measure-planner-source.cs` measured the planning project.
+The partials are a subset. The Core phase policy factory adds seven
+lines outside this count. Since `faa8c19f`, Git reports 339 production
+additions and 26 deletions. The multi-block follow-up added 23 of those
+lines and 16 decisions in `OfferContribution`. The complexity reduction
 goal remains open. Review target selection now groups identifiers once
 and action presentation already indexed consumed ports. The new receipt,
 pagination and correction checks increased branching. Repeated recovery,
