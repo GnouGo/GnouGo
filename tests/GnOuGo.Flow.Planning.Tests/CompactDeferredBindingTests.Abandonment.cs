@@ -1,12 +1,12 @@
-using GnOuGo.Flow.Core.Runtime;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
 
 namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed partial class CompactDeferredBindingTests
 {
-    private sealed class RejectInference : ILLMClient
+    internal sealed class RejectInference : ILLMClient
     {
         internal int Calls;
         public Task<LLMResponse> CallAsync(LLMRequest request, CancellationToken ct)

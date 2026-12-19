@@ -566,6 +566,40 @@ public sealed class FocusedDiscoveryTests
         Assert.Empty(runtime.Calls); Assert.Equal(0, source.Reads); Assert.Single(state.Discovery.Pages);
     }
 
+    [Theory]
+    [InlineData(5)]
+    [InlineData(20)]
+    [InlineData(50)]
+    [InlineData(100)]
+    public async Task AdaptiveColdCatalogResumesEveryPageWithoutReselectingTheSource(int count)
+    {
+        var source = new Source("origin", count);
+        source.Tools.Reverse();
+        source.Tools[0].InputSchema!["description"] = new string('s', count * 2);
+        var (state, _) = Ready(source);
+        var guard = new CompactDeferredBindingTests.RejectInference();
+        var runtime = new TestRuntime(new() { LLMClient = guard, McpClientFactory = source })
+        {
+            Respond = (request, _) => Discover(request, state, source.Id)
+        };
+        var turns = 0;
+        do
+        {
+            state = PlannerFixture.Clone(await Advance(state, runtime));
+            Assert.Empty(state.Diagnostics);
+            Assert.InRange(++turns, 1, count);
+            runtime.Respond = (_, _) => throw new InvalidOperationException("The selected source is pinned.");
+        } while (state.Construction!.Compact!.CurrentStep!.PendingDiscovery is not null);
+
+        Assert.Single(runtime.Calls);
+        Assert.Equal(1, source.Reads);
+        Assert.Equal(1, state.ModelCalls);
+        Assert.Equal(0, guard.Calls);
+        Assert.Equal(count, state.Discovery.Pages.SelectMany(p => p.Capabilities).Select(c => c.Id).Distinct().Count());
+        Assert.Single(state.Discovery.Pages.Select(page => page.SnapshotVersion).Distinct());
+        TestContext.Current.TestOutputHelper!.WriteLine($"COLD {count} {turns} {state.Discovery.Pages.Count}");
+    }
+
     internal static (PlanningSession State, TestRuntime Runtime) Ready(Source source)
     {
         var (state, runtime) = CompactDeferredBindingTests.Ready();

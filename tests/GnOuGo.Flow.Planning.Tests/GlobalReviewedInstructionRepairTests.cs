@@ -79,6 +79,10 @@ public sealed class GlobalReviewedInstructionRepairTests
                     ["obligations"] = new JsonArray("work"), ["targets"] = new JsonArray("compute", "consume")
                 } } : BusinessReviewProtocolTests.Report("ok") };
             }
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(request, PlanningJsonContext.Default.LLMRequest).Length;
+            var tokens = ModelRequestAdmission.EstimateTokens(request);
+            Assert.InRange(tokens, 1, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose));
+            TestContext.Current.TestOutputHelper!.WriteLine($"SCOPED {reviewLaterCheckpoint} {bytes} {tokens}");
             var slots = PlanningRepairPatch.RequestContext(request)["repair"]!["slots"]!.AsArray();
             Assert.All(slots, slot => Assert.Contains(slot!["location"]!.ToString(),
                 new[] { "/tasks/compute/inputs", "/tasks/compute/objective", "/tasks/consume/inputs" }));
