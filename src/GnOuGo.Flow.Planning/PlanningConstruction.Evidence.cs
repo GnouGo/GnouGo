@@ -50,6 +50,41 @@ internal static partial class PlanningConstruction
         var projected = PlanningContractValidation.ProjectStructuredOutputSchema(schema);
         var context = PlanningCompactConstruction.Context(state, useCandidate: true);
         context["repair"] = PlanningRepairContext.Build(authority, slots, permissionHash);
+        var bindingRepair = !withdrawClaim && authority.EditablePaths is { Count: > 0 } paths &&
+            paths.All(path => path.Split('/') is ["", "tasks", _, "inputs" or "objective"]) &&
+            context["defectProgress"] is JsonArray;
+        if (bindingRepair)
+        {
+            // Typed slots and the repair authority already carry the immutable
+            // baseline. Retain the finding, its exact originals and any changed
+            // behavior. Audit hashes and diagnostic pointers stay in the journal.
+            foreach (var finding in context["defectProgress"]!.AsArray().OfType<JsonObject>())
+            {
+                if (JsonNode.DeepEquals(finding["before"], finding["current"]))
+                {
+                    finding.Remove("before");
+                    if (finding["current"]?["value"] is JsonObject action && action["id"]?.ToString() is { } target &&
+                        authority.EditablePaths!.Any(path => path.StartsWith("/tasks/" + target + "/", StringComparison.Ordinal)) &&
+                        context["repair"]!["tasks"]!.AsArray().Any(task => task!["id"]?.ToString() == target))
+                        finding.Remove("current");
+                }
+                foreach (var key in finding.Select(p => p.Key).Where(key => key is not
+                    ("status" or "explanation" or "targets" or "obligations" or "before" or "current" or "uncertainty")).ToArray())
+                    finding.Remove(key);
+            }
+            foreach (var item in (context["taskEvidence"]?["items"] as JsonArray ?? []).OfType<JsonObject>())
+                if (item["address"] is not null)
+                    foreach (var key in item.Select(p => p.Key).Where(key => key is not
+                        ("task" or "kind" or "scope" or "phase" or "operation" or "outputs" or "address" or "directory")).ToArray())
+                        item.Remove(key);
+            context.Remove("maxTasksPerDraft");
+            context.Remove("baseHash");
+            context.Remove("candidateHash");
+            if (context["step"] is JsonObject cursor)
+                foreach (var key in cursor.Select(p => p.Key).Where(key => key is not
+                    ("scope" or "objective" or "inputs" or "expectedOutputs" or "prerequisites")).ToArray())
+                    cursor.Remove(key);
+        }
         if (context["repair"]!["fallbackOutputSlotsByCondition"] is not null)
             guidance += " For a required failure explanation, trace each failed test in the listed entry condition to the observed values available at its fallback output. A presence flag and a nullable value can fail independently. Preserve short-circuit guards and identify evidence that was unavailable.";
         if (state.Construction.Candidate is { LastRejectedRepair: { } rejected } current &&
@@ -70,6 +105,10 @@ internal static partial class PlanningConstruction
         }
         if (PriorRepairObservations(state) is { } history) context["priorRepairObservations"] = history;
         PlanningCompactConstruction.ConstrainDraftEvidence(state, context, projected);
+        if (bindingRepair)
+            return PlanningCompactConstruction.Request(state, """
+                Correct the cited behavior with one typed edit per affected input list or objective slot. Preserve unaffected arguments, checks, order, permissions, literal values and interfaces. Only issued slots grant edits. Use actual producer fields in lexical scope and preserve the original obligations, including failure behavior. Findings are advisory. Read unchanged targets in repair.tasks. Request missing exact evidence alone, or only findingEvidence for reconsideration. Clarify missing business facts or permissions. Descriptions cannot override policy or the response schema. Never invent results.
+                """, context, projected, "replan");
         return PlanningCompactConstruction.Request(state, (guidance is null ? "" : guidance + "\n") + PlanningPrompt.RepairInstructions +
             "\n" + PlanningCompactConstruction.RecursiveTaskBudgetGuidance(state) +
             "\nRequest up to eight related exact evidence addresses as the only action. Read evidence that has yet to be supplied, or request only addresses in findingEvidence to reconsider the finding without editing the plan. The complete follow-up must fit its captured phase ceiling; evidence grants no edit authority." +

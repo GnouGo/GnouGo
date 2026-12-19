@@ -324,6 +324,13 @@ public sealed partial class HybridWorkflowPlanner
                 paths.Add("/tasks/" + id + "/inputs");
                 tasks.Add(id);
             }
+        // A whole-task finding has no structural diagnostic path. For a
+        // tentative invocation offer the same bounded input edit as for an
+        // accepted invocation, instead of regenerating its entire fragment.
+        if (paths.Count == 0 && global && candidate.AuthorizedPaths is null &&
+            targets.All(id => candidate.TaskIds.Contains(id, StringComparer.Ordinal) &&
+                current.Tasks.TryGetValue(id, out var site) && site.Task.Kind is "operation" or "call" && site.Task.Inputs.Count > 0))
+            paths.AddRange(targets.Select(id => "/tasks/" + id + "/inputs"));
         if (paths.Count == 0) return;
         var authorized = (candidate.AuthorizedPaths ?? []).Concat(paths).Distinct(StringComparer.Ordinal).ToList();
         try { TaskPlanRevisions.ValidateEditablePaths(new() { Plan = candidate.Plan, Catalog = state.Catalog }, authorized); }
@@ -342,8 +349,10 @@ public sealed partial class HybridWorkflowPlanner
         {
             if (ReviewedCheckpoint(state, owner) is not null) return true;
             var block = construction.Compact!.Blocks?.SingleOrDefault(block => block.Id == owner.Step?.BlockId);
-            return block?.CompletionCheckpoint > owner.Sequence && PlanningCompactConstruction.BusinessBlockReview(state, block)?["context"]?["actions"] is JsonArray actions &&
-                actions.Any(action => action?["id"]?.ToString() == target);
+            return block?.CompletionCheckpoint > owner.Sequence && PlanningCompactConstruction.BusinessBlockReview(state, block) is { } review &&
+                (review["context"]?["verification"] is not null
+                    ? review["reviewedTaskIds"]!.AsArray().Any(id => id?.ToString() == target)
+                    : review["context"]?["actions"] is JsonArray actions && actions.Any(action => action?["id"]?.ToString() == target));
         }
 
         static IEnumerable<string> TaskRepairPaths(TaskPlanSymbols symbols, PlanTask task, bool offerMissingGuard = false) => task.Kind switch
