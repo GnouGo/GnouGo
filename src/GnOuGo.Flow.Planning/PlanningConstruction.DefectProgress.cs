@@ -460,15 +460,7 @@ internal static partial class PlanningConstruction
         return value;
     }
 
-    private static string DefectHash(JsonNode? node) => PlanningGraphCompiler.Fingerprint(Canonical(node)?.ToJsonString() ?? "null");
-
-    private static JsonNode? Canonical(JsonNode? node) => node switch
-    {
-        JsonObject obj => new JsonObject(obj.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-            .Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Canonical(pair.Value)))),
-        JsonArray array => new JsonArray(array.Select(Canonical).ToArray()),
-        _ => node?.DeepClone()
-    };
+    private static string DefectHash(JsonNode? node) => PlanningGraphCompiler.Fingerprint(PlanningJsonTransport.Canonical(node)?.ToJsonString() ?? "null");
 
     private static JsonArray? DefectSelector(JsonObject context, string pointer)
     {

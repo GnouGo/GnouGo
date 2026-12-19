@@ -93,7 +93,7 @@ internal static class PlanningSchemas
             foreach (var (_, schema) in PlanningSchemaReferences.Walk(root, "", 0)) schema.Remove("description");
         var definitions = root["$defs"]!.AsObject();
         ShareRepeatedSchemas(root, definitions);
-        for (var pass = 0; pass < 3; pass++) { ShareRepeatedSchemas(root, definitions, 30); CollapseAliases(root, definitions); PruneDefinitions(root, definitions); }
+        for (var pass = 0; pass < 3; pass++) { ShareRepeatedSchemas(root, definitions, 30); ResolveDefinitions(root, definitions); }
         CompactDefinitionNames(root, definitions);
         return root;
     }
@@ -112,56 +112,42 @@ internal static class PlanningSchemas
     {
         var names = definitions.Select((p, i) => (p.Key, Name: prefix + i.ToString("x", System.Globalization.CultureInfo.InvariantCulture)))
             .ToDictionary(p => p.Key, p => p.Name, StringComparer.Ordinal);
-        void Visit(JsonNode? node)
+        Visit(root, obj =>
         {
-            if (node is JsonObject obj)
-            {
-                if (obj["$ref"]?.ToString() is { } reference && reference.StartsWith("#/$defs/", StringComparison.Ordinal))
-                    obj["$ref"] = "#/$defs/" + names[reference[8..]];
-                foreach (var value in obj.Select(p => p.Value)) Visit(value);
-            }
-            else if (node is JsonArray array) foreach (var value in array) Visit(value);
-        }
-        Visit(root);
+            if (obj["$ref"]?.ToString() is { } reference && reference.StartsWith("#/$defs/", StringComparison.Ordinal))
+                obj["$ref"] = "#/$defs/" + names[reference[8..]];
+        });
         var renamed = definitions.Select(p => (Name: names[p.Key], p.Value)).ToArray();
         definitions.Clear(); foreach (var (name, value) in renamed) definitions.Add(name, value);
     }
 
-    private static void PruneDefinitions(JsonObject root, JsonObject definitions)
+    private static void Visit(JsonNode? node, Action<JsonObject> inspect, JsonObject? skip = null)
     {
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        void Visit(JsonNode? node)
-        {
-            if (node is JsonObject obj)
-            {
-                if (obj["$ref"]?.ToString() is { } reference && reference.StartsWith("#/$defs/", StringComparison.Ordinal) && used.Add(reference[8..]))
-                    Visit(definitions[reference[8..]]);
-                foreach (var (key, value) in obj) if (key != "$defs") Visit(value);
-            }
-            else if (node is JsonArray array) foreach (var value in array) Visit(value);
-        }
-        Visit(root);
-        foreach (var key in definitions.Select(p => p.Key).Where(k => !used.Contains(k)).ToArray()) definitions.Remove(key);
+        if (node is JsonArray array) foreach (var item in array) Visit(item, inspect, skip);
+        if (node is not JsonObject obj || obj == skip) return;
+        inspect(obj);
+        foreach (var (_, value) in obj) Visit(value, inspect, skip);
     }
 
-    private static void CollapseAliases(JsonObject root, JsonObject definitions)
+    // Follow only reachable references. Collapse aliases while walking the
+    // dependency graph so unused recursive definitions never need a second scan.
+    private static void ResolveDefinitions(JsonObject root, JsonObject definitions)
     {
-        void Visit(JsonNode? node)
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        Visit(root, Resolve, definitions);
+        foreach (var name in definitions.Select(pair => pair.Key).Where(key => !used.Contains(key)).ToArray()) definitions.Remove(name);
+
+        void Resolve(JsonObject obj)
         {
-            if (node is JsonObject obj)
-            {
-                if (obj["$ref"]?.ToString() is { } reference)
-                {
-                    var seen = new HashSet<string>(StringComparer.Ordinal);
-                    while (reference.StartsWith("#/$defs/", StringComparison.Ordinal) && seen.Add(reference) &&
-                        definitions[reference[8..]] is JsonObject { Count: 1 } alias && alias["$ref"]?.ToString() is { } next) reference = next;
-                    obj["$ref"] = reference;
-                }
-                foreach (var value in obj.Select(p => p.Value)) Visit(value);
-            }
-            else if (node is JsonArray array) foreach (var value in array) Visit(value);
+            if (obj["$ref"]?.ToString() is not { } reference) return;
+            var hops = 0;
+            while (reference.StartsWith("#/$defs/", StringComparison.Ordinal) &&
+                definitions[reference[8..]] is JsonObject { Count: 1 } alias && alias["$ref"]?.ToString() is { } next &&
+                hops++ < definitions.Count) reference = next;
+            obj["$ref"] = reference;
+            if (reference.StartsWith("#/$defs/", StringComparison.Ordinal) && used.Add(reference[8..]))
+                Visit(definitions[reference[8..]], Resolve);
         }
-        Visit(root);
     }
 
     // Lossless JSON Schema factoring keeps per-operation domains affordable.
@@ -170,40 +156,30 @@ internal static class PlanningSchemas
         IEnumerable<JsonObject>? schemaNodes = null)
     {
         var nodes = new List<JsonObject>();
-        void Visit(JsonNode? node)
+        if (schemaNodes is not null) nodes.AddRange(schemaNodes);
+        else Visit(root, obj =>
         {
-            if (node is JsonObject obj)
-            {
-                if ((obj["type"] is JsonValue || obj["anyOf"] is JsonArray) && obj["properties"]?["dependsOn"] is null &&
-                    !(obj.Parent is JsonObject parent && (ReferenceEquals(parent["kind"], obj) || ReferenceEquals(parent["slot"], obj) || ReferenceEquals(parent["action"], obj))))
-                    nodes.Add(obj);
-                foreach (var value in obj.Select(p => p.Value)) Visit(value);
-            }
-            else if (node is JsonArray array) foreach (var value in array) Visit(value);
-        }
-        if (schemaNodes is null) Visit(root); else nodes.AddRange(schemaNodes);
+            if ((obj["type"] is JsonValue || obj["anyOf"] is JsonArray) && obj["properties"]?["dependsOn"] is null &&
+                !(obj.Parent is JsonObject && obj.GetPropertyName() is "kind" or "slot" or "action")) nodes.Add(obj);
+        });
         var groups = nodes.GroupBy(n => n.ToJsonString(), StringComparer.Ordinal).Where(g => g.Count() > 1 && g.Key.Length > minimumSize)
             .OrderByDescending(g => g.Key.Length).ThenBy(g => g.Key, StringComparer.Ordinal).ToArray();
         foreach (var group in groups)
         {
             // Factoring a parent detaches its old children. Count only live sites.
-            var attached = group.Where(n =>
-            {
-                JsonNode top = n; while (top.Parent is not null) top = top.Parent;
-                return ReferenceEquals(top, root);
-            }).ToArray();
+            var attached = group.Where(node => ReferenceEquals(node.Root, root)).ToArray();
             if (attached.Length < 2) continue;
             var schema = attached[0]; var ordinal = definitions.Count;
             while (definitions.ContainsKey("s" + ordinal)) ordinal++;
             var name = "s" + ordinal;
             JsonObject Reference() => new() { ["$ref"] = "#/$defs/" + name };
             var referenceLength = Reference().ToJsonString().Length;
-            var size = schema.ToJsonString().Length;
+            var size = group.Key.Length;
             if ((size - referenceLength) * attached.Length <= size + name.Length + 4) continue;
             definitions[name] = schema.DeepClone();
             foreach (var node in attached)
-                if (node.Parent is JsonArray array) array[array.IndexOf(node)] = Reference();
-                else if (node.Parent is JsonObject obj) obj[obj.Single(p => ReferenceEquals(p.Value, node)).Key] = Reference();
+                if (node.Parent is JsonArray array) array[node.GetElementIndex()] = Reference();
+                else node.Parent![node.GetPropertyName()] = Reference();
         }
     }
     // Omitted flags use the existing DTO defaults. Every actual business value stays explicit.
