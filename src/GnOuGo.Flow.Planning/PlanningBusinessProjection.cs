@@ -10,12 +10,12 @@ internal static class PlanningBusinessProjection
 {
     internal const int ReviewPageSize = 160;
     internal static JsonObject Build(PlanningSession state, bool global, int offset = 0, int take = int.MaxValue, string? prior = null,
-        IReadOnlyList<string>? outstandingTargets = null)
+        IReadOnlyList<string>? outstandingTargets = null, TaskPlanSymbols? symbols = null)
     {
         var construction = state.Construction!;
         var candidate = construction.Candidate!;
         var plan = candidate.Plan;
-        var symbols = new TaskPlanSymbols(plan);
+        symbols ??= new TaskPlanSymbols(plan);
         var selected = ReviewedTaskIds(state, global, symbols);
         var groups = new HashSet<string>(StringComparer.Ordinal);
         var invokedGroups = new HashSet<string>(StringComparer.Ordinal);
@@ -99,7 +99,6 @@ internal static class PlanningBusinessProjection
         if (global) foreach (var group in plan.Groups) groups.Add(group.Id);
         else if (plan.Groups.SingleOrDefault(group => candidate.Extension.Scope.StartsWith("/groups/" + group.Id + "/", StringComparison.Ordinal)) is { } selectedGroup)
             groups.Add(selectedGroup.Id);
-        var requirements = new JsonArray();
         var localRequirements = global ? null : PlanningCompactConstruction.LocalRequirementIds(state, selected, exportScopes.Select(scope => scope.Path));
         JsonObject? verification = null;
         if (offset > 0 || selected.Count > take)
@@ -185,9 +184,11 @@ internal static class PlanningBusinessProjection
                     if (clauses.Any(clause => clause.StartsWith(prefix, StringComparison.Ordinal))) localRequirements.Add(id);
             }
         }
-        foreach (var row in PlanningCompactConstruction.OriginalRequirementRows(state, localRequirements).OfType<JsonObject>())
-            requirements.Add((JsonNode)new JsonObject { ["id"] = row["id"]!.DeepClone(), ["original"] = row["original"]!.DeepClone(),
-                ["evidence"] = "requirement:" + row["id"]!.ToString() });
+        // Review needs the original obligations, not the implementation
+        // menu's checkpoint, port and commitment navigation for each one.
+        var requirements = new JsonArray(state.Requirements!.Outcomes.Where(row => localRequirements is null || localRequirements.Contains(row.Id))
+            .Select(row => (JsonNode)new JsonObject { ["id"] = row.Id, ["original"] = row.Description,
+                ["evidence"] = "requirement:" + row.Id }).ToArray());
         var globals = new JsonArray(PlanningCompactConstruction.OriginalGlobalRows(state).OfType<JsonObject>()
             .Select(row => (JsonNode)new JsonObject { ["id"] = row["id"]!.DeepClone(), ["text"] = row["text"]!.DeepClone(),
                 ["evidence"] = "source:" + row["id"]!.ToString() }).ToArray());
@@ -226,9 +227,22 @@ internal static class PlanningBusinessProjection
                 symbols.Scopes.SingleOrDefault(scope => scope.Path == transition.Scope) is { } scope && !InGroup(scope))
                 .SelectMany(transition => transition.Outputs).SelectMany(output => TaskPlanCompiler.Values(output.Value))).ToArray();
         var rootInputs = rootValues.Where(value => value.Kind == "input").Select(value => value.Source).ToHashSet(StringComparer.Ordinal);
-        var visibleScopes = symbols.Scopes.Where(scope => global || scope.Path == candidate.Extension.Scope ||
+        if (global && verification is not null)
+        {
+            // Put a group's full signature beside every call and every
+            // declaration in its body. Empty groups have no primary task.
+            groups.Clear();
+            foreach (var id in selected)
+            {
+                var (task, scope) = symbols.Tasks[id];
+                if (task.Group is { } call) groups.Add(call);
+                if (scope.Group is { } owner) groups.Add(owner.Id);
+            }
+            foreach (var group in plan.Groups.Where(g => g.Body.Tasks.Count == 0 && g.Body.Always.Count == 0)) groups.Add(group.Id);
+        }
+        var visibleScopes = symbols.Scopes.Where(scope => global && (verification is null || scope.Path == "/root") || scope.Path == candidate.Extension.Scope ||
                 scope.Owner is { } owner && selected.Contains(owner.Id) ||
-                scope.Path.StartsWith("/groups/", StringComparison.Ordinal) && groups.Any(group => scope.Path == "/groups/" + group + "/body")).ToHashSet();
+                scope.Parent is null && scope.Group is { } group && groups.Contains(group.Id)).ToHashSet();
         foreach (var scope in visibleScopes.ToArray())
             for (var parent = scope.Parent; parent is not null; parent = parent.Parent) visibleScopes.Add(parent);
         var scopes = new JsonArray(symbols.Scopes.Where(visibleScopes.Contains)

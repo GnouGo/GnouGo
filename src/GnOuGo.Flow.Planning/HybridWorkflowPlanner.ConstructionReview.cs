@@ -49,6 +49,8 @@ public sealed partial class HybridWorkflowPlanner
         var purpose = global ? PlanningConstruction.GlobalPurpose : PlanningConstruction.LocalPurpose;
         var limit = PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose);
         var offset = 0;
+        var batch = PlanningBusinessProjection.ReviewPageSize;
+        var symbols = new TaskPlanSymbols(candidate.Plan);
         string? prior = null;
         // A receipt advances only its own contiguous span. A corrected flat
         // prefix may be reused after replaying its exact projection. Dependencies
@@ -65,17 +67,20 @@ public sealed partial class HybridWorkflowPlanner
                 var plan = candidate.Plan;
                 if (plan.Groups.Count > 0 || plan.Root.Always.Count > 0 || plan.Root.Tasks.Count != window["total"]!.GetValue<int>() ||
                     plan.Root.Tasks.Any(task => task.Kind is not ("operation" or "value")) ||
-                    !JsonNode.DeepEquals(row["context"], PlanningBusinessProjection.Build(state, global, offset, end - offset, prior))) continue;
+                    !JsonNode.DeepEquals(row["context"], PlanningBusinessProjection.Build(state, global, offset, end - offset, prior, symbols: symbols))) continue;
             }
+            // The previous measured span is a packing hint only. Allow
+            // growth when the next declarations have smaller interfaces.
+            batch = Math.Clamp(2 * (end - offset), 1, PlanningBusinessProjection.ReviewPageSize);
             offset = end;
             prior = ReceiptLink(row);
         }
         // This is a materialization batch, not a workflow or token limit.
         // Split on the serialized wire request, including strict schema and IDs.
         var outstanding = PlanningConstruction.OutstandingTargets(candidate);
-        for (var take = PlanningBusinessProjection.ReviewPageSize; ; take = Math.Max(1, take / 2))
+        for (var take = batch; ; take = Math.Max(1, take / 2))
         {
-            var context = PlanningBusinessProjection.Build(state, global, offset, take, prior, outstanding);
+            var context = PlanningBusinessProjection.Build(state, global, offset, take, prior, outstanding, symbols);
             var proposal = ReviewRequest(state, global, context);
             if (take == 1 || context["actions"]!.AsArray().Count <= 1 || PlanningTokenThresholds.OptimizationAdvisory(state.Request))
                 return proposal;
@@ -535,10 +540,11 @@ public sealed partial class HybridWorkflowPlanner
                 !new TaskPlanSymbols(plan).Tasks.TryGetValue(producer, out var task) ||
                 consumer["producerHash"]?.ToString() != Hash(task.Task, PlanningJsonContext.Default.PlanTask)) return false;
         }
-        var available = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved).ToArray();
+        var available = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved).ToLookup(c => (c.Id, c.Version));
         return contracts.OfType<JsonObject>().Count() == contracts.Count && contracts.OfType<JsonObject>().All(contract =>
         {
-            var exact = available.Where(capability => capability.Id == contract["id"]?.ToString() && capability.Version == contract["version"]?.ToString())
+            if (contract["id"]?.ToString() is not { } id || contract["version"]?.ToString() is not { } version) return false;
+            var exact = available[(id, version)]
                 .Select(capability => Hash(capability, PlanningJsonContext.Default.PlanningCapability)).Distinct(StringComparer.Ordinal).ToArray();
             return exact.Length == 1 && exact[0] == contract["hash"]?.ToString();
         });
