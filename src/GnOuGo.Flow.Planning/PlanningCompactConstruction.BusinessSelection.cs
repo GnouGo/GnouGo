@@ -333,7 +333,7 @@ internal static partial class PlanningCompactConstruction
         var available = (State(state).Blocks ?? []).Where(block => facts.Relevant(block) && tasks.Contains(block.Id)).ToArray();
         IEnumerable<PlanningConstructionBlock> page = available;
         string? next = null;
-        if (facts.Selecting && available.Length > TaskInterfacePageSize)
+        if (available.Length > TaskInterfacePageSize)
         {
             // The evidence cursor belongs to the accepted plan. Rebuild the
             // displayed authority from surviving tasks, never a saved synopsis.
@@ -341,6 +341,13 @@ internal static partial class PlanningCompactConstruction
                 .Select(pair => pair.Value?["offset"]?.GetValue<int>() ?? 0).LastOrDefault();
             if (offset >= available.Length) offset = 0;
             page = available.Reverse().Skip(offset).Take(TaskInterfacePageSize);
+            // Sharing an obligation is only a relevance signal. Keep the
+            // active block and its explicit dependencies on every page.
+            if (!facts.Selecting && CurrentBlock(state) is { } active)
+            {
+                var required = active.Dependencies.Select(d => d.ResultId).ToHashSet(StringComparer.Ordinal);
+                page = available.Where(b => b.Id == active.Id || required.Contains("result:" + b.Id)).Union(page);
+            }
             if (offset + TaskInterfacePageSize < available.Length) next = ResultPage + (offset + TaskInterfacePageSize);
         }
         return (new JsonArray(page
