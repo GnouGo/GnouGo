@@ -16,7 +16,9 @@ public sealed partial class HybridWorkflowPlanner
         if (PlanningCompactConstruction.ReviewedBoundaryAuthority(state, candidate)) return false;
         if (!PlanningCompactConstruction.CandidateCompletesBlock(candidate)) return false;
         var construction = state.Construction!;
-        var step = construction.Compact!.CurrentStep!;
+        // An imported selection can be measured without a current step.
+        // With no closing claim, keep the block review in the request count.
+        if (construction.Compact!.CurrentStep is not { } step) return true;
         // Retain the explicit claim pending mandatory global review when only
         // finalization remains. Technical acceptance does not close the block.
         if (construction.Requirements.All(requirement => PlanningCompactConstruction.RequirementCompletionClaimed(state, requirement.Id) ||
