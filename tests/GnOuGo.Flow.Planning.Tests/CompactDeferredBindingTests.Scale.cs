@@ -53,6 +53,14 @@ public sealed partial class CompactDeferredBindingTests
         var estimate = ModelRequestAdmission.EstimateTokens(issued);
         TestContext.Current.TestOutputHelper!.WriteLine($"SELECT {count} {JsonSerializer.SerializeToUtf8Bytes(issued, PlanningJsonContext.Default.LLMRequest).Length} {estimate}");
         Assert.InRange(estimate, 1, 4000);
+        var context = PlanningCompactConstruction.SelectionContext(state);
+        var next = context["overallProgress"]!["nextResults"]!.ToString();
+        Assert.Contains(next, select.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+        PlanningConstruction.LoadEvidence(state, [next]);
+        var second = PlanningCompactConstruction.SelectionContext(PlannerFixture.Clone(state));
+        Assert.Empty(context["availableResults"]!.AsArray().Select(r => r!["id"]!.ToString())
+            .Intersect(second["availableResults"]!.AsArray().Select(r => r!["id"]!.ToString())));
+        Assert.Contains($"result:other_{count - 5:D3}", second["availableResults"]!.ToJsonString(), StringComparison.Ordinal);
     }
 
     [Theory]

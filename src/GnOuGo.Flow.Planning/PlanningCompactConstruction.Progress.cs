@@ -55,7 +55,7 @@ internal static partial class PlanningCompactConstruction
             var reachable = assessment?.ReachableTaskIds ?? bindings?.ReachableTaskIds ?? new HashSet<string>(StringComparer.Ordinal);
             RequirementIds = BusinessRequirementIds(state, Coverage);
             Active = implementation ? CurrentBlock(state) : null;
-            Results = BusinessResults(state, reachable, this);
+            (Results, ResultCount, NextResults) = BusinessResults(state, reachable, this);
             Findings = BusinessCoverageFindings(state, RequirementIds, Coverage);
         }
 
@@ -69,6 +69,9 @@ internal static partial class PlanningCompactConstruction
         internal string TechnicalValidation { get; }
         internal IReadOnlyList<PlanningDiagnostic> TechnicalFindings { get; }
         internal JsonArray Results { get; }
+        internal int ResultCount { get; }
+        internal string? NextResults { get; }
+        internal bool Selecting => Active is null;
         internal JsonArray Findings { get; }
     }
 
@@ -190,7 +193,7 @@ internal static partial class PlanningCompactConstruction
     private static HashSet<string> ProgressEvidence(PlanningSession state, JsonObject context)
     {
         var progress = context["overallProgress"];
-        return NavigationEvidence(state, new[] { progress?["requirementsDirectory"], progress?["nextDeclaredResults"],
+        return NavigationEvidence(state, new[] { progress?["requirementsDirectory"], progress?["nextDeclaredResults"], progress?["nextResults"],
             progress?["expectedResults"], progress?["declaredResults"], progress?["missingDeliverableBindings"] }
             .Concat((context["evidence"] as JsonObject ?? []).Where(pair => pair.Key.StartsWith("page:requirements:", StringComparison.Ordinal) ||
                 pair.Key.StartsWith("page:outputs:", StringComparison.Ordinal)).Select(pair => pair.Value?["next"])));
@@ -296,6 +299,11 @@ internal static partial class PlanningCompactConstruction
         };
         var reviewedClaims = ReviewedDependencyClaims(state, facts);
         if (reviewedClaims.Count > 0) view["reviewedDependencyClaims"] = reviewedClaims;
+        if (facts.ResultCount > facts.Results.Count)
+        {
+            view["acceptedResultCount"] = facts.ResultCount;
+            view["nextResults"] = facts.NextResults;
+        }
         // Complete small pages already carry their counts. Omitted metadata is
         // inferred from those complete arrays; partial pages retain exact totals
         // and existing retrieval links, never silently clipped originals.

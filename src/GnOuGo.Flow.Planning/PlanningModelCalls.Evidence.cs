@@ -215,6 +215,7 @@ internal static partial class PlanningModelCalls
             Links(progress, "globalConstraints", progress["globalConstraints"]);
             Links(progress, "requirementsDirectory", progress["requirementsDirectory"]);
             Links(progress, "nextDeclaredResults", progress["nextDeclaredResults"]);
+            Links(progress, "nextResults", progress["nextResults"]);
             foreach (var name in new[] { "expectedResults", "declaredResults", "missingDeliverableBindings" }) Metadata(progress[name]);
             foreach (var result in (progress["declaredResults"] as JsonArray ?? []).OfType<JsonObject>())
                 Links(result, "directSourceContribution", result["directSourceContribution"]);

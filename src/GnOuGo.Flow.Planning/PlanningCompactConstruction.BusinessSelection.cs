@@ -325,10 +325,25 @@ internal static partial class PlanningCompactConstruction
             .SelectMany(c => c.TaskIds.Except(c.InvalidatedTaskIds, StringComparer.Ordinal).Select(id => (c.Step!.BlockId!, id)))
             .ToLookup(pair => pair.Item1, pair => pair.id, StringComparer.Ordinal);
 
-    private static JsonArray BusinessResults(PlanningSession state, IReadOnlySet<string> reached, SelectionFacts facts)
+    private const string ResultPage = "page:results:";
+
+    private static (JsonArray Rows, int Total, string? Next) BusinessResults(PlanningSession state, IReadOnlySet<string> reached, SelectionFacts facts)
     {
         var tasks = SurvivingBlockTasks(state);
-        return new((State(state).Blocks ?? []).Where(block => facts.Relevant(block) && tasks.Contains(block.Id))
+        var available = (State(state).Blocks ?? []).Where(block => facts.Relevant(block) && tasks.Contains(block.Id)).ToArray();
+        IEnumerable<PlanningConstructionBlock> page = available;
+        string? next = null;
+        if (facts.Selecting && available.Length > TaskInterfacePageSize)
+        {
+            // The evidence cursor belongs to the accepted plan. Rebuild the
+            // displayed authority from surviving tasks, never a saved synopsis.
+            var offset = (state.Construction!.Evidence ?? []).Where(pair => pair.Key.StartsWith(ResultPage, StringComparison.Ordinal))
+                .Select(pair => pair.Value?["offset"]?.GetValue<int>() ?? 0).LastOrDefault();
+            if (offset >= available.Length) offset = 0;
+            page = available.Reverse().Skip(offset).Take(TaskInterfacePageSize);
+            if (offset + TaskInterfacePageSize < available.Length) next = ResultPage + (offset + TaskInterfacePageSize);
+        }
+        return (new JsonArray(page
         .Select(block => (JsonNode)new JsonObject
         {
             ["id"] = "result:" + block.Id, ["objective"] = block.Objective, ["plannedResults"] = List(block.ExpectedResults),
@@ -339,7 +354,7 @@ internal static partial class PlanningCompactConstruction
             ["reviewStatus"] = BusinessBlockReview(state, block) is not null
                 ? "business_completion_reviewed" : "accepted_contribution_pending_business_completion",
             ["executionObserved"] = false
-        }).ToArray());
+        }).ToArray()), available.Length, next);
     }
 
     private static string BusinessConnectionStatus(PlanningSession state, IEnumerable<string> tasks, IReadOnlySet<string> reached)
