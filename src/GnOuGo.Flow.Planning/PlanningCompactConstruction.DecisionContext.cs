@@ -338,7 +338,8 @@ internal static partial class PlanningCompactConstruction
             var values = selection is null ? (history["values"] ??= new JsonObject()).AsObject()
                 : (trial["evidence"] ??= new JsonObject()).AsObject();
             var before = values.Count;
-            var advisory = purpose == DiscoveryPurpose && PlanningTokenThresholds.OptimizationAdvisory(state.Request);
+            var advisory = PlanningTokenThresholds.OptimizationAdvisory(state.Request) &&
+                purpose is DiscoveryPurpose or PlanningConstruction.DraftPurpose;
             var baseline = ModelRequestAdmission.EstimateTokens(bytes);
             // The history cursor sorts by content hash. For automatic
             // presentation, prefer the pages whose descriptions the model
@@ -356,16 +357,26 @@ internal static partial class PlanningCompactConstruction
                     offset >= 0 && OperationPageAddress(directory) == address)
                 .OrderByDescending(address => originals[address]!["items"]!.AsArray().OfType<JsonObject>()
                     .Select(entry => originals.IndexOf(entry["descriptionEvidence"]?.ToString() ?? "")).DefaultIfEmpty(-1).Max());
-            foreach (var address in directories)
+            // A whole page of already inspected originals can answer a comparison
+            // without a separate cursor decision. Keep it in read-only history.
+            var batches = directories.Select(address => new[] { address });
+            if (selection is null && before == 0 && state.Construction.RetainedEvidencePage is null &&
+                purpose is DiscoveryPurpose or PlanningConstruction.DraftPurpose &&
+                pages.FirstOrDefault()?["items"] is JsonArray entries && entries.All(item => item!["status"] is null &&
+                    !item["original"]!.ToString().StartsWith("page:operations:", StringComparison.Ordinal)))
+                batches = batches.Append(entries.Select(item => item!["original"]!.ToString()).ToArray());
+            foreach (var batch in batches)
             {
-                if (values.Count - before == EvidencePageSize) break;
-                values[address] = originals[address]!.DeepClone();
+                var additions = batch.Where(key => !values.ContainsKey(key)).ToArray();
+                if (additions.Length == 0 || values.Count - before + additions.Length > EvidencePageSize ||
+                    additions.Any(key => originals[key] is null)) continue;
+                foreach (var key in additions) values[key] = originals[key]!.DeepClone();
                 var proposed = render(trial);
                 var measured = Measure(proposed);
                 var estimate = ModelRequestAdmission.EstimateTokens(measured);
                 if (estimate - baseline > phase.TargetInputTokens / 3 || !advisory && estimate > limit)
                 {
-                    values.Remove(address);
+                    foreach (var key in additions) values.Remove(key);
                     continue;
                 }
                 request = proposed;

@@ -355,10 +355,10 @@ internal static partial class PlanningCompactConstruction
                         ["descriptionComplete"] = description.Length == operation.Description.Length,
                         ["descriptionEvidence"] = "description:" + ContractIdentity(operation.Id, operation.Version) + ":0" };
                 }).ToArray()), ["next"] = next };
-            var address = "page:operations:" + PlanningGraphCompiler.Fingerprint(page.ToJsonString()) + ":" +
-                offset.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            pages.Insert(0, (address, page)); next = address;
+            next = OperationPageAddress(page);
+            pages.Add((next, page));
         }
+        pages.Reverse();
         return pages;
     }
 
@@ -377,13 +377,25 @@ internal static partial class PlanningCompactConstruction
         List<(string Address, JsonObject Page)> pages, JsonNode? rebuild, JsonArray gaps)
     {
         if (pages.Count < 2) yield break;
-        var available = pages.Skip(1).Where(page => state.Construction!.Evidence?.ContainsKey(page.Address) != true).ToArray();
+        var remaining = ContinuedScopePreviewBytes;
+        var offered = new HashSet<string>(StringComparer.Ordinal);
+        // Every source of suggestions competes for the same space. A page
+        // that did not fit must not suppress a smaller alternative.
+        bool Admit((string Address, JsonObject Page) candidate, int maximum = int.MaxValue)
+        {
+            if (offered.Contains(candidate.Address) || state.Construction!.Evidence?.ContainsKey(candidate.Address) == true) return false;
+            var size = System.Text.Encoding.UTF8.GetByteCount(candidate.Page.ToJsonString());
+            if (size > Math.Min(remaining, maximum)) return false;
+            remaining -= size;
+            return offered.Add(candidate.Address);
+        }
+        IEnumerable<(string Address, JsonObject Page)> Matching(Func<JsonNode, bool> match) =>
+            pages.Skip(1).Where(page => page.Page["items"]!.AsArray().Any(row => match(row!)));
+
         var checkedIds = (rebuild?["items"] as JsonArray ?? []).SelectMany(item => item?["checkedPlacement"]?["operations"] as JsonArray ?? [])
             .Select(operation => operation!.ToString()).ToHashSet(StringComparer.Ordinal);
         checkedIds.UnionWith(gaps.Where(row => row!["gap"]!.ToString() == "invocation" && row["group"] is null)
             .Select(row => row!["operation"]!.ToString()));
-        var remaining = ContinuedScopePreviewBytes;
-        var offered = new HashSet<string>(StringComparer.Ordinal);
         // A selected, unchanged operation page already names its exact successor.
         // Fit one small continuation in the same decision. Do not select any of
         // its operations or write a synthetic evidence receipt.
@@ -392,40 +404,21 @@ internal static partial class PlanningCompactConstruction
         {
             var position = pages.FindLastIndex(page => inspected.Contains(page.Address, StringComparer.Ordinal) &&
                 JsonNode.DeepEquals(state.Construction.Evidence?[page.Address], page.Page));
-            if (position >= 0 && position + 1 < pages.Count)
-            {
-                var continuation = pages[position + 1];
-                var bytes = System.Text.Encoding.UTF8.GetByteCount(continuation.Page.ToJsonString());
-                if (!state.Construction.Evidence!.ContainsKey(continuation.Address) && bytes <= Math.Min(remaining, ContractDescriptionPageSize))
-                {
-                    remaining -= bytes;
-                    offered.Add(continuation.Address);
-                    yield return continuation;
-                }
-            }
+            if (position >= 0 && position + 1 < pages.Count && Admit(pages[position + 1], ContractDescriptionPageSize))
+                yield return pages[position + 1];
         }
-        foreach (var page in available.Where(page => !offered.Contains(page.Address) && page.Page["items"]!.AsArray().Any(row => checkedIds.Contains(row!["id"]!.ToString()))))
-        {
-            var size = System.Text.Encoding.UTF8.GetByteCount(page.Page.ToJsonString());
-            if (size > remaining) continue;
-            remaining -= size;
-            offered.Add(page.Address);
-            yield return page;
-        }
+        foreach (var page in Matching(row => checkedIds.Contains(row["id"]!.ToString())))
+            if (Admit(page)) yield return page;
         var rejected = MatchingRejectedStep(state);
         var block = CurrentBlock(state);
         var requested = (block?.SuccessCriteria ?? []).Concat(block?.ExpectedResults ?? [])
             .Concat(block?.InformationNeeds ?? []).Append(block?.Objective ?? "").Append(rejected?["reason"]?.ToString() ?? "").ToArray();
-        available = available.Where(page => !offered.Contains(page.Address)).ToArray();
         var shown = false;
-        foreach (var page in available.Where(page => page.Page["items"]!.AsArray().Any(row =>
-            row?["name"]?.ToString() is { Length: > 0 } name && requested.Any(text => MentionsOperation(text, name)))))
+        foreach (var page in Matching(row => row["name"]?.ToString() is { Length: > 0 } name &&
+            requested.Any(text => MentionsOperation(text, name))))
         {
-            var size = System.Text.Encoding.UTF8.GetByteCount(page.Page.ToJsonString());
-            if (size > remaining) continue;
-            remaining -= size;
+            if (!Admit(page)) continue;
             shown = true;
-            offered.Add(page.Address);
             yield return page;
         }
         if (rejected?["step"] is not JsonObject last || last["operationIds"] is not JsonArray { Count: > 0 } previous) yield break;
@@ -441,25 +434,20 @@ internal static partial class PlanningCompactConstruction
         if (companions is not null)
         {
             companions.ExceptWith(ids);
-            foreach (var page in available.Where(page => !offered.Contains(page.Address) &&
-                page.Page["items"]!.AsArray().Any(row => companions.Contains(row!["id"]!.ToString()))))
+            foreach (var page in Matching(row => companions.Contains(row["id"]!.ToString())))
             {
-                var size = System.Text.Encoding.UTF8.GetByteCount(page.Page.ToJsonString());
-                if (size > remaining) continue;
-                remaining -= size;
-                offered.Add(page.Address);
+                if (!Admit(page)) continue;
                 yield return page;
                 break;
             }
         }
         if (shown) yield break;
-        foreach (var page in available)
-            if (!offered.Contains(page.Address) && (pages.Count == 2 || page.Page["items"]!.AsArray().Any(row => ids.Contains(row!["id"]!.ToString()))) &&
-                System.Text.Encoding.UTF8.GetByteCount(page.Page.ToJsonString()) <= Math.Min(remaining, ContractDescriptionPageSize))
-            {
-                yield return page;
-                yield break;
-            }
+        foreach (var page in Matching(row => pages.Count == 2 || ids.Contains(row["id"]!.ToString())))
+        {
+            if (!Admit(page, ContractDescriptionPageSize)) continue;
+            yield return page;
+            yield break;
+        }
     }
 
     private static bool MentionsOperation(string text, string name)

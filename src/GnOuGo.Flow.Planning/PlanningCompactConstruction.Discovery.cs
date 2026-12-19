@@ -347,8 +347,7 @@ internal static partial class PlanningCompactConstruction
                 if (issued || read)
                 {
                     var original = ContractDescriptorPage(state, offset, retained: true);
-                    if ((issued || JsonNode.DeepEquals(supplied, original)) &&
-                        address == "page:operations:" + PlanningGraphCompiler.Fingerprint(original.ToJsonString()) + ":" + offset.ToString(CultureInfo.InvariantCulture))
+                    if ((issued || JsonNode.DeepEquals(supplied, original)) && address == OperationPageAddress(original))
                     { value = original; return true; }
                 }
             }

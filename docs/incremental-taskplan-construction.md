@@ -17,6 +17,15 @@ second deferred choice only while discovery has no source, page, retained
 contract or suspended consumer. Local work remains available. Adding a source
 restores discovery without persisting an exclusion list.
 
+Discovery and drafting may include a whole first page of inspected history
+when no history comparison was selected. It shares the directory allowance
+and is measured with the final schema. An exact historical value removes
+its item choice. A whole page disappears from the read menu only when every
+item is present. Invalidated originals remain explicit reads. Operation
+directories use their own content and version checks. Suggested operation
+pages now compete for the same byte allowance through one admission rule.
+Neither automatic projection moves the stored cursor or creates a receipt.
+
 The progress view and cycle check use the same contiguous suffix of completed
 attempts since useful progress. They still distinguish repeated reads from
 repeated behavior. When delivery is delayed, advisory selection can also use

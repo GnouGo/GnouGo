@@ -361,9 +361,9 @@ internal static partial class PlanningCompactConstruction
 
         bool AlreadyShown(string key)
         {
-            if (!selectedPage && !key.StartsWith("page:operations:", StringComparison.Ordinal)) return false;
             if (state.Construction!.Evidence?.TryGetPropertyValue(key, out var original) != true) return false;
             return directory["values"] is JsonObject history && history.TryGetPropertyValue(key, out var value) && JsonNode.DeepEquals(original, value) ||
+                (selectedPage || key.StartsWith("page:operations:", StringComparison.Ordinal)) &&
                 context["evidence"] is JsonObject active && active.TryGetPropertyValue(key, out var current) && JsonNode.DeepEquals(original, current);
         }
     }

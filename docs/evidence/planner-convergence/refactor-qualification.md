@@ -96,6 +96,16 @@ zero publications when correction was disabled. The two controls each
 published a checkpoint without another call. A calculation that uses the
 promised port remains uncertain. All 296 review and commitment cases passed.
 
+The first request regeneration at 868125a2 presented only 7 of the 184
+common read targets exactly. A second experiment grouped a small retained
+page with the draft. The ordinary comparison fell from two calls to one,
+59,764 to 29,981 logical request bytes and 20,434 to 10,250 estimated
+input tokens. The invalidated comparison still needed both decisions
+(60,938 bytes and 20,826 estimated tokens). Both accepted the same task.
+An intermediate run exposed a stale operation directory through the general
+history route. Excluding operation pages from that route restored the
+content check. All 33 focused cases then passed.
+
 ## First phase
 
 The branch starts at PR #121 head `f3a02901`. The project and CI pin SDK 11.0.100 and net11.0. The comparison uses the whole production assembly, including untouched files. Roslyn counts methods and branch syntax nodes as in [the previous study](incremental-qualification.md), including logical operators and pattern branches. The compact partials are a subset. Physical lines include comments and blank lines.

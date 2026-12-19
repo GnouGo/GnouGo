@@ -209,6 +209,54 @@ public sealed partial class CompactDeferredBindingTests
         MeasureCampaign(runtime);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConvergenceDraftCanCompareRetainedPagesWithoutReissuingAPresentRead(bool invalidated)
+    {
+        var (state, runtime) = Ready();
+        state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.Kind = "value";
+        step.DiscoveryComplete = true;
+        var originals = state.Construction.Evidence = new JsonObject();
+        for (var index = 0; index < 9; index++)
+        {
+            var item = new JsonObject { ["id"] = "prior_" + index };
+            if (invalidated) item["contextRole"] = "invalidated_original";
+            originals["task:prior_" + index] = item;
+        }
+        state = PlannerFixture.Clone(state);
+        var first = PlanningConstruction.DraftRequest(state, repair: false);
+        var page = OriginalContext(first)["retainedEvidence"]!;
+        var row = page["items"]![0]!;
+        var token = row["evidence"]!.ToString();
+        var keys = row["items"]!.AsArray().Select(entry => entry!["original"]!.ToString()).ToArray();
+        Assert.Equal(4, keys.Length);
+        if (PlanningModelCalls.OfferedEvidence(first.StructuredOutputSchema!).Contains(token))
+        {
+            runtime.Respond = (request, purpose) => OriginalEvidence(request, purpose, token);
+            state = PlannerFixture.Clone(await Advance(state, runtime));
+            Assert.Empty(state.Diagnostics);
+            Assert.Empty(state.Construction!.Checkpoints);
+            Assert.Null(state.Construction.Candidate);
+        }
+        var ready = PlanningConstruction.DraftRequest(state, repair: false);
+        var values = OriginalContext(ready)["retainedEvidence"]!["values"]!;
+        foreach (var key in keys) Assert.True(JsonNode.DeepEquals(originals[key], values[key]));
+        Assert.DoesNotContain(token, PlanningModelCalls.OfferedEvidence(ready.StructuredOutputSchema!));
+        runtime.Respond = (request, _) => Wire(request, Draft(state));
+        state = PlannerFixture.Clone(await Advance(state, runtime));
+        Assert.Empty(state.Diagnostics);
+        Assert.NotNull(state.Construction!.Candidate);
+        state = await Advance(state, runtime);
+        Assert.Single(state.Construction!.Checkpoints);
+        Assert.Equal("EXACT", Assert.Single(Assert.Single(state.Plan!.Root.Tasks).Outputs).Value.Text);
+        MeasureCampaign(runtime);
+        Assert.Equal(invalidated ? 2 : 1, runtime.Calls.Count);
+        Assert.Equal(runtime.Calls.Count, state.ModelCalls);
+    }
+
     private static void MeasureCampaign(TestRuntime runtime)
     {
         var bytes = runtime.Calls.Sum(call => JsonSerializer.SerializeToUtf8Bytes(call, PlanningJsonContext.Default.LLMRequest).Length);
