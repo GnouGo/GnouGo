@@ -100,7 +100,37 @@ internal sealed class TestRuntime : IPlanningRuntime, IPlanningConstructionAdmis
                 canonical = WireEvidence(canonical, addresses);
             response.Json = request.StructuredOutputSchema is null ? canonical : PlanningEvidenceSelectionWire.WireResponse(canonical, request.StructuredOutputSchema);
         }
+        if (Environment.GetEnvironmentVariable("GNOUGO_OFFLINE_MEASURE") == "1")
+            MeasureScript(request, purpose, response);
         return Task.FromResult(response);
+    }
+
+    // Measure the exact request and the post-alias scripted response. Never
+    // export the prompt, evidence, session IDs or receipts to the scorecard.
+    private readonly HashSet<string> _seenEvidence = new(StringComparer.Ordinal);
+    private void MeasureScript(LLMRequest request, string purpose, LLMResponse response)
+    {
+        var measured = PlanningRequestMeasurements.Measure(request, purpose, 0);
+        Assert.Equal(measured.CompleteRequestBytes, measured.Components.Sum(part => part.SerializedBytes));
+        var repeated = 0;
+        var offset = request.Prompt.LastIndexOf("\n{", StringComparison.Ordinal);
+        if (offset >= 0 && JsonNode.Parse(request.Prompt[(offset + 1)..]) is JsonObject context)
+        {
+            foreach (var entries in new[] { context["evidence"], context["retainedEvidence"]?["values"] }.OfType<JsonObject>())
+                foreach (var (key, value) in entries)
+                    if (value is not null && !_seenEvidence.Add(PlanningGraphCompiler.Fingerprint(key + "\n" + value.ToJsonString())))
+                        repeated += JsonEncodedText.Encode(value.ToJsonString()).EncodedUtf8Bytes.Length;
+        }
+        var result = response.Json;
+        var administrative = result?["evidenceRequests"] is JsonArray { Count: > 0 } or JsonObject ||
+            result?["action"]?["kind"]?.ToString() == "evidence" || (result?["step"] ?? result?["binding"])?["kind"]?.ToString() == "navigate";
+        var components = measured.Components.ToDictionary(part => part.Component, part => part.SerializedBytes);
+        TestContext.Current.TestOutputHelper!.WriteLine("WIRE " + JsonSerializer.Serialize(new
+        {
+            phase = purpose, input = measured.EstimatedInputTokens, bytes = measured.CompleteRequestBytes, components,
+            outputBytes = System.Text.Encoding.UTF8.GetByteCount(result?.ToJsonString() ?? response.Text ?? ""),
+            outputLimit = request.MaxTokens, repeated, administrative
+        }));
     }
     internal static JsonNode WireEvidence(JsonNode response, PlanningEvidenceAddresses? addresses)
     {

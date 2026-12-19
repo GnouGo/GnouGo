@@ -24,7 +24,12 @@ public sealed partial class CompactDeferredBindingTests
     [InlineData(1, 5, 8000)]
     [InlineData(1, 5, 12000)]
     [InlineData(1, 5, 16000)]
-    public async Task AdaptiveScale(int count, int catalogSize, int ceiling = 0)
+    [InlineData(1, 5, 4096, 512)]
+    [InlineData(1, 5, 8192)]
+    [InlineData(1, 5, 12288)]
+    [InlineData(1, 5, 16384)]
+    [InlineData(40, 100)]
+    public async Task AdaptiveScale(int count, int catalogSize, int ceiling = 0, int outputLimit = 0)
     {
         var guard = new RejectInference();
         var factory = new InMemoryMcpClientFactory();
@@ -43,6 +48,7 @@ public sealed partial class CompactDeferredBindingTests
         var (state, _) = Ready(true, $"Follow exactly {count} successor links from start and return the final string as result.");
         if (ceiling != 0)
             state.Request.Generation.MaxInputTokensPerRequest = Math.Min(ceiling, state.Request.Generation.MaxInputTokensPerRequest);
+        if (outputLimit != 0) state.Request.Generation.MaxOutputTokens = outputLimit;
         state.Catalog = await TaskPlanCompilerTests.Catalog(runtime.Actual);
         var original = state.Catalog.Capabilities.Single(capability => capability.Method == method);
         var operation = TaskOperations.Describe(original);
@@ -124,6 +130,7 @@ public sealed partial class CompactDeferredBindingTests
             var outputBytes = Encoding.UTF8.GetByteCount(wire.Json!.ToJsonString());
             Assert.InRange(tokens, 1, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose));
             Assert.True((outputBytes + 2) / 3 <= request.MaxTokens);
+            if (outputLimit != 0) Assert.True(request.MaxTokens <= outputLimit);
             samples.Add((JsonNode)new JsonObject { ["phase"] = purpose, ["bytes"] = bytes, ["tokens"] = tokens,
                 ["schema"] = Encoding.UTF8.GetByteCount(request.StructuredOutputSchema!.ToJsonString()),
                 ["contracts"] = Encoding.UTF8.GetByteCount(page["operations"]?.ToJsonString() ?? ""), ["response"] = outputBytes });
@@ -156,12 +163,30 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Equal(count, state.Plan!.Root.Tasks.Count);
         Assert.Single(samples, sample => sample!["phase"]!.ToString() == PlanningConstruction.GlobalPurpose);
         PlanningArtifactApproval.Verify(state);
+        var hash = state.ComputeArtifactHash();
+        state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { Kind = "approve", ExpectedRevision = state.Revision,
+            ArtifactHash = hash, ReviewedRequirementIds = ["req_0"] }, runtime, PlannerFixture.Ct);
+        Assert.Equal(PlanningStatus.Approved, state.Status);
+        Assert.Equal(hash, state.ApprovedHash);
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml!));
         var result = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), PlannerFixture.Ct);
         Assert.True(result.Success, result.Error?.Message);
         Assert.Equal("start" + new string('.', count), result.Outputs!["result"]!.ToString());
         Assert.Equal(Enumerable.Range(0, count).Select(i => "start" + new string('.', i)), invoked);
         Assert.Equal(0, guard.Calls);
+        Assert.Equal("closed", Assert.Single(state.Construction!.Requirements).Status);
+        Assert.Single(state.Plan!.Root.Outputs);
+        TestContext.Current.TestOutputHelper!.WriteLine("VERIFIED " + JsonSerializer.Serialize(new
+        {
+            status = state.Status, tasks = count, catalogSize, ceiling, outputLimit, verified = true,
+            contributions = state.Construction.Checkpoints.Count(c => c.Progress?.NewBehaviors > 0),
+            obligations = state.Construction.Requirements.Count(r => r.Status == "closed"), boundOutputs = state.Plan.Root.Outputs.Count,
+            invalidated = state.Construction.Checkpoints.Count(c => c.InvalidatedTaskIds.Count != 0),
+            repairs = state.ReplanAttempts, rejectedRepairs = 0, reusedAfterRepair = 0,
+            admissionFailures = state.RequestMeasurements!.Count(m => m.Admission != "admitted"),
+            longestWithoutProgress = state.RequestMeasurements!.SelectMany(m => m.Transitions ?? [])
+                .Select(t => t.NonProductiveModelCalls).DefaultIfEmpty().Max()
+        }));
 
         static TaskValue Link(int n) => new() { Kind = "output", Source = $"n{n}", Port = "next" };
     }
