@@ -115,6 +115,21 @@ internal static partial class PlanningCompactConstruction
                         producer.Task.Operation == operation && producer.Scope.Path == scope));
             }
         }
+        else if (directory is not null && block.Dependencies.Count > 0 && compact.InterfaceOffset == 0 &&
+            construction.InspectedEvidenceWindow is not { Count: > 0 } && directory.Symbols.Tasks.Count > TaskInterfacePageSize)
+        {
+            // A new block has no preceding contribution of its own. Prefer one
+            // recent declaration per named dependency before filling spare rows.
+            // These are navigation hints only. Never infer a binding from order.
+            var dependencies = block.Dependencies.Select(d => d.ResultId).ToHashSet(StringComparer.Ordinal);
+            var owners = SurvivingBlockTasks(state).Where(group => dependencies.Contains("result:" + group.Key))
+                .SelectMany(group => group.Select(id => (id, group.Key))).ToLookup(pair => pair.id, pair => pair.Key, StringComparer.Ordinal);
+            var recent = (directory.Symbols.FindScope(scope)?.Source.Tasks ?? []).AsEnumerable().Reverse()
+                .SelectMany(task => owners[task.Id].Select(owner => (task.Id, owner))).ToArray();
+            var ids = recent.DistinctBy(pair => pair.owner).Concat(recent).Select(pair => pair.Id)
+                .Distinct(StringComparer.Ordinal).Take(TaskInterfacePageSize).ToArray();
+            if (ids.Length > 0) recentInterfaces = InterfaceDirectory(state, ids, 0, directory.Symbols);
+        }
         if (discovery)
         {
             // The inspected evidence page may have moved into history. Resolve
@@ -160,6 +175,14 @@ internal static partial class PlanningCompactConstruction
         step.Kind = "operation";
         step.DiscoveryComplete = true;
         step.OperationIds = operations;
+        // For a single small contract, exposing its last scalar port can be
+        // cheaper than describing its omission. Select it on the offer clone
+        // only. The resulting exact schema and envelope still face admission.
+        if (decision is not null && operations is [var only] && known[only] is { } single &&
+            Encoding.UTF8.GetByteCount(single.InputSchema.ToJsonString()) <= CompactCompoundInputBytes &&
+            PlanningCapabilityArguments.Editable(single).Inputs.Where(port => !port.Required).ToArray() is [var optional] &&
+            optional.Schema.Count == 1 && optional.Schema["type"]?.ToString() is "string" or "number" or "integer" or "boolean")
+            step.SchemaPointers.Add("schema:" + ContractIdentity(only, single.Version) + ":" + PortPointer("/input", optional.Path));
         var superseded = discovery ? SupersededDescriptions(state, known, inspected) : [];
         var primary = ContributionContext(state, probe, page, purpose);
         if (recentInterfaces is not null) primary["interfaces"] = recentInterfaces;
