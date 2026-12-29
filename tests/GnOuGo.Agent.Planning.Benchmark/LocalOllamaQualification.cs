@@ -15,7 +15,7 @@ using Microsoft.Extensions.Configuration;
 using GnOuGo.Flow.Integrations;
 using Microsoft.AspNetCore.DataProtection;
 
-// Opt-in, one new protected Server session per process. No approval or tool execution.
+// Opt-in, one new protected Server session per process. Delegated approval is confined to exact, reviewed arithmetic fixtures.
 internal static class LocalOllamaQualification
 {
     private static int Count(TaskScope scope) => scope.Tasks.Concat(scope.Always).Sum(task =>
@@ -31,6 +31,11 @@ internal static class LocalOllamaQualification
             throw new ArgumentException("Expected a qualified local deployment.");
         var root = Path.GetFullPath(input["root"]!.GetValue<string>());
         var scenario = input["case"]!.GetValue<string>();
+        var prompt = input["prompt"]!.GetValue<string>();
+        var reviewer = input["verify"]?.GetValue<bool>() == true ? LocalArithmeticReview.Create(scenario, prompt) : null;
+        var expanded = input["expanded"]?.GetValue<bool>() == true;
+        if (expanded && (reviewer is null || scenario is not ("sum-20" or "sum-50" or "sum-100" or "sum-250" or "sum-500")))
+            throw new InvalidOperationException("Expanded capacity is confined to the large arithmetic fixtures.");
         var phased = input["phased"]!.GetValue<bool>();
         var navigation = input["navigationLow"]?.GetValue<bool>() == true && phased ? "low" : "none";
         var draft = phased ? "low" : "none";
@@ -62,10 +67,14 @@ internal static class LocalOllamaQualification
             "--DocsIngestorMcp:VectorDatabasePath=" + Path.Combine(directory, "vectors.sqlite"),
             "--DocsIngestorMcp:OriginalsDirectory=" + Path.Combine(directory, "originals")
         };
+        if (expanded) host = [.. host, "--TypedWorkflowPlanning:ConstructionPreset=large",
+            "--TypedWorkflowPlanning:LargeMaxModelCalls=512", "--TypedWorkflowPlanning:LargeMaxStepsTotal=5000",
+            "--TypedWorkflowPlanning:LargeMaxStepsPerWorkflow=5000", "--TypedWorkflowPlanning:LargeMaxReplanAttempts=4"];
         var relay = $"http://127.0.0.1:{port}";
         await using var app = GnOuGoAgentWebHost.BuildForRunIndex(host, "http://127.0.0.1:0",
             Path.Combine(root, "src/GnOuGo.Agent.Server"), services =>
                 {
+                    if (reviewer is not null) services.AddSingleton<IPlanningApprovalReviewProvider>(reviewer);
                     services.AddDataProtection().UseEphemeralDataProtectionProvider();
                     var options = new LLMOptions();
                     options.DefaultProvider = "ollama";
@@ -167,10 +176,24 @@ internal static class LocalOllamaQualification
                 }
                 if (PlanningStatus.IsWaiting(state.Status) || PlanningStatus.IsTerminal(state.Status))
                 {
+                    clock.Stop();
+                    var ready = state.Status == PlanningStatus.FinalReview && state.ComputeArtifactHash() is not null;
+                    if (ready && reviewer is not null) await reviewer.VerifyAsync(state, client, sessions, prompt);
+                    using var process = Process.GetCurrentProcess();
                     await File.WriteAllTextAsync("result.json", JsonSerializer.Serialize(new
                     {
                         session = id, status = state.Status, phase = state.Phase, planningMs = clock.ElapsedMilliseconds,
-                        planGenerated = state.Status == PlanningStatus.FinalReview && state.ComputeArtifactHash() is not null,
+                        planGenerated = ready, finalReview = ready, compiled = ready && state.Yaml is not null,
+                        approved = reviewer?.Approved == true, executed = reviewer?.Executed == true,
+                        independentlyVerified = reviewer?.Verified == true, traceSteps = reviewer?.TraceSteps,
+                        verificationFailure = reviewer?.Failure, executionMs = reviewer?.ExecutionMs, executionCalls = 0,
+                        obligationsSatisfied = reviewer?.Verified == true ? state.Requirements!.Outcomes.Count : (int?)null,
+                        publicResults = reviewer?.Verified == true ? 1 : 0,
+                        cpuMs = (long)process.TotalProcessorTime.TotalMilliseconds, hostPeakBytes = process.PeakWorkingSet64,
+                        maxCalls = state.Request.MaxModelCalls, maxSteps = state.Request.Policy.MaxStepsTotal,
+                        repeatedStrategies = state.StrategyAttempts?.Count(a => a["repeated"]?.GetValue<bool>() == true),
+                        contributions = state.Construction?.Checkpoints.Count(c => c.TaskIds.Count > 0),
+                        transitions = state.RequestMeasurements?.Select(m => m.Transitions),
                         tasks = state.Plan is null ? 0 : Count(state.Plan.Root) + state.Plan.Groups.Sum(group => Count(group.Body)),
                         corrections = state.ReplanAttempts, rollbacks = state.Construction?.Invalidations.Count,
                         consultations = state.RequestMeasurements?.Count(m => m.Transitions?.Any(t =>

@@ -52,7 +52,7 @@ class LocalProbes(unittest.TestCase):
 
 class Relay(unittest.TestCase):
     def request(self, **changes):
-        request = dict(model=native["MODELS"][0], stream=True, think=False, format=native["SIMPLE"],
+        request = dict(model=native["MODELS"][0], stream=True, think=False, format=native["SIMPLE"], messages=[],
                        options=dict(num_ctx=32768, num_predict=256))
         request.update(changes)
         body = json.dumps(request).encode()
@@ -108,6 +108,29 @@ class Relay(unittest.TestCase):
         self.assertTrue(call["schemaValid"])
         self.assertIsNotNone(call["firstTokenMs"])
         self.assertNotIn("hidden", (self.relay.path / "calls.jsonl").read_text())
+
+    def test_expanded_capacity_does_not_relax_isolation_or_per_request_limits(self):
+        for expanded, limit in ((False, 64), (True, 512)):
+            self.relay.expanded = expanded
+            self.relay.calls = [{}] * limit
+            request = self.request()
+            request.do_POST()
+            request.send_error.assert_called_once_with(403)
+            self.relay.calls.pop()
+            for request in (self.request(model="elsewhere"), self.request(think=True),
+                            self.request(options=dict(num_ctx=32768, num_predict=8193))):
+                request.do_POST()
+                request.send_error.assert_called_once_with(403)
+        self.connection.request.assert_not_called()
+
+    def test_opt_in_fixture_inspection_excludes_headers_and_reasoning(self):
+        self.relay.inspect = True
+        self.respond([dict(message=dict(thinking="hidden", content='{"total":42}')),
+                      dict(done=True, done_reason="stop", eval_count=8)])
+        record = (self.relay.path / "private.jsonl").read_text()
+        self.assertNotIn("hidden", record)
+        self.assertNotIn("ephemeral", record)
+        self.assertEqual('{"total":42}', json.loads(record)["response"])
 
     def test_changed_tag_is_refused_before_network_send(self):
         native["deployment"].return_value = dict(self.relay.info, digest="changed")

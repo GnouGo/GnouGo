@@ -172,6 +172,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", choices=MODELS)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--off-only", action="store_true", help="Probe without thinking profiles")
     parser.add_argument("--additional", action="store_true", help="Only recursive, off and xhigh checks")
     args = parser.parse_args()
     info = deployment(args.model)
@@ -188,7 +189,7 @@ def main():
             unload()
         elif [m["digest"] for m in api("ps")["models"]] != [info["digest"]]:
             raise RuntimeError("Run additional checks on the already loaded model")
-        for trial in trials(settings):
+        for trial in trials([] if args.off_only else settings):
             if args.additional and trial[0] not in ("recursive", "thinking-off", "thinking-xhigh"):
                 continue
             save(dict(dispatch=trial[0]))

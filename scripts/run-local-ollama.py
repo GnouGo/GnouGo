@@ -54,7 +54,7 @@ class Observer(BaseHTTPRequestHandler):
         payload = self.rfile.read(length)
         body = json.loads(payload)
         options = body.get("options", {})
-        if (relay.blocked or len(relay.calls) >= 64 or body.get("model") != relay.info["model"]
+        if (relay.blocked or len(relay.calls) >= (512 if relay.expanded is True else 64) or body.get("model") != relay.info["model"]
                 or (body.get("think") is not False and not (relay.phased and body.get("think") in ("low", "high")))
                 or body.get("stream") is not True
                 or options.get("num_ctx") != 32768 or not 1 <= options.get("num_predict", 0) <= 8192
@@ -97,6 +97,11 @@ class Observer(BaseHTTPRequestHandler):
         finally:
             connection.close()
             call["elapsedMs"] = round((time.monotonic() - started) * 1000)
+            # Private, opt-in inspection of the frozen fixtures only. No headers,
+            # provider credentials, thinking traces or relay tokens.
+            if relay.inspect is True:
+                append(relay.path / "private.jsonl", dict(messages=body["messages"],
+                       schema=body["format"], response="".join(content)))
             append(relay.path / "calls.jsonl", call)
 
 
@@ -115,7 +120,7 @@ def qualify(info, probes, phased=False):
         raise ValueError("Native deployment checks did not pass")
 
 
-def run(test, prompt, path, probes, phased=False, navigation_low=False):
+def run(test, prompt, path, probes, phased=False, navigation_low=False, inspect=False, verify=False, expanded=False):
     model = test["model"]
     info = native["deployment"](model)
     qualify(info, probes, phased)
@@ -128,12 +133,13 @@ def run(test, prompt, path, probes, phased=False, navigation_low=False):
                 promptHash=hashlib.sha256(prompt.encode()).hexdigest())
     append(path / "trial.jsonl", task)
     with HTTPServer(("127.0.0.1", 0), Observer) as relay:
+        relay.inspect, relay.expanded = inspect, expanded
         relay.info, relay.path, relay.token = info, path, secrets.token_hex(32)
         relay.blocked, relay.calls, relay.phased = False, [], phased
         thread = threading.Thread(target=relay.serve_forever)
         thread.start()
         try:
-            payload = dict(root=str(ROOT), model=model, case=test["case"], phased=phased,
+            payload = dict(root=str(ROOT), verify=verify, expanded=expanded, model=model, case=test["case"], phased=phased,
                            navigationLow=navigation_low, prompt=prompt, port=relay.server_port, token=relay.token)
             env = {k: os.environ[k] for k in ("PATH", "TMPDIR", "DOTNET_ROOT", "LANG") if k in os.environ}
             env.update(HOME=str(path), NO_PROXY="*", DOTNET_CLI_TELEMETRY_OPTOUT="1")
@@ -144,13 +150,14 @@ def run(test, prompt, path, probes, phased=False, navigation_low=False):
         finally:
             relay.shutdown()
             thread.join()
+    loaded = native["api"]("ps")["models"]
+    context = loaded[0].get("context_length") if len(loaded) == 1 and loaded[0]["digest"] == info["digest"] else None
     record = dict(task, **json.loads((path / "result.json").read_text()), **memory.report(),
-                  calls=relay.calls, approved=False, executed=False, independentlyVerified=False,
-                  obligationsSatisfied=None, publicResults=0, executionMs=None)
+                  calls=relay.calls, expanded=expanded, effectiveContext=context)
     append(path.parent / "records.jsonl", record)
     print(json.dumps({key: record[key] for key in ("case", "model", "start", "status", "modelCalls",
-                                                   "diagnostics", "planningMs")}), flush=True)
-    if relay.blocked or (path / "refused.jsonl").exists() or not relay.calls:
+                                                   "diagnostics", "planningMs", "independentlyVerified", "verificationFailure")}), flush=True)
+    if context != 32768 or relay.blocked or (path / "refused.jsonl").exists() or not relay.calls:
         raise RuntimeError("Inspect local admission or incomplete delivery before continuing")
 
 
@@ -159,14 +166,21 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--cases", nargs="+", required=True)
     parser.add_argument("--models", nargs="+", choices=native["MODELS"], default=native["MODELS"])
+    parser.add_argument("--verify", action="store_true", help="Review and execute exact isolated arithmetic fixtures only")
+    parser.add_argument("--expanded", action="store_true", help="Allow 512 calls and 5000 nodes for large arithmetic trials")
+    parser.add_argument("--inspect", action="store_true", help="Keep private wire observations under ignored artifacts")
     parser.add_argument("--cold-only", action="store_true")
     parser.add_argument("--phased", action="store_true", help="Require native low and high levels verified by probes")
     parser.add_argument("--navigation-low", action="store_true", help="Also enable low for navigation in phased trials")
     args = parser.parse_args()
+    if args.expanded and (not args.verify or not set(args.cases) <= {f"sum-{n}" for n in (20, 50, 100, 250, 500)}):
+        parser.error("Use --expanded with --verify and large synthetic cases only")
     if args.navigation_low and not args.phased:
         parser.error("--navigation-low requires --phased")
     os.umask(0o077)
     directory = args.directory.resolve()
+    if args.inspect and ROOT / "artifacts" not in directory.parents:
+        parser.error("Use an isolated directory under artifacts for private observations")
     directory.mkdir(exist_ok=True)
     plan = prepare["manifest"]()
     prompts = {c["case"]: c["naturalTemplate"].replace("{run}", "workflows/local-qualification") for c in plan["cases"]}
@@ -179,7 +193,7 @@ def main():
         name = "q4" if model == native["MODELS"][0] else "q36"
         path = directory / (case + "-" + name + "-" + test["start"])
         run(test, prompts[case], path, directory.parent / (name + "-native.jsonl"),
-            args.phased, args.navigation_low)
+            args.phased, args.navigation_low, args.inspect, args.verify, args.expanded)
 
 
 if __name__ == "__main__":
