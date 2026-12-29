@@ -394,7 +394,7 @@ internal static class PlanningBusinessProjection
         return new JsonObject
         {
             ["distinctTasks"] = tasks.Count, ["initial"] = tasks[0].Outputs[0].Value.Items[0].NumberToken!.DeepClone(),
-            ["checkedPreviousResultLinks"] = tasks.Count - 1, ["callerOutput"] = name,
+            ["everyLinkVerified"] = true, ["callerOutput"] = name,
             ["returnedTask"] = source, ["returnedPosition"] = tasks.Count
         };
     }

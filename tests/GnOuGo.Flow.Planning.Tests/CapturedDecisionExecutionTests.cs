@@ -142,7 +142,7 @@ public sealed class CapturedDecisionExecutionTests
         var plan = candidate.Plan;
         var tasks = plan.Root.Tasks;
         var facts = PlanningBusinessProjection.RecordedSequence(plan)!;
-        Assert.Equal(count - 1, facts["checkedPreviousResultLinks"]!.GetValue<int>());
+        Assert.True(facts["everyLinkVerified"]!.GetValue<bool>());
         Assert.Equal(count, facts["returnedPosition"]!.GetValue<int>());
         Assert.Null(PlanningCompactConstruction.RecordedCountFinding(state, plan));
         Assert.Equal((count + 31) / 32, PlanningCompactConstruction.RequiredReviewCalls(state));

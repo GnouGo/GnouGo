@@ -82,6 +82,7 @@ internal static partial class PlanningModelCalls
         foreach (var input in (context["inputs"] as JsonArray ?? []).OfType<JsonObject>()) Field(input, "scope", "scope");
         foreach (var group in (context["groups"] as JsonArray ?? []).OfType<JsonObject>()) Field(group, "body", "scope");
         Values(context["publicOutputs"]); List(context["fragment"], "task");
+        if (context["recordedSequence"] is JsonObject sequence) Field(sequence, "returnedTask", "task");
         if (context["claims"] is JsonObject claims) { Field(claims, "scope", "scope"); List(claims["closedScopes"], "scope"); }
         foreach (var transition in (context["transitions"] as JsonArray ?? []).OfType<JsonObject>())
         { Field(transition, "scope", "scope"); Values(transition["outputs"]); }

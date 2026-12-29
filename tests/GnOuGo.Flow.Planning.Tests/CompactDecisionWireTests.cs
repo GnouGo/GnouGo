@@ -228,11 +228,14 @@ public sealed class CompactDecisionWireTests
         var shown = PlanningRepairPatch.RequestContext(issued);
         Assert.Contains(PlanningBusinessReviewPresentation.SpanRows, issued.Prompt);
         Assert.Equal(Enumerable.Range(1, 32), shown["actions"]!.AsArray().Select(row => row![0]!.GetValue<int>()));
-        Assert.Contains(shown["supportingRows"]!.AsArray(), row => row![0]!.GetValue<int>() == 66);
+        var returned = Assert.Single(shown["supportingRows"]!.AsArray(), row => row![0]!.GetValue<int>() == 66)!;
+        Assert.Equal(returned[1]!.ToString(), shown["recordedSequence"]!["returnedTask"]!.ToString());
+        Assert.NotEqual("v66", returned[1]!.ToString());
         var canonical = PlanningModelCalls.CanonicalEvidenceRequest(new()
             { Id = issued.ClientRequestId!, Request = issued, EvidenceAddresses = map });
         var restored = PlanningRepairPatch.RequestContext(canonical);
         Assert.False(restored.ContainsKey("supportingRows"));
+        Assert.Equal("v66", restored["recordedSequence"]!["returnedTask"]!.ToString());
         Assert.True(JsonNode.DeepEquals(first["verification"], restored["verification"]));
         Assert.Equal(first["actions"]!.AsArray().Select(a => a!["id"]!.ToString()),
             restored["actions"]!.AsArray().Select(a => a!["id"]!.ToString()));
