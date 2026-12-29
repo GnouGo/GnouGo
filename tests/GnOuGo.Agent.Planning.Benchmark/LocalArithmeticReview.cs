@@ -52,16 +52,17 @@ internal sealed class LocalArithmeticReview(int count) : IPlanningApprovalReview
     internal bool Compiled { get; private set; }
     internal bool Executed { get; private set; }
     internal bool Verified { get; private set; }
-    internal int TraceSteps { get; private set; }
+    internal List<int> Trace { get; } = [];
+    internal int? Total { get; private set; }
     internal long? ExecutionMs { get; private set; }
     internal string? Failure { get; private set; }
 
-    private CompiledWorkflow Inspect(PlanningSession state)
+    internal void CheckPlan(PlanningSession state)
     {
         var plan = state.Plan!;
         Require(plan.Root.Tasks.Count == count && plan.Inputs.Count + plan.Groups.Count + plan.Choices.Count +
             plan.Root.Always.Count == 0 && plan.Root.Outputs.Count == 1, "UNEXPECTED_PLAN");
-        Require(state.Requirements is { Inputs.Count: 0, Outputs: [{ Name: "total", Type: { Kind: "integer", Nullable: false } }] },
+        Require(state.Requirements is { Inputs.Count: 0, Outputs: [{ Name: "total", Required: true, Type: { Kind: "integer", Nullable: false } }] },
             "UNEXPECTED_INTERFACE");
         string? previous = null;
         for (var i = 0; i < count; i++)
@@ -82,6 +83,11 @@ internal sealed class LocalArithmeticReview(int count) : IPlanningApprovalReview
         List<TaskOutput> outputs = [new("total", new() { Kind = "output", Source = previous, Port = "result" })];
         Require(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(outputs, PlanningJsonContext.Default.ListTaskOutput),
             JsonSerializer.SerializeToNode(plan.Root.Outputs, PlanningJsonContext.Default.ListTaskOutput)), "WRONG_RETURN");
+    }
+
+    private CompiledWorkflow Inspect(PlanningSession state)
+    {
+        CheckPlan(state);
         var graph = state.Graph!;
         Require(graph is { Functions: null, Workflows: [{ Functions: null, Finally.Count: 0 }] } &&
             graph.Workflows[0].Steps.Count == count && graph.Workflows[0].Steps.All(node => node is
@@ -137,14 +143,15 @@ internal sealed class LocalArithmeticReview(int count) : IPlanningApprovalReview
             var total = 0;
             foreach (var result in run.StepResults)
             {
-                total += TraceSteps + 1;
-                Require(result.StepId == workflow.Steps[TraceSteps].Id && result.Status == StepStatus.Succeeded &&
+                total += Trace.Count + 1;
+                Require(result.StepId == workflow.Steps[Trace.Count].Id && result.Status == StepStatus.Succeeded &&
                     result.StepType == "set" && result.Output is JsonObject { Count: 1 } &&
                     result.Output["result"]?.ToJsonString() == total.ToString(System.Globalization.CultureInfo.InvariantCulture), "TRACE_MISMATCH");
-                TraceSteps++;
+                Trace.Add(int.Parse(result.Output!["result"]!.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture));
             }
             Require(run.Outputs is JsonObject { Count: 1 } && run.Outputs["total"]?.ToJsonString() ==
                 (count * (count + 1) / 2).ToString(System.Globalization.CultureInfo.InvariantCulture), "RESULT_MISMATCH");
+            Total = int.Parse(run.Outputs!["total"]!.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture);
             Verified = true;
         }
         catch (Exception exception)
