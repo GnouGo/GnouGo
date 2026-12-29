@@ -1,5 +1,53 @@
 # Progressive TaskPlan construction
 
+## Captured decision format
+
+For a new session with a bound generator model and captured model capacity,
+the host freezes `construction_wire=1` with the other creation options.
+Unbound adapters and older sessions keep their captured protocol. A resumed
+call uses its actual issued schema, source version, evidence map and receipt.
+
+* For a short self-contained responsibility the model can choose `singleBlock`,
+  name the required scalar returns and identify an explicit count of successive
+  tasks. The host keeps the original as the objective and acceptance criteria.
+  `index` opens detailed grouping, parameter declarations and clarification.
+* A detailed page supplies ordered `fragmentsV1` rows of one-based ID and
+  original text. The model chooses increasing inclusive endpoints for earlier
+  groups and classifies the entire suffix in `remainder`. Every group owns its
+  inputs, outputs and requirement or global classification. Whitespace, code,
+  table cells and Unicode text stay with the host. The host verifies page,
+  version, predecessor and complete concatenation before committing anything.
+  Previously issued explicit final endpoints still require exact coverage.
+* A failed grouping can expose its rejected endpoints and the first missing
+  index. A repeated coverage correction with identical prompt, grammar,
+  knowledge and decision basis stops with `REPLAN_NO_PROGRESS`. A changed
+  basis, an evidence consultation and pending-call recovery have distinct
+  handling. Existing correction allowances still apply.
+* When several actions are available, `choiceV1` selects a closed object
+  containing one action and any required companion fields. A deeply nested
+  payload uses a local definition to preserve the strict depth limit,
+  including levels introduced by arrays. The host validates
+  the original response before resolving references for the coordinator.
+  Source discovery, resumption, rollback and scoped patch authority still
+  come from the issued decision.
+* A self-contained numeric result can use an ordered fragment of binary
+  operations. The model supplies the initial literal, every operation and
+  operand, and either the count in intent or the completion claim. The host
+  assigns IDs and predecessor ports and checks the declared length of each
+  bounded contribution. `navigate` reopens the ordinary implementation choices.
+  Each such TaskPlan value carries `preserveStep`, so compilation retains a
+  separate recorded result even at a terminal return. This uses the same
+  candidate, checkpoints, review, compiler and approval path as other tasks.
+
+Compact value tables are an exact review presentation. An ordered chain uses
+at most 32 primary actions per review page. Packed pages group references
+outside the assigned span in `supportingRows`, including the actual caller
+result producer. Replay interleaves them at the issued absolute positions
+and checks coverage before resolving their evidence. The final page
+checks composition with the linked prior receipts. Projection equality and
+dependency checks govern reuse after an edit. These reviews cannot establish
+that the workflow ran.
+
 ## Authoring from an active business block
 
 An implementation request reuses the most recently inspected small operation

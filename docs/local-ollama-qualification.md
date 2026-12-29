@@ -2,7 +2,8 @@
 
 ## Current evidence
 
-See the [local planning measurements](evidence/planner-convergence/mac-ollama.md)
+See the [incremental follow-up](evidence/planner-convergence/mac-incremental.md)
+for planning, execution and independent checks. See the [original local planning measurements](evidence/planner-convergence/mac-ollama.md)
 for the authorized run, model identities, native controls, planning outcomes and
 limitations. The [offline validation](evidence/planner-convergence/mac-offline.md)
 is independent. Passing native schema checks cannot establish that the generated
@@ -135,7 +136,7 @@ marginal provider fees. Hardware and energy are excluded. The relay stops
 forwarding after an incomplete delivery. Inspect the retained run before any
 further work. Never reuse trial directories or replay uncertain attempts.
 
-The harness stops at a waiting or terminal state. It has no execution grant.
+By default the harness stops at a waiting or terminal state. Business cases always stop there.
 Only metadata discovery and the local host agent-name lookup are available.
 Amazon and SlimFaas use the benchmark's filtered local MCP catalogs. The
 presentation case exercises intent and planning without a DeckCraft CLI.
@@ -152,6 +153,41 @@ the first navigation call. Keep these profiles apart from the off baseline
 in the scorer.
 The default paired order alternates model order between cases. If running
 model batches instead, report the order and possible cache and thermal effects.
+
+## Isolated arithmetic qualification
+
+With explicit authorization for the frozen integer fixtures, add `--verify`.
+Use `--off-only` on both native probe commands to restrict reasoning controls
+to the disabled profile. Use fresh directories for each experiment.
+
+```sh
+"$q/venv/bin/python" scripts/run-local-ollama.py "$q/small" --verify --cases sum-1 sum-5 sum-10
+"$q/venv/bin/python" scripts/run-local-ollama.py "$q/large" --verify --expanded --cold-only --cases sum-20 sum-50 sum-100 sum-250 sum-500
+"$q/venv/bin/python" scripts/run-local-ollama.py "$q/ordinary" --verify --cases amazon deckcraft code-local sum-1 sum-5 sum-10 sum-20 sum-50 sum-100 sum-250 sum-500
+python3 scripts/prepare-local-ollama.py --records "$q/ordinary/records.jsonl"
+python3 scripts/report-local-ollama.py "$q" small large ordinary --output "$q/comparison.csv"
+```
+
+The optional `--inspect` switch stores private fixture messages, issued schemas
+and visible replies only in ignored trial directories under `artifacts`.
+Keep these files private. The comparison exporter checks frozen prompt hashes
+and unique sessions, then writes trial and request CSVs using named fields.
+It expects the two installed baseline deployments and complete local receipts.
+
+The benchmark registers a review provider only for exact synthetic fixtures.
+It checks the plan, complete permitted operation shape, graph, compiled
+sequence, metadata and public result before issuing an artifact-bound test
+receipt through the ordinary approval endpoint. It rechecks the approved
+artifact before isolated execution with only the deterministic set executor.
+The verifier compares every ordered intermediate result and the caller return.
+The local scorer separately checks the observed integer trace and public total.
+No production approver or automatic execution setting is installed.
+
+Only `--expanded --verify` with the large arithmetic cases selects the
+qualification host and relay limits of 512 calls and 5,000 graph nodes.
+Ordinary trials retain 64 calls and 300 nodes. Both use the same per-request
+admission, financial checks and model confinement. A refused request counts
+as a failed trial even if its proposed payload never reached the provider.
 
 ## Score local evidence
 

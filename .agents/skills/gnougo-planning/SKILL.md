@@ -21,6 +21,21 @@ Recover issued work before selecting another action. Automate exact contract ret
 
 Present only transitions compatible with the selected action. A boundary that this draft must close cannot also receive a deferred boundary claim. Diagnose that exact conflict; preserve legal ancestor actions and their ordinary validation and review.
 
+## Captured decisions and local evidence
+
+Use the [captured decision format](../../../docs/incremental-taskplan-construction.md#captured-decision-format)
+for bound sessions. Resolve numbered source ranges and the classified suffix
+against the exact issued source. Preserve grouping, evidence and correction
+authority on recovery. Keep compact contributions in the existing coordinator.
+Retain each explicitly recorded step through compilation, check absolute
+positions across review pages and verify their linked composition.
+
+Follow [local qualification](../../../docs/local-ollama-qualification.md) only
+with explicit authorization. Separate routine limits from expanded synthetic
+capacity. Only the exact isolated arithmetic fixtures can receive a test
+approval after artifact inspection. Report every failed trial and distinguish
+admission, final review, approval, execution and verified delivery.
+
 ## Context and contracts
 
 Use compact discovery field guides derived from the authoritative response schema,

@@ -1,6 +1,16 @@
 # Incremental planner qualification
 
-## Current offline qualification
+## Matched local comparison
+
+The [follow-up qualification](evidence/planner-convergence/mac-incremental.md)
+separates scripted scale tests, native controls, planning, artifact review,
+execution and independent verification. Preserve the old TRX when comparing
+a new revision. For example, use
+`python3 scripts/measure-incremental-planner.py scale --baseline "$before/scale.trx" --directory "$after"`
+with a fresh results directory. Compare matched cases and identify projection
+probes separately from executed workflows.
+
+## Previous offline qualification
 
 The [Apple Silicon report](evidence/planner-convergence/mac-offline.md) records the 7,999-token ceiling,
 paired measurements against PR #123, diagnostic coverage and the 500-task
