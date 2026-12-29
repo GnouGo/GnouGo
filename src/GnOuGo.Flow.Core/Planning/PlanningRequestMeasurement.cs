@@ -9,8 +9,19 @@ namespace GnOuGo.Flow.Core.Planning;
 
 public static class PlanningConstructionInputPolicy
 {
+    // Separate from the saved optimization thresholds, provider context and output reservation.
+    public const int MaximumInputTokens = 7_999;
+
+    internal static PlanningPhaseSettings ForPresentation(PlanningRequest request, string purpose)
+    {
+        var phase = PlanningConstructionPhasePolicies.Resolve(request, purpose);
+        phase.MaxInputTokens = PlanningTokenThresholds.Advisory(request) ? MaximumInputTokens : Math.Min(phase.MaxInputTokens, MaximumInputTokens);
+        phase.TargetInputTokens = Math.Min(phase.TargetInputTokens, phase.MaxInputTokens);
+        return phase;
+    }
+
     public static int EffectiveLimit(PlanningRequest request, string purpose)
-        => PlanningConstructionPhasePolicies.Resolve(request, purpose).MaxInputTokens;
+        => ForPresentation(request, purpose).MaxInputTokens;
 
     /// <summary>The phase title is part of the immutable issued schema and request hash.</summary>
     public static int EffectiveLimit(PlanningRequest planning, LLMRequest request)

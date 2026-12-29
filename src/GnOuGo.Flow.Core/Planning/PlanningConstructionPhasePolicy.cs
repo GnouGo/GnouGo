@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Runtime;
 
@@ -11,6 +12,12 @@ public sealed class PlanningConstructionPhasePolicy
     public PlanningPhaseSettings Navigation { get; set; } = new() { TargetInputTokens = 3_000, MaxInputTokens = 6_000 };
     public PlanningPhaseSettings Draft { get; set; } = new() { TargetInputTokens = 8_000, MaxInputTokens = 16_000 };
     public PlanningPhaseSettings Review { get; set; } = new() { TargetInputTokens = 4_000, MaxInputTokens = 8_000, OutputTokens = 2_048 };
+
+    // Omitting an override preserves the original serialized policy and its hash.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReplanReasoning { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GlobalReviewReasoning { get; set; }
 
     /// <summary>Strict small-context settings for newly created sessions. Capture honors lower generation limits.</summary>
     public static PlanningConstructionPhasePolicy SmallContext() => new()
@@ -57,6 +64,8 @@ public static class PlanningConstructionPhasePolicies
     public static void Validate(PlanningConstructionPhasePolicy policy, bool advisoryOptimization)
     {
         if (policy.Version != 1) throw new PlanningConflictException("Unsupported construction phase policy version.");
+        if (policy.ReplanReasoning is { } replan) PlanningGenerationPolicy.ValidateReasoning(replan);
+        if (policy.GlobalReviewReasoning is { } global) PlanningGenerationPolicy.ValidateReasoning(global);
         foreach (var phase in new[] { policy.Navigation, policy.Draft, policy.Review })
         {
             if (phase is null || phase.TargetInputTokens <= 0 || phase.TargetInputTokens > phase.MaxInputTokens)
@@ -80,12 +89,16 @@ public static class PlanningConstructionPhasePolicies
             "construction_local_judge" or "construction_global_judge" => policy.Review,
             _ => throw new PlanningConflictException("The construction request has no recognized phase policy.")
         };
-        if (advisoryOptimization)
-            return new() { TargetInputTokens = selected.TargetInputTokens, MaxInputTokens = selected.MaxInputTokens,
-                Reasoning = selected.Reasoning, OutputTokens = selected.OutputTokens };
-        var maximum = Math.Min(selected.MaxInputTokens, planning.Generation.MaxInputTokensPerRequest);
-        return new() { TargetInputTokens = Math.Min(selected.TargetInputTokens, maximum), MaxInputTokens = maximum,
-            Reasoning = selected.Reasoning, OutputTokens = Math.Min(selected.OutputTokens, planning.Generation.MaxOutputTokens) };
+        // Read deserializes a fresh policy. Only this request's view changes.
+        if (purpose == "replan" && policy.ReplanReasoning is { } replan) selected.Reasoning = replan;
+        if (purpose == "construction_global_judge" && policy.GlobalReviewReasoning is { } global) selected.Reasoning = global;
+        if (!advisoryOptimization)
+        {
+            selected.MaxInputTokens = Math.Min(selected.MaxInputTokens, planning.Generation.MaxInputTokensPerRequest);
+            selected.TargetInputTokens = Math.Min(selected.TargetInputTokens, selected.MaxInputTokens);
+            selected.OutputTokens = Math.Min(selected.OutputTokens, planning.Generation.MaxOutputTokens);
+        }
+        return selected;
     }
 
     public static LLMRequest Apply(LLMRequest request, PlanningRequest planning, string purpose)

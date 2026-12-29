@@ -16,7 +16,7 @@ internal static partial class PlanningCompactConstruction
     }
 
     internal static LLMRequest Request(PlanningSession state, string instructions, JsonObject context, JsonObject? schema, string purpose,
-        ImplementationDirectory? directory = null, string? concise = null)
+        ImplementationDirectory? directory = null, string? concise = null, string? minimum = null)
     {
         var guidanceLength = instructions.Length;
         using var presentation = PlanningModelCalls.Timing.StartActivity("pack_construction_context");
@@ -87,12 +87,16 @@ internal static partial class PlanningCompactConstruction
         }
         if (purpose == DiscoveryPurpose && PlanningTokenThresholds.OptimizationAdvisory(state.Request))
             displayed = OmitDisplayedDirectoryReads(state, displayed);
-            ShareBlockIntent(displayed, displayed["businessResponsibility"]);
-            if (displayed["businessResponsibility"] is JsonObject block) block.Remove("returnBoundary");
+        ShareBlockIntent(displayed, displayed["businessResponsibility"]);
+        if (displayed["businessResponsibility"] is JsonObject block) block.Remove("returnBoundary");
+        if (concise is not null && context["defectProgress"] is JsonArray findings)
+            foreach (var finding in findings.OfType<JsonObject>())
+                foreach (var key in new[] { "priorContextHash", "priorCandidateIdentity", "priorEditAuthority", "relevantIdentity", "obligationPointerInPriorContext", "implementationPointerInPriorContext", "currentImplementationPointer", "obligation" })
+                    finding.Remove(key);
         var compactDiscovery = false;
         var request = Render(displayed);
         var initialRequest = request;
-        var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
+        var phase = PlanningConstructionInputPolicy.ForPresentation(state.Request, purpose);
         var prepared = PlanningModelCalls.PrepareRequest(state, purpose, request.Prompt,
             request.StructuredOutputSchema!.AsObject(), state.Construction!.Limits.DraftOutputTokens);
         var estimate = ModelRequestAdmission.EstimateTokens(prepared);
@@ -104,40 +108,103 @@ internal static partial class PlanningCompactConstruction
                 instructions[guidanceLength..];
             initialRequest = null;
         }
-        if (estimate > phase.MaxInputTokens && purpose == PlanningConstruction.DraftPurpose && concise is not null &&
+        var needsDraftPacking = concise is not null && (estimate > phase.MaxInputTokens ||
+            PlanningTokenThresholds.OptimizationAdvisory(state.Request) && !prepared.Prompt.Contains(PlanningPrompt.FailureObligationSemantics, StringComparison.Ordinal));
+        if (needsDraftPacking &&
             schema!["description"]?.ToString() is { } description &&
             DraftSemantics(state, State(state).CurrentStep!) is { } common && description.StartsWith(common, StringComparison.Ordinal))
         {
             // Replace generic guidance only. Keep the phase-specific suffix,
             // original obligations and evidence.
-            schema["description"] = "Child outputs define ports. Match both branches. requires aborts. Return failure reasons via otherwise. foreach yields ordered arrays and fails above itemLimit." + description[common.Length..];
-            instructions = concise + instructions[guidanceLength..];
+            var stepKind = State(state).CurrentStep!;
+            var nested = NestedControlKinds.Contains(stepKind.Kind, StringComparer.Ordinal) || stepKind.Kind == "group";
+            schema["description"] = "null finishes only this cursor. completeBlock explicitly claims all criteria. Close scopes as unfinished containers expose no usable result. " +
+                "dependsOn names preceding same-scope tasks. ancestor values use captures. requires aborts on false. " +
+                (nested ? "conditional chooses one branch. Match ports. foreach.itemLimit is the TOTAL input-item ceiling; excess fails. maxConcurrency limits simultaneous workers, not total items. Loop outputs are arrays preserving input order and repetitions. " : "") +
+                (stepKind.OperationIds.Count > 0 ? "Use omittedOptionalInputs. [] does not mean no arguments are needed. " + EvidenceBatchGuidance(state) +
+                    (PlanningTokenThresholds.Advisory(state.Request) ? "" : " The complete follow-up must fit its captured input ceiling.") : "") +
+                (stepKind.Scope == "/root" && stepKind.OutputNames.Count == 0 && state.Requirements?.Outputs is { Count: 0 } && CanClaimCurrentBlockCompletion(state) ? " This workflow declares zero public outputs." : "") +
+                PlanningPromptPresentation.FinalizationSemantics +
+                (stepKind.Kind == "transform" ? "transform resultType is an object of named output ports. output.port selects that field's type. " : "") +
+                (common.Contains(ReusableGroupSemantics, StringComparison.Ordinal) ? ReusableGroupSemantics : "") +
+                (common.Contains("each.input", StringComparison.Ordinal) ? "Map each.input to each.output in order. " : "") +
+                ValueSemantics + description[common.Length..];
+            instructions = concise + (nested ? $" Use {stepKind.Kind}.body.tasks for sequential bodies. Set foreach.itemLimit (1..{TaskPlanCompiler.MaximumIterationItems}) on each loop and iterate that ordered collection once." : "") + instructions[guidanceLength..];
             initialRequest = null;
         }
-        if (estimate > phase.TargetInputTokens && (!PlanningTokenThresholds.OptimizationAdvisory(state.Request) ||
-            estimate > phase.MaxInputTokens || PlanningApplicationBudget.EnforceSessionLimits(state.Request) ||
-            PlanningApplicationBudget.DiagnosticFunding(state.Request) is not null))
+        var navigation = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
+        var overMaximum = estimate > navigation.MaxInputTokens ||
+            purpose is ImplementationPurpose or DiscoveryPurpose && estimate > phase.MaxInputTokens;
+        var enforceTarget = !PlanningTokenThresholds.OptimizationAdvisory(state.Request) ||
+            PlanningApplicationBudget.EnforceSessionLimits(state.Request) || PlanningApplicationBudget.DiagnosticFunding(state.Request) is not null;
+        if (needsDraftPacking || overMaximum || enforceTarget && estimate > navigation.TargetInputTokens)
         {
             displayed = displayed.DeepClone().AsObject();
-            CompactAuthoringNavigation(displayed, compactCheckpoints: purpose != DiscoveryPurpose);
+            CompactAuthoringNavigation(displayed, compactCheckpoints: purpose != DiscoveryPurpose, preserveBindings: purpose == ImplementationPurpose);
+            if (purpose == PlanningConstruction.DraftPurpose && !PlanningTokenThresholds.OptimizationAdvisory(state.Request))
+                displayed.Remove("scopeContext");
+            if (concise is not null && displayed["step"] is JsonObject cursor)
+            {
+                cursor.Remove("baseHash"); // The envelope pins the current accepted plan.
+                if (cursor["inputs"] is JsonArray inputs) cursor["inputs"] = PlanningJsonTransport.TaskPlanPart(inputs);
+                foreach (var key in new[] { "discoveryProtocol", "discoveryComplete" }) cursor.Remove(key);
+                foreach (var key in new[] { "inputs", "dependencyTaskIds", "inputTaskIds", "operationIds", "schemaPointers", "closeRequirementIds", "outputNames" })
+                    if (cursor[key] is JsonArray { Count: 0 }) cursor.Remove(key);
+            }
+            if (state.Construction!.Evidence is JsonObject inspected && displayed["interfaces"] is JsonArray interfaces)
+                ShareInspectedContracts(interfaces, inspected);
             initialRequest = null;
         }
         var compacted = purpose == ImplementationPurpose ? displayed : CompactSelectedProducerContractMetadata(displayed);
         var reuse = initialRequest is not null && ReferenceEquals(compacted, displayed);
-        var fitted = FitNavigation(state, compacted, purpose, Render, reuse ? request : null, reuse ? prepared : null, directory);
-        if (concise is null || purpose != PlanningConstruction.DraftPurpose || State(state).CurrentStep?.Kind != "operation" ||
-            estimate <= phase.MaxInputTokens || !CanReselectInitialDraft(state)) return fitted;
-        var issued = PlanningModelCalls.PrepareRequest(state, purpose, fitted.Prompt, fitted.StructuredOutputSchema!.AsObject(),
-            state.Construction!.Limits.DraftOutputTokens);
-        if (ModelRequestAdmission.EstimateTokens(issued) <= phase.MaxInputTokens) return fitted;
-        // An operation anchor can contribute its bindings first. Offer the
-        // same restricted fragment grammar as direct contributions only
-        // when the model can still reselect a computation or prerequisite.
-        var bindings = DraftSchema(state, out _, bindingOnly: true);
-        bindings["description"] = schema!["description"]?.DeepClone();
-        schema = bindings;
-        instructions += " Use reselectStep for missing computation or prerequisites.";
-        return FitNavigation(state, compacted, purpose, Render, null, null, directory);
+        if (needsDraftPacking)
+        {
+            // Prefer a complete typed binding and its source when a selected producer is available.
+            if (State(state).CurrentStep is { Kind: "operation", DependencyTaskIds.Count: > 0 } &&
+                schema!["description"]?.ToString() is { } longHint)
+                schema["description"] = longHint.Replace(ValueSemantics, "Bind typed results explicitly.", StringComparison.Ordinal);
+            var proposed = Render(compacted);
+            var wire = PlanningModelCalls.PrepareRequest(state, purpose, proposed.Prompt, proposed.StructuredOutputSchema!.AsObject());
+            if ((ModelRequestAdmission.EstimateTokens(wire) > phase.MaxInputTokens ||
+                PlanningTokenThresholds.OptimizationAdvisory(state.Request) && !wire.Prompt.Contains(PlanningPrompt.FailureObligationSemantics, StringComparison.Ordinal)) &&
+                CanReselectInitialDraft(state))
+            {
+                var bindings = DraftSchema(state, out _, bindingOnly: true);
+                bindings["description"] = schema!["description"]?.DeepClone();
+                if (schema["properties"]?["reuseOriginal"] is { } original)
+                {
+                    bindings["properties"]!["reuseOriginal"] = original.DeepClone();
+                    bindings["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("reuseOriginal"));
+                }
+                schema = bindings;
+                instructions += " Use reselectStep for missing computation or prerequisites.";
+            }
+        }
+        var fitted = FitNavigation(state, compacted, purpose, Render, reuse ? request : null, reuse ? prepared : null, directory, out var fits);
+        if (fits || concise is null || estimate <= phase.MaxInputTokens) return fitted;
+        if (schema!["description"]?.ToString() is { } summary)
+            schema["description"] = summary.Replace(PlanningPromptPresentation.FinalizationSemantics,
+                " always runs cleanup on success or failure. Guard nullable reads. ", StringComparison.Ordinal);
+        instructions = minimum + instructions[concise.Length..];
+        fitted = Repack(out fits);
+        if (fits) return fitted;
+        if (schema["description"]?.ToString() is { } text && text.Contains(ValueSemantics, StringComparison.Ordinal))
+        {
+            schema["description"] = text.Replace(ValueSemantics, "Bind typed results explicitly.", StringComparison.Ordinal);
+            fitted = Repack(out fits);
+            if (fits) return fitted;
+        }
+        if (schema["properties"]?["reselectStep"]?["anyOf"] is JsonArray alternatives)
+        {
+            foreach (var option in alternatives.Where(a => a?["properties"]?["disposition"]?["enum"]?[0]?.ToString() == "suspend").ToArray())
+                alternatives.Remove(option);
+            PlanningSchemas.ResolveDefinitions(schema, schema["$defs"]!.AsObject());
+            return Repack(out _);
+        }
+        return fitted;
+
+        LLMRequest Repack(out bool admitted) =>
+            FitNavigation(state, compacted, purpose, Render, null, null, directory, out admitted);
 
         LLMRequest Render(JsonObject page)
         {
@@ -155,6 +222,34 @@ internal static partial class PlanningCompactConstruction
                 PlanningSchemas.Compact(response, preserveDescriptions: true);
             }
             return Request(instructions, page, response, purpose);
+        }
+    }
+
+    // The pinned evidence has the original prose and continuation. A matching
+    // output can share the consuming interface's exact schema in this request.
+    private static void ShareInspectedContracts(JsonArray interfaces, JsonObject inspected)
+    {
+        for (var index = 0; index < interfaces.Count; index++)
+        {
+            if (interfaces[index] is not JsonObject row || row["producers"] is not JsonArray producers) continue;
+            foreach (var producer in producers)
+            {
+                if (producer?["contract"] is not JsonObject contract ||
+                    contract["descriptionEvidence"]?.ToString() is not { } address ||
+                    inspected[address] is not JsonObject first ||
+                    !JsonNode.DeepEquals(first["id"], contract["id"]) || !JsonNode.DeepEquals(first["version"], contract["version"]) ||
+                    contract["description"]?.ToString() is not { } text || text.Length <= ContractDescriptionPageSize ||
+                    first["descriptionHash"]?.ToString() != PlanningGraphCompiler.Fingerprint(text)) continue;
+                contract.Remove("description");
+                contract["descriptionOmitted"] = true;
+                if (row["schema"] is not { } exact || contract["selectedOutputs"] is not JsonArray outputs) continue;
+                foreach (var output in outputs.OfType<JsonObject>())
+                    if (JsonNode.DeepEquals(exact, output["schema"]) && exact.ToJsonString().Length > 80)
+                    {
+                        output.Remove("schema");
+                        output["schemaPointer"] = "/interfaces/" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/schema";
+                    }
+            }
         }
     }
 
@@ -342,10 +437,10 @@ internal static partial class PlanningCompactConstruction
     // Every packing trial is rendered from the proposed page and measured
     // including the schema, request-bound evidence map and review reservation.
     private static LLMRequest FitNavigation(PlanningSession state, JsonObject page, string purpose,
-        Func<JsonObject, LLMRequest> render, LLMRequest? rendered, LLMRequest? prepared, ImplementationDirectory? selection)
+        Func<JsonObject, LLMRequest> render, LLMRequest? rendered, LLMRequest? prepared, ImplementationDirectory? selection, out bool fits)
     {
         var request = rendered ?? render(page);
-        var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
+        var phase = PlanningConstructionInputPolicy.ForPresentation(state.Request, purpose);
         var limit = phase.MaxInputTokens;
         var reviewHeadroom = RequiredReviewCalls(state);
         var bytes = prepared is null ? Measure(request) : RequestBytes(prepared);
@@ -401,8 +496,6 @@ internal static partial class PlanningCompactConstruction
             var values = selection is null ? (trial["retainedEvidence"]!["values"] ??= new JsonObject()).AsObject()
                 : (trial["evidence"] ??= new JsonObject()).AsObject();
             var before = values.Count;
-            var advisory = PlanningTokenThresholds.OptimizationAdvisory(state.Request) &&
-                purpose is DiscoveryPurpose or PlanningConstruction.DraftPurpose;
             var baseline = ModelRequestAdmission.EstimateTokens(bytes);
             // The history cursor sorts by content hash. For automatic
             // presentation, prefer the pages whose descriptions the model
@@ -438,7 +531,7 @@ internal static partial class PlanningCompactConstruction
                 var proposed = render(trial);
                 var measured = Measure(proposed);
                 var estimate = ModelRequestAdmission.EstimateTokens(measured);
-                if (estimate - baseline > phase.TargetInputTokens / 3 || !advisory && estimate > limit)
+                if (estimate - baseline > phase.TargetInputTokens / 3 || estimate > limit)
                 {
                     foreach (var key in additions) values.Remove(key);
                     continue;
@@ -450,7 +543,10 @@ internal static partial class PlanningCompactConstruction
         }
         // Remaining mandatory evidence is never clipped. Ordinary admission
         // rejects it without changing saved evidence, cursors or settings.
-        return PresentSupportingEvidence(state, request, page, purpose, bytes, Measure);
+        // Supporting evidence can only be added to an already admitted page
+        // and must still fit. Reuse the last exact wire measurement.
+        fits = ModelRequestAdmission.EstimateTokens(bytes) <= limit;
+        return fits ? PresentSupportingEvidence(state, request, page, purpose, bytes, Measure) : request;
         long Measure(LLMRequest candidate) => RequestBytes(PlanningModelCalls.PrepareRequest(state, purpose,
             candidate.Prompt, candidate.StructuredOutputSchema!.AsObject(), state.Construction!.Limits.DraftOutputTokens,
             requiredReviewCalls: reviewHeadroom));
@@ -541,8 +637,7 @@ internal static partial class PlanningCompactConstruction
             // A delivery draft can bind a known port by name. Keep a small selected
             // operation's names beside its exact directory when every row is paged.
             if (purpose == PlanningConstruction.DraftPurpose && location.Operation >= 0 && retained.Count == 0 &&
-                original.Count <= ContractDirectoryPageSize && State(state).CurrentStep?.OutputNames is { Count: > 0 } &&
-                (advisory || !overLimit))
+                original.Count <= ContractDirectoryPageSize && State(state).CurrentStep?.OutputNames is { Count: > 0 })
                 target["outputNames"] = List(original.Select(row => row!["name"]!.ToString()));
             if (together is null) Consider($"{identity}:{location.Operation}:{location.Row}:{location.Producer}", probe);
         }

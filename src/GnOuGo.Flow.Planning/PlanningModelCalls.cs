@@ -89,7 +89,7 @@ internal static partial class PlanningModelCalls
         if (ReissueSource(state) is not null) request.DisableTransportRetries = true;
         request.Prompt = PlanningPromptPresentation.ShareDuplicateContractSchemas(request.Prompt);
         evidenceAddresses = PrepareEvidenceAddresses(state, request);
-        var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
+        var phase = PlanningConstructionInputPolicy.ForPresentation(state.Request, purpose);
         if (purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose or "replan" &&
             ModelRequestAdmission.EstimateTokens(request) > phase.TargetInputTokens)
             request.Prompt = PlanningBusinessReviewPresentation.CompactValues(request.Prompt);
@@ -157,8 +157,11 @@ internal static partial class PlanningModelCalls
         }
         BindIdentity(request.Prompt);
         if (beforeLifecycleGuidance is not null && OverTarget()) BindIdentity(beforeLifecycleGuidance);
-        if (compactJson && strict && ModelRequestAdmission.EstimateTokens(request) > phase.MaxInputTokens)
-            BindIdentity(compactPrompt);
+        if (compactJson && ModelRequestAdmission.EstimateTokens(request) > phase.MaxInputTokens)
+        {
+            BindIdentity(PlanningPromptPresentation.PresentFailureObligationGuidance(compactPrompt));
+            if (ModelRequestAdmission.EstimateTokens(request) > phase.MaxInputTokens) BindIdentity(compactPrompt);
+        }
         if (evidenceAddresses is not null)
         {
             _ = IssuedIdentityHash(request, evidenceAddresses);
@@ -187,18 +190,14 @@ internal static partial class PlanningModelCalls
             if (purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan" &&
                 schema["properties"] is JsonObject properties && (properties.ContainsKey("step") || properties.ContainsKey("binding") || properties.ContainsKey("extension") || properties.ContainsKey("patch")))
                 ConstructionDecisionActions.VerifyPage(state, purpose, schema, PlanningRepairPatch.RequestContext(request));
-            var inputTokens = ModelRequestAdmission.EstimateTokens(request);
             var inputLimit = PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose);
-            PlanningRequestMeasurement? measurement = null;
-            {
-                var measured = PlanningRequestMeasurements.Measure(request, purpose, inputLimit, state.Construction?.Compact?.CurrentStep?.Id);
-                measured.BlockId = state.Construction?.Compact?.CurrentBlockId;
-                if (purpose == PlanningConstruction.GlobalPurpose)
-                    measured.BaselineHash ??= state.Construction!.Candidate?.BaseHash;
-                var retainedMeasurements = state.RequestMeasurements ??= [];
-                measurement = retainedMeasurements.SingleOrDefault(m => m.RequestHash == measured.RequestHash);
-                if (measurement is null) { measurement = measured; retainedMeasurements.Add(measurement); }
-            }
+            var measured = PlanningRequestMeasurements.Measure(request, purpose, inputLimit, state.Construction?.Compact?.CurrentStep?.Id);
+            measured.BlockId = state.Construction?.Compact?.CurrentBlockId;
+            if (purpose == PlanningConstruction.GlobalPurpose)
+                measured.BaselineHash ??= state.Construction!.Candidate?.BaseHash;
+            var retainedMeasurements = state.RequestMeasurements ??= [];
+            var measurement = retainedMeasurements.SingleOrDefault(m => m.RequestHash == measured.RequestHash);
+            if (measurement is null) { measurement = measured; retainedMeasurements.Add(measurement); }
             measurement.ReissuedFrom = ReissueSource(state)?.RequestId;
             activeMeasurement = measurement;
             measurement.IssuedOutputTokens = request.MaxTokens;
@@ -211,11 +210,12 @@ internal static partial class PlanningModelCalls
                     "The response schema is outside the supported structured-output profile. Planning stopped before dispatch without consuming a model call or repair. " + string.Join("; ", violations),
                     details: new JsonObject { ["location"] = "/phases/" + purpose });
             }
-            if (inputTokens > inputLimit && !PlanningTokenThresholds.Advisory(state.Request))
+            var inputTokens = measured.EstimatedInputTokens;
+            if (inputTokens > inputLimit)
             {
                 await RejectMeasurement();
                 var message = $"The conservative input estimate for the complete {purpose} request (prompt and response schema) is {inputTokens} tokens; the captured limit is {inputLimit}. Planning stopped before dispatch without consuming another model call or repair. Required context must fit the captured phase allowance; retained requests and cumulative budgets remain unchanged.";
-                var largest = measurement.Components.MaxBy(component => component.SerializedBytes);
+                var largest = measured.Components.MaxBy(component => component.SerializedBytes);
                 if (largest is not null) message += $" The largest serialized component is {largest.Component} ({largest.SerializedBytes} bytes).";
                 throw new WorkflowRuntimeException("MODEL_INPUT_LIMIT", message,
                     details: new JsonObject { ["location"] = "/phases/" + purpose, ["limit_kind"] = "request_input_allowance",
@@ -223,10 +223,10 @@ internal static partial class PlanningModelCalls
                         ["largest_component"] = largest?.Component, ["component_bytes"] = largest?.SerializedBytes,
                         ["stage"] = purpose, ["dispatch_status"] = "not_started" });
             }
-            try { if (runtime is WorkflowPlanningRuntime actual) await actual.AdmitAsync(request, inputLimit, purpose, ct, PlanningTokenThresholds.Advisory(state.Request)); }
+            try { if (runtime is WorkflowPlanningRuntime actual) await actual.AdmitAsync(request, inputLimit, purpose, ct); }
             catch { await RejectMeasurement(); throw; }
             correction?.Reserve();
-            if (measurement is not null) measurement.Admission = "admitted";
+            measurement.Admission = "admitted";
             PlanningProgress.Initialize(state);
             state.ModelCalls++;
             if (purpose == "replan" && correction?.Enabled != true) state.ReplanAttempts++;
@@ -239,7 +239,6 @@ internal static partial class PlanningModelCalls
 
             async Task RejectMeasurement()
             {
-                if (measurement is null) return;
                 measurement.Admission = "rejected_before_dispatch";
                 await runtime.CheckpointAsync(state, ct);
             }

@@ -50,21 +50,22 @@ internal static partial class PlanningCompactConstruction
         var semantics = direct ? null : DraftSemantics(state, step, kinds, controlExports, sequenceGuardSources);
         // The contribution chooses its anchor by declaring it. The resulting
         // concrete step still goes through ordinary anchor validation.
-        if (direct) kinds.UnionWith(NestedControlKinds);
+        if (direct && (!bindingOnly || !operationsOnly && step.OperationIds.Count == 1)) kinds.UnionWith(NestedControlKinds);
+
         if (bindingOnly)
         {
             // A smaller self-contained fragment still uses the shared typed
             // values, exact operation arguments and nested Boolean grammar.
             // Exclude computation branches before constructing port bindings.
-            if (operationsOnly) kinds.IntersectWith(["operation"]);
-            else kinds.Remove("transform");
+            if (operationsOnly) kinds.IntersectWith(state.Construction.Checkpoints.Count == 0 ? ["operation", "value"] : ["operation"]);
+            else if (kind != "transform" && !(kind == "sequence" && state.Construction.Checkpoints.Count == 0 && step.OperationIds.Count == 0)) kinds.Remove("transform");
             foreach (var domain in new[] { "value", "guard" })
                 if (definitions[domain]?["anyOf"] is JsonArray values)
                     for (var index = values.Count - 1; index >= 0; index--)
                     {
                         var tag = values[index]?["properties"]?["kind"]?["enum"]?[0]?.ToString();
                         if (operationsOnly ? tag is not ("input" or "output") :
-                            tag is "lookup" or "arithmetic" or "string_operation" or "json" or "array_length" or "at_index")
+                            tag is "lookup" or "string_operation" or "array_length" or "at_index" || tag == "arithmetic" && kind is "operation" or "transform")
                             values.RemoveAt(index);
                     }
         }

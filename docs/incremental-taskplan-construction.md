@@ -214,12 +214,40 @@ recheck. This mechanism does not prove arbitrary global properties from counts.
 Wide mandatory interfaces or a single large interaction can still exceed the
 captured allowance and must fail closed.
 
-For new sessions, set `PlanningConstructionOptions.PhasePolicy` to
-`PlanningConstructionPhasePolicy.SmallContext()` before capture to use
-3,000/4,000 navigation, 6,000/8,000 drafting and patching, and 4,000/8,000
-review targets and maxima. Lower generation limits still apply. The existing
-general defaults and captured requests remain compatible. The 500-task
-offline runs use test capacity above the ordinary 64 calls and 300 total steps.
+Every new planning dispatch uses the same ceiling of **7,999 estimated input
+tokens**. This applies to standard, strict and diagnostic sessions. The existing
+`ModelRequestAdmission` calculation is `ceil(serialized UTF-8 bytes / 3) + 256`.
+It measures the entire issued GnOuGo `LLMRequest`, including schema, generation
+settings, instructions, evidence aliases, envelope and request identity. At
+23,229 bytes it yields 7,999 tokens. One more byte yields 8,000 and fails
+before dispatch. Native HTTP payload sizes and actual tokenizer counts can differ.
+
+`PlanningConstructionInputPolicy` resolves the effective limit and a presentation
+target that fits it. Lower enforced limits still apply. The diagnostic profile's
+optimization thresholds remain warnings. Neither diagnostic mode nor an unlimited
+monetary policy can bypass this ceiling. Configured output reservations, physical
+context, provider input limits, financial exposure and cumulative usage are
+checked independently. Historical configuration and receipts remain intact.
+A verified completed receipt can be read without issuing another request.
+
+`PlanningConstructionPhasePolicy.SmallContext()` still requests a smaller
+navigation limit of 4,000 with a target of 3,000. Its draft and review targets
+are 6,000 and 4,000. The effective maxima for both are now 7,999. A separate
+`ReplanReasoning` or `GlobalReviewReasoning` can override the corresponding
+draft or review effort at capture. An omitted setting preserves the existing
+serialized contract. See [local qualification](local-ollama-qualification.md).
+
+Draft packing shares exact selected schemas and versioned descriptions, pages
+previously inspected fields, and retains the current operands. Under pressure
+a smaller typed grammar may require another selection for an omitted computation.
+Packing reuses its last measured size. Missing indispensable data or an indivisible
+oversized contract stops the request with its stage and estimated size. A repair
+can reference an unchanged snapshot through the matching typed slot. Differing
+fields keep their previous values. The candidate retains cumulative grants while
+the next edit can target only the active authorized finding.
+
+The 500-task offline chains use test capacity above the ordinary 64 calls
+and 300 total steps. See [measured limits and replay scope](evidence/planner-convergence/mac-offline.md).
 
 When business selection exceeds its captured limit and indexed originals
 match their verified source text, the coordinator can replace off-page

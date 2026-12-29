@@ -68,19 +68,66 @@ public sealed class PlanningInputBudgetTests
         Assert.Single(runtime.Calls); Assert.Equal(0, saved.ReplanAttempts);
     }
 
+    [Theory]
+    [InlineData(7_998, 23_226)]
+    [InlineData(7_999, 23_229)]
+    [InlineData(8_000, 23_230)]
+    [InlineData(8_001, 23_233)]
+    [InlineData(32_256, 96_000)]
+    public async Task CompleteWireBudgetIsHardAcrossProfiles(int tokens, int bytes)
+    {
+        foreach (var profile in new[] { "ordinary", "strict", "diagnostic", "advisory" })
+        {
+            var state = PlannerFixture.Session();
+            if (profile == "strict")
+                state.Request.Options["construction_limits"]!["phasePolicy"] = JsonSerializer.SerializeToNode(
+                    PlanningConstructionPhasePolicy.SmallContext(), PlanningJsonContext.Default.PlanningConstructionPhasePolicy);
+            if (profile == "diagnostic") state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
+            if (profile == "advisory") state.Request.Options[PlanningTokenThresholds.OptionName] = "advisory";
+            var runtime = new TestRuntime { Respond = (_, _) => new() { Json = new JsonObject { ["answer"] = "received" } } };
+            var schema = PlanningSchemas.Object(("answer", PlanningSchemas.String()));
+            const string purpose = "replan";
+            int Size(string content) => JsonSerializer.SerializeToUtf8Bytes(
+                PlanningModelCalls.PrepareRequest(state, purpose, content, schema), PlanningJsonContext.Default.LLMRequest).Length;
+            var prompt = new string('x', bytes - Size(""));
+            prompt += new string('x', bytes - Size(prompt));
+            Assert.Equal(bytes, Size(prompt));
+            Task<JsonNode> Call() => PlanningModelCalls.CallAsync(state, runtime, purpose, prompt, schema, Ct);
+            if (tokens < 8000)
+            {
+                Assert.Equal("received", (await Call())["answer"]!.ToString());
+                Assert.Single(runtime.Calls);
+            }
+            else
+            {
+                Assert.Equal("MODEL_INPUT_LIMIT", (await Assert.ThrowsAsync<WorkflowRuntimeException>(Call)).Code);
+                Assert.Empty(runtime.Calls);
+                Assert.Equal(0, state.ModelCalls);
+                Assert.Null(state.PendingCall);
+            }
+            var measurement = Assert.Single(PlannerFixture.Clone(state).RequestMeasurements!);
+            Assert.Equal(tokens, measurement.EstimatedInputTokens);
+            Assert.Equal(bytes, measurement.CompleteRequestBytes);
+            Assert.Equal(7999, measurement.InputLimit);
+            Assert.Equal(tokens < 8000 ? "admitted" : "rejected_before_dispatch", measurement.Admission);
+            Assert.Equal(tokens < 8000 ? 1 : 0, state.ReplanAttempts);
+        }
+    }
+
     [Fact]
     public async Task AdvisoryOversizedRequestDispatchesOnceWithDurableWarningAndExactRecovery()
     {
         var state = PlannerFixture.Session(); state.Request.Options["token_threshold_policy"] = "advisory";
         var runtime = new TestRuntime { Respond = (_, _) => new() { Json = new JsonObject { ["answer"] = "received" } } };
         var response = await PlanningModelCalls.CallAsync(state, runtime, PlanningCompactConstruction.SelectPurpose,
-            new string('x', 96_000), PlanningSchemas.Object(("answer", PlanningSchemas.String())), Ct);
+            new string('x', 19_000), PlanningSchemas.Object(("answer", PlanningSchemas.String())), Ct);
         Assert.Equal("received", response["answer"]!.ToString());
         Assert.Single(runtime.Calls); Assert.Equal(1, state.ModelCalls); Assert.Equal(0, state.ReplanAttempts);
         var measurement = Assert.Single(state.RequestMeasurements!);
         Assert.Equal("admitted", measurement.Admission);
         Assert.Contains("advisory", measurement.TargetWarning!);
-        Assert.True(measurement.EstimatedInputTokens > measurement.InputLimit);
+        Assert.InRange(measurement.EstimatedInputTokens, 6001, 7999);
+        Assert.Contains(measurement.Warnings!, warning => warning.Kind == "input_maximum" && warning.Threshold == 6000);
         Assert.Empty(state.Diagnostics);
         Assert.Equal(state.Request.Options.ToJsonString(), PlannerFixture.Clone(state).Request.Options.ToJsonString());
     }

@@ -6,7 +6,7 @@ namespace GnOuGo.Flow.Planning;
 
 internal static partial class PlanningCompactConstruction
 {
-    internal static void CompactAuthoringNavigation(JsonObject context, bool compactCheckpoints = false)
+    internal static void CompactAuthoringNavigation(JsonObject context, bool compactCheckpoints = false, bool preserveBindings = false)
     {
         // Actual operands, producer tasks/contracts, ancestor controls, originals
         // and explicitly retrieved evidence remain complete. Only optional
@@ -45,7 +45,19 @@ internal static partial class PlanningCompactConstruction
                 {
                     // Actual consumed interfaces and original obligations are
                     // already present. Prior checkpoints are navigation here.
-                    foreach (var key in checkpoint.Select(pair => pair.Key).Except(["sequence", "evidence"], StringComparer.Ordinal).ToArray())
+                    if (preserveBindings && checkpoint["tasks"] is JsonArray tasksWithPorts)
+                    {
+                        // Omitted checkpoints must not take away the only binding
+                        // for a producer outside the current interface page.
+                        checkpoint["tasks"] = new JsonArray(tasksWithPorts.OfType<JsonObject>()
+                            .Where(task => task["ports"] is JsonArray { Count: > 0 } &&
+                                !(context["interfaces"] as JsonArray ?? []).Any(row => JsonNode.DeepEquals(row?["task"], task["task"])))
+                            .Select(task => (JsonNode)new JsonObject { ["task"] = task["task"]?.DeepClone(),
+                                ["scope"] = task["scope"]?.DeepClone(), ["ports"] = task["ports"]!.DeepClone(),
+                                ["evidence"] = task["evidence"]?.DeepClone() }).ToArray());
+                    }
+                    foreach (var key in checkpoint.Select(pair => pair.Key).Where(key => key is not ("sequence" or "evidence") &&
+                        !(key == "tasks" && preserveBindings && checkpoint[key] is JsonArray { Count: > 0 })).ToArray())
                         checkpoint.Remove(key);
                 }
                 else if (checkpoint["tasks"] is JsonArray contributions) CompactTasks(contributions);
@@ -66,10 +78,15 @@ internal static partial class PlanningCompactConstruction
                 if (task["task"]?.ToString() is not { } id ||
                     task["evidence"]?.ToString() != "task:" + id && task["address"]?.ToString() != "task:" + id) continue;
                 var removed = task.Select(pair => pair.Key).Except(
-                    ["task", "address", "evidence", "directory", "scope", "phase", "kind", "operation", "group", "scopes", "scopeCount", "nextPorts", "objectiveEvidence", "detailsOmitted",
+                    ["task", "address", "evidence", "directory", "scope", "phase", "kind", "operation", "group", "scopes", "scopeCount", "nextPorts", "descriptionEvidence", "objectiveEvidence", "detailsOmitted",
                      "openResultScopeCount", "portCount", "ports"], StringComparer.Ordinal).ToArray();
                 foreach (var key in removed) task.Remove(key);
                 if (removed.Length > 0) task["detailsOmitted"] = true;
+                if (task["scopes"] is JsonArray { Count: 0 } && task["scopeCount"]?.GetValue<int>() == 0)
+                {
+                    task.Remove("scopes");
+                    task.Remove("scopeCount");
+                }
             }
         }
     }

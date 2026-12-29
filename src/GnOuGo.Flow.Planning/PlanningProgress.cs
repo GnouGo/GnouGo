@@ -620,14 +620,21 @@ internal static class PlanningProgress
             return group is null ? "scope" : "group:" + Hash(JsonSerializer.SerializeToNode(group.Inputs, PlanningJsonContext.Default.ListTaskInput));
         }
 
+        private static readonly string[] IdentityFields =
+            ["inputs", "outputs", "requires", "condition", "items", "dependsOn", "body", "otherwise", "branches"];
+
         internal string TaskIdentity(string id)
         {
             if (_identities.TryGetValue(id, out var identity)) return identity;
             if (!_symbols.Tasks.TryGetValue(id, out var entry)) return "unavailable_producer";
             if (!_visiting.Add(id)) return "cyclic_producer";
             var task = entry.Task;
-            var node = PlanningConstruction.TaskNode(task).AsObject();
-            node.Remove("id"); node.Remove("scopes");
+            // The progress projection replaces bindings and scopes with their
+            // producer identities. Avoid rendering and trimming them twice.
+            var declaration = PlanningConstruction.Node(task, PlanningJsonContext.Default.PlanTask)!.AsObject();
+            foreach (var field in IdentityFields) declaration.Remove(field);
+            var node = PlanningJsonTransport.TaskPlanPart(declaration)!.AsObject();
+            node.Remove("id");
             // A transform objective is executable interpreter input. Other task
             // objectives are planning labels and cannot reset this progress guard.
             if (task.Kind != "transform") node.Remove("objective");

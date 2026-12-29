@@ -760,7 +760,7 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
             var last = retained?["transport"]?["Attempts"]?.AsArray().LastOrDefault();
             if (capturedTransport is not null && !(last?["Status"]?.GetValue<int>() is >= 200 and < 300 &&
                 last["Body"] is not null && last["Failure"] is null))
-                await ModelRequestAdmission.ValidateAsync(request, this, phaseInputLimit, "planning", token, advisoryTokens);
+                await ModelRequestAdmission.ValidateAsync(request, this, phaseInputLimit, "planning", token);
             if (execution)
                 await ModelRequestAdmission.ValidateAsync(dispatched, this, int.MaxValue, "execution", token);
             var output = dispatched.MaxTokens ?? 32_768;
@@ -770,9 +770,9 @@ internal sealed partial class KeyVaultBenchmarkModel : ILLMClient, ILLMCapabilit
                 input = await ModelRequestAdmission.VisionInputCeilingAsync(dispatched, this, output, token)
                     ?? throw new InvalidOperationException("Vision requires a declared input capacity for financial admission.");
             // Match the retained planning estimator, including the issued envelope rather than only its prompt.
-            var estimatedPlanningInput = ((long)Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(request, PlanningJsonContext.Default.LLMRequest)) + 2) / 3 + 256;
+            var estimatedPlanningInput = ModelRequestAdmission.EstimateTokens(request);
             if (policy is not null && (output > policy["max_output_tokens"]!.GetValue<int>() ||
-                estimatedPlanningInput > phaseInputLimit && !advisoryTokens))
+                estimatedPlanningInput > phaseInputLimit))
                 throw BenchmarkCampaign.AdmissionFailure("captured_session_request_allowance");
             var priorAttempts = (runtimeJournal?["transport"]?["Attempts"] as JsonArray)?.Count ?? 0;
             if (budget is not null && priorAttempts == 0)

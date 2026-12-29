@@ -518,7 +518,19 @@ public sealed class CompactAcceptedTaskNavigationTests
             Assert.Equal(before, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
             return;
         }
+        // The delivered projection can page optional names. Verify its exact
+        // directory first, then compare the two complete 19-port projections.
+        var delivered = Assert.Single(context["interfaces"]![0]!["producers"]!.AsArray())!;
+        Assert.NotEmpty(delivered["contract"]!["selectedOutputs"]!.AsArray());
+        var wire = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.DraftPurpose, request.Prompt, request.StructuredOutputSchema!.AsObject());
+        Assert.InRange(ModelRequestAdmission.EstimateTokens(wire), 1, 7999);
+        context = PlanningCompactConstruction.CompactSelectedProducerContractMetadata(PlanningCompactConstruction.Context(state));
         var producer = Assert.Single(context["interfaces"]![0]!["producers"]!.AsArray())!;
+        Assert.True(JsonNode.DeepEquals(producer["contract"]!["outputDirectory"], delivered["contract"]!["outputDirectory"]));
+        var fullSchema = PlanningCompactConstruction.DraftSchema(state);
+        PlanningCompactConstruction.ConstrainDraftEvidence(state, context, fullSchema);
+        request = PlanningCompactConstruction.Request(PlanningCompactConstruction.DraftGuidance(state), context,
+            fullSchema, PlanningConstruction.DraftPurpose);
         var navigation = Assert.Single(context["taskEvidence"]!["items"]!.AsArray(), row => row?["task"]?.ToString() == "make")!;
         Assert.Equal(19, producer["contract"]!["outputs"]!.AsArray().Count);
         Assert.Null(navigation["outputs"]);

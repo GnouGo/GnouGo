@@ -19,8 +19,12 @@ internal static partial class PlanningCompactConstruction
         directory = null;
         var construction = state.Construction!;
         if (construction.Evidence is not { Count: > 1 } originals) return construction.Evidence?.DeepClone().AsObject();
-        if (originals.Count <= 8 && ModelRequestAdmission.EstimateTokens(Encoding.UTF8.GetByteCount(originals.ToJsonString())) <=
-            PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).TargetInputTokens)
+        var readingField = construction.InspectedEvidenceWindow?.Any(address => address.StartsWith("schema:", StringComparison.Ordinal)) == true;
+        static bool ContractPage(string address) => address.StartsWith("schema-page:", StringComparison.Ordinal) ||
+            address.StartsWith("port-page:", StringComparison.Ordinal) || address.StartsWith("description:", StringComparison.Ordinal);
+        var readingPage = purpose == PlanningConstruction.DraftPurpose && construction.InspectedEvidenceWindow?.Any(ContractPage) == true;
+        if (!readingPage && !readingField && originals.Count <= 8 && ModelRequestAdmission.EstimateTokens(Encoding.UTF8.GetByteCount(originals.ToJsonString())) * 2 <=
+            PlanningConstructionInputPolicy.ForPresentation(state.Request, purpose).TargetInputTokens)
             return originals.DeepClone().AsObject();
         var compact = State(state);
         var step = compact.CurrentStep;
@@ -51,12 +55,18 @@ internal static partial class PlanningCompactConstruction
         if (originals.Count <= 8)
             required.UnionWith(originals.Select(item => item.Key).Where(address =>
                 !address.StartsWith("original:", StringComparison.Ordinal) && !address.StartsWith("originalScope:", StringComparison.Ordinal) &&
-                !address.StartsWith("source:", StringComparison.Ordinal) && !address.StartsWith("requirement:", StringComparison.Ordinal)));
+                !address.StartsWith("source:", StringComparison.Ordinal) && !address.StartsWith("requirement:", StringComparison.Ordinal) &&
+                !((readingPage || readingField) && (ContractPage(address) ||
+                    purpose == PlanningConstruction.DraftPurpose && address.StartsWith("schema:", StringComparison.Ordinal)))));
         var active = new JsonObject();
         var historical = new List<string>();
         foreach (var (address, value) in originals)
         {
-            if (required.Contains(address))
+            if (required.Contains(address) && !((address.StartsWith("task:", StringComparison.Ordinal) || address.StartsWith("scope:", StringComparison.Ordinal)) &&
+                construction.InspectedEvidenceWindow?.Contains(address) != true && step?.InputTaskIds.Contains(address[5..]) != true && address != "scope:" + step?.Scope &&
+                !CurrentPrerequisiteAddresses(state).Contains(address) &&
+                ModelRequestAdmission.EstimateTokens(Encoding.UTF8.GetByteCount(value?.ToJsonString() ?? "")) >
+                    PlanningConstructionInputPolicy.ForPresentation(state.Request, purpose).TargetInputTokens / 2))
                 active[address] = value?.DeepClone();
             else historical.Add(address);
         }
@@ -131,7 +141,7 @@ internal static partial class PlanningCompactConstruction
                 foreach (var key in additions) comparison[key] = originals[key]?.DeepClone();
                 var bytes = Encoding.UTF8.GetByteCount(comparison.ToJsonString());
                 if (ModelRequestAdmission.EstimateTokens(bytes) - ModelRequestAdmission.EstimateTokens(0) >
-                    PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).TargetInputTokens / 3) break;
+                    PlanningConstructionInputPolicy.ForPresentation(state.Request, purpose).TargetInputTokens / 3) break;
                 foreach (var key in additions) requested[key] = originals[key]?.DeepClone();
             }
             directory["values"] = requested;
@@ -160,13 +170,9 @@ internal static partial class PlanningCompactConstruction
         if (selecting != (step is null)) return request;
         var delayed = PlanningProgress.DeliveryDelay(state) is not null;
         if (selecting && !delayed && (State(state).ReplacementScope is not null || construction.RebuildTasks.Count != 0)) return request;
-        var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
-        // A diagnostic request may already exceed the advisory input target.
-        // Use the same bounded share for open work, even then. The final request
-        // still needs ordinary provider, workflow and financial admission.
+        var phase = PlanningConstructionInputPolicy.ForPresentation(state.Request, purpose);
         var baseline = ModelRequestAdmission.EstimateTokens(bytes);
-        var limit = delayed && PlanningTokenThresholds.OptimizationAdvisory(state.Request)
-            ? baseline + phase.TargetInputTokens / 4 : phase.MaxInputTokens;
+        var limit = phase.MaxInputTokens;
         var remaining = Math.Min(phase.TargetInputTokens / 4, limit - baseline);
         if (remaining <= 0) return request;
         var offered = PlanningModelCalls.OfferedEvidence(request.StructuredOutputSchema!);

@@ -114,7 +114,7 @@ internal static partial class PlanningCompactConstruction
             for (var index = 0; index < pages.Count; index++)
             {
                 var source = pages[index];
-                if (PlanningTokenThresholds.OptimizationAdvisory(state.Request) || Measure(source, pages) <= limit) continue;
+                if (Measure(source, pages) <= limit) continue;
                 var low = 1; var high = source.Text.Length - 1; var best = 0;
                 while (low <= high)
                 {

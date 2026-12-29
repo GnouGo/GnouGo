@@ -25,10 +25,19 @@ internal static partial class PlanningConstruction
             $"\nUse the available prefix {prefix} for distinct new task, group and choice IDs, including nested declarations. Keep existing IDs in references to accepted work." + (repair
             ? "\nFor a replacement extension, preserve its target scope and accepted requirements; the accepted TaskPlan is immutable."
             : "");
-        var concise = !original && !repair && state.Construction.Compact?.CurrentStep?.Kind is "value" or "operation"
-            ? $"Use {prefix} for new IDs. Count all nested tasks and cleanup in maxTasksPerDraft. Preserve original goals, literals, order, guards and cleanup. Bind exact declared ports. Request missing evidence alone. Never invent results or permission. Keep completeBlock:false while partial. Close children first. Claim complete:true only with all obligations and returns." : null;
+        var identity = $" Use the available prefix {prefix} for distinct new task, group and choice IDs. Keep existing IDs in references to accepted work.";
+        var reuse = (original ? "Use reuseOriginal alone to restore the selected subtree exactly. Preserve accepted dependencies. " : "");
+        var concise = reuse + "Work backward from the next requested result. Draft its consumer with required producers and cleanup. Attach field selection and its checks to the consuming task. Bind the declared fields needed for its decision. Preserve original goals, literals, guards and order. " +
+            "Check observations before effects and preserve the observed reason in otherwise. Bind exact ports. Request missing evidence alone. " +
+            "Step-specific expectedOutputs are provisional. Selected operationIds belong to this cursor across its continued fragments. Use a subset now and cover all selections when completeBlock is true. " +
+            "Use continueInScope:null to finish. Null finishes only this implementation cursor. completeBlock:true claims all block results and criteria. Keep completeBlock:false while partial. " +
+            "Close children first. Claim complete:true only with all obligations and returns. " +
+            PlanningCompactConstruction.RecursiveTaskBudgetGuidance(state) + identity;
+        var minimum = reuse + "Preserve goals, literals, order, guards, bindings and cleanup. Request evidence alone. " +
+            "Check before effects and preserve the observed reason in otherwise. " +
+            $"Finish via continueInScope:null. Complete only with all returns. Use the available prefix {prefix} for new IDs.";
         return PlanningCompactConstruction.Request(state, instructions, context, schema,
-            state.Phase == PlanningPhase.Replanning ? "replan" : DraftPurpose, concise: concise);
+            state.Phase == PlanningPhase.Replanning ? "replan" : DraftPurpose, concise: concise, minimum: minimum);
     }
 
     // Only declarations from the validated wire response are visited.

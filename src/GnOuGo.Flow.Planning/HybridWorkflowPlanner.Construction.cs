@@ -370,7 +370,17 @@ public sealed partial class HybridWorkflowPlanner
         var repairState = PlanningCompactConstruction.CloneTransitionState(state);
         repairState.Plan = draft.Plan;
         repairState.EditablePaths = draft.AuthorizedPaths;
-        repairState.RevisionScope = draft.AuthorizedPaths ?? TaskPlanRevisions.Scope(draft.Plan, draft.Diagnostics).Where(p => PlanningConstruction.Owns(draft, p)).ToList();
+        // Earlier grants remain on the candidate for validating the complete diff.
+        // Offer only the paths cited by the latest matching review for this edit.
+        if (state.EditablePaths is null && draft.AuthorizedPaths is { Count: > 0 } grants &&
+            draft.Diagnostics.All(d => d.Code == "CONSTRUCTION_BUSINESS_REVIEW") &&
+            draft.Reviews.LastOrDefault() is { } review && review["candidateHash"]?.ToString() == draft.Hash &&
+            review["pendingRepairPaths"] is JsonArray { Count: > 0 } latest)
+        {
+            var active = grants.Intersect(latest.Select(p => p!.ToString()), StringComparer.Ordinal).ToList();
+            if (active.Count > 0) repairState.EditablePaths = active;
+        }
+        repairState.RevisionScope = repairState.EditablePaths ?? TaskPlanRevisions.Scope(draft.Plan, draft.Diagnostics).Where(p => PlanningConstruction.Owns(draft, p)).ToList();
         repairState.Diagnostics = draft.Diagnostics;
         var guardPaths = draft.AuthorizedPaths is null ? draft.Diagnostics.Where(d => d.Code == "TASK_CONDITION_TYPE" && d.Location.EndsWith("/requires", StringComparison.Ordinal) &&
             PlanningConstruction.Owns(draft, d.Location)).Select(d => d.Location).Distinct(StringComparer.Ordinal).ToArray() : [];

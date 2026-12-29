@@ -66,8 +66,16 @@ public sealed partial class HybridWorkflowPlanner
             {
                 var plan = candidate.Plan;
                 if (plan.Groups.Count > 0 || plan.Root.Always.Count > 0 || plan.Root.Tasks.Count != window["total"]!.GetValue<int>() ||
-                    plan.Root.Tasks.Any(task => task.Kind is not ("operation" or "value")) ||
-                    !JsonNode.DeepEquals(row["context"], PlanningBusinessProjection.Build(state, global, offset, end - offset, prior, symbols: symbols))) continue;
+                    plan.Root.Tasks.Any(task => task.Kind is not ("operation" or "value"))) continue;
+                // Replay the exact supporting declarations cited at the time. A later
+                // finding can add targets outside this span. The final review still
+                // sees every outstanding concern before resolving any of them.
+                var reviewed = row["context"]!.DeepClone().AsObject();
+                var targets = (reviewed["priorConcerns"] as JsonArray ?? [])
+                    .SelectMany(c => c?["targets"] as JsonArray ?? []).Select(id => id!.ToString()).Distinct(StringComparer.Ordinal).ToArray();
+                reviewed.Remove("priorConcerns");
+                var projection = PlanningBusinessProjection.Build(state, global, offset, end - offset, prior, targets, symbols);
+                if (!JsonNode.DeepEquals(reviewed, projection)) continue;
             }
             // The previous measured span is a packing hint only. Allow
             // growth when the next declarations have smaller interfaces.
@@ -82,7 +90,7 @@ public sealed partial class HybridWorkflowPlanner
         {
             var context = PlanningBusinessProjection.Build(state, global, offset, take, prior, outstanding, symbols);
             var proposal = ReviewRequest(state, global, context);
-            if (take == 1 || context["actions"]!.AsArray().Count <= 1 || PlanningTokenThresholds.OptimizationAdvisory(state.Request))
+            if (take == 1 || context["actions"]!.AsArray().Count <= 1)
                 return proposal;
             var request = proposal.Request;
             var prepared = PlanningModelCalls.PrepareRequest(state, purpose, request.Prompt, request.StructuredOutputSchema!.AsObject());

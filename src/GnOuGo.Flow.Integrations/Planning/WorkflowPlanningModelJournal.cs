@@ -73,7 +73,7 @@ internal sealed class WorkflowPlanningModelJournal(StepExecutionContext context,
                 throw new WorkflowRuntimeException("MODEL_METADATA_CAPTURE_UNAVAILABLE", "Historical model metadata was not captured. New dispatch is blocked; exact completed receipts and accounting remain available.");
             if (!journaled || !await HttpJournal(request).HasSuccessfulResponseAsync(ct))
                 await ModelRequestAdmission.ValidateAsync(request, capturedModel?.Capabilities ?? context.Engine.LLMCapabilities ?? context.Engine.LLMClient as ILLMCapabilityResolver,
-                    PlanningConstructionInputPolicy.EffectiveLimit(planning, request), "planning", ct, PlanningTokenThresholds.Advisory(planning));
+                    PlanningConstructionInputPolicy.EffectiveLimit(planning, request), "planning", ct);
             if (reserved is null)
             {
                 var saved = await records.UpsertAsync(Requests, planning.TenantId, key, JsonSerializer.Serialize(request, PlanningJsonContext.Default.LLMRequest), WorkflowPlanningRuntimeFactory.Author, ct);

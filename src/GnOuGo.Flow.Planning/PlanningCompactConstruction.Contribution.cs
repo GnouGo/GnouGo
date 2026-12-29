@@ -57,7 +57,7 @@ internal static partial class PlanningCompactConstruction
         if (NavigationRequested(state, purpose, field))
             return Skip("requested_navigation");
 
-        var budget = PlanningConstructionPhasePolicies.Resolve(state.Request, PlanningConstruction.DraftPurpose);
+        var budget = PlanningConstructionInputPolicy.ForPresentation(state.Request, PlanningConstruction.DraftPurpose);
         trace.Limit = budget.MaxInputTokens;
         var scope = selected?.Scope ?? construction.OpenScopes.Single();
         directory = discovery ? null : new ImplementationDirectory(state);
@@ -264,7 +264,7 @@ internal static partial class PlanningCompactConstruction
                 ValueSemantics + " " + RecursiveTaskBudgetGuidance(state) + " " + PlanningConditionGroups.Guidance + controls;
             // The complete measured request decides whether the navigation
             // alternatives fit. History length and clause count carry no authority.
-            if (!bindingOnly && operations.Count == known.Count)
+            if (operations.Count == known.Count && (!bindingOnly || !operationsOnly || recentInterfaces is null))
             {
                 var menu = InspectOrStage("combined_budget");
                 if (menu.StructuredOutputSchema?["properties"]?[field]?["anyOf"] is JsonArray)
@@ -278,8 +278,34 @@ internal static partial class PlanningCompactConstruction
                     var schema = menu.StructuredOutputSchema.DeepClone().AsObject();
                     schema["properties"]![field]!["anyOf"]!.AsArray().Insert(0, branch.DeepClone());
                     var guidance = menu.Prompt[..menu.Prompt.LastIndexOf('\n')];
-                    var extra = guidance.Contains(ValueSemantics, StringComparison.Ordinal)
-                        ? instructions.Replace(ValueSemantics, "", StringComparison.Ordinal) : instructions;
+                    var extra = bindingOnly ? prefix + "Preserve exact bindings and cleanup. Choose a step for omitted actions." :
+                        guidance.Contains(ValueSemantics, StringComparison.Ordinal) ? instructions.Replace(ValueSemantics, "", StringComparison.Ordinal) : instructions;
+                    if (bindingOnly && operationsOnly)
+                    {
+                        guidance = "Select required producers and cleanup with the consumer. Inspect exact evidence or contribute. Preserve permissions, constraints and results. ";
+                        // An inspected description may already be included verbatim
+                        // in the exact operation supplied beside this menu.
+                        if (combined["evidence"] is JsonObject observed)
+                            foreach (var pair in observed.ToArray())
+                                if (pair.Key.StartsWith("description:", StringComparison.Ordinal) &&
+                                    pair.Value?["id"]?.ToString() is { } id && views.TryGetValue(id, out var view) &&
+                                    JsonNode.DeepEquals(pair.Value["version"], view["version"]) &&
+                                    pair.Value["text"]?.ToString() is { } text && view["description"]?.ToString()?.Contains(text, StringComparison.Ordinal) == true &&
+                                    !CurrentPrerequisiteAddresses(state).Contains(pair.Key)) observed.Remove(pair.Key);
+                    }
+                    if (bindingOnly && operationsOnly && combined["evidence"] is JsonObject evidencePages)
+                    {
+                        foreach (var operation in combined["operations"]!.AsArray().OfType<JsonObject>())
+                        {
+                            var ports = evidencePages.Select(p => p.Value).OfType<JsonObject>().Where(p =>
+                                p["direction"]?.ToString() == "/output" && JsonNode.DeepEquals(p["hash"], operation["hash"]))
+                                .SelectMany(p => p["items"] as JsonArray ?? []).ToArray();
+                            if (operation["outputs"] is JsonArray { Count: > 0 } rows &&
+                                rows.All(row => ports.Any(port => JsonNode.DeepEquals(port, row)))) operation.Remove("outputs");
+                        }
+                        foreach (var row in (combined["interfaces"] as JsonArray ?? []).OfType<JsonObject>())
+                            if (row["outputDirectory"] is not null) row.Remove("outputs");
+                    }
                     if (Admitted(schema, combined, guidance + "\n" + extra) is { } both)
                         return both;
                 }
@@ -297,6 +323,14 @@ internal static partial class PlanningCompactConstruction
             var action = new JsonObject { ["anyOf"] = new JsonArray(branch, navigate) };
             var focused = discovery ? PlanningSchemas.Object((field, action)) :
                 PlanningSchemas.Object(("baseHash", PlanningSchemas.Enum(step.BaseHash!)), (field, action));
+            if ((recentInterfaces is null || operations.Count > 1) && operations.Count == known.Count && !operationsOnly)
+            {
+                operationsOnly = bindingOnly;
+                bindingOnly = true;
+                continue;
+            }
+            if (operationsOnly && operations.Count > 1 && operations.Count == known.Count && recentInterfaces is not null)
+                return InspectOrStage("combined_budget");
             if (Admitted(focused, CompactSelectedProducerContractMetadata(primary.DeepClone().AsObject()), instructions + " Choose navigate for omitted inputs, other interfaces or actions.") is { } focusedRequest)
                 return focusedRequest;
             if (!operationsOnly && trace.MinimumTokens - trace.SchemaTokens < budget.MaxInputTokens)
@@ -477,7 +511,7 @@ internal static partial class PlanningCompactConstruction
         var request = Request(instructions, context, PlanningSchemas.Compact(schema, preserveDescriptions: true), ImplementationPurpose);
         var prepared = PlanningModelCalls.PrepareRequest(state, ImplementationPurpose, request.Prompt,
             request.StructuredOutputSchema!.AsObject(), state.Construction!.Limits.DraftOutputTokens);
-        return ModelRequestAdmission.EstimateTokens(prepared) <= PlanningConstructionPhasePolicies.Resolve(state.Request, ImplementationPurpose).MaxInputTokens &&
+        return ModelRequestAdmission.EstimateTokens(prepared) <= PlanningConstructionInputPolicy.ForPresentation(state.Request, ImplementationPurpose).MaxInputTokens &&
             PlanningContractValidation.ValidateSchema(prepared.StructuredOutputSchema!, strict: true).Count == 0
             ? request : navigation;
     }

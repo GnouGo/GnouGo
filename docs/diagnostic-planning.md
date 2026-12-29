@@ -20,6 +20,12 @@ choice. The `Diagnostic` launch profile is a compatible alias. Use the automatic
 opened window: a separately opened browser may not have its operator cookie.
 Ordinary planning without that cookie remains available in Strict mode.
 
+All newly dispatched planning requests, including diagnostic ones, must fit
+7,999 estimated input tokens (23,229 serialized bytes with the current estimator).
+Smaller diagnostic optimization targets still produce warnings. The physical
+model context and enforced deployment limits remain independent. An indivisible
+oversized request stops before provider dispatch.
+
 Local startup opens a loopback browser, exchanges a five-minute single-use fragment
 token for an eight-hour HttpOnly, SameSite=Strict protected cookie, and removes the
 token from browser history. Tokens never enter HTTP URLs or application logs.

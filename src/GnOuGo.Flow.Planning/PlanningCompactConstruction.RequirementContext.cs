@@ -24,8 +24,7 @@ internal static partial class PlanningCompactConstruction
             state.Requirements!.Outcomes.All(requirement => compact.RequirementSources.ContainsKey(requirement.Id)) &&
             string.Concat(compact.Sources.Where(source => source.Kind is "requirement" or "global").Select(source => source.Text)) == originals[0].Text)
         {
-            if (PlanningTokenThresholds.OptimizationAdvisory(state.Request) ||
-                FitsIntentLimit())
+            if (FitsIntentLimit())
                 return state.Requirements.Outcomes.Select(requirement => requirement.Id).ToHashSet(StringComparer.Ordinal);
 
             bool FitsIntentLimit()

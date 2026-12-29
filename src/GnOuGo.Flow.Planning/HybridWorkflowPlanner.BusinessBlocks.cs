@@ -329,8 +329,8 @@ public sealed partial class HybridWorkflowPlanner
         // A whole-task finding has no structural diagnostic path. For a
         // tentative invocation offer the same bounded input edit as for an
         // accepted invocation, instead of regenerating its entire fragment.
-        if (paths.Count == 0 && global && candidate.AuthorizedPaths is null &&
-            targets.All(id => candidate.TaskIds.Contains(id, StringComparer.Ordinal) &&
+        if (paths.Count == 0 && global &&
+            targets.All(id => !accepted.Tasks.ContainsKey(id) && candidate.TaskIds.Contains(id, StringComparer.Ordinal) &&
                 current.Tasks.TryGetValue(id, out var site) && site.Task.Kind is "operation" or "call" && site.Task.Inputs.Count > 0))
             paths.AddRange(targets.Select(id => "/tasks/" + id + "/inputs"));
         if (paths.Count == 0) return;

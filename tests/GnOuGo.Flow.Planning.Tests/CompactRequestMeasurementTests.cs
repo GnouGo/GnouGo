@@ -186,10 +186,10 @@ public sealed class CompactRequestMeasurementTests
     [InlineData("construction_intent", 6000)]
     [InlineData("construction_select", 6000)]
     [InlineData("construction_discovery", 6000)]
-    [InlineData("construction_draft", 16000)]
-    [InlineData("replan", 16000)]
-    [InlineData("construction_local_judge", 8000)]
-    [InlineData("construction_global_judge", 8000)]
+    [InlineData("construction_draft", 7999)]
+    [InlineData("replan", 7999)]
+    [InlineData("construction_local_judge", 7999)]
+    [InlineData("construction_global_judge", 7999)]
     public void CapturedCompactPhaseLimitsCannotBeRaisedByGeneralAllowance(string phase, int expected)
     {
         var request = CompactRequest();
