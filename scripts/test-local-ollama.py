@@ -1,0 +1,142 @@
+"""Offline regression checks for the opt-in Ollama harness. Requires jsonschema."""
+import io
+import json
+from pathlib import Path
+import runpy
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+runner = runpy.run_path(str(Path(__file__).with_name("run-local-ollama.py")))
+native = runner["native"]
+
+
+class LocalProbes(unittest.TestCase):
+    def test_strict_contract_and_answer_are_distinct(self):
+        check = native["check"]
+        self.assertEqual(dict(schemaValid=True, correct=False), check("cold", '{"total":43}', []))
+        for bad in ('{"total":42,"other":0}', '{"total":true}', '{"total":"42"}', '{'):
+            self.assertFalse(check("warm", bad, [])["schemaValid"])
+        self.assertTrue(check("nested", json.dumps(native["EXPECTED"]), [])["correct"])
+        self.assertFalse(check("nested", '{"items":[{"kind":"bad","total":42}],"note":null}', [])["schemaValid"])
+        links = json.dumps(native["LINKS"])
+        self.assertTrue(check("recursive", links, [])["correct"])
+        self.assertTrue(runner["validate"](links, native["CHAIN"]))
+        for invalid in ("null", '{"value":1,"next":0}', '{"value":true,"next":null}'):
+            self.assertFalse(check("recursive", invalid, [])["schemaValid"])
+        self.assertTrue(runner["validate"](json.dumps(native["EXPECTED"]), native["NESTED"]))
+        self.assertFalse(runner["validate"]('{"count":3}', native["SIMPLE"]))
+        self.assertIsNone(runner["validate"]("42", {"$ref": "https://example.invalid/never"}))
+
+    def test_pins_and_named_levels_must_be_observed(self):
+        identity = dict(model=native["MODELS"][0], digest="one")
+        rows = [identity] + [dict(name=name, correct=True, done_reason="stop",
+                               loaded=[dict(context_length=32768, digest="one")])
+                           for name in ("cold", "warm", "nested", "nonstream")]
+        rows.append(dict(name="limit", done_reason="length"))
+        with TemporaryDirectory() as folder:
+            file = Path(folder) / "probe.jsonl"
+            file.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+            runner["qualify"](identity, file)
+            with self.assertRaises(ValueError):
+                runner["qualify"](dict(identity, digest="two"), file)
+            with self.assertRaises(ValueError):
+                runner["qualify"](identity, file, phased=True)
+
+    def test_never_dispatch_to_unverified_deployment(self):
+        with patch.dict(native["deployment"].__globals__, api=Mock(return_value={"cloud": {"disabled": False}})):
+            for model in (*native["MODELS"], "remote"):
+                with self.assertRaises(ValueError):
+                    native["deployment"](model)
+
+
+class Relay(unittest.TestCase):
+    def request(self, **changes):
+        request = dict(model=native["MODELS"][0], stream=True, think=False, format=native["SIMPLE"],
+                       options=dict(num_ctx=32768, num_predict=256))
+        request.update(changes)
+        body = json.dumps(request).encode()
+        instance = runner["Observer"].__new__(runner["Observer"])
+        instance.rfile, instance.wfile = io.BytesIO(body), io.BytesIO()
+        instance.headers = {"Content-Length": str(len(body)), "Authorization": "Bearer ephemeral"}
+        instance.path = "/api/chat"
+        instance.server = self.relay
+        for method in ("send_error", "send_response", "send_header", "end_headers"):
+            setattr(instance, method, Mock())
+        return instance
+
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        info = dict(model=native["MODELS"][0], digest="one")
+        self.relay = Mock(info=info, path=Path(folder.name), calls=[], token="ephemeral", blocked=False, phased=False)
+        self.connection = Mock()
+        scoped = patch.dict(native, deployment=Mock(return_value=info), connect=Mock(return_value=self.connection))
+        scoped.start()
+        self.addCleanup(scoped.stop)
+
+    def test_endpoint_model_context_and_tools_are_confined(self):
+        wrong_path = self.request()
+        wrong_path.path = "/api/pull"
+        no_key = self.request()
+        no_key.headers.pop("Authorization")
+        for request in (no_key, wrong_path, self.request(model="remote"), self.request(think=True),
+                        self.request(think="high"), self.request(tools=["no"]), self.request(stream=False),
+                        self.request(options=dict(num_ctx=32768, num_predict=8193)),
+                        self.request(options=dict(num_ctx=65536, num_predict=1))):
+            request.do_POST()
+            request.send_error.assert_called_once_with(403)
+        self.assertEqual(self.relay.calls, [])
+        self.connection.request.assert_not_called()
+
+    def respond(self, rows):
+        response = Mock(status=200)
+        lines = [(json.dumps(row) + "\n").encode() for row in rows]
+        response.__iter__ = Mock(return_value=iter(lines))
+        self.connection.getresponse.return_value = response
+        request = self.request()
+        request.do_POST()
+        self.assertEqual(b"".join(lines), request.wfile.getvalue())
+        self.connection.request.assert_called_once()
+        self.assertNotIn("ephemeral", str(self.connection.request.call_args))
+        return self.relay.calls[0]
+
+    def test_length_even_if_json_parses(self):
+        call = self.respond([dict(message=dict(thinking="hidden")), dict(message=dict(content='{"total":42}')),
+                             dict(done=True, done_reason="length", eval_count=256)])
+        self.assertTrue(call["truncated"])
+        self.assertTrue(call["schemaValid"])
+        self.assertIsNotNone(call["firstTokenMs"])
+        self.assertNotIn("hidden", (self.relay.path / "calls.jsonl").read_text())
+
+    def test_changed_tag_is_refused_before_network_send(self):
+        native["deployment"].return_value = dict(self.relay.info, digest="changed")
+        request = self.request()
+        request.do_POST()
+        request.send_error.assert_called_once_with(403)
+        self.connection.request.assert_not_called()
+
+    def test_client_disconnect_preserves_missing_usage_and_blocks_retry(self):
+        response = Mock(status=200)
+        response.__iter__ = Mock(return_value=iter([b'{"done":true,"eval_count":2}\n']))
+        self.connection.getresponse.return_value = response
+        request = self.request()
+        request.wfile = Mock()
+        request.wfile.write.side_effect = BrokenPipeError()
+        request.do_POST()
+        self.assertTrue(self.relay.blocked)
+        self.assertEqual(self.relay.calls[0]["deliveryError"], "BrokenPipeError")
+        self.assertNotIn("eval_count", self.relay.calls[0])
+        self.request().do_POST()
+        self.connection.request.assert_called_once()
+
+    def test_unfinished_delivery_blocks_further_dispatch(self):
+        call = self.respond([dict(message=dict(content="{"))])
+        self.assertIsNone(call["schemaValid"])
+        self.assertTrue(self.relay.blocked)
+        self.request().do_POST()
+        self.connection.request.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()

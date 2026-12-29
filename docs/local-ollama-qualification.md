@@ -2,12 +2,11 @@
 
 ## Current evidence
 
-The Mac used for offline validation has an arm64 M5 Pro, 48 GiB of unified memory,
-.NET 11.0.100 and the Ollama 0.40.26 CLI. The installed distribution includes
-Metal/MLX libraries. No server, model pull, generation, live browser session or
-business campaign is part of the validation. The active backend, memory fit,
-latency, available thinking values and schema fidelity of both model builds remain
-unknown. Local pricing needs an explicit declaration under the existing budget rules.
+See the [local planning measurements](evidence/planner-convergence/mac-ollama.md)
+for the authorized run, model identities, native controls, planning outcomes and
+limitations. The [offline validation](evidence/planner-convergence/mac-offline.md)
+is independent. Passing native schema checks cannot establish that the generated
+plan implements a request.
 
 The native client writes a complete schema to `format`, keeps temperature and
 positive context/output limits under `options`, and requires a complete native
@@ -94,9 +93,70 @@ fixture needs explicitly authorized capacity above the ordinary 64 calls or
    trials without silently substituting a provider. Require real business review,
    approval and independent verification for a success.
 
+## Run opt-in local planning trials
+
+Use the repository root on macOS, with a working .NET SDK, Python 3 and the
+two model tags already installed. Use a dedicated loopback Ollama server as
+above. Native probes explicitly unload these two tags for cold starts. Keep
+the machine awake. The scripts do not install or persist provider settings.
+
+```sh
+umask 077
+export TMPDIR="$(cd -P "${TMPDIR:-/tmp}" && pwd -P)/"
+q="$PWD/artifacts/local-planner"
+mkdir -p "$q"
+python3 -m venv "$q/venv"
+"$q/venv/bin/python" -m pip install jsonschema==4.23.0
+"$q/venv/bin/python" scripts/test-local-ollama.py
+dotnet build tests/GnOuGo.Agent.Planning.Benchmark -c Release -m:1 -warnaserror
+python3 scripts/prepare-local-ollama.py > "$q/manifest.json"
+python3 scripts/probe-local-ollama.py qwen4:35b-a3b-nvfp4 "$q/q4-native.jsonl"
+python3 scripts/probe-local-ollama.py qwen3.6:35b "$q/q36-native.jsonl"
+"$q/venv/bin/python" scripts/run-local-ollama.py "$q/paired" \
+  --cases amazon deckcraft code-local sum-1 sum-5 sum-10 sum-20 sum-50 sum-100 sum-250 sum-500
+python3 scripts/prepare-local-ollama.py --records "$q/paired/records.jsonl"
+```
+
+The Python driver checks cloud status, native results and the exact installed
+model digest. It creates a new Server process, private home, workspace and
+databases per trial. A single-use credential protects the local measurement
+relay. The relay forwards the unmodified chat body to port 11434, checks the
+model, context, reasoning, output ceiling, streaming and absence of native tool
+calls, and never forwards the credential. Only counters and fingerprints enter
+the export. Keep the private run directories and Server logs out of source control.
+The independent Python validator resolves local schema references only.
+
+The Server uses a protected local operator session and the ordinary planning
+endpoint. Finite host budgets, enforced session limits, strict phase limits and
+one transport attempt remain active. The deployment allocates 24,576 input
+and 8,192 output tokens inside a 32,768-token window. The separate planner
+ceiling is 7,999 estimated input tokens. Verified local inference has zero
+marginal provider fees. Hardware and energy are excluded. The relay stops
+forwarding after an incomplete delivery. Inspect the retained run before any
+further work. Never reuse trial directories or replay uncertain attempts.
+
+The harness stops at a waiting or terminal state. It has no execution grant.
+Only metadata discovery and the local host agent-name lookup are available.
+Amazon and SlimFaas use the benchmark's filtered local MCP catalogs. The
+presentation case exercises intent and planning without a DeckCraft CLI.
+Keep the qualified DeckCraft binary, review inputs, live observations and
+artifact-bound approval as separate prerequisites for delivery. An unexecuted
+plan has no independently verified obligations or observed execution time.
+
+Use `--models qwen4:35b-a3b-nvfp4` or `--models qwen3.6:35b` to run a
+subset, and `--cold-only` for one trial per case. For a separate experiment,
+`--phased` requires successful native low and high probes. It selects off for
+navigation, low for drafts and local review, and high for explicit replan and
+global review. Add `--navigation-low` to that experiment to request low from
+the first navigation call. Keep these profiles apart from the off baseline
+in the scorer.
+The default paired order alternates model order between cases. If running
+model batches instead, report the order and possible cache and thermal effects.
+
 ## Score local evidence
 
-For each trial run `python3 scripts/sample-ollama-macos.py --seconds 3600`
+The driver samples memory automatically. For a manual trial run
+`python3 scripts/sample-ollama-macos.py --seconds 3600`
 in a separate terminal and redirect its JSON lines to a run-specific local
 file. Stop with Ctrl-C at the end of the trial. The final row contains peak
 sampled RSS, the raw pressure levels seen and peak system swap usage. The sampler

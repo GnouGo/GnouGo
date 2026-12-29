@@ -12,6 +12,12 @@ using GnOuGo.KeyVault.Core.Services;
 using GnOuGo.Planning.Examples;
 using GnOuGo.Workspace;
 
+if (args is ["--local-ollama-qualification"])
+{
+    await LocalOllamaQualification.RunAsync();
+    return;
+}
+
 if (args.FirstOrDefault() == "--scenario-report")
 {
     if (args.Length < 2) throw new ArgumentException("Supply at least one exported run JSON file.");

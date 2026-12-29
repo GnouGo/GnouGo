@@ -1,0 +1,186 @@
+"""Run opt-in protected GnOuGo planning trials against two locally qualified Qwen builds."""
+import argparse
+import hashlib
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+import os
+from pathlib import Path
+import runpy
+import secrets
+import subprocess
+import threading
+import time
+
+import jsonschema
+from referencing import Registry
+
+ROOT = Path(__file__).resolve().parents[1]
+BENCH = "GnOuGo.Agent.Planning.Benchmark"
+PROGRAM = ROOT / "tests" / BENCH / "bin/Release/net11.0" / BENCH
+native = runpy.run_path(str(ROOT / "scripts/probe-local-ollama.py"))
+prepare = runpy.run_path(str(ROOT / "scripts/prepare-local-ollama.py"))
+
+
+def append(path, record):
+    with path.open("a", encoding="utf-8") as file:
+        print(json.dumps(record), file=file, flush=True)
+        os.fsync(file.fileno())
+
+
+def validate(text, schema):
+    try:
+        # Keep references local, including when a schema is malformed.
+        validator = jsonschema.validators.validator_for(schema)(schema, registry=Registry())
+        return validator.is_valid(json.loads(text))
+    except (ValueError, jsonschema.ValidationError):
+        return False
+    except Exception:
+        return None
+
+
+class Observer(BaseHTTPRequestHandler):
+    """Single-use loopback relay. Never forwards credentials, URLs or custom headers."""
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        relay = self.server
+        if self.path != "/api/chat" or not secrets.compare_digest(
+                self.headers.get("Authorization", ""), "Bearer " + relay.token):
+            return self.send_error(403)
+        length = int(self.headers.get("Content-Length", 0))
+        if not 0 < length < 1000000:
+            return self.send_error(413)
+        payload = self.rfile.read(length)
+        body = json.loads(payload)
+        options = body.get("options", {})
+        if (relay.blocked or len(relay.calls) >= 64 or body.get("model") != relay.info["model"]
+                or (body.get("think") is not False and not (relay.phased and body.get("think") in ("low", "high")))
+                or body.get("stream") is not True
+                or options.get("num_ctx") != 32768 or not 1 <= options.get("num_predict", 0) <= 8192
+                or body.get("tools") or not isinstance(body.get("format"), dict)
+                or native["deployment"](body["model"])["digest"] != relay.info["digest"]):
+            append(relay.path / "refused.jsonl", dict(options=options, stream=body.get("stream"),
+                   think=body.get("think"), formatType=type(body.get("format")).__name__))
+            return self.send_error(403)
+        relay.blocked = True
+        call = dict(stage="planning", sha256=hashlib.sha256(payload).hexdigest(),
+                    firstTokenMs=None, schemaValid=None, truncated=None, options=options, think=body["think"])
+        relay.calls.append(call)
+        append(relay.path / "dispatch.jsonl", call)
+        connection = native["connect"]()
+        started = time.monotonic()
+        try:
+            connection.request("POST", "/api/chat", payload, {"Content-Type": "application/json"})
+            response = connection.getresponse()
+            call["http"] = response.status
+            self.send_response(response.status)
+            self.send_header("Content-Type", response.getheader("Content-Type", "application/x-ndjson"))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            content = []
+            for line in response:
+                self.wfile.write(line)
+                row = json.loads(line)
+                message = row.get("message", {})
+                if call["firstTokenMs"] is None and (message.get("thinking") or message.get("content")):
+                    call["firstTokenMs"] = round((time.monotonic() - started) * 1000)
+                content.append(message.get("content", ""))
+                if row.get("done") is True:
+                    call.update({key: row.get(key) for key in native["COUNTERS"]})
+                    call["truncated"] = row.get("done_reason") == "length"
+                    call["schemaValid"] = validate("".join(content), body["format"])
+                    relay.blocked = False
+        except (BrokenPipeError, ConnectionResetError, TimeoutError) as error:
+            relay.blocked = True
+            call["deliveryError"] = type(error).__name__
+        finally:
+            connection.close()
+            call["elapsedMs"] = round((time.monotonic() - started) * 1000)
+            append(relay.path / "calls.jsonl", call)
+
+
+def qualify(info, probes, phased=False):
+    data = [json.loads(line) for line in probes.read_text().splitlines()]
+    checks = {r["name"]: r for r in data if "name" in r}
+    required = ["cold", "warm", "nested", "nonstream"]
+    if phased:
+        required += ["thinking-low", "thinking-high"]
+    loaded = checks.get("warm", {}).get("loaded", [])
+    if (info != data[0] or len(loaded) != 1 or loaded[0].get("digest") != info["digest"]
+            or loaded[0].get("context_length") != 32768
+            or checks.get("limit", {}).get("done_reason") != "length"
+            or any(checks.get(k, {}).get("correct") is not True or
+                   checks[k].get("done_reason") != "stop" for k in required)):
+        raise ValueError("Native deployment checks did not pass")
+
+
+def run(test, prompt, path, probes, phased=False, navigation_low=False):
+    model = test["model"]
+    info = native["deployment"](model)
+    qualify(info, probes, phased)
+    path.mkdir(mode=0o700)
+    if test["start"] == "cold":
+        native["unload"]()
+    elif [item["digest"] for item in native["api"]("ps")["models"]] != [info["digest"]]:
+        raise ValueError("Warm start requires the preceding model in memory")
+    task = dict(test, phased=phased, navigationLow=navigation_low, digest=info["digest"], version=info["version"],
+                promptHash=hashlib.sha256(prompt.encode()).hexdigest())
+    append(path / "trial.jsonl", task)
+    with HTTPServer(("127.0.0.1", 0), Observer) as relay:
+        relay.info, relay.path, relay.token = info, path, secrets.token_hex(32)
+        relay.blocked, relay.calls, relay.phased = False, [], phased
+        thread = threading.Thread(target=relay.serve_forever)
+        thread.start()
+        try:
+            payload = dict(root=str(ROOT), model=model, case=test["case"], phased=phased,
+                           navigationLow=navigation_low, prompt=prompt, port=relay.server_port, token=relay.token)
+            env = {k: os.environ[k] for k in ("PATH", "TMPDIR", "DOTNET_ROOT", "LANG") if k in os.environ}
+            env.update(HOME=str(path), NO_PROXY="*", DOTNET_CLI_TELEMETRY_OPTOUT="1")
+            (path / "Desktop").mkdir()
+            with native["Memory"]() as memory, (path / "host.log").open("x") as log:
+                subprocess.run([PROGRAM, "--local-ollama-qualification"], cwd=path, input=json.dumps(payload),
+                               text=True, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+        finally:
+            relay.shutdown()
+            thread.join()
+    record = dict(task, **json.loads((path / "result.json").read_text()), **memory.report(),
+                  calls=relay.calls, approved=False, executed=False, independentlyVerified=False,
+                  obligationsSatisfied=None, publicResults=0, executionMs=None)
+    append(path.parent / "records.jsonl", record)
+    print(json.dumps({key: record[key] for key in ("case", "model", "start", "status", "modelCalls",
+                                                   "diagnostics", "planningMs")}), flush=True)
+    if relay.blocked or (path / "refused.jsonl").exists() or not relay.calls:
+        raise RuntimeError("Inspect local admission or incomplete delivery before continuing")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--cases", nargs="+", required=True)
+    parser.add_argument("--models", nargs="+", choices=native["MODELS"], default=native["MODELS"])
+    parser.add_argument("--cold-only", action="store_true")
+    parser.add_argument("--phased", action="store_true", help="Require native low and high levels verified by probes")
+    parser.add_argument("--navigation-low", action="store_true", help="Also enable low for navigation in phased trials")
+    args = parser.parse_args()
+    if args.navigation_low and not args.phased:
+        parser.error("--navigation-low requires --phased")
+    os.umask(0o077)
+    directory = args.directory.resolve()
+    directory.mkdir(exist_ok=True)
+    plan = prepare["manifest"]()
+    prompts = {c["case"]: c["naturalTemplate"].replace("{run}", "workflows/local-qualification") for c in plan["cases"]}
+    if not set(args.cases) <= prompts.keys():
+        parser.error("Choose cases from the prepared manifest")
+    for test in plan["runOrder"]:
+        model, case = test["model"], test["case"]
+        if case not in args.cases or model not in args.models or args.cold_only and test["start"] == "warm":
+            continue
+        name = "q4" if model == native["MODELS"][0] else "q36"
+        path = directory / (case + "-" + name + "-" + test["start"])
+        run(test, prompts[case], path, directory.parent / (name + "-native.jsonl"),
+            args.phased, args.navigation_low)
+
+
+if __name__ == "__main__":
+    main()
