@@ -8,6 +8,7 @@ internal static class PlanningBusinessReviewPresentation
 {
     internal const string FieldReferenceGuide = "An action or scope field containing only presentedAt has the exact value at that JSON Pointer in this request. Evaluate it at the referring action or scope. Its own evidence address still identifies the producer.";
     internal const string ValueRows = "Each actions row [position, id, left, operator, right] is a distinct value task with a recorded result in valueScope. Its id also identifies its evidence. A string operand reads that task's result port. A number is a literal. Check every ordered dependency and the public return.";
+    internal const string ValueEvidence = "In evidence only, a valueStep row [id, objective, left, operator, right] is a preserved value task in /root tasks. A string operand reads the named result port of that producer. Numbers are literals. Its only output is result. There are no explicit dependsOn entries or child scopes.";
     internal const string RowGuide = "In actions, each array is a separate invocation of the preceding full action. Its first entry replaces id and evidence. Remaining entries replace output source IDs in argument order. A zero refers to the immediately preceding invocation. All other fields, including ports, scope and failure behavior, are identical.";
     private static readonly string[] ReviewSections = ["actions", "scopes"];
     private static readonly string[] ReviewFields = ["arguments", "outputs", "result", "ports", "requires", "condition", "items", "instruction", "meaning", "inputMeaning", "outputMeaning"];
@@ -36,6 +37,7 @@ internal static class PlanningBusinessReviewPresentation
         var rows = context["actions"] as JsonArray;
         if (rows is not null && ShareValueRows(rows, context)) guide += "\n" + ValueRows;
         else if (rows is not null && ShareActions(rows)) guide += "\n" + RowGuide;
+        if (context["evidence"] is JsonObject evidence && ShareValueEvidence(evidence)) guide += "\n" + ValueEvidence;
         var prefix = instructions + "\n" + guide;
         var compact = prefix + "\n" + PlanningJsonTransport.Prompt(context);
         var compactSize = JsonEncodedText.Encode(compact).EncodedUtf8Bytes.Length;
@@ -75,6 +77,52 @@ internal static class PlanningBusinessReviewPresentation
         context["valueScope"] = scope.DeepClone();
         context["actions"] = rows;
         return true;
+    }
+
+    // Retained evidence can span earlier pages. Preserve the actual IDs,
+    // objectives and operand references even when absent from this action page.
+    internal static bool ShareValueEvidence(JsonObject evidence)
+    {
+        if (evidence.Any(pair => pair.Value is JsonObject item && item.ContainsKey("valueStep"))) return false;
+        var changed = false;
+        foreach (var (address, value) in evidence.ToArray())
+        {
+            if (value is not JsonObject task || task["preserveStep"] is not JsonValue ||
+                task["outputs"] is not JsonArray { Count: 1 } outputs || outputs[0] is not JsonObject output ||
+                output["value"] is not JsonObject formula || formula["items"] is not JsonArray { Count: 2 } operands ||
+                operands[0] is not JsonObject left || operands[1] is not JsonObject right) continue;
+            var row = new JsonArray(task["id"]?.DeepClone(), task["objective"]?.DeepClone(),
+                (left["number"] ?? left["source"])?.DeepClone(), formula["text"]?.DeepClone(),
+                (right["number"] ?? right["source"])?.DeepClone());
+            if (!JsonNode.DeepEquals(task, ExpandValueEvidence(row))) continue;
+            evidence[address] = new JsonObject { ["valueStep"] = row };
+            changed = true;
+        }
+        return changed;
+    }
+
+    private static JsonObject ExpandValueEvidence(JsonArray row)
+    {
+        static JsonObject Operand(JsonNode? value) => value is JsonValue scalar && scalar.TryGetValue<string>(out var source)
+            ? new() { ["kind"] = "output", ["source"] = source, ["port"] = "result" }
+            : new() { ["kind"] = "number", ["number"] = value?.DeepClone() };
+        return new JsonObject
+        {
+            ["id"] = row[0]?.DeepClone(), ["preserveStep"] = true, ["objective"] = row[1]?.DeepClone(),
+            ["kind"] = "value", ["dependsOn"] = new JsonArray(), ["scopes"] = new JsonArray(), ["scope"] = "/root", ["phase"] = "tasks",
+            ["outputs"] = new JsonArray(new JsonObject { ["name"] = "result", ["value"] = new JsonObject
+            {
+                ["kind"] = "arithmetic", ["text"] = row[3]?.DeepClone(), ["items"] = new JsonArray(Operand(row[2]), Operand(row[4]))
+            } })
+        };
+    }
+
+    internal static void RestoreValueEvidence(JsonObject context)
+    {
+        if (context["evidence"] is not JsonObject evidence) throw new PlanningConflictException("Missing retained value evidence.");
+        foreach (var (key, value) in evidence.ToArray())
+            if (value is JsonObject { Count: 1 } entry && entry["valueStep"] is JsonArray { Count: 5 } row)
+                evidence[key] = ExpandValueEvidence(row);
     }
 
     private static int Position(JsonObject context, int index) =>

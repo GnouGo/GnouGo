@@ -189,4 +189,31 @@ public sealed class CompactDecisionWireTests
         Assert.Equal(66, positions[^1]!.GetValue<int>());
         Assert.Equal(last["actions"]!.AsArray().Select(a => a!["id"]!.ToString()), positions.Select(n => $"v{n}"));
     }
+
+    [Fact]
+    public void RetainedEvidenceFromEarlierPagesRoundTripsWithoutDroppingDependencies()
+    {
+        var evidence = new JsonObject();
+        for (var i = 1; i <= 30; i++)
+            evidence[$"e_{i}"] = new JsonObject
+            {
+                ["id"] = $"v_{i}", ["objective"] = $"subtract {i}", ["kind"] = "value", ["preserveStep"] = true,
+                ["scope"] = "/root", ["phase"] = "tasks", ["scopes"] = new JsonArray(), ["dependsOn"] = new JsonArray(),
+                ["outputs"] = new JsonArray(new JsonObject { ["name"] = "result", ["value"] = new JsonObject
+                {
+                    ["kind"] = "arithmetic", ["text"] = "subtract", ["items"] = new JsonArray(
+                        new JsonObject { ["kind"] = "output", ["source"] = $"v_{i - 1}", ["port"] = "result" },
+                        new JsonObject { ["kind"] = "number", ["number"] = i })
+                } })
+            };
+        evidence["e_30"]!["dependsOn"] = new JsonArray("guard");
+        var original = evidence.DeepClone();
+        Assert.True(PlanningBusinessReviewPresentation.ShareValueEvidence(evidence));
+        Assert.True(evidence.ToJsonString().Length < original.ToJsonString().Length / 2);
+        Assert.True(JsonNode.DeepEquals(original["e_30"], evidence["e_30"]));
+        PlanningBusinessReviewPresentation.RestoreValueEvidence(new JsonObject { ["evidence"] = evidence });
+        Assert.True(JsonNode.DeepEquals(original, evidence));
+        evidence["foreign"] = new JsonObject { ["valueStep"] = new JsonArray("unrelated") };
+        Assert.False(PlanningBusinessReviewPresentation.ShareValueEvidence(evidence));
+    }
 }
