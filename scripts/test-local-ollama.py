@@ -1,4 +1,5 @@
 """Offline regression checks for the opt-in Ollama harness. Requires jsonschema."""
+from collections import Counter
 import io
 import json
 from pathlib import Path
@@ -67,6 +68,18 @@ class ContentFreeComparison(unittest.TestCase):
         calls = [c for r in records for c in self.report["requests"]("baseline", r)]
         self.assertEqual({"construction_intent"}, {c["phase"] for c in calls if c["repeat"]})
         self.assertFalse(any("sha256" in c or "prompt" in c or "response" in c for c in calls))
+
+    def test_frozen_phase_and_failure_distribution(self):
+        records = list(self.report["historical"]())
+        self.assertFalse(any(r["planGenerated"] != "False" or int(r["tasks"]) for r in records))
+        self.assertEqual(Counter(construction_intent=143, construction_select=12, construction_implementation=68,
+                                 construction_draft=7, replan=2, construction_local_judge=1),
+                         Counter(c["phase"] for r in records for c in r["calls"]))
+        self.assertEqual(16, sum("CONSTRUCTION_SOURCE_COVERAGE" in r["diagnostics"] for r in records))
+        self.assertEqual(12, sum("PROPOSAL_ACTION_INVALID" in r["diagnostics"] for r in records))
+        shares = [100 * int(r["lastSchemaEstimate"]) / int(r["rejectedEstimate"]) for r in records
+                  if r["rejectedEstimate"] and r["lastSchemaEstimate"] and r["phase"] in ("construction_draft", "replanning")]
+        self.assertEqual((9, 52.0, 77.6), (len(shares), round(min(shares), 1), round(max(shares), 1)))
 
     def test_invalid_schema_precedes_input_refusal_even_when_oversized(self):
         record = next(r for r in self.report["historical"]() if r["rejectedEstimate"])
