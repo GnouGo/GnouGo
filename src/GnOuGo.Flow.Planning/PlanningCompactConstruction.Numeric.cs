@@ -38,7 +38,7 @@ internal static partial class PlanningCompactConstruction
         if (remaining is <= 0) return null;
         var batch = Math.Min(remaining ?? maximum, maximum);
         var extent = remaining is null
-            ? $"Supply at most {maximum} operations. Set finish true only if the last result satisfies the entire original."
+            ? $"Supply only the next 1 to {maximum} operations. Longer sequences continue over as many fragments as needed. Set finish true only if the last result satisfies the entire original."
             : $"Choose contribute to supply exactly {batch} operations at positions {(accepted?.Count ?? 0) + 1} through {(accepted?.Count ?? 0) + batch}. " +
                 (remaining > batch ? "The host will request the next fragment." : "This claims completion and returns the last result.");
         if (remaining is not null) context["declaredSteps"] = block.ExactSteps;

@@ -161,4 +161,32 @@ public sealed class CompactDecisionWireTests
         Assert.Equal(1, actions[0]!["outputs"]![0]!["value"]![2]![0]![1]!.GetValue<int>());
         Assert.Equal("a", actions[1]!["outputs"]![0]!["value"]![2]![0]![1]!.GetValue<string>());
     }
+
+    [Fact]
+    public async Task OrderedSpansKeepAbsolutePositionsAcrossSupportingReadsAndComposition()
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        state.Construction!.Candidate!.Extension.Complete = true;
+        var plan = state.Construction.Candidate.Plan;
+        plan.Root.Tasks.Clear();
+        for (var index = 1; index <= 66; index++)
+            plan.Root.Tasks.Add(new() { Id = $"v{index}", Kind = "value", Objective = "Multiply", PreserveStep = true,
+                Outputs = [new("result", new() { Kind = "arithmetic", Text = "multiply", Items = [
+                    index == 1 ? new() { Kind = "number", Number = 1 } : new() { Kind = "output", Source = $"v{index - 1}", Port = "result" },
+                    new() { Kind = "number", Number = 2 }] })] });
+        plan.Root.Outputs = [new("balance", new() { Kind = "output", Source = "v66", Port = "result" })];
+        Assert.Equal(3, PlanningCompactConstruction.RequiredReviewCalls(state));
+        var (first, request) = HybridWorkflowPlanner.CreateConstructionReviewRequest(state, true);
+        Assert.Contains("Tasks 33 through 66 exist on later pages", request.Prompt);
+        Assert.Equal(32, first["verification"]!["end"]!.GetValue<int>());
+        Assert.Null(first["verification"]!["composition"]);
+        Assert.Contains(first["actions"]!.AsArray(), item => item!["id"]!.ToString() == "v66");
+        var last = PlanningBusinessProjection.Build(state, true, 64, 32, "receipt");
+        var positions = last["verification"]!["positions"]!.AsArray();
+        Assert.Equal(66, last["verification"]!["composition"]![0]!["count"]!.GetValue<int>());
+        Assert.Equal(1, positions[0]!.GetValue<int>());
+        Assert.Equal(66, positions[^1]!.GetValue<int>());
+        Assert.Equal(last["actions"]!.AsArray().Select(a => a!["id"]!.ToString()), positions.Select(n => $"v{n}"));
+    }
 }

@@ -23,7 +23,7 @@ internal static partial class PlanningCompactConstruction
                 row["purpose"]?.ToString() == PlanningConstruction.GlobalPurpose &&
                 row["candidateHash"]?.ToString() == candidate.Hash)?["context"]?["verification"] is JsonObject window)
             remaining = window["total"]!.GetValue<int>() - window["end"]!.GetValue<int>();
-        var global = 1 + Math.Max(0, remaining - 1) / PlanningBusinessProjection.ReviewPageSize;
+        var global = 1 + Math.Max(0, remaining - 1) / PlanningBusinessProjection.ReviewPageSize(state);
         return candidate is { Extension.Complete: false, BusinessReviewed: false } &&
             HybridWorkflowPlanner.NeedsBusinessReview(state, candidate) ? global + 1 : global;
     }

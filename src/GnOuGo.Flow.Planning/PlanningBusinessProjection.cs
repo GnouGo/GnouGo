@@ -8,7 +8,12 @@ namespace GnOuGo.Flow.Planning;
 // and contains neither a generated outline nor technical contract schema trees.
 internal static class PlanningBusinessProjection
 {
-    internal const int ReviewPageSize = 160;
+    // A compact table can fit many more declarations than a reviewer can
+    // reliably audit in one response. Bound both the projection and reservation.
+    internal static int ReviewPageSize(PlanningSession state) =>
+        PlanningSessionCreation.CompactWire(state) && (state.Construction?.Candidate?.Plan ?? state.Plan)?.Root.Tasks
+            is { Count: > 0 } tasks && tasks.All(task => task.PreserveStep) ? 32 : 160;
+
     internal static JsonObject Build(PlanningSession state, bool global, int offset = 0, int take = int.MaxValue, string? prior = null,
         IReadOnlyList<string>? outstandingTargets = null, TaskPlanSymbols? symbols = null)
     {
@@ -114,6 +119,11 @@ internal static class PlanningBusinessProjection
             // Review each binding at its consumer with its actual producer.
             // Include the adjacent declaration even for a missing/wrong edge.
             if (offset > 0) selected.Add(ordered[offset - 1]);
+            // Keep the concrete caller result beside its binding on every
+            // page of an ordered value chain, even before its primary review.
+            if (global && plan.Root.Outputs is [{ Value: { Kind: "output", Source: { } sourceId } }] &&
+                symbols.Tasks.TryGetValue(sourceId, out var producerTask) && producerTask.Task.PreserveStep)
+                selected.Add(sourceId);
             if (end == ordered.Length)
             {
                 selected.Add(ordered[0]);
@@ -205,6 +215,9 @@ internal static class PlanningBusinessProjection
             .ToLookup(capability => TaskOperations.Id(capability), StringComparer.Ordinal);
         var actions = new JsonArray(symbols.Tasks.Where(pair => selected.Contains(pair.Key))
             .Select(pair => (JsonNode)Action(pair.Value.Task, pair.Value.Scope.Path, consumed, indexedContracts)).ToArray());
+        if (verification is not null && global && actions.Count > 0 && actions.All(a => a?["runtimeResult"] is not null))
+            verification["positions"] = new JsonArray(symbols.Tasks.Keys.Select((id, i) => (id, i))
+                .Where(pair => selected.Contains(pair.id)).Select(pair => (JsonNode?)JsonValue.Create(pair.i + 1)).ToArray());
         // Applicable original interface obligations need their actual declarations,
         // even when the candidate omits the required consumer. A complete interface
         // claim also exposes unexpected declarations; neither grants group access.

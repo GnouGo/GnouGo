@@ -68,7 +68,7 @@ internal static class PlanningBusinessReviewPresentation
                 formula[2] is not JsonArray { Count: 2 } operands ||
                 operands[0] is not JsonArray { Count: >= 2 } left || operands[1] is not JsonArray { Count: >= 2 } right)
                 return false;
-            var row = new JsonArray(rows.Count + 1, item["id"]?.DeepClone(), left[1]?.DeepClone(), formula[1]?.DeepClone(), right[1]?.DeepClone());
+            var row = new JsonArray(Position(context, rows.Count), item["id"]?.DeepClone(), left[1]?.DeepClone(), formula[1]?.DeepClone(), right[1]?.DeepClone());
             if (!JsonNode.DeepEquals(action, ExpandValueRow(row, scope))) return false;
             rows.Add((JsonNode)row);
         }
@@ -76,6 +76,9 @@ internal static class PlanningBusinessReviewPresentation
         context["actions"] = rows;
         return true;
     }
+
+    private static int Position(JsonObject context, int index) =>
+        context["verification"]?["positions"]?[index]?.GetValue<int>() ?? index + 1;
 
     private static JsonObject ExpandValueRow(JsonArray row, JsonNode scope)
     {
@@ -96,7 +99,7 @@ internal static class PlanningBusinessReviewPresentation
             throw new PlanningConflictException("The ordered value actions lost their scope.");
         for (var index = 0; index < rows.Count; index++)
         {
-            if (rows[index] is not JsonArray { Count: 5 } row || row[0]?.GetValue<int>() != index + 1)
+            if (rows[index] is not JsonArray { Count: 5 } row || row[0]?.GetValue<int>() != Position(context, index))
                 throw new PlanningConflictException("The ordered value actions lost their positions.");
             rows[index] = ExpandValueRow(row, scope);
         }

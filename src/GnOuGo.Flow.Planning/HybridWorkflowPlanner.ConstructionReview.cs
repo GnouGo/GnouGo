@@ -49,7 +49,8 @@ public sealed partial class HybridWorkflowPlanner
         var purpose = global ? PlanningConstruction.GlobalPurpose : PlanningConstruction.LocalPurpose;
         var limit = PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose);
         var offset = 0;
-        var batch = PlanningBusinessProjection.ReviewPageSize;
+        var pageSize = PlanningBusinessProjection.ReviewPageSize(state);
+        var batch = pageSize;
         var symbols = new TaskPlanSymbols(candidate.Plan);
         string? prior = null;
         // A receipt advances only its own contiguous span. A corrected flat
@@ -79,7 +80,7 @@ public sealed partial class HybridWorkflowPlanner
             }
             // The previous measured span is a packing hint only. Allow
             // growth when the next declarations have smaller interfaces.
-            batch = Math.Clamp(2 * (end - offset), 1, PlanningBusinessProjection.ReviewPageSize);
+            batch = Math.Clamp(2 * (end - offset), 1, pageSize);
             offset = end;
             prior = ReceiptLink(row);
         }
@@ -114,13 +115,33 @@ public sealed partial class HybridWorkflowPlanner
         var instructions = global ? PlanningPromptPresentation.PresentDeliveryChannelGuidance(BusinessReviewInstructions) : BusinessReviewInstructions;
         if (PlanningSessionCreation.CompactWire(state) && context["actions"] is JsonArray { Count: > 0 } actions &&
             actions.All(action => action?["runtimeResult"]?.ToString() == "distinct step with recorded output"))
-            instructions += "\nCheck the actual starting literal separately from the first operand. A fixed sequence may use explicit literals for known positions. Verify every operator, operand and link against the original. publicOutputs are actual caller returns. Cite the first concrete mismatch concisely.";
+            instructions += "\nCheck the actual starting literal separately from the first operand when present. A fixed sequence may use explicit literals for known positions. Verify every operator, operand and link against the original. publicOutputs are actual caller returns. Cite the first concrete mismatch concisely." +
+                (context["verification"]?["positions"] is null ? "" :
+                " positions gives each visible action's one-based position in the full order. Additional rows outside the assigned span are supporting evidence. Prior ok receipts cover earlier spans. Do not list the rows in your verdict.");
         if (context["verification"] is JsonObject window)
             instructions += "\nReview the ordered span [offset,end) from first through last and its connections. Supporting actions may repeat. " +
                 "Check bindings including public returns from these producers, effects, order, guards, failure and cleanup against all applicable originals. " +
                 (window["tallies"] is null ? "" : "Each tally covers all declarations sharing the scope, phase, kind, operation and group of action at. It appears once, with the first such action. readsPrevious counts actual reads of the immediately previous declaration. ") +
                 (window["composition"] is null ? "An ok verifies only this span. Defer whole-workflow closure to composition." :
                 "Now check composition and delivery across the verified spans. Counts cover declarations, not executions. readsPrevious counts tasks reading the immediately preceding declaration. Reject incompatible totals, connections or paths. Request evidence for uncertain interactions.");
+        if (context["verification"] is JsonObject page && page["positions"] is JsonArray)
+        {
+            var start = page["offset"]!.GetValue<int>() + 1;
+            var end = page["end"]!.GetValue<int>();
+            var total = page["total"]!.GetValue<int>();
+            if (end < total && candidate.Plan.Root.Tasks.All(task => task.PreserveStep) &&
+                candidate.Plan.Groups.Count + candidate.Plan.Root.Always.Count == 0)
+                instructions = """
+                    Review just the assigned part of the ordered value sequence against every applicable original and global restriction.
+                    Check its starting value, each actual operand, operator, order and previous-result binding, including the boundary with supporting rows. Known positions can be literal numbers. Each value task has a distinct recorded output. Check any failure handling and prohibited effects. Labels and claims are not evidence.
+                    Other pages are reviewed separately. The host checks complete linked coverage before the final composition review of the workflow, its total count, delivery and caller returns. This intermediate verdict cannot certify the whole workflow or authorize execution.
+                    Use ok for a correct assigned part. Use needs_change only for a demonstrated defect here, citing exact obligations and affected targets. Use needs_context with offered addresses for necessary missing evidence about this part. Give a concise reason.
+                    """;
+            instructions = $"Full plan contains {total} tasks. This page audits positions {start} through {end} inclusive. " +
+                (end < total ? $"Tasks {end + 1} through {total} exist on later pages. Defer their checks and the final return to those pages. " :
+                    "Include composition with all earlier reviewed pages. ") +
+                "Only a subset is shown in actions and scope task lists. A hidden position is not a missing task.\n" + instructions;
+        }
         if (context["claims"]?["completeBlock"]?.GetValue<bool>() == true)
             instructions += "\nThe candidate claims this entire business block is complete. Trace each of its success criteria on the applicable paths. " +
                 "Use needs_change when a required effect or caller return belonging to this block is deferred to an open scope. " +
