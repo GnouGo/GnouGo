@@ -43,7 +43,7 @@ public sealed partial class EncryptedWorkflowRunStore
     private FileStream? TryOwner(string tenant, string id)
     {
         try { return OpenLock(tenant, id, "owner"); }
-        catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33 or 11) { return null; }
+        catch (IOException ex) when (FileLockContention.IsBusy(ex)) { return null; }
     }
 
     private bool IsExpired(string tenant, string id, OwnerRetention? retention, bool acquiring)

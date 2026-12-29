@@ -17,7 +17,7 @@ public sealed partial class WorkflowPlanningRuntimeFactory
         Directory.CreateDirectory(leaseDirectory);
         var path = Path.Combine(leaseDirectory, PlanningGraphCompiler.Fingerprint(tenant + "\n" + id) + ".lock");
         try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-        catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33 or 11) { return null; }
+        catch (IOException ex) when (FileLockContention.IsBusy(ex)) { return null; }
     }
 
     public async Task<bool> AvailableAsync(string tenant, string id, OwnerRetention? policy, CancellationToken ct)
