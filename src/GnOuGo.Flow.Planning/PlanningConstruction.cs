@@ -8,8 +8,9 @@ namespace GnOuGo.Flow.Planning;
 internal static partial class PlanningConstruction
 {
     internal const string DraftPurpose = "construction_draft", LocalPurpose = "construction_local_judge", GlobalPurpose = "construction_global_judge";
-    internal static string Hash(TaskPlan? plan) => PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan));
-    internal static TaskPlan Clone(TaskPlan plan) => JsonSerializer.Deserialize(JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan), PlanningJsonContext.Default.TaskPlan)!;
+    internal static string Hash(TaskPlan? plan) => Convert.ToHexStringLower(
+        System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(plan, PlanningJsonContext.Default.TaskPlan)));
+    internal static TaskPlan Clone(TaskPlan plan) => JsonSerializer.Deserialize(JsonSerializer.SerializeToUtf8Bytes(plan, PlanningJsonContext.Default.TaskPlan), PlanningJsonContext.Default.TaskPlan)!;
     internal static TaskPlan InitialPlan(PlanningSession state) => new() { Inputs = state.Requirements?.Inputs?.ToList() ?? [] };
     internal static JsonNode? Node<T>(T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type) => JsonSerializer.SerializeToNode(value, type);
 

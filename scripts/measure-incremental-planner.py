@@ -405,12 +405,13 @@ def comparison(before, after):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("name", choices=("before", "after", "compare", "scale", "compare-scale"))
+    parser.add_argument("--directory", type=Path, default=Path("artifacts/local-planner"), help="Keep comparisons in a separate capture directory")
     parser.add_argument("--baseline", type=Path, help="Match every case of a previous scale TRX")
     parser.add_argument("--summarize", action="store_true", help="use the saved TRX without executing tests")
     parser.add_argument("--probes", type=Path, help="detailed console log of the six separate presentation/navigation probes")
     parser.add_argument("--observations", type=Path, help="optional matched TRX with additional state observations")
     args = parser.parse_args()
-    directory = Path("artifacts/local-planner")
+    directory = args.directory
     directory.mkdir(parents=True, exist_ok=True)
     if args.name == "compare-scale":
         captures = [score(directory / (name + ".trx")) for name in ("initial500", "scale")]

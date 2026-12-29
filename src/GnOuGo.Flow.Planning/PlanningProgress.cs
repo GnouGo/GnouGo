@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Expressions;
+using GnOuGo.Flow.Core.Runtime;
 using GnOuGo.Flow.Core.Planning;
 
 namespace GnOuGo.Flow.Planning;
@@ -625,7 +626,39 @@ internal static class PlanningProgress
     private static string OriginalIdentity(string text) => "supplied_original:" + Hash(JsonValue.Create(text));
 
     private static JsonArray Strings(IEnumerable<string> values) => new(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
-    private static string Hash(JsonNode? value) => PlanningGraphCompiler.Fingerprint(PlanningJsonTransport.Canonical(value)?.ToJsonString() ?? "null");
+    // Stream canonical JSON once. Materializing a sorted clone and a UTF-16
+    // string for every producer previously copied each nested binding twice.
+    internal static string Hash(JsonNode? value)
+    {
+        var bytes = new System.Buffers.ArrayBufferWriter<byte>(512);
+        using var writer = new Utf8JsonWriter(bytes);
+        Write(value);
+        writer.Flush();
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes.WrittenSpan));
+
+        void Write(JsonNode? node)
+        {
+            switch (node)
+            {
+                case JsonObject obj:
+                    writer.WriteStartObject();
+                    foreach (var pair in obj.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+                    {
+                        writer.WritePropertyName(pair.Key);
+                        Write(pair.Value);
+                    }
+                    writer.WriteEndObject();
+                    break;
+                case JsonArray array:
+                    writer.WriteStartArray();
+                    foreach (var item in array) Write(item);
+                    writer.WriteEndArray();
+                    break;
+                case null: writer.WriteNullValue(); break;
+                default: node.WriteTo(writer); break;
+            }
+        }
+    }
     private sealed class Behavior(TaskPlan plan, IEnumerable<string> openScopes)
     {
         private readonly TaskPlanSymbols _symbols = new(plan);
@@ -712,9 +745,14 @@ internal static class PlanningProgress
         internal JsonNode? Value(TaskValue? value)
         {
             if (value is null) return null;
-            var node = JsonSerializer.SerializeToNode(value, PlanningJsonContext.Default.TaskValue)!.AsObject();
-            if (value.Kind is "output" or "present" && value.Source is { } source) node["source"] = TaskIdentity(source);
-            node["items"] = new JsonArray(value.Items.Select(Value).ToArray()); node["members"] = Outputs(value.Members);
+            var node = new JsonObject
+            {
+                ["kind"] = value.Kind, ["text"] = value.Text, ["number"] = value.NumberToken?.DeepClone(),
+                ["boolean"] = value.Boolean, ["port"] = value.Port, ["predicate"] = value.Predicate,
+                ["source"] = value.Kind is "output" or "present" && value.Source is { } source ? TaskIdentity(source) : value.Source,
+                ["items"] = new JsonArray(value.Items.Select(Value).ToArray()), ["members"] = Outputs(value.Members)
+            };
+            if (value.SelectedFields is not null) node["selectedFields"] = value.SelectedFields.DeepClone();
             return node;
         }
 
