@@ -69,6 +69,20 @@ public sealed class PlanningSourceFragmentsTests
         Assert.Throws<PlanningConflictException>(() => PlanningSourceFragments.Resolve(page, issued, [], last));
     }
 
+    [Fact]
+    public void RepeatedPenultimateEndpointNeverOffersTheReservedSuffixAsAPrefix()
+    {
+        var (page, issued) = Page("one two three");
+        var prefix = new JsonArray(new JsonObject { ["through"] = 2 }, new JsonObject { ["through"] = 2 });
+        var error = Assert.Throws<PlanningResponseException>(() =>
+            PlanningSourceFragments.Resolve(page, issued, prefix, new JsonObject { ["kind"] = "global" }));
+        var diagnostic = Assert.Single(error.Diagnostics);
+        Assert.Equal("CONSTRUCTION_SOURCE_COVERAGE", diagnostic.Code);
+        Assert.Contains("Remove clause 2", diagnostic.Message);
+        Assert.Contains("fragment 3 in remainder", diagnostic.Message);
+        Assert.DoesNotContain("3..3", diagnostic.Message);
+    }
+
     private static (PlanningConstructionSource, JsonObject) Page(string text)
     {
         var page = new PlanningConstructionSource { Id = "revision:1:8", Text = text, Kind = "revision_page",

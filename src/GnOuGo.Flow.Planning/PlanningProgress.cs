@@ -261,7 +261,13 @@ internal static class PlanningProgress
             var ends = clauses.OfType<JsonObject>().Select(c => c["through"]).OfType<JsonValue>()
                 .Where(v => v.TryGetValue<int>(out _)).Select(v => v.GetValue<int>()).ToList();
             feedback["lastEndpoints"] = new JsonArray(ends.TakeLast(6).Select(n => (JsonNode?)JsonValue.Create(n)).ToArray());
-            if (ends.Count > 0 && ends[^1] < finalEndpoint) feedback["firstMissing"] = ends[^1] + 1;
+            if (intent["remainder"] is not null)
+            {
+                feedback.Remove("lastRequiredEndpoint");
+                feedback["lastPrefixEndpointAllowed"] = finalEndpoint - 1;
+                feedback["suffixClassifiedBy"] = "remainder";
+            }
+            else if (ends.Count > 0 && ends[^1] < finalEndpoint) feedback["firstMissing"] = ends[^1] + 1;
         }
         return feedback;
     }

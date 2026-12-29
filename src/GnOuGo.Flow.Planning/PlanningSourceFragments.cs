@@ -63,9 +63,11 @@ internal static class PlanningSourceFragments
         {
             var clause = clauses[i]!.AsObject();
             var end = clause["through"]?.GetValue<int>() ?? 0;
-            if (end < next || end > fragments.Count)
-                PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", $"/clauses/{i}/through",
-                    $"Rejected endpoint {end}. The next uncovered fragment is {next}. Choose {next}..{fragments.Count} in increasing order.");
+            var maximum = remainder is not null && i < clauses.Count - 1 ? parts.Length - 1 : parts.Length;
+            if (end < next || end > maximum)
+                PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", $"/clauses/{i}/through", next > maximum
+                    ? $"Rejected endpoint {end}. Remove clause {i + 1} and later prefix clauses. Classify fragment {next} in remainder."
+                    : $"Rejected endpoint {end}. The next uncovered fragment is {next}. Choose {next}..{maximum} in increasing order.");
             var text = new StringBuilder();
             while (next <= end) text.Append(parts[next++ - 1]);
             clause.Remove("through");
