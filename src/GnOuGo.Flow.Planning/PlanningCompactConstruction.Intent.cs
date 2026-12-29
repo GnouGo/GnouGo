@@ -59,12 +59,24 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
-    private static LLMRequest SimpleIntent(JsonObject context)
+    private static LLMRequest SimpleIntent(JsonObject context, JsonArray fragments)
     {
+        // A count is a declaration about the source, never an inferred
+        // result. Offer every distinct positive literal, in source order.
+        // Language and meaning stay with the model. Detailed indexing remains
+        // available for worded or structured obligations.
+        var counts = new JsonArray();
+        var seen = new HashSet<int>();
+        foreach (var fragment in fragments)
+            if (int.TryParse(fragment![1]!.GetValue<string>().AsSpan().Trim(), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var value) && value > 0 && seen.Add(value))
+                counts.Add((JsonNode?)JsonValue.Create(value));
+        var count = counts.Count is > 0 and <= 32 ? new JsonObject { ["type"] = "integer", ["enum"] = counts } :
+            PlanningSchemas.Integer(1, int.MaxValue);
         JsonObject Scalars() => PlanningSchemas.Array(PlanningSchemas.Object(("name", Text(96)),
             ("type", PlanningSchemas.Enum("integer", "number", "boolean", "string"))), 0, 16);
         var block = PlanningSchemas.Object(("outputs", Scalars()),
-            ("exactSteps", PlanningSchemas.Nullable(PlanningSchemas.Integer(1, int.MaxValue))));
+            ("exactSteps", PlanningSchemas.Nullable(count)));
         var withInputs = PlanningSchemas.Object(("inputs", Scalars()), ("outputs", Scalars()));
         withInputs["properties"]!["inputs"]!["minItems"] = 1;
         var choices = new JsonArray(PlanningSchemas.Object(("singleBlock", block)),
@@ -72,8 +84,8 @@ internal static partial class PlanningCompactConstruction
             PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
         return Request("""
             Choose singleBlock for one self-contained business result, including many steps and restrictions on how to achieve that result. The host retains the complete original as objective and acceptance criteria.
-            For a fixed request use singleBlock. Copy the explicit count of individually recorded operations to exactSteps, even for one or a long sequence. Use null for external data, effects, missing facts or an unspecified count. A repeated operation belongs to one responsibility.
-            Use parameterizedBlock ONLY for required scalar parameters that the caller must supply later at runtime. Never request an input for information already given, an iteration index, a task count, a constant or an intermediate result.
+            For a fixed request use singleBlock. Choose the original count of individually recorded operations for exactSteps, even for one or a long sequence. Do not select an operand, position or starting value as the count. Use index for a count that cannot be expressed here. Use null for external data, effects, missing facts or an unspecified count. A repeated operation belongs to one responsibility.
+            Use parameterizedBlock for required scalar parameters that the caller supplies at runtime. A requested input without a fixed value must be declared. Never request an input for information already given, an iteration index, a task count, a constant or an intermediate result.
             Outputs are required named caller returns. Preserve exact names and scalar types. Delivery through a file or external effect needs no duplicate return.
             Constants and intermediate results are never caller inputs. Choose index to group independent obligations, classify crosscutting constraints, specify optional, nullable, structured, defaulted or constrained interfaces, or clarify missing facts. No tasks or implementation here.
             """, context, PlanningSchemas.Object(("intent", new JsonObject { ["anyOf"] = choices })), IntentPurpose);
@@ -156,7 +168,7 @@ internal static partial class PlanningCompactConstruction
                         detailed.StructuredOutputSchema!.AsObject())) <= limit)
                     {
                         context["sources"] = new JsonArray(Original(source));
-                        return SimpleIntent(context);
+                        return SimpleIntent(context, original[PlanningSourceFragments.Field]!.AsArray());
                     }
                     return detailed;
                 }

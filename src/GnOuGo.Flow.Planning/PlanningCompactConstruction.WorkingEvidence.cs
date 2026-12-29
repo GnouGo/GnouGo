@@ -23,7 +23,8 @@ internal static partial class PlanningCompactConstruction
         static bool ContractPage(string address) => address.StartsWith("schema-page:", StringComparison.Ordinal) ||
             address.StartsWith("port-page:", StringComparison.Ordinal) || address.StartsWith("description:", StringComparison.Ordinal);
         var readingPage = purpose == PlanningConstruction.DraftPurpose && construction.InspectedEvidenceWindow?.Any(ContractPage) == true;
-        if (!readingPage && !readingField && originals.Count <= 8 && ModelRequestAdmission.EstimateTokens(Encoding.UTF8.GetByteCount(originals.ToJsonString())) * 2 <=
+        var pageInspection = purpose == DiscoveryPurpose && PlanningSessionCreation.CompactWire(state);
+        if (!pageInspection && !readingPage && !readingField && originals.Count <= 8 && ModelRequestAdmission.EstimateTokens(Encoding.UTF8.GetByteCount(originals.ToJsonString())) * 2 <=
             PlanningConstructionInputPolicy.ForPresentation(state.Request, purpose).TargetInputTokens)
             return originals.DeepClone().AsObject();
         var compact = State(state);
@@ -52,7 +53,7 @@ internal static partial class PlanningCompactConstruction
         // A short list can contain a large archived original beside a live
         // interface or a chain of normative description pages. Preserve the
         // active directories and their selectable bindings in this decision.
-        if (originals.Count <= 8 && !(purpose == DiscoveryPurpose && PlanningSessionCreation.CompactWire(state)))
+        if (originals.Count <= 8 && !pageInspection)
             required.UnionWith(originals.Select(item => item.Key).Where(address =>
                 !address.StartsWith("original:", StringComparison.Ordinal) && !address.StartsWith("originalScope:", StringComparison.Ordinal) &&
                 !address.StartsWith("source:", StringComparison.Ordinal) && !address.StartsWith("requirement:", StringComparison.Ordinal) &&

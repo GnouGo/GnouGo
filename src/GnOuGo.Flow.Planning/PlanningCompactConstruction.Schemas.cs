@@ -66,7 +66,7 @@ internal static partial class PlanningCompactConstruction
                 OutputNames.Count: 0, DependencyTaskIds.Count: 0 } &&
             SelectedContracts(state).Single().ArtifactContract is null or { Consumes.Count: 0, Locations: null } &&
             EligibleContinuationAssociations(state).Length == 0 && CanReselectInitialDraft(state);
-        if (bindingOnly)
+        if (bindingOnly && !invocation)
         {
             // A smaller self-contained fragment still uses the shared typed
             // values, exact operation arguments and nested Boolean grammar.
@@ -97,6 +97,12 @@ internal static partial class PlanningCompactConstruction
                 values.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("output")),
                     ("source", PlanningSchemas.Enum(group.Select(input => input.Source!).Distinct(StringComparer.Ordinal).ToArray())),
                     ("port", group.Key is null ? PlanningSchemas.Type("null") : PlanningSchemas.Enum(group.Key))));
+            // Reuse the same compiler-owned expression shapes when a port can
+            // supply runtime values. Do not introduce arbitrary producer IDs.
+            if (inputs.Length > 0 || step.Inputs.Count > 0)
+                foreach (var shape in definitions["value"]!["anyOf"]!.AsArray())
+                    if (shape?["properties"]?["kind"]?["enum"]?[0]?.ToString() is "string_operation" or "array_length")
+                        values.Add(shape.DeepClone());
             definitions["value"] = new JsonObject { ["anyOf"] = values };
             definitions.Remove("binding");
         }

@@ -1281,6 +1281,10 @@ public sealed class CompactContractEvidenceFlowTests
         var schema = PlanningCompactConstruction.DraftSchema(state, out _, bindingOnly: true);
         var action = JsonNode.Parse("""{"extension":{"objective":"Read requested key","arguments":[{"name":"target","value":{"kind":"output","source":"producer","port":"key"}}]},"evidenceRequests":null,"reselectStep":null,"clarifications":null,"rollbackTask":null,"rollbackReason":null}""")!;
         Assert.Empty(PlanningModelCalls.ValidateResponseFindings(action, schema));
+        var composed = action.DeepClone();
+        composed["extension"]!["arguments"]![0]!["value"] = JsonNode.Parse(
+            """{"kind":"string_operation","text":"concat","items":[{"kind":"string","text":"ID"},{"kind":"output","source":"producer","port":"key"}]}""");
+        Assert.Empty(PlanningModelCalls.ValidateResponseFindings(composed, schema));
         action["extension"]!["arguments"]![0]!["value"]!["port"] = "other";
         Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(action, schema));
     }

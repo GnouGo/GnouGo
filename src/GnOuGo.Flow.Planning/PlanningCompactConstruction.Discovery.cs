@@ -409,14 +409,15 @@ internal static partial class PlanningCompactConstruction
         foreach (var (address, original) in state.Construction!.Evidence!)
         {
             if (original is not JsonObject page || presentation[address] is not JsonObject view) continue;
+            const int preview = 2;
             if (PlanningSessionCreation.CompactWire(state) && address.StartsWith("contract:", StringComparison.Ordinal) &&
                 ContractEvidenceCurrent(state, address, page) && page["outputs"] is JsonArray ports &&
-                ports.Count > ContractDirectoryPageSize && page["outputDirectory"] is JsonValue)
+                ports.Count > preview && page["outputDirectory"] is JsonValue)
             {
-                view["outputs"] = new JsonArray(ports.Take(ContractDirectoryPageSize).Select(port => port!.DeepClone()).ToArray());
-                view["outputsOmitted"] = ports.Count - ContractDirectoryPageSize;
+                view["outputs"] = new JsonArray(ports.Take(preview).Select(port => port!.DeepClone()).ToArray());
+                view["outputsOmitted"] = ports.Count - preview;
                 view["nextPorts"] = "port-page:" + address["contract:".Length..] + ":/output:" +
-                    ContractDirectoryPageSize.ToString(CultureInfo.InvariantCulture);
+                    preview.ToString(CultureInfo.InvariantCulture);
             }
             if (address.StartsWith("contract:", StringComparison.Ordinal) && page["outputCount"]?.ToString() == "0" &&
                 page["outputs"] is JsonArray { Count: 0 } && page["id"] is JsonValue contractId && page["version"] is JsonValue contractVersion &&

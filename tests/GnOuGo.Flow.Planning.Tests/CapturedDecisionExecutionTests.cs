@@ -83,6 +83,30 @@ public sealed class CapturedDecisionExecutionTests
         Assert.Equal(300, state.Request.Policy.MaxStepsTotal);
     }
 
+    [Theory]
+    [InlineData("Take 14 observations from 7 devices.", "[14,7]")]
+    [InlineData("Keep 1 measurement at position 1.", "[1]")]
+    [InlineData("Collect 31 records. Repeat 31 times for 2 periods.", "[31,2]")]
+    public async Task DeclaredCountIsAChoiceAmongSourceLiterals(string source, string domain)
+    {
+        var state = Capture(source);
+        var runtime = new TestRuntime
+        {
+            Respond = (request, _) =>
+            {
+                var schema = request.StructuredOutputSchema!;
+                var counts = schema["properties"]!["intent"]!["anyOf"]![0]!["properties"]!["singleBlock"]!
+                    ["properties"]!["exactSteps"]!["anyOf"]![0]!["enum"]!;
+                Assert.Equal(domain, counts.ToJsonString());
+                Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse(
+                    """{"intent":{"singleBlock":{"outputs":[],"exactSteps":2024803265}}}"""), schema));
+                return new() { Json = JsonNode.Parse("""{"intent":{"index":"detailed_interface"}}""") };
+            }
+        };
+        state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+        Assert.Null(PlanningCompactConstruction.CurrentBlock(state));
+    }
+
     private static TaskPlan Chain(int count)
     {
         var plan = new TaskPlan();
@@ -147,6 +171,42 @@ public sealed class CapturedDecisionExecutionTests
         tasks.Insert(index, original);
         original.Outputs[0] = new("result", new() { Kind = "number", Number = 42 });
         Assert.Null(PlanningBusinessProjection.RecordedSequence(plan));
+    }
+
+    [Fact]
+    public async Task OrderedReviewPricesTheCompleteNextReadAndRestoresEveryRetainedDeclaration()
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var candidate = state.Construction!.Candidate!;
+        candidate.Plan = Chain(500);
+        candidate.Extension.Complete = true;
+        candidate.Hash = PlanningConstruction.Hash(candidate.Plan);
+        const string purpose = PlanningConstruction.GlobalPurpose;
+        var (_, request) = HybridWorkflowPlanner.CreateConstructionReviewRequest(state, true);
+        var reads = request.StructuredOutputSchema!["properties"]!["decision"]!["anyOf"]!.AsArray()
+            .Single(branch => branch!["properties"]!["contextRequests"] is not null)!["properties"]!["contextRequests"]!;
+        Assert.Equal(1, reads["maxItems"]!.GetValue<int>());
+        var offered = reads["items"]!["enum"]!.AsArray().Select(id => id!.ToString()).Where(id => id.StartsWith("task:v", StringComparison.Ordinal)).ToArray();
+        Assert.True(offered.Length >= 8);
+        var captured = new List<long>();
+        foreach (var address in offered.Take(8))
+            PlanningConstruction.LoadEvidence(state, [address], followup: probe =>
+            {
+                var next = HybridWorkflowPlanner.CreateConstructionReviewRequest(probe, true).Request;
+                var wire = PlanningModelCalls.PrepareRequest(probe, purpose, next.Prompt, next.StructuredOutputSchema!.AsObject(),
+                    probe.Construction!.Limits.ReviewOutputTokens, null, out var map);
+                captured.Add(ModelRequestAdmission.EstimateTokens(wire));
+                var canonical = PlanningModelCalls.CanonicalEvidenceRequest(new()
+                    { Id = wire.ClientRequestId!, Request = wire, EvidenceAddresses = map });
+                var restored = PlanningRepairPatch.RequestContext(canonical);
+                Assert.Equal(captured.Count, restored["evidence"]!.AsObject().Count);
+                Assert.Equal(address[5..], restored["evidence"]![address]!["id"]!.ToString());
+                return wire;
+            }, purpose: purpose);
+        Assert.Equal(8, state.Construction.Evidence!.Count);
+        Assert.InRange(captured.Max(), 1, 7999);
+        TestContext.Current.TestOutputHelper!.WriteLine($"EVIDENCE reads={captured.Count} max={captured.Max()}");
     }
 
     [Fact]
