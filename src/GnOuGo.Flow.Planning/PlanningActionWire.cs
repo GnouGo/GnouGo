@@ -27,21 +27,11 @@ internal static class PlanningActionWire
                     branches.Remove(optional);
                 if (branches.Count == 1) value = branches[0]!.DeepClone().AsObject();
             }
-            // Preserve the portable ten-level limit. A payload that previously
-            // fitted at depth two gets the same depth in a local definition.
-            if (PlanningSchemaReferences.Walk(value, "", 0).Any(item => item.Path.Count(c => c == '/') >= 14))
-            {
-                var definitions = (schema["$defs"] ??= new JsonObject()).AsObject();
-                var key = "choice_" + action.Field;
-                while (definitions.ContainsKey(key)) key += "_";
-                definitions[key] = value;
-                value = PlanningSchemas.Ref(key);
-            }
-            var choice = PlanningSchemas.Object((action.Field, value));
+            var choice = PlanningSchemas.Object((action.Field, Payload(action.Field, value)));
             var companion = action.Field switch { "extension" => "commitments", "rollbackTask" => "rollbackReason", _ => null };
             if (companion is not null && fields[companion] is { } member)
             {
-                choice["properties"]![companion] = member.DeepClone();
+                choice["properties"]![companion] = Payload(companion, member.DeepClone().AsObject());
                 choice["required"]!.AsArray().Add((JsonNode)JsonValue.Create(companion)!);
             }
             alternatives.Add((JsonNode)choice);
@@ -51,6 +41,19 @@ internal static class PlanningActionWire
                 fields[key]?["type"]?.ToString() == "null") fields.Remove(key);
         fields[Field] = new JsonObject { ["anyOf"] = alternatives };
         RequireFields(schema, fields);
+
+        JsonObject Payload(string name, JsonObject value)
+        {
+            // root / choiceV1 / anyOf branch / payload starts at level four.
+            // Count schema edges, including each array item, independently of
+            // the number of segments in the corresponding JSON Pointer.
+            if (!PlanningSchemaReferences.Walk(value, "", 4, minimumDepth: 11).Any()) return value;
+            var definitions = (schema["$defs"] ??= new JsonObject()).AsObject();
+            var key = "choice_" + name;
+            while (definitions.ContainsKey(key)) key += "_";
+            definitions[key] = value;
+            return PlanningSchemas.Ref(key);
+        }
     }
 
     private static void RequireFields(JsonObject schema, JsonObject fields) =>
@@ -69,7 +72,9 @@ internal static class PlanningActionWire
                 var member = pair.Value!;
                 if (member["$ref"]?.ToString() is { } path && path.StartsWith("#/$defs/choice_", StringComparison.Ordinal))
                     member = schema["$defs"]![path[8..]]!;
-                fields.Add(pair.Key, PlanningSchemas.Nullable(member.DeepClone().AsObject()));
+                // Companions retained their original nullability in the choice.
+                var restored = member.DeepClone().AsObject();
+                fields.Add(pair.Key, pair.Key is "commitments" or "rollbackReason" ? restored : PlanningSchemas.Nullable(restored));
             }
         RequireFields(schema.AsObject(), fields);
         return schema;

@@ -216,4 +216,40 @@ public sealed class CompactDecisionWireTests
         evidence["foreign"] = new JsonObject { ["valueStep"] = new JsonArray("unrelated") };
         Assert.False(PlanningBusinessReviewPresentation.ShareValueEvidence(evidence));
     }
+
+    [Theory]
+    [InlineData("conditional")]
+    [InlineData("group")]
+    [InlineData("foreach")]
+    [InlineData("parallel")]
+    [InlineData("sequence")]
+    public async Task ControlDraftChoicesStayWithinTheProviderNestingLimit(string kind)
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        state.Construction!.Candidate = null;
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var step = state.Construction.Compact!.CurrentStep!;
+        step.Kind = kind;
+        step.CloseRequirementIds = [];
+        var draft = PlanningConstruction.DraftRequest(state, false);
+        var issued = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.DraftPurpose, draft.Prompt, draft.StructuredOutputSchema!.AsObject());
+        Assert.Empty(PlanningContractValidation.ValidateSchema(issued.StructuredOutputSchema!, true));
+    }
+
+    [Fact]
+    public void NestedArrayActionUsesAReferenceToPreserveTheOriginalStrictDepth()
+    {
+        var deep = PlanningSchemas.String();
+        for (var index = 0; index < 7; index++) deep = PlanningSchemas.Array(deep, 1, 2);
+        var schema = PlanningSchemas.Object(("extension", PlanningSchemas.Nullable(deep)),
+            ("commitments", PlanningSchemas.Nullable(deep.DeepClone().AsObject())),
+            ("reselectStep", PlanningSchemas.Nullable(PlanningSchemas.String())));
+        Assert.Empty(PlanningContractValidation.ValidateSchema(schema, true));
+        var original = schema["properties"]!.DeepClone();
+        PlanningActionWire.Project(schema);
+        Assert.Empty(PlanningContractValidation.ValidateSchema(schema, true));
+        Assert.NotNull(schema["$defs"]?["choice_extension"]);
+        Assert.NotNull(schema["$defs"]?["choice_commitments"]);
+        Assert.True(JsonNode.DeepEquals(original, PlanningActionWire.CanonicalSchema(schema)["properties"]));
+    }
 }

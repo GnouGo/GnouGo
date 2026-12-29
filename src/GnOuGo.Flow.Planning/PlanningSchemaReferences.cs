@@ -103,10 +103,10 @@ internal static class PlanningSchemaReferences
     internal static IEnumerable<(string Path, JsonObject Schema)> Entries(PlanningCapability capability)
         => Walk(capability.InputSchema, "/input", 0).Concat(Walk(capability.OutputSchema, "/output", 0));
 
-    internal static IEnumerable<(string Path, JsonObject Schema)> Walk(JsonObject schema, string path, int depth)
+    internal static IEnumerable<(string Path, JsonObject Schema)> Walk(JsonObject schema, string path, int depth, int minimumDepth = 0)
     {
         if (depth > 32) yield break;
-        yield return (path, schema);
+        if (depth >= minimumDepth) yield return (path, schema);
         foreach (var (keyword, child) in schema.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             var childPath = path + "/" + Escape(keyword);
@@ -114,16 +114,16 @@ internal static class PlanningSchemaReferences
             {
                 foreach (var property in map.OrderBy(p => p.Key, StringComparer.Ordinal))
                     if (property.Value is JsonObject target)
-                        foreach (var entry in Walk(target, childPath + "/" + Escape(property.Key), depth + 1)) yield return entry;
+                        foreach (var entry in Walk(target, childPath + "/" + Escape(property.Key), depth + 1, minimumDepth)) yield return entry;
             }
             else if (child is JsonArray array && Arrays.Contains(keyword))
             {
                 for (var i = 0; i < array.Count; i++)
                     if (array[i] is JsonObject target)
-                        foreach (var entry in Walk(target, childPath + "/" + i, depth + 1)) yield return entry;
+                        foreach (var entry in Walk(target, childPath + "/" + i, depth + 1, minimumDepth)) yield return entry;
             }
             else if (child is JsonObject target && Children.Contains(keyword))
-                foreach (var entry in Walk(target, childPath, depth + 1)) yield return entry;
+                foreach (var entry in Walk(target, childPath, depth + 1, minimumDepth)) yield return entry;
         }
     }
 }
