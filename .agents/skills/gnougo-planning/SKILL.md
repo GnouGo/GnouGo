@@ -5,6 +5,8 @@ description: Develop or review GnOuGo workflow planning, TaskPlan compilation, s
 
 # Planning
 
+Follow [Git checkout safety](../../../AGENTS.md#git-checkout-safety). Use the same main checkout for all agents, never another worktree, clone or parallel copy. Preserve local changes.
+
 Build one incremental semantic TaskPlan through the existing coordinator, compiler and execution engine. Keep production behavior generic; business scenario expectations belong in independent benchmark oracles.
 
 ## Authority and progression
