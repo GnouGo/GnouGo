@@ -146,6 +146,9 @@ public sealed class PlanningConstructionBlock
     public List<string> ExpectedResults { get; set; } = [];
     public List<PlanningConstructionBlockDependency> Dependencies { get; set; } = [];
     public List<string> SuccessCriteria { get; set; } = [];
+    /// <summary>Model-selected extent of an explicitly counted sequence, subject to original-source review.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? ExactSteps { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<long>? AnswerRevisions { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

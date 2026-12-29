@@ -63,6 +63,7 @@ internal static partial class PlanningCompactConstruction
                 { ["resultId"] = dependency.ResultId, ["reason"] = dependency.Reason }).ToArray()),
             ["successCriteria"] = List(block.SuccessCriteria)
         };
+        if (block.ExactSteps is { } count) context["declaredSteps"] = count;
         if (block.AnswerRevisions is not { Count: > 0 } revisions) return context;
         var pages = State(state).Sources.Where(source => source.Kind == "answer_page" && revisions.Any(revision =>
             source.Id.StartsWith(FormattableString.Invariant($"answer:{revision}:"), StringComparison.Ordinal)));

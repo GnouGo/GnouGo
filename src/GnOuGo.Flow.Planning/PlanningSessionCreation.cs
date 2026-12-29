@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
 
 namespace GnOuGo.Flow.Planning;
@@ -32,9 +33,10 @@ internal static class PlanningSessionCreation
         state.Construction.Compact ??= new();
         state.Construction.Compact.Blocks ??= [];
         options.TryAdd("business_selection_contract", 2);
-        // Configured deployments share one wire protocol. Unbound runtime
-        // adapters and restored sessions retain their existing contract.
-        if (options["generator"]?["model"] is not null) options[WireVersion] = 1;
+        // A generator name alone is not a negotiated provider contract.
+        // Capture at deployment binding, before the first durable checkpoint.
+        if (options["model_capacity"] is JsonObject && options["generator"]?["model"] is not null)
+            options[WireVersion] = 1;
         state.Construction.Limits.MaxNonProductiveModelCalls ??= 6;
         var policy = state.Construction.Limits.PhasePolicy ?? PlanningConstructionPhasePolicies.Read(state.Request) ??
             new PlanningConstructionPhasePolicy

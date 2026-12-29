@@ -187,6 +187,7 @@ internal static partial class PlanningModelCalls
             EnsureCallAvailable(state);
             var request = PrepareRequest(state, purpose, prompt, schema, outputLimit, null, out var evidenceAddresses);
             schema = request.StructuredOutputSchema!.AsObject();
+            if (purpose == PlanningCompactConstruction.IntentPurpose) PlanningProgress.CheckIntentCorrection(state, request);
             if (purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan" &&
                 schema["properties"] is JsonObject properties && (properties.ContainsKey("step") || properties.ContainsKey("binding") || properties.ContainsKey("extension") || properties.ContainsKey("patch")))
                 ConstructionDecisionActions.VerifyPage(state, purpose, schema, PlanningRepairPatch.RequestContext(request));
@@ -369,8 +370,19 @@ internal static partial class PlanningModelCalls
             PlanningProgress.AssessAttempt(state, purpose == "replan" ? PlanningConstruction.DraftPurpose : purpose,
                 json, call.Id, prefix: "invalid:", issuedSchema: CanonicalEvidenceRequest(call).StructuredOutputSchema,
                 strategyResponse: InvalidResponseStrategy(json, call.EvidenceAddresses, call.Request.StructuredOutputSchema!), exactIssuedSchema: call.Request.StructuredOutputSchema);
+            string Feedback(PlanningInstanceFinding finding)
+            {
+                if (!PlanningSessionCreation.CompactWire(state) || finding.InstancePointer is not { Length: > 1 } pointer ||
+                    !pointer.StartsWith('/'))
+                    return finding.Message;
+                JsonNode? value;
+                try { value = PlanningSchemaReferences.Read(json, pointer); }
+                catch (InvalidOperationException) { return finding.Message; }
+                return value is JsonValue scalar && scalar.ToJsonString() is { Length: <= 64 } text
+                    ? $"{finding.Message} Rejected value at {pointer}: {text}." : finding.Message;
+            }
             throw new PlanningResponseException(findings.Select(f => new PlanningDiagnostic("PLANNING_RESPONSE_INVALID",
-                f.InstancePointer, f.Message, ValidationStage: purpose)).ToList())
+                f.InstancePointer, Feedback(f), ValidationStage: purpose)).ToList())
             {
                 ReceivedReport = purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose &&
                     HybridWorkflowPlanner.ConstructionReviewIssued(call.Request.StructuredOutputSchema) ? json.DeepClone() : null

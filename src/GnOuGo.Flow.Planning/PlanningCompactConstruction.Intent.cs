@@ -14,7 +14,7 @@ internal static partial class PlanningCompactConstruction
         Use originalContext and retrieved sources for linked naming/type constraints before clarification. A continuation's first clause keeps the preceding kind. Return one intent object containing clauses, evidenceRequests for missing displayed original addresses, or clarifications for genuinely missing business facts. Emit compact JSON, preserving original strings exactly. No tools, tasks or workflow outline.
         """;
     internal const string IntentInstructions = IntentCoverage + "\n" + """
-        Declare typed caller inputs and public returns per clause. Declare information requested for the caller, including a report without another delivery channel. Give an unnamed human-readable return a source-derived name and string type when its representation is left open. Content delivered by a specified effect or file needs no duplicate return. Internal resources are private. Preserve names, types, requiredness, nullability, enums and literal defaults; do not invent types or defaults. Use any only for explicitly unconstrained data. Combine evidence about the same declaration. Existing interfaces are immutable. Absent array bounds are null; maxItems:0 permits only []. String enum:null is unrestricted. default:null is absent; {"kind":"null"} is an explicit null default. Public outputs have no defaults.
+        Declare typed caller inputs and public returns per clause. Inputs are supplied by the caller at runtime. Never convert literals or intermediate results to parameters. Declare information requested for the caller, including a report without another delivery channel. Give an unnamed human-readable return a source-derived name and string type when its representation is left open. Content delivered by a specified effect or file needs no duplicate return. Internal resources are private. Preserve names, types, requiredness, nullability, enums and literal defaults; do not invent types or defaults. Use any only for explicitly unconstrained data. Combine evidence about the same declaration. Existing interfaces are immutable. Absent array bounds are null; maxItems:0 permits only []. String enum:null is unrestricted. default:null is absent; {"kind":"null"} is an explicit null default. Public outputs have no defaults.
         """ + "\n" + IntentAction;
     private const string FixedInterfaceInstructions = IntentCoverage + "\n" +
         "The existing caller inputs and public returns are fixed. In each clause, reference an applicable declaration by its exact name. " +
@@ -53,14 +53,15 @@ internal static partial class PlanningCompactConstruction
     {
         JsonObject Scalars() => PlanningSchemas.Array(PlanningSchemas.Object(("name", Text(96)),
             ("type", PlanningSchemas.Enum("integer", "number", "boolean", "string"))), 0, 16);
-        var block = PlanningSchemas.Object(("inputs", Scalars()), ("outputs", Scalars()),
-            ("objective", Text(512)), ("successCriteria", PlanningSchemas.Array(Text(512), 1, 16)));
+        var block = PlanningSchemas.Object(("outputs", Scalars()),
+            ("exactSteps", PlanningSchemas.Nullable(PlanningSchemas.Integer(1, int.MaxValue))));
         var choices = new JsonArray(PlanningSchemas.Object(("singleBlock", block)),
-            PlanningSchemas.Object(("index", PlanningSchemas.Enum("multiple_responsibilities", "global_rules", "detailed_interface", "clarification"))));
+            PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
         return Request("""
-            Read fragmentsV1 in order as one exact original. For ONE business result with its restrictions choose singleBlock. Include all acceptance criteria. The host retains every original character.
-            Inputs are required values supplied by the caller at execution. Use [] for a self-contained request. Never turn constants or intermediate results into inputs. Outputs are required named caller returns. Preserve exact names and scalar types. Delivery through a file or external effect needs no duplicate return.
-            Choose index to group multiple obligations, classify crosscutting constraints, specify optional, nullable, structured, defaulted or constrained interfaces, or clarify missing facts. No tasks or implementation here.
+            Choose singleBlock for one self-contained business result, including many steps and restrictions on how to achieve that result. The host retains the complete original as objective and acceptance criteria.
+            Set exactSteps to the explicit count of successive task executions if the source specifies one, otherwise null. This is a count, never a computed result. A repeated operation belongs to one responsibility.
+            Outputs are required named caller returns. Preserve exact names and scalar types. Delivery through a file or external effect needs no duplicate return.
+            Choose index for caller-supplied runtime parameters (never constants or intermediate results), to group independent obligations, classify crosscutting constraints, specify optional, nullable, structured, defaulted or constrained interfaces, or clarify missing facts. No tasks or implementation here.
             """, context, PlanningSchemas.Object(("intent", new JsonObject { ["anyOf"] = choices })), IntentPurpose);
     }
 
@@ -109,6 +110,8 @@ internal static partial class PlanningCompactConstruction
                 ["existingOutputs"] = System.Text.Json.JsonSerializer.SerializeToNode(state.Requirements?.Outputs ?? [], PlanningJsonContext.Default.ListTaskInput),
                 ["diagnostics"] = PlanningJsonTransport.Diagnostics(state.Diagnostics)
             };
+            if (fragments > 0 && PlanningProgress.IntentFeedback(state, fragments) is { } feedback)
+                context["correction"] = feedback;
             var fixedInterface = state.Plan is not null && (source.Kind != "page" || state.Construction!.Checkpoints.Count != 0)
                 ? state.Requirements : null;
             if (fixedInterface is not null) context["fixedInterfaceReferences"] = true;
@@ -128,14 +131,18 @@ internal static partial class PlanningCompactConstruction
                 source.Text == state.Request.Prompt && state.Plan is null && state.Construction!.Checkpoints.Count == 0 &&
                 compact.Blocks is { Count: 0 } && compact.RequirementSources.Count == 0 && state.Requirements?.Outcomes.Count is null or 0)
             {
-                if (fragments > 0 && state.Diagnostics.Count == 0 &&
+                if (fragments > 0 && source.Text.Length <= 512 && state.Diagnostics.Count == 0 &&
                     !RecentDecisions(state, IntentPurpose).Any(action => action["intent"]?["index"] is not null))
                 {
                     // A detailed follow-up must fit too. Paging must never rely
                     // on the user having a simple interface.
                     var detailed = Render(null);
                     if (ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state, IntentPurpose, detailed.Prompt,
-                        detailed.StructuredOutputSchema!.AsObject())) <= limit) return SimpleIntent(context);
+                        detailed.StructuredOutputSchema!.AsObject())) <= limit)
+                    {
+                        context["sources"] = new JsonArray(Original(source));
+                        return SimpleIntent(context);
+                    }
                     return detailed;
                 }
                 if (fragments > 0) return Render(null);

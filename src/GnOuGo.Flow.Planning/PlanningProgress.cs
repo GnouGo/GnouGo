@@ -244,6 +244,48 @@ internal static class PlanningProgress
         }
     }
 
+    // Only the last rejected decision on this page is correction evidence.
+    // A changed source, an evidence read or a recovered receipt has its own basis.
+    internal static JsonObject? IntentFeedback(PlanningSession state, int finalEndpoint)
+    {
+        if (state.PendingCall is not null || !state.Diagnostics.Any(d => d.Required) ||
+            state.StrategyAttempts?.LastOrDefault() is not { } last ||
+            last["phase"]?.ToString() != PlanningCompactConstruction.IntentPurpose ||
+            last["strategy"]?["action"] is not JsonObject action || action["intent"] is not JsonObject intent ||
+            intent["evidenceRequests"] is not null || last["cycleBasis"]?.ToString() != PlanningCompactConstruction.DecisionBasis(state))
+            return null;
+        var feedback = new JsonObject { ["rejected"] = intent.FirstOrDefault().Key, ["lastRequiredEndpoint"] = finalEndpoint };
+        if (intent["clauses"] is JsonArray clauses)
+        {
+            var ends = clauses.OfType<JsonObject>().Select(c => c["through"]).OfType<JsonValue>()
+                .Where(v => v.TryGetValue<int>(out _)).Select(v => v.GetValue<int>()).ToList();
+            feedback["lastEndpoints"] = new JsonArray(ends.TakeLast(6).Select(n => (JsonNode?)JsonValue.Create(n)).ToArray());
+            if (ends.Count > 0 && ends[^1] < finalEndpoint) feedback["firstMissing"] = ends[^1] + 1;
+        }
+        return feedback;
+    }
+
+    // Identical error text alone is insufficient. Compare the failed range
+    // decision and the canonical repair input under the same evidence basis.
+    internal static void CheckIntentCorrection(PlanningSession state, LLMRequest request)
+    {
+        if (!PlanningSessionCreation.CompactWire(state) || state.PendingCall is not null ||
+            !state.Diagnostics.Any(d => d.Code == "CONSTRUCTION_SOURCE_COVERAGE") ||
+            state.StrategyAttempts is not { Count: > 0 } attempts ||
+            attempts[^1]["phase"]?.ToString() != PlanningCompactConstruction.IntentPurpose ||
+            attempts[^1]["strategy"]?["action"] is not JsonObject action ||
+            action["intent"] is not JsonObject intent || intent["clauses"] is not JsonArray ||
+            PlanningOptimizationThresholds.RepeatsAdvisory(state)) return;
+        var last = attempts[^1];
+        var identity = PlanningGraphCompiler.Fingerprint(request.Prompt + "\n" + request.StructuredOutputSchema!.ToJsonString());
+        if (attempts.Count > 1 && attempts[^2] is { } previous && previous["intentCorrection"]?.ToString() == identity &&
+            previous["usefulState"]?.ToString() == last["usefulState"]?.ToString() &&
+            previous["cycleBasis"]?.ToString() == last["cycleBasis"]?.ToString())
+            throw new WorkflowRuntimeException("REPLAN_NO_PROGRESS",
+                "The same correction failed to advance source coverage. " + state.Diagnostics.First(d => d.Code == "CONSTRUCTION_SOURCE_COVERAGE").Message);
+        last["intentCorrection"] = identity;
+    }
+
     internal static string Fingerprint(PlanningSession state)
     {
         var facts = Facts(state);

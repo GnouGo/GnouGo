@@ -42,6 +42,7 @@ public sealed partial class HybridWorkflowPlanner
         var singleBlock = response["singleBlock"];
         if (singleBlock is JsonObject simple && simple["block"] is null)
         {
+            simple.TryAdd("inputs", new JsonArray());
             foreach (var field in new[] { "inputs", "outputs" })
                 foreach (var item in simple[field]!.AsArray())
                 {
@@ -50,10 +51,11 @@ public sealed partial class HybridWorkflowPlanner
                 }
             simple["block"] = new JsonObject
             {
-                ["objective"] = simple["objective"]!.DeepClone(), ["requirementIds"] = new JsonArray("req_0"),
+                ["objective"] = source.Text, ["exactSteps"] = simple["exactSteps"]?.DeepClone(), ["requirementIds"] = new JsonArray("req_0"),
                 ["informationNeeds"] = new JsonArray(), ["dependencies"] = new JsonArray(),
-                ["expectedResults"] = new JsonArray(simple["objective"]!.DeepClone()),
-                ["successCriteria"] = simple["successCriteria"]!.DeepClone()
+                ["expectedResults"] = simple["outputs"] is JsonArray { Count: > 0 } returns
+                    ? new JsonArray(returns.Select(item => item!["name"]!.DeepClone()).ToArray()) : new JsonArray("Delivery specified in the objective"),
+                ["successCriteria"] = new JsonArray("All clauses of the original objective, including its restrictions")
             };
         }
         var clauses = singleBlock is null ? response["clauses"]!.AsArray() : new JsonArray(new JsonObject
@@ -64,6 +66,10 @@ public sealed partial class HybridWorkflowPlanner
         if (PlanningSessionCreation.CompactWire(state))
         {
             var page = PlanningRepairPatch.RequestContext(issued)["sources"]![0]!.AsObject();
+            if (page[PlanningSourceFragments.Field] is null && (page["id"]?.ToString() != source.Id ||
+                page["version"]?.ToString() != source.Version || page["text"]?.ToString() != source.Text ||
+                page["continuationOf"]?.ToString() != source.ContinuationOf || source.Version != PlanningGraphCompiler.Fingerprint(source.Text)))
+                throw new PlanningConflictException("The selected source differs from the issued original.");
             if (page[PlanningSourceFragments.Field] is JsonArray fragments)
             {
                 if (singleBlock is not null) clauses[0]!["through"] = fragments.Count;
