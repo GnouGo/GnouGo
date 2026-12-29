@@ -44,6 +44,110 @@ public sealed class CapturedDecisionExecutionTests
         Assert.Null(state.Plan);
     }
 
+    private static TaskPlan Chain(int count)
+    {
+        var plan = new TaskPlan();
+        for (var i = 1; i <= count; i++)
+            plan.Root.Tasks.Add(new() { Id = $"v{i}", Kind = "value", Objective = $"multiply {i}", PreserveStep = true,
+                Outputs = [new("result", new() { Kind = "arithmetic", Text = "multiply", Items = [
+                    i == 1 ? new() { Kind = "number", Number = 7 } : new() { Kind = "output", Source = $"v{i - 1}", Port = "result" },
+                    new() { Kind = "number", Number = i }] })] });
+        plan.Root.Outputs = [new("balance", new() { Kind = "output", Source = $"v{count}", Port = "result" })];
+        return plan;
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(31)]
+    [InlineData(32)]
+    [InlineData(33)]
+    [InlineData(63)]
+    [InlineData(64)]
+    [InlineData(65)]
+    [InlineData(100)]
+    [InlineData(250)]
+    [InlineData(500)]
+    public async Task RecordedFactsRequireEveryLinkAndTheActualPublicProducer(int count)
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var candidate = state.Construction!.Candidate!;
+        candidate.Extension.Complete = true;
+        candidate.Plan = Chain(count);
+        PlanningCompactConstruction.CurrentBlock(state)!.ExactSteps = count;
+        var plan = candidate.Plan;
+        var tasks = plan.Root.Tasks;
+        var facts = PlanningBusinessProjection.RecordedSequence(plan)!;
+        Assert.Equal(count - 1, facts["checkedPreviousResultLinks"]!.GetValue<int>());
+        Assert.Equal(count, facts["returnedPosition"]!.GetValue<int>());
+        Assert.Null(PlanningCompactConstruction.RecordedCountFinding(state, plan));
+        Assert.Equal((count + 31) / 32, PlanningCompactConstruction.RequiredReviewCalls(state));
+        var index = Math.Min(31, count - 1);
+        tasks[0].Outputs[0].Value.Items[0].Number = -17;
+        tasks[index].Outputs[0].Value.Items[1].Number = -13;
+        var projection = PlanningBusinessProjection.Build(state, true, 0, 32);
+        Assert.Equal(-17, projection["recordedSequence"]!["initial"]!.GetValue<double>());
+        Assert.Contains("-13", projection["actions"]!.ToJsonString());
+        var wrong = Chain(count);
+        wrong.Root.Outputs[0].Value.Source = count == 1 ? "missing" : "v1";
+        Assert.Null(PlanningBusinessProjection.RecordedSequence(wrong));
+        if (count > 1)
+        {
+            wrong = Chain(count);
+            wrong.Root.Tasks[Math.Min(count - 1, 32)].Outputs[0].Value.Items[0].Source = count > 2 ? "v1" : "missing";
+            Assert.Null(PlanningBusinessProjection.RecordedSequence(wrong));
+        }
+        var original = tasks[index];
+        tasks.Insert(index, original);
+        Assert.Null(PlanningBusinessProjection.RecordedSequence(plan));
+        Assert.NotNull(PlanningCompactConstruction.RecordedCountFinding(state, plan));
+        tasks.RemoveRange(index, 2);
+        Assert.Null(PlanningBusinessProjection.RecordedSequence(plan));
+        Assert.NotNull(PlanningCompactConstruction.RecordedCountFinding(state, plan));
+        tasks.Insert(index, original);
+        original.Outputs[0] = new("result", new() { Kind = "number", Number = 42 });
+        Assert.Null(PlanningBusinessProjection.RecordedSequence(plan));
+    }
+
+    [Fact]
+    public async Task LastLocalCorrectionKeepsExactNeighborsAndImmutableAuthority()
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var candidate = state.Construction!.Candidate!;
+        candidate.Plan = Chain(500);
+        candidate.Hash = PlanningConstruction.Hash(candidate.Plan);
+        const string slot = "/tasks/v499/outputs/result";
+        candidate.AuthorizedPaths = [slot];
+        state.Diagnostics = [new("CONSTRUCTION_BUSINESS_REVIEW", slot, "The operand at position 499 is incorrect.")];
+        var authority = PlannerFixture.Clone(state);
+        authority.Plan = candidate.Plan;
+        authority.RevisionScope = [slot];
+        authority.EditablePaths = [slot];
+        var request = PlanningConstruction.RepairRequest(state, authority);
+        var repair = PlanningRepairPatch.RequestContext(request)["repair"]!;
+        Assert.Equal(new[] { "v498", "v499", "v500" }, repair["tasks"]!.AsArray().Select(task => task!["id"]!.ToString()));
+        Assert.Equal("[498,499,500]", repair["scopes"]![0]!["taskPositions"]!.ToJsonString());
+        Assert.Equal(slot, Assert.Single(repair["slots"]!.AsArray())!["location"]!.ToString());
+        var issued = PlanningModelCalls.PrepareRequest(state, "replan", request.Prompt, request.StructuredOutputSchema!.AsObject());
+        var estimate = ModelRequestAdmission.EstimateTokens(issued);
+        TestContext.Current.TestOutputHelper!.WriteLine($"REPAIR input={estimate} schemaBytes={issued.StructuredOutputSchema!.ToJsonString().Length} " +
+            string.Join(" ", PlanningRepairPatch.RequestContext(issued).Select(p => $"{p.Key}={p.Value?.ToJsonString().Length}")));
+        Assert.InRange(estimate, 1, 4999);
+        Assert.Empty(PlanningContractValidation.ValidateSchema(issued.StructuredOutputSchema!, true));
+        var edit = new RepairEdit { Slot = "s0", Action = "replace", Value = JsonNode.Parse(
+            """{"kind":"arithmetic","text":"multiply","items":[{"kind":"output","source":"v498","port":"result"},{"kind":"number","number":17}]}""") };
+        var patch = new RepairPatch { Edits = [edit] };
+        var corrected = PlanningRepairPatch.Apply(authority, patch, request);
+        Assert.Equal(17, corrected.Root.Tasks[498].Outputs[0].Value.Items[1].Number);
+        Assert.Equal(499, candidate.Plan.Root.Tasks[498].Outputs[0].Value.Items[1].Number);
+        corrected.Root.Tasks[498] = candidate.Plan.Root.Tasks[498];
+        Assert.Equal(candidate.Hash, PlanningConstruction.Hash(corrected));
+        edit.Slot = "s1";
+        Assert.Throws<PlanningResponseException>(() => PlanningRepairPatch.Apply(authority, patch, request));
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(5)]

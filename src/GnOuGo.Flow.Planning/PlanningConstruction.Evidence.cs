@@ -54,7 +54,11 @@ internal static partial class PlanningConstruction
             paths.All(path => path.Split('/') is ["", "tasks", _, "inputs" or "objective" or "requires"]) &&
             paths.Any(path => path.EndsWith("/inputs", StringComparison.Ordinal)) &&
             context["defectProgress"] is JsonArray;
-        if (bindingRepair) CompactRepair();
+        var recordedRepair = PlanningSessionCreation.CompactWire(state) &&
+            authority.Plan is { } held && PlanningBusinessProjection.RecordedSequence(held) is not null &&
+            state.Request.Prompt.Length <= 2048 && state.Request.Baseline is null &&
+            state.Construction.Compact!.Sources.All(source => source.Kind is not ("answer_page" or "revision_page"));
+        if (bindingRepair || recordedRepair) CompactRepair();
         void CompactRepair()
         {
             if (context["defectProgress"] is JsonArray findings)
@@ -143,6 +147,17 @@ internal static partial class PlanningConstruction
             guidance += " Use the rejected edits and their diagnostics below. Change only the affected slots. Request missing evidence or use reselection when the issued choices permit it.";
         }
         if (PriorRepairObservations(state) is { } history) context["priorRepairObservations"] = history;
+        if (recordedRepair)
+        {
+            // Keep the entire source, current findings, exact slots, current
+            // declarations, prior attempts and requested originals. The task
+            // directory in repair.scopes exposes all other immutable declarations.
+            context["original"] = state.Request.Prompt;
+            context["recordedSequence"] = PlanningBusinessProjection.RecordedSequence(authority.Plan!);
+            foreach (var name in new[] { "draft", "taskEvidence", "requirementsDirectory", "overallProgress", "rebuild",
+                "step", "scopeEvidence", "interfacesDirectory", "interfaces", "frontier", "maxTasksPerDraft" })
+                context.Remove(name);
+        }
         PlanningCompactConstruction.ConstrainDraftEvidence(state, context, projected);
         var followup = " The complete follow-up must fit its captured phase ceiling; evidence grants no edit authority." +
             (schema["properties"]!["reselectStep"]!["type"]?.ToString() == "null"
@@ -151,7 +166,7 @@ internal static partial class PlanningConstruction
             (withdrawClaim && state.Construction.Candidate!.Hash != state.Construction.Candidate.BaseHash
                 ? " If the missing caller return requires a binding outside the slots, use reselectStep with abandon to discard only this tentative fragment. The accepted plan stays fixed. Keep technical scope questions internal."
                 : withdrawClaim ? " To check outputs produced by an accepted task, abandon this rejected completion claim and add its consuming check in the open block. The accepted tasks stay fixed and the finding returns to the judge." : "");
-        if (!bindingRepair)
+        if (!bindingRepair && !recordedRepair)
         {
             var detailed = (guidance is null ? "" : guidance + "\n") + PlanningPrompt.RepairInstructions +
                 "\n" + PlanningCompactConstruction.RecursiveTaskBudgetGuidance(state) +
@@ -199,6 +214,9 @@ internal static partial class PlanningConstruction
             """;
         if ((context["defectProgress"] as JsonArray ?? []).Any(row => row?["previousFields"] is not null))
             concise += " previousFields gives only the old fields differing from current.value.";
+        if (recordedRepair)
+            return PlanningCompactConstruction.Request(concise + " taskPositions aligns with taskOrder. Read one task page for other expressions." +
+                guidance, context, projected, "replan");
         return PlanningCompactConstruction.Request(state, concise + (bindingRepair ? "" : followup) + guidance,
             context, projected, "replan");
     }

@@ -62,7 +62,7 @@ internal static class PlanningBusinessReviewPresentation
     // including its exact source, result port, scope and evidence alias.
     private static bool ShareValueRows(JsonArray actions, JsonObject context)
     {
-        if (context.ContainsKey("supportingRows") || actions.Count < 2 || actions[0] is not JsonObject first || first["scope"] is not JsonValue scope) return false;
+        if (context.ContainsKey("supportingRows") || actions.Count == 0 || actions[0] is not JsonObject first || first["scope"] is not JsonValue scope) return false;
         var rows = new JsonArray();
         var supporting = new JsonArray();
         foreach (var action in actions)

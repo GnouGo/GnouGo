@@ -52,7 +52,7 @@ internal static partial class PlanningCompactConstruction
         // A short list can contain a large archived original beside a live
         // interface or a chain of normative description pages. Preserve the
         // active directories and their selectable bindings in this decision.
-        if (originals.Count <= 8)
+        if (originals.Count <= 8 && !(purpose == DiscoveryPurpose && PlanningSessionCreation.CompactWire(state)))
             required.UnionWith(originals.Select(item => item.Key).Where(address =>
                 !address.StartsWith("original:", StringComparison.Ordinal) && !address.StartsWith("originalScope:", StringComparison.Ordinal) &&
                 !address.StartsWith("source:", StringComparison.Ordinal) && !address.StartsWith("requirement:", StringComparison.Ordinal) &&

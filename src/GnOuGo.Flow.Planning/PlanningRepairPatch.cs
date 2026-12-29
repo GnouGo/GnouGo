@@ -271,12 +271,28 @@ internal static class PlanningRepairPatch
         slots = Slots(state, definitions, version);
         // Bind the unabridged permissions before projecting the wire grammar.
         authority = Authority(state, version, definitions, slots);
+        // An initial correction of a recorded calculation can change the
+        // actual operator or either operand. Read evidence to reopen the entire
+        // value grammar. Both pages use the same unabridged slot authority.
+        var recorded = PlanningSessionCreation.CompactWire(state) && state.Construction is { Candidate: not null } construction &&
+            construction.Evidence is not { Count: > 0 } && PlanningBusinessProjection.RecordedSequence(state.Plan!) is not null;
+        JsonObject Payload(Slot slot)
+        {
+            if (!recorded || slot.ValueSchema["$ref"]?.ToString() != "#/$defs/value" ||
+                slot.Location.Split('/') is not ["", "tasks", _, "outputs", "result"]) return slot.ValueSchema.DeepClone().AsObject();
+            var number = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("number")), ("number", PlanningSchemas.Type("number")));
+            var result = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("output")), ("source", PlanningSchemas.String()),
+                ("port", PlanningSchemas.Enum("result")));
+            return PlanningSchemas.Object(("kind", PlanningSchemas.Enum("arithmetic")),
+                ("text", PlanningSchemas.Enum("add", "subtract", "multiply", "divide", "remainder")),
+                ("items", PlanningSchemas.Array(new JsonObject { ["anyOf"] = new JsonArray(number, result) }, 2, 2)));
+        }
         var edits = new JsonArray();
         foreach (var slot in slots)
             foreach (var action in slot.Actions)
                 edits.Add((JsonNode)(action is "remove" or "remove_owned" or "remove_forwarder"
                     ? PlanningSchemas.Object(("slot", PlanningSchemas.Enum(slot.Id)), ("action", PlanningSchemas.Enum(action)))
-                    : PlanningSchemas.Object(("slot", PlanningSchemas.Enum(slot.Id)), ("action", PlanningSchemas.Enum(action)), ("value", slot.ValueSchema.DeepClone().AsObject()))));
+                    : PlanningSchemas.Object(("slot", PlanningSchemas.Enum(slot.Id)), ("action", PlanningSchemas.Enum(action)), ("value", Payload(slot)))));
         var schema = PlanningSchemas.Object(("discoveryRequests", PlanningSchemas.Type("null")),
             ("patch", PlanningSchemas.Nullable(PlanningSchemas.Object(("edits", PlanningSchemas.Array(new JsonObject { ["anyOf"] = edits }, 0, slots.Count))))),
             ("clarifications", PlanningClarifications.RepairChoices(state)));

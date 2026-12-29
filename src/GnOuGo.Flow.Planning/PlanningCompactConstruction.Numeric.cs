@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Expressions;
 using GnOuGo.Flow.Core.Planning;
 using GnOuGo.Flow.Core.Runtime;
 
@@ -6,6 +7,15 @@ namespace GnOuGo.Flow.Planning;
 
 internal static partial class PlanningCompactConstruction
 {
+    internal static PlanningDiagnostic? RecordedCountFinding(PlanningSession state, TaskPlan plan)
+    {
+        if (!PlanningSessionCreation.CompactWire(state) || CurrentBlock(state)?.ExactSteps is not { } expected ||
+            state.Request.Baseline is not null) return null;
+        var actual = TaskPlanRevisions.Tasks(plan).Count();
+        return actual == expected ? null : new("CONSTRUCTION_RECORDED_COUNT", "/root/tasks",
+            $"The captured responsibility requires {expected} distinct operations. The proposed plan declares {actual}. Preserve the requested steps.");
+    }
+
     // A compact spelling of a bounded sequence of ordinary binary value tasks.
     // The model supplies every operator, operand and completion claim.
     internal static LLMRequest? NumericContribution(PlanningSession state, PlanningConstructionBlock block, int limit)
@@ -38,20 +48,28 @@ internal static partial class PlanningCompactConstruction
             ["lastOperand"] = last?.Outputs[0].Value.Items.LastOrDefault()?.NumberToken?.DeepClone()
         };
         var maximum = construction.Limits.MaxTasksPerDraft;
-        var remaining = block.ExactSteps - (accepted?.Count ?? 0);
+        var remaining = block.ExactSteps.Value - (accepted?.Count ?? 0);
         if (remaining is <= 0) return null;
-        var batch = Math.Min(remaining ?? maximum, maximum);
-        var extent = remaining is null
-            ? $"Supply only the next 1 to {maximum} operations. Longer sequences continue over as many fragments as needed. Set finish true only if the last result satisfies the entire original."
-            : $"Choose contribute to supply exactly {batch} operations at positions {(accepted?.Count ?? 0) + 1} through {(accepted?.Count ?? 0) + batch}. " +
+        // Once a recorded contribution is selected the declared number of
+        // tasks is binding. Even a different fragment cannot exceed a hard
+        // recursive task limit. Use the widest legal global review page.
+        if (repair is null && last is not null && PlanningOptimizationThresholds.Maximum(state, maximum) is { } perDraft)
+        {
+            var drafts = 1L + (remaining - 1L) / perDraft;
+            var reviews = 1L + (block.ExactSteps.Value - 1L) / PlanningBusinessProjection.MaximumReviewPageSize;
+            if (!PlanningModelCalls.HasCallCapacity(state, drafts + reviews))
+                throw new WorkflowRuntimeException("CONSTRUCTION_REVIEW_ALLOWANCE",
+                    $"The declared {block.ExactSteps} operations need at least {drafts} more contributions and {reviews} review calls. The remaining call allowance is insufficient.");
+        }
+        var batch = Math.Min(remaining, maximum);
+        var extent = $"Choose contribute to supply exactly {batch} operations at positions {(accepted?.Count ?? 0) + 1} through {(accepted?.Count ?? 0) + batch}. " +
                 (remaining > batch ? "The host will request the next fragment." : "This claims completion and returns the last result.");
-        if (remaining is not null) context["declaredSteps"] = block.ExactSteps;
+        context["declaredSteps"] = block.ExactSteps;
         var operation = PlanningSchemas.Object(("op", PlanningSchemas.Enum("add", "subtract", "multiply", "divide", "remainder")),
             ("operand", PlanningSchemas.Type("number")));
         List<(string, JsonObject)> fields = [("kind", PlanningSchemas.Enum("contribute"))];
         if (last is null) fields.Add(("initial", PlanningSchemas.Type("number")));
-        fields.Add(("operations", PlanningSchemas.Array(operation, remaining is null ? 1 : batch, batch)));
-        if (remaining is null) fields.Add(("finish", PlanningSchemas.Type("boolean")));
+        fields.Add(("operations", PlanningSchemas.Array(operation, batch, batch)));
         JsonObject schema;
         if (repair is null)
             schema = PlanningSchemas.Object(("step", new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Object([.. fields]),

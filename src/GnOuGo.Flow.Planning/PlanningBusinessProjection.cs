@@ -10,9 +10,10 @@ internal static class PlanningBusinessProjection
 {
     // A compact table can fit many more declarations than a reviewer can
     // reliably audit in one response. Bound both the projection and reservation.
+    internal const int MaximumReviewPageSize = 160;
     internal static int ReviewPageSize(PlanningSession state) =>
         PlanningSessionCreation.CompactWire(state) && (state.Construction?.Candidate?.Plan ?? state.Plan)?.Root.Tasks
-            is { Count: > 0 } tasks && tasks.All(task => task.PreserveStep) ? 32 : 160;
+            is { Count: > 0 } tasks && tasks.All(task => task.PreserveStep) ? 32 : MaximumReviewPageSize;
 
     internal static JsonObject Build(PlanningSession state, bool global, int offset = 0, int take = int.MaxValue, string? prior = null,
         IReadOnlyList<string>? outstandingTargets = null, TaskPlanSymbols? symbols = null)
@@ -356,6 +357,8 @@ internal static class PlanningBusinessProjection
             }
             else context["claims"]!["results"] = Outputs(transitions.SelectMany(transition => transition.Outputs));
         }
+        if (global && PlanningSessionCreation.CompactWire(state) && RecordedSequence(plan) is { } sequence)
+            context["recordedSequence"] = sequence;
         if (construction.Evidence is { Count: > 0 } evidence)
             context["evidence"] = new JsonObject(evidence.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Evidence(pair.Value))));
         return context;
@@ -367,6 +370,33 @@ internal static class PlanningBusinessProjection
                 if (current.Path.StartsWith("/groups/", StringComparison.Ordinal)) return true;
             return false;
         }
+    }
+
+    // Describe only a mechanically verified, unconditional chain. A model
+    // must still check the initial value and each operand against the source.
+    internal static JsonObject? RecordedSequence(TaskPlan plan)
+    {
+        if (plan.Root.Tasks is not { Count: > 0 } tasks || plan.Groups.Count + plan.Root.Always.Count + plan.Choices.Count > 0 ||
+            plan.Root.Outputs is not [{ Name: var name, Value: { Kind: "output", Source: var source, Port: "result" } }] ||
+            source != tasks[^1].Id) return null;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 0; index < tasks.Count; index++)
+        {
+            var task = tasks[index];
+            if (string.IsNullOrEmpty(task.Id) || !seen.Add(task.Id) ||
+                task is not { Kind: "value", PreserveStep: true, DependsOn.Count: 0, Inputs.Count: 0,
+                    Requires: null, Condition: null, Body: null, Otherwise: null, Branches.Count: 0,
+                    Outputs: [{ Name: "result", Value: { Kind: "arithmetic", Items: [var left, { Kind: "number", NumberToken: not null }] } }] })
+                return null;
+            if (index == 0 ? left is not { Kind: "number", NumberToken: not null } :
+                left is not { Kind: "output", Port: "result" } || left.Source != tasks[index - 1].Id) return null;
+        }
+        return new JsonObject
+        {
+            ["distinctTasks"] = tasks.Count, ["initial"] = tasks[0].Outputs[0].Value.Items[0].NumberToken!.DeepClone(),
+            ["checkedPreviousResultLinks"] = tasks.Count - 1, ["callerOutput"] = name,
+            ["returnedTask"] = source, ["returnedPosition"] = tasks.Count
+        };
     }
 
     private static JsonObject Action(PlanTask task, string scope, ILookup<string, string?> consumed, ILookup<string, PlanningCapability> contracts)

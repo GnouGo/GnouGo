@@ -46,6 +46,9 @@ internal static class PlanningRepairContext
             else { tasks.Add(id); Scope(site.Scope); }
             // Typed operations/transforms already declare their result contracts.
             // Follow only forwarding/assembly and scope exports, not execution chains.
+            if (!collection && PlanningSessionCreation.CompactWire(state) &&
+                site.Task is { Kind: "value", PreserveStep: true, Outputs: [{ Value.Kind: "arithmetic" }] })
+                return;
             if (site.Task.Kind == "value")
                 foreach (var output in site.Task.Outputs.Where(o => port is null || o.Name == port)) Forward(output, site.Scope);
             foreach (var child in symbols.Scopes.Where(s => s.Owner == site.Task))
@@ -96,6 +99,20 @@ internal static class PlanningRepairContext
             if (site.Task.Condition is { } condition) References(condition);
             if (site.Task.Requires is { } requires) References(requires);
             foreach (var dependency in site.Task.DependsOn) Producer(dependency, null);
+        }
+        if (PlanningSessionCreation.CompactWire(state))
+        {
+            // Include the actual immediate consumers of edited recorded values,
+            // even if their result types are unchanged. They gain no edit slots.
+            var changedValues = editable.Where(id => symbols.Tasks[id].Task.PreserveStep).ToHashSet(StringComparer.Ordinal);
+            if (changedValues.Count > 0)
+                foreach (var (path, site) in symbols.Values)
+                    if (path.Split('/') is ["", "tasks", var id, ..] &&
+                        TaskPlanCompiler.Values(site.Value).Any(value => value.Kind == "output" && value.Source is { } source && changedValues.Contains(source)))
+                    {
+                        tasks.Add(id);
+                        Scope(site.Scope);
+                    }
         }
         // Producer constraints can affect other consumers. Include their contracts
         // without authorizing them or recursively retaining unrelated work.
@@ -188,6 +205,9 @@ internal static class PlanningRepairContext
                 portTasks = portTasks.Where(t => adjacent.ContainsKey(t.Id)).Concat(portTasks.TakeLast(8))
                     .DistinctBy(t => t.Id).Take(8);
                 node["taskCount"] = scope.Source.Tasks.Count; node["alwaysCount"] = scope.Source.Always.Count;
+                if (PlanningSessionCreation.CompactWire(state))
+                    node["taskPositions"] = new JsonArray(scope.Source.Tasks.Select((task, index) => (task, index))
+                        .Where(row => presentedTasks.Contains(row.task.Id)).Select(row => (JsonNode?)JsonValue.Create(row.index + 1)).ToArray());
                 node["originalEvidence"] = "scope:" + scope.Path; node["directoryEvidence"] = "page:tasks:0";
             }
             node["availablePorts"] = new JsonArray(portTasks.Select(t =>

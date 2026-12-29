@@ -318,6 +318,8 @@ public sealed partial class HybridWorkflowPlanner
             PlanningConstruction.RevisedRebuildFields(state, draft)));
         if (draft.Extension.Complete)
         {
+            if (PlanningCompactConstruction.RecordedCountFinding(state, candidate) is { } countFinding)
+                draft.Diagnostics.Add(countFinding);
             if (draft.Diagnostics.Count == 0)
             {
                 draft.Diagnostics.AddRange(PlanningCompletionValidation.Assess(state, candidate,
@@ -738,6 +740,11 @@ public sealed partial class HybridWorkflowPlanner
                     await PlanningDiscoveryContext.ResolveAsync(state, runtime, summary, ct);
                     action.RemainingReads--;
                     (state.Construction!.Evidence ??= new())[address] = PlanningCompactConstruction.LoadContractEvidence(state, address, recordSchemaSelection: false);
+                    if (PlanningSessionCreation.CompactWire(state))
+                    {
+                        state.Construction.InspectedEvidenceWindow = [address];
+                        state.Construction.RetainedEvidencePage = null;
+                    }
                     var read = PlanningConstruction.EvidenceBatchFingerprint(state, [address]);
                     if (!state.Construction.EvidenceRequests.Contains(read, StringComparer.Ordinal)) state.Construction.EvidenceRequests.Add(read);
                     await runtime.CheckpointAsync(state, ct);

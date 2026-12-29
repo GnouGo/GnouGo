@@ -118,6 +118,9 @@ internal static partial class PlanningModelCalls
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
             request.Prompt = PlanningPromptPresentation.PresentDiscoveryResponseFields(request.Prompt, request.StructuredOutputSchema!);
         var numeric = (schema["properties"]?["step"] ?? schema["properties"]?["extension"])?["anyOf"]?[0]?["properties"]?["operations"] is not null;
+        var recorded = purpose is PlanningConstruction.GlobalPurpose or "replan" &&
+            PlanningSessionCreation.CompactWire(state) && state.Construction?.Candidate is { } held &&
+            PlanningBusinessProjection.RecordedSequence(held.Plan) is not null;
         var compactJson = purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose;
         if (compactJson) request.Prompt = PlanningPromptPresentation.PresentCompactJsonGuidance(request.Prompt);
         if (purpose is PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan")
@@ -125,14 +128,14 @@ internal static partial class PlanningModelCalls
             var beforeInputGuidance = request.Prompt;
             if (ConstructionDecisionActions.OffersRuntimePrerequisite(request.StructuredOutputSchema!))
                 request.Prompt = PlanningPromptPresentation.PresentRuntimePrerequisiteGuidance(request.Prompt);
-            if (!numeric && purpose != PlanningCompactConstruction.DiscoveryPurpose &&
+            if (!numeric && !recorded && purpose != PlanningCompactConstruction.DiscoveryPurpose &&
                 (schema["properties"]?["step"] is null && schema["properties"]?["binding"] is null ||
                  PlanningSchemaReferences.Walk(schema, "", 0).Any(item =>
                      item.Schema["properties"]?["kind"]?["enum"]?[0]?.ToString() == "transform")))
                 request.Prompt = PlanningPromptPresentation.PresentInferenceInputGuidance(request.Prompt, state.Catalog?.MaxLoopIterations);
             if (OverTarget()) request.Prompt = beforeInputGuidance;
         }
-        if (!numeric && purpose is PlanningCompactConstruction.SelectPurpose or PlanningCompactConstruction.ImplementationPurpose or
+        if (!numeric && !recorded && purpose is PlanningCompactConstruction.SelectPurpose or PlanningCompactConstruction.ImplementationPurpose or
             PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or
             PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose)
         {
