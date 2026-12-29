@@ -281,7 +281,8 @@ public static class ChatRequestBuilder
         IReadOnlyList<LLMToolDef>? tools,
         bool jsonMode,
         string? reasoning,
-        int? maxOutputTokens, IReadOnlyList<LLMImageInput>? images)
+        int? maxOutputTokens, IReadOnlyList<LLMImageInput>? images,
+        JsonObject? schema = null, int? contextWindow = null, bool namedThinking = false)
     {
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms))
@@ -290,22 +291,27 @@ public static class ChatRequestBuilder
             w.WriteString("model", model);
             w.WriteBoolean("stream", false);
 
-            if (maxOutputTokens is > 0)
+            if (maxOutputTokens is > 0 || contextWindow is > 0 || temperature.HasValue)
             {
                 w.WriteStartObject("options");
-                w.WriteNumber("num_predict", maxOutputTokens.Value);
+                if (maxOutputTokens is > 0) w.WriteNumber("num_predict", maxOutputTokens.Value);
+                if (contextWindow is > 0) w.WriteNumber("num_ctx", contextWindow.Value);
+                if (temperature.HasValue) w.WriteNumber("temperature", temperature.Value);
                 w.WriteEndObject();
             }
 
-            if (temperature.HasValue)
-                w.WriteNumber("temperature", temperature.Value);
+            if (schema is not null)
+            {
+                w.WritePropertyName("format");
+                schema.WriteTo(w);
+            }
+            else if (jsonMode) w.WriteString("format", "json");
 
-            if (jsonMode)
-                w.WriteString("format", "json");
-
-            // Thinking toggle for reasoning-capable Ollama models (e.g. deepseek-r1, qwen3).
+            // Only verified named levels select the string form. Other deployments retain the Boolean toggle.
             var think = NormalizeOllamaThink(reasoning);
-            if (think.HasValue)
+            if (namedThinking && reasoning is not null and not "auto")
+                w.WriteString("think", reasoning);
+            else if (think.HasValue)
                 w.WriteBoolean("think", think.Value);
 
             // Messages: single user message

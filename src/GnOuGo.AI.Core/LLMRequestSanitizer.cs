@@ -22,6 +22,7 @@ public static class LLMRequestSanitizer
         {
             ResolvedTransport = request.ResolvedTransport,
             DeclaredTransportCapabilities = request.DeclaredTransportCapabilities,
+            DeclaredContextWindowTokens = request.DeclaredContextWindowTokens,
             Provider = request.Provider,
             Model = request.Model,
             Prompt = request.Prompt,

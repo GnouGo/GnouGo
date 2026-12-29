@@ -108,7 +108,11 @@ public sealed class NativeStreamingTests
         using var context = Context(journal);
         var response = await client.CallAsync(Request(structured: true), Ct);
         Assert.True(sent!["stream"]!.GetValue<bool>());
-        if (type == "ollama") Assert.Equal(1024, sent["options"]!["num_predict"]!.GetValue<int>());
+        if (type == "ollama")
+        {
+            Assert.Equal(1024, sent["options"]!["num_predict"]!.GetValue<int>());
+            Assert.True(JsonNode.DeepEquals(Request(structured: true).StructuredOutputSchema, sent["format"]));
+        }
         if (type is "openai" or "copilot") Assert.Equal(1024, sent["max_completion_tokens"]!.GetValue<int>());
         Assert.Equal("café", response.Json!["value"]!.GetValue<string>());
         Assert.NotNull(response.Usage);
