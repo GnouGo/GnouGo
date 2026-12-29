@@ -22,11 +22,11 @@ internal static partial class PlanningCompactConstruction
         "\n" + IntentAction;
 
     internal static JsonObject IntentSchema(PlanningConstructionSource source, IEnumerable<string>? addresses = null, bool diagnostic = false,
-        PlanningRequirements? fixedInterface = null, JsonObject? singleBlock = null)
+        PlanningRequirements? fixedInterface = null, JsonObject? singleBlock = null, int fragmentCount = 0)
     {
         var evidence = (addresses ?? []).ToArray();
         var clause = PlanningSchemas.Object(
-            ("text", Text(source.Text.Length)), ("kind", PlanningSchemas.Enum("requirement", "global")),
+            fragmentCount > 0 ? ("through", PlanningSchemas.Integer(1, fragmentCount)) : ("text", Text(source.Text.Length)), ("kind", PlanningSchemas.Enum("requirement", "global")),
             ("inputs", Declarations("input", fixedInterface?.Inputs)), ("outputs", Declarations("output", fixedInterface?.Outputs)));
         var clauses = PlanningSchemas.Array(clause, 1, diagnostic ? null : 128);
         var alternatives = new JsonArray(PlanningSchemas.Object(("clauses", clauses)));
@@ -49,6 +49,21 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
+    private static LLMRequest SimpleIntent(JsonObject context)
+    {
+        JsonObject Scalars() => PlanningSchemas.Array(PlanningSchemas.Object(("name", Text(96)),
+            ("type", PlanningSchemas.Enum("integer", "number", "boolean", "string"))), 0, 16);
+        var block = PlanningSchemas.Object(("inputs", Scalars()), ("outputs", Scalars()),
+            ("objective", Text(512)), ("successCriteria", PlanningSchemas.Array(Text(512), 1, 16)));
+        var choices = new JsonArray(PlanningSchemas.Object(("singleBlock", block)),
+            PlanningSchemas.Object(("index", PlanningSchemas.Enum("multiple_responsibilities", "global_rules", "detailed_interface", "clarification"))));
+        return Request("""
+            Read fragmentsV1 in order as one exact original. For ONE business result with its restrictions choose singleBlock. Include all acceptance criteria. The host retains every original character.
+            Inputs are required values supplied by the caller at execution. Use [] for a self-contained request. Never turn constants or intermediate results into inputs. Outputs are required named caller returns. Preserve exact names and scalar types. Delivery through a file or external effect needs no duplicate return.
+            Choose index to group multiple obligations, classify crosscutting constraints, specify optional, nullable, structured, defaulted or constrained interfaces, or clarify missing facts. No tasks or implementation here.
+            """, context, PlanningSchemas.Object(("intent", new JsonObject { ["anyOf"] = choices })), IntentPurpose);
+    }
+
     internal static LLMRequest IntentRequest(PlanningSession state, PlanningConstructionSource source, IEnumerable<PlanningConstructionSource>? prospective = null)
     {
         var compact = State(state);
@@ -57,6 +72,15 @@ internal static partial class PlanningCompactConstruction
             s.Id.StartsWith(source.ContinuationOf + ":clause:", StringComparison.Ordinal));
         JsonObject Original(PlanningConstructionSource item) => new()
         { ["id"] = item.Id, ["version"] = item.Version, ["text"] = item.Text, ["continuationOf"] = item.ContinuationOf };
+        var original = Original(source);
+        var fragments = 0;
+        if (PlanningSessionCreation.CompactWire(state) && source.Text.Length > 0)
+        {
+            var parts = PlanningSourceFragments.Split(source.Text);
+            original.Remove("text");
+            original[PlanningSourceFragments.Field] = parts;
+            fragments = parts.Count;
+        }
         var others = pages.Where(s => s.Id != source.Id).ToArray();
         var loaded = others.Where(s => state.Construction!.Evidence?["source:" + s.Id] is not null).ToHashSet();
         // An answer can establish the interface of the very source being retried.
@@ -76,7 +100,7 @@ internal static partial class PlanningCompactConstruction
             var addresses = others.Where(s => !visible.Contains(s)).Take(9).Select(s => "source:" + s.Id).ToArray();
             var context = new JsonObject
             {
-                ["sources"] = new JsonArray(Original(source)),
+                ["sources"] = new JsonArray(original.DeepClone()),
                 ["continuation"] = source.ContinuationOf is null ? null : new JsonObject { ["kind"] = preceding?.Kind ?? "requirement" },
                 ["originalContext"] = new JsonArray(others.Where(visible.Contains).Select(item => (JsonNode)Original(item)).ToArray()),
                 ["originalDirectory"] = new JsonArray(addresses.Take(8).Select(address => (JsonNode)new JsonObject { ["evidence"] = address }).ToArray()),
@@ -89,11 +113,14 @@ internal static partial class PlanningCompactConstruction
                 ? state.Requirements : null;
             if (fixedInterface is not null) context["fixedInterfaceReferences"] = true;
             var instructions = fixedInterface is null ? IntentInstructions : FixedInterfaceInstructions;
+            if (fragments > 0)
+                instructions = instructions.Replace(IntentCoverage,
+                    $"Classify contiguous groups of fragmentsV1 as requirement or global (crosscutting constraint). Keep actors, actions and related restrictions together. Choose inclusive through indexes starting from fragment 1. Each group starts after the previous end. The final through MUST be {fragments}. The host preserves all text.", StringComparison.Ordinal);
             LLMRequest Render(JsonObject? block)
             {
                 var request = Request(instructions + (block is null ? "" :
                     "\nIf this entire original is one business responsibility with no separate global clause, select singleBlock for req_0 with its caller inputs and public outputs. The host retains the complete verbatim original. Preserve every success criterion. Otherwise use clauses."), context,
-                    IntentSchema(source, addresses, PlanningTokenThresholds.OptimizationAdvisory(state.Request), fixedInterface, block), IntentPurpose);
+                    IntentSchema(source, addresses, PlanningTokenThresholds.OptimizationAdvisory(state.Request), fixedInterface, block, fragments), IntentPurpose);
                 if (fixedInterface is null) request.Prompt = PlanningPromptPresentation.PresentIntentDeclarationFields(request.Prompt);
                 return request;
             }
@@ -101,6 +128,17 @@ internal static partial class PlanningCompactConstruction
                 source.Text == state.Request.Prompt && state.Plan is null && state.Construction!.Checkpoints.Count == 0 &&
                 compact.Blocks is { Count: 0 } && compact.RequirementSources.Count == 0 && state.Requirements?.Outcomes.Count is null or 0)
             {
+                if (fragments > 0 && state.Diagnostics.Count == 0 &&
+                    !RecentDecisions(state, IntentPurpose).Any(action => action["intent"]?["index"] is not null))
+                {
+                    // A detailed follow-up must fit too. Paging must never rely
+                    // on the user having a simple interface.
+                    var detailed = Render(null);
+                    if (ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state, IntentPurpose, detailed.Prompt,
+                        detailed.StructuredOutputSchema!.AsObject())) <= limit) return SimpleIntent(context);
+                    return detailed;
+                }
+                if (fragments > 0) return Render(null);
                 var combined = Render(BusinessBlockSchema(state, ["req_0"], []));
                 if (ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state, IntentPurpose, combined.Prompt,
                     combined.StructuredOutputSchema!.AsObject())) <= limit) return combined;

@@ -38,12 +38,38 @@ public sealed partial class HybridWorkflowPlanner
             correction.EvidenceAccepted();
             return;
         }
+        if (response["index"] is not null) return;
         var singleBlock = response["singleBlock"];
+        if (singleBlock is JsonObject simple && simple["block"] is null)
+        {
+            foreach (var field in new[] { "inputs", "outputs" })
+                foreach (var item in simple[field]!.AsArray())
+                {
+                    item!["type"] = new JsonObject { ["kind"] = item["type"]!.ToString(), ["nullable"] = false };
+                    item["required"] = true;
+                }
+            simple["block"] = new JsonObject
+            {
+                ["objective"] = simple["objective"]!.DeepClone(), ["requirementIds"] = new JsonArray("req_0"),
+                ["informationNeeds"] = new JsonArray(), ["dependencies"] = new JsonArray(),
+                ["expectedResults"] = new JsonArray(simple["objective"]!.DeepClone()),
+                ["successCriteria"] = simple["successCriteria"]!.DeepClone()
+            };
+        }
         var clauses = singleBlock is null ? response["clauses"]!.AsArray() : new JsonArray(new JsonObject
         {
             ["text"] = source.Text, ["kind"] = "requirement", ["inputs"] = singleBlock["inputs"]!.DeepClone(),
             ["outputs"] = singleBlock["outputs"]!.DeepClone()
         });
+        if (PlanningSessionCreation.CompactWire(state))
+        {
+            var page = PlanningRepairPatch.RequestContext(issued)["sources"]![0]!.AsObject();
+            if (page[PlanningSourceFragments.Field] is JsonArray fragments)
+            {
+                if (singleBlock is not null) clauses[0]!["through"] = fragments.Count;
+                PlanningSourceFragments.Resolve(source, page, clauses);
+            }
+        }
         if (string.Concat(clauses.Select(clause => clause!["text"]!.ToString())) != source.Text)
             PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", "/clauses", "Verbatim clauses must cover the entire exact original source, in order, without omissions or duplication.");
         if (clauses.Any(clause => clause!["kind"]!.ToString() == "requirement" && string.IsNullOrWhiteSpace(clause["text"]!.ToString())))

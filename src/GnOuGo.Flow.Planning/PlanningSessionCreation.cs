@@ -6,6 +6,9 @@ namespace GnOuGo.Flow.Planning;
 // Rehydrated sessions, including revision zero, retain their original options.
 internal static class PlanningSessionCreation
 {
+    internal const string WireVersion = "construction_wire";
+    internal static bool CompactWire(PlanningSession state) => state.Request.Options[WireVersion]?.ToString() == "1";
+
     internal static bool CanCapture(PlanningSession state, PlanningSession? original = null)
     {
         if (!(original ?? state).IsNewlyConstructed || state.Revision != 0 || state.PendingCall is not null ||
@@ -29,6 +32,9 @@ internal static class PlanningSessionCreation
         state.Construction.Compact ??= new();
         state.Construction.Compact.Blocks ??= [];
         options.TryAdd("business_selection_contract", 2);
+        // Configured deployments share one wire protocol. Unbound runtime
+        // adapters and restored sessions retain their existing contract.
+        if (options["generator"]?["model"] is not null) options[WireVersion] = 1;
         state.Construction.Limits.MaxNonProductiveModelCalls ??= 6;
         var policy = state.Construction.Limits.PhasePolicy ?? PlanningConstructionPhasePolicies.Read(state.Request) ??
             new PlanningConstructionPhasePolicy

@@ -144,6 +144,8 @@ public sealed class PlanningHostPolicy(IKeyVaultRecordStore records, IOptions<Ty
             capture[key] = options[key]?.DeepClone();
         // Older authenticated captures predate this field. Absence must retain
         // their exact signed shape; new captures still bind the complete policy.
+        if (options.ContainsKey(PlanningSessionCreation.WireVersion))
+            capture[PlanningSessionCreation.WireVersion] = options[PlanningSessionCreation.WireVersion]?.DeepClone();
         if (options.ContainsKey(PlanningApplicationBudget.OptionName))
             capture[PlanningApplicationBudget.OptionName] = options[PlanningApplicationBudget.OptionName]?.DeepClone();
         if (PlanningTransportPolicies.Read(request)?.Version == 2)

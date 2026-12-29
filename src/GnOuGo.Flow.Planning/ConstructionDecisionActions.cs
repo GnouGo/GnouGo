@@ -17,7 +17,7 @@ internal static class ConstructionDecisionActions
 {
     private static readonly ImmutableArray<ConstructionDecisionAction> Actions =
     [
-        new(ConstructionAction.IndexIntent, "clauses"), new(ConstructionAction.IndexIntent, "singleBlock"),
+        new(ConstructionAction.IndexIntent, "index"), new(ConstructionAction.IndexIntent, "clauses"), new(ConstructionAction.IndexIntent, "singleBlock"),
         new(ConstructionAction.SelectBlock, "block"), new(ConstructionAction.Bind, "operationIds"),
         new(ConstructionAction.SelectStep, "step"), new(ConstructionAction.Bind, "binding"),
         new(ConstructionAction.Patch, "patch"), new(ConstructionAction.Draft, "extension"), new(ConstructionAction.Restore, "reuseOriginal"),
