@@ -365,6 +365,7 @@ internal static class PlanningBusinessProjection
         if (task.Outputs.Count > 0) result["outputs"] = Outputs(task.Outputs);
         if (task.Condition is not null) result["condition"] = Value(task.Condition);
         if (task.Group is not null) result["group"] = task.Group;
+        if (task is { Kind: "value", PreserveStep: true }) result["runtimeResult"] = "distinct step with recorded output";
         if (task.Kind == "transform")
         {
             result["mode"] = task.Mode ?? "interpret";

@@ -1,0 +1,112 @@
+using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
+
+namespace GnOuGo.Flow.Planning;
+
+internal static partial class PlanningCompactConstruction
+{
+    // A compact spelling of a bounded sequence of ordinary binary value tasks.
+    // The model supplies every operator, operand and completion claim.
+    internal static LLMRequest? NumericContribution(PlanningSession state, PlanningConstructionBlock block, int limit)
+    {
+        if (!PlanningSessionCreation.CompactWire(state) || state.Request.Baseline is not null ||
+            state.Requirements is not { Inputs.Count: 0, Outputs: [{ Required: true, Type: { Kind: "integer" or "number", Nullable: false } } output] } ||
+            state.Construction is not { Requirements.Count: 1, OpenScopes: ["/root"] } construction ||
+            block.RequirementIds.Count != 1 || State(state).Sources.Count(source => source.Kind == "page") != 1 ||
+            State(state).Sources.Any(source => source.Kind is "revision_page" or "answer_page") ||
+            state.Plan is { } plan && (plan.Groups.Count + plan.Root.Always.Count + plan.Root.Outputs.Count + plan.Choices.Count > 0 ||
+                plan.Root.Tasks.Any(task => task is not { Kind: "value", PreserveStep: true, Outputs: [{ Name: "result", Value.Kind: "arithmetic" }] })))
+            return null;
+        var repair = construction.Candidate;
+        if (repair is not null && (state.EditablePaths is not null || repair.AuthorizedPaths is not null ||
+            repair.Extension is not { Scope: "/root", Complete: true, Tasks.Count: > 0 } ||
+            repair.Extension.Tasks.Any(t => !t.PreserveStep) ||
+            State(state).CurrentStep is not { Kind: "value", OperationIds.Count: 0, Scope: "/root" })) return null;
+        var accepted = state.Plan?.Root.Tasks;
+        var last = accepted?.LastOrDefault();
+        var context = new JsonObject
+        {
+            ["original"] = state.Request.Prompt, ["baseHash"] = PlanningConstruction.Hash(state.Plan),
+            ["contributionScope"] = "/root", ["output"] = output.Name, ["type"] = output.Type.Kind,
+            ["acceptedTasks"] = accepted?.Count ?? 0, ["previousResult"] = last?.Id,
+            ["lastOperation"] = last?.Outputs[0].Value.Text,
+            ["lastOperand"] = last?.Outputs[0].Value.Items.LastOrDefault()?.NumberToken?.DeepClone()
+        };
+        var maximum = construction.Limits.MaxTasksPerDraft;
+        var remaining = block.ExactSteps - (accepted?.Count ?? 0);
+        if (remaining is <= 0) return null;
+        var batch = Math.Min(remaining ?? maximum, maximum);
+        var extent = remaining is null
+            ? $"Supply at most {maximum} operations. Set finish true only if the last result satisfies the entire original."
+            : $"Choose contribute to supply exactly {batch} operations at positions {(accepted?.Count ?? 0) + 1} through {(accepted?.Count ?? 0) + batch}. " +
+                (remaining > batch ? "The host will request the next fragment." : "This claims completion and returns the last result.");
+        if (remaining is not null) context["declaredSteps"] = block.ExactSteps;
+        var operation = PlanningSchemas.Object(("op", PlanningSchemas.Enum("add", "subtract", "multiply", "divide", "remainder")),
+            ("operand", PlanningSchemas.Type("number")));
+        List<(string, JsonObject)> fields = [("kind", PlanningSchemas.Enum("contribute"))];
+        if (last is null) fields.Add(("initial", PlanningSchemas.Type("number")));
+        fields.Add(("operations", PlanningSchemas.Array(operation, remaining is null ? 1 : batch, batch)));
+        if (remaining is null) fields.Add(("finish", PlanningSchemas.Type("boolean")));
+        JsonObject schema;
+        if (repair is null)
+            schema = PlanningSchemas.Object(("step", new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Object([.. fields]),
+                PlanningSchemas.Object(("kind", PlanningSchemas.Enum("navigate")), ("need", PlanningSchemas.Enum("other_action")))) }));
+        else
+        {
+            var step = State(state).CurrentStep!;
+            context["step"] = new JsonObject { ["id"] = step.Id, ["scope"] = step.Scope };
+            context["rejectedCandidate"] = repair.Hash;
+            context["tentative"] = PlanningJsonTransport.TaskPlanPart(PlanningConstruction.Node(repair.Extension,
+                PlanningJsonContext.Default.PlanningConstructionExtension));
+            context["diagnostics"] = PlanningJsonTransport.Diagnostics(repair.Diagnostics);
+            fields.RemoveAt(0);
+            schema = PlanningSchemas.Object(("extension", PlanningSchemas.Nullable(PlanningSchemas.Object([.. fields]))),
+                ("reselectStep", PlanningSchemas.Nullable(PlanningSchemas.String())));
+            ConstrainReselectionSchema(state, schema, abandonOnly: true);
+        }
+        var purpose = repair is null ? PlanningConstruction.DraftPurpose : "replan";
+        var guidance = repair is null ?
+            "Use contribute for successive binary arithmetic on local numbers. Choose navigate if this cannot express the behavior or you need evidence or clarification." :
+            "Replace only the rejected tentative numeric fragment. Correct the diagnosed behavior. Preserve all accepted tasks. Use reselectStep if this requires a different implementation.";
+        var request = Request($"""
+            {guidance}
+            Each entry creates ONE distinct task: previous result op operand, in order. {(last is null ? "Set initial to the starting value BEFORE the first operation, distinct from the first operand." : "Continue the same sequence from previousResult. It is already bound. No need to compute it or look it up.")} {extent} Preserve every requested step. Never combine steps or precompute results.
+            """, context, schema, purpose);
+        var issued = PlanningModelCalls.PrepareRequest(state, purpose, request.Prompt, schema);
+        return ModelRequestAdmission.EstimateTokens(issued) <= limit ? request : null;
+    }
+
+    internal static JsonObject ExpandNumericContribution(PlanningSession state, PlanningConstructionStep step, JsonNode action, JsonObject context)
+    {
+        var previous = state.Plan?.Root.Tasks.LastOrDefault();
+        if (context["previousResult"]?.ToString() != previous?.Id || context["output"]?.ToString() != state.Requirements!.Outputs!.Single().Name)
+            throw new PlanningConflictException("The selected numeric producer or public interface changed.");
+        var declared = context["declaredSteps"]?.GetValue<int>();
+        if (declared != CurrentBlock(state)!.ExactSteps || context["acceptedTasks"]!.GetValue<int>() != (state.Plan?.Root.Tasks.Count ?? 0))
+            throw new PlanningConflictException("The selected fragment no longer matches the original sequence.");
+        var finish = declared is null ? action["finish"]!.GetValue<bool>() :
+            (state.Plan?.Root.Tasks.Count ?? 0) + action["operations"]!.AsArray().Count == declared;
+        var extension = new PlanningConstructionExtension { Scope = step.Scope, RequirementIds = [.. step.RequirementIds],
+            CompleteBlock = finish, Complete = finish, CloseScopes = finish ? [step.Scope] : [] };
+        TaskValue Reference(string id) => new() { Kind = "output", Source = id, Port = "result" };
+        TaskValue Literal(JsonNode number) => new() { Kind = "number", NumberToken = number.DeepClone() };
+        var left = previous is null ? Literal(action["initial"]!) : Reference(previous.Id);
+        if (previous is not null && state.Construction!.Candidate is null) step.Inputs.Add(left);
+        var index = state.Plan?.Root.Tasks.Count ?? 0;
+        var occupied = state.Plan?.Root.Tasks.Select(task => task.Id).ToHashSet(StringComparer.Ordinal) ?? [];
+        foreach (var operation in action["operations"]!.AsArray())
+        {
+            var op = operation!["op"]!.GetValue<string>();
+            var operand = operation["operand"]!;
+            string id;
+            do id = FormattableString.Invariant($"value_{++index}"); while (!occupied.Add(id));
+            extension.Tasks.Add(new() { Id = id, Kind = "value", PreserveStep = true, Objective = $"{op} {operand.ToJsonString()}",
+                Outputs = [new("result", new() { Kind = "arithmetic", Text = op, Items = [left, Literal(operand)] })] });
+            left = Reference(id);
+        }
+        if (finish) extension.Outputs.Add(new(context["output"]!.ToString(), left));
+        return new JsonObject { ["kind"] = "contribute", ["closeRequirementIds"] = finish ? List(step.RequirementIds) : new JsonArray(),
+            ["extension"] = PlanningConstruction.Node(extension, PlanningJsonContext.Default.PlanningConstructionExtension) };
+    }
+}

@@ -285,10 +285,10 @@ public sealed partial class TaskPlanCompiler
                 Unique(task.Outputs.Select(o => o.Name));
                 var selectionStart = target.Count;
                 var values = task.Outputs.Select(o => (o.Name, Bound: Value(o.Value, scope))).ToArray();
-                var fuse = !cleanup && task.Requires is null && task.Outputs.All(o => CopyValue(o.Value)) &&
+                var fuse = !task.PreserveStep && !cleanup && task.Requires is null && task.Outputs.All(o => CopyValue(o.Value)) &&
                     target.Skip(selectionStart).All(n => n.Type == "set" && n.Input.Kind == "projection" && n.If is null);
                 if (fuse) foreach (var node in target.Skip(selectionStart)) node.InternalRole = "inline:" + key;
-                target.Add(new() { Key = key, Purpose = task.Objective, InternalRole = fuse ? "typed_assembly" : null, Type = "set", Input = Object(values.Select(v => new PlanningMember(v.Name, v.Bound.Value))), OutputSchema = Contract(ObjectSchema(values.Select(v => (v.Name, v.Bound.Schema)))) });
+                target.Add(new() { Key = key, Purpose = task.Objective, InternalRole = task.PreserveStep ? "value_checkpoint" : fuse ? "typed_assembly" : null, Type = "set", Input = Object(values.Select(v => new PlanningMember(v.Name, v.Bound.Value))), OutputSchema = Contract(ObjectSchema(values.Select(v => (v.Name, v.Bound.Schema)))) });
                 outputs = Result(key, "set", ObjectSchema(values.Select(v => (v.Name, v.Bound.Schema))), RetainedMembers(values)); break;
             case "call":
                 var definition = _plan.Groups.SingleOrDefault(g => g.Id == task.Group);

@@ -112,6 +112,9 @@ public sealed partial class HybridWorkflowPlanner
             }).ToArray());
         var purpose = global ? PlanningConstruction.GlobalPurpose : PlanningConstruction.LocalPurpose;
         var instructions = global ? PlanningPromptPresentation.PresentDeliveryChannelGuidance(BusinessReviewInstructions) : BusinessReviewInstructions;
+        if (PlanningSessionCreation.CompactWire(state) && context["actions"] is JsonArray { Count: > 0 } actions &&
+            actions.All(action => action?["runtimeResult"]?.ToString() == "distinct step with recorded output"))
+            instructions += "\nCheck the actual starting literal separately from the first operand. A fixed sequence may use explicit literals for known positions. Verify every operator, operand and link against the original. publicOutputs are actual caller returns. Cite the first concrete mismatch concisely.";
         if (context["verification"] is JsonObject window)
             instructions += "\nReview the ordered span [offset,end) from first through last and its connections. Supporting actions may repeat. " +
                 "Check bindings including public returns from these producers, effects, order, guards, failure and cleanup against all applicable originals. " +

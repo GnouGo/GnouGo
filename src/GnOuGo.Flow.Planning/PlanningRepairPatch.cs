@@ -37,7 +37,9 @@ internal static class PlanningRepairPatch
     internal static JsonObject Template(PlanningSession state) => PlanningSchemas.TaskPlanGrammar(state);
     internal sealed record Slot(string Id, string Location, string Kind, JsonObject ValueSchema, string[] Actions);
     internal static bool Active(PlanningSession state) => state.Plan is not null && state.RevisionScope.Count > 0 && (state.EditablePaths is not null || PlanningModelCalls.IsRepair(state));
-    internal static bool Issued(JsonObject? schema) => schema?["properties"] is JsonObject properties && properties.ContainsKey("patch");
+    internal static bool Issued(JsonObject? schema) => schema?["properties"] is JsonObject properties &&
+        (properties.ContainsKey("patch") || properties[PlanningActionWire.Field]?["anyOf"] is JsonArray choices &&
+            choices.Any(choice => choice?["properties"]?["patch"] is not null));
     internal static bool IsPredicateAssertion(PlanTask task) =>
         task is { Kind: "value", Outputs.Count: 0, Requires.Kind: "predicate" };
 
@@ -351,7 +353,8 @@ internal static class PlanningRepairPatch
     {
         var slots = VerifiedSlots(state, request).ToDictionary(s => s.Id, StringComparer.Ordinal);
         // Recovery and direct callers both enforce the exact issued response schema.
-        var response = new JsonObject { ["discoveryRequests"] = null, ["patch"] = JsonSerializer.SerializeToNode(patch, RepairJsonContext.Default.RepairPatch) };
+        var response = new JsonObject { ["patch"] = JsonSerializer.SerializeToNode(patch, RepairJsonContext.Default.RepairPatch) };
+        if (request.StructuredOutputSchema?["properties"]?["discoveryRequests"] is not null) response["discoveryRequests"] = null;
         if (request.StructuredOutputSchema?["properties"]?["clarifications"] is not null) response["clarifications"] = null;
         if (request.StructuredOutputSchema?["properties"]?["evidenceRequests"] is not null) response["evidenceRequests"] = null;
         if (request.StructuredOutputSchema?["properties"]?["reselectStep"] is not null) response["reselectStep"] = null;

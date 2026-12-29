@@ -301,7 +301,8 @@ public sealed partial class HybridWorkflowPlanner
         using var correction = new PlanningCorrectionAttempt(state, state.Diagnostics.Any(d => d.Required));
         var (response, exactRequest) = await CompactCallAsync(state, runtime, PlanningCompactConstruction.ImplementationPurpose,
             null, ct, correction);
-        if (response["baseHash"]!.ToString() != PlanningConstruction.Hash(state.Plan))
+        var baseline = response["baseHash"] ?? PlanningRepairPatch.RequestContext(exactRequest)["baseHash"];
+        if (baseline?.ToString() != PlanningConstruction.Hash(state.Plan))
             throw new PlanningConflictException("The step selection identifies a stale accepted checkpoint.");
         var action = ConstructionDecisionActions.Selected(exactRequest.StructuredOutputSchema!, response);
         if (await ApplyContributionChoiceAsync(state, runtime, exactRequest, response["step"], ct)) return;

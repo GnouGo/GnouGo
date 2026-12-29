@@ -97,7 +97,7 @@ internal static partial class PlanningModelCalls
             request.StructuredOutputSchema = PlanningSchemas.Compact(request.StructuredOutputSchema.AsObject(), preserveDescriptions: true);
         if (purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose)
             PlanningReviewReferenceDomains.Share(request.StructuredOutputSchema);
-        if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
+        if (purpose == PlanningCompactConstruction.DiscoveryPurpose && !PlanningSessionCreation.CompactWire(state))
             request.StructuredOutputSchema = PlanningEvidenceSelectionWire.Project(
                 PlanningPromptPresentation.OrderBoundedArrayAlternativesFirst(request.StructuredOutputSchema!));
         if (purpose == PlanningCompactConstruction.SelectPurpose)
@@ -117,6 +117,7 @@ internal static partial class PlanningModelCalls
             request.Prompt = PlanningPromptPresentation.PresentContractMaterializationGuidance(request.Prompt);
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
             request.Prompt = PlanningPromptPresentation.PresentDiscoveryResponseFields(request.Prompt, request.StructuredOutputSchema!);
+        var numeric = (schema["properties"]?["step"] ?? schema["properties"]?["extension"])?["anyOf"]?[0]?["properties"]?["operations"] is not null;
         var compactJson = purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose;
         if (compactJson) request.Prompt = PlanningPromptPresentation.PresentCompactJsonGuidance(request.Prompt);
         if (purpose is PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan")
@@ -124,14 +125,14 @@ internal static partial class PlanningModelCalls
             var beforeInputGuidance = request.Prompt;
             if (ConstructionDecisionActions.OffersRuntimePrerequisite(request.StructuredOutputSchema!))
                 request.Prompt = PlanningPromptPresentation.PresentRuntimePrerequisiteGuidance(request.Prompt);
-            if (purpose != PlanningCompactConstruction.DiscoveryPurpose &&
+            if (!numeric && purpose != PlanningCompactConstruction.DiscoveryPurpose &&
                 (schema["properties"]?["step"] is null && schema["properties"]?["binding"] is null ||
                  PlanningSchemaReferences.Walk(schema, "", 0).Any(item =>
                      item.Schema["properties"]?["kind"]?["enum"]?[0]?.ToString() == "transform")))
                 request.Prompt = PlanningPromptPresentation.PresentInferenceInputGuidance(request.Prompt, state.Catalog?.MaxLoopIterations);
             if (OverTarget()) request.Prompt = beforeInputGuidance;
         }
-        if (purpose is PlanningCompactConstruction.SelectPurpose or PlanningCompactConstruction.ImplementationPurpose or
+        if (!numeric && purpose is PlanningCompactConstruction.SelectPurpose or PlanningCompactConstruction.ImplementationPurpose or
             PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or
             PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose)
         {
@@ -140,12 +141,15 @@ internal static partial class PlanningModelCalls
             if (OverTarget()) request.Prompt = beforeFailureGuidance;
         }
         string? beforeLifecycleGuidance = null;
-        if (compactJson)
+        if (compactJson && !numeric)
         {
             beforeLifecycleGuidance = request.Prompt;
             request.Prompt = PlanningPromptPresentation.PresentLifecycleScopeGuidance(request.Prompt,
                 purpose == PlanningConstruction.DraftPurpose ? null : request.StructuredOutputSchema);
         }
+        if (PlanningSessionCreation.CompactWire(state) && purpose is PlanningCompactConstruction.ImplementationPurpose
+            or PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan")
+            PlanningActionWire.Project(request.StructuredOutputSchema!.AsObject());
         // Bind the evidence basis after fresh field presentation; issued recovery
         // keeps its exact captured prompt/schema instead of preparing another one.
         var prefix = state.Request.SessionId + ":" + (state.ModelCalls + 1) + ":" +
@@ -188,9 +192,10 @@ internal static partial class PlanningModelCalls
             var request = PrepareRequest(state, purpose, prompt, schema, outputLimit, null, out var evidenceAddresses);
             schema = request.StructuredOutputSchema!.AsObject();
             if (purpose == PlanningCompactConstruction.IntentPurpose) PlanningProgress.CheckIntentCorrection(state, request);
+            var pageSchema = schema["properties"]?[PlanningActionWire.Field] is null ? schema : PlanningActionWire.CanonicalSchema(schema.DeepClone());
             if (purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan" &&
-                schema["properties"] is JsonObject properties && (properties.ContainsKey("step") || properties.ContainsKey("binding") || properties.ContainsKey("extension") || properties.ContainsKey("patch")))
-                ConstructionDecisionActions.VerifyPage(state, purpose, schema, PlanningRepairPatch.RequestContext(request));
+                pageSchema["properties"] is JsonObject properties && (properties.ContainsKey("step") || properties.ContainsKey("binding") || properties.ContainsKey("extension") || properties.ContainsKey("patch")))
+                ConstructionDecisionActions.VerifyPage(state, purpose, pageSchema, PlanningRepairPatch.RequestContext(request));
             var inputLimit = PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose);
             var measured = PlanningRequestMeasurements.Measure(request, purpose, inputLimit, state.Construction?.Compact?.CurrentStep?.Id);
             measured.BlockId = state.Construction?.Compact?.CurrentBlockId;
@@ -390,7 +395,8 @@ internal static partial class PlanningModelCalls
         }
         state.RejectedProposalHash = null;
         PlanningInspection.Record(state, purpose, "succeeded", "Response satisfies the issued schema; semantic validation and business review remain separate.", call.Id);
-        var normalized = NormalizeEvidenceResponse(PlanningEvidenceSelectionWire.CanonicalResponse(json, call.Request.StructuredOutputSchema!), call.EvidenceAddresses);
+        var decoded = PlanningEvidenceSelectionWire.CanonicalResponse(json, call.Request.StructuredOutputSchema!);
+        var normalized = NormalizeEvidenceResponse(PlanningActionWire.CanonicalResponse(decoded, call.Request.StructuredOutputSchema!), call.EvidenceAddresses);
         return normalized;
 
         void VerifyDecisionBasis()

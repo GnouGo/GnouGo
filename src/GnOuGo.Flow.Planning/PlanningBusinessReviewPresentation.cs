@@ -7,6 +7,7 @@ namespace GnOuGo.Flow.Planning;
 internal static class PlanningBusinessReviewPresentation
 {
     internal const string FieldReferenceGuide = "An action or scope field containing only presentedAt has the exact value at that JSON Pointer in this request. Evaluate it at the referring action or scope. Its own evidence address still identifies the producer.";
+    internal const string ValueRows = "Each actions row [position, id, left, operator, right] is a distinct value task with a recorded result in valueScope. Its id also identifies its evidence. A string operand reads that task's result port. A number is a literal. Check every ordered dependency and the public return.";
     internal const string RowGuide = "In actions, each array is a separate invocation of the preceding full action. Its first entry replaces id and evidence. Remaining entries replace output source IDs in argument order. A zero refers to the immediately preceding invocation. All other fields, including ports, scope and failure behavior, are identical.";
     private static readonly string[] ReviewSections = ["actions", "scopes"];
     private static readonly string[] ReviewFields = ["arguments", "outputs", "result", "ports", "requires", "condition", "items", "instruction", "meaning", "inputMeaning", "outputMeaning"];
@@ -33,7 +34,8 @@ internal static class PlanningBusinessReviewPresentation
         var guide = ShareReviewedObligations(context) ? ValueGuide +
             "\nIn an unchanged prior concern, presentedAt points to the identical full obligation in this request." : ValueGuide;
         var rows = context["actions"] as JsonArray;
-        if (rows is not null && ShareActions(rows)) guide += "\n" + RowGuide;
+        if (rows is not null && ShareValueRows(rows, context)) guide += "\n" + ValueRows;
+        else if (rows is not null && ShareActions(rows)) guide += "\n" + RowGuide;
         var prefix = instructions + "\n" + guide;
         var compact = prefix + "\n" + PlanningJsonTransport.Prompt(context);
         var compactSize = JsonEncodedText.Encode(compact).EncodedUtf8Bytes.Length;
@@ -50,6 +52,55 @@ internal static class PlanningBusinessReviewPresentation
         if (!ShareRepeatedFields(context)) return compact;
         var shared = prefix + "\n" + FieldReferenceGuide + "\n" + PlanningJsonTransport.Prompt(context);
         return JsonEncodedText.Encode(shared).EncodedUtf8Bytes.Length < compactSize ? shared : compact;
+    }
+
+    // Use this lossless table only if every action can be reconstructed
+    // including its exact source, result port, scope and evidence alias.
+    private static bool ShareValueRows(JsonArray actions, JsonObject context)
+    {
+        if (actions.Count < 2 || actions[0] is not JsonObject first || first["scope"] is not JsonValue scope) return false;
+        var rows = new JsonArray();
+        foreach (var action in actions)
+        {
+            if (action is not JsonObject item || item["kind"]?.ToString() != "value" ||
+                item["outputs"] is not JsonArray { Count: 1 } outputs ||
+                outputs[0]?["value"] is not JsonArray { Count: 3 } formula || formula[0]?.ToString() != "arithmetic" ||
+                formula[2] is not JsonArray { Count: 2 } operands ||
+                operands[0] is not JsonArray { Count: >= 2 } left || operands[1] is not JsonArray { Count: >= 2 } right)
+                return false;
+            var row = new JsonArray(rows.Count + 1, item["id"]?.DeepClone(), left[1]?.DeepClone(), formula[1]?.DeepClone(), right[1]?.DeepClone());
+            if (!JsonNode.DeepEquals(action, ExpandValueRow(row, scope))) return false;
+            rows.Add((JsonNode)row);
+        }
+        context["valueScope"] = scope.DeepClone();
+        context["actions"] = rows;
+        return true;
+    }
+
+    private static JsonObject ExpandValueRow(JsonArray row, JsonNode scope)
+    {
+        static JsonArray Operand(JsonNode? value) => value is JsonValue scalar && scalar.TryGetValue<string>(out var source)
+            ? new JsonArray("output", source, "result") : new JsonArray("number", value?.DeepClone());
+        return new JsonObject
+        {
+            ["id"] = row[1]?.DeepClone(), ["kind"] = "value", ["scope"] = scope.DeepClone(), ["evidence"] = row[1]?.DeepClone(),
+            ["outputs"] = new JsonArray(new JsonObject { ["name"] = "result",
+                ["value"] = new JsonArray("arithmetic", row[3]?.DeepClone(), new JsonArray(Operand(row[2]), Operand(row[4]))) }),
+            ["runtimeResult"] = "distinct step with recorded output"
+        };
+    }
+
+    internal static void RestoreValueRows(JsonObject context)
+    {
+        if (context["actions"] is not JsonArray rows || context["valueScope"] is not JsonValue scope)
+            throw new PlanningConflictException("The ordered value actions lost their scope.");
+        for (var index = 0; index < rows.Count; index++)
+        {
+            if (rows[index] is not JsonArray { Count: 5 } row || row[0]?.GetValue<int>() != index + 1)
+                throw new PlanningConflictException("The ordered value actions lost their positions.");
+            rows[index] = ExpandValueRow(row, scope);
+        }
+        context.Remove("valueScope");
     }
 
     // Factor only a byte-equivalent invocation after explicit ID substitutions.

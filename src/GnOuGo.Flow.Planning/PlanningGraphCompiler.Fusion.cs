@@ -128,7 +128,7 @@ public sealed partial class PlanningGraphCompiler
         foreach (var value in Enumerate(workflow.Finally).SelectMany(Values).Concat(scope.Nodes.Values
             .SelectMany(n => n.OnError).SelectMany(e => BindingValues(e.If).Concat(BindingValues(e.SetOutput)))))
             if (value.Source is not null) blocked.Add(value.Source);
-        bool Eligible(PlanningNode n) => !blocked.Contains(n.Key) &&
+        bool Eligible(PlanningNode n) => n.InternalRole != "value_checkpoint" && !blocked.Contains(n.Key) &&
             (n.Type == "set" && n.Input.Kind != "dynamic_mapping" || n.InternalRole is "typed_projection" or "typed_index_projection" || scope.PureBranches.Contains(n.Key)) &&
             n.CapabilityId is null && n.If is null && (n.Expr is null || scope.PureBranches.Contains(n.Key)) && n.Output is null && n.Retry is null && n.OnError.Count == 0;
         void Scan(List<PlanningNode> nodes)

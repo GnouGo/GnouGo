@@ -8,6 +8,9 @@ internal static partial class PlanningConstruction
 {
     internal static LLMRequest DraftRequest(PlanningSession state, bool repair)
     {
+        if (repair && state.Construction!.Candidate is not null && PlanningCompactConstruction.CurrentBlock(state) is { } block &&
+            PlanningCompactConstruction.NumericContribution(state, block, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, "replan")) is { } focused)
+            return focused;
         var context = PlanningCompactConstruction.Context(state);
         PlanningCompactConstruction.ShareBlockIntent(context, context["block"]);
         var schema = PlanningCompactConstruction.DraftSchema(state, out var controlGuidance);
@@ -90,6 +93,15 @@ internal static partial class PlanningConstruction
         if (normalized.AsObject().ContainsKey("baseHash"))
             throw new PlanningConflictException("The response supplied a host-owned draft baseline.");
         normalized["baseHash"] = baseline;
+        if (issuedContext?["rejectedCandidate"] is JsonValue rejected && normalized["extension"] is JsonObject arithmetic)
+        {
+            if (construction.Candidate is not { AuthorizedPaths: null } candidate || rejected.ToString() != candidate.Hash ||
+                Hash(candidate.Plan) != candidate.Hash || state.EditablePaths is not null)
+                throw new PlanningConflictException("The rejected numeric fragment changed.");
+            normalized["extension"] = PlanningCompactConstruction.ExpandNumericContribution(state, step, arithmetic,
+                issuedContext)["extension"]!.DeepClone();
+            return normalized;
+        }
         if (normalized["extension"] is JsonObject extension && ObjectShape(properties["extension"]) is { } shape &&
             !shape["properties"]!.AsObject().ContainsKey("scope"))
         {

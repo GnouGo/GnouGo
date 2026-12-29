@@ -373,6 +373,8 @@ internal static partial class PlanningModelCalls
             var guides = prefix.Split('\n');
             if (guides.Contains(PlanningBusinessReviewPresentation.FieldReferenceGuide))
                 PlanningBusinessReviewPresentation.RestoreSharedFields(context);
+            if (guides.Contains(PlanningBusinessReviewPresentation.ValueRows))
+                PlanningBusinessReviewPresentation.RestoreValueRows(context);
             if (guides.Contains(PlanningBusinessReviewPresentation.RowGuide))
                 PlanningBusinessReviewPresentation.RestoreActions(context);
         }
@@ -494,9 +496,10 @@ internal static partial class PlanningModelCalls
         ValidateEvidenceAddresses(call);
         var request = JsonSerializer.Deserialize(JsonSerializer.Serialize(call.Request, PlanningJsonContext.Default.LLMRequest), PlanningJsonContext.Default.LLMRequest)!;
         if (request.StructuredOutputSchema is not null)
-            request.StructuredOutputSchema = PlanningEvidenceSelectionWire.CanonicalSchema(request.StructuredOutputSchema);
+            request.StructuredOutputSchema = PlanningActionWire.CanonicalSchema(PlanningEvidenceSelectionWire.CanonicalSchema(request.StructuredOutputSchema));
         if (call.EvidenceAddresses is null && !request.Prompt.Contains(PlanningBusinessReviewPresentation.FieldReferenceGuide, StringComparison.Ordinal) &&
-            !request.Prompt.Contains(PlanningBusinessReviewPresentation.RowGuide, StringComparison.Ordinal)) return request;
+            !request.Prompt.Contains(PlanningBusinessReviewPresentation.RowGuide, StringComparison.Ordinal) &&
+            !request.Prompt.Contains(PlanningBusinessReviewPresentation.ValueRows, StringComparison.Ordinal)) return request;
         var (prefix, context) = RestoredContext(request.Prompt);
         if (call.EvidenceAddresses is not { } mapping)
         {
