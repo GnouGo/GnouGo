@@ -68,6 +68,16 @@ internal static partial class PlanningCompactConstruction
             context["retainedEvidence"] = history;
         }
         AddOriginalDecisionContext(state, context);
+        // Share verbatim objectives only where this exact original is already
+        // visible. The host retains both identities for subsequent review.
+        if (PlanningSessionCreation.CompactWire(state) && context["requirements"] is JsonArray clauses)
+            foreach (var owner in new[] { "block", "businessResponsibility", "step" })
+                if (context[owner] is JsonObject entry && entry["objective"] is JsonValue objective &&
+                    clauses.FirstOrDefault(c => JsonNode.DeepEquals(c?["original"], objective))?["id"] is { } id)
+                {
+                    entry.Remove("objective");
+                    entry["objectiveFromRequirement"] = id.DeepClone();
+                }
         if (context["retainedEvidence"] is not null)
             instructions += "\nretainedEvidence lists previously inspected originals. Read one offered page to see its exact values together. Inspection preserves the existing binding, edit and review rules.";
         var displayed = CompactAcceptedProgressContext(purpose == ImplementationPurpose

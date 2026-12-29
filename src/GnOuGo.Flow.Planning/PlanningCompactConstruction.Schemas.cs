@@ -56,6 +56,15 @@ internal static partial class PlanningCompactConstruction
         // exports, ordinary bindings, calls and cleanup retain their contracts.
         // A different control or calculation can still be selected explicitly.
         var focused = bindingOnly && !direct && PlanningSessionCreation.CompactWire(state);
+        // The first invocation can only consume literals and actual caller inputs.
+        // Leave composition, prior results, effects needing cleanup and the wider
+        // grammar available through the usual selection and reselection decisions.
+        var invocation = focused && state.Plan is null && state.Construction.Candidate is null &&
+            state.Construction.Compact!.RejectedSteps.Count == 0 && state.Construction.RebuildTasks.Count == 0 &&
+            step is { Scope: "/root", Kind: "operation", OperationIds.Count: 1, GroupId: null,
+                OutputNames.Count: 0, DependencyTaskIds.Count: 0 } &&
+            SelectedContracts(state).Single().ArtifactContract is null or { Consumes.Count: 0, Locations: null } &&
+            EligibleContinuationAssociations(state).Length == 0 && CanReselectInitialDraft(state);
         if (bindingOnly)
         {
             // A smaller self-contained fragment still uses the shared typed
@@ -74,6 +83,16 @@ internal static partial class PlanningCompactConstruction
                             tag is "lookup" or "string_operation" or "array_length" or "at_index" || tag == "arithmetic" && kind is "operation" or "transform")
                             values.RemoveAt(index);
                     }
+        }
+        if (invocation)
+        {
+            kinds.Clear();
+            var inputs = (state.Requirements!.Inputs ?? []).Select(input => input.Name).ToArray();
+            var values = new JsonArray((JsonNode)PlanningSchemas.Ref("literal"));
+            if (inputs.Length > 0) values.Add((JsonNode)PlanningSchemas.Object(
+                ("kind", PlanningSchemas.Enum("input")), ("source", PlanningSchemas.Enum(inputs))));
+            definitions["value"] = new JsonObject { ["anyOf"] = values };
+            definitions.Remove("binding");
         }
         foreach (var allowed in kinds.Where(allowed => allowed != "operation"))
             foreach (var shape in PlanningSchemas.TaskShapes(state, allowed, compactDraft: true)) tasks.Add(shape);
@@ -270,6 +289,16 @@ internal static partial class PlanningCompactConstruction
             ("reselectStep", CanReselectInitialDraft(state) || !EvidenceAdmissionOnly(state) && state.Construction.Candidate?.AuthorizedPaths is null &&
                 (state.Diagnostics.Any(d => d.Required) || state.Construction.Candidate?.Diagnostics.Any(d => d.Required) == true)
                 ? PlanningSchemas.Nullable(new JsonObject { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 512 }) : PlanningSchemas.Type("null")));
+        if (invocation && eligible.Length == 0)
+        {
+            // Preserve the typed operation arguments. The issued step owns the
+            // operation, declaration identity, scope and empty dependency list.
+            var payload = PlanningSchemas.Object(("objective", Text(256)),
+                ("arguments", tasks.Single()!["properties"]!["inputs"]!.DeepClone().AsObject()));
+            schema["properties"]!["extension"] = PlanningSchemas.Nullable(payload);
+            schema["properties"]!["commitments"] = PlanningSchemas.Type("null");
+            hasBoundaryTransitions = false;
+        }
         schema["$defs"] = definitions;
         ConstrainReselectionSchema(state, schema);
         OmitHostFixedDraftFields(schema, extension);
@@ -286,6 +315,8 @@ internal static partial class PlanningCompactConstruction
         // back only the semantics needed by this selected kind and scope.
         projected["description"] = focused ? "Use the selected anchor. Bind operands, exports and cleanup in scope. Use reselectStep for a missing prerequisite or a different calculation." :
             semantics + " " + PlanningConditionGroups.Guidance;
+        if (invocation && eligible.Length == 0)
+            projected["description"] = "One initial operation only. Its result remains available to later work. Use reselectStep for a missing producer, guard, cleanup or composition. Never substitute a constant for missing data.";
         if (eligible.Length > 0 && State(state).SuspendedSteps?.LastOrDefault(Active) is { Status: "waiting" })
             projected["description"] += " Associate the retained prerequisite with its exact producer output or field in continuationBinding. Review confirms its meaning. wholeResultMismatch names a required field outside that consumer's type. For partial work, keep the producer, use a null binding and continue in scope.";
         if (eligible.Length > 0 && ResumedConsumerParent(state) is not null)

@@ -107,6 +107,24 @@ internal static partial class PlanningConstruction
         {
             if (extension.ContainsKey("scope"))
                 throw new PlanningConflictException("The response supplied a host-owned draft scope.");
+            if (shape["properties"]!["arguments"] is not null)
+            {
+                if (state.Plan is not null || construction.Candidate is not null ||
+                    step is not { Kind: "operation", OperationIds: [var operation] } ||
+                    issuedContext?["operations"] is not JsonArray { Count: 1 } contracts || contracts[0] is not JsonObject contract ||
+                    !PlanningCompactConstruction.MatchesIssuedOperation(state, operation, contract))
+                    throw new PlanningConflictException("The selected operation changed after issuing the argument contract.");
+                normalized["extension"] = extension = new JsonObject
+                {
+                    ["tasks"] = new JsonArray(new JsonObject
+                    {
+                        ["id"] = step.Id, ["kind"] = "operation", ["operation"] = operation,
+                        ["objective"] = extension["objective"]!.DeepClone(), ["inputs"] = extension["arguments"]!.DeepClone()
+                    }),
+                    ["requirementIds"] = new JsonArray(step.RequirementIds.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()),
+                    ["completeBlock"] = false
+                };
+            }
             extension["scope"] = issuedScope;
         }
         if (normalized["extension"] is JsonObject contribution) RestoreTaskDeclarations(contribution);

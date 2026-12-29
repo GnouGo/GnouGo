@@ -361,7 +361,8 @@ internal static partial class PlanningCompactConstruction
         var rereads = supportedRereads?.ToArray() ?? [];
         var separate = distinguishReconsideration && addresses.Count > 0 && rereads.Any(address => !addresses.Contains(address));
         if (!separate) addresses.UnionWith(rereads);
-        SetReadChoices(schema, addresses, PlanningOptimizationThresholds.Maximum(state, maximum),
+        SetReadChoices(schema, addresses, PlanningSessionCreation.CompactWire(state) && !distinguishReconsideration ? 1 :
+            PlanningOptimizationThresholds.Maximum(state, maximum),
             OfferedHistoryChoices(state, context).ToArray(), separate ? rereads : []);
     }
 

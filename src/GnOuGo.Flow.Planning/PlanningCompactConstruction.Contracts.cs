@@ -1116,6 +1116,10 @@ internal static partial class PlanningCompactConstruction
 
     private static string PortPointer(string root, IReadOnlyList<string> path) => root + string.Concat(path.Select(p => "/properties/" + PlanningSchemaReferences.Escape(p)));
     internal static string ContractIdentity(string operation, string version) => Uri.EscapeDataString(operation) + "@" + Uri.EscapeDataString(version);
+    internal static bool MatchesIssuedOperation(PlanningSession state, string id, JsonObject issued) =>
+        FindContract(state, id) is { } contract && issued["id"]?.ToString() == id &&
+        issued["version"]?.ToString() == contract.Version && issued["hash"]?.ToString() == ContractHash(contract);
+
     private static string ContractHash(PlanningCapability capability) => PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(capability, PlanningJsonContext.Default.PlanningCapability));
     private static string DecodePointerPart(string value) => value.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal);
 }

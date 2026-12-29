@@ -65,13 +65,16 @@ internal static partial class PlanningCompactConstruction
             ("type", PlanningSchemas.Enum("integer", "number", "boolean", "string"))), 0, 16);
         var block = PlanningSchemas.Object(("outputs", Scalars()),
             ("exactSteps", PlanningSchemas.Nullable(PlanningSchemas.Integer(1, int.MaxValue))));
+        var withInputs = PlanningSchemas.Object(("inputs", Scalars()), ("outputs", Scalars()));
+        withInputs["properties"]!["inputs"]!["minItems"] = 1;
         var choices = new JsonArray(PlanningSchemas.Object(("singleBlock", block)),
+            PlanningSchemas.Object(("singleBlock", withInputs)),
             PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
         return Request("""
             Choose singleBlock for one self-contained business result, including many steps and restrictions on how to achieve that result. The host retains the complete original as objective and acceptance criteria.
-            If the source specifies a fixed number of successive operations, copy that count into exactSteps even for a long sequence. Use null only when no such count is given. A repeated operation belongs to one responsibility.
+            List required scalar caller parameters in inputs. Omit inputs for a fixed request and set exactSteps to its explicit number of individually recorded operations or null. Use null for external data, effects, missing facts or an unspecified count. A repeated operation belongs to one responsibility.
             Outputs are required named caller returns. Preserve exact names and scalar types. Delivery through a file or external effect needs no duplicate return.
-            Choose index for caller-supplied runtime parameters (never constants or intermediate results), to group independent obligations, classify crosscutting constraints, specify optional, nullable, structured, defaulted or constrained interfaces, or clarify missing facts. No tasks or implementation here.
+            Constants and intermediate results are never caller inputs. Choose index to group independent obligations, classify crosscutting constraints, specify optional, nullable, structured, defaulted or constrained interfaces, or clarify missing facts. No tasks or implementation here.
             """, context, PlanningSchemas.Object(("intent", new JsonObject { ["anyOf"] = choices })), IntentPurpose);
     }
 
@@ -142,7 +145,7 @@ internal static partial class PlanningCompactConstruction
                 source.Text == state.Request.Prompt && state.Plan is null && state.Construction!.Checkpoints.Count == 0 &&
                 compact.Blocks is { Count: 0 } && compact.RequirementSources.Count == 0 && state.Requirements?.Outcomes.Count is null or 0)
             {
-                if (fragments > 0 && source.Text.Length <= 512 && state.Diagnostics.Count == 0 &&
+                if (fragments > 0 && state.Diagnostics.Count == 0 &&
                     !RecentDecisions(state, IntentPurpose).Any(action => action["intent"]?["index"] is not null))
                 {
                     // A detailed follow-up must fit too. Paging must never rely

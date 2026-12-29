@@ -18,6 +18,10 @@ internal static partial class PlanningCompactConstruction
             state.Plan is { } plan && (plan.Groups.Count + plan.Root.Always.Count + plan.Root.Outputs.Count + plan.Choices.Count > 0 ||
                 plan.Root.Tasks.Any(task => task is not { Kind: "value", PreserveStep: true, Outputs: [{ Name: "result", Value.Kind: "arithmetic" }] })))
             return null;
+        // A numeric return does not imply a calculation. Require a declared
+        // sequence and route external sources through ordinary navigation.
+        if (block.ExactSteps is null || state.Discovery.Sources.Any(source => source.Id != "runtime") ||
+            RetainedContracts(state).Any(contract => contract.StepType == "mcp.call")) return null;
         var repair = construction.Candidate;
         if (repair is not null && (state.EditablePaths is not null || repair.AuthorizedPaths is not null ||
             repair.Extension is not { Scope: "/root", Complete: true, Tasks.Count: > 0 } ||

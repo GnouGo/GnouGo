@@ -1267,6 +1267,32 @@ public sealed class CompactContractEvidenceFlowTests
         }
     }
 
+    [Fact]
+    public async Task InitialToolDecisionPinsTheOperationAndRejectsInventedArgumentsAndProducers()
+    {
+        var (state, _) = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        state.Construction!.IssuedBaseHash = PlanningConstruction.Hash(state.Plan);
+        PlanningConstruction.LoadEvidence(state, ["schema:read@v1:/input/properties/target"]);
+        var draft = PlanningConstruction.DraftRequest(state, false);
+        var schema = draft.StructuredOutputSchema!;
+        Assert.Empty(PlanningContractValidation.ValidateSchema(schema, true));
+        Assert.Contains("arguments", schema.ToJsonString());
+        var decision = JsonNode.Parse("""{"extension":{"objective":"Read EXACT","arguments":[{"name":"target","value":{"kind":"string","text":"EXACT"}}]},"evidenceRequests":null,"reselectStep":null,"clarifications":null}""")!;
+        Assert.Empty(PlanningModelCalls.ValidateResponseFindings(decision, schema));
+        var expanded = PlanningConstruction.NormalizeDraftResponse(state, decision, draft);
+        var action = expanded["extension"]!["tasks"]![0]!;
+        Assert.Equal("read", action["operation"]!.ToString());
+        Assert.Equal("EXACT", action["inputs"]![0]!["value"]!["text"]!.ToString());
+        var argument = decision["extension"]!["arguments"]![0]!;
+        argument["value"] = JsonNode.Parse("""{"kind":"input","source":"invented"}""");
+        Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(decision, schema));
+        argument["value"] = JsonNode.Parse("""{"kind":"output","source":"future","port":"amount"}""");
+        Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(decision, schema));
+        state.Discovery.Resolved[0].Description += " changed";
+        Assert.Throws<PlanningConflictException>(() => PlanningConstruction.NormalizeDraftResponse(state, decision, draft));
+    }
+
     private static async Task<(PlanningSession State, TestRuntime Runtime)> Ready()
     {
         var runtime = new TestRuntime { Respond = (request, _) =>
