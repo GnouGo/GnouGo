@@ -8,6 +8,7 @@ internal static class PlanningBusinessReviewPresentation
 {
     internal const string FieldReferenceGuide = "An action or scope field containing only presentedAt has the exact value at that JSON Pointer in this request. Evaluate it at the referring action or scope. Its own evidence address still identifies the producer.";
     internal const string ValueRows = "Each actions row [position, id, left, operator, right] is a distinct value task with a recorded result in valueScope. Its id also identifies its evidence. A string operand reads that task's result port. A number is a literal. Check every ordered dependency and the public return.";
+    internal const string SpanRows = "Each row [position, id, left, operator, right] records a distinct value task in valueScope. Its id also identifies its evidence. A string operand reads that task's result port. A number is a literal. Review all actions in order. supportingRows are producer references from other pages. Check their links to this span. Check overall delivery at composition.";
     internal const string ValueEvidence = "In evidence only, a valueStep row [id, objective, left, operator, right] is a preserved value task in /root tasks. A string operand reads the named result port of that producer. Numbers are literals. Its only output is result. There are no explicit dependsOn entries or child scopes.";
     internal const string RowGuide = "In actions, each array is a separate invocation of the preceding full action. Its first entry replaces id and evidence. Remaining entries replace output source IDs in argument order. A zero refers to the immediately preceding invocation. All other fields, including ports, scope and failure behavior, are identical.";
     private static readonly string[] ReviewSections = ["actions", "scopes"];
@@ -35,7 +36,8 @@ internal static class PlanningBusinessReviewPresentation
         var guide = ShareReviewedObligations(context) ? ValueGuide +
             "\nIn an unchanged prior concern, presentedAt points to the identical full obligation in this request." : ValueGuide;
         var rows = context["actions"] as JsonArray;
-        if (rows is not null && ShareValueRows(rows, context)) guide += "\n" + ValueRows;
+        if (rows is not null && ShareValueRows(rows, context))
+            guide += "\n" + (context.ContainsKey("supportingRows") ? SpanRows : ValueRows);
         else if (rows is not null && ShareActions(rows)) guide += "\n" + RowGuide;
         if (context["evidence"] is JsonObject evidence && ShareValueEvidence(evidence)) guide += "\n" + ValueEvidence;
         var prefix = instructions + "\n" + guide;
@@ -60,8 +62,9 @@ internal static class PlanningBusinessReviewPresentation
     // including its exact source, result port, scope and evidence alias.
     private static bool ShareValueRows(JsonArray actions, JsonObject context)
     {
-        if (actions.Count < 2 || actions[0] is not JsonObject first || first["scope"] is not JsonValue scope) return false;
+        if (context.ContainsKey("supportingRows") || actions.Count < 2 || actions[0] is not JsonObject first || first["scope"] is not JsonValue scope) return false;
         var rows = new JsonArray();
+        var supporting = new JsonArray();
         foreach (var action in actions)
         {
             if (action is not JsonObject item || item["kind"]?.ToString() != "value" ||
@@ -70,10 +73,14 @@ internal static class PlanningBusinessReviewPresentation
                 formula[2] is not JsonArray { Count: 2 } operands ||
                 operands[0] is not JsonArray { Count: >= 2 } left || operands[1] is not JsonArray { Count: >= 2 } right)
                 return false;
-            var row = new JsonArray(Position(context, rows.Count), item["id"]?.DeepClone(), left[1]?.DeepClone(), formula[1]?.DeepClone(), right[1]?.DeepClone());
+            var position = Position(context, rows.Count + supporting.Count);
+            var row = new JsonArray(position, item["id"]?.DeepClone(), left[1]?.DeepClone(), formula[1]?.DeepClone(), right[1]?.DeepClone());
             if (!JsonNode.DeepEquals(action, ExpandValueRow(row, scope))) return false;
-            rows.Add((JsonNode)row);
+            // Keep the public producer and adjacent dependencies visible without
+            // suggesting that the assigned sequence skips intervening actions.
+            (Supporting(context, position) ? supporting : rows).Add((JsonNode)row);
         }
+        if (supporting.Count > 0) context["supportingRows"] = supporting;
         context["valueScope"] = scope.DeepClone();
         context["actions"] = rows;
         return true;
@@ -125,6 +132,10 @@ internal static class PlanningBusinessReviewPresentation
                 evidence[key] = ExpandValueEvidence(row);
     }
 
+    private static bool Supporting(JsonObject context, int position) =>
+        context["verification"] is JsonObject page && page["positions"] is JsonArray &&
+        (position <= page["offset"]!.GetValue<int>() || position > page["end"]!.GetValue<int>());
+
     private static int Position(JsonObject context, int index) =>
         context["verification"]?["positions"]?[index]?.GetValue<int>() ?? index + 1;
 
@@ -141,16 +152,29 @@ internal static class PlanningBusinessReviewPresentation
         };
     }
 
-    internal static void RestoreValueRows(JsonObject context)
+    internal static void RestoreValueRows(JsonObject context, bool split = false)
     {
         if (context["actions"] is not JsonArray rows || context["valueScope"] is not JsonValue scope)
             throw new PlanningConflictException("The ordered value actions lost their scope.");
-        for (var index = 0; index < rows.Count; index++)
+        var supporting = split ? context["supportingRows"] as JsonArray : null;
+        var count = rows.Count + (supporting?.Count ?? 0);
+        if (split && (supporting is not { Count: > 0 } || context["verification"]?["positions"] is not JsonArray positions ||
+            positions.Count != count))
+            throw new PlanningConflictException("The assigned and supporting value rows lost their coverage.");
+        var restored = new JsonArray();
+        int assignedIndex = 0, supportingIndex = 0;
+        for (var index = 0; index < count; index++)
         {
-            if (rows[index] is not JsonArray { Count: 5 } row || row[0]?.GetValue<int>() != Position(context, index))
+            var position = Position(context, index);
+            var reference = split && Supporting(context, position);
+            var source = reference ? supporting! : rows;
+            var ordinal = reference ? supportingIndex++ : assignedIndex++;
+            if (ordinal >= source.Count || source[ordinal] is not JsonArray { Count: 5 } row || row[0]?.GetValue<int>() != position)
                 throw new PlanningConflictException("The ordered value actions lost their positions.");
-            rows[index] = ExpandValueRow(row, scope);
+            restored.Add((JsonNode)ExpandValueRow(row, scope));
         }
+        context["actions"] = restored;
+        if (split) context.Remove("supportingRows");
         context.Remove("valueScope");
     }
 

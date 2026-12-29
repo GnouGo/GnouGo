@@ -163,6 +163,22 @@ public sealed class CompactDecisionWireTests
     }
 
     [Fact]
+    public void MiddleSpanRestoresBothNeighborsAndRejectsReferencesInAssignedRows()
+    {
+        var context = JsonNode.Parse("""
+            {"verification":{"offset":5,"end":7,"positions":[5,6,7,9]},"valueScope":"root",
+             "actions":[[6,"b","a","multiply",3],[7,"c","b","divide",2]],
+             "supportingRows":[[5,"a","prior","subtract",4],[9,"last","later","multiply",3]]}
+            """)!.AsObject();
+        var changed = context.DeepClone().AsObject();
+        changed["actions"]![0]![0] = 5;
+        Assert.Throws<PlanningConflictException>(() => PlanningBusinessReviewPresentation.RestoreValueRows(changed, split: true));
+        PlanningBusinessReviewPresentation.RestoreValueRows(context, split: true);
+        Assert.Equal(new[] { "a", "b", "c", "last" }, context["actions"]!.AsArray().Select(r => r!["id"]!.ToString()));
+        Assert.Equal("later", context["actions"]![3]!["outputs"]![0]!["value"]![2]![0]![1]!.ToString());
+    }
+
+    [Fact]
     public async Task OrderedSpansKeepAbsolutePositionsAcrossSupportingReadsAndComposition()
     {
         var (state, _) = await BusinessReviewProtocolTests.Ready();
@@ -182,6 +198,21 @@ public sealed class CompactDecisionWireTests
         Assert.Equal(32, first["verification"]!["end"]!.GetValue<int>());
         Assert.Null(first["verification"]!["composition"]);
         Assert.Contains(first["actions"]!.AsArray(), item => item!["id"]!.ToString() == "v66");
+        var issued = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.GlobalPurpose,
+            request.Prompt, request.StructuredOutputSchema!.AsObject(), null, null, out var map);
+        var shown = PlanningRepairPatch.RequestContext(issued);
+        Assert.Contains(PlanningBusinessReviewPresentation.SpanRows, issued.Prompt);
+        Assert.Equal(Enumerable.Range(1, 32), shown["actions"]!.AsArray().Select(row => row![0]!.GetValue<int>()));
+        Assert.Contains(shown["supportingRows"]!.AsArray(), row => row![0]!.GetValue<int>() == 66);
+        var canonical = PlanningModelCalls.CanonicalEvidenceRequest(new()
+            { Id = issued.ClientRequestId!, Request = issued, EvidenceAddresses = map });
+        var restored = PlanningRepairPatch.RequestContext(canonical);
+        Assert.False(restored.ContainsKey("supportingRows"));
+        Assert.True(JsonNode.DeepEquals(first["verification"], restored["verification"]));
+        Assert.Equal(first["actions"]!.AsArray().Select(a => a!["id"]!.ToString()),
+            restored["actions"]!.AsArray().Select(a => a!["id"]!.ToString()));
+        shown["supportingRows"]!.AsArray().RemoveAt(0);
+        Assert.Throws<PlanningConflictException>(() => PlanningBusinessReviewPresentation.RestoreValueRows(shown, split: true));
         var last = PlanningBusinessProjection.Build(state, true, 64, 32, "receipt");
         var positions = last["verification"]!["positions"]!.AsArray();
         Assert.Equal(66, last["verification"]!["composition"]![0]!["count"]!.GetValue<int>());

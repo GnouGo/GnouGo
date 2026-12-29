@@ -375,7 +375,9 @@ internal static partial class PlanningModelCalls
                 PlanningBusinessReviewPresentation.RestoreSharedFields(context);
             if (guides.Contains(PlanningBusinessReviewPresentation.ValueEvidence))
                 PlanningBusinessReviewPresentation.RestoreValueEvidence(context);
-            if (guides.Contains(PlanningBusinessReviewPresentation.ValueRows))
+            if (guides.Contains(PlanningBusinessReviewPresentation.SpanRows))
+                PlanningBusinessReviewPresentation.RestoreValueRows(context, split: true);
+            else if (guides.Contains(PlanningBusinessReviewPresentation.ValueRows))
                 PlanningBusinessReviewPresentation.RestoreValueRows(context);
             if (guides.Contains(PlanningBusinessReviewPresentation.RowGuide))
                 PlanningBusinessReviewPresentation.RestoreActions(context);
@@ -502,6 +504,7 @@ internal static partial class PlanningModelCalls
         if (call.EvidenceAddresses is null && !request.Prompt.Contains(PlanningBusinessReviewPresentation.FieldReferenceGuide, StringComparison.Ordinal) &&
             !request.Prompt.Contains(PlanningBusinessReviewPresentation.RowGuide, StringComparison.Ordinal) &&
             !request.Prompt.Contains(PlanningBusinessReviewPresentation.ValueEvidence, StringComparison.Ordinal) &&
+            !request.Prompt.Contains(PlanningBusinessReviewPresentation.SpanRows, StringComparison.Ordinal) &&
             !request.Prompt.Contains(PlanningBusinessReviewPresentation.ValueRows, StringComparison.Ordinal)) return request;
         var (prefix, context) = RestoredContext(request.Prompt);
         if (call.EvidenceAddresses is not { } mapping)
