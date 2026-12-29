@@ -205,7 +205,7 @@ internal static class LocalOllamaQualification
                         requests = state.RequestMeasurements?.Select(m => new
                         {
                             m.Phase, m.EstimatedInputTokens, m.Admission, m.Result, m.InputTokens, m.OutputTokens,
-                            m.CompleteRequestBytes, m.InputLimit, m.Components
+                            m.CompleteRequestBytes, m.InputLimit, m.Components, Reissued = m.ReissuedFrom is not null
                         })
                     }));
                     return;

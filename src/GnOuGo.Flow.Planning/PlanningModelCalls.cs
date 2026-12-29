@@ -118,6 +118,8 @@ internal static partial class PlanningModelCalls
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
             request.Prompt = PlanningPromptPresentation.PresentDiscoveryResponseFields(request.Prompt, request.StructuredOutputSchema!);
         var numeric = (schema["properties"]?["step"] ?? schema["properties"]?["extension"])?["anyOf"]?[0]?["properties"]?["operations"] is not null;
+        var arguments = purpose == PlanningConstruction.DraftPurpose &&
+            schema["properties"]?["extension"]?["anyOf"]?[0]?["properties"]?["arguments"] is not null;
         var recorded = purpose is PlanningConstruction.GlobalPurpose or "replan" &&
             PlanningSessionCreation.CompactWire(state) && state.Construction?.Candidate is { } held &&
             PlanningBusinessProjection.RecordedSequence(held.Plan) is not null;
@@ -128,7 +130,7 @@ internal static partial class PlanningModelCalls
             var beforeInputGuidance = request.Prompt;
             if (ConstructionDecisionActions.OffersRuntimePrerequisite(request.StructuredOutputSchema!))
                 request.Prompt = PlanningPromptPresentation.PresentRuntimePrerequisiteGuidance(request.Prompt);
-            if (!numeric && !recorded && purpose != PlanningCompactConstruction.DiscoveryPurpose &&
+            if (!numeric && !recorded && !arguments && purpose != PlanningCompactConstruction.DiscoveryPurpose &&
                 (schema["properties"]?["step"] is null && schema["properties"]?["binding"] is null ||
                  PlanningSchemaReferences.Walk(schema, "", 0).Any(item =>
                      item.Schema["properties"]?["kind"]?["enum"]?[0]?.ToString() == "transform")))
@@ -144,7 +146,7 @@ internal static partial class PlanningModelCalls
             if (OverTarget()) request.Prompt = beforeFailureGuidance;
         }
         string? beforeLifecycleGuidance = null;
-        if (compactJson && !numeric)
+        if (compactJson && !numeric && !arguments)
         {
             beforeLifecycleGuidance = request.Prompt;
             request.Prompt = PlanningPromptPresentation.PresentLifecycleScopeGuidance(request.Prompt,

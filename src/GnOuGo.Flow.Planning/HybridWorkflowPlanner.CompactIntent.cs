@@ -39,7 +39,7 @@ public sealed partial class HybridWorkflowPlanner
             return;
         }
         if (response["index"] is not null) return;
-        var singleBlock = response["singleBlock"];
+        var singleBlock = response["singleBlock"] ?? response["parameterizedBlock"];
         if (singleBlock is JsonObject simple && simple["block"] is null)
         {
             simple.TryAdd("inputs", new JsonArray());

@@ -109,8 +109,8 @@ internal static partial class PlanningConstruction
                 throw new PlanningConflictException("The response supplied a host-owned draft scope.");
             if (shape["properties"]!["arguments"] is not null)
             {
-                if (state.Plan is not null || construction.Candidate is not null ||
-                    step is not { Kind: "operation", OperationIds: [var operation] } ||
+                if (construction.Candidate is not null ||
+                    step is not { Kind: "operation", OperationIds: [var operation], DependencyTaskIds.Count: 0 } ||
                     issuedContext?["operations"] is not JsonArray { Count: 1 } contracts || contracts[0] is not JsonObject contract ||
                     !PlanningCompactConstruction.MatchesIssuedOperation(state, operation, contract))
                     throw new PlanningConflictException("The selected operation changed after issuing the argument contract.");

@@ -687,7 +687,18 @@ internal static partial class PlanningCompactConstruction
             [] => EmptyArray(),
             _ => PlanningSchemas.Array(PlanningSchemas.Enum(ids), minimum, maximum)
         };
-        if (ids is not []) AddBinding(["operation", .. composedKinds], Operations(1), OptionalGroup());
+        if (ids is not [] && PlanningSessionCreation.CompactWire(state))
+        {
+            // Prefer a single producer. A connected multi-operation fragment
+            // remains available, including setup and failure cleanup.
+            var single = Operations(1);
+            single["maxItems"] = 1;
+            AddBinding(["operation"], single, OptionalGroup());
+            if (maximum is not 1 && ids is not { Length: 1 })
+                AddBinding(["compose"], Operations(2), OptionalGroup());
+            AddBinding(composedKinds, Operations(1), OptionalGroup());
+        }
+        else if (ids is not []) AddBinding(["operation", .. composedKinds], Operations(1), OptionalGroup());
         if (!groups.IsEmpty) AddBinding(["call"], Operations(0), PlanningSchemas.Enum([.. groups]));
         AddBinding(localKinds, EmptyArray(), PlanningSchemas.Type("null"));
         if (!groups.IsEmpty) AddBinding(composedKinds, EmptyArray(), PlanningSchemas.Enum([.. groups]));

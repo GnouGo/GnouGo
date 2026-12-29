@@ -536,7 +536,7 @@ internal static partial class PlanningCompactConstruction
             ConstructionDecisionActions.FromSchema(schema) is { Length: > 0 } actions)
             instructions += "\nChoose one of " + string.Join(", ", actions.Select(action => action.Field)) + ".";
         if (context["bindByName"] is not null)
-            instructions += "\nSelect exact names from bindByName.entries together in binding.operationIds when their behavior matches.";
+            instructions += "\nUse exact names from bindByName.entries in binding.operationIds.";
         return new() { Prompt = instructions + "\n" + PlanningJsonTransport.Prompt(context),
             StructuredOutputSchema = PlanningContractValidation.ProjectStructuredOutputSchema(schema) };
     }

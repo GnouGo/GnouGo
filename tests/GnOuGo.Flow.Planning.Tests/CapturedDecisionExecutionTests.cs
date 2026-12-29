@@ -44,6 +44,45 @@ public sealed class CapturedDecisionExecutionTests
         Assert.Null(state.Plan);
     }
 
+    [Fact]
+    public async Task RequiredCallerParameterIsDistinctFromADeclaredConstant()
+    {
+        var state = Capture("Read the authorized record whose identifier is supplied by the caller. Return the integer remainingDays.");
+        var runtime = new TestRuntime
+        {
+            Respond = (request, _) =>
+            {
+                var response = JsonNode.Parse("""{"intent":{"parameterizedBlock":{"inputs":[{"name":"identifier","type":"string"}],"outputs":[{"name":"remainingDays","type":"integer"}]}}}""")!;
+                Assert.Empty(PlanningModelCalls.ValidateResponseFindings(response, request.StructuredOutputSchema!));
+                return new() { Json = response };
+            }
+        };
+        state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+        Assert.Equal("identifier", Assert.Single(state.Requirements!.Inputs!).Name);
+        var block = PlanningCompactConstruction.CurrentBlock(state)!;
+        Assert.Null(block.ExactSteps);
+        Assert.Null(PlanningCompactConstruction.NumericContribution(state, block, 7999));
+    }
+
+    [Fact]
+    public async Task InsufficientHardCallCapacityIsDetectedAfterTheFirstRecordedContribution()
+    {
+        var state = Capture("Keep 500 distinct operations and return the integer balance.", 64, 300);
+        var runtime = new TestRuntime
+        {
+            Respond = (_, purpose) => purpose == PlanningCompactConstruction.IntentPurpose
+                ? new() { Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"balance","type":"integer"}],"exactSteps":500}}}""") }
+                : new() { Json = JsonSerializer.SerializeToNode(new { step = new { kind = "contribute", initial = 1,
+                    operations = Enumerable.Repeat(new { op = "multiply", operand = 1 }, 8) } }) }
+        };
+        state = await PlannerFixture.RunAsync(runtime, state);
+        Assert.Contains(state.Diagnostics, d => d.Code == "CONSTRUCTION_REVIEW_ALLOWANCE");
+        Assert.Equal(2, runtime.Calls.Count);
+        Assert.Equal(8, state.Plan!.Root.Tasks.Count);
+        Assert.Equal(64, state.Request.MaxModelCalls);
+        Assert.Equal(300, state.Request.Policy.MaxStepsTotal);
+    }
+
     private static TaskPlan Chain(int count)
     {
         var plan = new TaskPlan();

@@ -46,6 +46,8 @@ internal static partial class PlanningCompactConstruction
                 instructions += "\nApply revisionGuidance to outstanding work within the original requirements and available actions. Preserve edits already accepted in the checkpoints.";
             }
         }
+        if (purpose == DiscoveryPurpose && PlanningSessionCreation.CompactWire(state))
+            instructions += "\nBind only the next executable producer with kind operation. When offered, compose is for inseparable operations such as acquisition with cleanup. Plan downstream consumers after their data exists.";
         if (purpose == DiscoveryPurpose && DiscoveryNameMenu(state, out _) is { } names)
             context["bindByName"] = names;
         if (context["producerPageIndex"] is not null)

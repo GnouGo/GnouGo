@@ -233,6 +233,13 @@ internal static class PlanningProgress
             if (before?.Construction is { } prior)
             {
                 if (state.Construction.Checkpoints.Count > prior.Checkpoints.Count) signals.Add("checkpoint_accepted");
+                // Record successful intent recovery separately from repair
+                // progress. A normal switch to detailed indexing is not a fix.
+                if (measurement.Phase == PlanningCompactConstruction.IntentPurpose &&
+                    before.Diagnostics.Any(d => d.Required) && !state.Diagnostics.Any(d => d.Required) &&
+                    prior.Compact?.Sources.Any(page => !page.Indexed &&
+                        compact.Sources.Any(indexed => indexed.Indexed && indexed.Id == page.Id && indexed.Version == page.Version)) == true)
+                    signals.Add("intent_correction_accepted");
                 if (prior.Candidate is { Diagnostics.Count: > 0 } rejected &&
                     state.Construction.Candidate is { Diagnostics.Count: 0 } corrected && rejected.Hash != corrected.Hash)
                     signals.Add("effective_correction");

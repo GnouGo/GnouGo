@@ -56,10 +56,11 @@ internal static partial class PlanningCompactConstruction
         // exports, ordinary bindings, calls and cleanup retain their contracts.
         // A different control or calculation can still be selected explicitly.
         var focused = bindingOnly && !direct && PlanningSessionCreation.CompactWire(state);
-        // The first invocation can only consume literals and actual caller inputs.
-        // Leave composition, prior results, effects needing cleanup and the wider
-        // grammar available through the usual selection and reselection decisions.
-        var invocation = focused && state.Plan is null && state.Construction.Candidate is null &&
+        // A single invocation consumes literals, caller inputs and selected
+        // producer ports. Keep composition and cleanup available via reselection.
+        var invocation = focused && state.Construction.Candidate is null &&
+            (state.Plan is null || TaskPlanCompiler.Declarations(state.Plan).All(item => item.Id != step.Id)) &&
+            step.Inputs.All(input => input.Kind is "input" or "output") &&
             state.Construction.Compact!.RejectedSteps.Count == 0 && state.Construction.RebuildTasks.Count == 0 &&
             step is { Scope: "/root", Kind: "operation", OperationIds.Count: 1, GroupId: null,
                 OutputNames.Count: 0, DependencyTaskIds.Count: 0 } &&
@@ -91,6 +92,11 @@ internal static partial class PlanningCompactConstruction
             var values = new JsonArray((JsonNode)PlanningSchemas.Ref("literal"));
             if (inputs.Length > 0) values.Add((JsonNode)PlanningSchemas.Object(
                 ("kind", PlanningSchemas.Enum("input")), ("source", PlanningSchemas.Enum(inputs))));
+            foreach (var group in step.Inputs.Where(input => input.Kind == "output" && input.Source is not null)
+                .GroupBy(input => input.Port, StringComparer.Ordinal))
+                values.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("output")),
+                    ("source", PlanningSchemas.Enum(group.Select(input => input.Source!).Distinct(StringComparer.Ordinal).ToArray())),
+                    ("port", group.Key is null ? PlanningSchemas.Type("null") : PlanningSchemas.Enum(group.Key))));
             definitions["value"] = new JsonObject { ["anyOf"] = values };
             definitions.Remove("binding");
         }
@@ -316,7 +322,7 @@ internal static partial class PlanningCompactConstruction
         projected["description"] = focused ? "Use the selected anchor. Bind operands, exports and cleanup in scope. Use reselectStep for a missing prerequisite or a different calculation." :
             semantics + " " + PlanningConditionGroups.Guidance;
         if (invocation && eligible.Length == 0)
-            projected["description"] = "One initial operation only. Its result remains available to later work. Use reselectStep for a missing producer, guard, cleanup or composition. Never substitute a constant for missing data.";
+            projected["description"] = "One selected operation only. Its result remains available to later work. Use caller inputs or selected producer ports. Request omitted arguments before using them. Use reselectStep for a missing producer, guard, cleanup or composition. Never substitute a constant for missing data.";
         if (eligible.Length > 0 && State(state).SuspendedSteps?.LastOrDefault(Active) is { Status: "waiting" })
             projected["description"] += " Associate the retained prerequisite with its exact producer output or field in continuationBinding. Review confirms its meaning. wholeResultMismatch names a required field outside that consumer's type. For partial work, keep the producer, use a null binding and continue in scope.";
         if (eligible.Length > 0 && ResumedConsumerParent(state) is not null)

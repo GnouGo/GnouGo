@@ -1268,6 +1268,24 @@ public sealed class CompactContractEvidenceFlowTests
     }
 
     [Fact]
+    public async Task SingleToolBindingAcceptsOnlyTheSelectedProducerPort()
+    {
+        var (state, _) = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        state.Plan = new() { Root = new() { Tasks = [new() { Id = "producer", Kind = "value",
+            Outputs = [new("key", new() { Kind = "string", Text = "EXACT" })] }] } };
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.Inputs = [new() { Kind = "output", Source = "producer", Port = "key" }];
+        step.InputTaskIds = ["producer"];
+        step.BaseHash = state.Construction.IssuedBaseHash = PlanningConstruction.Hash(state.Plan);
+        var schema = PlanningCompactConstruction.DraftSchema(state, out _, bindingOnly: true);
+        var action = JsonNode.Parse("""{"extension":{"objective":"Read requested key","arguments":[{"name":"target","value":{"kind":"output","source":"producer","port":"key"}}]},"evidenceRequests":null,"reselectStep":null,"clarifications":null,"rollbackTask":null,"rollbackReason":null}""")!;
+        Assert.Empty(PlanningModelCalls.ValidateResponseFindings(action, schema));
+        action["extension"]!["arguments"]![0]!["value"]!["port"] = "other";
+        Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(action, schema));
+    }
+
+    [Fact]
     public async Task InitialToolDecisionPinsTheOperationAndRejectsInventedArgumentsAndProducers()
     {
         var (state, _) = await Ready();

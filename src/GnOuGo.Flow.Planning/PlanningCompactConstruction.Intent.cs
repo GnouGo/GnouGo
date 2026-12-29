@@ -68,11 +68,12 @@ internal static partial class PlanningCompactConstruction
         var withInputs = PlanningSchemas.Object(("inputs", Scalars()), ("outputs", Scalars()));
         withInputs["properties"]!["inputs"]!["minItems"] = 1;
         var choices = new JsonArray(PlanningSchemas.Object(("singleBlock", block)),
-            PlanningSchemas.Object(("singleBlock", withInputs)),
+            PlanningSchemas.Object(("parameterizedBlock", withInputs)),
             PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
         return Request("""
             Choose singleBlock for one self-contained business result, including many steps and restrictions on how to achieve that result. The host retains the complete original as objective and acceptance criteria.
-            List required scalar caller parameters in inputs. Omit inputs for a fixed request and set exactSteps to its explicit number of individually recorded operations or null. Use null for external data, effects, missing facts or an unspecified count. A repeated operation belongs to one responsibility.
+            For a fixed request use singleBlock. Copy the explicit count of individually recorded operations to exactSteps, even for one or a long sequence. Use null for external data, effects, missing facts or an unspecified count. A repeated operation belongs to one responsibility.
+            Use parameterizedBlock ONLY for required scalar parameters that the caller must supply later at runtime. Never request an input for information already given, an iteration index, a task count, a constant or an intermediate result.
             Outputs are required named caller returns. Preserve exact names and scalar types. Delivery through a file or external effect needs no duplicate return.
             Constants and intermediate results are never caller inputs. Choose index to group independent obligations, classify crosscutting constraints, specify optional, nullable, structured, defaulted or constrained interfaces, or clarify missing facts. No tasks or implementation here.
             """, context, PlanningSchemas.Object(("intent", new JsonObject { ["anyOf"] = choices })), IntentPurpose);

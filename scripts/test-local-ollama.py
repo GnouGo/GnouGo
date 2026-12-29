@@ -89,6 +89,26 @@ class ContentFreeComparison(unittest.TestCase):
         self.assertEqual((1, 0, 1), (row["refusals"], row["inputRefusals"], row["schemaRefusals"]))
         self.assertEqual("schema", list(self.report["requests"]("trial", record))[-1]["refusal"])
 
+    def test_transition_signals_and_component_fields_are_allowlisted(self):
+        changes = [{"Signals": ["intent_correction_accepted", "untrusted"]}]
+        self.assertEqual((False, True, False, False), self.report["outcomes"](changes))
+        self.assertEqual((False,) * 4, self.report["outcomes"]([{"Kind": "new_evidence"}]))
+        components = self.report["components"]({"Components": [
+            {"Component": "private", "SerializedBytes": 12, "EstimatedTokens": 4},
+            {"Component": "response_schema", "SerializedBytes": 90, "EstimatedTokens": 30}]})
+        self.assertEqual({"other": [12, 4], "response_schema": [90, 30]}, json.loads(components))
+
+    def test_extra_receipt_requires_the_same_completed_body_and_exact_final_usage(self):
+        attempts = [dict(http=200, done_reason="stop", sha256="same", prompt_eval_count=3, eval_count=n) for n in (10, 7)]
+        row = dict(calls=attempts, requests=[dict(Admission="admitted", InputTokens=3, OutputTokens=7)],
+                   transitions=[[{"Kind": "new_evidence"}]])
+        matched = self.report["wire_receipts"](row)
+        self.assertEqual("prior_completed_http_attempt", matched["requests"][0]["Result"])
+        self.assertIsNone(matched["transitions"][0])
+        attempts[0]["sha256"] = "different"
+        with self.assertRaises(ValueError):
+            self.report["wire_receipts"](row)
+
     def test_wrong_profile_and_oversized_admission_cannot_be_reported_as_comparable(self):
         record = next(self.report["historical"]())
         digest = self.report["BASELINE"][record["model"]]

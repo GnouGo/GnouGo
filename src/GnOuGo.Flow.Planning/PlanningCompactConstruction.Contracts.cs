@@ -762,6 +762,23 @@ internal static partial class PlanningCompactConstruction
         var mandatory = operation.Inputs.Where(p => p.Required || bound.Contains(p.Name) || repairInputs).Select(p => PortPointer("/input", p.Path)).ToHashSet(StringComparer.Ordinal);
         var projected = ProjectInputSchema(capability.InputSchema, selected, omitted, mandatory);
         var step = State(state).CurrentStep!;
+        if (PlanningSessionCreation.CompactWire(state) && mandatory.Count == 0 && selected.Count == 0 &&
+            step is { Kind: "operation", OperationIds: [var id] } && id == operation.Id && omitted.Count != 0)
+        {
+            // Offer a bounded prefix of exact optional arguments, even for
+            // operations with no required fields. All others keep their links.
+            var first = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var pointer in omitted.Take(3).ToArray())
+            {
+                var more = new List<string>();
+                first.Add(pointer);
+                var expanded = ProjectInputSchema(capability.InputSchema, first, more, mandatory);
+                if (Encoding.UTF8.GetByteCount(expanded.ToJsonString()) > 1024) break;
+                projected = expanded;
+                omitted.Clear();
+                omitted.AddRange(more);
+            }
+        }
         // Compound fragments select their operations before drafting their nested
         // calls. Finish a small input directory in place when just one or two
         // branches remain. Keep larger contracts addressable at the same cursor.

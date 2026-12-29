@@ -423,6 +423,7 @@ public sealed partial class HybridWorkflowPlanner
         var operations = (binding?["operationIds"] ?? response["operationIds"])!.AsArray().Select(o => o!.ToString()).ToArray();
         operations = PlanningCompactConstruction.ResolveDiscoveryNames(state, exactRequest.Prompt, operations);
         var kind = binding?["kind"]?.ToString() ?? "operation";
+        if (kind == "compose") kind = "operation";
         var groupId = binding?["groupId"]?.ToString();
         var closeScopes = binding?["closeScopes"]?.AsArray().Select(value => value!.ToString()).ToList();
         await BindConstructionStepAsync(state, runtime, step, kind, operations, groupId, closeScopes, admit: binding is not null, ct);

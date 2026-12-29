@@ -15,7 +15,29 @@ EVIDENCE = Path(__file__).resolve().parents[1] / "docs/evidence/planner-converge
 METRICS = """status phase planGenerated finalReview compiled approved executed independentlyVerified
 obligationsSatisfied closedRequirements tasks contributions traceSteps publicResults corrections rollbacks consultations
 repeatedStrategies planningMs executionMs executionCalls cpuMs peakMemoryBytes swapBaselineBytes swapPeakBytes
-maxCalls maxSteps""".split()
+maxCalls maxSteps hostPeakBytes""".split()
+COMPONENTS = frozenset("""construction_context diagnostics envelope evidence fragment instructions intent
+interfaces mcp_contracts mcp_descriptors requirements response_schema review_context repair_context""".split())
+
+
+def components(request):
+    totals = {}
+    for part in request.get("Components", []):
+        name = part["Component"] if part["Component"] in COMPONENTS else "other"
+        pair = totals.setdefault(name, [0, 0])
+        for i, key in enumerate(("SerializedBytes", "EstimatedTokens")):
+            value = part.get(key, 0)
+            if type(value) is not int or value < 0:
+                raise ValueError("Invalid request component")
+            pair[i] += value
+    return json.dumps(totals, separators=(",", ":"), sort_keys=True)
+
+
+def outcomes(changes):
+    signals = {signal for change in changes or [] for signal in change.get("Signals", [])}
+    return ("effective_correction" in signals, "intent_correction_accepted" in signals,
+            "evidence_consultation" in signals, "checkpoint_accepted" in signals)
+
 
 
 def read(path):
@@ -83,14 +105,55 @@ def refusal(row, request):
     return "other"
 
 
-def metrics(batch, row, digest):
+def wire_receipts(row):
+    """Match extra completed HTTP attempts only when identical body and final usage prove attribution."""
+    calls = row["calls"]
+    if sum(q["Admission"] == "admitted" for q in row["requests"]) == len(calls):
+        return row
+    requests, changes, index = [], [], 0
+    transitions = row["transitions"]
+    if len(transitions) != len(row["requests"]):
+        raise ValueError("Missing request transitions")
+    for request, transition in zip(row["requests"], transitions):
+        if request["Admission"] == "admitted":
+            while index < len(calls):
+                call = calls[index]
+                index += 1
+                if (call.get("prompt_eval_count"), call.get("eval_count")) == (request["InputTokens"], request["OutputTokens"]):
+                    break
+                if (call.get("http") != 200 or call.get("done_reason") != "stop" or index == len(calls)
+                        or not call.get("sha256") or call["sha256"] != calls[index]["sha256"]):
+                    raise ValueError("Unmatched transport receipt")
+                requests.append(dict(request, Result="prior_completed_http_attempt", Reissued=False))
+                changes.append(None)
+            else:
+                raise ValueError("Missing HTTP attempt")
+        requests.append(request)
+        changes.append(transition)
+    if index != len(calls):
+        raise ValueError("Extra HTTP attempt")
+    return dict(row, requests=requests, transitions=changes)
+
+
+def metrics(batch, row, digest, phased=False):
     requests, calls = row["requests"], row["calls"]
     admitted = [q for q in requests if q["Admission"] == "admitted"]
     rejected = [q for q in requests if q["Admission"] != "admitted"]
     if len(admitted) != len(calls) or any(q["EstimatedInputTokens"] > min(7999, q.get("InputLimit", 7999)) for q in admitted):
         raise ValueError(f"Unmatched or oversized admission in {batch}")
-    if row.get("digest", digest) != digest or any(c.get("think") not in (False, "False") for c in calls):
+    if row.get("digest", digest) != digest or bool(row.get("phased")) != phased or row.get("navigationLow"):
         raise ValueError("Unexpected deployment or profile")
+    for request, call in zip(admitted, calls):
+        expected = False
+        if phased:
+            if row["model"] != "qwen4:35b-a3b-nvfp4":
+                raise ValueError("Named reasoning levels require a compatible deployment")
+            if request["Phase"] in ("construction_draft", "construction_local_judge"):
+                expected = "low"
+            if request["Phase"] in ("replan", "construction_global_judge"):
+                expected = "high"
+        if call.get("think") not in (expected, str(expected)):
+            raise ValueError("Unexpected per-call reasoning effort")
     if row.get("effectiveContext", 32768) != 32768:
         raise ValueError("Unexpected loaded context")
     reasons = [refusal(row, q) for q in rejected]
@@ -99,11 +162,12 @@ def metrics(batch, row, digest):
     if not all(re.fullmatch("[A-Z0-9_]+", code) for code in codes) or not re.fullmatch(r"([a-z]+/[a-zA-Z0-9_]+)?", failure):
         raise ValueError("Unexpected diagnostic")
     result = dict(batch=batch, case=row["case"], model=row["model"], digest=digest, start=row["start"],
-                  profile="off", effectiveContext=32768, contextSource="trial" if row.get("effectiveContext") else "control",
+                  profile="phased" if phased else "off", effectiveContext=32768, contextSource="trial" if row.get("effectiveContext") else "control",
                   reconstructed=bool(row.get("reconstructed")), expanded=bool(row.get("expanded")),
                   **{key: row.get(key) for key in METRICS})
     repeats = [i for i in range(1, len(calls)) if calls[i]["sha256"] == calls[i - 1]["sha256"]]
     result.update(diagnostics="|".join(codes), verificationFailure=failure, repeatedDiagnostics=len(codes)-len(set(codes)),
+                  admittedDecisions=sum(q.get("Result") != "prior_completed_http_attempt" for q in admitted),
                   planningCalls=len(calls), callsPerTask=ratio(len(calls), int(row["tasks"])),
                   tasksPerContribution=ratio(int(row["tasks"]), row.get("contributions")),
                   repeatedBodies=len(repeats), repeatMs=sum(calls[i]["elapsedMs"] for i in repeats),
@@ -134,15 +198,24 @@ def metrics(batch, row, digest):
         result[prefix + "SchemaSamples"] = sum(bool(s) for s in selected)
     transitions = row.get("transitions")
     if transitions:
-        result["effectiveCorrections"] = sum(any("effective_correction" in t.get("Signals", []) for t in (changes or []))
-                                             for changes in transitions)
+        flags = [outcomes(changes) for changes in transitions]
+        result["effectivePatches"] = sum(patch for patch, *_ in flags)
+        result["acceptedIntentCorrections"] = sum(intent for _, intent, *_ in flags)
+        result["effectiveCorrections"] = sum(patch or intent for patch, intent, *_ in flags)
         result["nonproductiveCalls"] = sum(bool(changes) and changes[-1]["NonProductiveModelCalls"] > 0
                                            for changes in transitions)
+    result["callsPerVerifiedTask"] = ratio(len(calls), int(row["traceSteps"])) if row.get("independentlyVerified") is True else None
+    if requests and all("Reissued" in q for q in requests):
+        result["reissuedCalls"] = sum(q["Reissued"] for q in admitted)
+    result["allRepeatedBodies"] = len(calls) - len({c["sha256"] for c in calls})
     return result
+
 
 def requests(batch, row):
     index = 0
-    for request in row["requests"]:
+    for position, request in enumerate(row["requests"]):
+        changes = (row.get("transitions") or [None] * len(row["requests"]))[position]
+        patch, intent, consultation, checkpoint = outcomes(changes)
         admitted = request["Admission"] == "admitted"
         call = row["calls"][index] if admitted else {}
         schema = next((c for c in request.get("Components", []) if c["Component"] == "response_schema"), {})
@@ -154,7 +227,10 @@ def requests(batch, row):
                    schemaEstimate=schema.get("EstimatedTokens"), schemaBytes=schema.get("SerializedBytes"),
                    repeat=repeat, input=call.get("prompt_eval_count"), output=call.get("eval_count"),
                    firstTokenMs=call.get("firstTokenMs"), elapsedMs=call.get("elapsedMs"),
-                   truncated=call.get("truncated"), schemaValid=call.get("schemaValid"))
+                   truncated=call.get("truncated"), schemaValid=call.get("schemaValid"),
+                   effort=call.get("think"), reissued=request.get("Reissued"),
+                   patchAccepted=patch, intentCorrected=intent, evidenceRead=consultation, checkpoint=checkpoint,
+                   componentBytesAndTokens=components(request))
         index += admitted
 
 
@@ -166,7 +242,9 @@ def save(output, rows):
         writer.writerows(rows)
 
 
-def export(root, batches, output):
+def export(root, batches, output, measured=False, phased=False):
+    if phased and not measured:
+        raise ValueError("Reasoning trials require a separate measured report")
     identities = [read(root / f"{tag}-native.jsonl")[0] for tag in ("q4", "q36")]
     digests = {item["model"]: item["digest"] for item in identities}
     if digests != BASELINE:
@@ -182,16 +260,26 @@ def export(root, batches, output):
         raise ValueError("Expected the original cold/warm pairs")
     rows = [metrics("baseline", r, digests[r["model"]]) for r in data]
     calls = [q for r in data for q in requests("baseline", r)]
+    if measured:
+        rows, calls = [], []
     sessions = set()
     for batch in batches:
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", batch) or batch == "baseline":
             raise ValueError("Use simple batch names directly under the run root")
+        commit = (root / f"{batch}.sha").read_text().strip() if measured else None
+        if measured and not re.fullmatch("[a-f0-9]{40}", commit):
+            raise ValueError("Missing or invalid production commit")
         for record in trials(root / batch):
             key = record["case"], record["model"], record["start"]
             if record["promptHash"] != keys[key] or record["session"] in sessions:
                 raise ValueError("Changed prompt or reused session")
             sessions.add(record["session"])
-            rows.append(metrics(batch, record, digests[record["model"]]))
+            if measured:
+                record = wire_receipts(record)
+            trial = metrics(batch, record, digests[record["model"]], phased)
+            if commit:
+                trial["productionCommit"] = commit
+            rows.append(trial)
             calls.extend(requests(batch, record))
     save(output, rows)
     save(output.with_name(output.stem + "-calls.csv"), calls)
@@ -202,5 +290,7 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("batches", nargs="+")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--measured", action="store_true", help="Export only named batches with commit sidecars")
+    parser.add_argument("--phased", action="store_true", help="Require a separate validated reasoning profile")
     args = parser.parse_args()
-    export(args.root, args.batches, args.output)
+    export(args.root, args.batches, args.output, args.measured, args.phased)
