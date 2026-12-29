@@ -1,0 +1,135 @@
+"""Prepare paired Ollama runs or score exported records. No network or provider access."""
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import runpy
+import statistics
+
+natural = runpy.run_path(str(Path(__file__).with_name("prepare-planner-qualification.py")))
+MODELS = ("qwen4:35b-a3b-nvfp4", "qwen3.6:35b")
+SIZES = (1, 5, 10, 20, 50, 100, 250, 500)
+COUNTS = ("obligationsSatisfied", "publicResults", "tasks", "corrections", "rollbacks", "consultations",
+          "planningMs", "executionMs", "peakMemoryBytes", "swapPeakBytes")
+CALL_METRICS = ("prompt_eval_count", "prompt_eval_duration", "eval_count", "eval_duration", "firstTokenMs")
+CHECKS = ("planGenerated", "approved", "executed", "independentlyVerified")
+
+
+def fingerprint(data):
+    return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def synthetic(n):
+    prompt = (f"Start with integer zero. Perform exactly {n} successive additions. "
+              "At step i, starting at 1, add i to the immediately preceding result. "
+              "Keep each addition as a distinct auditable task. Return the final integer as total. "
+              "Use only deterministic local computations. No files, tools, services or model calls during execution.")
+    return dict(case=f"sum-{n}", naturalTemplate=prompt, templateSha256=natural["digest"](prompt.encode()),
+                verification=["Check each operand and predecessor in the trace and the independent closed-form result."],
+                oracle=dict(tasks=n, total=n * (n + 1) // 2))
+
+
+def manifest():
+    cases = natural["prepare"](json.loads(natural["CASES"].read_text(encoding="utf-8")))["cases"]
+    cases.extend(synthetic(n) for n in SIZES)
+    for case in cases:
+        case["caseHash"] = fingerprint(case)
+    phases = {name: dict(Reasoning=effort, TargetInputTokens=target, MaxInputTokens=ceiling, OutputTokens=output)
+              for name, effort, target, ceiling, output in (
+                  ("Navigation", "none", 3000, 6000, 8192), ("Draft", "low", 6000, 7999, 8192),
+                  ("Review", "low", 4000, 7999, 2048))}
+    phases.update(ReplanReasoning="high", GlobalReviewReasoning="high")
+    return dict(dispatch=False, endpoint="http://127.0.0.1:11434", cloud=False, parallel=1, loadedModels=1,
+                requestedContext=32768, plannerMaxEstimatedInput=7999, models=MODELS,
+                proposedSettings=dict(TypedWorkflowPlanning=dict(PhasePolicy=phases)),
+                unverifiedOverrides={"ollama/" + model: dict(Id=model, ContextWindowTokens=None,
+                    MaxInputTokens=None, MaxOutputTokens=None, Capabilities=dict(SupportsStructuredOutput=None,
+                    SupportsTools=None, SupportsStreaming=None, SupportsReasoningEffort=None,
+                    SupportedReasoningEfforts=None), Pricing=None) for model in MODELS},
+                cases=cases, runOrder=[dict(case=case["case"], caseHash=case["caseHash"], model=model, start=start)
+                                     for i, case in enumerate(cases) for model in MODELS[::1 if i % 2 == 0 else -1]
+                                     for start in ("cold", "warm")])
+
+
+def number(value):
+    if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+        raise ValueError(f"Expected a non-negative measurement, received {value!r}")
+    return value
+
+
+def score(record, case):
+    if record["caseHash"] != case["caseHash"]:
+        raise ValueError("Case identity mismatch")
+    result = {key: record[key] for key in ("case", "caseHash", "model", "start", "memoryPressure", *CHECKS)}
+    if any(type(result[key]) is not bool for key in CHECKS):
+        raise ValueError("Explicit Boolean outcomes required")
+    if result["independentlyVerified"] and not all(result[key] for key in CHECKS):
+        raise ValueError("Verification requires plan, approval and execution")
+    if result["executed"] and not (result["planGenerated"] and result["approved"]):
+        raise ValueError("Execution without an approved plan")
+    for key in COUNTS:
+        result[key] = number(record[key]) if record.get(key) is not None else None
+    calls = record["calls"]
+    if not isinstance(calls, list) or any(row["stage"] not in ("planning", "execution") for row in calls):
+        raise ValueError("Expected calls with a planning or execution stage")
+    for stage in ("planning", "execution"):
+        result[stage + "Calls"] = sum(row["stage"] == stage for row in calls)
+    if "oracle" in case and result["independentlyVerified"]:
+        expected = [i * (i + 1) // 2 for i in range(1, case["oracle"]["tasks"] + 1)]
+        if (record.get("trace") != expected or any(type(v) is not int for v in record["trace"]) or
+                result["tasks"] != case["oracle"]["tasks"] or result["executionCalls"] or
+                type(record.get("total")) is not int or record["total"] != case["oracle"]["total"]):
+            raise ValueError("Synthetic trace or output mismatch")
+    for row in calls:
+        for key in CALL_METRICS:
+            if row.get(key) is not None:
+                number(row[key])
+        if any(row.get(k) is not None and type(row[k]) is not bool for k in ("schemaValid", "truncated")):
+            raise ValueError("Expected Boolean response checks")
+
+    def total(key):
+        if not calls or any(row.get(key) is None for row in calls):
+            return None
+        return sum(row[key] for row in calls)
+
+    for prefix, label in (("prompt_eval", "prefill"), ("eval", "generation")):
+        tokens = total(prefix + "_count")
+        duration = total(prefix + "_duration")
+        result[label + "Tokens"] = tokens
+        result[label + "TokensPerSecond"] = tokens * 1e9 / duration if tokens is not None and duration else None
+    result["tokens"] = (result["prefillTokens"] + result["generationTokens"]
+                        if None not in (result["prefillTokens"], result["generationTokens"]) else None)
+    first = [row["firstTokenMs"] for row in calls if row.get("firstTokenMs") is not None]
+    checked = [row["schemaValid"] for row in calls if row.get("schemaValid") is not None]
+    result.update(medianFirstTokenMs=statistics.median(first) if first else None, firstTokenSamples=len(first),
+                  schemaChecks=len(checked), schemaCompliance=sum(checked) / len(checked) if checked else None,
+                  truncated=total("truncated"))
+    return result
+
+
+def compare(plan, records):
+    cases = {case["case"]: case for case in plan["cases"]}
+
+    def key(row):
+        return row["case"], row["model"], row["start"]
+
+    missing = {key(row) for row in plan["runOrder"]}
+    rows = []
+    for record in records:
+        if key(record) not in missing:
+            raise ValueError("Duplicate or unknown run")
+        missing.remove(key(record))
+        rows.append(score(record, cases[record["case"]]))
+    return dict(dispatch=False, measured=sorted(rows, key=key), missing=sorted(missing))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--records", type=Path, help="Local JSONL records, one per model, case and start mode")
+    args = parser.parse_args()
+    plan = manifest()
+    if args.records:
+        with args.records.open(encoding="utf-8") as lines:
+            plan = compare(plan, (json.loads(line) for line in lines if line.strip()))
+    print(json.dumps(plan, indent=2, ensure_ascii=False, allow_nan=False))
