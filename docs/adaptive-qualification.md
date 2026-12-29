@@ -1,5 +1,12 @@
 # Incremental planner qualification
 
+## Current offline qualification
+
+The [Apple Silicon report](evidence/planner-convergence/mac-offline.md) records the 7,999-token ceiling,
+paired measurements against PR #123, diagnostic coverage and the 500-task
+correction probes. The dated measurements below describe the earlier builds.
+Their observed maxima and historical records have been preserved.
+
 ## Heterogeneous and fresh-session qualification
 
 The baseline for this comparison is `b3c45dc1`. The measured planner at
@@ -126,8 +133,8 @@ public returns took 3,283. The independent 500-checkpoint probe measured
 
 ### Context policy and capacity
 
-The ordinary policy still permits 6,000 navigation and 16,000 drafting or
-patch tokens, with 8,000 for review. SmallContext is opt-in. The ordinary
+The original policy permitted 6,000 navigation and 16,000 drafting or
+patch tokens, with 8,000 for review. SmallContext was opt-in. The ordinary
 scale rows below use the captured defaults. A separate fresh greeting
 used 9,826 draft tokens with defaults and 7,922 with strict admission.
 

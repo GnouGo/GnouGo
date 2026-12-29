@@ -69,8 +69,21 @@ class IncrementalScorecard(unittest.TestCase):
             incremental["supplement"](report, observed)
         self.assertIsNone(report["scenarios"]["repair"]["result"])
 
+    def test_matching_exposes_failures_and_rejects_lost_cases(self):
+        with TemporaryDirectory() as root:
+            a = Path(root) / "before.trx"
+            b = Path(root) / "after.trx"
+            a.write_text('<TestRun><UnitTestResult testName="case" outcome="Failed"/></TestRun>')
+            b.write_text('<TestRun><UnitTestResult testName="different" outcome="Passed"/></TestRun>')
+            with self.assertRaisesRegex(ValueError, "Missing baseline"):
+                incremental["matched_scale"](a, b)
+            b.write_text(a.read_text().replace("Failed", "Passed"))
+            report = incremental["matched_scale"](a, b)
+            self.assertEqual(["case"], report["before"]["failed"])
+            self.assertEqual([], report["after"]["failed"])
+
     def test_even_sample_median_and_nearest_rank_p95(self):
-        self.assertEqual(dict(total=210, median=10.5, p95=19, maximum=20),
+        self.assertEqual(dict(total=210, mean=10.5, median=10.5, p95=19, maximum=20),
                          incremental["distribution"](list(range(20, 0, -1))))
 
 
@@ -133,6 +146,65 @@ class OfflineQualification(unittest.TestCase):
                     prepare(changed)
         with self.assertRaises(ValueError):
             prepare(cases[:-1])
+
+
+local = runpy.run_path(str(Path(__file__).with_name("prepare-local-ollama.py")))
+
+
+class LocalComparison(unittest.TestCase):
+    def setUp(self):
+        self.plan = local["manifest"]()
+        self.record = dict(next(row for row in self.plan["runOrder"] if row["case"] == "sum-5"),
+                           memoryPressure="normal", planGenerated=True, approved=True, executed=True,
+                           independentlyVerified=True, tasks=5, total=15, trace=[1, 3, 6, 10, 15],
+                           calls=[dict(stage="planning", prompt_eval_count=32, prompt_eval_duration=500000000,
+                                       eval_count=16, eval_duration=2000000000, firstTokenMs=555,
+                                       schemaValid=True, truncated=False)])
+
+    def test_process_samples_count_only_local_server_and_runner(self):
+        sampler = runpy.run_path(str(Path(__file__).with_name("sample-ollama-macos.py")))
+        procs = "1200 /bin/ollama\n800 /lib/ollama_llama_server\n500 /bin/unrelated"
+        row = sampler["snapshot"](procs, "total = 10.00M  used = 1.50M  free = 8.50M", "2")
+        self.assertEqual(dict(processes=2, rssBytes=2048000, swapUsedBytes=1572864, pressureLevel=2), row)
+        self.assertIsNone(sampler["snapshot"]("", "used = 0M", "1")["rssBytes"])
+
+    def test_paired_prompts_and_unknown_capabilities(self):
+        self.assertFalse(self.plan["dispatch"])
+        self.assertEqual(len(self.plan["runOrder"]), 44)
+        for scenario in self.plan["cases"]:
+            runs = [r for r in self.plan["runOrder"] if r["case"] == scenario["case"]]
+            self.assertEqual({scenario["caseHash"]}, {r["caseHash"] for r in runs})
+            self.assertEqual({(model, start) for model in self.plan["models"] for start in ("warm", "cold")},
+                             {(r["model"], r["start"]) for r in runs})
+        for row in self.plan["unverifiedOverrides"].values():
+            self.assertIsNone(row["Capabilities"]["SupportsStructuredOutput"])
+
+    def test_real_counters_and_unobserved_runs(self):
+        report = local["compare"](self.plan, [self.record])
+        self.assertEqual(43, len(report["missing"]))
+        row = report["measured"][0]
+        self.assertEqual((64, 8, 48, 555, 1, 0), (row["prefillTokensPerSecond"], row["generationTokensPerSecond"],
+                         row["tokens"], row["medianFirstTokenMs"], row["schemaCompliance"], row["truncated"]))
+        self.record["calls"].append(dict(stage="planning", schemaValid=False))
+        row = local["compare"](self.plan, [self.record])["measured"][0]
+        self.assertIsNone(row["tokens"])
+        self.assertIsNone(row["truncated"])
+        self.assertEqual(0.5, row["schemaCompliance"])
+
+    def test_mismatched_cases_or_unverified_execution_cannot_pass(self):
+        for change in (dict(approved=False), dict(total=17), dict(trace=[15]), dict(caseHash="different"),
+                       dict(calls=[dict(stage="execution")]), dict(tasks=1)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                local["compare"](self.plan, [dict(self.record, **change)])
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            local["compare"](self.plan, [self.record, self.record])
+
+    def test_failed_attempts_stay_visible(self):
+        failed = dict(self.record, approved=False, executed=False, independentlyVerified=False, calls=[])
+        row = local["compare"](self.plan, [failed])["measured"][0]
+        self.assertFalse(row["independentlyVerified"])
+        self.assertIsNone(row["tokens"])
+        self.assertIsNone(row["schemaCompliance"])
 
 
 if __name__ == "__main__":

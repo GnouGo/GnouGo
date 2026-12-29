@@ -91,9 +91,38 @@ public sealed partial class CompactDeferredBindingTests
     [InlineData(40)]
     [InlineData(80)]
     [InlineData(160)]
+    [InlineData(50)]
+    [InlineData(100)]
     [InlineData(250)]
     [InlineData(500)]
     public Task StrictScale(int count) => RunChain(count, 20, 8000, 0, strict: true);
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(5, true)]
+    [InlineData(10, true)]
+    [InlineData(20, true)]
+    [InlineData(50, true)]
+    [InlineData(100, true)]
+    [InlineData(250, true)]
+    [InlineData(500, true)]
+    [InlineData(1, false)]
+    [InlineData(5, false)]
+    [InlineData(10, false)]
+    [InlineData(20, false)]
+    [InlineData(50, false)]
+    [InlineData(100, false)]
+    [InlineData(250, false)]
+    [InlineData(500, false)]
+    public Task CapturedScale(int count, bool diagnostic) => RunChain(count, 20, 0, 0, strict: false, diagnostic: diagnostic);
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(250)]
+    [InlineData(499)]
+    [InlineData(0, 250, 499)]
+    public Task LargeRepairPositions(params int[] positions) =>
+        RunChain(500, 20, 0, 0, strict: true, repair: true, independent: true, restore: false, faults: positions);
 
     [Theory]
     [InlineData(20)]
@@ -241,7 +270,7 @@ public sealed partial class CompactDeferredBindingTests
     }
 
     private static async Task RunChain(int count, int catalogSize, int ceiling, int outputLimit, bool strict, bool repair = false,
-        bool split = false, bool independent = false, Fork? branches = null, bool restore = true, int[]? faults = null, int batches = 1)
+        bool split = false, bool independent = false, Fork? branches = null, bool restore = true, int[]? faults = null, int batches = 1, bool diagnostic = false)
     {
         faults ??= repair ? [count - 1] : [];
         var perBatch = count / batches;
@@ -280,9 +309,11 @@ public sealed partial class CompactDeferredBindingTests
             state.Request.Generation.MaxInputTokensPerRequest = Math.Min(ceiling, state.Request.Generation.MaxInputTokensPerRequest);
         if (outputLimit != 0) state.Request.Generation.MaxOutputTokens = outputLimit;
         state.Catalog = await TaskPlanCompilerTests.Catalog(runtime.Actual);
-        if (strict)
+        if (diagnostic) state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
+        var windowed = strict || count > 160;
+        if (windowed)
         {
-            Assert.False(PlanningTokenThresholds.OptimizationAdvisory(state.Request));
+            Assert.Equal(diagnostic, PlanningTokenThresholds.OptimizationAdvisory(state.Request));
             state.Request.MaxModelCalls = batches > 1 ? 512 : 192;
             state.Request.Policy.MaxStepsTotal = state.Catalog.Policy.MaxStepsTotal = 1500;
             state.Request.Policy.MaxStepsPerWorkflow = state.Catalog.Policy.MaxStepsPerWorkflow = 1500;
@@ -494,6 +525,7 @@ public sealed partial class CompactDeferredBindingTests
             var bytes = JsonSerializer.SerializeToUtf8Bytes(request, PlanningJsonContext.Default.LLMRequest).Length;
             var tokens = ModelRequestAdmission.EstimateTokens(request);
             var outputBytes = Encoding.UTF8.GetByteCount(wire.Json!.ToJsonString());
+            Assert.InRange(bytes, 1, 23_229);
             Assert.InRange(tokens, 1, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose));
             if (purpose == PlanningConstruction.DraftPurpose && last is not null &&
                 branches is null && (!split && !independent || page["contributionScope"] is null)) Assert.True(tokens < 6000);
@@ -544,7 +576,9 @@ public sealed partial class CompactDeferredBindingTests
             ["closed"] = state.Construction.Requirements.Count(r => r.Status == "closed"), ["blocks"] = state.Construction.Compact!.Blocks!.Count,
             ["rejected"] = state.RequestMeasurements?.Count(m => m.Admission == "rejected_before_dispatch"),
             ["detail"] = state.Diagnostics.FirstOrDefault()?.Message,
-            ["automatic"] = state.InspectionEvents?.Count(item => item.State == "skipped") };
+            ["automatic"] = state.InspectionEvents?.Count(item => item.State == "skipped"),
+            ["diagnostic"] = diagnostic,
+            ["repetitions"] = state.StrategyAttempts?.Count(item => item["repeated"]?.GetValue<bool>() == true) ?? 0 };
         TestContext.Current.TestOutputHelper!.WriteLine("SCALE " + row.ToJsonString());
         foreach (var rejected in state.RequestMeasurements?.Where(m => m.Admission == "rejected_before_dispatch") ?? [])
         {
@@ -587,7 +621,7 @@ public sealed partial class CompactDeferredBindingTests
             Assert.Equal(batches - 1, samples.Count(sample => sample!["phase"]!.ToString() == PlanningCompactConstruction.SelectPurpose));
             Assert.True(samples.Count(sample => sample!["phase"]!.ToString() == PlanningConstruction.LocalPurpose) >= batches - 1);
         }
-        else Assert.Equal((count + state.Construction.Limits.MaxTasksPerDraft - 1) / state.Construction.Limits.MaxTasksPerDraft + (strict ? reviews : 1) + repairs, state.ModelCalls);
+        else Assert.Equal((count + state.Construction.Limits.MaxTasksPerDraft - 1) / state.Construction.Limits.MaxTasksPerDraft + (windowed ? reviews : 1) + repairs, state.ModelCalls);
         Assert.Equal(0, missing);
         Assert.Equal(PlanningStatus.FinalReview, state.Status);
         Assert.Equal(count, state.Plan!.Root.Tasks.Count);
@@ -603,7 +637,7 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.NotNull(PlanningCompactConstruction.BusinessBlockReview(state, state.Construction.Compact!.Blocks!.First()));
             }
         }
-        if (strict) Assert.True(reviews > 0);
+        if (windowed) Assert.True(reviews > 0);
         else Assert.Single(samples, sample => sample!["phase"]!.ToString() == PlanningConstruction.GlobalPurpose);
         PlanningArtifactApproval.Verify(state);
         if (branches is not null)
@@ -637,7 +671,7 @@ public sealed partial class CompactDeferredBindingTests
         {
             var broken = PlannerFixture.Clone(state);
             var receipts = broken.Construction!.Checkpoints.Last().Reviews;
-            receipts.Remove(receipts.First(r => r["context"]?["verification"] is not null));
+            receipts.Remove(receipts.First(r => r["outcome"]?.ToString() == "ok" && r["context"]?["verification"] is not null));
             Assert.False(HybridWorkflowPlanner.ConstructionArtifactReviewValid(broken));
             Assert.Throws<PlanningConflictException>(() => PlanningArtifactApproval.Verify(broken));
         }

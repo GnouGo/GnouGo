@@ -18,7 +18,7 @@ CASES = (
     "RejectedBehaviorSurvives", "ConvergenceSelectionAfter", "ResumedIntentIndexes",
 )
 EXECUTION_CASES = ("StrictScale", "RepairWrongProducer", "IndependentReadsWithRepair", "CrossBlockSuccessor", "ReviewedBranches")
-SCALE_CASES = EXECUTION_CASES + ("LocalRequestWithIndependentCheckpoints",
+SCALE_CASES = EXECUTION_CASES + ("CapturedScale", "LocalRequestWithIndependentCheckpoints",
                "DiverseReaders", "CompositionProjection", "NestedProjection", "FreshStrictAdmission",
                "IndependentBatches", "InMemoryScale", "RepairPositions",
                "AdaptiveScale", "GlobalFindingRepairsOnlyCited", "ConvergencePopulatedSearchAfterDirectoryReads",
@@ -27,7 +27,7 @@ SCALE_CASES = EXECUTION_CASES + ("LocalRequestWithIndependentCheckpoints",
 
 def distribution(values):
     ordered = sorted(values)
-    return dict(total=sum(values), median=statistics.median(ordered),
+    return dict(total=sum(values), mean=statistics.mean(ordered), median=statistics.median(ordered),
                 p95=ordered[math.ceil(0.95 * len(values)) - 1], maximum=ordered[-1])
 
 
@@ -36,7 +36,9 @@ def summary(rows):
     for row in rows:
         for key, size in row["components"].items():
             parts[key] = parts.get(key, 0) + size
-    return dict(calls=len(rows), administrative=sum(row["administrative"] for row in rows),
+    administrative = sum(row["administrative"] for row in rows)
+    return dict(calls=len(rows), administrative=administrative, nonAdministrative=len(rows) - administrative,
+                consultations=sum(row["consultation"] for row in rows) if all("consultation" in row for row in rows) else None,
                 estimatedInput=distribution([row["input"] for row in rows]),
                 # The initial TRX captured bytes only. Use its original test's
                 # payload-only conversion for those rows, excluding request overhead.
@@ -75,14 +77,14 @@ def qualification(data):
                 raise ValueError(f"Incomplete or oversized selection pages {name}")
             starts.append([originals, outputs, size, followup, maximum])
         if kind not in EXECUTION_CASES + ("DiverseReaders", "IndependentBatches", "InMemoryScale",
-                                           "RepairPositions", "AdaptiveScale"):
+                                           "RepairPositions", "LargeRepairPositions", "CapturedScale", "AdaptiveScale"):
             continue
         outcome = case["result"]
         if not outcome or not outcome["verified"] or outcome["status"] != "approved" or case["rejected"]:
             raise ValueError(f"Missing approved execution {name}")
         maxima = {p.removeprefix("construction_"): m["estimatedInput"]["maximum"] for p, m in case["phases"].items()}
-        strict = kind != "AdaptiveScale"
-        if strict and any(n > (8000 if p in ("draft", "local_judge", "global_judge", "replan") else 4000)
+        strict = kind not in ("AdaptiveScale", "CapturedScale")
+        if any(n > 7999 for n in maxima.values()) or strict and any(n > (7999 if p in ("draft", "local_judge", "global_judge", "replan") else 4000)
                           for p, n in maxima.items()):
             raise ValueError(f"Exceeded strict maximum {name}")
         if not maxima.get("global_judge") or case["finalReview"] != "final_review":
@@ -92,7 +94,7 @@ def qualification(data):
                      *[maxima.get(p) for p in ("intent", "select", "implementation", "discovery", "draft", "local_judge", "global_judge", "replan")],
                      case["total"]["estimatedInput"]["total"], case["total"]["calls"], round(case["cpuMs"]),
                      case["allocatedBytes"], case["processPeakBytes"], True, outcome["verified"],
-                     "strict" if strict else "default" if not case.get("ceiling") else "captured",
+                     "diagnostic" if case.get("diagnostic") else "strict" if strict else "default" if not case.get("ceiling") else "captured",
                      case.get("fresh", False), case.get("forcedRecovery", False), case.get("catalog", case.get("distinct")),
                      case.get("ceiling"), case.get("snapshotBytes"), case.get("checkpointWrites"),
                      outcome.get("changedTasks"), outcome.get("reusedAfterRepair"), outcome.get("invalidated"),
@@ -129,7 +131,7 @@ def resource_comparison(capture, *, require_projections):
             raise ValueError(f"Unverified resource measurement {name}")
         sparse.append([row["tasks"], row["forcedRecovery"], round(row["cpuMs"]), row["allocatedBytes"],
                        row["processPeakBytes"], row["snapshotBytes"], row["checkpointWrites"]])
-    if sorted((r[0], r[1]) for r in sparse) != [(n, f) for n in (20, 40, 80, 160, 250, 500) for f in (False, True)]:
+    if sorted((r[0], r[1]) for r in sparse if r[0] not in (50, 100)) != [(n, f) for n in (20, 40, 80, 160, 250, 500) for f in (False, True)]:
         raise ValueError("Incomplete offline resource comparison")
     if require_projections and not projections:
         raise ValueError("Missing comparison probes")
@@ -155,7 +157,7 @@ def scale_comparison(before, after, selection):
             phases = {}
             for phase, info in row["phases"].items():
                 maximum = 4000 if phase in ("construction_select", "construction_implementation",
-                    "construction_intent", "construction_discovery") else 8000
+                    "construction_intent", "construction_discovery") else 7999
                 if revised and info["estimatedInput"]["maximum"] > maximum:
                     raise ValueError(f"Over-limit request in {name}")
                 phases[phase.removeprefix("construction_")] = [
@@ -169,7 +171,7 @@ def scale_comparison(before, after, selection):
                         row["rejected"], row["closed"], verified, row["stop"], round(row["cpuMs"]),
                         row["allocatedBytes"], row["sessionBytes"], result.get("reusedAfterRepair"),
                         row["finalReview"] == "final_review" and not verified, row.get("falseStagnation")])
-        if set(cases["StrictScale"]) != sizes:
+        if not sizes <= set(cases["StrictScale"]):
             raise ValueError("Missing scale case")
         if revised and (set(cases["RepairWrongProducer"]) != {20, 500} or set(cases["CrossBlockSuccessor"]) != {5, 500}
                         or set(cases["ReviewedBranches"]) != {20, 500}
@@ -199,6 +201,40 @@ def scale_comparison(before, after, selection):
         probeFields="selectionTokens selectionBytes implementationTokens implementationBytes".split(),
         before=run(before, False), after=run(after, True), probesBefore=probes(selection), probesAfter=current,
         qualification=qualification(after))
+
+
+def matched_scale(baseline, current):
+    """Match every baseline test by full name, preserving failures and admission stops."""
+    def read(path):
+        result = {}
+        for test in ET.parse(path).iterfind(".//{*}UnitTestResult"):
+            name = test.attrib["testName"]
+            if name in result:
+                raise ValueError(f"Duplicate trace {name}")
+            lines = (test.findtext("./{*}Output/{*}StdOut") or "").splitlines()
+            result[name] = (test.attrib["outcome"], lines)
+        return result
+
+    before, after = read(baseline), read(current)
+    if not before or before.keys() - after.keys():
+        raise ValueError("Missing baseline scenarios in the new run")
+
+    def metrics(data):
+        calls, failed, resources = [], [], []
+        for name in sorted(before):
+            outcome, lines = data[name]
+            if outcome != "Passed":
+                failed.append(name)
+            for line in lines:
+                if line.startswith("WIRE "):
+                    calls.append(json.loads(line[5:]))
+                elif line.startswith(("SCALE ", "DIVERSE ")):
+                    resources.append(json.loads(line.split(" ", 1)[1]))
+        return dict(total=summary(calls) if calls else None, failed=failed, resourceCases=len(resources),
+                    **{key: sum(row.get(key) or 0 for row in resources)
+                       for key in ("cpuMs", "allocatedBytes", "rejected")})
+
+    return dict(matched=len(before), additional=len(after) - len(before), before=metrics(before), after=metrics(after))
 
 
 def score(trx, probes_only=False):
@@ -369,6 +405,7 @@ def comparison(before, after):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("name", choices=("before", "after", "compare", "scale", "compare-scale"))
+    parser.add_argument("--baseline", type=Path, help="Match every case of a previous scale TRX")
     parser.add_argument("--summarize", action="store_true", help="use the saved TRX without executing tests")
     parser.add_argument("--probes", type=Path, help="detailed console log of the six separate presentation/navigation probes")
     parser.add_argument("--observations", type=Path, help="optional matched TRX with additional state observations")
@@ -394,14 +431,26 @@ if __name__ == "__main__":
         raise SystemExit(0)
     trx = directory / (args.name + ".trx")
     if not args.summarize:
+        previous = trx.stat().st_mtime_ns if trx.exists() else None
         cases = SCALE_CASES if args.name == "scale" else CASES
         run = subprocess.run(["dotnet", "test", "tests/GnOuGo.Flow.Planning.Tests", "-c", "Release", "-warnaserror",
                         "-m:1", "--filter", "|".join("FullyQualifiedName~" + case for case in cases),
                         "--logger", "trx;LogFileName=" + trx.name, "--results-directory", str(directory)],
                        env=dict(os.environ, GNOUGO_OFFLINE_MEASURE="1"), check=False)
-        if run.returncode and (args.name != "scale" or not trx.exists()):
-            run.check_returncode()
+        if not trx.exists() or trx.stat().st_mtime_ns == previous:
+            raise RuntimeError("Test execution did not produce a fresh TRX")
     report = score(trx)
+    if args.baseline:
+        report["matchedScale"] = matched_scale(args.baseline, trx)
+    if args.name == "scale" and not report["failures"] and (not args.summarize or args.baseline):
+        if report["total"]["estimatedInput"]["maximum"] > 7999 or report["total"]["maxRequestBytes"] > 23229:
+            raise ValueError("Oversized serialized planner request")
+        report["qualification"] = qualification(report)
+        for profile in ("default", "diagnostic", "strict"):
+            sizes = {row[1] for row in report["qualification"]["rows"]
+                     if row[0] in ("CapturedScale", "StrictScale") and row[21] == profile}
+            if not {1, 5, 10, 20, 50, 100, 250, 500} <= sizes:
+                raise ValueError(f"Incomplete scale profile {profile}")
     if args.observations:
         supplement(report, score(args.observations))
     if args.probes:

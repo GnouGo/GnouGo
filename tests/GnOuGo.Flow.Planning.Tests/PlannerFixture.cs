@@ -180,15 +180,17 @@ internal sealed class TestRuntime : IPlanningRuntime, IPlanningConstructionAdmis
                         repeated += JsonEncodedText.Encode(value.ToJsonString()).EncodedUtf8Bytes.Length;
         }
         var result = response.Json;
-        var administrative = result?["evidenceRequests"] is JsonArray { Count: > 0 } or JsonObject ||
-            result?["action"]?["kind"]?.ToString() == "evidence" || (result?["step"] ?? result?["binding"])?["kind"]?.ToString() == "navigate";
+        var consultation = result?["evidenceRequests"] is JsonArray { Count: > 0 } or JsonObject ||
+            result?["discoveryRequests"] is JsonArray { Count: > 0 } or JsonObject ||
+            result?["action"]?["kind"]?.ToString() == "evidence" || result?["decision"]?["verdict"]?.ToString() == "needs_context";
+        var administrative = consultation || (result?["step"] ?? result?["binding"])?["kind"]?.ToString() == "navigate";
         var components = measured.Components.ToDictionary(part => part.Component, part => part.SerializedBytes);
         var outputBytes = System.Text.Encoding.UTF8.GetByteCount(result?.ToJsonString() ?? response.Text ?? "");
         TestContext.Current.TestOutputHelper!.WriteLine("WIRE " + JsonSerializer.Serialize(new
         {
             phase = purpose, input = measured.EstimatedInputTokens, bytes = measured.CompleteRequestBytes, components,
             outputBytes, output = ModelRequestAdmission.EstimateTokens(outputBytes) - ModelRequestAdmission.EstimateTokens(0),
-            outputLimit = request.MaxTokens, repeated, administrative
+            outputLimit = request.MaxTokens, repeated, administrative, consultation
         }));
     }
     internal static JsonNode WireEvidence(JsonNode response, PlanningEvidenceAddresses? addresses)
