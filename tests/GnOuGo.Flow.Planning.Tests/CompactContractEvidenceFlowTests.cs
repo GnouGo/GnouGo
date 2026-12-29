@@ -1296,6 +1296,7 @@ public sealed class CompactContractEvidenceFlowTests
         state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
         var step = state.Construction!.Compact!.CurrentStep!;
         step.OperationIds.Clear();
+        step.Kind = null;
         step.DiscoveryComplete = false;
         state.Phase = PlanningCompactConstruction.DiscoveryPurpose;
         var input = state.Discovery.Resolved[0].InputSchema["properties"]!;
@@ -1303,7 +1304,11 @@ public sealed class CompactContractEvidenceFlowTests
         const string address = "contract:read@v1";
         var original = PlanningCompactConstruction.LoadContractEvidence(state, address, recordSchemaSelection: false)!;
         state.Construction.Evidence = new JsonObject { [address] = original.DeepClone() };
-        var discovery = PlanningCompactConstruction.DiscoveryRequest(state);
+        var trace = new PlanningCompactConstruction.ContributionTrace();
+        var discovery = PlanningCompactConstruction.OfferContribution(state,
+            () => PlanningCompactConstruction.DiscoveryRequest(state), PlanningCompactConstruction.DiscoveryPurpose, trace);
+        Assert.Equal("bind_inspected_operation", trace.Reason);
+        Assert.Contains("binding", discovery.StructuredOutputSchema!.ToJsonString());
         var page = Context(discovery)["evidence"]![address]!;
         Assert.Equal(8, page["optionalPointers"]!.AsArray().Count);
         Assert.Equal(2, page["outputs"]!.AsArray().Count);
@@ -1319,6 +1324,37 @@ public sealed class CompactContractEvidenceFlowTests
     }
 
     [Fact]
+    public async Task BoundArgumentFollowupIsStableWhenEvidenceUsageIsJournaled()
+    {
+        var (state, _) = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        state.Requirements!.Inputs = [new() { Name = "account", Type = new() { Kind = "string" } }];
+        state.Phase = PlanningConstruction.DraftPurpose;
+        var before = PlanningConstruction.DraftRequest(state, false);
+        Assert.Contains("arguments", before.StructuredOutputSchema!.ToJsonString());
+        Assert.Equal("account", Context(before)["callerInputs"]![0]!["name"]!.ToString());
+        state.RequestMeasurements = [];
+        state.StrategyAttempts = [];
+        for (var index = 0; index < 3; index++)
+        {
+            var id = new string('a', 150) + index;
+            state.StrategyAttempts.Add(new() { ["requestId"] = id, ["blockId"] = state.Construction!.Compact!.CurrentBlockId,
+                ["phase"] = PlanningConstruction.DraftPurpose,
+                ["strategy"] = new JsonObject { ["action"] = new JsonObject { ["evidenceRequests"] = new JsonArray("page:interfaces:" + index) } } });
+            state.RequestMeasurements.Add(new() { RequestId = id, Admission = "admitted", Result = "complete", DurationMilliseconds = 20,
+                Transitions = [new(index, "new_evidence", 1, 0, 0, 0) { Signals = ["evidence_consultation"] }] });
+        }
+        state.ModelCalls = 3;
+        var progress = new JsonObject();
+        PlanningCompactConstruction.AddEvidenceStall(state, progress);
+        Assert.Equal(3, progress["stalledEvidence"]!["consecutiveReadCalls"]!.GetValue<int>());
+        var after = PlanningConstruction.DraftRequest(state, false);
+        Assert.Equal(before.Prompt, after.Prompt);
+        Assert.True(JsonNode.DeepEquals(before.StructuredOutputSchema, after.StructuredOutputSchema));
+        Assert.Equal(3, state.RequestMeasurements.Count);
+    }
+
+    [Fact]
     public async Task InitialToolDecisionPinsTheOperationAndRejectsInventedArgumentsAndProducers()
     {
         var (state, _) = await Ready();
@@ -1331,6 +1367,10 @@ public sealed class CompactContractEvidenceFlowTests
         Assert.Contains("arguments", schema.ToJsonString());
         var decision = JsonNode.Parse("""{"extension":{"objective":"Read EXACT","arguments":[{"name":"target","value":{"kind":"string","text":"EXACT"}}]},"evidenceRequests":null,"reselectStep":null,"clarifications":null}""")!;
         Assert.Empty(PlanningModelCalls.ValidateResponseFindings(decision, schema));
+        var empty = decision.DeepClone();
+        empty["extension"]!["objective"] = "";
+        Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(empty, schema));
+        Assert.DoesNotContain("continueInScope", draft.Prompt);
         var expanded = PlanningConstruction.NormalizeDraftResponse(state, decision, draft);
         var action = expanded["extension"]!["tasks"]![0]!;
         Assert.Equal("read", action["operation"]!.ToString());

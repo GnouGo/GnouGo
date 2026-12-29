@@ -87,6 +87,13 @@ internal static partial class PlanningCompactConstruction
             pair.Key.StartsWith("contract:", StringComparison.Ordinal) && ContractEvidenceCurrent(state, pair.Key, value) &&
             known.TryGetValue(value["id"]!.ToString(), out var contract) && value["version"]!.ToString() == contract.Version)
             .Select(pair => pair.Value!["id"]!.ToString()).ToHashSet(StringComparer.Ordinal);
+        // An inspection authorizes reading a contract, not invoking it.
+        // On the model-bound wire let the discovery menu bind the producer
+        // before asking for arguments. The menu also retains composition,
+        // other providers and local alternatives.
+        if (discovery && PlanningSessionCreation.CompactWire(state) &&
+            inspected.Any(id => known[id].StepType == "mcp.call"))
+            return Skip("bind_inspected_operation");
         var focus = (page?["nextDecision"]?["unmetCommitments"] as JsonArray ?? [])
             .Select(row => row?["operation"]?.ToString()).OfType<string>().ToHashSet(StringComparer.Ordinal);
         // An accepted partial contribution establishes a useful local interface.

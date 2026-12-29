@@ -447,23 +447,23 @@ internal static partial class PlanningCompactConstruction
     private static JsonObject SelectionProducerPageContext(PlanningSession state, JsonObject context)
     {
         JsonObject? displayed = null;
-        var pages = new List<(int Index, JsonArray Items)>();
+        var preview = PlanningSessionCreation.CompactWire(state) ? 2 : ContractDirectoryPageSize;
         var entries = context["interfaces"] as JsonArray ?? [];
         for (var index = 0; index < entries.Count; index++)
         {
             if (entries[index] is not JsonObject entry || entry["kind"]?.ToString() != "operation" ||
-                entry["outputs"] is not JsonArray outputs || outputs.Count <= ContractDirectoryPageSize ||
+                entry["outputs"] is not JsonArray outputs || outputs.Count <= preview ||
                 entry["operation"]?.ToString() is not { } operation || entry["operationVersion"]?.ToString() is not { } version) continue;
             var capability = ExactContract(state, operation, version);
-            var page = OperationPortDirectory(capability, "/output", 0, producerOutput: true);
+            var ports = PlanningCapabilityArguments.Editable(capability).Outputs;
+            var identity = ContractIdentity(operation, version);
             displayed ??= context.DeepClone().AsObject();
             var row = displayed["interfaces"]![index]!;
-            row["outputCount"] = page["total"]!.DeepClone();
-            row["next"] = page["next"]!.DeepClone();
-            pages.Add((index, page["items"]!.DeepClone().AsArray()));
+            row["outputCount"] = ports.Count;
+            row["next"] = "port-page:" + identity + ":/output:" + preview.ToString(CultureInfo.InvariantCulture);
+            row["outputs"] = CompletePortDirectory(ports.Take(preview), identity, "/output");
         }
         if (displayed is null) return context;
-        foreach (var (index, items) in pages) displayed["interfaces"]![index]!["outputs"] = items;
         // Fresh requests issue evidence choices from the exact displayed page.
         // The typed continuation retains every omitted port without enumerating
         // all of its evidence addresses in this request's response grammar.

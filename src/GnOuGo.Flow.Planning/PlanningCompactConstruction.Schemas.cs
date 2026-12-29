@@ -40,7 +40,11 @@ internal static partial class PlanningCompactConstruction
 
     internal static JsonObject DraftSchema(PlanningSession state) => DraftSchema(state, out _);
 
-    internal static JsonObject DraftSchema(PlanningSession state, out string controlGuidance, bool direct = false, bool bindingOnly = false, bool operationsOnly = false)
+    internal static JsonObject DraftSchema(PlanningSession state, out string controlGuidance, bool direct = false, bool bindingOnly = false, bool operationsOnly = false) =>
+        DraftSchema(state, out controlGuidance, out _, direct, bindingOnly, operationsOnly);
+
+    private static JsonObject DraftSchema(PlanningSession state, out string controlGuidance, out bool argumentsOnly,
+        bool direct = false, bool bindingOnly = false, bool operationsOnly = false)
     {
         var step = state.Construction!.Compact!.CurrentStep!;
         var kind = step.Kind ?? throw new PlanningConflictException("Bind the immediate step implementation before issuing TaskPlan grammar.");
@@ -283,6 +287,7 @@ internal static partial class PlanningCompactConstruction
             fragment["$defs"] = definitions;
             OmitHostFixedDraftFields(fragment, extension);
             ProjectIssuedBlockContinuation(fragment);
+            argumentsOnly = false;
             return fragment;
         }
         var rollbackTargets = state.Construction.Candidate is null && state.Phase != PlanningPhase.Replanning &&
@@ -301,11 +306,14 @@ internal static partial class PlanningCompactConstruction
             ("reselectStep", CanReselectInitialDraft(state) || !EvidenceAdmissionOnly(state) && state.Construction.Candidate?.AuthorizedPaths is null &&
                 (state.Diagnostics.Any(d => d.Required) || state.Construction.Candidate?.Diagnostics.Any(d => d.Required) == true)
                 ? PlanningSchemas.Nullable(new JsonObject { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 512 }) : PlanningSchemas.Type("null")));
-        if (invocation && eligible.Length == 0)
+        argumentsOnly = invocation && eligible.Length == 0;
+        if (argumentsOnly)
         {
             // Preserve the typed operation arguments. The issued step owns the
             // operation, declaration identity, scope and empty dependency list.
-            var payload = PlanningSchemas.Object(("objective", Text(256)),
+            var objective = Text(256);
+            objective["minLength"] = 1;
+            var payload = PlanningSchemas.Object(("objective", objective),
                 ("arguments", tasks.Single()!["properties"]!["inputs"]!.DeepClone().AsObject()));
             schema["properties"]!["extension"] = PlanningSchemas.Nullable(payload);
             schema["properties"]!["commitments"] = PlanningSchemas.Type("null");
@@ -327,7 +335,7 @@ internal static partial class PlanningCompactConstruction
         // back only the semantics needed by this selected kind and scope.
         projected["description"] = focused ? "Use the selected anchor. Bind operands, exports and cleanup in scope. Use reselectStep for a missing prerequisite or a different calculation." :
             semantics + " " + PlanningConditionGroups.Guidance;
-        if (invocation && eligible.Length == 0)
+        if (argumentsOnly)
             projected["description"] = "One selected operation only. Its result remains available to later work. Use caller inputs or selected producer ports. Request omitted arguments before using them. Use reselectStep for a missing producer, guard, cleanup or composition. Never substitute a constant for missing data.";
         if (eligible.Length > 0 && State(state).SuspendedSteps?.LastOrDefault(Active) is { Status: "waiting" })
             projected["description"] += " Associate the retained prerequisite with its exact producer output or field in continuationBinding. Review confirms its meaning. wholeResultMismatch names a required field outside that consumer's type. For partial work, keep the producer, use a null binding and continue in scope.";

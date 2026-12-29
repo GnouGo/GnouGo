@@ -145,6 +145,8 @@ public sealed class CapturedDecisionExecutionTests
     }
 
     [Theory]
+    [InlineData("Read https://example.invalid/items/315 for 3 successive operations.", "[3]")]
+    [InlineData("Read item #172 and keep 4 recorded operations.", "[4]")]
     [InlineData("Take 14 observations from 7 devices.", "[14,7]")]
     [InlineData("Keep 1 measurement at position 1.", "[1]")]
     [InlineData("Collect 31 records. Repeat 31 times for 2 periods.", "[31,2]")]

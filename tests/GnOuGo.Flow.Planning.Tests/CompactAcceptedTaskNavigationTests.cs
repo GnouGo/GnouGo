@@ -1459,6 +1459,30 @@ public sealed class CompactAcceptedTaskNavigationTests
     }
 
     [Fact]
+    public async Task BoundArgumentNavigationPresentsTwoPortsAndReachesEveryRemainingField()
+    {
+        var state = await PagedSelectionState(19);
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var context = PlanningCompactConstruction.ImplementationContext(state);
+        var raw = AuthorRequest(state, PlanningCompactConstruction.ImplementationPurpose, context);
+        var presented = PlanningRepairPatch.RequestContext(raw);
+        var row = presented["interfaces"]!.AsArray().Single(node => node?["task"]?.ToString() == "make")!;
+        var visible = row["outputs"]!.AsArray().Select(p => p!["name"]!.ToString()).ToList();
+        Assert.Equal(2, visible.Count);
+        var next = row["next"]!.ToString();
+        Assert.Contains(next, raw.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+        while (next is not null)
+        {
+            var page = PlanningCompactConstruction.LoadContractEvidence(state, next, recordSchemaSelection: false)!;
+            visible.AddRange(page["items"]!.AsArray().Select(p => p!["name"]!.ToString()));
+            next = page["next"]?.ToString();
+        }
+        var original = context["interfaces"]!.AsArray().Single(node => node?["task"]?.ToString() == "make")!;
+        Assert.Equal(19, visible.Count);
+        Assert.Equal(original["outputs"]!.AsArray().Select(p => p!["name"]!.ToString()), visible);
+    }
+
+    [Fact]
     public async Task SelectionTypedPageReadAdmitsTheCompleteFollowupAtomically()
     {
         var state = await PagedSelectionState(19);

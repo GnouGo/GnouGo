@@ -185,7 +185,7 @@ internal static partial class PlanningCompactConstruction
                 PlanningTokenThresholds.OptimizationAdvisory(state.Request) && !wire.Prompt.Contains(PlanningPrompt.FailureObligationSemantics, StringComparison.Ordinal)) &&
                 CanReselectInitialDraft(state))
             {
-                var bindings = DraftSchema(state, out _, bindingOnly: true);
+                var bindings = DraftSchema(state, out _, out var argumentsOnly, bindingOnly: true);
                 if (!PlanningSessionCreation.CompactWire(state)) bindings["description"] = schema!["description"]?.DeepClone();
                 if (schema!["properties"]?["reuseOriginal"] is { } original)
                 {
@@ -193,7 +193,23 @@ internal static partial class PlanningCompactConstruction
                     bindings["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("reuseOriginal"));
                 }
                 schema = bindings;
-                if (focusDraft)
+                if (argumentsOnly)
+                {
+                    // Nothing in a bound argument decision selects a companion
+                    // operation, closes a scope or creates task IDs. Keep this
+                    // presentation stable as the evidence attempt is journaled.
+                    compacted = compacted.DeepClone().AsObject();
+                    compacted.Remove("companionOperations");
+                    compacted.Remove("businessStall");
+                    compacted.Remove("stalledEvidence");
+                    if (state.Requirements?.Inputs is { Count: > 0 } inputs)
+                        compacted["callerInputs"] = new JsonArray(inputs.Select(input => (JsonNode)new JsonObject
+                            { ["name"] = input.Name, ["type"] = input.Type.Kind, ["required"] = input.Required }).ToArray());
+                    instructions = "Give the purpose of this invocation and its typed arguments. Use the displayed editable inputs and original caller data. " +
+                        "Supply computed strings through typed expressions. Inspect a field only if needed and absent. Do not repeat earlier reads. " +
+                        "Preserve permissions, guards and cleanup. Reselect when another action is needed first." + draftSuffix;
+                }
+                else if (focusDraft)
                     instructions = minimum + draftSuffix;
                 else instructions += " Use reselectStep for missing computation or prerequisites.";
             }

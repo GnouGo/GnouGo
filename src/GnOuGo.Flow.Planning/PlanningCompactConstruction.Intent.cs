@@ -62,15 +62,22 @@ internal static partial class PlanningCompactConstruction
     private static LLMRequest SimpleIntent(JsonObject context, JsonArray fragments)
     {
         // A count is a declaration about the source, never an inferred
-        // result. Offer every distinct positive literal, in source order.
+        // result. Offer distinct standalone positive literals in source order.
         // Language and meaning stay with the model. Detailed indexing remains
         // available for worded or structured obligations.
         var counts = new JsonArray();
         var seen = new HashSet<int>();
+        var boundary = true;
         foreach (var fragment in fragments)
-            if (int.TryParse(fragment![1]!.GetValue<string>().AsSpan().Trim(), System.Globalization.NumberStyles.None,
+        {
+            var part = fragment![1]!.GetValue<string>();
+            // A digit run inside a path, identifier or date is not a
+            // standalone quantity. Keep the entire original in the request.
+            if (boundary && int.TryParse(part.AsSpan().Trim(), System.Globalization.NumberStyles.None,
                 System.Globalization.CultureInfo.InvariantCulture, out var value) && value > 0 && seen.Add(value))
                 counts.Add((JsonNode?)JsonValue.Create(value));
+            boundary = char.IsWhiteSpace(part[^1]) || part[^1] is '(' or '[';
+        }
         var count = counts.Count is > 0 and <= 32 ? new JsonObject { ["type"] = "integer", ["enum"] = counts } :
             PlanningSchemas.Integer(1, int.MaxValue);
         JsonObject Scalars() => PlanningSchemas.Array(PlanningSchemas.Object(("name", Text(96)),
