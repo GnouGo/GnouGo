@@ -728,9 +728,16 @@ internal static partial class PlanningCompactConstruction
             ("binding", PlanningSchemas.Nullable(new JsonObject { ["anyOf"] = branches })));
 
         JsonObject OptionalGroup() => groups.IsEmpty ? PlanningSchemas.Type("null") : PlanningSchemas.Nullable(PlanningSchemas.Enum([.. groups]));
-        void AddBinding(string[] kinds, JsonObject operations, JsonObject group, JsonObject? closes = null) =>
-            branches.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum(kinds)), ("operationIds", operations),
-                ("groupId", group), ("closeScopes", closes ?? PlanningSchemas.Type("null"))));
+        void AddBinding(string[] kinds, JsonObject operations, JsonObject group, JsonObject? closes = null)
+        {
+            // Absent and fixed-null values decode identically. Keep every
+            // selectable group and scope in the branch that can actually use it.
+            var compact = PlanningSessionCreation.CompactWire(state);
+            List<(string, JsonObject)> fields = [("kind", PlanningSchemas.Enum(kinds)), ("operationIds", operations)];
+            if (!compact || group["type"]?.ToString() != "null") fields.Add(("groupId", group));
+            if (!compact || closes is not null) fields.Add(("closeScopes", closes ?? PlanningSchemas.Type("null")));
+            branches.Add((JsonNode)PlanningSchemas.Object([.. fields]));
+        }
         if (CanReportCapabilityGap(state))
         {
             schema["properties"]!["capabilityGap"] = PlanningSchemas.Nullable(PlanningSchemas.Object(

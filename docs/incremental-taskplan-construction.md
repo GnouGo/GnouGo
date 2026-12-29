@@ -44,11 +44,21 @@ call uses its actual issued schema, source version, evidence map and receipt.
   `operation` selects one producer. `compose` groups operations that must be
   drafted together. Both bind the same operation cursor. Retained inspections
   remain addressable. Contract descriptions and constraints are mandatory.
+  A binding omits fixed null fields for groups and scope closure. Group and
+  close choices remain explicit when available. Inspecting an MCP contract
+  opens the binding menu before argument authoring.
 * A focused operation contribution can supply an objective and typed
   `arguments`. The host checks the issued operation ID, version, contract
   hash, step, scope and accepted plan hash before assigning the task ID and
   reconstructing its inputs. This contribution leaves completion open.
   Selected result ports retain their source and exact port as a pair.
+  A producer preview shows two ports and links to the remaining directory.
+  For object imports the `fields` choice starts with an offered `from` binding
+  and lists the nonempty `path` in access order, up to the 32-level producer
+  schema bound. The host expands it into ordinary nested `field` values before
+  validation or resumption. Earlier recursive selections still decode.
+  Invocation decisions omit unrelated operations and changing journal
+  statistics. The journal keeps the complete attempt and accounting history.
   Optional branches remain selectable through schema evidence. Reselection
   allows prerequisites, controls and cleanup to use the ordinary grammar.
 * A declared local sequence with one numeric result, no caller inputs and no

@@ -1309,6 +1309,12 @@ public sealed class CompactContractEvidenceFlowTests
             () => PlanningCompactConstruction.DiscoveryRequest(state), PlanningCompactConstruction.DiscoveryPurpose, trace);
         Assert.Equal("bind_inspected_operation", trace.Reason);
         Assert.Contains("binding", discovery.StructuredOutputSchema!.ToJsonString());
+        Assert.DoesNotContain("groupId", discovery.StructuredOutputSchema!.ToJsonString());
+        var menu = discovery.StructuredOutputSchema!["properties"]!["binding"]!;
+        Assert.Empty(PlanningContractValidation.ValidateInstance(JsonNode.Parse(
+            """{"kind":"operation","operationIds":["read"]}"""), menu));
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(JsonNode.Parse(
+            """{"kind":"operation","operationIds":["read"],"groupId":"invented"}"""), menu));
         var page = Context(discovery)["evidence"]![address]!;
         Assert.Equal(8, page["optionalPointers"]!.AsArray().Count);
         Assert.Equal(2, page["outputs"]!.AsArray().Count);

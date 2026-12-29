@@ -322,7 +322,7 @@ public sealed partial class HybridWorkflowPlanner
         {
             var resume = response["resumeStep"]!;
             PlanningCompactConstruction.ResumeStep(state, resume["continuationId"]!.ToString(), resume["producerCheckpoint"]!.GetValue<int>(),
-                resume["binding"]!.Deserialize(PlanningJsonContext.Default.TaskValue)!);
+                PlanningCompactConstruction.ExpandSelectionInput(resume["binding"]!).Deserialize(PlanningJsonContext.Default.TaskValue)!);
             if (PlanningCompactConstruction.State(state).CurrentStep!.Kind is null)
                 await ReserveCompactContinuationAsync(state, runtime, ct);
             state.Diagnostics.Clear();
@@ -338,6 +338,12 @@ public sealed partial class HybridWorkflowPlanner
             selection.Remove("discoveryRequests");
             selection["kind"] = null;
         }
+        if (selection["inputs"] is JsonArray inputs)
+            for (var index = 0; index < inputs.Count; index++)
+            {
+                var expanded = PlanningCompactConstruction.ExpandSelectionInput(inputs[index]!);
+                if (!ReferenceEquals(expanded, inputs[index])) inputs[index] = expanded;
+            }
         var step = selection.Deserialize(PlanningJsonContext.Default.PlanningConstructionStep)!;
         PlanningCompactConstruction.BlockStep(state, step.Scope, step);
         PlanningCompactConstruction.ValidateSelection(state, step);

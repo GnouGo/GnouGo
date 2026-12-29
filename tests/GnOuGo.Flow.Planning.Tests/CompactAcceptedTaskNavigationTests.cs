@@ -1459,6 +1459,35 @@ public sealed class CompactAcceptedTaskNavigationTests
     }
 
     [Fact]
+    public async Task BoundArgumentFieldPathStartsFromAnOfferedProducerAndRestoresOrdinaryFieldOrder()
+    {
+        var state = await PagedSelectionState(19);
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var request = AuthorRequest(state, PlanningCompactConstruction.ImplementationPurpose, PlanningCompactConstruction.ImplementationContext(state));
+        var schema = request.StructuredOutputSchema!.AsObject();
+        Assert.Contains("\"fields\"", schema.ToJsonString());
+        var path = JsonNode.Parse("""
+            {"kind":"fields","from":{"kind":"output","source":"make","port":null},"path":["port_08","pages"]}
+            """)!;
+        var expanded = PlanningCompactConstruction.ExpandSelectionInput(path);
+        Assert.Equal("field", expanded["kind"]!.ToString());
+        Assert.Equal("pages", expanded["port"]!.ToString());
+        var first = expanded["items"]![0]!;
+        Assert.Equal("port_08", first["port"]!.ToString());
+        Assert.True(JsonNode.DeepEquals(path["from"], first["items"]![0]));
+        Assert.Same(expanded, PlanningCompactConstruction.ExpandSelectionInput(expanded));
+        var branch = PlanningSchemaReferences.Walk(schema, "", 0).Select(pair => pair.Schema)
+            .First(node => node["properties"]?["kind"]?["enum"]?[0]?.ToString() == "fields");
+        var grammar = branch.DeepClone().AsObject();
+        grammar["$defs"] = schema["$defs"]?.DeepClone();
+        Assert.Empty(PlanningContractValidation.ValidateInstance(path, grammar));
+        path["from"]!["source"] = "future";
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(path, grammar));
+        path["from"] = expanded;
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(path, grammar));
+    }
+
+    [Fact]
     public async Task BoundArgumentNavigationPresentsTwoPortsAndReachesEveryRemainingField()
     {
         var state = await PagedSelectionState(19);

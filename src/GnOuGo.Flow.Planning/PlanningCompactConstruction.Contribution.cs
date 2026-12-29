@@ -122,6 +122,12 @@ internal static partial class PlanningCompactConstruction
                     .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
                 if (counts.Count > 1) uses = counts;
             }
+            // An earlier tool result establishes a producer, not a choice to
+            // call that operation again. Select the consumer from its typed
+            // interface before drafting when no obligation selects a tool.
+            if (PlanningSessionCreation.CompactWire(state) && focus.Count == 0 && inspected.Count == 0 &&
+                recent.Any(task => task.Operation is { } id && known.TryGetValue(id, out var op) && op.StepType == "mcp.call"))
+                return InspectOrStage("select_consumer");
             foreach (var task in recent)
                 if (task.Operation is { } op) focus.Add(op);
             if (recent.Length > 0 && compact.InterfaceOffset == 0 && construction.InspectedEvidenceWindow is not { Count: > 0 })

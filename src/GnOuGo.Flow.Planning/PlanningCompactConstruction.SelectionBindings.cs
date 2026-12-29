@@ -144,15 +144,39 @@ internal static partial class PlanningCompactConstruction
             {
                 var fieldName = name + "_fields";
                 var fields = ReferenceBranches(bindings.Projectable);
-                fields.Add((JsonNode)Field(state, fieldName));
-                definitions[fieldName] = new JsonObject { ["anyOf"] = fields };
-                branches.Add((JsonNode)Field(state, fieldName));
+                if (PlanningSessionCreation.CompactWire(state))
+                {
+                    // A field projection has one typed root and an ordered
+                    // path. Requiring the actual producer first avoids recursive
+                    // field selections with no source. Producer schemas already
+                    // have a maximum nesting depth of 32.
+                    branches.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("fields")),
+                        ("from", new JsonObject { ["anyOf"] = fields }),
+                        ("path", PlanningSchemas.Array(Text(state, 96), 1, 32))));
+                }
+                else
+                {
+                    fields.Add((JsonNode)Field(state, fieldName));
+                    definitions[fieldName] = new JsonObject { ["anyOf"] = fields };
+                    branches.Add((JsonNode)Field(state, fieldName));
+                }
             }
             if (branches.Count == 0) return PlanningSchemas.Array(PlanningSchemas.String(), 0, 0);
             definitions[name] = new JsonObject { ["anyOf"] = branches };
             return PlanningSchemas.Array(PlanningSchemas.Ref(name), 0, PlanningOptimizationThresholds.Maximum(state, 8));
         }
         return Imports;
+    }
+
+    // Called only for a validated selection input or continuation binding.
+    // Previously issued recursive projections remain valid without rewriting.
+    internal static JsonNode ExpandSelectionInput(JsonNode input)
+    {
+        if (input["kind"]?.ToString() != "fields") return input;
+        var source = input["from"]!.DeepClone();
+        foreach (var segment in input["path"]!.AsArray())
+            source = new JsonObject { ["kind"] = "field", ["port"] = segment!.DeepClone(), ["items"] = new JsonArray(source) };
+        return source;
     }
 
     private static void AddResumeChoices(JsonObject schema, JsonObject continuation, Func<string, int, JsonObject> imports)
