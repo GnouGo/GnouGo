@@ -358,7 +358,21 @@ internal static class PlanningBusinessProjection
             else context["claims"]!["results"] = Outputs(transitions.SelectMany(transition => transition.Outputs));
         }
         if (global && PlanningSessionCreation.CompactWire(state) && RecordedSequence(plan) is { } sequence)
+        {
             context["recordedSequence"] = sequence;
+            if (verification is not null)
+            {
+                var start = verification["offset"]!.GetValue<int>();
+                var end = verification["end"]!.GetValue<int>();
+                var total = verification["total"]!.GetValue<int>();
+                verification["assignment"] = new JsonObject
+                {
+                    ["responsibility"] = end == total ? "assigned_rows_and_final_composition" : "assigned_rows_only",
+                    ["assignedFrom"] = start + 1, ["assignedThrough"] = end,
+                    ["earlierRows"] = start, ["rowsAwaitingLaterReview"] = total - end
+                };
+            }
+        }
         if (construction.Evidence is { Count: > 0 } evidence)
             context["evidence"] = new JsonObject(evidence.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Evidence(pair.Value))));
         return context;
@@ -394,6 +408,8 @@ internal static class PlanningBusinessProjection
         return new JsonObject
         {
             ["distinctTasks"] = tasks.Count, ["initial"] = tasks[0].Outputs[0].Value.Items[0].NumberToken!.DeepClone(),
+            ["firstOperator"] = tasks[0].Outputs[0].Value.Text,
+            ["firstRightOperand"] = tasks[0].Outputs[0].Value.Items[1].NumberToken!.DeepClone(),
             ["everyLinkVerified"] = true, ["callerOutput"] = name,
             ["returnedTask"] = source, ["returnedPosition"] = tasks.Count
         };

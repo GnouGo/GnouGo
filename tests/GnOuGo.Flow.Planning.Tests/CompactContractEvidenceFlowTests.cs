@@ -1290,6 +1290,35 @@ public sealed class CompactContractEvidenceFlowTests
     }
 
     [Fact]
+    public async Task DiscoveryPagesOptionalFieldsWithoutChangingTheContractOrLosingPortAccess()
+    {
+        var (state, _) = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.OperationIds.Clear();
+        step.DiscoveryComplete = false;
+        state.Phase = PlanningCompactConstruction.DiscoveryPurpose;
+        var input = state.Discovery.Resolved[0].InputSchema["properties"]!;
+        for (var i = 0; i < 10; i++) input["option" + i] = new JsonObject { ["type"] = "integer" };
+        const string address = "contract:read@v1";
+        var original = PlanningCompactConstruction.LoadContractEvidence(state, address, recordSchemaSelection: false)!;
+        state.Construction.Evidence = new JsonObject { [address] = original.DeepClone() };
+        var discovery = PlanningCompactConstruction.DiscoveryRequest(state);
+        var page = Context(discovery)["evidence"]![address]!;
+        Assert.Equal(8, page["optionalPointers"]!.AsArray().Count);
+        Assert.Equal(2, page["outputs"]!.AsArray().Count);
+        Assert.Equal(original["description"]!.ToString(), page["description"]!.ToString());
+        var directory = page["inputDirectory"]!.ToString();
+        Assert.Contains(directory, discovery.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+        var first = PlanningCompactConstruction.LoadContractEvidence(state, directory, recordSchemaSelection: false)!;
+        var next = PlanningCompactConstruction.LoadContractEvidence(state, first["next"]!.ToString(), recordSchemaSelection: false)!;
+        Assert.Contains("option9", next.ToJsonString(), StringComparison.Ordinal);
+        var ports = PlanningCompactConstruction.LoadContractEvidence(state, page["nextPorts"]!.ToString(), recordSchemaSelection: false)!;
+        Assert.Contains("result2", ports.ToJsonString(), StringComparison.Ordinal);
+        Assert.True(JsonNode.DeepEquals(original, state.Construction.Evidence[address]));
+    }
+
+    [Fact]
     public async Task InitialToolDecisionPinsTheOperationAndRejectsInventedArgumentsAndProducers()
     {
         var (state, _) = await Ready();

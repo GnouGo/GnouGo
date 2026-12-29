@@ -75,15 +75,21 @@ internal static partial class PlanningCompactConstruction
             PlanningSchemas.Integer(1, int.MaxValue);
         JsonObject Scalars() => PlanningSchemas.Array(PlanningSchemas.Object(("name", Text(96)),
             ("type", PlanningSchemas.Enum("integer", "number", "boolean", "string"))), 0, 16);
-        var block = PlanningSchemas.Object(("outputs", Scalars()),
-            ("exactSteps", PlanningSchemas.Nullable(count)));
+        // Without a literal, prefer an unspecified count. A spelled-out
+        // obligation can still declare any positive count.
+        var extent = counts.Count == 0 ? new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Type("null"), count) } :
+            PlanningSchemas.Nullable(count);
+        var block = PlanningSchemas.Object(("outputs", Scalars()), ("exactSteps", extent));
         var withInputs = PlanningSchemas.Object(("inputs", Scalars()), ("outputs", Scalars()));
         withInputs["properties"]!["inputs"]!["minItems"] = 1;
         var choices = new JsonArray(PlanningSchemas.Object(("singleBlock", block)),
             PlanningSchemas.Object(("parameterizedBlock", withInputs)),
             PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
-        return Request("""
-            Choose singleBlock for one self-contained business result, including many steps and restrictions on how to achieve that result. The host retains the complete original as objective and acceptance criteria.
+        var inputs = counts.Count == 0
+            ? "First identify any variable that the caller must supply. Choose parameterizedBlock for that input. Never replace it with an invented value. For external work use exactSteps=null. "
+            : "";
+        return Request(inputs + """
+            Choose singleBlock for one self-contained business result with no runtime inputs, including many steps and restrictions on how to achieve that result. The host retains the complete original as objective and acceptance criteria.
             For a fixed request use singleBlock. Choose the original count of individually recorded operations for exactSteps, even for one or a long sequence. Do not select an operand, position or starting value as the count. Use index for a count that cannot be expressed here. Use null for external data, effects, missing facts or an unspecified count. A repeated operation belongs to one responsibility.
             Use parameterizedBlock for required scalar parameters that the caller supplies at runtime. A requested input without a fixed value must be declared. Never request an input for information already given, an iteration index, a task count, a constant or an intermediate result.
             Outputs are required named caller returns. Preserve exact names and scalar types. Delivery through a file or external effect needs no duplicate return.

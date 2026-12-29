@@ -127,7 +127,11 @@ public sealed partial class DiagnosticPlanningBrowserTests
         Assert.Equal(0, ordinary.ModelCalls);
         var complete = (await service.GetAsync(report["sessionId"]!.ToString(), ct))!;
         Assert.Equal(PlanningStatus.FinalReview, complete.Status); Assert.Null(complete.ApprovedHash);
-        Assert.Equal(5, complete.ModelCalls); Assert.Equal(6, complete.Usage!.Calls);
+        // A constant return has no declared sequence. It goes straight to
+        // implementation without an arithmetic proposal and navigation round trip.
+        Assert.Equal(new[] { "construction_intent", "construction_implementation", "construction_draft", "construction_global_judge" },
+            complete.RequestMeasurements!.Select(request => request.Phase));
+        Assert.Equal(4, complete.ModelCalls); Assert.Equal(5, complete.Usage!.Calls);
         Assert.Contains(complete.Usage.JournaledAttempts!.Values, attempt => attempt.VerifiedUsage is null);
         Assert.Equal(options.DefaultModel, complete.Request.Options["generator"]!["model"]!.ToString());
         Assert.All(requestedModels, model => Assert.Equal(options.DefaultModel, model));
@@ -167,7 +171,7 @@ public sealed partial class DiagnosticPlanningBrowserTests
         var signIn = await authenticated.PostAsync(reopenedUrl + "/local-operator/session", new StringContent(restartToken, System.Text.Encoding.UTF8, "text/plain"), ct);
         Assert.Equal(HttpStatusCode.NoContent, signIn.StatusCode);
         var history = await authenticated.GetStringAsync(reopenedUrl + "/api/planning/" + complete.Request.SessionId + "/inspection", ct);
-        Assert.Equal(5, JsonNode.Parse(history)!["calls"]!.AsArray().Count);
+        Assert.Equal(4, JsonNode.Parse(history)!["calls"]!.AsArray().Count);
         var restartStart = new ProcessStartInfo("node") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = root };
         var browserToken = reopened.Services.GetRequiredService<LocalOperatorBootstrap>().Issue();
         foreach (var arg in new[] { Path.Combine(root, "scripts/smoke-inspector-restart.mjs"), reopenedUrl, browserToken, complete.Request.SessionId, output }) restartStart.ArgumentList.Add(arg);

@@ -90,8 +90,12 @@ internal static partial class PlanningModelCalls
         request.Prompt = PlanningPromptPresentation.ShareDuplicateContractSchemas(request.Prompt);
         evidenceAddresses = PrepareEvidenceAddresses(state, request);
         var phase = PlanningConstructionInputPolicy.ForPresentation(state.Request, purpose);
+        // The last review page may be shorter than the presentation target.
+        // Keep its assigned rows separate from earlier producers as on full pages.
         if (purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose or "replan" &&
-            ModelRequestAdmission.EstimateTokens(request) > phase.TargetInputTokens)
+            (ModelRequestAdmission.EstimateTokens(request) > phase.TargetInputTokens ||
+             purpose == PlanningConstruction.GlobalPurpose && PlanningSessionCreation.CompactWire(state) &&
+             request.Prompt.Contains("\"recordedSequence\":", StringComparison.Ordinal)))
             request.Prompt = PlanningBusinessReviewPresentation.CompactValues(request.Prompt);
         if (request.StructuredOutputSchema?["$defs"] is JsonObject)
             request.StructuredOutputSchema = PlanningSchemas.Compact(request.StructuredOutputSchema.AsObject(), preserveDescriptions: true);

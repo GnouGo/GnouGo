@@ -24,15 +24,20 @@ public sealed partial class HybridWorkflowPlanner
             if (!advisoryOptimization) reason["maxLength"] = 768;
             return reason;
         }
-        var decisions = new JsonArray(PlanningSchemas.Object(("verdict", PlanningSchemas.Enum("ok")), ("reason", Reason())));
+        // Present the factual comparison before the disposition on recorded
+        // sequences. All verdicts still require the same reason and domains.
+        JsonObject Verdict(string name, params (string, JsonObject)[] fields) =>
+            context["recordedSequence"] is not null
+                ? PlanningSchemas.Object([("reason", Reason()), ("verdict", PlanningSchemas.Enum(name)), .. fields])
+                : PlanningSchemas.Object([("verdict", PlanningSchemas.Enum(name)), ("reason", Reason()), .. fields]);
+        var decisions = new JsonArray(Verdict("ok"));
         var (obligations, targets) = BusinessFindingDomains(context);
         if (obligations.Length > 0 && targets.Length > 0)
-            decisions.Add((JsonNode)PlanningSchemas.Object(("verdict", PlanningSchemas.Enum("needs_change")), ("reason", Reason()),
+            decisions.Add((JsonNode)Verdict("needs_change",
                 ("obligations", PlanningSchemas.Array(PlanningSchemas.Enum(obligations), 1, advisoryOptimization ? null : 3)),
                 ("targets", PlanningSchemas.Array(PlanningSchemas.Enum(targets), 1, advisoryOptimization ? null : 3))));
         var addresses = BusinessEvidenceAddresses(context, advisoryOptimization);
-        decisions.Add((JsonNode)PlanningSchemas.Object(("verdict", PlanningSchemas.Enum("needs_context")),
-            ("reason", Reason()), ("contextRequests", addresses.Length == 0
+        decisions.Add((JsonNode)Verdict("needs_context", ("contextRequests", addresses.Length == 0
                 ? PlanningSchemas.Array(PlanningSchemas.String(), 0, 0) : PlanningSchemas.Array(PlanningSchemas.Enum(addresses), 1, singleRead ? 1 : advisoryOptimization ? null : 8))));
         return PlanningSchemas.Object(("decision", new JsonObject { ["anyOf"] = decisions }));
     }
@@ -151,6 +156,11 @@ public sealed partial class HybridWorkflowPlanner
                 (end < total ? $"Tasks {end + 1} through {total} exist on later pages. Defer their checks and the final return to those pages. " :
                     "Include composition with all earlier reviewed pages. ") +
                 "Only a subset is shown in actions and scope task lists. A hidden position is not a missing task.\n" + instructions;
+        }
+        if (context["recordedSequence"] is JsonObject facts)
+        {
+            var total = facts["distinctTasks"]!.GetValue<int>();
+            instructions += $"\nPositions run from 1 through {total} inclusive. The initial literal is the left operand in position 1. It exists before the operation executes. A position variable can be evaluated at its fixed position. Compare the observed operands to the rule at each assigned position. Give the factual comparison first, then your verdict.";
         }
         if (context["claims"]?["completeBlock"]?.GetValue<bool>() == true)
             instructions += "\nThe candidate claims this entire business block is complete. Trace each of its success criteria on the applicable paths. " +

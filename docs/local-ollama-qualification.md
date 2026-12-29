@@ -174,6 +174,24 @@ Keep these files private. The comparison exporter checks frozen prompt hashes
 and unique sessions, then writes trial and request CSVs using named fields.
 It expects the two installed baseline deployments and complete local receipts.
 
+To make a comparison with a known build, write the full commit ID beside
+each new batch before starting it, for example `git rev-parse HEAD > "$q/ordinary.sha"`.
+Build the clean checkout at that revision first. Keep its benchmark binary
+unchanged throughout the batch. Export only those batches with
+`python3 scripts/report-local-ollama.py "$q" ordinary --measured --output "$q/current.csv"`.
+Use a separate output with `--measured --phased` for the supported Qwen 4
+reasoning experiment. Mixed or unexpected efforts fail validation.
+
+The calls CSV encodes each component as a pair of serialized bytes and
+estimated tokens. Count HTTP attempts separately from admitted decisions.
+An extra completed attempt can be attributed only when the adjacent request
+body is identical and the final reported usage matches. An uncertain
+delivery remains blocked. Never redispatch it to fill a report.
+`callsPerVerifiedTask` is blank for unverified trials. Intent corrections
+require a previously rejected source to become indexed with the same
+identity and no required diagnostic remaining. A switch to detailed
+indexing alone does not count.
+
 The benchmark registers a review provider only for exact synthetic fixtures.
 It checks the plan, complete permitted operation shape, graph, compiled
 sequence, metadata and public result before issuing an artifact-bound test

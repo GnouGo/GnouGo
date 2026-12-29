@@ -7,10 +7,18 @@ the host freezes `construction_wire=1` with the other creation options.
 Unbound adapters and older sessions keep their captured protocol. A resumed
 call uses its actual issued schema, source version, evidence map and receipt.
 
-* For a short self-contained responsibility the model can choose `singleBlock`,
-  name the required scalar returns and identify an explicit count of successive
-  tasks. The host keeps the original as the objective and acceptance criteria.
-  `index` opens detailed grouping, parameter declarations and clarification.
+* When the entire original fits and a detailed follow-up is admissible,
+  `singleBlock` can declare the required scalar returns and an explicit
+  count of individually recorded operations. For one to 32 distinct positive
+  integer literals the count menu contains every such value in source order
+  and null. Only the model decides what the numbers mean. Other sources keep
+  the general positive integer field. `parameterizedBlock` declares required
+  runtime inputs separately. `index` opens detailed grouping, parameter
+  declarations and clarification. The host keeps the exact source.
+* During selection without prior results, `originals` associates a short
+  objective with a nonempty selection of original clause IDs. The full block
+  option remains available for additional criteria or information needs.
+  The host shares a verbatim objective only when the exact original is visible.
 * A detailed page supplies ordered `fragmentsV1` rows of one-based ID and
   original text. The model chooses increasing inclusive endpoints for earlier
   groups and classifies the entire suffix in `remainder`. Every group owns its
@@ -30,14 +38,33 @@ call uses its actual issued schema, source version, evidence map and receipt.
   the original response before resolving references for the coordinator.
   Source discovery, resumption, rollback and scoped patch authority still
   come from the issued decision.
-* A self-contained numeric result can use an ordered fragment of binary
-  operations. The model supplies the initial literal, every operation and
-  operand, and either the count in intent or the completion claim. The host
+* A deferred implementation can request discovery explicitly with `discover`.
+  Each metadata inspection can select one source page or one exact operation.
+  In small directories the binding menu lists known IDs and unambiguous aliases.
+  `operation` selects one producer. `compose` groups operations that must be
+  drafted together. Both bind the same operation cursor. Retained inspections
+  remain addressable. Contract descriptions and constraints are mandatory.
+* A focused operation contribution can supply an objective and typed
+  `arguments`. The host checks the issued operation ID, version, contract
+  hash, step, scope and accepted plan hash before assigning the task ID and
+  reconstructing its inputs. This contribution leaves completion open.
+  Selected result ports retain their source and exact port as a pair.
+  Optional branches remain selectable through schema evidence. Reselection
+  allows prerequisites, controls and cleanup to use the ordinary grammar.
+* A declared local sequence with one numeric result, no caller inputs and no
+  external capability source can use ordered binary operations. The model
+  supplies the initial literal, every operation and operand. Historical
+  responses retain their original completion field where issued. The host
   assigns IDs and predecessor ports and checks the declared length of each
   bounded contribution. `navigate` reopens the ordinary implementation choices.
   Each such TaskPlan value carries `preserveStep`, so compilation retains a
   separate recorded result even at a terminal return. This uses the same
   candidate, checkpoints, review, compiler and approval path as other tasks.
+
+The planner checks the declared count before final review. Once a recorded
+sequence starts, a hard limit on recursive tasks per draft and the widest
+review page establish a conservative lower bound on remaining calls. This
+check leaves the ordinary capacities and each request limit unchanged.
 
 Compact value tables are an exact review presentation. An ordered chain uses
 at most 32 primary actions per review page. Packed pages group references
@@ -47,6 +74,20 @@ and checks coverage before resolving their evidence. The final page
 checks composition with the linked prior receipts. Projection equality and
 dependency checks govern reuse after an edit. These reviews cannot establish
 that the workflow ran.
+
+For an unconditional chain, the host verifies unique declarations, a
+literal start, each immediately preceding result port and the actual final
+caller binding. The same alias identifies the return producer throughout
+the review. Reviewers still compare the initial value, each operation and
+operand, behavior and delivery with the original. Each new review read
+selects one address. The full follow-up must pass admission before the
+requested evidence is committed.
+
+A local correction of a recorded calculation keeps the immediate producer,
+edited task, consumers and their positions. The first expression menu can
+bind a numeric operand or result port. Reading evidence reopens the wider
+grammar. The authority hash always covers the original slots. Changing a
+displayed neighbor requires its own authorized slot.
 
 ## Authoring from an active business block
 

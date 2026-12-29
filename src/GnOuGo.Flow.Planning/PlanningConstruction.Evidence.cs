@@ -154,6 +154,13 @@ internal static partial class PlanningConstruction
             // directory in repair.scopes exposes all other immutable declarations.
             context["original"] = state.Request.Prompt;
             context["recordedSequence"] = PlanningBusinessProjection.RecordedSequence(authority.Plan!);
+            // The slot context already includes the exact affected declarations.
+            // Keep the checkpoint links for every other task without repeating
+            // up to sixteen full producer interfaces per requirement.
+            foreach (var requirement in (context["requirements"] as JsonArray ?? []).OfType<JsonObject>())
+                foreach (var checkpoint in (requirement["acceptedProgress"]?["items"] as JsonArray ?? []).OfType<JsonObject>())
+                    if (checkpoint["evidence"] is JsonValue && checkpoint["taskCount"] is JsonValue)
+                        checkpoint.Remove("tasks");
             foreach (var name in new[] { "draft", "taskEvidence", "requirementsDirectory", "overallProgress", "rebuild",
                 "step", "scopeEvidence", "interfacesDirectory", "interfaces", "frontier", "maxTasksPerDraft" })
                 context.Remove(name);

@@ -410,8 +410,21 @@ internal static partial class PlanningCompactConstruction
         {
             if (original is not JsonObject page || presentation[address] is not JsonObject view) continue;
             const int preview = 2;
-            if (PlanningSessionCreation.CompactWire(state) && address.StartsWith("contract:", StringComparison.Ordinal) &&
-                ContractEvidenceCurrent(state, address, page) && page["outputs"] is JsonArray ports &&
+            var exact = PlanningSessionCreation.CompactWire(state) && address.StartsWith("contract:", StringComparison.Ordinal) &&
+                ContractEvidenceCurrent(state, address, page);
+            // Before binding, optional input branches are navigated through
+            // the same versioned schema directory. Keep their pointers visible
+            // without repeating a long contract ID in each row and enum.
+            if (exact && page["omittedOptionalInputs"] is JsonArray { Count: > 0 } optional &&
+                page["inputDirectory"]?.ToString() == "schema-page:" + address["contract:".Length..] + ":/input:0" &&
+                optional.All(row => row?["pointer"] is JsonValue pointer &&
+                    row["evidence"]?.ToString() == "schema:" + address["contract:".Length..] + ":" + pointer.ToString()))
+            {
+                view.Remove("omittedOptionalInputs");
+                view["optionalPointers"] = new JsonArray(optional.Select(row => row!["pointer"]!.DeepClone()).ToArray());
+                view["view"] = "Use inputDirectory for optional fields. Bind the operation to select its arguments.";
+            }
+            if (exact && page["outputs"] is JsonArray ports &&
                 ports.Count > preview && page["outputDirectory"] is JsonValue)
             {
                 view["outputs"] = new JsonArray(ports.Take(preview).Select(port => port!.DeepClone()).ToArray());

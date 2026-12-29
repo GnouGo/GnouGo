@@ -5,6 +5,7 @@ using GnOuGo.Flow.Core.Expressions;
 using GnOuGo.Flow.Core.Parsing;
 using GnOuGo.Flow.Core.Planning;
 using GnOuGo.Flow.Core.Runtime;
+using GnOuGo.Planning.Examples;
 
 namespace GnOuGo.Flow.Planning.Tests;
 
@@ -42,6 +43,66 @@ public sealed class CapturedDecisionExecutionTests
         if (count.HasValue) state.Discovery.Sources.Add(new("authorized", "Read the authorized record"));
         Assert.Null(PlanningCompactConstruction.NumericContribution(state, block, 7999));
         Assert.Null(state.Plan);
+    }
+
+    [Theory]
+    [InlineData(0, 7, false)]
+    [InlineData(3, 5, true)]
+    [InlineData(2, 11, false)]
+    public async Task ConditionalTotalsAndOrderedRowsDependOnAnIsolatedTool(int count, int hours, bool doubleRate)
+    {
+        var reads = 0;
+        var factory = new InMemoryMcpClientFactory();
+        var rows = new JsonArray(Enumerable.Range(1, count).Select(i => (JsonNode?)JsonValue.Create(i)).ToArray());
+        factory.RegisterServer("independent_source", new()
+        {
+            Tools = [new()
+            {
+                Name = "observe", EffectKind = "none",
+                InputSchema = JsonNode.Parse("""{"type":"object","properties":{},"additionalProperties":false}""")!,
+                OutputSchema = JsonNode.Parse("""
+                    {"type":"object","properties":{"hours":{"type":"integer"},"rows":{"type":"array","items":{"type":"integer"}},
+                     "doubleRate":{"type":"boolean"},"day":{"type":"string"}},"required":["hours","rows","doubleRate","day"],"additionalProperties":false}
+                    """)!
+            }],
+            ToolHandlers = new() { ["observe"] = _ =>
+            {
+                reads++;
+                return new() { Content = new JsonObject { ["hours"] = hours, ["rows"] = rows.DeepClone(),
+                    ["doubleRate"] = doubleRate, ["day"] = "2026-03-14" } };
+            } }
+        });
+        var engine = new WorkflowEngine { McpClientFactory = factory };
+        var runtime = new WorkflowPlanningRuntime(engine, (_, _) => Task.CompletedTask);
+        var catalog = await TaskPlanCompilerTests.Catalog(runtime);
+        static TaskValue Port(string id, string name) => new() { Kind = "output", Source = id, Port = name };
+        static TaskValue Product(TaskValue source, int factor) => new() { Kind = "arithmetic", Text = "multiply",
+            Items = [source, new() { Kind = "number", Number = factor }] };
+        static TaskScope Rate(int factor) => new() { Outputs = [new("minutes", Product(Port("read", "hours"), factor))] };
+        var plan = new TaskPlan { Root = new()
+        {
+            Tasks = [
+                new() { Id = "read", Kind = "operation", Objective = "Read recorded work", Operation = catalog.Capabilities.Single(c => c.Method == "observe").Id },
+                new() { Id = "bill", Kind = "conditional", Objective = "Convert hours to billable minutes",
+                    Condition = Port("read", "doubleRate"), Body = Rate(120), Otherwise = Rate(60) },
+                new() { Id = "detail", Kind = "foreach", Objective = "Convert each entry in order", Items = Port("read", "rows"),
+                    Body = new() { Outputs = [new("line", Product(new() { Kind = "item" }, 60))] } }
+            ],
+            Outputs = [new("count", new() { Kind = "array_length", Items = [Port("read", "rows")] }),
+                new("minutes", Port("bill", "minutes")), new("lines", Port("detail", "line")), new("day", Port("read", "day"))]
+        } };
+        var compiled = new TaskPlanCompiler().Compile(plan, catalog);
+        Assert.Empty(compiled.Diagnostics);
+        Assert.Empty(PlanningExecutableValidation.Validate(compiled.Graph!, catalog));
+        var yaml = new PlanningGraphCompiler().Compile(compiled.Graph!, catalog);
+        Assert.Empty(await runtime.ValidateAsync(new(yaml, new(), catalog, PlanningGraphCompiler.CapabilityBindings(compiled.Graph!)), PlannerFixture.Ct));
+        var result = await LookupCompilationTests.Execute(yaml, new JsonObject(), engine);
+        Assert.True(result.Success, result.Error?.Message);
+        Assert.Equal(1, reads);
+        Assert.Equal("2026-03-14", result.Outputs!["day"]!.ToString());
+        Assert.Equal(count.ToString(System.Globalization.CultureInfo.InvariantCulture), result.Outputs["count"]!.ToString());
+        Assert.Equal((hours * (doubleRate ? 120 : 60)).ToString(System.Globalization.CultureInfo.InvariantCulture), result.Outputs["minutes"]!.ToString());
+        Assert.Equal(Enumerable.Range(1, count).Select(i => i * 60), result.Outputs["lines"]!.AsArray().Select(i => int.Parse(i!.ToString(), System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     [Fact]
@@ -151,6 +212,10 @@ public sealed class CapturedDecisionExecutionTests
         tasks[index].Outputs[0].Value.Items[1].Number = -13;
         var projection = PlanningBusinessProjection.Build(state, true, 0, 32);
         Assert.Equal(-17, projection["recordedSequence"]!["initial"]!.GetValue<double>());
+        Assert.Equal(count == 1 ? -13 : 1, projection["recordedSequence"]!["firstRightOperand"]!.GetValue<double>());
+        var schema = HybridWorkflowPlanner.ConstructionReviewSchema(projection);
+        Assert.All(schema["properties"]!["decision"]!["anyOf"]!.AsArray(), branch =>
+            Assert.Equal("reason", branch!["properties"]!.AsObject().First().Key));
         Assert.Contains("-13", projection["actions"]!.ToJsonString());
         var wrong = Chain(count);
         wrong.Root.Outputs[0].Value.Source = count == 1 ? "missing" : "v1";
@@ -256,13 +321,19 @@ public sealed class CapturedDecisionExecutionTests
     [InlineData(100)]
     [InlineData(250)]
     [InlineData(500)]
-    public async Task BoundSessionCompilesReviewsAndRunsEveryRecordedStep(int count)
+    public Task BoundSessionCompilesReviewsAndRunsEveryRecordedStep(int count) => ExecuteRecorded(count, false);
+
+    [Fact]
+    public Task GlobalFindingCorrectsAnEarlierCheckpointAndReviewsTheNewArtifact() => ExecuteRecorded(100, true);
+
+    private static async Task ExecuteRecorded(int count, bool introduceError)
     {
         var state = Capture($"Start at 3. Record exactly {count} tasks. At odd positions add the position and at even positions subtract the position. Return the integer balance.");
         Assert.True(PlanningSessionCreation.CompactWire(state));
         var runtime = new TestRuntime { SnapshotCheckpoints = false };
         var accepted = 0;
         var reviews = 0;
+        var corrected = false;
         long maximum = 0;
         runtime.Respond = (request, purpose) =>
         {
@@ -288,13 +359,46 @@ public sealed class CapturedDecisionExecutionTests
                 for (var i = 0; i < length; i++)
                 {
                     accepted++;
-                    operations.Add((JsonNode)new JsonObject { ["op"] = accepted % 2 == 1 ? "add" : "subtract", ["operand"] = accepted });
+                    operations.Add((JsonNode)new JsonObject { ["op"] = accepted % 2 == 1 ? "add" : "subtract", ["operand"] = introduceError && accepted == 31 ? 999 : accepted });
                 }
                 return new() { Json = new JsonObject { ["step"] = step } };
             }
+            if (introduceError && purpose == "replan")
+            {
+                Assert.False(corrected);
+                var context = PlanningRepairPatch.RequestContext(request);
+                var slot = context["repair"]!["slots"]!.AsArray().Single(row => row!["location"]!.ToString() == "/tasks/value_31/outputs/result")!;
+                Assert.Contains("999", context["repair"]!["tasks"]!.ToJsonString());
+                Assert.NotNull(context["defectProgress"]);
+                TestContext.Current.TestOutputHelper!.WriteLine($"CHECKPOINT REPAIR input={tokens}");
+                corrected = true;
+                var change = JsonNode.Parse("""
+                    {"patch":{"edits":[{"action":"replace","value":{"kind":"arithmetic","text":"add","items":[
+                        {"kind":"output","source":"value_30","port":"result"},{"kind":"number","number":31}]}}]}}
+                    """)!.AsObject();
+                change["patch"]!["edits"]![0]!["slot"] = slot["id"]!.DeepClone();
+                return new() { Json = PlanningCorpus.Transport(change, schema.AsObject(), schema.AsObject()) };
+            }
             Assert.Equal(PlanningConstruction.GlobalPurpose, purpose);
             Assert.Equal(count, accepted);
+            if (introduceError && !corrected)
+                return new() { Json = JsonNode.Parse("""
+                    {"decision":{"verdict":"needs_change","reason":"At position 31 the right operand is 999 instead of 31.",
+                        "obligations":["req_0"],"targets":["value_31"]}}
+                    """) };
             reviews++;
+            if (count > 32)
+            {
+                var presented = PlanningModelCalls.PromptContext(request.Prompt).Context!;
+                var assigned = presented["actions"]!.AsArray();
+                Assert.Equal(Math.Min(32, count - (reviews - 1) * 32), assigned.Count);
+                Assert.Equal((reviews - 1) * 32 + 1, assigned[0]![0]!.GetValue<int>());
+                Assert.NotEmpty(presented["supportingRows"]!.AsArray());
+                var assignment = presented["verification"]!["assignment"]!;
+                Assert.Equal(Math.Max(0, count - reviews * 32), assignment["rowsAwaitingLaterReview"]!.GetValue<int>());
+                Assert.Equal(reviews * 32 >= count ? "assigned_rows_and_final_composition" : "assigned_rows_only",
+                    assignment["responsibility"]!.ToString());
+            }
             return new() { Json = BusinessReviewProtocolTests.Report("ok") };
         };
         var planner = new HybridWorkflowPlanner();
@@ -309,6 +413,7 @@ public sealed class CapturedDecisionExecutionTests
             }
         }
         Assert.True(restored);
+        Assert.Equal(introduceError, corrected);
         Assert.True(state.Status == PlanningStatus.FinalReview, string.Join(",", state.Diagnostics.Select(d => d.Code)));
         Assert.True(reviews >= (count + 31) / 32);
         var tasks = state.Plan!.Root.Tasks;

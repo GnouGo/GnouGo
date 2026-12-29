@@ -45,7 +45,7 @@ internal static partial class PlanningCompactConstruction
             : "For fulfilled obligations closeScopes:[] closes requirements, [scope] the boundary, else null. Choose one offered action.";
         if (PlanningSessionCreation.CompactWire(state))
             return """
-                Choose the next executable contribution to the current block. For missing runtime data, external effects or verification, select discover before choosing a container. Bind actual known operation IDs when available. A group only declares reusable work. Values and transforms cannot observe external facts. Use caller inputs and accepted ports, preserve guards, order, permissions and cleanup. Claim only fulfilled requirements and bind actual caller returns. Ask only for missing business facts or authority.
+                Choose the next executable contribution. For external data, effects or verification, inspect a source with an issued request or choose discover. Bind a known operation directly when available. For prerequisites and intermediate work keep closeRequirementIds and outputNames empty. Select them only for completed obligations and actual caller returns. A group only declares reusable work. Local values cannot observe external facts. Bind caller inputs and accepted ports. Preserve guards, order, permissions and cleanup. Clarify missing business facts or authority.
                 """;
         return $"""
         Finish the current block's expected results. overallProgress lists workflow-wide returns. Check declaredBy against the block's requirementIds. Keep intermediate results as task ports for later blocks. Draft consumers with producers. Reuse accepted groups and exports. Invalidate before reopening.
