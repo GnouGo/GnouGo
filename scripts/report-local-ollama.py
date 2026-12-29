@@ -70,6 +70,19 @@ def trials(directory):
     return records
 
 
+def refusal(row, request):
+    if request["Admission"] == "admitted":
+        return None
+    # The strict schema check precedes the input gate even when both fail.
+    # Older receipts omit the phase limit. Consult their terminal diagnostic.
+    code = (row["diagnostics"] or [None])[-1] if request is row["requests"][-1] else None
+    if code == "MODEL_SCHEMA_INVALID":
+        return "schema"
+    if code == "MODEL_INPUT_LIMIT" or request["EstimatedInputTokens"] > min(7999, request.get("InputLimit", 7999)):
+        return "input"
+    return "other"
+
+
 def metrics(batch, row, digest):
     requests, calls = row["requests"], row["calls"]
     admitted = [q for q in requests if q["Admission"] == "admitted"]
@@ -80,6 +93,7 @@ def metrics(batch, row, digest):
         raise ValueError("Unexpected deployment or profile")
     if row.get("effectiveContext", 32768) != 32768:
         raise ValueError("Unexpected loaded context")
+    reasons = [refusal(row, q) for q in rejected]
     codes = row["diagnostics"]
     failure = row.get("verificationFailure") or ""
     if not all(re.fullmatch("[A-Z0-9_]+", code) for code in codes) or not re.fullmatch(r"([a-z]+/[a-zA-Z0-9_]+)?", failure):
@@ -93,7 +107,8 @@ def metrics(batch, row, digest):
                   planningCalls=len(calls), callsPerTask=ratio(len(calls), int(row["tasks"])),
                   tasksPerContribution=ratio(int(row["tasks"]), row.get("contributions")),
                   repeatedBodies=len(repeats), repeatMs=sum(calls[i]["elapsedMs"] for i in repeats),
-                  refusals=len(rejected), refusedEstimate=max((q["EstimatedInputTokens"] for q in rejected), default=None),
+                  refusals=len(rejected), inputRefusals=reasons.count("input"), schemaRefusals=reasons.count("schema"),
+                  otherRefusals=reasons.count("other"), refusedEstimate=max((q["EstimatedInputTokens"] for q in rejected), default=None),
                   truncated=sum(c["truncated"] in (True, "True") for c in calls),
                   invalidSchemas=sum(c.get("schemaValid") in (False, "False") for c in calls),
                   localReviews=sum(q["Phase"] == "construction_local_judge" for q in admitted),
@@ -134,7 +149,7 @@ def requests(batch, row):
         repeat = admitted and index > 0 and call["sha256"] == row["calls"][index-1]["sha256"]
         yield dict(batch=batch, case=row["case"], model=row["model"], start=row["start"],
                    call=index + 1 if admitted else None, phase=request["Phase"], admission=request["Admission"],
-                   result=request.get("Result") or call.get("result"), estimate=request["EstimatedInputTokens"],
+                   refusal=refusal(row, request), result=request.get("Result") or call.get("result"), estimate=request["EstimatedInputTokens"],
                    bytes=request.get("CompleteRequestBytes"), limit=request.get("InputLimit"),
                    schemaEstimate=schema.get("EstimatedTokens"), schemaBytes=schema.get("SerializedBytes"),
                    repeat=repeat, input=call.get("prompt_eval_count"), output=call.get("eval_count"),

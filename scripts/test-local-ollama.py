@@ -60,12 +60,21 @@ class ContentFreeComparison(unittest.TestCase):
         self.assertEqual(233, sum(r["planningCalls"] for r in rows))
         self.assertEqual(232, sum(r["reportedCalls"] for r in rows))
         self.assertEqual(12, sum(r["refusals"] for r in rows))
+        self.assertEqual(12, sum(r["inputRefusals"] for r in rows))
         self.assertEqual(61, sum(r["repeatedBodies"] for r in rows))
         self.assertEqual(268617, sum(r["repeatMs"] for r in rows))
         self.assertEqual(27, sum(r["repeatedBodies"] > 0 for r in rows))
         calls = [c for r in records for c in self.report["requests"]("baseline", r)]
         self.assertEqual({"construction_intent"}, {c["phase"] for c in calls if c["repeat"]})
         self.assertFalse(any("sha256" in c or "prompt" in c or "response" in c for c in calls))
+
+    def test_invalid_schema_precedes_input_refusal_even_when_oversized(self):
+        record = next(r for r in self.report["historical"]() if r["rejectedEstimate"])
+        record["diagnostics"] = ["MODEL_SCHEMA_INVALID"]
+        record["requests"][-1]["EstimatedInputTokens"] = 9000
+        row = self.report["metrics"]("trial", record, self.report["BASELINE"][record["model"]])
+        self.assertEqual((1, 0, 1), (row["refusals"], row["inputRefusals"], row["schemaRefusals"]))
+        self.assertEqual("schema", list(self.report["requests"]("trial", record))[-1]["refusal"])
 
     def test_wrong_profile_and_oversized_admission_cannot_be_reported_as_comparable(self):
         record = next(self.report["historical"]())
