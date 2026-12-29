@@ -50,6 +50,35 @@ class LocalProbes(unittest.TestCase):
                     native["deployment"](model)
 
 
+class ContentFreeComparison(unittest.TestCase):
+    report = runpy.run_path(str(Path(__file__).with_name("report-local-ollama.py")))
+
+    def test_baseline_preserves_unobserved_usage_and_refusals(self):
+        records = list(self.report["historical"]())
+        rows = [self.report["metrics"]("baseline", r, self.report["BASELINE"][r["model"]]) for r in records]
+        self.assertEqual(44, len(rows))
+        self.assertEqual(233, sum(r["planningCalls"] for r in rows))
+        self.assertEqual(232, sum(r["reportedCalls"] for r in rows))
+        self.assertEqual(12, sum(r["refusals"] for r in rows))
+        self.assertEqual(61, sum(r["repeatedBodies"] for r in rows))
+        self.assertEqual(268617, sum(r["repeatMs"] for r in rows))
+        self.assertEqual(27, sum(r["repeatedBodies"] > 0 for r in rows))
+        calls = [c for r in records for c in self.report["requests"]("baseline", r)]
+        self.assertEqual({"construction_intent"}, {c["phase"] for c in calls if c["repeat"]})
+        self.assertFalse(any("sha256" in c or "prompt" in c or "response" in c for c in calls))
+
+    def test_wrong_profile_and_oversized_admission_cannot_be_reported_as_comparable(self):
+        record = next(self.report["historical"]())
+        digest = self.report["BASELINE"][record["model"]]
+        record["calls"][0]["think"] = True
+        with self.assertRaises(ValueError):
+            self.report["metrics"]("baseline", record, digest)
+        record["calls"][0]["think"] = False
+        record["requests"][0]["EstimatedInputTokens"] = 8000
+        with self.assertRaises(ValueError):
+            self.report["metrics"]("baseline", record, digest)
+
+
 class Relay(unittest.TestCase):
     def request(self, **changes):
         request = dict(model=native["MODELS"][0], stream=True, think=False, format=native["SIMPLE"], messages=[],

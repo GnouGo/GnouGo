@@ -1,0 +1,191 @@
+"""Export allowlisted aggregate fields from isolated local qualifications, never prompt text or response bodies."""
+import argparse
+import csv
+import json
+import math
+from pathlib import Path
+import re
+import statistics
+
+BASELINE = {
+    "qwen4:35b-a3b-nvfp4": "3586b16b4539c00b95fe3314a68008c45077540e0b490edea14495a1c22dcfb0",
+    "qwen3.6:35b": "0ce5ff81f9ffdf89dd8192ca7b5d34cefd8996a875b3aaaaafaf5c4813569eba",
+}
+EVIDENCE = Path(__file__).resolve().parents[1] / "docs/evidence/planner-convergence"
+METRICS = """status phase planGenerated finalReview compiled approved executed independentlyVerified
+obligationsSatisfied closedRequirements tasks contributions traceSteps publicResults corrections rollbacks consultations
+repeatedStrategies planningMs executionMs executionCalls cpuMs peakMemoryBytes swapBaselineBytes swapPeakBytes
+maxCalls maxSteps""".split()
+
+
+def read(path):
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+def ratio(a, b):
+    return round(a / b, 3) if a is not None and b else None
+
+
+def distribution(values):
+    ordered = sorted(x for x in values if x is not None)
+    if not ordered:
+        return None, None
+    return ordered[-1], ordered[math.ceil(0.95 * len(ordered)) - 1]
+
+
+def frozen(name):
+    with (EVIDENCE / name).open(newline="") as stream:
+        return [r for r in csv.DictReader(stream) if r["profile"] == "off"]
+
+
+def historical():
+    calls = frozen("mac-ollama-calls.csv")
+    for row in frozen("mac-ollama.csv"):
+        wire, requests = [], []
+        for c in calls:
+            if any(row[key] != c[key] for key in ("case", "model", "start")):
+                continue
+            wire.append({k: int(v) if v.isdigit() else v for k, v in c.items()})
+            requests.append(dict(Phase=c["phase"], Admission="admitted", EstimatedInputTokens=int(c["estimate"])))
+        if row["rejectedEstimate"]:
+            requests.append(dict(Phase=row["phase"], Admission="rejected_before_dispatch",
+                                 EstimatedInputTokens=int(row["rejectedEstimate"])))
+        if row["lastSchemaEstimate"]:
+            requests[-1]["Components"] = [dict(Component="response_schema", EstimatedTokens=int(row["lastSchemaEstimate"]))]
+        yield dict(row, calls=wire, requests=requests, maxCalls=64, maxSteps=300,
+                   finalReview=row["planGenerated"], diagnostics=row["diagnostics"].split("|") if row["diagnostics"] else [])
+
+
+def trials(directory):
+    records = read(directory / "records.jsonl")
+    sessions = {record["session"] for record in records}
+    for path in sorted(directory.glob("*/trial.jsonl")):
+        result = json.loads(path.with_name("result.json").read_text())
+        if result["session"] not in sessions:
+            # One pre-upgrade recorder failed after delivery but before writing
+            # the aggregate. Use only its own receipts, without another dispatch.
+            records.append(dict(read(path)[0], **result, calls=read(path.with_name("calls.jsonl")), reconstructed=True))
+    if not records or len(records) != len(list(directory.glob("*/trial.jsonl"))):
+        raise ValueError(f"Incomplete or duplicated trial receipts in {directory.name}")
+    return records
+
+
+def metrics(batch, row, digest):
+    requests, calls = row["requests"], row["calls"]
+    admitted = [q for q in requests if q["Admission"] == "admitted"]
+    rejected = [q for q in requests if q["Admission"] != "admitted"]
+    if len(admitted) != len(calls) or any(q["EstimatedInputTokens"] > min(7999, q.get("InputLimit", 7999)) for q in admitted):
+        raise ValueError(f"Unmatched or oversized admission in {batch}")
+    if row.get("digest", digest) != digest or any(c.get("think") not in (False, "False") for c in calls):
+        raise ValueError("Unexpected deployment or profile")
+    if row.get("effectiveContext", 32768) != 32768:
+        raise ValueError("Unexpected loaded context")
+    codes = row["diagnostics"]
+    failure = row.get("verificationFailure") or ""
+    if not all(re.fullmatch("[A-Z0-9_]+", code) for code in codes) or not re.fullmatch(r"([a-z]+/[a-zA-Z0-9_]+)?", failure):
+        raise ValueError("Unexpected diagnostic")
+    result = dict(batch=batch, case=row["case"], model=row["model"], digest=digest, start=row["start"],
+                  profile="off", effectiveContext=32768, contextSource="trial" if row.get("effectiveContext") else "control",
+                  reconstructed=bool(row.get("reconstructed")), expanded=bool(row.get("expanded")),
+                  **{key: row.get(key) for key in METRICS})
+    repeats = [i for i in range(1, len(calls)) if calls[i]["sha256"] == calls[i - 1]["sha256"]]
+    result.update(diagnostics="|".join(codes), verificationFailure=failure, repeatedDiagnostics=len(codes)-len(set(codes)),
+                  planningCalls=len(calls), callsPerTask=ratio(len(calls), int(row["tasks"])),
+                  tasksPerContribution=ratio(int(row["tasks"]), row.get("contributions")),
+                  repeatedBodies=len(repeats), repeatMs=sum(calls[i]["elapsedMs"] for i in repeats),
+                  refusals=len(rejected), refusedEstimate=max((q["EstimatedInputTokens"] for q in rejected), default=None),
+                  truncated=sum(c["truncated"] in (True, "True") for c in calls),
+                  invalidSchemas=sum(c.get("schemaValid") in (False, "False") for c in calls),
+                  localReviews=sum(q["Phase"] == "construction_local_judge" for q in admitted),
+                  globalReviews=sum(q["Phase"] == "construction_global_judge" for q in admitted))
+    reported = [c for c in calls if all(type(c.get(field)) is int for field in
+                ("prompt_eval_count", "eval_count", "prompt_eval_duration", "eval_duration"))]
+    result["reportedCalls"] = len(reported)
+    for label, field in (("input", "prompt_eval"), ("output", "eval")):
+        total = sum(c[field + "_count"] for c in reported)
+        result[label + "Tokens"] = total
+        result[label + "TokensPerSec"] = ratio(total * 10**9, sum(c[field + "_duration"] for c in reported))
+    result["modelTokens"] = result["inputTokens"] + result["outputTokens"]
+    ttft = [c["firstTokenMs"] for c in calls if c.get("firstTokenMs") != "" and c.get("firstTokenMs") is not None]
+    result["medianFirstTokenMs"] = statistics.median(ttft) if ttft else None
+    result["totalEstimate"] = sum(q["EstimatedInputTokens"] for q in admitted)
+    result["maxEstimate"], result["p95Estimate"] = distribution(q["EstimatedInputTokens"] for q in admitted)
+    result["maxActualInput"], result["p95ActualInput"] = distribution(c["prompt_eval_count"] for c in reported)
+    schemas = [next((c for c in q.get("Components", []) if c["Component"] == "response_schema"), {}) for q in requests]
+    for status, prefix in (("admitted", ""), ("rejected_before_dispatch", "refused")):
+        selected = [s for q, s in zip(requests, schemas) if q["Admission"] == status]
+        result[prefix + "MaxSchemaEstimate"], result[prefix + "P95SchemaEstimate"] = distribution(s.get("EstimatedTokens") for s in selected)
+        result[prefix + "MaxSchemaBytes"] = max((s["SerializedBytes"] for s in selected if "SerializedBytes" in s), default=None)
+        result[prefix + "SchemaSamples"] = sum(bool(s) for s in selected)
+    transitions = row.get("transitions")
+    if transitions:
+        result["effectiveCorrections"] = sum(any("effective_correction" in t.get("Signals", []) for t in (changes or []))
+                                             for changes in transitions)
+        result["nonproductiveCalls"] = sum(bool(changes) and changes[-1]["NonProductiveModelCalls"] > 0
+                                           for changes in transitions)
+    return result
+
+def requests(batch, row):
+    index = 0
+    for request in row["requests"]:
+        admitted = request["Admission"] == "admitted"
+        call = row["calls"][index] if admitted else {}
+        schema = next((c for c in request.get("Components", []) if c["Component"] == "response_schema"), {})
+        repeat = admitted and index > 0 and call["sha256"] == row["calls"][index-1]["sha256"]
+        yield dict(batch=batch, case=row["case"], model=row["model"], start=row["start"],
+                   call=index + 1 if admitted else None, phase=request["Phase"], admission=request["Admission"],
+                   result=request.get("Result") or call.get("result"), estimate=request["EstimatedInputTokens"],
+                   bytes=request.get("CompleteRequestBytes"), limit=request.get("InputLimit"),
+                   schemaEstimate=schema.get("EstimatedTokens"), schemaBytes=schema.get("SerializedBytes"),
+                   repeat=repeat, input=call.get("prompt_eval_count"), output=call.get("eval_count"),
+                   firstTokenMs=call.get("firstTokenMs"), elapsedMs=call.get("elapsedMs"),
+                   truncated=call.get("truncated"), schemaValid=call.get("schemaValid"))
+        index += admitted
+
+
+def save(output, rows):
+    fields = list(dict.fromkeys(k for row in rows for k in row))
+    with output.open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def export(root, batches, output):
+    identities = [read(root / f"{tag}-native.jsonl")[0] for tag in ("q4", "q36")]
+    digests = {item["model"]: item["digest"] for item in identities}
+    if digests != BASELINE:
+        raise ValueError("The installed deployments do not match the frozen baseline")
+    for model in digests:
+        loaded = [m for name in ("q4", "q36") for control in read(root / f"{name}-native.jsonl")
+                  for m in control.get("loaded", []) if m["digest"] == digests[model]]
+        if not loaded or any(m["context_length"] != 32768 for m in loaded):
+            raise ValueError("Missing or conflicting native controls")
+    data = list(historical())
+    keys = {(r["case"], r["model"], r["start"]): r["promptHash"] for r in data}
+    if len(keys) != 44:
+        raise ValueError("Expected the original cold/warm pairs")
+    rows = [metrics("baseline", r, digests[r["model"]]) for r in data]
+    calls = [q for r in data for q in requests("baseline", r)]
+    sessions = set()
+    for batch in batches:
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", batch) or batch == "baseline":
+            raise ValueError("Use simple batch names directly under the run root")
+        for record in trials(root / batch):
+            key = record["case"], record["model"], record["start"]
+            if record["promptHash"] != keys[key] or record["session"] in sessions:
+                raise ValueError("Changed prompt or reused session")
+            sessions.add(record["session"])
+            rows.append(metrics(batch, record, digests[record["model"]]))
+            calls.extend(requests(batch, record))
+    save(output, rows)
+    save(output.with_name(output.stem + "-calls.csv"), calls)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("batches", nargs="+")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    export(args.root, args.batches, args.output)
