@@ -434,6 +434,10 @@ internal static partial class PlanningCompactConstruction
             .Where(address => !(address.StartsWith("source:", StringComparison.Ordinal) && context["originalPageClauseOrder"]?[address[7..]] is not null))
             .Where(address => !visibleClauses.Contains(address) && state.Construction!.Evidence?.ContainsKey(address) != true).Distinct(StringComparer.Ordinal).ToArray();
         var actions = new JsonArray();
+        if (requirements.Length > 0 && results.Length == 0 && PlanningSessionCreation.CompactWire(state))
+            actions.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("originals")),
+                ("block", PlanningSchemas.Object(("objective", Text(192)),
+                    ("requirementIds", PlanningSchemas.Array(PlanningSchemas.Enum(requirements), 1))))));
         if (requirements.Length > 0)
             actions.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("block")), ("block", BusinessBlockSchema(state, requirements, results))));
         if (completion.Length > 0)
@@ -660,12 +664,18 @@ internal static partial class PlanningCompactConstruction
         state.Diagnostics.Clear();
     }
 
-    internal static void SelectBlock(PlanningSession state, JsonNode proposed)
+    internal static void SelectBlock(PlanningSession state, JsonNode proposed, bool originals = false)
     {
         var compact = State(state);
         if (compact.CurrentBlockId is not null || compact.CurrentStep is not null || state.Construction!.Candidate is not null)
             throw new PlanningConflictException("Finish or explicitly suspend the retained business block before selecting another responsibility.");
         var block = proposed.Deserialize(PlanningJsonContext.Default.PlanningConstructionBlock)!;
+        if (originals)
+        {
+            // The referenced clauses remain authoritative throughout construction and review.
+            block.ExpectedResults = [block.Objective];
+            block.SuccessCriteria = ["All results, constraints and acceptance criteria in the selected original clauses"];
+        }
         var tasks = SurvivingBlockTasks(state);
         var available = (compact.Blocks ?? []).Where(b => tasks.Contains(b.Id)).Select(b => "result:" + b.Id).ToHashSet(StringComparer.Ordinal);
         if (string.IsNullOrWhiteSpace(block.Objective) || block.ExpectedResults.Count == 0 || block.SuccessCriteria.Count == 0 ||

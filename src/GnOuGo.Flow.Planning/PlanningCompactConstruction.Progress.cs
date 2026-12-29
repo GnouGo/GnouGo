@@ -80,7 +80,10 @@ internal static partial class PlanningCompactConstruction
         var facts = new SelectionFacts(state);
         var context = SelectionContext(state, facts);
         var schema = SelectionSchema(state, facts, context);
-        var request = Request(SelectGuidance, context, schema, SelectPurpose);
+        var guidance = PlanningSessionCreation.CompactWire(state) && facts.ResultCount == 0
+            ? "Select one coherent responsibility. Prefer originals to inherit the exact requirements, results and restrictions by ID. Give a short objective. Group clauses for the same deliverable. Use block for additional criteria or information needs. Read missing originals. Clarify only missing business facts."
+            : SelectGuidance;
+        var request = Request(guidance, context, schema, SelectPurpose);
         if (context["overallProgress"]?["requirementsDirectory"] is null ||
             context["requirements"] is not JsonArray rows || !rows.Any(row => row?["evidence"] is JsonArray)) return request;
         var wire = PlanningModelCalls.PrepareRequest(state, SelectPurpose, request.Prompt, schema);
@@ -99,7 +102,7 @@ internal static partial class PlanningCompactConstruction
             offset += RequirementPage(state, offset).Length;
         }
         context["overallProgress"]!["requirementsDirectory"] = directory;
-        return Request(SelectGuidance + " Read the offered requirement pages in original order for remaining IDs without text.",
+        return Request(guidance + " Read the offered requirement pages in original order for remaining IDs without text.",
             context, SelectionSchema(state, facts, context), SelectPurpose);
     }
 

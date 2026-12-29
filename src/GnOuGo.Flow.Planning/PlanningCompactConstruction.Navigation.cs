@@ -316,7 +316,8 @@ internal static partial class PlanningCompactConstruction
             addresses.RemoveWhere(address => consumed.Contains(PlanningConstruction.EvidenceBatchFingerprint(basis, [address])));
         }
         var maximum = HasEvidenceAdmissionLimit(state) ? 1 : 8;
-        SetReadChoices(schema, addresses, PlanningOptimizationThresholds.Maximum(state, maximum), rereads);
+        SetReadChoices(schema, addresses, PlanningSessionCreation.CompactWire(state) ? 1 :
+            PlanningOptimizationThresholds.Maximum(state, maximum), rereads);
 
     }
 

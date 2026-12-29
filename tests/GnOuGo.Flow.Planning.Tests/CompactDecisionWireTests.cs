@@ -42,6 +42,31 @@ public sealed class CompactDecisionWireTests
     }
 
     [Fact]
+    public async Task OriginalClauseSelectionKeepsTheExactDomainAndFullAlternative()
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        state.Construction!.Candidate = null;
+        state.Construction.Compact!.CurrentStep = null;
+        state.Construction.Compact.CurrentBlockId = null;
+        state.Construction.Compact.Blocks!.Clear();
+        var request = PlanningCompactConstruction.SelectionRequest(state);
+        var schema = request.StructuredOutputSchema!;
+        Assert.Empty(PlanningContractValidation.ValidateSchema(schema, true));
+        Assert.Contains("informationNeeds", schema.ToJsonString());
+        var action = JsonNode.Parse("""{"action":{"kind":"originals","block":{"objective":"Deliver","requirementIds":["foreign"]}}}""")!;
+        Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(action, schema));
+        var block = action["action"]!["block"]!;
+        var id = schema["properties"]!["action"]!["anyOf"]![0]!["properties"]!["block"]!["properties"]!
+            ["requirementIds"]!["items"]!["enum"]![0]!.ToString();
+        block["requirementIds"]![0] = id;
+        Assert.Empty(PlanningModelCalls.ValidateResponseFindings(action, schema));
+        Assert.Equal(ConstructionAction.SelectBlock, ConstructionDecisionActions.Selected(schema, action));
+        PlanningCompactConstruction.SelectBlock(state, block, originals: true);
+        Assert.Equal(id, Assert.Single(PlanningCompactConstruction.CurrentBlock(state)!.RequirementIds));
+    }
+
+    [Fact]
     public void DeepPayloadKeepsPortableDepthAndExactBindings()
     {
         var deep = PlanningSchemas.String();

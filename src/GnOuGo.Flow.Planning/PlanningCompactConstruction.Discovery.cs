@@ -640,7 +640,7 @@ internal static partial class PlanningCompactConstruction
             var branch = PlanningSchemas.Object(("sourceId", PlanningSchemas.Enum(sources)),
                 ("cursor", cursor is null ? PlanningSchemas.Type("null") : PlanningSchemas.Enum(cursor)),
                 ("query", PlanningSchemas.Type("null")), ("operationIds", ids is null ? PlanningSchemas.Type("null") :
-                    PlanningSchemas.Array(PlanningSchemas.Enum(ids), 1, null)));
+                    PlanningSchemas.Array(PlanningSchemas.Enum(ids), 1, PlanningSessionCreation.CompactWire(state) ? 1 : null)));
             if (PlanningDiscoveryFocus.Enabled(state))
             {
                 branch["properties"]!["focusId"] = PlanningSchemas.Enum(focus!);
@@ -652,7 +652,7 @@ internal static partial class PlanningCompactConstruction
         }
         return alternatives.Count == 0 ? null : PlanningSchemas.Array(alternatives.Count == 1
             ? alternatives[0]!.DeepClone().AsObject() : new JsonObject { ["anyOf"] = alternatives },
-            1, PlanningOptimizationThresholds.Maximum(state, 2));
+            1, PlanningSessionCreation.CompactWire(state) ? 1 : PlanningOptimizationThresholds.Maximum(state, 2));
     }
 
     private static JsonObject CompactDiscoverySchema(PlanningSession state, JsonObject context)
@@ -662,8 +662,24 @@ internal static partial class PlanningCompactConstruction
         var localKinds = TaskKinds.Where(kind => kind is not ("operation" or "call" or "close")).ToArray();
         var composedKinds = localKinds.Where(SupportsBusinessFragment).ToArray();
         var branches = new JsonArray();
-        AddBinding(["operation", .. composedKinds], Strings(state, 1, maximum), OptionalGroup());
-        if (!groups.IsEmpty) AddBinding(["call"], Strings(state, 0, maximum), PlanningSchemas.Enum([.. groups]));
+        // Fall back to the full ID grammar for large catalogs to keep every page reachable.
+        string[]? ids = null;
+        if (PlanningSessionCreation.CompactWire(state))
+        {
+            DiscoveryNameMenu(state, out var names);
+            var allowed = KnownOperationContracts(state).Select(contract => TaskOperations.Id(contract))
+                .Concat(DescriptorCandidates(state, PlanningDiscoveryFocus.VisiblePages(state)).Select(c => c.Operation!.Id))
+                .Concat(names.Keys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            if (allowed.Sum(id => id.Length + 3) <= 1024) ids = allowed;
+        }
+        JsonObject Operations(int minimum) => ids switch
+        {
+            null => Strings(state, minimum, maximum),
+            [] => EmptyArray(),
+            _ => PlanningSchemas.Array(PlanningSchemas.Enum(ids), minimum, maximum)
+        };
+        if (ids is not []) AddBinding(["operation", .. composedKinds], Operations(1), OptionalGroup());
+        if (!groups.IsEmpty) AddBinding(["call"], Operations(0), PlanningSchemas.Enum([.. groups]));
         AddBinding(localKinds, EmptyArray(), PlanningSchemas.Type("null"));
         if (!groups.IsEmpty) AddBinding(composedKinds, EmptyArray(), PlanningSchemas.Enum([.. groups]));
         if (DiscoveryCloseCanProgress(state))
