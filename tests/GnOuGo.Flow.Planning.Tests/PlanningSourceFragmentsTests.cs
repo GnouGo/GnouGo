@@ -48,6 +48,27 @@ public sealed class PlanningSourceFragmentsTests
             PlanningSourceFragments.Resolve(page, issued, new JsonArray(new JsonObject { ["through"] = 2 })));
     }
 
+    [Fact]
+    public void NumberedRangesRequireAnExplicitClassificationForTheExactSuffix()
+    {
+        var (page, issued) = Page("one two three");
+        issued[PlanningSourceFragments.Field] = new JsonArray(new JsonArray(1, "one "), new JsonArray(2, "two "), new JsonArray(3, "three"));
+        var schema = PlanningCompactConstruction.IntentSchema(page, fragmentCount: 3);
+        Assert.Empty(PlanningContractValidation.ValidateSchema(schema, true));
+        var selection = JsonNode.Parse("""{"intent":{"clauses":[{"through":1,"kind":"requirement","inputs":[],"outputs":[]}]}}""")!;
+        Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(selection, schema));
+        var last = JsonNode.Parse("""{"kind":"global","inputs":[],"outputs":[]}""")!.AsObject();
+        selection["intent"]!["remainder"] = last;
+        Assert.Empty(PlanningModelCalls.ValidateResponseFindings(selection, schema));
+        var clauses = selection["intent"]!["clauses"]!.AsArray();
+        PlanningSourceFragments.Resolve(page, issued, clauses, last);
+        Assert.Equal("one ", clauses[0]!["text"]!.ToString());
+        Assert.Equal("two three", clauses[1]!["text"]!.ToString());
+        Assert.Equal("global", clauses[1]!["kind"]!.ToString());
+        issued[PlanningSourceFragments.Field]![1]![0] = 3;
+        Assert.Throws<PlanningConflictException>(() => PlanningSourceFragments.Resolve(page, issued, [], last));
+    }
+
     private static (PlanningConstructionSource, JsonObject) Page(string text)
     {
         var page = new PlanningConstructionSource { Id = "revision:1:8", Text = text, Kind = "revision_page",

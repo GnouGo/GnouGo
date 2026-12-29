@@ -35,14 +35,29 @@ internal static class PlanningSourceFragments
         return fragments;
     }
 
-    internal static void Resolve(PlanningConstructionSource page, JsonObject issued, JsonArray clauses)
+    internal static void Resolve(PlanningConstructionSource page, JsonObject issued, JsonArray clauses, JsonObject? remainder = null)
     {
         if (issued[Field] is not JsonArray fragments || issued["id"]?.ToString() != page.Id ||
             issued["version"]?.ToString() != page.Version || issued["continuationOf"]?.ToString() != page.ContinuationOf ||
-            page.Version != PlanningGraphCompiler.Fingerprint(page.Text) ||
-            fragments.Any(item => item is not JsonValue value || !value.TryGetValue<string>(out var text) || string.IsNullOrEmpty(text)) ||
-            string.Concat(fragments.Select(item => item!.GetValue<string>())) != page.Text)
+            page.Version != PlanningGraphCompiler.Fingerprint(page.Text))
             throw new PlanningConflictException("The issued source fragments do not match this page, revision or continuation.");
+        var parts = new string[fragments.Count];
+        for (var index = 0; index < parts.Length; index++)
+        {
+            var item = fragments[index];
+            if (item is JsonArray { Count: 2 } row && row[0] is JsonValue id && id.TryGetValue<int>(out var position) && position == index + 1)
+                item = row[1];
+            if (item is not JsonValue value || !value.TryGetValue<string>(out var part) || string.IsNullOrEmpty(part))
+                throw new PlanningConflictException("Invalid issued fragment identity or content.");
+            parts[index] = part;
+        }
+        if (string.Concat(parts) != page.Text) throw new PlanningConflictException("The issued text changed.");
+        if (remainder is not null)
+        {
+            var last = remainder.DeepClone().AsObject();
+            last.Add("through", fragments.Count);
+            clauses.Add((JsonNode)last);
+        }
         var next = 1;
         for (var i = 0; i < clauses.Count; i++)
         {
@@ -52,7 +67,7 @@ internal static class PlanningSourceFragments
                 PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", $"/clauses/{i}/through",
                     $"Rejected endpoint {end}. The next uncovered fragment is {next}. Choose {next}..{fragments.Count} in increasing order.");
             var text = new StringBuilder();
-            while (next <= end) text.Append(fragments[next++ - 1]!.GetValue<string>());
+            while (next <= end) text.Append(parts[next++ - 1]);
             clause.Remove("through");
             clause["text"] = text.ToString();
         }

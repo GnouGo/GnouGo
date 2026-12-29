@@ -26,10 +26,20 @@ internal static partial class PlanningCompactConstruction
     {
         var evidence = (addresses ?? []).ToArray();
         var clause = PlanningSchemas.Object(
-            fragmentCount > 0 ? ("through", PlanningSchemas.Integer(1, fragmentCount)) : ("text", Text(source.Text.Length)), ("kind", PlanningSchemas.Enum("requirement", "global")),
+            fragmentCount > 0 ? ("through", PlanningSchemas.Integer(1, Math.Max(1, fragmentCount - 1))) : ("text", Text(source.Text.Length)), ("kind", PlanningSchemas.Enum("requirement", "global")),
             ("inputs", Declarations("input", fixedInterface?.Inputs)), ("outputs", Declarations("output", fixedInterface?.Outputs)));
-        var clauses = PlanningSchemas.Array(clause, 1, diagnostic ? null : 128);
-        var alternatives = new JsonArray(PlanningSchemas.Object(("clauses", clauses)));
+        JsonObject grouping;
+        if (fragmentCount > 0)
+        {
+            // The final endpoint is known. Let the model classify the suffix
+            // without asking it to count the source or copy a sentinel.
+            var remainder = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("requirement", "global")),
+                ("inputs", Declarations("input", fixedInterface?.Inputs)), ("outputs", Declarations("output", fixedInterface?.Outputs)));
+            var maximum = Math.Min(fragmentCount - 1, diagnostic ? int.MaxValue : 127);
+            grouping = PlanningSchemas.Object(("clauses", PlanningSchemas.Array(clause, 0, maximum)), ("remainder", remainder));
+        }
+        else grouping = PlanningSchemas.Object(("clauses", PlanningSchemas.Array(clause, 1, diagnostic ? null : 128)));
+        var alternatives = new JsonArray(grouping);
         if (singleBlock is not null)
             alternatives.Add((JsonNode)PlanningSchemas.Object(("singleBlock", PlanningSchemas.Object(("block", singleBlock),
                 ("inputs", Declarations("input", null)), ("outputs", Declarations("output", null))))));
@@ -59,7 +69,7 @@ internal static partial class PlanningCompactConstruction
             PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
         return Request("""
             Choose singleBlock for one self-contained business result, including many steps and restrictions on how to achieve that result. The host retains the complete original as objective and acceptance criteria.
-            Set exactSteps to the explicit count of successive task executions if the source specifies one, otherwise null. This is a count, never a computed result. A repeated operation belongs to one responsibility.
+            If the source specifies a fixed number of successive operations, copy that count into exactSteps even for a long sequence. Use null only when no such count is given. A repeated operation belongs to one responsibility.
             Outputs are required named caller returns. Preserve exact names and scalar types. Delivery through a file or external effect needs no duplicate return.
             Choose index for caller-supplied runtime parameters (never constants or intermediate results), to group independent obligations, classify crosscutting constraints, specify optional, nullable, structured, defaulted or constrained interfaces, or clarify missing facts. No tasks or implementation here.
             """, context, PlanningSchemas.Object(("intent", new JsonObject { ["anyOf"] = choices })), IntentPurpose);
@@ -79,7 +89,8 @@ internal static partial class PlanningCompactConstruction
         {
             var parts = PlanningSourceFragments.Split(source.Text);
             original.Remove("text");
-            original[PlanningSourceFragments.Field] = parts;
+            original[PlanningSourceFragments.Field] = new JsonArray(parts.Select((part, i) =>
+                (JsonNode)new JsonArray(i + 1, part!.DeepClone())).ToArray());
             fragments = parts.Count;
         }
         var others = pages.Where(s => s.Id != source.Id).ToArray();
@@ -118,7 +129,7 @@ internal static partial class PlanningCompactConstruction
             var instructions = fixedInterface is null ? IntentInstructions : FixedInterfaceInstructions;
             if (fragments > 0)
                 instructions = instructions.Replace(IntentCoverage,
-                    $"Classify contiguous groups of fragmentsV1 as requirement or global (crosscutting constraint). Keep actors, actions and related restrictions together. Choose inclusive through indexes starting from fragment 1. Each group starts after the previous end. The final through MUST be {fragments}. The host preserves all text.", StringComparison.Ordinal);
+                    $"Each fragmentsV1 row is [id, exact text]. Classify contiguous groups as requirement or global (crosscutting constraint). Keep actors, actions and related restrictions together. For each group BEFORE the last, add a clause ending at the inclusive through id in increasing order. Classify the entire last group in remainder through id {fragments}. For one group use clauses:[] and remainder. The host preserves all text.", StringComparison.Ordinal);
             LLMRequest Render(JsonObject? block)
             {
                 var request = Request(instructions + (block is null ? "" :

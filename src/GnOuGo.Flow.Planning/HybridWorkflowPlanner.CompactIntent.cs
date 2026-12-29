@@ -73,7 +73,7 @@ public sealed partial class HybridWorkflowPlanner
             if (page[PlanningSourceFragments.Field] is JsonArray fragments)
             {
                 if (singleBlock is not null) clauses[0]!["through"] = fragments.Count;
-                PlanningSourceFragments.Resolve(source, page, clauses);
+                PlanningSourceFragments.Resolve(source, page, clauses, response["remainder"] as JsonObject);
             }
         }
         if (string.Concat(clauses.Select(clause => clause!["text"]!.ToString())) != source.Text)
