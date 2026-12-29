@@ -133,9 +133,9 @@ public sealed class DiagnosticPlanningTests
             var purpose = request.StructuredOutputSchema!["title"]!.ToString();
             if (category == "corrections" && purpose == "construction_select" && !_invalid)
             { _invalid = true; return new() { Json = new JsonObject(), Usage = response.Usage }; }
-            if (category is "recursive_tasks" or "nodes" && purpose == "construction_draft")
+            if (category is "recursive_tasks" or "nodes" && purpose == "construction_draft" && response.Json?["step"]?["kind"]?.ToString() != "navigate")
             {
-                var tasks = response.Json!["extension"]!["tasks"]!.AsArray();
+                var tasks = (response.Json!["choiceV1"] ?? response.Json)!["extension"]!["tasks"]!.AsArray();
                 for (var index = 1; index < (category == "nodes" ? 2 : 10); index++)
                 { var task = tasks[0]!.DeepClone(); task["id"] = "helper_" + index; tasks.Add(task); }
             }

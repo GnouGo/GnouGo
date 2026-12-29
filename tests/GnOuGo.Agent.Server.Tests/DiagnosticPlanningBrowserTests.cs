@@ -40,7 +40,8 @@ public sealed partial class DiagnosticPlanningBrowserTests
         var physicalCalls = 0;
         var requestedModels = new System.Collections.Concurrent.ConcurrentBag<string>();
         var invalidSelection = 0;
-        var script = new GnOuGo.Planning.Examples.CurrentPlanningFixture.LiteralModel();
+        var script = new GnOuGo.Planning.Examples.CurrentPlanningFixture.LiteralModel(selectFirstBlock: true);
+        var correction = new GnOuGo.Planning.Examples.CurrentPlanningFixture.LiteralModel();
         provider.MapPost("/v1/chat/completions", async (HttpContext context) =>
         {
             var body = (await JsonNode.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted))!;
@@ -58,7 +59,8 @@ public sealed partial class DiagnosticPlanningBrowserTests
             if (number == 1) return Results.Json(new JsonObject { ["error"] = new JsonObject { ["code"] = "upstream_error", ["api_key"] = "CONTROLLED_PROVIDER_KEY" } }, statusCode: 500);
             var request = new LLMRequest { Model = body["model"]!.ToString(), Prompt = body["messages"]![0]!["content"]!.ToString(),
                 StructuredOutputSchema = body["response_format"]!["json_schema"]!["schema"]!.DeepClone() };
-            var response = await script.CallAsync(request, context.RequestAborted);
+            var fixture = prompt.Contains("correction fixture", StringComparison.Ordinal) ? correction : script;
+            var response = await fixture.CallAsync(request, context.RequestAborted);
             var content = prompt.Contains("empty fixture", StringComparison.Ordinal) ? "" :
                 prompt.Contains("correction fixture", StringComparison.Ordinal) && request.StructuredOutputSchema["title"]!.ToString() == "construction_select" &&
                 Interlocked.Increment(ref invalidSelection) == 1 ? "{}" : response.Json!.ToJsonString();
