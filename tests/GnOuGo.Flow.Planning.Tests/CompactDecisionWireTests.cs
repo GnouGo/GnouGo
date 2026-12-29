@@ -1,0 +1,164 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Compilation;
+using GnOuGo.Flow.Core.Expressions;
+using GnOuGo.Flow.Core.Parsing;
+using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
+
+namespace GnOuGo.Flow.Planning.Tests;
+
+public sealed class CompactDecisionWireTests
+{
+    [Theory]
+    [InlineData("step")]
+    [InlineData("binding")]
+    [InlineData("patch")]
+    [InlineData("extension")]
+    public void ExactlyOneActionSurvivesWireValidationAndCanonicalization(string name)
+    {
+        var schema = PlanningSchemas.Object((name, PlanningSchemas.Nullable(PlanningSchemas.Object(("id", PlanningSchemas.Enum("a"))))),
+            ("evidenceRequests", PlanningSchemas.Nullable(PlanningSchemas.Array(PlanningSchemas.Enum("original"), 1))),
+            ("clarifications", PlanningSchemas.Type("null")));
+        var original = schema.DeepClone();
+        PlanningActionWire.Project(schema);
+        Assert.Empty(PlanningContractValidation.ValidateSchema(schema, true));
+        Assert.False(schema["properties"]!.AsObject().ContainsKey("clarifications"));
+        var selection = new JsonObject { [name] = new JsonObject { ["id"] = "a" } };
+        var choice = new JsonObject { [PlanningActionWire.Field] = selection };
+        Assert.Empty(PlanningModelCalls.ValidateResponseFindings(choice, schema));
+        var canonical = PlanningActionWire.CanonicalResponse(choice.DeepClone(), schema);
+        Assert.Equal(ConstructionDecisionActions.Selected(original, canonical),
+            ConstructionDecisionActions.Selected(PlanningActionWire.CanonicalSchema(schema.DeepClone()), canonical));
+        selection.Add("evidenceRequests", new JsonArray("original"));
+        Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(choice, schema));
+        selection.Remove(name);
+        Assert.Empty(PlanningModelCalls.ValidateResponseFindings(choice, schema));
+        selection.Clear();
+        Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(choice, schema));
+        selection[name] = null;
+        Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(choice, schema));
+        Assert.True(JsonNode.DeepEquals(original, PlanningActionWire.CanonicalSchema(original.DeepClone())));
+    }
+
+    [Fact]
+    public void DeepPayloadKeepsPortableDepthAndExactBindings()
+    {
+        var deep = PlanningSchemas.String();
+        for (var i = 0; i < 7; i++) deep = PlanningSchemas.Object(("inside", deep));
+        var schema = PlanningSchemas.Object(("extension", PlanningSchemas.Nullable(deep)),
+            ("reselectStep", PlanningSchemas.Nullable(PlanningSchemas.String())));
+        var original = schema.DeepClone();
+        PlanningActionWire.Project(schema);
+        Assert.Empty(PlanningContractValidation.ValidateSchema(schema, true));
+        Assert.True(JsonNode.DeepEquals(original["properties"], PlanningActionWire.CanonicalSchema(schema)["properties"]));
+    }
+
+    [Fact]
+    public async Task ConfiguredGeneratorCanContributeAndExecuteDifferentNumericOperators()
+    {
+        var state = PlannerFixture.Capture(new() { Request = new() { TenantId = "test",
+            Prompt = "Double seven, then subtract four. Keep exactly two tasks and return the integer balance.",
+            Options = new JsonObject { ["model_capacity"] = new JsonObject { ["maxInputTokens"] = 8192, ["maxOutputTokens"] = 8192, ["contextWindowTokens"] = 32768 }, ["generator"] = new JsonObject { ["provider"] = "local", ["model"] = "structured" } } } });
+        var runtime = new TestRuntime();
+        runtime.Respond = (request, purpose) =>
+        {
+            Assert.Empty(PlanningContractValidation.ValidateSchema(request.StructuredOutputSchema!, true));
+            var estimate = ModelRequestAdmission.EstimateTokens(request);
+            if (purpose == PlanningCompactConstruction.IntentPurpose)
+            {
+                Assert.True(estimate < 2500);
+                return new() { Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"balance","type":"integer"}],"exactSteps":2}}}""") };
+            }
+            if (purpose == PlanningConstruction.DraftPurpose)
+            {
+                Assert.True(estimate < 4500);
+                Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse(
+                    """{"step":{"kind":"contribute","initial":7,"operations":[{"op":"multiply","operand":2}]}}"""), request.StructuredOutputSchema!));
+                return new() { Json = JsonNode.Parse("""{"step":{"kind":"contribute","initial":7,"operations":[{"op":"multiply","operand":2},{"op":"subtract","operand":4}]}}""") };
+            }
+            Assert.Equal(PlanningConstruction.GlobalPurpose, purpose);
+            return new() { Json = BusinessReviewProtocolTests.Report("ok") };
+        };
+        state = await PlannerFixture.RunAsync(runtime, state);
+        Assert.Equal(PlanningStatus.FinalReview, state.Status);
+        Assert.Equal(3, state.ModelCalls);
+        var plan = state.Plan!;
+        Assert.All(plan.Root.Tasks, task => Assert.True(task.PreserveStep));
+        Assert.Equal(plan.Root.Tasks[0].Id, plan.Root.Tasks[1].Outputs.Single().Value.Items[0].Source);
+        var engine = new WorkflowEngine();
+        state = await TestRuntime.ApproveAsync(state, engine, "req_0", "7 * 2 - 4");
+        var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml!));
+        var run = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), PlannerFixture.Ct);
+        Assert.True(run.Success);
+        Assert.Equal(new[] { "14", "10" }, run.StepResults.Select(step => step.Output!["result"]!.ToString()));
+        Assert.Equal("10", run.Outputs!["balance"]!.ToString());
+        plan = state.Plan!;
+        plan.Root.Tasks[0].PreserveStep = false;
+        Assert.Throws<PlanningConflictException>(() => PlanningArtifactApproval.Verify(state));
+    }
+
+    [Fact]
+    public void CanonicalProgressIsCompatibleWithHistoricalUnicodeAndNumberTokens()
+    {
+        var json = JsonNode.Parse("""{"x":[1.25e+02,"😀\nα",{"z":null,"a":true}],"scope":"/root"}""");
+        Assert.Equal(PlanningGraphCompiler.Fingerprint(PlanningJsonTransport.Canonical(json)!.ToJsonString()), PlanningProgress.Hash(json));
+        Assert.Equal(PlanningGraphCompiler.Fingerprint("null"), PlanningProgress.Hash(null));
+        var plan = new TaskPlan { Root = new() { Tasks = [new() { Id = "é", Kind = "value", Objective = "e\u0301" }] } };
+        Assert.Equal(PlanningGraphCompiler.Fingerprint(JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan)), PlanningConstruction.Hash(plan));
+    }
+
+    [Fact]
+    public void RepeatedFailedPageRequiresNewInformationOrADifferentCorrection()
+    {
+        var state = PlannerFixture.Session();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        state.Diagnostics.Add(new("CONSTRUCTION_SOURCE_COVERAGE", "/intent", "Include endpoint 4."));
+        JsonObject Attempt() => new()
+        {
+            ["phase"] = PlanningCompactConstruction.IntentPurpose, ["cycleBasis"] = PlanningCompactConstruction.DecisionBasis(state),
+            ["usefulState"] = "unchanged", ["strategy"] = JsonNode.Parse("""{"action":{"intent":{"clauses":[{"through":2}]}}}""")
+        };
+        state.StrategyAttempts = [Attempt()];
+        var request = new LLMRequest { Prompt = "Include endpoint 4.", StructuredOutputSchema = new JsonObject() };
+        Assert.Equal(3, PlanningProgress.IntentFeedback(state, 4)!["firstMissing"]!.GetValue<int>());
+        PlanningProgress.CheckIntentCorrection(state, request);
+        state.StrategyAttempts.Add(Attempt());
+        var error = Assert.Throws<WorkflowRuntimeException>(() => PlanningProgress.CheckIntentCorrection(state, request));
+        Assert.Equal("REPLAN_NO_PROGRESS", error.Code);
+        Assert.Contains("endpoint 4", error.Message);
+        state.StrategyAttempts[^1]["usefulState"] = "new evidence";
+        PlanningProgress.CheckIntentCorrection(state, request);
+        state.StrategyAttempts.Add(Attempt());
+        state.StrategyAttempts[^1]["usefulState"] = "new evidence";
+        request.Prompt = "Include endpoints 3 and 4.";
+        PlanningProgress.CheckIntentCorrection(state, request);
+        state.StrategyAttempts[^1]["strategy"] = JsonNode.Parse("""{"action":{"intent":{"evidenceRequests":["source"]}}}""");
+        Assert.Null(PlanningProgress.IntentFeedback(state, 4));
+        PlanningProgress.CheckIntentCorrection(state, request);
+    }
+
+    [Fact]
+    public void SingleAvailableActionCannotBeNull()
+    {
+        var schema = PlanningSchemas.Object(("binding", PlanningSchemas.Nullable(PlanningSchemas.String())),
+            ("evidenceRequests", PlanningSchemas.Type("null")));
+        PlanningActionWire.Project(schema);
+        Assert.Empty(PlanningContractValidation.ValidateSchema(schema, true));
+        Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse("""{"choiceV1":{"binding":null}}"""), schema));
+        Assert.Empty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse("""{"choiceV1":{"binding":"op"}}"""), schema));
+    }
+
+    [Fact]
+    public void ValueTableRestoresTheActualInitialLiteralAndRejectsRenumbering()
+    {
+        var context = JsonNode.Parse("""{"valueScope":"root","actions":[[1,"a",1,"subtract",4],[2,"b","a","multiply",3]]}""")!.AsObject();
+        var reordered = context.DeepClone().AsObject();
+        reordered["actions"]![0]![0] = 2;
+        Assert.Throws<PlanningConflictException>(() => PlanningBusinessReviewPresentation.RestoreValueRows(reordered));
+        PlanningBusinessReviewPresentation.RestoreValueRows(context);
+        var actions = context["actions"]!;
+        Assert.Equal(1, actions[0]!["outputs"]![0]!["value"]![2]![0]![1]!.GetValue<int>());
+        Assert.Equal("a", actions[1]!["outputs"]![0]!["value"]![2]![0]![1]!.GetValue<string>());
+    }
+}
