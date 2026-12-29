@@ -333,7 +333,7 @@ public sealed partial class HybridWorkflowPlanner
         var selection = response["step"]!.DeepClone().AsObject();
         var inspect = selection["kind"]?.ToString() == "inspect";
         var reads = inspect ? selection["discoveryRequests"]!.Deserialize(PlanningJsonContext.Default.ListPlanningDiscoveryRequest) : null;
-        if (inspect)
+        if (inspect || selection["kind"]?.ToString() == "discover")
         {
             selection.Remove("discoveryRequests");
             selection["kind"] = null;

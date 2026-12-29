@@ -267,6 +267,35 @@ public sealed class CompactDecisionWireTests
         Assert.Empty(PlanningContractValidation.ValidateSchema(issued.StructuredOutputSchema!, true));
     }
 
+    [Theory]
+    [InlineData("group")]
+    [InlineData("conditional")]
+    [InlineData("sequence")]
+    [InlineData("parallel")]
+    [InlineData("foreach")]
+    [InlineData("transform")]
+    public async Task FocusedDraftKeepsTheSelectedControlAndAnExplicitWayBack(string kind)
+    {
+        var (state, _) = await BusinessReviewProtocolTests.Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        state.Construction!.Candidate = null;
+        state.Construction.Compact!.CurrentStep!.Kind = kind;
+        var full = PlanningCompactConstruction.DraftSchema(state);
+        var narrow = PlanningCompactConstruction.DraftSchema(state, out _, bindingOnly: true);
+        var offered = narrow.ToJsonString();
+        Assert.True(offered.Length < full.ToJsonString().Length);
+        Assert.Contains(kind == "group" ? "\"groups\"" : $"\"{kind}\"", offered);
+        var unselected = kind == "parallel" ? "foreach" : "parallel";
+        Assert.DoesNotContain(PlanningSchemaReferences.Walk(narrow, "", 0), node =>
+            node.Schema["properties"]?["kind"]?["enum"] is JsonArray values && values.Any(v => v?.ToString() == unselected));
+        Assert.Contains("\"always\"", offered);
+        var schema = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.DraftPurpose,
+            "Draft.\n{}", narrow).StructuredOutputSchema!;
+        Assert.Empty(PlanningContractValidation.ValidateSchema(schema, true));
+        Assert.Contains(schema["properties"]!["choiceV1"]!["anyOf"]!.AsArray(), branch =>
+            branch!["properties"]?["reselectStep"] is not null);
+    }
+
     [Fact]
     public void NestedArrayActionUsesAReferenceToPreserveTheOriginalStrictDepth()
     {

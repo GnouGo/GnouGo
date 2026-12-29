@@ -43,6 +43,10 @@ internal static partial class PlanningCompactConstruction
         var closure = state.Plan is null && state.Requirements?.Outcomes.Count == 1
             ? "Select closeRequirementIds for obligations this draft can fulfill in full, with outputNames for its public returns. Selecting all remaining obligations lets a finished root draft request global review. For a close step, closeScopes:[] closes requirements, [scope] the boundary. Choose one offered action."
             : "For fulfilled obligations closeScopes:[] closes requirements, [scope] the boundary, else null. Choose one offered action.";
+        if (PlanningSessionCreation.CompactWire(state))
+            return """
+                Choose the next executable contribution to the current block. For missing runtime data, external effects or verification, select discover before choosing a container. Bind actual known operation IDs when available. A group only declares reusable work. Values and transforms cannot observe external facts. Use caller inputs and accepted ports, preserve guards, order, permissions and cleanup. Claim only fulfilled requirements and bind actual caller returns. Ask only for missing business facts or authority.
+                """;
         return $"""
         Finish the current block's expected results. overallProgress lists workflow-wide returns. Check declaredBy against the block's requirementIds. Keep intermediate results as task ports for later blocks. Draft consumers with producers. Reuse accepted groups and exports. Invalidate before reopening.
         Bind caller inputs. Select knownOperations IDs in operationIds for the operation or enclosing control. Retrieve exact fields in drafting. Use kind:null for discovery. Containers own control, cleanup, exports and captures. {ReusableGroupSemantics}
@@ -261,10 +265,13 @@ internal static partial class PlanningCompactConstruction
             var deferred = !ExhaustedDiscovery(state, known.Length > 0);
             if (!decision.CompletionOnly)
             {
+                var explicitDiscovery = deferred && PlanningSessionCreation.CompactWire(state);
                 if (known.Length > 0 && deferred)
-                    foreach (var scope in scopes) Add(scope, PlanningSchemas.Type("null"), null);
+                    foreach (var scope in scopes) Add(scope, explicitDiscovery ? PlanningSchemas.Enum("discover") : PlanningSchemas.Type("null"), null);
                 foreach (var scope in scopes)
-                    Add(scope, known.Length == 0 && deferred ? PlanningSchemas.Nullable(PlanningSchemas.Enum(local)) : PlanningSchemas.Enum(local), EmptyArray());
+                    Add(scope, known.Length == 0 && deferred
+                        ? explicitDiscovery ? PlanningSchemas.Enum(["discover", .. local]) : PlanningSchemas.Nullable(PlanningSchemas.Enum(local))
+                        : PlanningSchemas.Enum(local), EmptyArray());
                 if (!groups.IsEmpty)
                     foreach (var scope in scopes) Add(scope, PlanningSchemas.Enum("call"), Operations(0), group: true);
             }

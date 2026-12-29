@@ -108,7 +108,11 @@ internal static partial class PlanningCompactConstruction
                 instructions[guidanceLength..];
             initialRequest = null;
         }
-        var needsDraftPacking = concise is not null && (estimate > phase.MaxInputTokens ||
+        var focusDraft = purpose == PlanningConstruction.DraftPurpose && PlanningSessionCreation.CompactWire(state) &&
+            CanReselectInitialDraft(state) && (estimate > phase.TargetInputTokens ||
+                PlanningContractValidation.ValidateSchema(prepared.StructuredOutputSchema!, true).Count > 0);
+        var draftSuffix = focusDraft ? instructions[guidanceLength..] : null;
+        var needsDraftPacking = concise is not null && (focusDraft || estimate > phase.MaxInputTokens ||
             PlanningTokenThresholds.OptimizationAdvisory(state.Request) && !prepared.Prompt.Contains(PlanningPrompt.FailureObligationSemantics, StringComparison.Ordinal));
         if (needsDraftPacking &&
             schema!["description"]?.ToString() is { } description &&
@@ -165,19 +169,21 @@ internal static partial class PlanningCompactConstruction
                 schema["description"] = longHint.Replace(ValueSemantics, "Bind typed results explicitly.", StringComparison.Ordinal);
             var proposed = Render(compacted);
             var wire = PlanningModelCalls.PrepareRequest(state, purpose, proposed.Prompt, proposed.StructuredOutputSchema!.AsObject());
-            if ((ModelRequestAdmission.EstimateTokens(wire) > phase.MaxInputTokens ||
+            if ((focusDraft || ModelRequestAdmission.EstimateTokens(wire) > phase.MaxInputTokens ||
                 PlanningTokenThresholds.OptimizationAdvisory(state.Request) && !wire.Prompt.Contains(PlanningPrompt.FailureObligationSemantics, StringComparison.Ordinal)) &&
                 CanReselectInitialDraft(state))
             {
                 var bindings = DraftSchema(state, out _, bindingOnly: true);
-                bindings["description"] = schema!["description"]?.DeepClone();
-                if (schema["properties"]?["reuseOriginal"] is { } original)
+                if (!PlanningSessionCreation.CompactWire(state)) bindings["description"] = schema!["description"]?.DeepClone();
+                if (schema!["properties"]?["reuseOriginal"] is { } original)
                 {
                     bindings["properties"]!["reuseOriginal"] = original.DeepClone();
                     bindings["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("reuseOriginal"));
                 }
                 schema = bindings;
-                instructions += " Use reselectStep for missing computation or prerequisites.";
+                if (focusDraft)
+                    instructions = minimum + draftSuffix;
+                else instructions += " Use reselectStep for missing computation or prerequisites.";
             }
         }
         var fitted = FitNavigation(state, compacted, purpose, Render, reuse ? request : null, reuse ? prepared : null, directory, out var fits);
@@ -185,7 +191,7 @@ internal static partial class PlanningCompactConstruction
         if (schema!["description"]?.ToString() is { } summary)
             schema["description"] = summary.Replace(PlanningPromptPresentation.FinalizationSemantics,
                 " always runs cleanup on success or failure. Guard nullable reads. ", StringComparison.Ordinal);
-        instructions = minimum + instructions[concise.Length..];
+        if (!focusDraft) instructions = minimum + instructions[concise.Length..];
         fitted = Repack(out fits);
         if (fits) return fitted;
         if (schema["description"]?.ToString() is { } text && text.Contains(ValueSemantics, StringComparison.Ordinal))

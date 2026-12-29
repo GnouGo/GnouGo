@@ -52,11 +52,17 @@ internal static partial class PlanningCompactConstruction
         // concrete step still goes through ordinary anchor validation.
         if (direct && (!bindingOnly || !operationsOnly && step.OperationIds.Count == 1)) kinds.UnionWith(NestedControlKinds);
 
+        // The narrow page belongs to an already bound cursor. Operations,
+        // exports, ordinary bindings, calls and cleanup retain their contracts.
+        // A different control or calculation can still be selected explicitly.
+        var focused = bindingOnly && !direct && PlanningSessionCreation.CompactWire(state);
         if (bindingOnly)
         {
             // A smaller self-contained fragment still uses the shared typed
             // values, exact operation arguments and nested Boolean grammar.
             // Exclude computation branches before constructing port bindings.
+            if (focused)
+                kinds.RemoveWhere(item => item != kind && item is not ("operation" or "value" or "call"));
             if (operationsOnly) kinds.IntersectWith(state.Construction.Checkpoints.Count == 0 ? ["operation", "value"] : ["operation"]);
             else if (kind != "transform" && !(kind == "sequence" && state.Construction.Checkpoints.Count == 0 && step.OperationIds.Count == 0)) kinds.Remove("transform");
             foreach (var domain in new[] { "value", "guard" })
@@ -79,7 +85,7 @@ internal static partial class PlanningCompactConstruction
 
         var maximum = PlanningOptimizationThresholds.Maximum(state, state.Construction.Limits.MaxTasksPerDraft);
         var nestedTask = "task";
-        if (!operationsOnly && SupportsBusinessFragment(kind) && NestedControlKinds.Except(kinds, StringComparer.Ordinal).ToArray() is { Length: > 0 } controls)
+        if (!focused && !operationsOnly && SupportsBusinessFragment(kind) && NestedControlKinds.Except(kinds, StringComparer.Ordinal).ToArray() is { Length: > 0 } controls)
         {
             // Only descendants may compose different control kinds. Exact selected
             // operations/calls stay shared with the top-level anchor grammar.
@@ -89,10 +95,10 @@ internal static partial class PlanningCompactConstruction
             definitions["nestedTask"] = new JsonObject { ["anyOf"] = nested };
             nestedTask = "nestedTask";
         }
-        definitions[PlanningConditionGroups.Definition] = operationsOnly ? PlanningSchemas.Ref("guard") : PlanningConditionGroups.WithGroups(definitions["guard"]!);
+        definitions[PlanningConditionGroups.Definition] = focused || operationsOnly ? PlanningSchemas.Ref("guard") : PlanningConditionGroups.WithGroups(definitions["guard"]!);
         // The ordinary output grammar also describes object members and call
         // arguments. Keep group syntax specific to exported scope values.
-        definitions["exportValue"] = operationsOnly ? PlanningSchemas.Ref("value") : PlanningConditionGroups.WithGroups(definitions["value"]!);
+        definitions["exportValue"] = focused || operationsOnly ? PlanningSchemas.Ref("value") : PlanningConditionGroups.WithGroups(definitions["value"]!);
         definitions["scopeOutput"] = PlanningSchemas.Object(("name", PlanningSchemas.String()), ("value", PlanningSchemas.Ref("exportValue")));
         foreach (var task in tasks.Concat(definitions["nestedTask"]?["anyOf"] as JsonArray ?? []).OfType<JsonObject>())
         {
@@ -278,7 +284,8 @@ internal static partial class PlanningCompactConstruction
         }
         // Compact removes presentation annotations from the shared grammar. Put
         // back only the semantics needed by this selected kind and scope.
-        projected["description"] = semantics + " " + PlanningConditionGroups.Guidance;
+        projected["description"] = focused ? "Use the selected anchor. Bind operands, exports and cleanup in scope. Use reselectStep for a missing prerequisite or a different calculation." :
+            semantics + " " + PlanningConditionGroups.Guidance;
         if (eligible.Length > 0 && State(state).SuspendedSteps?.LastOrDefault(Active) is { Status: "waiting" })
             projected["description"] += " Associate the retained prerequisite with its exact producer output or field in continuationBinding. Review confirms its meaning. wholeResultMismatch names a required field outside that consumer's type. For partial work, keep the producer, use a null binding and continue in scope.";
         if (eligible.Length > 0 && ResumedConsumerParent(state) is not null)
