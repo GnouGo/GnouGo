@@ -205,7 +205,7 @@ internal static partial class PlanningCompactConstruction
                     if (state.Requirements?.Inputs is { Count: > 0 } inputs)
                         compacted["callerInputs"] = new JsonArray(inputs.Select(input => (JsonNode)new JsonObject
                             { ["name"] = input.Name, ["type"] = input.Type.Kind, ["required"] = input.Required }).ToArray());
-                    instructions = "Give the purpose of this invocation and its typed arguments. Use the displayed editable inputs and original caller data. " +
+                    instructions = "Give the purpose and typed arguments of this invocation only. A nominated return is a later obligation. Never create or bind a public output here. Use the displayed editable inputs and original caller data. " +
                         "Supply computed strings through typed expressions. Inspect a field only if needed and absent. Do not repeat earlier reads. " +
                         "Preserve permissions, guards and cleanup. Reselect when another action is needed first." + draftSuffix;
                 }
@@ -242,6 +242,29 @@ internal static partial class PlanningCompactConstruction
 
         LLMRequest Render(JsonObject page)
         {
+            // Share only the identical original on the final page. Pagination
+            // may have removed it from a previous prospective presentation.
+            if (PlanningSessionCreation.CompactWire(state) && page["requirements"] is JsonArray displayedRequirements &&
+                page["evidence"] is JsonObject inspected)
+            {
+                JsonObject? shared = null;
+                foreach (var (address, value) in inspected)
+                {
+                    if (!address.StartsWith("page:requirements:", StringComparison.Ordinal) || value is not JsonArray rows) continue;
+                    for (var index = 0; index < rows.Count; index++)
+                    {
+                        if (rows[index] is not JsonObject row || row["original"] is not JsonValue literal ||
+                            row["id"] is not JsonValue id || !displayedRequirements.OfType<JsonObject>().Any(requirement =>
+                                JsonNode.DeepEquals(id, requirement["id"]) && JsonNode.DeepEquals(literal, requirement["original"]) &&
+                                JsonNode.DeepEquals(row["sources"], requirement["sources"]))) continue;
+                        shared ??= page.DeepClone().AsObject();
+                        var copy = shared["evidence"]![address]![index]!.AsObject();
+                        copy.Remove("original");
+                        copy["originalFromRequirement"] = id.DeepClone();
+                    }
+                }
+                page = shared ?? page;
+            }
             if (purpose == ImplementationPurpose)
                 return Request(instructions, page, ImplementationSchema(state, page, directory), purpose);
             var response = schema!.DeepClone().AsObject();

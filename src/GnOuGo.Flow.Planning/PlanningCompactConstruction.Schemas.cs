@@ -67,7 +67,7 @@ internal static partial class PlanningCompactConstruction
             step.Inputs.All(input => input.Kind is "input" or "output") &&
             state.Construction.Compact!.RejectedSteps.Count == 0 && state.Construction.RebuildTasks.Count == 0 &&
             step is { Scope: "/root", Kind: "operation", OperationIds.Count: 1, GroupId: null,
-                OutputNames.Count: 0, DependencyTaskIds.Count: 0 } &&
+                DependencyTaskIds.Count: 0 } &&
             SelectedContracts(state).Single().ArtifactContract is null or { Consumes.Count: 0, Locations: null } &&
             EligibleContinuationAssociations(state).Length == 0 && CanReselectInitialDraft(state);
         if (bindingOnly && !invocation)

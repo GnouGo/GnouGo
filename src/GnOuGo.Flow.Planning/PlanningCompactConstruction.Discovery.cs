@@ -412,6 +412,21 @@ internal static partial class PlanningCompactConstruction
             const int preview = 2;
             var exact = PlanningSessionCreation.CompactWire(state) && address.StartsWith("contract:", StringComparison.Ordinal) &&
                 ContractEvidenceCurrent(state, address, page);
+            // The input schema already contains the names, types and
+            // required flags for flat fields. Keep any nontrivial mappings.
+            if (exact && page["inputSchema"] is JsonObject schema && schema["properties"] is JsonObject fields &&
+                page["editableInputs"] is JsonArray portsIn && portsIn.Count == fields.Count &&
+                portsIn.OfType<JsonObject>().All(port => port["name"]?.ToString() is { } name && fields.ContainsKey(name) &&
+                    port["pointer"]?.ToString() == PortPointer("/input", [name]) &&
+                    port["required"]?.GetValue<bool>() == (schema["required"] as JsonArray ?? []).Any(key => key?.ToString() == name)))
+            {
+                view.Remove("editableInputs");
+                if (page["omittedOptionalInputs"] is JsonArray { Count: 0 })
+                {
+                    view.Remove("omittedOptionalInputs");
+                    view["view"] = "Select the operation to bind its inputSchema fields.";
+                }
+            }
             // Before binding, optional input branches are navigated through
             // the same versioned schema directory. Keep their pointers visible
             // without repeating a long contract ID in each row and enum.
