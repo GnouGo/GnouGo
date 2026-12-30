@@ -58,9 +58,10 @@ class ContentFreeComparison(unittest.TestCase):
         prepare = runner["prepare"]
         baseline = prepare["manifest"]()
         holdouts = prepare["manifest"](True)
-        previous = [r for r in holdouts["runOrder"] if not r["case"].startswith("relay-")]
+        previous = [r for r in holdouts["runOrder"] if r["case"].startswith(("source-", "text-"))]
         self.assertEqual((44, 16), (len(baseline["runOrder"]), len(previous)))
-        self.assertEqual(12, len(holdouts["runOrder"]) - len(previous))
+        for prefix, count in (("relay-", 3), ("dev-", 7), ("blind-", 5)):
+            self.assertEqual(4 * count, sum(r["case"].startswith(prefix) for r in holdouts["runOrder"]))
         self.assertTrue({c["case"] for c in baseline["cases"]}.isdisjoint(c["case"] for c in holdouts["cases"]))
         for case in holdouts["cases"]:
             record = dict(caseHash=case["caseHash"], promptHash=case["templateSha256"], calls=[], executionCalls=0,
@@ -183,6 +184,16 @@ class Relay(unittest.TestCase):
         scoped = patch.dict(native, deployment=Mock(return_value=info), connect=Mock(return_value=self.connection))
         scoped.start()
         self.addCleanup(scoped.stop)
+
+    def test_native_reasoning_profiles(self):
+        allowed = runner["allowed_effort"]
+        levels, toggle = native["MODELS"]
+        for value in ("low", "high"):
+            self.assertFalse(allowed(toggle, value, True, False))
+            self.assertTrue(allowed(levels, value, True, False))
+        self.assertTrue(allowed(toggle, True, True, False))
+        self.assertFalse(allowed(levels, True, True, False))
+        self.assertFalse(allowed(toggle, False, False, True))
 
     def test_endpoint_model_context_and_tools_are_confined(self):
         wrong_path = self.request()

@@ -38,8 +38,11 @@ def holdouts():
     composition = source.with_name("LocalComposition.json").read_bytes()
     if hashlib.sha256(composition).hexdigest() != "d720102b52beac195f5ca273ebd6aa60ca1a2dbf1d4bc4e7c76ccff792ea0259":
         raise ValueError("Frozen composition cases changed")
+    transfer = source.with_name("LocalTransfer.json").read_bytes()
+    if hashlib.sha256(transfer).hexdigest() != "b43f822743fc43433c750040e34d638d17dcd7f412f0d34eeba5981f9a77f28f":
+        raise ValueError("Frozen transfer cases changed")
     return [dict(case=item["case"], naturalTemplate=item["prompt"], templateSha256=natural["digest"](item["prompt"].encode()),
-                 fixtureHash=fingerprint(item), planningOnly=True) for item in [*json.loads(data), *json.loads(composition)]]
+                 fixtureHash=fingerprint(item), planningOnly=True) for item in [*json.loads(data), *json.loads(composition), *json.loads(transfer)]]
 
 
 def manifest(generic=False):

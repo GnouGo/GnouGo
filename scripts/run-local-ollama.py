@@ -38,6 +38,12 @@ def validate(text, schema):
         return None
 
 
+def allowed_effort(model, value, phased, thinking):
+    if thinking:
+        return value is True if model == native["MODELS"][1] else value == "low"
+    return value is False or phased and (value is True if model == native["MODELS"][1] else value in ("low", "high"))
+
+
 class Observer(BaseHTTPRequestHandler):
     """Single-use loopback relay. Never forwards credentials, URLs or custom headers."""
     def log_message(self, *args):
@@ -55,7 +61,7 @@ class Observer(BaseHTTPRequestHandler):
         body = json.loads(payload)
         options = body.get("options", {})
         if (relay.blocked or len(relay.calls) >= (512 if relay.expanded is True else 64) or body.get("model") != relay.info["model"]
-                or (body.get("think") is not False and not (relay.phased and body.get("think") in ("low", "high")))
+                or not allowed_effort(body["model"], body.get("think"), relay.phased, relay.thinking is True)
                 or body.get("stream") is not True
                 or options.get("num_ctx") != 32768 or not 1 <= options.get("num_predict", 0) <= 8192
                 or body.get("tools") or not isinstance(body.get("format"), dict)
@@ -79,16 +85,19 @@ class Observer(BaseHTTPRequestHandler):
             self.send_header("Connection", "close")
             self.end_headers()
             content = []
+            call["thinkingChars"] = 0
             for line in response:
                 self.wfile.write(line)
                 row = json.loads(line)
                 message = row.get("message", {})
                 if call["firstTokenMs"] is None and (message.get("thinking") or message.get("content")):
                     call["firstTokenMs"] = round((time.monotonic() - started) * 1000)
+                call["thinkingChars"] += len(message.get("thinking", ""))
                 content.append(message.get("content", ""))
                 if row.get("done") is True:
                     call.update({key: row.get(key) for key in native["COUNTERS"]})
                     call["truncated"] = row.get("done_reason") == "length"
+                    call["visibleChars"] = sum(map(len, content))
                     call["schemaValid"] = validate("".join(content), body["format"])
                     relay.blocked = False
         except (BrokenPipeError, ConnectionResetError, TimeoutError) as error:
@@ -105,12 +114,13 @@ class Observer(BaseHTTPRequestHandler):
             append(relay.path / "calls.jsonl", call)
 
 
-def qualify(info, probes, phased=False):
+def qualify(info, probes, phased=False, thinking=False):
     data = [json.loads(line) for line in probes.read_text().splitlines()]
     checks = {r["name"]: r for r in data if "name" in r}
     required = ["cold", "warm", "nested", "nonstream"]
-    if phased:
-        required += ["thinking-low", "thinking-high"]
+    if phased or thinking:
+        required += (["thinking-True"] if info["model"] == native["MODELS"][1] else
+                     ["thinking-low", "thinking-high"] if phased else ["thinking-low"])
     loaded = checks.get("warm", {}).get("loaded", [])
     if (info != data[0] or len(loaded) != 1 or loaded[0].get("digest") != info["digest"]
             or loaded[0].get("context_length") != 32768
@@ -120,26 +130,27 @@ def qualify(info, probes, phased=False):
         raise ValueError("Native deployment checks did not pass")
 
 
-def run(test, prompt, path, probes, phased=False, navigation_low=False, inspect=False, verify=False, expanded=False):
+def run(test, prompt, path, probes, phased=False, navigation_low=False, inspect=False, verify=False, expanded=False, thinking=False):
     model = test["model"]
     info = native["deployment"](model)
-    qualify(info, probes, phased)
+    qualify(info, probes, phased, thinking)
     path.mkdir(mode=0o700)
     if test["start"] == "cold":
         native["unload"]()
     elif [item["digest"] for item in native["api"]("ps")["models"]] != [info["digest"]]:
         raise ValueError("Warm start requires the preceding model in memory")
-    task = dict(test, phased=phased, navigationLow=navigation_low, digest=info["digest"], version=info["version"],
+    task = dict(test, thinking=thinking, phased=phased, navigationLow=navigation_low, digest=info["digest"], version=info["version"],
                 promptHash=hashlib.sha256(prompt.encode()).hexdigest())
     append(path / "trial.jsonl", task)
     with HTTPServer(("127.0.0.1", 0), Observer) as relay:
+        relay.thinking = thinking
         relay.inspect, relay.expanded = inspect, expanded
         relay.info, relay.path, relay.token = info, path, secrets.token_hex(32)
         relay.blocked, relay.calls, relay.phased = False, [], phased
         thread = threading.Thread(target=relay.serve_forever)
         thread.start()
         try:
-            payload = dict(root=str(ROOT), verify=verify, expanded=expanded, model=model, case=test["case"], phased=phased,
+            payload = dict(root=str(ROOT), thinking=thinking, verify=verify, expanded=expanded, model=model, case=test["case"], phased=phased,
                            navigationLow=navigation_low, prompt=prompt, port=relay.server_port, token=relay.token)
             env = {k: os.environ[k] for k in ("PATH", "TMPDIR", "DOTNET_ROOT", "LANG") if k in os.environ}
             env.update(HOME=str(path), NO_PROXY="*", DOTNET_CLI_TELEMETRY_OPTOUT="1")
@@ -170,11 +181,13 @@ def main():
     parser.add_argument("--expanded", action="store_true", help="Allow 512 calls and 5000 nodes for large arithmetic trials")
     parser.add_argument("--inspect", action="store_true", help="Keep private wire observations under ignored artifacts")
     parser.add_argument("--cold-only", action="store_true")
-    parser.add_argument("--phased", action="store_true", help="Require native low and high levels verified by probes")
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument("--phased", action="store_true", help="Off for navigation, enabled for drafting and review")
+    profile.add_argument("--thinking", action="store_true", help="Enable native reasoning in all phases")
     parser.add_argument("--navigation-low", action="store_true", help="Also enable low for navigation in phased trials")
     parser.add_argument("--generic", action="store_true", help="Isolated planning-only generalization cases")
     args = parser.parse_args()
-    if args.generic and (args.verify or args.expanded or args.phased):
+    if args.generic and (args.verify or args.expanded or args.phased or args.thinking):
         parser.error("Use --generic alone with ordinary capacity, thinking off and no execution")
     if args.expanded and (not args.verify or not set(args.cases) <= {f"sum-{n}" for n in (20, 50, 100, 250, 500)}):
         parser.error("Use --expanded with --verify and large synthetic cases only")
@@ -196,7 +209,7 @@ def main():
         name = "q4" if model == native["MODELS"][0] else "q36"
         path = directory / (case + "-" + name + "-" + test["start"])
         run(test, prompts[case], path, directory.parent / (name + "-native.jsonl"),
-            args.phased, args.navigation_low, args.inspect, args.verify, args.expanded)
+            args.phased, args.navigation_low, args.inspect, args.verify, args.expanded, args.thinking)
 
 
 if __name__ == "__main__":

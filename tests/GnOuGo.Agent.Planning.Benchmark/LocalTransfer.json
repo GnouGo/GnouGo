@@ -1,0 +1,412 @@
+[
+  {
+    "case": "dev-tin",
+    "prompt": "Look up the team currently assigned to badge JX, then its supervisor using that team unchanged. Return only the supervisor as the string leader. Use both lookups once, with no caller arguments.",
+    "source": "Current team for badge. Current team supervisor.",
+    "argument": "JX",
+    "public": "leader",
+    "catalogSize": 2,
+    "seed": 568221933,
+    "first": [
+      "lookup_1c94f16b",
+      "Current team for badge.",
+      "badge",
+      "team"
+    ],
+    "second": [
+      "lookup_76f46e41",
+      "Current team supervisor.",
+      "team_id",
+      "lead"
+    ],
+    "order": [
+      "first",
+      "second"
+    ]
+  },
+  {
+    "case": "dev-ash",
+    "prompt": "Pour la station 83, consulte son code actif, puis cherche le nom du quai avec ce code suivi de «-P». Renvoie ce nom dans la chaîne quai. Une lecture par service, sans entrée utilisateur.",
+    "source": "Lire le code actif de la station. Obtenir le nom du quai par identifiant complet.",
+    "argument": 83,
+    "public": "quai",
+    "catalogSize": 5,
+    "seed": 897291350,
+    "first": [
+      "lookup_150a07b6",
+      "Lire le code actif de la station.",
+      "station",
+      "code"
+    ],
+    "second": [
+      "lookup_60ddc0e3",
+      "Obtenir le nom du quai par identifiant complet.",
+      "identifiant",
+      "nom"
+    ],
+    "order": [
+      "second",
+      "first",
+      "decoy"
+    ],
+    "decoy": [
+      "lookup_4b351f3e",
+      "Historical snapshot. Only the former value before reassignment.",
+      "station",
+      "code"
+    ],
+    "suffix": "-P"
+  },
+  {
+    "case": "dev-larch",
+    "prompt": "For tag ZK, find its current terrarium number. Prefix the observed number with T/ and use that key to retrieve the temperature band. Return the band as string climate. Just these two reads, no inputs.",
+    "source": "Get the current terrarium number as text from tag. Retrieve temperature band for a terrarium key.",
+    "argument": "ZK",
+    "public": "climate",
+    "catalogSize": 5,
+    "seed": 2022993215,
+    "first": [
+      "lookup_809e633e",
+      "Get the current terrarium number as text from tag.",
+      "tag",
+      "number"
+    ],
+    "second": [
+      "lookup_ddbf05d7",
+      "Retrieve temperature band for a terrarium key.",
+      "key",
+      "band"
+    ],
+    "order": [
+      "first",
+      "decoy",
+      "second"
+    ],
+    "decoy": [
+      "lookup_ae24d984",
+      "Historical snapshot. Only the former value before reassignment.",
+      "tag",
+      "number"
+    ],
+    "prefix": "T/"
+  },
+  {
+    "case": "dev-violet",
+    "prompt": "Lis la ligne actuelle du tram 53. Consulte ensuite le terminus de cette ligne avec la valeur exacte. Renvoie seulement la chaîne terminus. Deux lectures sans aucun paramètre utilisateur.",
+    "source": "Ligne actuelle du tram. Terminus de la ligne.",
+    "argument": 53,
+    "public": "terminus",
+    "catalogSize": 20,
+    "seed": 307282030,
+    "first": [
+      "lookup_14d79229",
+      "Ligne actuelle du tram.",
+      "tram",
+      "ligne"
+    ],
+    "second": [
+      "lookup_c3b082c9",
+      "Terminus de la ligne.",
+      "ligne",
+      "nom"
+    ],
+    "order": [
+      "first",
+      "decoy",
+      "second"
+    ],
+    "decoy": [
+      "lookup_428b2d92",
+      "Historical snapshot. Only the former value before reassignment.",
+      "tram",
+      "ligne"
+    ]
+  },
+  {
+    "case": "dev-birch",
+    "prompt": "Read the current crate for box 36 then look up its depot by label. The label is the observed crate with the suffix _x. Return depot name as string depot. Only those two reads, no parameters.",
+    "source": "Find current crate by box number. Find depot name by label.",
+    "argument": 36,
+    "public": "depot",
+    "catalogSize": 2,
+    "seed": 616978270,
+    "first": [
+      "lookup_c1485436",
+      "Find current crate by box number.",
+      "box",
+      "crate"
+    ],
+    "second": [
+      "lookup_8077699e",
+      "Find depot name by label.",
+      "label",
+      "name"
+    ],
+    "order": [
+      "first",
+      "second"
+    ],
+    "suffix": "_x"
+  },
+  {
+    "case": "dev-flint",
+    "prompt": "Read the current lot of quartz sample QX, then its inspection status using that lot verbatim. Return only the status as string inspection. Exactly one read each, no caller input.",
+    "source": "Find the current lot of a quartz sample. Find inspection status by lot.",
+    "argument": "QX",
+    "public": "inspection",
+    "catalogSize": 5,
+    "seed": 355817539,
+    "first": [
+      "lookup_a908d57c",
+      "Find the current lot of a quartz sample.",
+      "quartz",
+      "lot"
+    ],
+    "second": [
+      "lookup_bbf7ab8e",
+      "Find inspection status by lot.",
+      "lot",
+      "status"
+    ],
+    "order": [
+      "second",
+      "decoy",
+      "first"
+    ],
+    "decoy": [
+      "lookup_0ed8fb78",
+      "Historical snapshot. Only the former value before reassignment.",
+      "quartz",
+      "lot"
+    ]
+  },
+  {
+    "case": "dev-sage",
+    "prompt": "Consulte le centre actuel du dossier LM. Place «id:» avant le centre obtenu puis utilise cette clé pour lire ses horaires. Renvoie les horaires dans la chaîne heures. Deux lectures uniquement, sans paramètre.",
+    "source": "Lire le centre actuel du dossier. Consulter les horaires par clé de centre.",
+    "argument": "LM",
+    "public": "heures",
+    "catalogSize": 20,
+    "seed": 1986009305,
+    "first": [
+      "lookup_52eb58c2",
+      "Lire le centre actuel du dossier.",
+      "dossier",
+      "centre"
+    ],
+    "second": [
+      "lookup_f0f29b33",
+      "Consulter les horaires par clé de centre.",
+      "cle",
+      "horaires"
+    ],
+    "order": [
+      "second",
+      "first",
+      "decoy"
+    ],
+    "decoy": [
+      "lookup_106c0315",
+      "Historical snapshot. Only the former value before reassignment.",
+      "dossier",
+      "centre"
+    ],
+    "prefix": "id:"
+  },
+  {
+    "case": "blind-poppy",
+    "prompt": "Which marina currently holds the hull designated for board UV? Read the designated hull once, then its marina once, using the hull unchanged. Return a string port, no caller parameters.",
+    "source": "Find the designated hull for a board. Find the active marina of a hull.",
+    "argument": "UV",
+    "public": "port",
+    "catalogSize": 2,
+    "seed": 2143489286,
+    "first": [
+      "lookup_95549bac",
+      "Find the designated hull for a board.",
+      "board",
+      "hull"
+    ],
+    "second": [
+      "lookup_3896256b",
+      "Find the active marina of a hull.",
+      "hull",
+      "marina"
+    ],
+    "order": [
+      "first",
+      "second"
+    ]
+  },
+  {
+    "case": "blind-elm",
+    "prompt": "Pour la ruche 74, lis le lot actuel. Utilise le lot suivi du caractère ! comme référence pour lire la couleur de la pastille. Renvoie la chaîne pastille. Sans entrée externe, une consultation de chaque service.",
+    "source": "Lire le lot actuel par numéro de ruche. Chercher la couleur de la pastille par référence.",
+    "argument": 74,
+    "public": "pastille",
+    "catalogSize": 5,
+    "seed": 1054740272,
+    "first": [
+      "lookup_736a4b1c",
+      "Lire le lot actuel par numéro de ruche.",
+      "ruche",
+      "lot"
+    ],
+    "second": [
+      "lookup_6cefe4f6",
+      "Chercher la couleur de la pastille par référence.",
+      "ref",
+      "couleur"
+    ],
+    "order": [
+      "second",
+      "first",
+      "decoy"
+    ],
+    "decoy": [
+      "lookup_823a5f81",
+      "Historical snapshot. Only the former value before reassignment.",
+      "ruche",
+      "lot"
+    ],
+    "suffix": "!"
+  },
+  {
+    "case": "blind-orbit",
+    "prompt": "Starting with unit NG, read its current circuit, then the circuit’s substation code, then the live manager of that substation. Use each result verbatim in the next lookup. Return only the manager in a string owner. Three reads, no parameters.",
+    "source": "Fetch unit's current circuit. Look up live substation manager by code.",
+    "argument": "NG",
+    "public": "owner",
+    "catalogSize": 20,
+    "seed": 677650117,
+    "first": [
+      "lookup_c736e582",
+      "Fetch unit's current circuit.",
+      "unit",
+      "circuit"
+    ],
+    "second": [
+      "lookup_a4202f53",
+      "Read substation code by circuit.",
+      "circuit",
+      "substation"
+    ],
+    "third": [
+      "lookup_8a9685c6",
+      "Look up live substation manager by code.",
+      "node",
+      "manager"
+    ],
+    "order": [
+      "third",
+      "first",
+      "decoy",
+      "second"
+    ],
+    "decoy": [
+      "lookup_b97498e2",
+      "Historical snapshot. Only the former value before reassignment.",
+      "unit",
+      "circuit"
+    ]
+  },
+  {
+    "case": "blind-teal",
+    "prompt": "Read the current container of ticket AY. Pass each observed code unchanged to look up successively its dock, that dock’s ferry and that ferry’s captain. Return captain as string skipper. Four reads only. No inputs.",
+    "source": "Current container for a ticket. Fetch captain by ferry.",
+    "argument": "AY",
+    "public": "skipper",
+    "catalogSize": 100,
+    "seed": 1119335068,
+    "first": [
+      "lookup_fd198d43",
+      "Current container for a ticket.",
+      "ticket",
+      "bin"
+    ],
+    "second": [
+      "lookup_f6aea658",
+      "Dock for container.",
+      "bin",
+      "dock"
+    ],
+    "third": [
+      "lookup_572898b8",
+      "Find ferry by dock.",
+      "dock",
+      "ferry"
+    ],
+    "fourth": [
+      "lookup_ece49984",
+      "Fetch captain by ferry.",
+      "ferry",
+      "captain"
+    ],
+    "order": [
+      "third",
+      "decoy",
+      "second",
+      "first",
+      "fourth"
+    ],
+    "decoy": [
+      "lookup_a7a3d6d5",
+      "Historical snapshot. Only the former value before reassignment.",
+      "ticket",
+      "bin"
+    ]
+  },
+  {
+    "case": "blind-moss",
+    "prompt": "À partir du numéro de série 67, lis le poste actif, puis son secteur, la zone du secteur, la base de cette zone et le nom de la direction de cette base. Utilise chaque valeur telle quelle une fois. Retourne uniquement la chaîne direction, sans paramètre.",
+    "source": "Lire le poste actif du numéro de série. Nom de la direction de la base.",
+    "argument": 67,
+    "public": "direction",
+    "catalogSize": 500,
+    "seed": 1166698693,
+    "first": [
+      "lookup_e1037534",
+      "Lire le poste actif du numéro de série.",
+      "numero",
+      "poste"
+    ],
+    "second": [
+      "lookup_e4f26c25",
+      "Lire le secteur du poste.",
+      "poste",
+      "secteur"
+    ],
+    "third": [
+      "lookup_a31f3083",
+      "Zone du secteur.",
+      "secteur",
+      "zone"
+    ],
+    "fourth": [
+      "lookup_e60103ec",
+      "Base de la zone.",
+      "zone",
+      "base"
+    ],
+    "fifth": [
+      "lookup_2156e4b5",
+      "Nom de la direction de la base.",
+      "base",
+      "direction"
+    ],
+    "order": [
+      "fifth",
+      "decoy",
+      "fourth",
+      "first",
+      "third",
+      "second"
+    ],
+    "decoy": [
+      "lookup_15ccb363",
+      "Historical snapshot. Only the former value before reassignment.",
+      "numero",
+      "poste"
+    ]
+  }
+]

@@ -16,7 +16,7 @@ EVIDENCE = Path(__file__).resolve().parents[1] / "docs/evidence/planner-converge
 METRICS = """status phase planGenerated finalReview compiled approved executed independentlyVerified
 obligationsSatisfied closedRequirements tasks contributions traceSteps publicResults corrections rollbacks consultations
 repeatedStrategies planningMs executionMs executionCalls cpuMs peakMemoryBytes swapBaselineBytes swapPeakBytes
-maxCalls maxSteps hostPeakBytes""".split()
+maxCalls maxSteps hostPeakBytes allocatedBytes modelCalls""".split()
 COMPONENTS = frozenset("""construction_context diagnostics envelope evidence fragment instructions intent
 interfaces mcp_contracts mcp_descriptors requirements response_schema review_context repair_context""".split())
 
@@ -139,23 +139,24 @@ def wire_receipts(row):
     return dict(row, requests=requests, transitions=changes)
 
 
-def metrics(batch, row, digest, phased=False):
+def metrics(batch, row, digest, phased=False, thinking=False):
     requests, calls = row["requests"], row["calls"]
     admitted = [q for q in requests if q["Admission"] == "admitted"]
     rejected = [q for q in requests if q["Admission"] == "rejected_before_dispatch"]
     if len(admitted) != len(calls) or any(q["EstimatedInputTokens"] > min(7999, q.get("InputLimit", 7999)) for q in admitted):
         raise ValueError(f"Unmatched or oversized admission in {batch}")
+    if bool(row.get("thinking")) != thinking or phased and thinking:
+        raise ValueError("Unexpected thinking profile")
     if row.get("digest", digest) != digest or bool(row.get("phased")) != phased or row.get("navigationLow"):
         raise ValueError("Unexpected deployment or profile")
     for request, call in zip(admitted, calls):
-        expected = False
+        toggle = row["model"] == "qwen3.6:35b"
+        expected = (True if toggle else "low") if thinking else False
         if phased:
-            if row["model"] != "qwen4:35b-a3b-nvfp4":
-                raise ValueError("Named reasoning levels require a compatible deployment")
             if request["Phase"] in ("construction_draft", "construction_local_judge"):
-                expected = "low"
+                expected = True if toggle else "low"
             if request["Phase"] in ("replan", "construction_global_judge"):
-                expected = "high"
+                expected = True if toggle else "high"
         if call.get("think") not in (expected, str(expected)):
             raise ValueError("Unexpected per-call reasoning effort")
     if row.get("effectiveContext", 32768) != 32768:
@@ -169,7 +170,7 @@ def metrics(batch, row, digest, phased=False):
     if not all(re.fullmatch("[A-Z0-9_]+", code) for code in codes) or not re.fullmatch(r"([a-z]+/[a-zA-Z0-9_]+)?", failure):
         raise ValueError("Unexpected diagnostic")
     result = dict(batch=batch, case=row["case"], model=row["model"], digest=digest, start=row["start"],
-                  profile="phased" if phased else "off", effectiveContext=32768, contextSource="trial" if row.get("effectiveContext") else "control",
+                  profile="phased" if phased else "thinking" if thinking else "off", effectiveContext=32768, contextSource="trial" if row.get("effectiveContext") else "control",
                   reconstructed=bool(row.get("reconstructed")), expanded=bool(row.get("expanded")),
                   memoryPressure="|".join(map(str, sorted(set(pressure)))),
                   **{key: row.get(key) for key in METRICS})
@@ -237,7 +238,8 @@ def requests(batch, row):
                    repeat=repeat, input=call.get("prompt_eval_count"), output=call.get("eval_count"),
                    firstTokenMs=call.get("firstTokenMs"), elapsedMs=call.get("elapsedMs"),
                    truncated=call.get("truncated"), schemaValid=call.get("schemaValid"),
-                   effort=call.get("think"), reissued=request.get("Reissued"),
+                   visibleChars=call.get("visibleChars"), thinkingChars=call.get("thinkingChars"),
+                   outputLimit=(call.get("options") or {}).get("num_predict"), effort=call.get("think"), reissued=request.get("Reissued"),
                    patchAccepted=patch, intentCorrected=intent, evidenceRead=consultation, checkpoint=checkpoint,
                    componentBytesAndTokens=components(request))
         index += admitted
@@ -251,14 +253,14 @@ def save(output, rows):
         writer.writerows(rows)
 
 
-def export(root, batches, output, measured=False, phased=False, generic=False):
+def export(root, batches, output, measured=False, phased=False, generic=False, thinking=False):
     holdouts = {}
     if generic:
-        if not measured or phased:
+        if not measured or phased or thinking:
             raise ValueError("Holdouts require a separate measured report with thinking off")
         prepare = runpy.run_path(str(Path(__file__).with_name("prepare-local-ollama.py")))
         holdouts = {case["case"]: case for case in prepare["manifest"](True)["cases"]}
-    if phased and not measured:
+    if (phased or thinking) and not measured:
         raise ValueError("Reasoning trials require a separate measured report")
     identities = [read(root / f"{tag}-native.jsonl")[0] for tag in ("q4", "q36")]
     digests = {item["model"]: item["digest"] for item in identities}
@@ -293,7 +295,7 @@ def export(root, batches, output, measured=False, phased=False, generic=False):
             sessions.add(record["session"])
             if measured:
                 record = wire_receipts(record)
-            trial = metrics(batch, record, digests[record["model"]], phased)
+            trial = metrics(batch, record, digests[record["model"]], phased, thinking)
             if generic:
                 trial["independentPlanCheck"] = record["independentPlanCheck"]
             if commit:
@@ -310,7 +312,8 @@ if __name__ == "__main__":
     parser.add_argument("batches", nargs="+")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--measured", action="store_true", help="Export only named batches with commit sidecars")
+    parser.add_argument("--thinking", action="store_true")
     parser.add_argument("--phased", action="store_true", help="Require a separate validated reasoning profile")
     parser.add_argument("--generic", action="store_true", help="Export the separate isolated planning holdouts")
     args = parser.parse_args()
-    export(args.root, args.batches, args.output, args.measured, args.phased, args.generic)
+    export(args.root, args.batches, args.output, args.measured, args.phased, args.generic, args.thinking)

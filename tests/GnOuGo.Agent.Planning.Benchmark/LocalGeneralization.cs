@@ -12,12 +12,14 @@ internal static class LocalGeneralization
 {
     internal static JsonObject? Select(string root, string scenario, string prompt)
     {
+        var transfer = scenario.StartsWith("dev-", StringComparison.Ordinal) || scenario.StartsWith("blind-", StringComparison.Ordinal);
         var composition = scenario.StartsWith("relay-", StringComparison.Ordinal);
-        if (!composition && !scenario.StartsWith("source-", StringComparison.Ordinal) && !scenario.StartsWith("text-", StringComparison.Ordinal))
+        if (!transfer && !composition && !scenario.StartsWith("source-", StringComparison.Ordinal) && !scenario.StartsWith("text-", StringComparison.Ordinal))
             return null;
         var bytes = File.ReadAllBytes(Path.Combine(root, "tests", "GnOuGo.Agent.Planning.Benchmark",
-            composition ? "LocalComposition.json" : "LocalGeneralization.json"));
-        var digest = composition ? "d720102b52beac195f5ca273ebd6aa60ca1a2dbf1d4bc4e7c76ccff792ea0259" :
+            transfer ? "LocalTransfer.json" : composition ? "LocalComposition.json" : "LocalGeneralization.json"));
+        var digest = transfer ? "b43f822743fc43433c750040e34d638d17dcd7f412f0d34eeba5981f9a77f28f" :
+            composition ? "d720102b52beac195f5ca273ebd6aa60ca1a2dbf1d4bc4e7c76ccff792ea0259" :
             "334878bc61d94e6fc3a98df9a791cfbcd7346899c59d2cd86ad3dc698ef69df2";
         if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != digest)
             throw new InvalidOperationException("The frozen holdouts changed.");
@@ -52,11 +54,31 @@ internal static class LocalGeneralization
                 service.Tools.Add(new()
                 {
                     Name = method, Description = fields[1]!.ToString(), EffectKind = "read",
-                    InputSchema = Field(fields[2]!.ToString(), role.ToString() != "second" &&
+                    InputSchema = Field(fields[2]!.ToString(), role.ToString() is "first" or "decoy" &&
                         fixture["argument"]!.GetValueKind() == JsonValueKind.Number ? "integer" : "string"),
                     OutputSchema = Field(fields[3]!.ToString(), "string")
                 });
                 service.ToolHandlers.Add(method, _ => throw new InvalidOperationException("Metadata inspection only."));
+            }
+            if (fixture["catalogSize"] is { } size)
+            {
+                var shuffle = new Random(fixture["seed"]!.GetValue<int>());
+                while (service.Tools.Count < size.GetValue<int>())
+                {
+                    var write = service.Tools.Count % 4 == 0;
+                    var method = $"lookup_{shuffle.Next():x8}";
+                    service.Tools.Add(new()
+                    {
+                        Name = method, EffectKind = write ? "write" : "read",
+                        Description = write ? "Replace an archive label." : "Read a retired archive label.",
+                        InputSchema = Field("label", "string"), OutputSchema = Field("name", "string")
+                    });
+                    service.ToolHandlers.Add(method, _ => throw new InvalidOperationException("Metadata inspection only."));
+                }
+                var tools = service.Tools.ToArray();
+                shuffle.Shuffle(tools);
+                service.Tools.Clear();
+                service.Tools.AddRange(tools);
             }
             factory.RegisterServer("isolated", service);
             return discovery;
@@ -105,7 +127,8 @@ internal static class LocalGeneralization
         var tasks = plan.Root.Tasks;
         var suffixes = fixture["suffixes"] as JsonArray;
         var composition = fixture["order"] is not null;
-        if (composition ? tasks.Count is not (2 or 3) : tasks.Count != (suffixes?.Count ?? 1)) return false;
+        var chain = new[] { "first", "second", "third", "fourth", "fifth" }.Where(fixture.ContainsKey).ToArray();
+        if (composition ? tasks.Count != chain.Length && !(chain.Length == 2 && tasks.Count == 3) : tasks.Count != (suffixes?.Count ?? 1)) return false;
         var expected = new TaskPlan();
         TaskValue? previous = null;
         if (composition)
@@ -114,7 +137,7 @@ internal static class LocalGeneralization
             previous = argument.GetValueKind() == JsonValueKind.Number
                 ? new() { Kind = "number", NumberToken = argument.DeepClone() }
                 : new() { Kind = "string", Text = argument.ToString() };
-            foreach (var role in new[] { "first", "second" })
+            foreach (var role in chain)
             {
                 var fields = fixture[role]!.AsArray();
                 var tool = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved).FirstOrDefault(c =>
@@ -125,13 +148,13 @@ internal static class LocalGeneralization
                 {
                     Id = task.Id, Kind = "operation", Operation = TaskOperations.Id(tool), Objective = task.Objective,
                     Inputs = [new(fields[2]!.ToString(), previous)],
-                    DependsOn = task.DependsOn.Count == 0 || role == "first" ? [] : [tasks[^2].Id]
+                    DependsOn = task.DependsOn.Count == 0 || role == "first" ? [] : [expected.Root.Tasks[^1].Id]
                 });
                 previous = new() { Kind = "output", Source = task.Id, Port = fields[3]!.ToString() };
                 if (role != "first") continue;
                 if ((fixture["prefix"] ?? fixture["suffix"]) is not { } affix)
                 {
-                    if (tasks.Count != 2) return false;
+                    if (tasks.Count != chain.Length) return false;
                     continue;
                 }
                 var literal = new TaskValue { Kind = "string", Text = affix.ToString() };
@@ -189,7 +212,7 @@ internal static class LocalGeneralization
         var workflow = document.Workflows[document.Entrypoint!];
         if (composition)
             return document.Workflows.Count == 1 && workflow.Finally.Count == 0 &&
-                workflow.Steps.Count(s => s.Type == "mcp.call") == 2 &&
+                workflow.Steps.Count(s => s.Type == "mcp.call") == chain.Length &&
                 workflow.Steps.All(s => s.Type is "mcp.call" or "set") && workflow.Steps.Count <= tasks.Count;
         return document.Workflows.Count == 1 && workflow.Finally.Count == 0 && workflow.Steps.Count == tasks.Count &&
             workflow.Steps.All(s => s.Type == (suffixes is null ? "mcp.call" : "set"));

@@ -40,9 +40,14 @@ internal static class LocalOllamaQualification
         if (expanded && (reviewer is null || scenario is not ("sum-20" or "sum-50" or "sum-100" or "sum-250" or "sum-500")))
             throw new InvalidOperationException("Expanded capacity is confined to the large arithmetic fixtures.");
         var phased = input["phased"]!.GetValue<bool>();
-        var navigation = input["navigationLow"]?.GetValue<bool>() == true && phased ? "low" : "none";
-        var draft = phased ? "low" : "none";
-        var review = phased ? "high" : "none";
+        var thinking = input["thinking"]?.GetValue<bool>() == true;
+        if (phased && thinking || holdout is not null && (phased || thinking))
+            throw new InvalidOperationException("Use one qualified reasoning profile outside holdouts.");
+        var toggle = model == "qwen3.6:35b";
+        var active = toggle ? "minimal" : "low";
+        var navigation = thinking || input["navigationLow"]?.GetValue<bool>() == true && phased ? active : "none";
+        var draft = phased || thinking ? active : "none";
+        var review = phased && !toggle ? "high" : draft;
         var directory = Path.GetFullPath("state");
         if (Directory.Exists(directory)) throw new InvalidOperationException("Use a fresh trial directory.");
         Directory.CreateDirectory(directory);
@@ -108,7 +113,8 @@ internal static class LocalOllamaQualification
                             {
                                 SupportsStructuredOutput = true, SupportsStreaming = true,
                                 SupportsTemperature = true, SupportsReasoningEffort = true,
-                                SupportedReasoningEfforts = phased ? ["none", "low", "high"] : ["none"],
+                                SupportedReasoningEfforts = !(phased || thinking) ? ["none"] :
+                                    toggle ? ["none", "minimal"] : ["none", "low", "high"],
                                 SupportsTools = false
                             },
                             Pricing = new()
@@ -194,7 +200,7 @@ internal static class LocalOllamaQualification
                         verificationFailure = reviewer?.Failure, executionMs = reviewer?.ExecutionMs, executionCalls = 0,
                         obligationsSatisfied = reviewer?.Verified == true ? state.Requirements!.Outcomes.Count : (int?)null,
                         publicResults = reviewer?.Verified == true ? 1 : 0,
-                        cpuMs = (long)process.TotalProcessorTime.TotalMilliseconds, hostPeakBytes = process.PeakWorkingSet64,
+                        allocatedBytes = GC.GetTotalAllocatedBytes(), cpuMs = (long)process.TotalProcessorTime.TotalMilliseconds, hostPeakBytes = process.PeakWorkingSet64,
                         maxCalls = state.Request.MaxModelCalls, maxSteps = state.Request.Policy.MaxStepsTotal,
                         repeatedStrategies = state.StrategyAttempts?.Count(a => a["repeated"]?.GetValue<bool>() == true),
                         contributions = state.Construction?.Checkpoints.Count(c => c.TaskIds.Count > 0),
