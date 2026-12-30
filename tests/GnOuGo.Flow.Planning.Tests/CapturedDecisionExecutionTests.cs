@@ -106,6 +106,22 @@ public sealed class CapturedDecisionExecutionTests
     }
 
     [Fact]
+    public async Task CapturedLiteralFixtureSelectsTheValueInOneIntentCall()
+    {
+        var state = Capture("Return the required public numeric result named result with value 42.");
+        var runtime = new WorkflowPlanningRuntime(new WorkflowEngine
+        {
+            LLMClient = new CurrentPlanningFixture.LiteralModel(selectFirstBlock: true)
+        }, (_, _) => Task.CompletedTask);
+        state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+        Assert.Equal(1, state.ModelCalls);
+        var block = PlanningCompactConstruction.CurrentBlock(state);
+        Assert.NotNull(block);
+        Assert.Null(block.ExactSteps);
+        Assert.Equal("result", Assert.Single(state.Requirements!.Outputs!).Name);
+    }
+
+    [Fact]
     public async Task RequiredCallerParameterIsDistinctFromADeclaredConstant()
     {
         var state = Capture("Read the authorized record whose identifier is supplied by the caller. Return the integer remainingDays.");

@@ -72,7 +72,9 @@ public static class CurrentPlanningFixture
                     menu.Any(branch => branch?["properties"]?["index"] is not null) =>
                     selectFirstBlock ? new JsonObject { ["singleBlock"] = new JsonObject
                     {
-                        ["outputs"] = new JsonArray(new JsonObject { ["name"] = "result", ["type"] = "number" }), ["exactSteps"] = null
+                        // Transport projects the literal response onto the issued count or role schema.
+                        ["outputs"] = new JsonArray(new JsonObject { ["name"] = "result", ["type"] = "number" }),
+                        ["numberRole"] = "value", ["exactSteps"] = null
                     } } : new JsonObject { ["index"] = "detailed_interface" },
                 "construction_intent" when context["sources"]![0]!["fragmentsV1"] is not null =>
                     new JsonObject { ["clauses"] = new JsonArray(), ["remainder"] = new JsonObject
