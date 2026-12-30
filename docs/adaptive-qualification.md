@@ -10,6 +10,10 @@ a new revision. For example, use
 with a fresh results directory. Compare matched cases and identify projection
 probes separately from executed workflows.
 
+The [two-tool qualification](evidence/planner-convergence/mac-composition.md)
+reports a targeted follow-up with frozen contracts, an independent plan
+check and separate measurements of scoped input repair.
+
 The [generic contribution qualification](evidence/planner-convergence/mac-generic.md)
 also checks two frozen catalog seeds at eight lengths. Run the separate
 `UnfamiliarCatalogs` and `CapturedDecisionExecutionTests` filters to reproduce

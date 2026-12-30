@@ -10,10 +10,14 @@ call uses its actual issued schema, source version, evidence map and receipt.
 * When the entire original fits and a detailed follow-up is admissible,
   `singleBlock` can declare the required scalar returns and an explicit
   count of individually recorded operations. For one to 32 distinct positive
-  integer literals the count menu contains every such value in source order
-  and null. The host never fills in a count from a number in the request.
+  integer literals the count menu contains every such value in source order.
+  With standalone candidates the model pairs `exactSteps` with an adjacent
+  verbatim `sourceQuote`. Both fields must be null for data quantities.
+  The host checks for a letter and the entire decimal token in the original
+  before normalizing the decision. Earlier integer and nested decisions remain replayable.
+  The check proves the citation exists. Review must still distinguish a
+  recorded-work obligation from a quoted data quantity.
   Quantities, limits, identifiers, dates and iterations stay in the objective.
-  The model decides whether the user also asked for separately recorded tasks.
   If external tools are already visible at intent and there is no standalone
   candidate, the short form offers only null. Discovery can happen later.
   Use detailed indexing for a worded count or an ambiguity. For other local
@@ -57,10 +61,26 @@ call uses its actual issued schema, source version, evidence map and receipt.
   A binding omits fixed null fields for groups and scope closure. Group and
   close choices remain explicit when available. Inspecting an MCP contract
   opens the binding menu before argument authoring.
+* A small discovery page can show two to four read-only MCP contracts
+  together, including their descriptions and typed inputs and outputs.
+  Each must have one to four inputs and outputs and no composition or artifact
+  contract. With no imports the decision asks for the first missing read.
+  With imports it asks for their consumer. The model selects the operation
+  by name. Binding checks the issued directory and interface snapshot against
+  the current catalog and permissions. Navigation retains the wider choices.
 * A focused operation contribution can supply an objective and typed
   `arguments`. The host checks the issued operation ID, version, contract
   hash, step, scope and accepted plan hash before assigning the task ID and
   reconstructing its inputs. This contribution leaves completion open.
+  On a single invocation the argument array is bounded by the required
+  and total visible ports. The compiler still checks names and uniqueness.
+  For a small read catalog, the argument page displays the immediate read
+  ports separately from deferred public delivery. A single imported required string output and one editable required string
+  input on a read allow a smaller first offer. It accepts the selected
+  reference directly or within an ordered, flat `concat` of two to eight
+  references and nonempty string literals. Normalization requires the actual reference
+  and rejects a literal-only expression. Schema evidence or reselection
+  opens other expressions. The host never evaluates the read while planning.
   Selected result ports retain their source and exact port as a pair.
   A producer preview shows two ports and links to the remaining directory.
   For object imports the `fields` choice starts with an offered `from` binding
@@ -85,8 +105,20 @@ call uses its actual issued schema, source version, evidence map and receipt.
   choice to the model. The host checks the original, accepted declarations,
   contract versions, hashes, permissions and current choices again before
   proposing the export. A successful choice creates a closure candidate and
-  requires global review. It adds no invocation. Navigation reopens the
-  full implementation choices for remaining work.
+  requires global review. It adds no invocation. If the read directory
+  fits, the same offer also lets the model choose `discover` with explicit
+  visible ports as imports for another operation. The next decision still
+  selects a consumer. Navigation reopens the full implementation choices.
+* When review grants replacement of one existing read input bound to an
+  output, the compiler's repair sources can offer two to eight visible,
+  compatible observations. Their task objectives, ports and evidence
+  addresses accompany the current value. The issued schema limits this
+  first replacement to those references. An independent fixed sibling
+  retains its value and requiredness, with a directory for its constraints.
+  Coupled schemas keep their full constraints. Wider sets, other expression
+  shapes and evidence follow-ups retain the ordinary grammar. The authority
+  hash still covers the full baseline, permissions and catalog. Only the
+  latest granted paths can change. Applying a patch has no execution step.
 * A declared local sequence with a single required non-null number, integer
   or string result, no caller inputs and no external capability source can
   use ordered binary operations. Arithmetic and string concatenation share

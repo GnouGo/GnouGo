@@ -2,6 +2,8 @@
 
 ## Current evidence
 
+The [two-tool follow-up](evidence/planner-convergence/mac-composition.md)
+separates compiled plans from exact producer, transformation and return checks.
 The [generic contribution measurements](evidence/planner-convergence/mac-generic.md)
 include both Qwen deployments, the ordinary and expanded arithmetic matrices,
 and a separate bilingual planning-only campaign.
@@ -225,6 +227,16 @@ git rev-parse HEAD > "$q/holdouts.sha"
 python3 scripts/prepare-local-ollama.py --generic --records "$q/holdouts/records.jsonl" > "$q/holdouts.json"
 python3 scripts/report-local-ollama.py "$q" holdouts --generic --measured --output "$q/holdouts.csv"
 ```
+
+For the additional composition fixtures, select
+`--generic --cases relay-cedar relay-slate relay-amber` in a fresh batch.
+Use its own SHA file and include `--generic` in preparation and reporting.
+`LocalComposition.json` has a separate pinned digest. Each case offers a
+current read, a historical alternative and a second read. The check covers
+the original argument, operation order, output dependencies, placement of a
+prefix or suffix when requested, and exact public return. A transformation
+may be inline or a separate value task. The unchanged-code case requires
+exactly two tasks. Sample values stay outside the model conversation.
 
 The host only exposes in-memory metadata for the tool cases. A tool invocation
 fails the fixture. The checker compares the retained TaskPlan and public
