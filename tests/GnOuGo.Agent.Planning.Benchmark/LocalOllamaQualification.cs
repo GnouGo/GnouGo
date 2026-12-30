@@ -137,7 +137,7 @@ internal static class LocalOllamaQualification
                                     { [name] = current.McpServers[name] });
                             });
                         return new(sp.GetRequiredService<LLMRuntimeOptionsStore>(), sp.GetRequiredService<IKeyVaultRuntimeConfigStore>(),
-                            sp.GetRequiredService<ILoggerFactory>(), mcpClientFactoryOverride: holdout is null ? discovery : LocalGeneralization.Catalog(holdout),
+                            sp.GetRequiredService<ILoggerFactory>(), mcpClientFactoryOverride: holdout is null ? discovery : LocalGeneralization.Catalog(holdout, discovery),
                             defaults: defaults, capture: sp.GetRequiredService<GnOuGo.Agent.Server.Telemetry.LlmTraceCapture>());
                     });
                 });

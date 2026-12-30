@@ -21,10 +21,24 @@ internal static class LocalGeneralization
             c["case"]!.ToString() == scenario && c["prompt"]!.ToString() == prompt);
     }
 
-    internal static IMcpClientFactory Catalog(JsonObject fixture)
+    // The local host checks name availability before creating a session.
+    // Keep that existing read-only lookup outside the model's catalog.
+    private sealed class MetadataOnly(InMemoryMcpClientFactory catalog, ServerLiveDiagnostics.DelegatedPlanningDiscovery host,
+        string fingerprint) : IMcpClientFactory, IMcpSourceConfigurationFingerprint, IAsyncDisposable
+    {
+        public IReadOnlyList<McpServerMetadata> ServerMetadata => catalog.ServerMetadata;
+        public string SourceConfigurationFingerprint(string serverName) => serverName == "isolated"
+            ? fingerprint : host.SourceConfigurationFingerprint(serverName);
+        public Task<IMcpSession> GetClientAsync(string serverName, CancellationToken ct) => serverName == "GnOuGo.Agent.Mcp"
+            ? host.GetClientAsync(serverName, ct) : catalog.GetClientAsync(serverName, ct);
+        public ValueTask DisposeAsync() => host.DisposeAsync();
+    }
+
+    internal static IMcpClientFactory Catalog(JsonObject fixture, ServerLiveDiagnostics.DelegatedPlanningDiscovery host)
     {
         var factory = new InMemoryMcpClientFactory();
-        if (fixture["method"] is null) return factory;
+        var discovery = new MetadataOnly(factory, host, PlanningGraphCompiler.Fingerprint(fixture.ToJsonString()));
+        if (fixture["method"] is null) return discovery;
         var name = fixture["method"]!.ToString();
         var key = fixture["key"]!.ToString();
         var port = fixture["port"]!.ToString();
@@ -51,7 +65,7 @@ internal static class LocalGeneralization
             config.ToolHandlers.Add(method, _ => throw new InvalidOperationException("Metadata inspection only."));
         }
         factory.RegisterServer("isolated", config);
-        return factory;
+        return discovery;
     }
 
     internal static bool Matches(PlanningSession state, JsonObject fixture)
