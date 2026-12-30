@@ -1441,6 +1441,86 @@ public sealed class CompactContractEvidenceFlowTests
     }
 
     [Fact]
+    public async Task MultipleRepairArgumentsInheritOnlyTheExactOriginalSchemaMetadata()
+    {
+        var (state, _) = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        state.Plan = new TaskPlan();
+        state.Plan.Root.Tasks.Add(new()
+        {
+            Id = "observation", Kind = "operation", Operation = "read",
+            Inputs = [new("target", new() { Kind = "string", Text = "A" }),
+                new("unrelated", new() { Kind = "string", Text = "B" })]
+        });
+        var selection = new PlanningRepairContext.Selection(new(state.Plan), ["observation"], ["observation"], ["/root"], []);
+        var compact = Assert.Single(PlanningCompactConstruction.RepairContractEvidence(state, selection))!.AsObject();
+        Assert.Equal(2, compact["selectedInputs"]!.AsArray().Count);
+        foreach (var view in compact["selectedInputs"]!.AsArray().OfType<JsonObject>())
+        {
+            var restored = view.DeepClone().AsObject();
+            foreach (var key in new[] { "id", "version", "hash" }) restored[key] = compact[key]!.DeepClone();
+            if (compact["selectedSchemaView"] is { } instruction) restored["view"] = instruction.DeepClone();
+            foreach (var pair in compact["selectedInputsSharedSchemaMetadata"]!.AsObject())
+                restored[pair.Key] = pair.Value!.DeepClone();
+            var original = PlanningCompactConstruction.LoadContractEvidence(state, "schema:read@v1:" + view["pointer"], false);
+            Assert.True(JsonNode.DeepEquals(original, restored));
+        }
+    }
+
+    [Fact]
+    public void FlatInputDirectoryMustCoverTheExactEditableMappingOnce()
+    {
+        var view = JsonNode.Parse("""
+            {"inputSchema":{"properties":{"a":{},"b":{}},"required":["b"]},"editableInputs":[
+             {"name":"a","pointer":"/input/properties/a","required":false},
+             {"name":"b","pointer":"/input/properties/b","required":true}]}
+            """)!.AsObject();
+        Assert.True(PlanningCompactConstruction.FlatInputDirectory(view));
+        var input = view["editableInputs"]![1]!;
+        input["required"] = false;
+        Assert.False(PlanningCompactConstruction.FlatInputDirectory(view));
+        input["required"] = true;
+        input["pointer"] = "/input/properties/b/properties/nested";
+        Assert.False(PlanningCompactConstruction.FlatInputDirectory(view));
+        view["editableInputs"]![1] = view["editableInputs"]![0]!.DeepClone();
+        Assert.False(PlanningCompactConstruction.FlatInputDirectory(view));
+    }
+
+    [Fact]
+    public async Task DiscoveryCanPageLongUnboundDescriptionsWithoutChangingTheBoundDraft()
+    {
+        var (state, _) = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.OperationIds.Clear();
+        step.Kind = null;
+        step.DiscoveryComplete = false;
+        state.Phase = PlanningCompactConstruction.DiscoveryPurpose;
+        var capability = state.Discovery.Resolved.Single();
+        capability.Description += new string('z', 10500) + " Never include archived values.";
+        const string address = "contract:read@v1";
+        const string description = "description:read@v1:0";
+        var original = PlanningCompactConstruction.LoadContractEvidence(state, address, false)!;
+        state.Construction.Evidence = new JsonObject { [address] = original.DeepClone() };
+        var request = PlanningCompactConstruction.DiscoveryRequest(state);
+        var wire = PlanningModelCalls.PrepareRequest(state, state.Phase, request.Prompt, request.StructuredOutputSchema!.AsObject());
+        var view = Context(request)["evidence"]![address]!;
+        TestContext.Current.TestOutputHelper!.WriteLine($"PAGED input={ModelRequestAdmission.EstimateTokens(wire)}");
+        Assert.InRange(ModelRequestAdmission.EstimateTokens(wire), 1, 6000);
+        Assert.False(view["descriptionComplete"]!.GetValue<bool>());
+        Assert.Equal(description, view["descriptionEvidence"]!.ToString());
+        Assert.Contains(description, request.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+        Assert.True(JsonNode.DeepEquals(original, state.Construction.Evidence[address]));
+        Assert.True(JsonNode.DeepEquals(original["inputSchema"], view["inputSchema"]));
+        Assert.NotNull(PlanningCompactConstruction.LoadContractEvidence(state, description, false)!["next"]);
+        step.Kind = "operation";
+        step.OperationIds.Add(capability.Id);
+        step.DiscoveryComplete = true;
+        state.Phase = PlanningConstruction.DraftPurpose;
+        Assert.Equal(capability.Description, PlanningCompactConstruction.Context(state)["operations"]![0]!["description"]!.ToString());
+    }
+
+    [Fact]
     public async Task ASecondContractInspectionPreservesConstraintsWithoutDuplicateInputMetadata()
     {
         var (state, _) = await Ready();

@@ -171,6 +171,13 @@ internal static partial class PlanningCompactConstruction
                 foreach (var key in new[] { "inputs", "dependencyTaskIds", "inputTaskIds", "operationIds", "schemaPointers", "closeRequirementIds", "outputNames" })
                     if (cursor[key] is JsonArray { Count: 0 }) cursor.Remove(key);
             }
+            if (PlanningSessionCreation.CompactWire(state) && displayed["operations"] is JsonArray operations)
+                foreach (var operation in operations.OfType<JsonObject>().Where(FlatInputDirectory))
+                {
+                    operation.Remove("editableInputs");
+                    if (operation["view"] is JsonValue && operation["omittedOptionalInputs"] is JsonArray)
+                        operation["view"] = "Bind inputSchema properties. Request missing optional branches via omittedOptionalInputs evidence IDs. Output schemas remain retrievable.";
+                }
             if (state.Construction!.Evidence is JsonObject inspected && displayed["interfaces"] is JsonArray interfaces)
                 ShareInspectedContracts(interfaces, inspected);
             initialRequest = null;
@@ -612,6 +619,27 @@ internal static partial class PlanningCompactConstruction
             probe.Remove(key);
             Consider(key, probe);
         }
+        // Discovery can page an unbound contract description. Drafting still
+        // requires its complete normative text. Never page an explicit read.
+        if (overLimit && purpose == DiscoveryPurpose && PlanningSessionCreation.CompactWire(state) &&
+            page["evidence"] is JsonObject evidence)
+            foreach (var (address, value) in evidence)
+            {
+                if (!address.StartsWith("contract:", StringComparison.Ordinal) || value is not JsonObject view ||
+                    view["description"]?.ToString() is not { Length: > 768 } full ||
+                    view["descriptionComplete"] is not null || !ContractEvidenceCurrent(state, address, view)) continue;
+                var original = "description:" + address["contract:".Length..] + ":0";
+                if (state.Construction!.Evidence?.ContainsKey(original) == true ||
+                    state.Construction.EvidenceRequests.Contains(PlanningConstruction.EvidenceBatchFingerprint(state, [original])) ||
+                    full != TaskOperations.Describe(ExactContract(state, view["id"]!.ToString(), view["version"]!.ToString())).Description)
+                    continue;
+                var trial = page.DeepClone().AsObject();
+                var contract = trial["evidence"]![address]!;
+                contract["description"] = BoundedDescription(full, 512);
+                contract["descriptionComplete"] = false;
+                contract["descriptionEvidence"] = original;
+                Consider(address, trial);
+            }
         foreach (var directory in new[] { "describedOperations", "companionOperations" })
             foreach (var (row, index) in (page[directory]?["items"] as JsonArray ?? []).Select((row, index) => (row, index)))
             {

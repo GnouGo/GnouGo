@@ -347,7 +347,7 @@ internal static partial class PlanningCompactConstruction
             var operation = PlanningCapabilityArguments.Editable(capability);
             var identity = ContractIdentity(operation.Id, operation.Version);
             var bound = tasks.SelectMany(task => task.Inputs).Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
-            result.Add((JsonNode)new JsonObject
+            var contract = new JsonObject
             {
                 ["id"] = operation.Id, ["version"] = operation.Version,
                 ["descriptionEvidence"] = "description:" + identity + ":0",
@@ -355,7 +355,13 @@ internal static partial class PlanningCompactConstruction
                 ["selectedInputs"] = new JsonArray(operation.Inputs.Where(port => bound.Contains(port.Name)).Select(port =>
                     (JsonNode)ExactSchemaView(capability, PortPointer("/input", port.Path))).ToArray()),
                 ["outputDirectory"] = "port-page:" + identity + ":/output:0"
-            });
+            };
+            if (PlanningSessionCreation.CompactWire(authority) && contract["selectedInputs"] is JsonArray { Count: > 1 })
+            {
+                contract["hash"] = ContractHash(capability);
+                CompactProducerSchemaMetadata(contract, shareConstraints: true);
+            }
+            result.Add((JsonNode)contract);
         }
         return result;
     }
@@ -614,6 +620,16 @@ internal static partial class PlanningCompactConstruction
         AddResultContract(view, capability, operation, identity);
         return WithCatalogBindings(view, capability);
     }
+
+    // The projected schema already lists all editable ports in a flat
+    // identity mapping. A nested, renamed or catalog-bound port stays explicit.
+    internal static bool FlatInputDirectory(JsonObject page) =>
+        page["inputSchema"] is JsonObject schema && schema["properties"] is JsonObject fields &&
+        page["editableInputs"] is JsonArray ports && ports.Count == fields.Count &&
+        ports.All(row => row is JsonObject { Count: 3 } port && port["name"]?.ToString() is { } name &&
+            fields.ContainsKey(name) && port["pointer"]?.ToString() == PortPointer("/input", [name]) &&
+            port["required"]?.GetValue<bool>() == (schema["required"] as JsonArray ?? []).Any(key => key?.ToString() == name)) &&
+        ports.Select(port => port!["name"]!.ToString()).Distinct(StringComparer.Ordinal).Count() == fields.Count;
 
     private static void AddResultContract(JsonObject view, PlanningCapability capability, PlanningOperation operation, string identity)
     {
