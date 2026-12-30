@@ -59,24 +59,30 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
-    private static LLMRequest SimpleIntent(JsonObject context, string[] sources, bool hasTools)
+    private static LLMRequest SimpleIntent(JsonObject context, (string Id, int Count)[] sources, bool hasTools)
     {
         JsonObject Scalars() => PlanningSchemas.Array(PlanningSchemas.Object(("name", Text(96)),
             ("type", PlanningSchemas.Enum("integer", "number", "boolean", "string"))), 0, 16);
-        // Keep the unnumbered form for worded obligations. A numeric source
-        // has one selection, including its citation, with no free text to copy.
-        var block = sources.Length > 0
-            ? PlanningSchemas.Object(("outputs", Scalars()), ("exactStepsFrom", PlanningSchemas.Nullable(PlanningSchemas.Enum(sources))))
-            : PlanningSchemas.Object(("outputs", Scalars()), ("exactSteps", hasTools ? PlanningSchemas.Type("null") :
-                new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Type("null"), PlanningSchemas.Integer(1, int.MaxValue)) }));
+        // A unique literal already identifies its occurrence in the issued
+        // original. Only repeated numbers need explicit fragment addresses.
+        var numbered = context["sources"]![0]![PlanningSourceFragments.Field] is not null;
+        var count = numbered ? PlanningSchemas.Nullable(PlanningSchemas.Enum([.. sources.Select(s => s.Id)])) :
+            sources.Length > 0 ? PlanningSchemas.Nullable(new JsonObject
+            {
+                ["type"] = "integer", ["enum"] = new JsonArray(sources.Select(s => (JsonNode)JsonValue.Create(s.Count)!).ToArray())
+            }) : hasTools ? PlanningSchemas.Type("null") :
+                new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Type("null"), PlanningSchemas.Integer(1, int.MaxValue)) };
+        var block = PlanningSchemas.Object(("outputs", Scalars()), (numbered ? "exactStepsFrom" : "exactSteps", count));
         var withInputs = PlanningSchemas.Object(("inputs", Scalars()), ("outputs", Scalars()));
         withInputs["properties"]!["inputs"]!["minItems"] = 1;
         var choices = new JsonArray(PlanningSchemas.Object(("singleBlock", block)),
             PlanningSchemas.Object(("parameterizedBlock", withInputs)),
             PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
-        var inputs = sources.Length == 0
+        var inputs = numbered
+            ? "Read fragmentsV1 in order. Each row is [id, exact text]. When the user specifies how many actions to perform and requires each to be recorded, select that number's reference in exactStepsFrom (count@row). Otherwise choose null. The recording requirement can appear elsewhere in the request. A supplied identifier or amount is fixed data. "
+            : sources.Length == 0
             ? "First identify any variable that the caller must supply. Choose parameterizedBlock for that input. Never replace it with an invented value. For external work use exactSteps=null. Use exactSteps only for an explicitly required count of distinct recorded tasks. Otherwise choose null. "
-            : "Read fragmentsV1 in order. Each row is [id, exact text]. When the user specifies how many actions to perform and requires each to be recorded, select that number's reference in exactStepsFrom (count@row). Otherwise choose null. The recording requirement can appear elsewhere in the request. A supplied identifier or amount is fixed data. ";
+            : "When the user specifies how many actions to perform and requires each to be recorded, set exactSteps to that number. The recording requirement can appear elsewhere in the request. Select the total, never the starting position. Otherwise set exactSteps to null. A supplied identifier or amount is fixed data. ";
         return Request(inputs + """
             Choose singleBlock for one self-contained business result with no runtime inputs, including many steps and restrictions on how to achieve that result. The host retains the complete original as objective and acceptance criteria.
             Data volumes, result counts, limits, amounts, identifiers, dates, positions and loop iterations are never task counts. Retain them in the objective. For a count outside this menu or an ambiguous obligation use index.
@@ -163,9 +169,10 @@ internal static partial class PlanningCompactConstruction
                         detailed.StructuredOutputSchema!.AsObject())) <= limit)
                     {
                         var counts = PlanningSourceFragments.CountSources(original[PlanningSourceFragments.Field]!.AsArray())
-                            .Take(33).Select(c => c.Id).ToArray();
+                            .Take(33).ToArray();
                         if (counts.Length > 32 || counts.Length > 0 && !source.Text.Any(char.IsLetter)) return detailed;
-                        if (counts.Length == 0) context["sources"] = new JsonArray(Original(source));
+                        if (counts.DistinctBy(c => c.Count).Count() == counts.Length)
+                            context["sources"] = new JsonArray(Original(source));
                         var simple = SimpleIntent(context, counts, state.Discovery.Sources.Any(source => source.Id != "runtime"));
                         return ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state, IntentPurpose, simple.Prompt,
                             simple.StructuredOutputSchema!.AsObject())) <= limit ? simple : detailed;

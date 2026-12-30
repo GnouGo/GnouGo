@@ -132,7 +132,7 @@ public sealed class CapturedDecisionExecutionTests
         var runtime = new TestRuntime
         {
             Respond = (_, purpose) => purpose == PlanningCompactConstruction.IntentPurpose
-                ? new() { Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"balance","type":"integer"}],"exactStepsFrom":"500@2"}}}""") }
+                ? new() { Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"balance","type":"integer"}],"exactSteps":500}}}""") }
                 : new() { Json = JsonSerializer.SerializeToNode(new { step = new { kind = "contribute", initial = 1,
                     operations = Enumerable.Repeat(new { op = "multiply", operand = 1 }, 8) } }) }
         };
@@ -161,21 +161,32 @@ public sealed class CapturedDecisionExecutionTests
                 var schema = request.StructuredOutputSchema!;
                 var properties = schema["properties"]!["intent"]!["anyOf"]![0]!["properties"]!["singleBlock"]!["properties"]!;
                 Assert.Null(properties["sourceQuote"]);
-                var offered = properties["exactStepsFrom"]!["anyOf"]![0]!["enum"]!.AsArray();
-                var parts = PlanningRepairPatch.RequestContext(request)["sources"]![0]!["fragmentsV1"]!.AsArray();
-                Assert.Equal(source, string.Concat(parts.Select(row => row![1]!.ToString())));
-                var values = offered.Select(option =>
+                var page = PlanningRepairPatch.RequestContext(request)["sources"]![0]!;
+                var expected = JsonSerializer.Deserialize<int[]>(domain)!;
+                var numbered = expected.Distinct().Count() != expected.Length;
+                var field = numbered ? "exactStepsFrom" : "exactSteps";
+                var offered = properties[field]!["anyOf"]![0]!["enum"]!.AsArray();
+                if (numbered)
                 {
-                    var pair = option!.ToString().Split('@');
-                    var fragment = parts[int.Parse(pair[1], System.Globalization.CultureInfo.InvariantCulture) - 1]!;
-                    Assert.Equal(pair[0], fragment[1]!.ToString().Trim());
-                    return int.Parse(pair[0], System.Globalization.CultureInfo.InvariantCulture);
-                });
-                Assert.Equal(domain, JsonSerializer.Serialize(values));
-                Assert.Empty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse(
-                    """{"intent":{"singleBlock":{"outputs":[],"exactStepsFrom":null}}}"""), schema));
-                Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse(
-                    """{"intent":{"singleBlock":{"outputs":[],"exactStepsFrom":"31@999"}}}"""), schema));
+                    var parts = page["fragmentsV1"]!.AsArray();
+                    Assert.Equal(source, string.Concat(parts.Select(row => row![1]!.ToString())));
+                    Assert.Equal(expected, offered.Select(option =>
+                    {
+                        var pair = option!.ToString().Split('@');
+                        var fragment = parts[int.Parse(pair[1], System.Globalization.CultureInfo.InvariantCulture) - 1]!;
+                        Assert.Equal(pair[0], fragment[1]!.ToString().Trim());
+                        return int.Parse(pair[0], System.Globalization.CultureInfo.InvariantCulture);
+                    }));
+                }
+                else
+                {
+                    Assert.Equal(source, page["text"]!.ToString());
+                    Assert.Equal(domain, offered.ToJsonString());
+                }
+                JsonObject Answer(JsonNode? value) => new() { ["intent"] = new JsonObject
+                    { ["singleBlock"] = new JsonObject { ["outputs"] = new JsonArray(), [field] = value } } };
+                Assert.Empty(PlanningModelCalls.ValidateResponseFindings(Answer(null), schema));
+                Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(Answer(numbered ? "31@999" : JsonValue.Create(999)), schema));
                 return new() { Json = JsonNode.Parse("""{"intent":{"index":"detailed_interface"}}""") };
             }
         };
@@ -430,7 +441,7 @@ public sealed class CapturedDecisionExecutionTests
         var state = Capture(prompt);
         var runtime = new TestRuntime { Respond = (_, _) => new()
         {
-            Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"amount","type":"integer"}],"exactStepsFrom":null}}}""")
+            Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"amount","type":"integer"}],"exactSteps":null}}}""")
         } };
         state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
         var block = PlanningCompactConstruction.CurrentBlock(state)!;
@@ -459,8 +470,7 @@ public sealed class CapturedDecisionExecutionTests
             maximum = Math.Max(tokens, maximum);
             if (purpose == PlanningCompactConstruction.IntentPurpose)
                 return new() { Json = JsonSerializer.SerializeToNode(new { intent = new { singleBlock = new { outputs = new[] { new { name = "balance", type = text ? "string" : "integer" } },
-                    exactStepsFrom = schema["properties"]!["intent"]!["anyOf"]![0]!["properties"]!["singleBlock"]!["properties"]!
-                        ["exactStepsFrom"]!["anyOf"]![0]!["enum"]!.AsArray().Last()!.ToString() } } }) };
+                    exactSteps = count } } }) };
             if (purpose == PlanningConstruction.DraftPurpose)
             {
                 var page = PlanningRepairPatch.RequestContext(request);
