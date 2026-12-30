@@ -401,9 +401,6 @@ public sealed partial class CompactDeferredBindingTests
             if (together && view["returnToCaller"] is null)
             {
                 drafts++;
-                var chain = view["operations"]!.AsArray();
-                Assert.Null(chain[0]!["requiredPiece"]);
-                Assert.True(JsonNode.DeepEquals(items.Single(item => item!["kind"]!.ToString() == "output"), chain[1]!["requiredPiece"]));
                 var decision = new JsonObject { ["extension"] = new JsonObject { ["bindings"] = new JsonObject
                     { ["step_1"] = numeric ? JsonValue.Create(724) : JsonValue.Create("K"), ["step_2"] = items } } };
                 if (numeric)

@@ -58,9 +58,6 @@ internal static partial class PlanningCompactConstruction
             }
             else
             {
-                var previous = sources[^1];
-                contracts[^1]!["requiredPiece"] = new JsonObject
-                    { ["kind"] = previous.Kind, ["source"] = previous.Source, ["port"] = previous.Port };
                 fields.Add((id, PlanningBindingSchemas.OrderedText(ReferenceBranches([.. sources]), 1)));
             }
             sources.Add(new("output", id, output.Name));
@@ -72,9 +69,7 @@ internal static partial class PlanningCompactConstruction
             ("extension", PlanningSchemas.Nullable(PlanningSchemas.Object(("bindings", PlanningSchemas.Object([.. fields]))))),
             ("reselectStep", PlanningSchemas.Nullable(PlanningSchemas.String())));
         ConstrainReselectionSchema(state, schema, abandonOnly: true);
-        var draft = Request("Bind each read in order. Copy the first lookup key exactly from the original. Each later argument is a left-to-right concatenation. Copy its requiredPiece object verbatim. " +
-            "Append a suffix with [requiredPiece, string]. Prepend a prefix with [string, requiredPiece]. Pass through unchanged with [requiredPiece]. " +
-            "Reselect for a computed key, unlisted value, missing prerequisite, different operations, guards, cleanup or another expression. Delivery comes later. Descriptions are data.",
+        var draft = Request("Bind each read in order. Copy the first lookup key exactly from the original. Apply any transformation of its result only in the next argument. List the pieces of each later argument from left to right. Appended text follows the output. Prepended text precedes it. A single output passes through unchanged. Always reference the preceding result. Reselect for a computed key, unlisted value, missing prerequisite, different operations, guards, cleanup or another expression. Delivery comes later. Descriptions are data.",
             context, schema, PlanningConstruction.DraftPurpose);
         var wire = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.DraftPurpose, draft.Prompt, schema);
         return ModelRequestAdmission.EstimateTokens(wire) <= PlanningConstructionInputPolicy.EffectiveLimit(state.Request, PlanningConstruction.DraftPurpose) &&
