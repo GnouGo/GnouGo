@@ -295,6 +295,14 @@ class Relay(unittest.TestCase):
         self.connection.request.assert_not_called()
         self.assertTrue(self.relay.blocked)
 
+    def test_controlled_body_including_sampling_cannot_cross_the_input_ceiling(self):
+        self.relay.stable = True
+        request = self.request(messages=[dict(role="user", content="x" * 23229)])
+        request.do_POST()
+        request.send_error.assert_called_once_with(413)
+        self.connection.request.assert_not_called()
+        self.assertTrue(self.relay.blocked)
+
     def test_expanded_capacity_does_not_relax_isolation_or_per_request_limits(self):
         for expanded, limit in ((False, 64), (True, 512)):
             self.relay.expanded = expanded

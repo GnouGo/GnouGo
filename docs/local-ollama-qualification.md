@@ -152,12 +152,17 @@ further work. Never reuse trial directories or replay uncertain attempts.
 
 ### Measuring repeatability
 
+The [controlled Mac comparison](evidence/planner-convergence/mac-stability.md)
+includes the five-repetition results, two rejected draft changes, interrupted
+stream accounting and the calibration split.
+
 Use `--stable` to repeat every selected condition five times in fresh sessions.
 The relay sets only native `options.temperature=0` and `options.seed=42`
 after host admission. A conflicting option or a change to the decoded payload
 beyond those two fields stops dispatch. The relay retains both body hashes
 privately. The host still estimates the complete issued request, including the
-schema. The local sampling override is outside that measurement. No production
+schema. The relay separately applies the same byte formula to the native
+body including sampling and rejects estimates above 7,999. No production
 sampling, request policy, phase ceiling or monetary reservation changes.
 
 Use the same driver, probes, fixtures, reasoning profile and start modes with

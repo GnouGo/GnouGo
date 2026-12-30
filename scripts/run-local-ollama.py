@@ -97,7 +97,9 @@ class Observer(BaseHTTPRequestHandler):
             payload = json.dumps(body, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
             if json.loads(payload, parse_float=Decimal) != expected:
                 return self.send_error(403)
-            if len(payload) >= 1000000:
+            # The host already admitted the full original request. Apply its
+            # byte estimator again to the native body including the overlay.
+            if (len(payload) + 2) // 3 + 256 > 7999:
                 return self.send_error(413)
         call = dict(stage="planning", sha256=hashlib.sha256(payload).hexdigest(),
                     admittedSha256=admitted_hash,
