@@ -12,10 +12,14 @@ internal static class LocalGeneralization
 {
     internal static JsonObject? Select(string root, string scenario, string prompt)
     {
-        if (!scenario.StartsWith("source-", StringComparison.Ordinal) && !scenario.StartsWith("text-", StringComparison.Ordinal))
+        var composition = scenario.StartsWith("relay-", StringComparison.Ordinal);
+        if (!composition && !scenario.StartsWith("source-", StringComparison.Ordinal) && !scenario.StartsWith("text-", StringComparison.Ordinal))
             return null;
-        var bytes = File.ReadAllBytes(Path.Combine(root, "tests", "GnOuGo.Agent.Planning.Benchmark", "LocalGeneralization.json"));
-        if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != "334878bc61d94e6fc3a98df9a791cfbcd7346899c59d2cd86ad3dc698ef69df2")
+        var bytes = File.ReadAllBytes(Path.Combine(root, "tests", "GnOuGo.Agent.Planning.Benchmark",
+            composition ? "LocalComposition.json" : "LocalGeneralization.json"));
+        var digest = composition ? "d720102b52beac195f5ca273ebd6aa60ca1a2dbf1d4bc4e7c76ccff792ea0259" :
+            "334878bc61d94e6fc3a98df9a791cfbcd7346899c59d2cd86ad3dc698ef69df2";
+        if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != digest)
             throw new InvalidOperationException("The frozen holdouts changed.");
         return JsonNode.Parse(bytes)!.AsArray().OfType<JsonObject>().Single(c =>
             c["case"]!.ToString() == scenario && c["prompt"]!.ToString() == prompt);
@@ -38,6 +42,25 @@ internal static class LocalGeneralization
     {
         var factory = new InMemoryMcpClientFactory();
         var discovery = new MetadataOnly(factory, host, PlanningGraphCompiler.Fingerprint(fixture.ToJsonString()));
+        if (fixture["order"] is JsonArray order)
+        {
+            var service = new MockMcpServerConfig { Description = fixture["source"]!.ToString() };
+            foreach (var role in order)
+            {
+                var fields = fixture[role!.ToString()]!.AsArray();
+                var method = fields[0]!.ToString();
+                service.Tools.Add(new()
+                {
+                    Name = method, Description = fields[1]!.ToString(), EffectKind = "read",
+                    InputSchema = Field(fields[2]!.ToString(), role.ToString() != "second" &&
+                        fixture["argument"]!.GetValueKind() == JsonValueKind.Number ? "integer" : "string"),
+                    OutputSchema = Field(fields[3]!.ToString(), "string")
+                });
+                service.ToolHandlers.Add(method, _ => throw new InvalidOperationException("Metadata inspection only."));
+            }
+            factory.RegisterServer("isolated", service);
+            return discovery;
+        }
         if (fixture["method"] is null) return discovery;
         var name = fixture["method"]!.ToString();
         var key = fixture["key"]!.ToString();
@@ -81,10 +104,53 @@ internal static class LocalGeneralization
         PlanningArtifactApproval.Verify(state);
         var tasks = plan.Root.Tasks;
         var suffixes = fixture["suffixes"] as JsonArray;
-        if (tasks.Count != (suffixes?.Count ?? 1)) return false;
+        var composition = fixture["order"] is not null;
+        if (composition ? tasks.Count is not (2 or 3) : tasks.Count != (suffixes?.Count ?? 1)) return false;
         var expected = new TaskPlan();
         TaskValue? previous = null;
-        if (suffixes is null)
+        if (composition)
+        {
+            var argument = fixture["argument"]!;
+            previous = argument.GetValueKind() == JsonValueKind.Number
+                ? new() { Kind = "number", NumberToken = argument.DeepClone() }
+                : new() { Kind = "string", Text = argument.ToString() };
+            foreach (var role in new[] { "first", "second" })
+            {
+                var fields = fixture[role]!.AsArray();
+                var tool = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved).FirstOrDefault(c =>
+                    c.Server == "isolated" && c.Method == fields[0]!.ToString() && c.EffectKind == "read");
+                if (tool is null) return false;
+                var task = tasks[expected.Root.Tasks.Count];
+                expected.Root.Tasks.Add(new()
+                {
+                    Id = task.Id, Kind = "operation", Operation = TaskOperations.Id(tool), Objective = task.Objective,
+                    Inputs = [new(fields[2]!.ToString(), previous)],
+                    DependsOn = task.DependsOn.Count == 0 || role == "first" ? [] : [tasks[^2].Id]
+                });
+                previous = new() { Kind = "output", Source = task.Id, Port = fields[3]!.ToString() };
+                if (role != "first") continue;
+                if ((fixture["prefix"] ?? fixture["suffix"]) is not { } affix)
+                {
+                    if (tasks.Count != 2) return false;
+                    continue;
+                }
+                var literal = new TaskValue { Kind = "string", Text = affix.ToString() };
+                previous = new() { Kind = "string_operation", Text = "concat",
+                    Items = fixture["prefix"] is null ? [previous, literal] : [literal, previous] };
+                if (tasks.Count == 3)
+                {
+                    var middle = tasks[1];
+                    if (middle.Outputs is not [var result]) return false;
+                    expected.Root.Tasks.Add(new()
+                    {
+                        Id = middle.Id, Kind = "value", Objective = middle.Objective, PreserveStep = middle.PreserveStep,
+                        Outputs = [new(result.Name, previous)], DependsOn = middle.DependsOn.Count == 0 ? [] : [task.Id]
+                    });
+                    previous = new() { Kind = "output", Source = middle.Id, Port = result.Name };
+                }
+            }
+        }
+        else if (suffixes is null)
         {
             var capability = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
                 .FirstOrDefault(c => c.Server == "isolated" && c.Method == fixture["method"]!.ToString() && c.EffectKind == "read");
@@ -121,6 +187,10 @@ internal static class LocalGeneralization
                 JsonSerializer.SerializeToNode(plan.Root, PlanningJsonContext.Default.TaskScope))) return false;
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml));
         var workflow = document.Workflows[document.Entrypoint!];
+        if (composition)
+            return document.Workflows.Count == 1 && workflow.Finally.Count == 0 &&
+                workflow.Steps.Count(s => s.Type == "mcp.call") == 2 &&
+                workflow.Steps.All(s => s.Type is "mcp.call" or "set") && workflow.Steps.Count <= tasks.Count;
         return document.Workflows.Count == 1 && workflow.Finally.Count == 0 && workflow.Steps.Count == tasks.Count &&
             workflow.Steps.All(s => s.Type == (suffixes is null ? "mcp.call" : "set"));
     }

@@ -58,7 +58,9 @@ class ContentFreeComparison(unittest.TestCase):
         prepare = runner["prepare"]
         baseline = prepare["manifest"]()
         holdouts = prepare["manifest"](True)
-        self.assertEqual((44, 16), (len(baseline["runOrder"]), len(holdouts["runOrder"])))
+        previous = [r for r in holdouts["runOrder"] if not r["case"].startswith("relay-")]
+        self.assertEqual((44, 16), (len(baseline["runOrder"]), len(previous)))
+        self.assertEqual(12, len(holdouts["runOrder"]) - len(previous))
         self.assertTrue({c["case"] for c in baseline["cases"]}.isdisjoint(c["case"] for c in holdouts["cases"]))
         for case in holdouts["cases"]:
             record = dict(caseHash=case["caseHash"], promptHash=case["templateSha256"], calls=[], executionCalls=0,
