@@ -10,6 +10,13 @@ a new revision. For example, use
 with a fresh results directory. Compare matched cases and identify projection
 probes separately from executed workflows.
 
+The [generic contribution qualification](evidence/planner-convergence/mac-generic.md)
+also checks two frozen catalog seeds at eight lengths. Run the separate
+`UnfamiliarCatalogs` and `CapturedDecisionExecutionTests` filters to reproduce
+the simulated reader traces and typed step traces. The former begins with
+resolved metadata. The [local-only holdouts](local-ollama-qualification.md#frozen-planning-only-holdouts)
+start with a fresh session and exercise actual model decisions.
+
 ## Previous offline qualification
 
 The [Apple Silicon report](evidence/planner-convergence/mac-offline.md) records the 7,999-token ceiling,

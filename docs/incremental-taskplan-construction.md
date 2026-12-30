@@ -11,8 +11,14 @@ call uses its actual issued schema, source version, evidence map and receipt.
   `singleBlock` can declare the required scalar returns and an explicit
   count of individually recorded operations. For one to 32 distinct positive
   integer literals the count menu contains every such value in source order
-  and null. Only the model decides what the numbers mean. Other sources keep
-  the general positive integer field. `parameterizedBlock` declares required
+  and null. The host never fills in a count from a number in the request.
+  Quantities, limits, identifiers, dates and iterations stay in the objective.
+  The model decides whether the user also asked for separately recorded tasks.
+  If external tools are already visible at intent and there is no standalone
+  candidate, the short form offers only null. Discovery can happen later.
+  Use detailed indexing for a worded count or an ambiguity. For other local
+  sources the general positive integer field remains available.
+  `parameterizedBlock` declares required
   runtime inputs separately. `index` opens detailed grouping, parameter
   declarations and clarification. The host keeps the exact source.
 * During selection without prior results, `originals` associates a short
@@ -43,7 +49,11 @@ call uses its actual issued schema, source version, evidence map and receipt.
   In small directories the binding menu lists known IDs and unambiguous aliases.
   `operation` selects one producer. `compose` groups operations that must be
   drafted together. Both bind the same operation cursor. Retained inspections
-  remain addressable. Contract descriptions and constraints are mandatory.
+  remain addressable. Trimming the alias menu also removes its short names
+  from the binding choices. An unbound contract that exceeds discovery capacity
+  can show an explicitly incomplete description with a versioned link. Binding
+  still requires the complete normative description and contract constraints.
+  A selected contract too large for admission stops before dispatch.
   A binding omits fixed null fields for groups and scope closure. Group and
   close choices remain explicit when available. Inspecting an MCP contract
   opens the binding menu before argument authoring.
@@ -56,16 +66,36 @@ call uses its actual issued schema, source version, evidence map and receipt.
   For object imports the `fields` choice starts with an offered `from` binding
   and lists the nonempty `path` in access order, up to the 32-level producer
   schema bound. The host expands it into ordinary nested `field` values before
-  validation or resumption. Earlier recursive selections still decode.
+  validation or resumption. A small, fully enumerable set of field names
+  constrains the path grammar. The compiler checks the actual path and guards.
+  Broad or unresolved interfaces retain the general field syntax. Earlier
+  recursive selections still decode. A nominated public result does not force
+  the selected invocation to deliver it. The model can bind its arguments and
+  defer delivery to a later contribution. Flat editable input directories can
+  share their schema only when names, pointers and requiredness all agree.
   Invocation decisions omit unrelated operations and changing journal
   statistics. The journal keeps the complete attempt and accounting history.
   Optional branches remain selectable through schema evidence. Reselection
   allows prerequisites, controls and cleanup to use the ordinary grammar.
-* A declared local sequence with one numeric result, no caller inputs and no
-  external capability source can use ordered binary operations. The model
-  supplies the initial literal, every operation and operand. Historical
-  responses retain their original completion field where issued. The host
-  assigns IDs and predecessor ports and checks the declared length of each
+* Once a read has been accepted, the next contribution may explicitly return
+  one of its visible, required result ports unchanged. This bounded offer
+  requires a closable root, a single outstanding scalar result and a small
+  flat read-only plan. Each offered source and port must be available in
+  scope and compatible with the declaration. Equal types leave the semantic
+  choice to the model. The host checks the original, accepted declarations,
+  contract versions, hashes, permissions and current choices again before
+  proposing the export. A successful choice creates a closure candidate and
+  requires global review. It adds no invocation. Navigation reopens the
+  full implementation choices for remaining work.
+* A declared local sequence with a single required non-null number, integer
+  or string result, no caller inputs and no external capability source can
+  use ordered binary operations. Arithmetic and string concatenation share
+  this decision. The model explicitly chooses the fold and supplies the
+  initial literal, every operation and operand. This is the only reason
+  to connect consecutive entries. Other dependencies require explicit
+  references. Historical responses retain their original completion field
+  where issued. The host assigns IDs and predecessor ports and checks the
+  declared length of each
   bounded contribution. `navigate` reopens the ordinary implementation choices.
   Each such TaskPlan value carries `preserveStep`, so compilation retains a
   separate recorded result even at a terminal return. This uses the same
@@ -85,19 +115,26 @@ checks composition with the linked prior receipts. Projection equality and
 dependency checks govern reuse after an edit. These reviews cannot establish
 that the workflow ran.
 
-For an unconditional chain, the host verifies unique declarations, a
-literal start, each immediately preceding result port and the actual final
-caller binding. The same alias identifies the return producer throughout
+Every paged global decision identifies its assigned actions separately from
+supporting evidence. A packed string literal carries a type tag so a value
+equal to a producer alias remains a literal. For an unconditional chain,
+the host verifies unique declarations, a literal start,
+each immediately preceding result port and the actual final caller binding. The same alias identifies the return producer throughout
 the review. Reviewers still compare the initial value, each operation and
 operand, behavior and delivery with the original. Each new review read
 selects one address. The full follow-up must pass admission before the
 requested evidence is committed.
 
-A local correction of a recorded calculation keeps the immediate producer,
-edited task, consumers and their positions. The first expression menu can
-bind a numeric operand or result port. Reading evidence reopens the wider
-grammar. The authority hash always covers the original slots. Changing a
-displayed neighbor requires its own authorized slot.
+A local correction keeps the edited task and its immediate context. The
+host uses TaskPlan dependencies to locate consumers and declaration order
+to report positions, even for opaque IDs. The recorded expression menu can
+bind a typed operand or result port. Multiple arguments of the same operation
+can share identical schema metadata under the exact version and contract hash.
+The host can also share verbatim source text in an inspected requirement
+with the same ID and source coordinates. It restores the text and the
+descriptor versions when replaying the issued request. Reading evidence
+reopens the wider grammar. The authority hash always covers the original
+slots. Changing a displayed neighbor requires its own authorized slot.
 
 ## Authoring from an active business block
 

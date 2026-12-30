@@ -2,6 +2,9 @@
 
 ## Current evidence
 
+The [generic contribution measurements](evidence/planner-convergence/mac-generic.md)
+include both Qwen deployments, the ordinary and expanded arithmetic matrices,
+and a separate bilingual planning-only campaign.
 See the [incremental follow-up](evidence/planner-convergence/mac-incremental.md)
 for planning, execution and independent checks. See the [original local planning measurements](evidence/planner-convergence/mac-ollama.md)
 for the authorized run, model identities, native controls, planning outcomes and
@@ -208,6 +211,27 @@ qualification host and relay limits of 512 calls and 5,000 graph nodes.
 Ordinary trials retain 64 calls and 300 nodes. Both use the same per-request
 admission, financial checks and model confinement. A refused request counts
 as a failed trial even if its proposed payload never reached the provider.
+
+## Frozen planning-only holdouts
+
+After the same local-only native checks, use a fresh private batch in the
+campaign directory. Keep the same clean Release build throughout. The manifest
+and fixture digests are independent of the historical 44 rows.
+
+```sh
+git rev-parse HEAD > "$q/holdouts.sha"
+"$q/venv/bin/python" scripts/run-local-ollama.py "$q/holdouts" --generic \
+  --cases text-copper text-indigo source-mica source-ochre
+python3 scripts/prepare-local-ollama.py --generic --records "$q/holdouts/records.jsonl" > "$q/holdouts.json"
+python3 scripts/report-local-ollama.py "$q" holdouts --generic --measured --output "$q/holdouts.csv"
+```
+
+The host only exposes in-memory metadata for the tool cases. A tool invocation
+fails the fixture. The checker compares the retained TaskPlan and public
+interface to the frozen request, verifies the artifact and checks the compiled
+workflow shape. `independentPlanCheck` is separate from execution verification.
+These cases cannot use `--verify`, expanded capacity or phased reasoning.
+Preserve incomplete attempts and apply the same uncertain-delivery rule.
 
 ## Score local evidence
 
