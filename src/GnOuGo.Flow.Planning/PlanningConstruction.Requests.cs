@@ -120,6 +120,15 @@ internal static partial class PlanningConstruction
                     if (step.Inputs is not [var source] || !JsonNode.DeepEquals(observed,
                         PlanningJsonTransport.TaskPlanPart(Node(source, PlanningJsonContext.Default.TaskValue))))
                         throw new PlanningConflictException("The selected producer changed after the argument was issued.");
+                    // The producer and consumer were issued together. A stable
+                    // task ID and output type cannot attest a changed contract.
+                    var producers = (issuedContext["interfaces"] as JsonArray ?? [])
+                        .SelectMany(row => row?["producers"] as JsonArray ?? [])
+                        .Where(row => row?["id"]?.ToString() == source.Source).ToArray();
+                    if (producers is not [JsonObject producer] || producer["contract"] is not JsonObject original ||
+                        state.Plan?.Root.Tasks.Find(task => task.Id == source.Source)?.Operation is not { } producerId ||
+                        !PlanningCompactConstruction.MatchesIssuedOperation(state, producerId, original))
+                        throw new PlanningConflictException("The selected producer contract changed after the argument was issued.");
                     if (!JsonNode.DeepEquals(value, observed) &&
                         value?["items"]?.AsArray().Any(item => JsonNode.DeepEquals(item, observed)) != true)
                         Fail("CONSTRUCTION_STEP_INPUT_INVALID", "/extension/arguments", "Use the selected producer or reselect this invocation.");

@@ -33,6 +33,7 @@ public sealed partial class CompactDeferredBindingTests
         var request = PlanningCompactConstruction.OfferContribution(state, null, PlanningCompactConstruction.ImplementationPurpose);
         var page = OriginalContext(request);
         Assert.Equal("display", page["returnToCaller"]?.ToString());
+        Assert.Equal(1, page["readFlow"]!["invocations"]!.GetValue<int>());
         var action = new JsonObject { ["kind"] = "contribute", ["returnValue"] = new JsonObject
             { ["kind"] = "output", ["source"] = "observation", ["port"] = "current" } };
         var response = new JsonObject { ["step"] = action };
@@ -50,6 +51,16 @@ public sealed partial class CompactDeferredBindingTests
         drifted.Catalog!.Capabilities.Single().Description += " This record changed.";
         drifted.Discovery.Resolved.Single().Description = drifted.Catalog.Capabilities.Single().Description;
         Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ReadContribution(drifted, request, action));
+        var altered = page.DeepClone().AsObject();
+        altered["readFlow"]!["invocations"] = 2;
+        var issued = new LLMRequest { Prompt = "Review\n" + altered.ToJsonString() };
+        Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ReadContribution(state, issued, action));
+        // Historical issued views kept the operation objective and had no link index.
+        altered.Remove("readFlow");
+        altered["accepted"]!["root"]!["tasks"]![0]!["objective"] = "Read the record.";
+        issued.Prompt = "Review\n" + altered.ToJsonString();
+        Assert.Equal("current", Assert.Single(PlanningCompactConstruction.ReadContribution(PlannerFixture.Clone(state), issued, action)
+            .Proposal.Extension!.Outputs).Value.Port);
         var forged = action.DeepClone();
         forged["returnValue"]!["source"] = "elsewhere";
         Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ReadContribution(state, request, forged));
@@ -75,6 +86,34 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Equal("observation", binding.Value.Source);
         Assert.Equal("current", binding.Value.Port);
         PlanningArtifactApproval.Verify(state);
+    }
+
+    [Fact]
+    public void ReadLinksFollowActualExpressionsAndExportsEvenWhenTypesAndObjectivesAgree()
+    {
+        var source = new TaskValue { Kind = "output", Source = "current", Port = "label" };
+        var plan = new TaskPlan();
+        plan.Root.Tasks.Add(new() { Id = "past", Operation = "history", Objective = "Return the current label" });
+        plan.Root.Tasks.Add(new() { Id = "current", Operation = "lookup", Objective = "Return the current label" });
+        plan.Root.Tasks.Add(new() { Id = "route", Operation = "route", DependsOn = ["past"],
+            Inputs = [new("path", new() { Kind = "string_operation", Text = "concat",
+                Items = [new() { Kind = "string", Text = "past" }, source] })] });
+        plan.Root.Outputs = [new("destination", new() { Kind = "output", Source = "route", Port = "label" })];
+        var first = PlanningBusinessProjection.ReadFlow(plan);
+        Assert.Equal("current", Assert.Single(first["argumentLinks"]!.AsArray())!["source"]!.ToString());
+        Assert.Equal("route", Assert.Single(first["returnLinks"]!.AsArray())!["source"]!.ToString());
+        source.Source = "past";
+        plan.Root.Outputs[0].Value.Source = "current";
+        var changed = PlanningBusinessProjection.ReadFlow(plan);
+        Assert.Equal("past", Assert.Single(changed["argumentLinks"]!.AsArray())!["source"]!.ToString());
+        Assert.Equal("current", Assert.Single(changed["returnLinks"]!.AsArray())!["source"]!.ToString());
+        plan.Root.Tasks.Add(new() { Id = "repeat", Operation = "route", Inputs = [new("path", source)] });
+        var repeated = PlanningBusinessProjection.ReadFlow(plan);
+        Assert.Equal(4, repeated["invocations"]!.GetValue<int>());
+        Assert.Equal(["route", "repeat"], repeated["argumentLinks"]!.AsArray().Select(link => link!["consumer"]!.ToString()));
+        plan.Root.Tasks[2].Inputs[0].Value.Items.RemoveAt(1);
+        Assert.Equal("repeat", Assert.Single(PlanningBusinessProjection.ReadFlow(plan)["argumentLinks"]!.AsArray())!["consumer"]!.ToString());
+        Assert.Equal("current", Assert.Single(first["argumentLinks"]!.AsArray())!["source"]!.ToString());
     }
 
     [Fact]

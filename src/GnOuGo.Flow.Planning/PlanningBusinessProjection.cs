@@ -422,6 +422,36 @@ internal static class PlanningBusinessProjection
         };
     }
 
+    // Port uses are facts about expressions, independent of task labels,
+    // type compatibility and declaration order. Leave guards, ordering and
+    // transformations in the complete task view beside this navigation index.
+    internal static JsonObject ReadFlow(TaskPlan plan)
+    {
+        var arguments = new JsonArray();
+        var returns = new JsonArray();
+        foreach (var task in plan.Root.Tasks)
+            foreach (var input in task.Inputs)
+                AddLinks(arguments, input, task.Id);
+        foreach (var output in plan.Root.Outputs) AddLinks(returns, output, null);
+        return new() { ["invocations"] = plan.Root.Tasks.Count, ["argumentLinks"] = arguments, ["returnLinks"] = returns };
+
+        static void AddLinks(JsonArray links, TaskOutput binding, string? consumer)
+        {
+            foreach (var value in TaskPlanCompiler.Values(binding.Value))
+            {
+                if (value is not { Kind: "output", Source: { } source }) continue;
+                var link = new JsonObject { ["source"] = source, ["port"] = value.Port };
+                if (consumer is null) link["output"] = binding.Name;
+                else
+                {
+                    link["consumer"] = consumer;
+                    link["argument"] = binding.Name;
+                }
+                links.Add((JsonNode)link);
+            }
+        }
+    }
+
     private static JsonObject Action(PlanTask task, string scope, ILookup<string, string?> consumed, ILookup<string, PlanningCapability> contracts)
     {
         var result = new JsonObject { ["id"] = task.Id, ["kind"] = task.Kind, ["scope"] = scope, ["evidence"] = "task:" + task.Id };

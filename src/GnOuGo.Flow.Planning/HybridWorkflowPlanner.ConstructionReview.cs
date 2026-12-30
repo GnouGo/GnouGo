@@ -27,7 +27,7 @@ public sealed partial class HybridWorkflowPlanner
         // Present the factual comparison before the disposition on recorded
         // sequences. All verdicts still require the same reason and domains.
         JsonObject Verdict(string name, params (string, JsonObject)[] fields) =>
-            context["recordedSequence"] is not null
+            context["recordedSequence"] is not null || context["readFlow"] is not null
                 ? PlanningSchemas.Object([("reason", Reason()), ("verdict", PlanningSchemas.Enum(name)), .. fields])
                 : PlanningSchemas.Object([("verdict", PlanningSchemas.Enum(name)), ("reason", Reason()), .. fields]);
         var decisions = new JsonArray(Verdict("ok"));
@@ -95,6 +95,20 @@ public sealed partial class HybridWorkflowPlanner
         for (var take = batch; ; take = Math.Max(1, take / 2))
         {
             var context = PlanningBusinessProjection.Build(state, global, offset, take, prior, outstanding, symbols);
+            // The whole unpaged read plan is visible. Add a reverse index only
+            // when the complete issued request fits. Prior receipts and pending
+            // reviews keep their own frozen contexts.
+            if (global && PlanningSessionCreation.CompactWire(state) && context["verification"] is null &&
+                candidate.Plan is { Root: { Tasks.Count: > 0, Always.Count: 0, Outputs.Count: > 0 }, Groups.Count: 0, Choices.Count: 0 } plan &&
+                context["actions"] is JsonArray reads && reads.Count == plan.Root.Tasks.Count &&
+                reads.All(a => a?["kind"]?.ToString() == "operation" && a["effect"]?.ToString() == "read"))
+            {
+                context["readFlow"] = PlanningBusinessProjection.ReadFlow(plan);
+                var linked = ReviewRequest(state, global, context);
+                var wire = PlanningModelCalls.PrepareRequest(state, purpose, linked.Request.Prompt, linked.Request.StructuredOutputSchema!.AsObject());
+                if (ModelRequestAdmission.EstimateTokens(wire) <= limit) return linked;
+                context.Remove("readFlow");
+            }
             var proposal = ReviewRequest(state, global, context);
             if (take == 1 || context["actions"]!.AsArray().Count <= 1)
                 return proposal;
@@ -162,6 +176,8 @@ public sealed partial class HybridWorkflowPlanner
             var total = facts["distinctTasks"]!.GetValue<int>();
             instructions += $"\nPositions run from 1 through {total} inclusive. The initial literal is the left operand in position 1. It exists before the operation executes. A position variable can be evaluated at its fixed position. Compare the observed operands to the rule at each assigned position. Give the factual comparison first, then your verdict.";
         }
+        if (context["readFlow"] is not null)
+            instructions += "\nStart your reason with the actual returned port and what its contract provides. Trace readFlow.returnLinks back through argumentLinks. Verify each required read, argument, transformation order, and any missing or repeated invocation against the original. Only actions execute. Discovery, completion claims and renaming an intermediate port cannot perform another lookup. Use needs_change for a missing consumer or a return with the wrong meaning.";
         if (context["claims"]?["completeBlock"]?.GetValue<bool>() == true)
             instructions += "\nThe candidate claims this entire business block is complete. Trace each of its success criteria on the applicable paths. " +
                 "Use needs_change when a required effect or caller return belonging to this block is deferred to an open scope. " +

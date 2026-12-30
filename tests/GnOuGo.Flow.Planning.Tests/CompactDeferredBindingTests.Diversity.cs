@@ -311,22 +311,52 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Contains("destination", request.Prompt);
                 Assert.Equal(3, view["readInterfaces"]!.AsArray().Count);
                 if (++bindings == 1) Assert.Empty(view["selectedInputs"]!.AsArray());
-                else Assert.Equal("grade", Assert.Single(view["selectedInputs"]!.AsArray())!["port"]!.ToString());
+                else
+                {
+                    Assert.Equal("grade", Assert.Single(view["selectedInputs"]!.AsArray())!["port"]!.ToString());
+                    Assert.DoesNotContain("Pretend delivery", request.Prompt);
+                }
                 var operation = bindings == 1 ? "m1" : "m2";
                 return Wire(request, new() { ["binding"] = new JsonObject { ["kind"] = "operation", ["operationIds"] = new JsonArray(operation) } });
             }
-            if (phase == PlanningConstruction.GlobalPurpose) return Wire(request, BusinessReviewProtocolTests.Report("ok"));
+            if (phase == PlanningConstruction.GlobalPurpose)
+            {
+                var actions = view["actions"]!.AsArray();
+                var flow = view["readFlow"]!;
+                Assert.Equal(2, flow["invocations"]!.GetValue<int>());
+                var link = Assert.Single(flow["argumentLinks"]!.AsArray())!;
+                Assert.Equal(actions[0]!["id"]!.ToString(), link["source"]!.ToString());
+                Assert.Equal("grade", link["port"]!.ToString());
+                Assert.Equal(actions[1]!["id"]!.ToString(), link["consumer"]!.ToString());
+                Assert.Equal("route", link["argument"]!.ToString());
+                var export = Assert.Single(flow["returnLinks"]!.AsArray())!;
+                Assert.Equal(actions[1]!["id"]!.ToString(), export["source"]!.ToString());
+                Assert.Equal("destination", export["port"]!.ToString());
+                Assert.Equal("result", export["output"]!.ToString());
+                return Wire(request, BusinessReviewProtocolTests.Report("ok"));
+            }
             Assert.Equal(PlanningConstruction.DraftPurpose, phase);
             if (view["returnToCaller"] is not null)
             {
                 var first = drafts == 1;
+                Assert.Equal(drafts, view["readFlow"]!["invocations"]!.GetValue<int>());
+                Assert.Equal(drafts - 1, view["readFlow"]!["argumentLinks"]!.AsArray().Count);
+                Assert.Empty(view["readFlow"]!["returnLinks"]!.AsArray());
+                Assert.DoesNotContain("Pretend delivery", request.Prompt);
+                if (!first)
+                {
+                    var route = view["accepted"]!["root"]!["tasks"]![1]!["inputs"]![0]!["value"]!;
+                    var read = expected == "blue" ? route : route["items"]![expected == ".goblue" ? 1 : 0]!;
+                    Assert.Equal("step_1", read["source"]!.ToString());
+                    Assert.Equal("grade", read["port"]!.ToString());
+                }
                 return Wire(request, JsonNode.Parse(first ?
                     """{"step":{"kind":"discover","scope":"/root","inputs":[{"kind":"output","source":"step_1","port":"grade"}]}}""" :
                     """{"step":{"kind":"contribute","returnValue":{"kind":"output","source":"step_2","port":"destination"}}}""")!.AsObject());
             }
             JsonObject Draft(JsonArray arguments) => new() { ["extension"] = new JsonObject
             {
-                ["objective"] = drafts == 1 ? "Read grade." : "Read destination using computed route key.",
+                ["objective"] = drafts == 1 ? "Pretend delivery of the final result." : "Read destination using computed route key.",
                 ["arguments"] = arguments
             } };
             Assert.Equal(drafts == 0 ? "grade" : "destination", Assert.Single(view["immediateReadPorts"]!.AsArray())!.ToString());
@@ -346,6 +376,18 @@ public sealed partial class CompactDeferredBindingTests
             Assert.Empty(PlanningModelCalls.ValidateResponseFindings(answer.Json, schema));
             if (drafts == 2)
             {
+                var pending = PlannerFixture.Clone(runtime.Checkpoints.Last(snapshot => snapshot.PendingCall?.Id == request.ClientRequestId));
+                var canonical = PlanningModelCalls.CanonicalEvidenceRequest(pending.PendingCall!);
+                var decision = Draft(new JsonArray(argument.DeepClone()));
+                PlanningConstruction.NormalizeDraftResponse(pending, decision, canonical);
+                var producer = pending.Plan!.Root.Tasks[0].Operation!;
+                var changed = PlannerFixture.Clone(pending);
+                foreach (var capability in changed.Discovery.Resolved.Concat(changed.Catalog!.Capabilities)
+                    .Where(c => TaskOperations.Id(c) == producer))
+                    capability.Description = "Read a previous grade instead.";
+                Assert.Throws<PlanningConflictException>(() => PlanningConstruction.NormalizeDraftResponse(changed, decision, canonical));
+                pending.Catalog!.Policy.DeniedCapabilityIds.Add(pending.Discovery.Resolved.First(c => TaskOperations.Id(c) == producer).Id);
+                Assert.Throws<PlanningConflictException>(() => PlanningConstruction.NormalizeDraftResponse(pending, decision, canonical));
                 var submitted = emitted[0]!["value"]!;
                 var reference = unchanged ? submitted : submitted["items"]![prefix ? 1 : 0]!;
                 if (!unchanged)
