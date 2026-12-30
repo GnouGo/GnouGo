@@ -13,6 +13,7 @@ HISTORY = ("incremental", "generic", "generic-holdouts", "decisions", "decisions
 METRICS = """admittedDecisions planningCalls inputTokens outputTokens totalEstimate corrections effectiveCorrections
 refusals inputRefusals schemaRefusals truncated invalidSchemas repeatedStrategies allRepeatedBodies
 boundOperations repeatedBoundOperations linkedDrafts equivalentReadCheckpoints truncatedVisibleChars truncatedWhitespaceChars
+reviewOk reviewNeedsChange reviewNeedsContext
 planningMs executionMs cpuMs allocatedBytes""".split()
 
 
@@ -170,10 +171,10 @@ def analyze(files):
             raise ValueError("Do not pool different code revisions")
         report["trials"][key] = dict(commit=commits.pop(), **results(rows),
             measurements=calibration(ledgers[key], True))
-        if key.startswith("candidate-") and not key.startswith("candidate-blind/"):
-            tag = key.removeprefix("candidate-")
+        revision, _, tag = key.partition("-")
+        if revision in ("candidate", "grounded") and not tag.startswith("blind/"):
             prior = ("frozen-" if tag.startswith(("dev/", "thinking/", "phased/")) else "baseline-") + tag
-            report["pairs"][tag] = paired(batches[prior], rows)
+            report["pairs"][key] = paired(batches[prior], rows)
     report["phases"] = {k: calibration(v) for k, v in groups(calls, "batch", "model", "phase").items()}
     return report
 

@@ -86,6 +86,7 @@ def inspection_counts(inspections, calls):
     if len(inspections) != len(calls):
         raise ValueError("Missing or duplicate private inspections")
     selected = Counter()
+    reviews = Counter()
     linked = visible = whitespace = 0
     for inspection, call in zip(inspections, calls):
         response = inspection["response"]
@@ -97,10 +98,14 @@ def inspection_counts(inspections, calls):
             action = proposal.get("choiceV1", proposal)
             selected.update((action.get("binding") or {}).get("operationIds") or [])
             linked += isinstance((action.get("extension") or {}).get("bindings"), dict)
+            if isinstance(action.get("decision"), dict):
+                reviews[action["decision"].get("verdict")] += 1
     count = sum(selected.values())
     return dict(boundOperations=count, repeatedBoundOperations=count - len(selected),
                 mostBindingsPerOperation=max(selected.values(), default=0), linkedDrafts=linked,
-                truncatedVisibleChars=visible, truncatedWhitespaceChars=whitespace)
+                truncatedVisibleChars=visible, truncatedWhitespaceChars=whitespace,
+                reviewOk=reviews["ok"], reviewNeedsChange=reviews["needs_change"],
+                reviewNeedsContext=reviews["needs_context"])
 
 
 def trials(directory, inspect=False):

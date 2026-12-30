@@ -71,9 +71,19 @@ class ContentFreeComparison(unittest.TestCase):
             dict(schemaValid=False, truncated=False), dict(schemaValid=False, truncated=True)]
         count = self.report["inspection_counts"]
         self.assertEqual(dict(boundOperations=4, repeatedBoundOperations=2, mostBindingsPerOperation=2,
-            linkedDrafts=1, truncatedVisibleChars=5, truncatedWhitespaceChars=4), count(data, calls))
+            linkedDrafts=1, truncatedVisibleChars=5, truncatedWhitespaceChars=4,
+            reviewOk=0, reviewNeedsChange=0, reviewNeedsContext=0), count(data, calls))
         with self.assertRaises(ValueError):
             count(data, calls[:-1])
+
+    def test_only_complete_review_verdicts_contribute_to_context_counts(self):
+        data = [dict(response=json.dumps(dict(decision=dict(verdict=v, reason="private"))))
+                for v in ("ok", "needs_context", "needs_change", "needs_context")]
+        result = self.report["inspection_counts"](data, [
+            dict(schemaValid=True, truncated=i == 3) for i in range(len(data))])
+        for field in ("reviewOk", "reviewNeedsContext", "reviewNeedsChange"):
+            self.assertEqual(result[field], 1)
+        self.assertNotIn("private", json.dumps(result))
 
     def test_holdouts_cannot_mix_with_historical_or_receive_execution_credit(self):
         prepare = runner["prepare"]
