@@ -10,6 +10,11 @@ a new revision. For example, use
 with a fresh results directory. Compare matched cases and identify projection
 probes separately from executed workflows.
 
+The [obligation and composition measurements](evidence/planner-convergence/mac-obligations.md)
+separate development pairs, first-use tests, reasoning profiles and
+the interrupted pilot. The linked report includes the historical
+estimator audit and the 500-task recovery and review maxima.
+
 The [provenance follow-up](evidence/planner-convergence/mac-provenance.md)
 keeps the failed count presentation, expanded synthetic runs and independent
 producer-to-consumer checks separate. The previously used fixtures are
