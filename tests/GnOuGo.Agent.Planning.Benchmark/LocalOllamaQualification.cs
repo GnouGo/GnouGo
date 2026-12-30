@@ -32,6 +32,9 @@ internal static class LocalOllamaQualification
         var root = Path.GetFullPath(input["root"]!.GetValue<string>());
         var scenario = input["case"]!.GetValue<string>();
         var prompt = input["prompt"]!.GetValue<string>();
+        var holdout = LocalGeneralization.Select(root, scenario, prompt);
+        if (holdout is not null && input["verify"]?.GetValue<bool>() == true)
+            throw new InvalidOperationException("Generalization is planning only.");
         var reviewer = input["verify"]?.GetValue<bool>() == true ? LocalArithmeticReview.Create(scenario, prompt) : null;
         var expanded = input["expanded"]?.GetValue<bool>() == true;
         if (expanded && (reviewer is null || scenario is not ("sum-20" or "sum-50" or "sum-100" or "sum-250" or "sum-500")))
@@ -134,7 +137,7 @@ internal static class LocalOllamaQualification
                                     { [name] = current.McpServers[name] });
                             });
                         return new(sp.GetRequiredService<LLMRuntimeOptionsStore>(), sp.GetRequiredService<IKeyVaultRuntimeConfigStore>(),
-                            sp.GetRequiredService<ILoggerFactory>(), mcpClientFactoryOverride: discovery,
+                            sp.GetRequiredService<ILoggerFactory>(), mcpClientFactoryOverride: holdout is null ? discovery : LocalGeneralization.Catalog(holdout),
                             defaults: defaults, capture: sp.GetRequiredService<GnOuGo.Agent.Server.Telemetry.LlmTraceCapture>());
                     });
                 });
@@ -184,6 +187,7 @@ internal static class LocalOllamaQualification
                     {
                         session = id, status = state.Status, phase = state.Phase, planningMs = clock.ElapsedMilliseconds,
                         planGenerated = ready, finalReview = ready, compiled = ready && state.Yaml is not null,
+                        independentPlanCheck = holdout is null ? (bool?)null : ready && LocalGeneralization.Matches(state, holdout),
                         approved = reviewer?.Approved == true, executed = reviewer?.Executed == true,
                         independentlyVerified = reviewer?.Verified == true, traceSteps = reviewer?.Trace.Count,
                         trace = reviewer?.Trace, total = reviewer?.Total,

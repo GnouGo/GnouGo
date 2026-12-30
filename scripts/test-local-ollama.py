@@ -54,6 +54,21 @@ class LocalProbes(unittest.TestCase):
 class ContentFreeComparison(unittest.TestCase):
     report = runpy.run_path(str(Path(__file__).with_name("report-local-ollama.py")))
 
+    def test_holdouts_cannot_mix_with_historical_or_receive_execution_credit(self):
+        prepare = runner["prepare"]
+        baseline = prepare["manifest"]()
+        holdouts = prepare["manifest"](True)
+        self.assertEqual((44, 16), (len(baseline["runOrder"]), len(holdouts["runOrder"])))
+        self.assertTrue({c["case"] for c in baseline["cases"]}.isdisjoint(c["case"] for c in holdouts["cases"]))
+        for case in holdouts["cases"]:
+            record = dict(caseHash=case["caseHash"], promptHash=case["templateSha256"], calls=[], executionCalls=0,
+                          approved=False, executed=False, independentlyVerified=False, expanded=False,
+                          independentPlanCheck=True, planGenerated=True, compiled=True, finalReview=True)
+            prepare["validate_holdout"](record, case)
+            for flag in ("approved", "executed", "independentlyVerified", "expanded", "compiled", "finalReview"):
+                with self.assertRaises(ValueError):
+                    prepare["validate_holdout"](dict(record, **{flag: not record[flag]}), case)
+
     def test_baseline_preserves_unobserved_usage_and_refusals(self):
         records = list(self.report["historical"]())
         rows = [self.report["metrics"]("baseline", r, self.report["BASELINE"][r["model"]]) for r in records]

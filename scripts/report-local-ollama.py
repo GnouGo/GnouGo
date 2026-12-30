@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 import re
+import runpy
 import statistics
 
 BASELINE = {
@@ -250,7 +251,13 @@ def save(output, rows):
         writer.writerows(rows)
 
 
-def export(root, batches, output, measured=False, phased=False):
+def export(root, batches, output, measured=False, phased=False, generic=False):
+    holdouts = {}
+    if generic:
+        if not measured or phased:
+            raise ValueError("Holdouts require a separate measured report with thinking off")
+        prepare = runpy.run_path(str(Path(__file__).with_name("prepare-local-ollama.py")))
+        holdouts = {case["case"]: case for case in prepare["manifest"](True)["cases"]}
     if phased and not measured:
         raise ValueError("Reasoning trials require a separate measured report")
     identities = [read(root / f"{tag}-native.jsonl")[0] for tag in ("q4", "q36")]
@@ -279,12 +286,16 @@ def export(root, batches, output, measured=False, phased=False):
             raise ValueError("Missing or invalid production commit")
         for record in trials(root / batch):
             key = record["case"], record["model"], record["start"]
-            if record["promptHash"] != keys[key] or record["session"] in sessions:
+            if generic:
+                prepare["validate_holdout"](record, holdouts[record["case"]])
+            if (not generic and record["promptHash"] != keys[key]) or record["session"] in sessions:
                 raise ValueError("Changed prompt or reused session")
             sessions.add(record["session"])
             if measured:
                 record = wire_receipts(record)
             trial = metrics(batch, record, digests[record["model"]], phased)
+            if generic:
+                trial["independentPlanCheck"] = record["independentPlanCheck"]
             if commit:
                 trial["productionCommit"] = commit
             rows.append(trial)
@@ -300,5 +311,6 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--measured", action="store_true", help="Export only named batches with commit sidecars")
     parser.add_argument("--phased", action="store_true", help="Require a separate validated reasoning profile")
+    parser.add_argument("--generic", action="store_true", help="Export the separate isolated planning holdouts")
     args = parser.parse_args()
-    export(args.root, args.batches, args.output, args.measured, args.phased)
+    export(args.root, args.batches, args.output, args.measured, args.phased, args.generic)

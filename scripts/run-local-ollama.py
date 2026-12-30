@@ -172,7 +172,10 @@ def main():
     parser.add_argument("--cold-only", action="store_true")
     parser.add_argument("--phased", action="store_true", help="Require native low and high levels verified by probes")
     parser.add_argument("--navigation-low", action="store_true", help="Also enable low for navigation in phased trials")
+    parser.add_argument("--generic", action="store_true", help="Isolated planning-only generalization cases")
     args = parser.parse_args()
+    if args.generic and (args.verify or args.expanded or args.phased):
+        parser.error("Use --generic alone with ordinary capacity, thinking off and no execution")
     if args.expanded and (not args.verify or not set(args.cases) <= {f"sum-{n}" for n in (20, 50, 100, 250, 500)}):
         parser.error("Use --expanded with --verify and large synthetic cases only")
     if args.navigation_low and not args.phased:
@@ -182,7 +185,7 @@ def main():
     if args.inspect and ROOT / "artifacts" not in directory.parents:
         parser.error("Use an isolated directory under artifacts for private observations")
     directory.mkdir(exist_ok=True)
-    plan = prepare["manifest"]()
+    plan = prepare["manifest"](args.generic)
     prompts = {c["case"]: c["naturalTemplate"].replace("{run}", "workflows/local-qualification") for c in plan["cases"]}
     if not set(args.cases) <= prompts.keys():
         parser.error("Choose cases from the prepared manifest")

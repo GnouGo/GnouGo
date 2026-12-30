@@ -30,9 +30,21 @@ def synthetic(n):
                 oracle=dict(tasks=n, total=n * (n + 1) // 2))
 
 
-def manifest():
-    cases = natural["prepare"](json.loads(natural["CASES"].read_text(encoding="utf-8")))["cases"]
-    cases.extend(synthetic(n) for n in SIZES)
+def holdouts():
+    source = Path(__file__).resolve().parents[1] / "tests/GnOuGo.Agent.Planning.Benchmark/LocalGeneralization.json"
+    data = source.read_bytes()
+    if hashlib.sha256(data).hexdigest() != "334878bc61d94e6fc3a98df9a791cfbcd7346899c59d2cd86ad3dc698ef69df2":
+        raise ValueError("Frozen holdouts changed")
+    return [dict(case=item["case"], naturalTemplate=item["prompt"], templateSha256=natural["digest"](item["prompt"].encode()),
+                 fixtureHash=fingerprint(item), planningOnly=True) for item in json.loads(data)]
+
+
+def manifest(generic=False):
+    if generic:
+        cases = holdouts()
+    else:
+        cases = natural["prepare"](json.loads(natural["CASES"].read_text(encoding="utf-8")))["cases"]
+        cases.extend(synthetic(n) for n in SIZES)
     for case in cases:
         case["caseHash"] = fingerprint(case)
     phases = {name: dict(Reasoning=effort, TargetInputTokens=target, MaxInputTokens=ceiling, OutputTokens=output)
@@ -58,7 +70,18 @@ def number(value):
     return value
 
 
+def validate_holdout(record, case):
+    if (record.get("caseHash") != case["caseHash"] or record.get("promptHash") != case["templateSha256"] or
+            any(record.get(field) is not False for field in ("approved", "executed", "independentlyVerified", "expanded")) or
+            record.get("executionCalls") != 0 or any(call["stage"] != "planning" for call in record["calls"]) or
+            type(record.get("independentPlanCheck")) is not bool or
+            record["independentPlanCheck"] and not all(record.get(field) is True for field in ("planGenerated", "finalReview", "compiled"))):
+        raise ValueError("Invalid planning-only holdout")
+
+
 def score(record, case):
+    if case.get("planningOnly"):
+        validate_holdout(record, case)
     if record["caseHash"] != case["caseHash"]:
         raise ValueError("Case identity mismatch")
     result = {key: record[key] for key in ("case", "caseHash", "model", "start", "memoryPressure", *CHECKS)}
@@ -127,8 +150,9 @@ def compare(plan, records):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--records", type=Path, help="Local JSONL records, one per model, case and start mode")
+    parser.add_argument("--generic", action="store_true", help="Use the separate planning-only holdout manifest")
     args = parser.parse_args()
-    plan = manifest()
+    plan = manifest(args.generic)
     if args.records:
         with args.records.open(encoding="utf-8") as lines:
             plan = compare(plan, (json.loads(line) for line in lines if line.strip()))
