@@ -209,6 +209,8 @@ def metrics(batch, row, digest, phased=False, thinking=False):
     transitions = row.get("transitions")
     if transitions:
         flags = [outcomes(changes) for changes in transitions]
+        result["equivalentReadCheckpoints"] = sum(any("equivalent_read" in (c.get("Signals") or []) for c in changes or [])
+                                                  for changes in transitions)
         result["effectivePatches"] = sum(patch for patch, *_ in flags)
         result["acceptedIntentCorrections"] = sum(intent for _, intent, *_ in flags)
         result["effectiveCorrections"] = sum(patch or intent for patch, intent, *_ in flags)
@@ -241,6 +243,7 @@ def requests(batch, row):
                    visibleChars=call.get("visibleChars"), thinkingChars=call.get("thinkingChars"),
                    outputLimit=(call.get("options") or {}).get("num_predict"), effort=call.get("think"), reissued=request.get("Reissued"),
                    patchAccepted=patch, intentCorrected=intent, evidenceRead=consultation, checkpoint=checkpoint,
+                   equivalentRead=any("equivalent_read" in (c.get("Signals") or []) for c in changes or []),
                    componentBytesAndTokens=components(request))
         index += admitted
 

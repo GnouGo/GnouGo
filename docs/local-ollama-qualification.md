@@ -155,11 +155,13 @@ plan has no independently verified obligations or observed execution time.
 
 Use `--models qwen4:35b-a3b-nvfp4` or `--models qwen3.6:35b` to run a
 subset, and `--cold-only` for one trial per case. For a separate experiment,
-`--phased` requires successful native low and high probes. It selects off for
-navigation, low for drafts and local review, and high for explicit replan and
-global review. Add `--navigation-low` to that experiment to request low from
-the first navigation call. Keep these profiles apart from the off baseline
-in the scorer.
+`--phased` selects off for navigation, low for drafts and local review,
+and high for explicit replan and global review on the named-effort
+deployment. The Boolean deployment uses off and on for those same groups.
+`--thinking` selects low or Boolean true throughout. Native controls must
+confirm the exact requested settings. Keep the two experiments separate
+from each other and the off baseline. The optional navigation override
+is outside the matched phased profile.
 The default paired order alternates model order between cases. If running
 model batches instead, report the order and possible cache and thermal effects.
 
@@ -188,8 +190,8 @@ each new batch before starting it, for example `git rev-parse HEAD > "$q/ordinar
 Build the clean checkout at that revision first. Keep its benchmark binary
 unchanged throughout the batch. Export only those batches with
 `python3 scripts/report-local-ollama.py "$q" ordinary --measured --output "$q/current.csv"`.
-Use a separate output with `--measured --phased` for the supported Qwen 4
-reasoning experiment. Mixed or unexpected efforts fail validation.
+Use separate outputs with `--measured --phased` and `--measured --thinking`
+for the respective experiments. Mixed or unexpected efforts fail validation.
 
 The calls CSV encodes each component as a pair of serialized bytes and
 estimated tokens. Count HTTP attempts separately from admitted decisions.
@@ -248,6 +250,13 @@ interface to the frozen request, verifies the artifact and checks the compiled
 workflow shape. `independentPlanCheck` is separate from execution verification.
 These cases cannot use `--verify`, expanded capacity or phased reasoning.
 Preserve incomplete attempts and apply the same uncertain-delivery rule.
+
+The transfer fixtures in `LocalTransfer.json` add two disjoint sets.
+Use `dev-*` cases for development and `blind-*` only on a frozen candidate.
+Supply individual case names to `--cases`. Both sets follow the same
+planning-only restrictions. The pinned catalog seeds determine names and
+ordering. They do not seed generation. A counted observation always belongs
+to one fresh host session. Keep the launch SHA beside each batch.
 
 ## Score local evidence
 

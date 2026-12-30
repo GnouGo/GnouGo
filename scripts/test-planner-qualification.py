@@ -151,6 +151,32 @@ class OfflineQualification(unittest.TestCase):
 local = runpy.run_path(str(Path(__file__).with_name("prepare-local-ollama.py")))
 
 
+analysis = runpy.run_path(str(Path(__file__).with_name("analyze-local-ollama.py")))
+
+
+class Calibration(unittest.TestCase):
+    def test_refusals_and_unknown_schema_costs_cannot_improve_estimates(self):
+        row = dict(admission="admitted", estimate="1200", input="400", schemaEstimate="600")
+        report = analysis["calibration"]([row, dict(row, estimate="2000", schemaEstimate=""),
+            dict(row, input=""), dict(row, admission="rejected_before_dispatch", input="", estimate="9000")])
+        self.assertEqual(report["original"]["ratio"]["median"], 4)
+        self.assertEqual(report["shadow"]["ratio"]["median"], 1.5)
+        self.assertEqual(report["missing"], 1)
+        self.assertEqual(report["measuredShare"], 0.5)
+        self.assertEqual(report["lowerBoundShare"], 0.1875)
+        self.assertEqual(report["admissions"]["rejected_before_dispatch"], 1)
+
+    def test_pairs_preserve_failures_and_reject_mismatched_deployments(self):
+        row = dict(case="sum-5", model="model", digest="v1", start="cold", profile="off",
+                   expanded="False", independentlyVerified="False")
+        win = dict(row, independentlyVerified="True")
+        self.assertEqual(analysis["paired"]([row], [win])["gain"], 1)
+        self.assertEqual(analysis["paired"]([win], [row])["loss"], 1)
+        for changed in ([row, row], [dict(row, digest="v2")], [dict(row, start="warm")], []):
+            with self.assertRaises(ValueError):
+                analysis["paired"]([row], changed)
+
+
 class LocalComparison(unittest.TestCase):
     def setUp(self):
         self.plan = local["manifest"]()
