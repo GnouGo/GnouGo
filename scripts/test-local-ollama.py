@@ -13,6 +13,14 @@ native = runner["native"]
 
 
 class LocalProbes(unittest.TestCase):
+    def test_expensive_reference_walk_is_unknown_and_cannot_pass(self):
+        check = runner["validate"]
+        leaf = {"type": "integer"}
+        schema = {"$defs": {"item": leaf}, "anyOf": [{"$ref": "#/$defs/item"}] * 8}
+        self.assertIsNone(check('"bad"', schema, branch_limit=4))
+        self.assertIs(check('"bad"', schema), False)
+        self.assertIs(check('1', schema), True)
+
     def test_strict_contract_and_answer_are_distinct(self):
         check = native["check"]
         self.assertEqual(dict(schemaValid=True, correct=False), check("cold", '{"total":43}', []))
@@ -239,6 +247,10 @@ class Relay(unittest.TestCase):
                              dict(done=True, done_reason="length", eval_count=256)])
         self.assertTrue(call["truncated"])
         self.assertTrue(call["schemaValid"])
+        completion = json.loads((self.relay.path / "completed.jsonl").read_text())
+        self.assertIsNone(completion["schemaValid"])
+        self.assertEqual(completion["eval_count"], 256)
+        self.assertEqual(completion["sha256"], call["sha256"])
         self.assertIsNotNone(call["firstTokenMs"])
         self.assertNotIn("hidden", (self.relay.path / "calls.jsonl").read_text())
 

@@ -134,7 +134,12 @@ relay. The relay forwards the unmodified chat body to port 11434, checks the
 model, context, reasoning, output ceiling, streaming and absence of native tool
 calls, and never forwards the credential. Only counters and fingerprints enter
 the export. Keep the private run directories and Server logs out of source control.
-The independent Python validator resolves local schema references only.
+The relay writes a separate completion receipt before the independent
+Python schema check. The observer resolves local references only.
+It reports an unknown result if checking nested alternatives would
+require more than 10,000 visits to references and union keywords.
+An unknown result receives no schema credit. The Server still validates
+the complete original contract independently.
 
 The Server uses a protected local operator session and the ordinary planning
 endpoint. Finite host budgets, enforced session limits, strict phase limits and

@@ -27,10 +27,24 @@ def append(path, record):
         os.fsync(file.fileno())
 
 
-def validate(text, schema):
+def validate(text, schema, branch_limit=10000):
     try:
-        # Keep references local, including when a schema is malformed.
-        validator = jsonschema.validators.validator_for(schema)(schema, registry=Registry())
+        # A deeply nested union can revisit the same failing branch exponentially.
+        # Bound only the secondary observer. Unknown never earns validation credit.
+        base = jsonschema.validators.validator_for(schema)
+
+        def bounded(check):
+            def visit(*args):
+                nonlocal branch_limit
+                branch_limit -= 1
+                if branch_limit < 0:
+                    raise TimeoutError("Observer branch limit")
+                return check(*args)
+            return visit
+
+        observer = jsonschema.validators.extend(base, {
+            key: bounded(base.VALIDATORS[key]) for key in ("$ref", "anyOf", "oneOf") if key in base.VALIDATORS})
+        validator = observer(schema, registry=Registry())
         return validator.is_valid(json.loads(text))
     except (ValueError, jsonschema.ValidationError):
         return False
@@ -98,6 +112,7 @@ class Observer(BaseHTTPRequestHandler):
                     call.update({key: row.get(key) for key in native["COUNTERS"]})
                     call["truncated"] = row.get("done_reason") == "length"
                     call["visibleChars"] = sum(map(len, content))
+                    append(relay.path / "completed.jsonl", call)
                     call["schemaValid"] = validate("".join(content), body["format"])
                     relay.blocked = False
         except (BrokenPipeError, ConnectionResetError, TimeoutError) as error:
