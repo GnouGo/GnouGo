@@ -238,6 +238,10 @@ internal static partial class PlanningCompactConstruction
         if (offset < 0 || !issuedPrompt.Contains("\"bindByName\"", StringComparison.Ordinal) ||
             JsonNode.Parse(issuedPrompt[(offset + 1)..])?["bindByName"] is not JsonObject issued ||
             !choices.Any(name => issued["entries"] is JsonObject entries && entries.ContainsKey(name))) return choices;
+        if (issuedPrompt.Contains("\"readInterfaces\"", StringComparison.Ordinal) &&
+            JsonNode.Parse(issuedPrompt[(offset + 1)..])?["readInterfaces"] is JsonArray interfaces &&
+            !JsonNode.DeepEquals(interfaces, DescribeReads(ReadInterfaces(state))))
+            throw new PlanningConflictException("The read interfaces changed after selection.");
         if (!JsonNode.DeepEquals(issued, DiscoveryNameMenu(state, out var operations)))
             throw new PlanningConflictException("The issued operation name directory changed before binding.");
         return choices.Select(name => operations.GetValueOrDefault(name, name)).ToArray();

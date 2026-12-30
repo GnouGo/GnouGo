@@ -159,6 +159,123 @@ public sealed partial class CompactDeferredBindingTests
 
     // Nothing here receives a session, expected result, catalog or plan. The
     // two ledgers contain only previous issued declarations and review data.
+    [Fact]
+    public async Task FreshReadsComposeThroughOneExplicitRuntimeTransformation()
+    {
+        var trace = new List<string>();
+        var service = new MockMcpServerConfig { Description = "Current grade and routing registry." };
+        void Add(string name, string description, string key, string port, string result)
+        {
+            static JsonObject Field(string name) => new()
+            {
+                ["type"] = "object", ["properties"] = new JsonObject { [name] = new JsonObject { ["type"] = "string" } },
+                ["required"] = new JsonArray(name), ["additionalProperties"] = false
+            };
+            service.Tools.Add(new() { Name = name, Description = description, EffectKind = "read",
+                InputSchema = Field(key), OutputSchema = Field(port) });
+            service.ToolHandlers[name] = input =>
+            {
+                trace.Add(name + "/" + input![key]!.ToString());
+                return new() { Content = new JsonObject { [port] = result } };
+            };
+        }
+        Add("m2", "Read the destination for a route key.", "route", "destination", "delta");
+        Add("m0", "Only the previous grade for a series.", "series", "grade", "obsolete");
+        Add("m1", "Read the current grade for a series.", "series", "grade", "blue");
+        var factory = new InMemoryMcpClientFactory();
+        factory.RegisterServer("registry", service);
+        var guard = new RejectInference();
+        var engine = new WorkflowEngine { LLMClient = guard, McpClientFactory = factory, HumanInputProvider = new PlanningCorpus.Human(true) };
+        var runtime = new TestRuntime(engine);
+        var state = CapturedDecisionExecutionTests.Capture("Read the current grade for series K. Append .go to the grade and use the route key to read the destination. Return it as result.");
+        var drafts = 0;
+        var bindings = 0;
+        long maximum = 0;
+        runtime.Respond = (request, phase) =>
+        {
+            var estimate = ModelRequestAdmission.EstimateTokens(request);
+            maximum = Math.Max(estimate, maximum);
+            Assert.InRange(estimate, 1, phase is "construction_implementation" or "construction_discovery" ? 6000 : 7999);
+            var view = OriginalContext(request);
+            var schema = request.StructuredOutputSchema!;
+            Assert.Empty(PlanningContractValidation.ValidateSchema(schema, true));
+            if (phase == PlanningCompactConstruction.IntentPurpose)
+                return new() { Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"result","type":"string"}],"exactSteps":null}}}""") };
+            if (phase == PlanningCompactConstruction.ImplementationPurpose)
+            {
+                var source = view["providerRequests"]!["items"]!.AsArray().First(r => r!["description"]!.ToString().Contains("registry", StringComparison.Ordinal))!;
+                return Wire(request, new() { ["baseHash"] = schema["properties"]!["baseHash"]!["enum"]![0]!.DeepClone(), ["step"] = new JsonObject
+                {
+                    ["kind"] = "inspect", ["scope"] = "/root", ["closeRequirementIds"] = new JsonArray(), ["outputNames"] = new JsonArray(),
+                    ["discoveryRequests"] = new JsonArray(new JsonObject
+                    {
+                        ["sourceId"] = source["sourceId"]!.DeepClone(), ["focusId"] = source["focusId"]!.DeepClone(),
+                        ["cursor"] = null, ["operationIds"] = null, ["query"] = null, ["justification"] = "Find grade and routing operations."
+                    })
+                } });
+            }
+            if (phase == PlanningCompactConstruction.DiscoveryPurpose)
+            {
+                Assert.Contains("previous grade", request.Prompt);
+                Assert.Contains("destination", request.Prompt);
+                Assert.Equal(3, view["readInterfaces"]!.AsArray().Count);
+                var operation = ++bindings == 1 ? "m1" : "m2";
+                return Wire(request, new() { ["binding"] = new JsonObject { ["kind"] = "operation", ["operationIds"] = new JsonArray(operation) } });
+            }
+            if (phase == PlanningConstruction.GlobalPurpose) return Wire(request, BusinessReviewProtocolTests.Report("ok"));
+            Assert.Equal(PlanningConstruction.DraftPurpose, phase);
+            if (view["returnToCaller"] is not null)
+            {
+                var first = drafts == 1;
+                return Wire(request, JsonNode.Parse(first ?
+                    """{"step":{"kind":"discover","scope":"/root","inputs":[{"kind":"output","source":"step_1","port":"grade"}]}}""" :
+                    """{"step":{"kind":"contribute","returnValue":{"kind":"output","source":"step_2","port":"destination"}}}""")!.AsObject());
+            }
+            var argument = ++drafts == 1 ?
+                """{"name":"series","value":{"kind":"string","text":"K"}}""" :
+                """{"name":"route","value":{"kind":"string_operation","text":"concat","items":[{"kind":"output","source":"step_1","port":"grade"},{"kind":"string","text":".go"}]}}""";
+            return Wire(request, new() { ["extension"] = new JsonObject
+            {
+                ["objective"] = drafts == 1 ? "Read grade." : "Read destination using computed route key.",
+                ["arguments"] = new JsonArray(JsonNode.Parse(argument))
+            } });
+        };
+        var restored = false;
+        for (var turn = 0; turn < 26 && state.Status != PlanningStatus.FinalReview; turn++)
+        {
+            state = await Advance(state, runtime);
+            Assert.Empty(state.Diagnostics);
+            if (bindings == 0 && state.Construction?.Compact?.CurrentStep is not null && state.Discovery.Pages.Count > 0)
+            {
+                var altered = PlannerFixture.Clone(state);
+                var issued = PlanningCompactConstruction.OfferContribution(altered, null, PlanningCompactConstruction.DiscoveryPurpose);
+                Assert.Equal(3, OriginalContext(issued)["readInterfaces"]!.AsArray().Count);
+                var first = altered.Discovery.Pages.SelectMany(p => p.Capabilities).Single(c => c.Name == "m1");
+                first.Operation!.Inputs[0].Schema["type"] = "integer";
+                Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ResolveDiscoveryNames(altered, issued.Prompt, ["m1"]));
+                altered.Catalog!.Policy.DeniedCapabilityIds.Add(first.Id);
+                Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ResolveDiscoveryNames(altered, issued.Prompt, ["m1"]));
+            }
+            if (restored || state.Plan?.Root.Tasks.Count != 1) continue;
+            state = PlannerFixture.Clone(state);
+            restored = true;
+        }
+        Assert.True(restored);
+        Assert.Equal(PlanningStatus.FinalReview, state.Status);
+        Assert.Equal(2, drafts);
+        Assert.Equal(2, bindings);
+        Assert.Empty(trace);
+        PlanningArtifactApproval.Verify(state);
+        state = await TestRuntime.ApproveAsync(state, engine, "req_0", "Read destination");
+        var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml!));
+        var run = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), PlannerFixture.Ct);
+        Assert.True(run.Success, run.Error?.Message);
+        Assert.Equal(["m1/K", "m2/blue.go"], trace);
+        Assert.Equal("delta", run.Outputs!["result"]!.ToString());
+        Assert.Equal(0, guard.Calls);
+        TestContext.Current.TestOutputHelper!.WriteLine($"COMPOSE calls={runtime.Calls.Count} max={maximum}");
+    }
+
     private sealed class ReaderAdapter
     {
         private readonly Random ids = new(803);
