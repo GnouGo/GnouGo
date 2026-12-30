@@ -58,16 +58,19 @@ public sealed partial class HybridWorkflowPlanner
         var singleBlock = response["singleBlock"] ?? response["parameterizedBlock"];
         if (singleBlock is JsonObject simple && simple["block"] is null)
         {
-            // Older issued integer and null declarations remain replayable.
+            // Pending calls retain their issued schema, including the earlier
+            // nested citation and the original integer-only declaration.
             if (simple["exactSteps"] is JsonObject declaration)
             {
-                var count = declaration["distinctTasks"]!.GetValue<int>();
-                var quote = declaration["sourceQuote"]!.GetValue<string>();
-                if (!CitesCount(source.Text, quote, count))
-                    PlanningConstruction.Fail("CONSTRUCTION_COUNT_EVIDENCE", "/intent/singleBlock/exactSteps",
-                        "Cite the exact original count and its recorded-task obligation together. Use null for data quantities.");
-                simple["exactSteps"] = count;
+                simple["sourceQuote"] = declaration["sourceQuote"]!.DeepClone();
+                simple["exactSteps"] = declaration["distinctTasks"]!.DeepClone();
             }
+            if (simple.TryGetPropertyValue("sourceQuote", out var quote) &&
+                (simple["exactSteps"] is JsonValue count
+                    ? quote is null || !CitesCount(source.Text, quote.GetValue<string>(), count.GetValue<int>())
+                    : quote is not null))
+                PlanningConstruction.Fail("CONSTRUCTION_COUNT_EVIDENCE", "/intent/singleBlock/exactSteps",
+                    "Cite the exact original count of recorded tasks. Use null for both fields for data quantities.");
             simple.TryAdd("inputs", new JsonArray());
             foreach (var field in new[] { "inputs", "outputs" })
                 foreach (var item in simple[field]!.AsArray())

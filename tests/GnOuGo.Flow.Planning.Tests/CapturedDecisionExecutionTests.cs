@@ -132,7 +132,7 @@ public sealed class CapturedDecisionExecutionTests
         var runtime = new TestRuntime
         {
             Respond = (_, purpose) => purpose == PlanningCompactConstruction.IntentPurpose
-                ? new() { Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"balance","type":"integer"}],"exactSteps":{"distinctTasks":500,"sourceQuote":"500 distinct operations"}}}}""") }
+                ? new() { Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"balance","type":"integer"}],"exactSteps":500,"sourceQuote":"500 distinct operations"}}}""") }
                 : new() { Json = JsonSerializer.SerializeToNode(new { step = new { kind = "contribute", initial = 1,
                     operations = Enumerable.Repeat(new { op = "multiply", operand = 1 }, 8) } }) }
         };
@@ -160,12 +160,12 @@ public sealed class CapturedDecisionExecutionTests
                 var schema = request.StructuredOutputSchema!;
                 var options = schema["properties"]!["intent"]!["anyOf"]![0]!["properties"]!["singleBlock"]!
                     ["properties"]!["exactSteps"]!["anyOf"]!.AsArray();
-                var declaration = Assert.Single(options, option => option?["properties"]?["distinctTasks"] is not null);
-                Assert.Equal(domain, declaration!["properties"]!["distinctTasks"]!["enum"]!.ToJsonString());
+                var declaration = Assert.Single(options, option => option?["type"]?.ToString() == "integer");
+                Assert.Equal(domain, declaration!["enum"]!.ToJsonString());
                 Assert.Empty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse(
-                    """{"intent":{"singleBlock":{"outputs":[],"exactSteps":null}}}"""), schema));
+                    """{"intent":{"singleBlock":{"outputs":[],"exactSteps":null,"sourceQuote":null}}}"""), schema));
                 Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse(
-                    """{"intent":{"singleBlock":{"outputs":[],"exactSteps":{"distinctTasks":2024803265,"sourceQuote":"Keep 4 operations"}}}}"""), schema));
+                    """{"intent":{"singleBlock":{"outputs":[],"exactSteps":2024803265,"sourceQuote":"Keep 4 operations"}}}"""), schema));
                 return new() { Json = JsonNode.Parse("""{"intent":{"index":"detailed_interface"}}""") };
             }
         };
@@ -174,11 +174,12 @@ public sealed class CapturedDecisionExecutionTests
     }
 
     [Theory]
+    [InlineData(null)]
     [InlineData("31")]
     [InlineData("31 recorded tasks")]
     [InlineData("Keep 131 tasks")]
     [InlineData("Keep 1 task")]
-    public async Task ACountNeedsAnOriginalPhraseContainingTheSelectedWholeNumber(string quote)
+    public async Task ACountNeedsAnOriginalPhraseContainingTheSelectedWholeNumber(string? quote)
     {
         var state = Capture("Read 31 records. Keep 131 tasks. Keep 1 task summary.");
         var runtime = new TestRuntime { Respond = (request, _) =>
@@ -187,7 +188,7 @@ public sealed class CapturedDecisionExecutionTests
             Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse(
                 """{"intent":{"singleBlock":{"outputs":[],"exactSteps":31}}}"""), schema));
             return new() { Json = JsonSerializer.SerializeToNode(new { intent = new { singleBlock = new
-                { outputs = Array.Empty<string>(), exactSteps = new { distinctTasks = 31, sourceQuote = quote } } } }) };
+                { outputs = Array.Empty<string>(), exactSteps = 31, sourceQuote = quote } } }) };
         } };
         state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
         Assert.Null(PlanningCompactConstruction.CurrentBlock(state));
@@ -376,7 +377,7 @@ public sealed class CapturedDecisionExecutionTests
         var state = Capture(prompt);
         var runtime = new TestRuntime { Respond = (_, _) => new()
         {
-            Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"amount","type":"integer"}],"exactSteps":null}}}""")
+            Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"amount","type":"integer"}],"exactSteps":null,"sourceQuote":null}}}""")
         } };
         state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
         var block = PlanningCompactConstruction.CurrentBlock(state)!;
@@ -405,7 +406,7 @@ public sealed class CapturedDecisionExecutionTests
             maximum = Math.Max(tokens, maximum);
             if (purpose == PlanningCompactConstruction.IntentPurpose)
                 return new() { Json = JsonSerializer.SerializeToNode(new { intent = new { singleBlock = new { outputs = new[] { new { name = "balance", type = text ? "string" : "integer" } },
-                    exactSteps = new { distinctTasks = count, sourceQuote = text ? $"{count} auditable concatenations" : $"{count} tasks" } } } }) };
+                    exactSteps = count, sourceQuote = text ? $"{count} auditable concatenations" : $"{count} tasks" } } }) };
             if (purpose == PlanningConstruction.DraftPurpose)
             {
                 var page = PlanningRepairPatch.RequestContext(request);

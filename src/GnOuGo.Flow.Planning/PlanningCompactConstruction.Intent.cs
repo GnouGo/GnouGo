@@ -86,8 +86,11 @@ internal static partial class PlanningCompactConstruction
         // before turning that number into a hard execution obligation.
         var extent = counts.Count == 0 && hasTools ? PlanningSchemas.Type("null") :
             counts.Count == 0 ? new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Type("null"), count) } :
-            PlanningSchemas.Nullable(PlanningSchemas.Object(("distinctTasks", count), ("sourceQuote", Text(256))));
-        var block = PlanningSchemas.Object(("outputs", Scalars()), ("exactSteps", extent));
+            PlanningSchemas.Nullable(count);
+        // Keep the numeric choice scalar. Nesting both fields under a union
+        // made omission substantially easier than declaring a recorded count.
+        var block = counts.Count == 0 ? PlanningSchemas.Object(("outputs", Scalars()), ("exactSteps", extent)) :
+            PlanningSchemas.Object(("outputs", Scalars()), ("exactSteps", extent), ("sourceQuote", PlanningSchemas.Nullable(Text(256))));
         var withInputs = PlanningSchemas.Object(("inputs", Scalars()), ("outputs", Scalars()));
         withInputs["properties"]!["inputs"]!["minItems"] = 1;
         var choices = new JsonArray(PlanningSchemas.Object(("singleBlock", block)),
@@ -95,7 +98,7 @@ internal static partial class PlanningCompactConstruction
             PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
         var inputs = counts.Count == 0
             ? "First identify any variable that the caller must supply. Choose parameterizedBlock for that input. Never replace it with an invented value. For external work use exactSteps=null. "
-            : "First check whether the original explicitly requires separate recorded actions. If so, declare their exact count in distinctTasks and copy the short phrase containing that number and obligation into sourceQuote. Otherwise exactSteps must be null. A supplied identifier or amount is fixed data, never a caller parameter or task count. ";
+            : "When the user specifies how many actions to perform and requires each to be recorded, set exactSteps to that number. Copy the original phrase giving the count into sourceQuote. The recording requirement can appear elsewhere in the request. Otherwise set both fields to null. A supplied identifier or amount is fixed data. ";
         return Request(inputs + """
             Choose singleBlock for one self-contained business result with no runtime inputs, including many steps and restrictions on how to achieve that result. The host retains the complete original as objective and acceptance criteria.
             Use exactSteps only for an explicitly required count of distinct recorded tasks, including a single auditable step. Otherwise choose null. Data volumes, result counts, limits, amounts, identifiers, dates, positions and loop iterations are never task counts. Retain them in the objective. For a count outside this menu or an ambiguous obligation use index.
