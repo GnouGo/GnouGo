@@ -81,6 +81,27 @@ class ContentFreeComparison(unittest.TestCase):
                   if r["rejectedEstimate"] and r["lastSchemaEstimate"] and r["phase"] in ("construction_draft", "replanning")]
         self.assertEqual((9, 52.0, 77.6), (len(shares), round(min(shares), 1), round(max(shares), 1)))
 
+    def test_prospective_evidence_is_neither_a_refusal_nor_a_dispatch(self):
+        record = next(r for r in self.report["historical"]() if not r["rejectedEstimate"])
+        record["requests"].append(dict(Phase="construction_draft", Admission="prepared", EstimatedInputTokens=7890))
+        row = self.report["metrics"]("trial", record, self.report["BASELINE"][record["model"]])
+        self.assertEqual((1, 0, None), (row["prepared"], row["refusals"], row["refusedEstimate"]))
+        self.assertEqual(len(record["calls"]), row["planningCalls"])
+        receipt = list(self.report["requests"]("trial", record))[-1]
+        self.assertEqual(("prepared", None, None), (receipt["admission"], receipt["call"], receipt["refusal"]))
+        record["requests"][-1]["Admission"] = "unknown"
+        with self.assertRaises(ValueError):
+            list(self.report["requests"]("trial", record))
+
+    def test_only_numeric_memory_pressure_levels_are_exported(self):
+        record = next(self.report["historical"]())
+        digest = self.report["BASELINE"][record["model"]]
+        record["memoryPressure"] = [2, 1, 2]
+        self.assertEqual("1|2", self.report["metrics"]("trial", record, digest)["memoryPressure"])
+        record["memoryPressure"] = [1, "private"]
+        with self.assertRaises(ValueError):
+            self.report["metrics"]("trial", record, digest)
+
     def test_invalid_schema_precedes_input_refusal_even_when_oversized(self):
         record = next(r for r in self.report["historical"]() if r["rejectedEstimate"])
         record["diagnostics"] = ["MODEL_SCHEMA_INVALID"]

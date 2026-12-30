@@ -184,6 +184,8 @@ reasoning experiment. Mixed or unexpected efforts fail validation.
 
 The calls CSV encodes each component as a pair of serialized bytes and
 estimated tokens. Count HTTP attempts separately from admitted decisions.
+A `prepared` row records a prospective measurement without a dispatch
+or a refusal. Only `rejected_before_dispatch` contributes to refusal totals.
 An extra completed attempt can be attributed only when the adjacent request
 body is identical and the final reported usage matches. An uncertain
 delivery remains blocked. Never redispatch it to fill a report.

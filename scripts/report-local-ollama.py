@@ -75,6 +75,7 @@ def historical():
         if row["lastSchemaEstimate"]:
             requests[-1]["Components"] = [dict(Component="response_schema", EstimatedTokens=int(row["lastSchemaEstimate"]))]
         yield dict(row, calls=wire, requests=requests, maxCalls=64, maxSteps=300,
+                   memoryPressure=[int(level) for level in row.get("memoryPressure", "").split("|") if level],
                    finalReview=row["planGenerated"], diagnostics=row["diagnostics"].split("|") if row["diagnostics"] else [])
 
 
@@ -93,8 +94,10 @@ def trials(directory):
 
 
 def refusal(row, request):
-    if request["Admission"] == "admitted":
+    if request["Admission"] in ("admitted", "prepared"):
         return None
+    if request["Admission"] != "rejected_before_dispatch":
+        raise ValueError("Unexpected admission state")
     # The strict schema check precedes the input gate even when both fail.
     # Older receipts omit the phase limit. Consult their terminal diagnostic.
     code = (row["diagnostics"] or [None])[-1] if request is row["requests"][-1] else None
@@ -138,7 +141,7 @@ def wire_receipts(row):
 def metrics(batch, row, digest, phased=False):
     requests, calls = row["requests"], row["calls"]
     admitted = [q for q in requests if q["Admission"] == "admitted"]
-    rejected = [q for q in requests if q["Admission"] != "admitted"]
+    rejected = [q for q in requests if q["Admission"] == "rejected_before_dispatch"]
     if len(admitted) != len(calls) or any(q["EstimatedInputTokens"] > min(7999, q.get("InputLimit", 7999)) for q in admitted):
         raise ValueError(f"Unmatched or oversized admission in {batch}")
     if row.get("digest", digest) != digest or bool(row.get("phased")) != phased or row.get("navigationLow"):
@@ -156,6 +159,9 @@ def metrics(batch, row, digest, phased=False):
             raise ValueError("Unexpected per-call reasoning effort")
     if row.get("effectiveContext", 32768) != 32768:
         raise ValueError("Unexpected loaded context")
+    pressure = row.get("memoryPressure", [])
+    if not isinstance(pressure, list) or any(type(level) is not int or level < 0 for level in pressure):
+        raise ValueError("Unexpected memory pressure sample")
     reasons = [refusal(row, q) for q in rejected]
     codes = row["diagnostics"]
     failure = row.get("verificationFailure") or ""
@@ -164,6 +170,7 @@ def metrics(batch, row, digest, phased=False):
     result = dict(batch=batch, case=row["case"], model=row["model"], digest=digest, start=row["start"],
                   profile="phased" if phased else "off", effectiveContext=32768, contextSource="trial" if row.get("effectiveContext") else "control",
                   reconstructed=bool(row.get("reconstructed")), expanded=bool(row.get("expanded")),
+                  memoryPressure="|".join(map(str, sorted(set(pressure)))),
                   **{key: row.get(key) for key in METRICS})
     repeats = [i for i in range(1, len(calls)) if calls[i]["sha256"] == calls[i - 1]["sha256"]]
     result.update(diagnostics="|".join(codes), verificationFailure=failure, repeatedDiagnostics=len(codes)-len(set(codes)),
@@ -171,6 +178,7 @@ def metrics(batch, row, digest, phased=False):
                   planningCalls=len(calls), callsPerTask=ratio(len(calls), int(row["tasks"])),
                   tasksPerContribution=ratio(int(row["tasks"]), row.get("contributions")),
                   repeatedBodies=len(repeats), repeatMs=sum(calls[i]["elapsedMs"] for i in repeats),
+                  prepared=sum(q["Admission"] == "prepared" for q in requests),
                   refusals=len(rejected), inputRefusals=reasons.count("input"), schemaRefusals=reasons.count("schema"),
                   otherRefusals=reasons.count("other"), refusedEstimate=max((q["EstimatedInputTokens"] for q in rejected), default=None),
                   truncated=sum(c["truncated"] in (True, "True") for c in calls),

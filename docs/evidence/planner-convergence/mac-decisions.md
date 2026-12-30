@@ -1,6 +1,107 @@
-# Model-bound incremental decisions on Apple Silicon
+# Compact typed decisions on Apple Silicon
 
-Targeted evidence from 103 trials. The 500-step arithmetic workflow completed with each local model, on distinct builds. No business workflow reached a ready plan. Further matched and repeatability measurements are required. The PR remains a draft.
+The matched ordinary campaign verified **27 of 44** workflows, up from 15 of 44 in E. All 27 were arithmetic. Ten of 12 business trials reached model drafting. **No business plan reached semantic review or compilation.** Keep the PR in draft.
+
+Under explicitly expanded synthetic capacity, both models completed 500 operations on the same production build. Three of the four trials passed independent execution checks. The ordinary limit stopped all four at eight accepted operations.
+
+## Ordinary comparison with E
+
+`matched` is a fresh 44-session matrix on `26082846e0a1d51270b48b94d51f08d71d9979be`. E measured `a253796159adf17afb369ed1109977c8910e7499` before subsequent changes. Both used the same frozen cases, starts, deployments, ordinary capacities and thinking off. A cell counts cold and warm runs with independently verified execution. Each run required a ready plan, completed semantic review, compilation, approval and execution. Every business cell had zero ready plans and zero executions.
+
+| Case | E Qwen 4 | E Qwen 3.6 | Matched Qwen 4 | Matched Qwen 3.6 |
+| --- | ---: | ---: | ---: | ---: |
+| Amazon.fr workbook | 0/2 | 0/2 | 0/2 | 0/2 |
+| DeckCraft presentation | 0/2 | 0/2 | 0/2 | 0/2 |
+| Local SlimFaas review | 0/2 | 0/2 | 0/2 | 0/2 |
+| 1 | 0/2 | 2/2 | 2/2 | 2/2 |
+| 5 | 2/2 | 1/2 | 2/2 | 2/2 |
+| 10 | 2/2 | 2/2 | 2/2 | 2/2 |
+| 20 | 1/2 | 1/2 | 2/2 | 2/2 |
+| 50 | 0/2 | 0/2 | 2/2 | 2/2 |
+| 100 | 2/2 | 0/2 | 1/2 | 2/2 |
+| 250 | 2/2 | 0/2 | 2/2 | 2/2 |
+| 500 | 0/2 | 0/2 | 0/2 | 0/2 |
+| **Verified trials** | **9/22** | **6/22** | **13/22** | **14/22** |
+| **Verified operations** | **750** | **47** | **772** | **872** |
+
+| Whole matrix | E | Matched |
+| --- | ---: | ---: |
+| Verified trials | 15/44 | 27/44 |
+| Arithmetic trials | 15/32 | 27/32 |
+| Accepted tasks / verified operations | 3,293 / 797 | 1,682 / 1,644 |
+| HTTP calls / calls per verified operation including failures | 573 / 0.719 | 409 / 0.249 |
+| Reported input / output / total tokens | 389,327 / 96,133 / 485,460 | 380,883 / 69,849 / 450,732 |
+| Estimated request p95 / max | 4,565 / 6,278 | 6,642 / 7,957 |
+| Estimated schema p95 / max | 1,308 / 2,638 | 3,033 / 5,666 |
+| Global review p95 / max | 5,883 / 6,278 | 4,330 / 4,423 |
+| First token p50 / p95 in ms | 186 / 1,314 | 475 / 4,738 |
+| Planning / execution in ms, summed | 1,379,084 / 5,063 | 2,680,788 / 22,729 |
+| Input / strict schema refusals | 13 / 4 | 5 / 0 |
+| Output truncations / invalid output schemas | 3 / 3 | 3 / 3 |
+| Consecutive repeated HTTP bodies | 0 | 0 |
+| Evidence consultations / corrections | 1 / 10 | 14 / 8 |
+
+The main reason for fewer accepted tasks was the four ordinary 500-step trials. Each stopped with `CONSTRUCTION_REVIEW_ALLOWANCE` after two calls and eight accepted tasks, previously 51 calls and 400 tasks. The warm Qwen 4 run at 100 introduced an unrequested input, left the compact representation and stopped with `REPLAN_NO_PROGRESS`. There were no repeated bodies anywhere within a matched session, no interrupted reissues and no rollbacks. The two models made 205 and 204 calls and generated 29,583 and 40,266 tokens respectively. All 70 global reviews were for arithmetic.
+
+The matched run contains seven prospective measurements still marked `prepared`. They remain in the call file without a dispatch or refusal. Every `rejected_before_dispatch` event remains in the totals. A correction attempt counts as productive only on an effective patch or an accepted correction of the same intent. There were no such recorded transitions in the matched set. Five successful intent recoveries observed in E predate the new signal. Its historical zero cannot measure that outcome. Rows predating the signal have the same limitation.
+
+## Business results and remaining failures
+
+E had no actual business draft calls. In the matched matrix 10 of 12 business sessions dispatched 20 drafts, 14 for Qwen 4 and six for Qwen 3.6. Six tasks were accepted across the 12 trials. The 72 business calls yielded no local or global business review, compilation, approval or delivery. The full request median for business drafts was 7,522, p95 was 7,857 and the maximum was 7,957. The schema alone reached 5,593. The more expensive request mix explains why the overall request tail rose even as review size fell.
+
+| Scenario | Qwen 4 cold / warm | Qwen 3.6 cold / warm |
+| --- | --- | --- |
+| Amazon | Discovery above limit / one task then an unhelpful clarification | Count taken from unrelated source data and premature public output, draft refused / one task then invalid selection and output limit |
+| DeckCraft | Three tasks, guard correction rejected as unsafe / evidence follow-up too large | Correction made no progress / output limit |
+| SlimFaas | Output limit / invalid clarification | One task then invalid implementation step and input limit / changed outputs, unsatisfied contract and excessive repair |
+
+| Rejected request | Estimate / ceiling | Largest contributors in estimated tokens |
+| --- | ---: | --- |
+| Amazon discovery, Qwen 4 cold | 6,177 / 6,000 | Evidence 1,928, schema 1,711, descriptors 798 |
+| Amazon draft, Qwen 3.6 cold | 8,426 / 7,999 | Schema 3,911, operation contracts 2,406, construction context 653 |
+| DeckCraft draft after evidence, Qwen 4 warm | 8,199 / 7,999 | Schema 4,553, evidence 1,449, requirements 755 |
+| SlimFaas implementation, Qwen 3.6 cold | 6,080 / 6,000 | Schema 2,116, context 1,128, requirements 843, interfaces 735 |
+| SlimFaas replan, Qwen 3.6 warm | 12,720 / 7,999 | Schema 5,947, context 2,977, operation contracts 1,296 |
+
+The matched intent maximum of 2,163 meets the target. No separate selection calls were dispatched. Implementation reached 5,966 and discovery 5,998. Four admitted replans had a median of 7,364 and a maximum of 7,855. The argument and correction grammar for a multi-part tool decision still exceeds the desired size. A source number is a possible count, never proof that it is an operation count. The model still sometimes promotes identifiers, invents inputs, misidentifies a producer or proposes a binding outside the issued interface. Preserving refusal and guard behavior prevents credit for these outcomes.
+
+## Expanded comparison
+
+`expanded` is separate from the 44 ordinary trials. It used the same production commit with thinking off, 512 calls and 5,000 nodes. Nine of 12 plans reached independent execution, totaling 2,550 verified operations. Qwen 4 verified 2/2 at 100, 2/2 at 250 and 1/2 at 500. Qwen 3.6 verified 1/2 at 100, 1/2 at 250 and 2/2 at 500. None was refused for input or strict schema size. No HTTP bodies repeated within a trial.
+
+| 500 operations | Accepted / executed | Calls / reviews | Model input / output | Planning / execution ms | Max estimate | Public result |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Qwen 4 cold | 336 / 0 | 44 / 0 | 14,674 / 12,790 | 192,399 / none | 1,655 | Output limit |
+| Qwen 4 warm | 500 / 500 | 80 / 16 | 66,360 / 8,711 | 170,098 / 767 | 4,319 | 125,250 |
+| Qwen 3.6 cold | 500 / 500 | 80 / 16 | 66,801 / 10,004 | 153,998 / 745 | 4,316 | 125,250 |
+| Qwen 3.6 warm | 500 / 500 | 80 / 16 | 65,638 / 9,718 | 143,206 / 690 | 4,316 | 125,250 |
+
+Each successful run required 0.16 calls per verified step. The cold Qwen 4 response for positions 337 through 344 ended without a complete object after 8,192 generated tokens. Qwen 3.6 cold at 100 rejected the format of a valid producer ID during the last review and made no progress proposing the same work. At 250 it chose navigation and exhausted its output allowance in a nested sequence. None was retried as a replacement.
+
+## Repeatability at ordinary capacity
+
+The preselected ten sessions per model and size consist of the two matched starts followed by four additional cold and warm pairs in `r2`, `r3`, `r4` and `r5`. The two matched starts are counted only once. There were 58 verified executions in 60 trials. Both models completed the ten consecutive cases spanning 1 through 50 in the ordinary matrix, but neither was perfect across all repeated sizes.
+
+| Model | 1 | 5 | 10 | Failure |
+| --- | ---: | ---: | ---: | --- |
+| Qwen 4 | 10/10 | 10/10 | 9/10 | Ninth run at 10 reached the output limit after eight tasks |
+| Qwen 3.6 | 9/10 | 10/10 | 10/10 | Fifth run at 1 rejected the correct operand order in the review of zero plus one, then proposed the same work |
+
+The one-step case illustrates two independent problems. Early builds invited extra caller inputs and implausible counts. The remaining error in this series came after the correct operation had already been produced. Treating a semantic reviewer as an infallible oracle would lose valid workflows.
+
+## Deterministic current protocol
+
+`CapturedDecisionExecutionTests` uses normal model-bound capture with `construction_wire=1`, the issued schema, scripted decisions and a restored session. The eight successful synthetic runs start at three and alternate addition and subtraction. Together they check 936 runtime values. They are separate from live inference and from the legacy scale suite.
+
+| Recorded tasks | 1 | 5 | 10 | 20 | 50 | 100 | 250 | 500 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Calls | 3 | 3 | 4 | 5 | 10 | 18 | 41 | 80 |
+| Global reviews | 1 | 1 | 1 | 1 | 2 | 4 | 8 | 16 |
+| Max input estimate | 2,155 | 2,453 | 2,669 | 3,108 | 3,788 | 3,914 | 3,958 | 3,953 |
+
+A separate 100-task run injected the wrong operand at 31. The reviewer challenged it, the authorized correction used 4,482 estimated tokens and execution verified the repaired chain in 20 planning calls. A 500-task correction fixture at task 499 used 3,404 estimated tokens with 2,601 schema bytes. It checked the affected neighbors, the unchanged original and rejection of an unauthorized second edit. Eight linked evidence reads peaked at 4,194. These are bounded regressions in the respective paths. Live general tool repairs can still be too large.
+
+Projection tests at 1, 2, 31, 32, 33, 63, 64, 65, 100, 250 and 500 check missing and duplicated actions, wrong sources and public returns, and replacement by a literal. Initial and operand mutations must remain visible for semantic review. These tests construct projections directly and confer no execution credit. Isolated tool tests cover an external count, date, typed loop, conditional unit conversion and multiple results. They exercise compilation and runtime separately from the captured arithmetic session.
 
 ## Protocol and evidence boundary
 
@@ -53,4 +154,4 @@ The first cold verified 500-task executions each used 80 calls including 16 revi
 
 The later tool change excludes numeric fragments embedded in identifiers from the suggested count domain. It stages a binding after a contract inspection, exposes two producer ports plus exact continuation, requires a nonempty invocation objective and keeps auxiliary stall accounting in the journal so it cannot change the measured argument decision. No financial or permission controls changed.
 
-Next measure the frozen ordinary matrix and expanded sample on a single build with ordered field paths. Retain all failures and verify the host and deterministic suites before recommending a configuration.
+The files include 103 targeted trials, 44 ordinary comparisons, 12 expanded comparisons and 48 additional small trials with thinking off. Each batch retains its own denominator. Phased reasoning, scale and full validation results are tracked separately.
