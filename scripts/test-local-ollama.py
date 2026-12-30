@@ -62,6 +62,22 @@ class LocalProbes(unittest.TestCase):
 class ContentFreeComparison(unittest.TestCase):
     report = runpy.run_path(str(Path(__file__).with_name("report-local-ollama.py")))
 
+    def test_controlled_batches_require_five_unique_repetitions_and_exact_native_options(self):
+        check = runner["prepare"]["check_repetitions"]
+        record = next(self.report["historical"]())
+        for call in record["calls"]:
+            call["options"] = dict(seed=42, temperature=0)
+        rows = [dict(record, seed=42, temperature=0, repetition=i) for i in range(1, 6)]
+        check(rows)
+        trial = self.report["metrics"]("stable", rows[0], self.report["BASELINE"][record["model"]])
+        self.assertEqual((42, 0, 1), (trial["seed"], trial["temperature"], trial["repetition"]))
+        for invalid in (rows[:-1], rows + rows[:1], rows + [record], [dict(rows[0], repetition=True)] + rows[1:]):
+            with self.assertRaises(ValueError):
+                check(invalid)
+        rows[-1]["calls"][-1]["options"]["temperature"] = 0.1
+        with self.assertRaises(ValueError):
+            check(rows)
+
     def test_selection_counts_exclude_incomplete_output_and_never_export_identifiers(self):
         bound = dict(binding=dict(operationIds=["private_one", "private_two"]))
         linked = dict(choiceV1=dict(extension=dict(bindings={"a": 1, "b": []})))
@@ -263,6 +279,21 @@ class Relay(unittest.TestCase):
         self.assertEqual(completion["sha256"], call["sha256"])
         self.assertIsNotNone(call["firstTokenMs"])
         self.assertNotIn("hidden", (self.relay.path / "calls.jsonl").read_text())
+
+    def test_opt_in_sampling_preserves_schema_and_bounds_and_records_both_hashes(self):
+        self.relay.stable = True
+        call = self.respond([dict(message=dict(content='{"total":42}'), done=True, done_reason="stop")])
+        forwarded = json.loads(self.connection.request.call_args.args[2])
+        self.assertEqual(native["SIMPLE"], forwarded["format"])
+        self.assertEqual(dict(num_ctx=32768, num_predict=256, seed=42, temperature=0), forwarded["options"])
+        self.assertNotEqual(call["sha256"], call["admittedSha256"])
+        self.assertEqual(call["options"], forwarded["options"])
+
+    def test_stable_relay_never_overrides_an_issued_sampling_value(self):
+        self.relay.stable = True
+        self.request(options=dict(num_ctx=32768, num_predict=256, seed=12)).do_POST()
+        self.connection.request.assert_not_called()
+        self.assertTrue(self.relay.blocked)
 
     def test_expanded_capacity_does_not_relax_isolation_or_per_request_limits(self):
         for expanded, limit in ((False, 64), (True, 512)):

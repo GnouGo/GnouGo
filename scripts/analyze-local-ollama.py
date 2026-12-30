@@ -10,6 +10,7 @@ import statistics
 EVIDENCE = Path(__file__).resolve().parents[1] / "docs/evidence/planner-convergence"
 HISTORY = ("incremental", "generic", "generic-holdouts", "decisions", "decisions-reason",
            "composition", "composition-controls", "provenance", "provenance-controls")
+VALIDATION = ("obligations-plans", "obligations-controls", "obligations-thinking", "obligations-phased")
 METRICS = """admittedDecisions planningCalls inputTokens outputTokens totalEstimate corrections effectiveCorrections
 refusals inputRefusals schemaRefusals truncated invalidSchemas repeatedStrategies allRepeatedBodies
 boundOperations repeatedBoundOperations linkedDrafts equivalentReadCheckpoints truncatedVisibleChars truncatedWhitespaceChars
@@ -114,7 +115,8 @@ def results(rows):
 
 def paired(before, after):
     def identify(rows):
-        index = {(r["case"], r["start"], r["model"], r["digest"], r["profile"], r["expanded"]): r for r in rows}
+        index = {(r["case"], r["start"], r["model"], r["digest"], r["profile"], r["expanded"],
+                  r.get("temperature"), r.get("seed"), r.get("repetition"), r.get("effectiveContext")): r for r in rows}
         if len(index) != len(rows):
             raise ValueError("Duplicate paired condition")
         return index
@@ -130,6 +132,113 @@ def paired(before, after):
     return dict(n=len(left), both=len(both), gain=sum(not passed(r) and passed(right[k]) for k, r in left.items()),
         loss=sum(passed(r) and not passed(right[k]) for k, r in left.items()),
         delta=delta(left.keys()), bothDelta=delta(both))
+
+
+def receipts(files):
+    """Resolve the exact local deployment within each evidence file, before pooling batches."""
+    for path in files:
+        def key(row):
+            return tuple(row.get(k) for k in ("batch", "model", "case", "start", "repetition"))
+        trials = read(path)
+        index = {key(t): t for t in trials}
+        if len(index) != len(trials):
+            raise ValueError("Ambiguous trial identity")
+        counts = Counter()
+        for row in read(path.with_name(path.stem + "-calls.csv")):
+            trial = index.get(key(row))
+            if not trial:
+                raise ValueError("Unmatched deployment receipt")
+            if any(row.get(k) != trial.get(k) for k in ("seed", "temperature")):
+                raise ValueError("Changed sampling profile")
+            if row["admission"] == "admitted":
+                counts[key(row)] += 1
+                if int(row["call"]) != counts[key(row)]:
+                    raise ValueError("Nonsequential native call ledger")
+            yield dict(row, digest=trial["digest"], effectiveContext=trial["effectiveContext"])
+        if any(counts[k] != int(t["planningCalls"]) for k, t in index.items()):
+            raise ValueError("Missing or duplicate native calls")
+
+
+def basis(row):
+    if row["admission"] != "admitted" or int(row.get("input") or 0) <= 0:
+        return None
+    schema = int(row.get("schemaEstimate") or 0)
+    estimate = int(row.get("estimate") or 0)
+    return estimate - schema if 0 < schema < estimate else None
+
+
+def fit(rows):
+    """Round the highest observed input/base ratio upward to a whole percent."""
+    samples = defaultdict(list)
+    for row in rows:
+        if row.get("digest") and (base := basis(row)):
+            key = row["model"], row["digest"], row["effectiveContext"]
+            samples[key].append((base, int(row["input"])))
+    models = {}
+    for key, pairs in samples.items():
+        percent = max((100 * actual + base - 1) // base for base, actual in pairs)
+        if len(pairs) >= 100 and percent <= 100:
+            models[key] = dict(percent=percent, samples=len(pairs), minimum=min(x for x, _ in pairs),
+                               maximum=max(x for x, _ in pairs))
+    return models
+
+
+def shadow(row, models):
+    """Offline projection only. Never extrapolate or consult this call's usage."""
+    model = models.get((row["model"], row.get("digest"), row.get("effectiveContext")))
+    estimate = int(row["estimate"])
+    schema = int(row.get("schemaEstimate") or 0)
+    base = estimate - schema
+    if not model or schema <= 0 or not model["minimum"] <= base <= model["maximum"]:
+        return estimate
+    return (base * model["percent"] + 99) // 100
+
+
+def evaluate(rows, models):
+    admitted = [r for r in rows if r["admission"] == "admitted"]
+    measured = [r for r in admitted if int(r["input"] or 0) > 0 and r["estimate"]]
+    estimates = [shadow(r, models) for r in measured]
+    actual = [int(r["input"]) for r in measured]
+    errors = [e - a for e, a in zip(estimates, actual)]
+    return dict(historical=calibration(rows), measured=len(measured),
+                fallback=sum(e == int(r["estimate"]) for e, r in zip(estimates, measured)),
+                projected=stats(estimates), ratio=stats(e / a for e, a in zip(estimates, actual)),
+                error=stats(errors), maxAbs=max(map(abs, errors), default=None),
+                undercounts=sum(d < 0 for d in errors))
+
+
+def stability(files):
+    training = list(receipts(EVIDENCE / f"mac-{name}.csv" for name in HISTORY))
+    models = fit(training)
+    validation = list(receipts(EVIDENCE / f"mac-{name}.csv" for name in VALIDATION))
+    fresh = list(receipts(files))
+    result = dict(provider="ollama", models={"/".join(k): v for k, v in models.items()}, pairs={})
+    for label, rows in (("validation", validation), ("fresh", fresh)):
+        result[label] = {k: evaluate(v, models) for k, v in groups(rows, "model", "digest").items()}
+    trials = [r for path in files for r in read(path)]
+    for condition, rows in groups(trials, "case", "model", "start", "profile", "expanded").items():
+        sides = groups(rows, "batch")
+        if len(sides) != 2:
+            raise ValueError("Expected a reference and candidate for each condition")
+        before = next((name for name in sides if name.startswith("reference-")), None)
+        after = before and "candidate-" + before.removeprefix("reference-")
+        if after not in sides:
+            raise ValueError("Expected matching reference-* and candidate-* batches")
+        pair = paired(sides[before], sides[after])
+        for key in (before, after):
+            sample = sides[key]
+            if ({r.get("repetition") for r in sample} != {"1", "2", "3", "4", "5"} or
+                    any(r.get("temperature") != "0" or r.get("seed") != "42" for r in sample) or
+                    len({r["productionCommit"] for r in sample}) != 1):
+                raise ValueError("Expected five controlled repetitions per build")
+            checks = [success(r) for r in sample]
+            pair[key] = dict(commit=sample[0]["productionCommit"],
+                             successes=None if None in checks else sum(checks),
+                             calls=stats(int(r["planningCalls"]) for r in sample),
+                             totalCalls=sum(int(r["planningCalls"]) for r in sample),
+                             outcomes=dict(Counter(r["diagnostics"] or r["status"] for r in sample)))
+        result["pairs"][condition] = pair
+    return result
 
 
 def provenance():
@@ -181,6 +290,7 @@ def analyze(files):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stability", action="store_true", help="Fit on frozen history and evaluate controlled pairs")
     parser.add_argument("files", nargs="*", type=Path, help="Measured trial CSVs with sibling -calls.csv files")
     args = parser.parse_args()
-    print(json.dumps(analyze(args.files), indent=2, sort_keys=True))
+    print(json.dumps((stability if args.stability else analyze)(args.files), indent=2, sort_keys=True))

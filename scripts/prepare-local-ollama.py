@@ -9,6 +9,8 @@ import statistics
 
 natural = runpy.run_path(str(Path(__file__).with_name("prepare-planner-qualification.py")))
 MODELS = ("qwen4:35b-a3b-nvfp4", "qwen3.6:35b")
+STABLE = dict(seed=42, temperature=0)
+REPETITIONS = 5
 SIZES = (1, 5, 10, 20, 50, 100, 250, 500)
 COUNTS = ("obligationsSatisfied", "publicResults", "tasks", "corrections", "rollbacks", "consultations",
           "planningMs", "executionMs", "peakMemoryBytes", "swapPeakBytes")
@@ -137,19 +139,51 @@ def score(record, case):
     return result
 
 
+def sampling(record):
+    """Only credit the controlled profile if every native dispatch matches it."""
+    if not any(k in record for k in (*STABLE, "repetition")):
+        if any("seed" in (c.get("options") or {}) for c in record["calls"]):
+            raise ValueError("Missing controlled trial metadata")
+        return {}
+    repetition = record.get("repetition")
+    if type(repetition) is not int or not 1 <= repetition <= REPETITIONS or not record.get("calls"):
+        raise ValueError("Invalid controlled repetition")
+    for row in [record, *(c.get("options") or {} for c in record["calls"])]:
+        if any(type(row.get(k)) is not int or row[k] != v for k, v in STABLE.items()):
+            raise ValueError("Unmatched native sampling options")
+    return dict(repetition=repetition, **STABLE)
+
+
+def check_repetitions(records):
+    seen = {}
+    for row in records:
+        profile = sampling(row)
+        key = row["case"], row["model"], row["start"]
+        repeats = seen.setdefault(key, set())
+        if not profile or profile["repetition"] in repeats:
+            raise ValueError("Duplicate or uncontrolled repetition")
+        repeats.add(profile["repetition"])
+    if any(len(repeats) != REPETITIONS for repeats in seen.values()):
+        raise ValueError("Incomplete controlled repetitions")
+
+
 def compare(plan, records):
     cases = {case["case"]: case for case in plan["cases"]}
+    records = list(records)
+    stable = any("repetition" in r for r in records)
 
     def key(row):
-        return row["case"], row["model"], row["start"]
+        return (row["case"], row["model"], row["start"]) + ((row["repetition"],) if stable else ())
 
-    missing = {key(row) for row in plan["runOrder"]}
+    missing = {key(dict(row, repetition=i)) for row in plan["runOrder"]
+               for i in range(1, (REPETITIONS if stable else 1) + 1)}
     rows = []
     for record in records:
-        if key(record) not in missing:
+        profile = sampling(record)
+        if stable != bool(profile) or key(record) not in missing:
             raise ValueError("Duplicate or unknown run")
         missing.remove(key(record))
-        rows.append(score(record, cases[record["case"]]))
+        rows.append(dict(score(record, cases[record["case"]]), **profile))
     return dict(dispatch=False, measured=sorted(rows, key=key), missing=sorted(missing))
 
 

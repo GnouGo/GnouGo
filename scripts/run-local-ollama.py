@@ -1,5 +1,6 @@
 """Run opt-in protected GnOuGo planning trials against two locally qualified Qwen builds."""
 import argparse
+from decimal import Decimal
 import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
@@ -19,6 +20,8 @@ BENCH = "GnOuGo.Agent.Planning.Benchmark"
 PROGRAM = ROOT / "tests" / BENCH / "bin/Release/net11.0" / BENCH
 native = runpy.run_path(str(ROOT / "scripts/probe-local-ollama.py"))
 prepare = runpy.run_path(str(ROOT / "scripts/prepare-local-ollama.py"))
+STABLE = prepare["STABLE"]
+REPETITIONS = prepare["REPETITIONS"]
 
 
 def append(path, record):
@@ -84,7 +87,20 @@ class Observer(BaseHTTPRequestHandler):
                    think=body.get("think"), formatType=type(body.get("format")).__name__))
             return self.send_error(403)
         relay.blocked = True
+        admitted_hash = hashlib.sha256(payload).hexdigest()
+        if relay.stable is True:
+            if STABLE.keys() & options.keys():
+                return self.send_error(403)
+            expected = json.loads(payload, parse_float=Decimal)
+            expected["options"].update(STABLE)
+            options.update(STABLE)
+            payload = json.dumps(body, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
+            if json.loads(payload, parse_float=Decimal) != expected:
+                return self.send_error(403)
+            if len(payload) >= 1000000:
+                return self.send_error(413)
         call = dict(stage="planning", sha256=hashlib.sha256(payload).hexdigest(),
+                    admittedSha256=admitted_hash,
                     firstTokenMs=None, schemaValid=None, truncated=None, options=options, think=body["think"])
         relay.calls.append(call)
         append(relay.path / "dispatch.jsonl", call)
@@ -158,6 +174,7 @@ def run(test, prompt, path, probes, phased=False, navigation_low=False, inspect=
                 promptHash=hashlib.sha256(prompt.encode()).hexdigest())
     append(path / "trial.jsonl", task)
     with HTTPServer(("127.0.0.1", 0), Observer) as relay:
+        relay.stable = "repetition" in test
         relay.thinking = thinking
         relay.inspect, relay.expanded = inspect, expanded
         relay.info, relay.path, relay.token = info, path, secrets.token_hex(32)
@@ -196,6 +213,7 @@ def main():
     parser.add_argument("--expanded", action="store_true", help="Allow 512 calls and 5000 nodes for large arithmetic trials")
     parser.add_argument("--inspect", action="store_true", help="Keep private wire observations under ignored artifacts")
     parser.add_argument("--cold-only", action="store_true")
+    parser.add_argument("--stable", action="store_true", help="Repeat each condition five times with native seed 42 and temperature 0")
     profile = parser.add_mutually_exclusive_group()
     profile.add_argument("--phased", action="store_true", help="Off for navigation, enabled for drafting and review")
     profile.add_argument("--thinking", action="store_true", help="Enable native reasoning in all phases")
@@ -217,14 +235,18 @@ def main():
     prompts = {c["case"]: c["naturalTemplate"].replace("{run}", "workflows/local-qualification") for c in plan["cases"]}
     if not set(args.cases) <= prompts.keys():
         parser.error("Choose cases from the prepared manifest")
-    for test in plan["runOrder"]:
-        model, case = test["model"], test["case"]
-        if case not in args.cases or model not in args.models or args.cold_only and test["start"] == "warm":
-            continue
-        name = "q4" if model == native["MODELS"][0] else "q36"
-        path = directory / (case + "-" + name + "-" + test["start"])
-        run(test, prompts[case], path, directory.parent / (name + "-native.jsonl"),
-            args.phased, args.navigation_low, args.inspect, args.verify, args.expanded, args.thinking)
+    for repetition in range(1, (REPETITIONS if args.stable else 1) + 1):
+        for test in plan["runOrder"]:
+            model, case = test["model"], test["case"]
+            if case not in args.cases or model not in args.models or args.cold_only and test["start"] == "warm":
+                continue
+            name = "q4" if model == native["MODELS"][0] else "q36"
+            path = directory / (case + "-" + name + "-" + test["start"])
+            if args.stable:
+                test = dict(test, repetition=repetition, **STABLE)
+                path = path.with_name(path.name + "-" + str(repetition))
+            run(test, prompts[case], path, directory.parent / (name + "-native.jsonl"),
+                args.phased, args.navigation_low, args.inspect, args.verify, args.expanded, args.thinking)
 
 
 if __name__ == "__main__":

@@ -155,6 +155,37 @@ analysis = runpy.run_path(str(Path(__file__).with_name("analyze-local-ollama.py"
 
 
 class Calibration(unittest.TestCase):
+    def test_only_earlier_receipts_fit_the_deployment_bound(self):
+        study = analysis["stability"]([])
+        self.assertEqual([2998, 3104], sorted(model["samples"] for model in study["models"].values()))
+        self.assertEqual([85, 88], sorted(model["percent"] for model in study["models"].values()))
+        validation = list(study["validation"].values())
+        self.assertEqual(2622, sum(r["measured"] for r in validation))
+        self.assertEqual(2, sum(r["fallback"] for r in validation))
+        self.assertEqual(0, sum(r["undercounts"] for r in validation))
+
+    def test_pairing_refuses_different_samples_even_with_the_same_model(self):
+        row = dict(case="sum-5", model="m", digest="d", start="cold", profile="off", expanded="False",
+                   seed="42", temperature="0", repetition="1", independentlyVerified="True")
+        for field in ("seed", "temperature", "repetition", "digest"):
+            with self.assertRaises(ValueError):
+                analysis["paired"]([row], [dict(row, **{field: "different"})])
+
+    def test_calibration_excludes_unmeasured_and_refused_calls_and_falls_back_off_support(self):
+        row = dict(model="m", digest="d", effectiveContext="32768", admission="admitted",
+                   estimate="1300", schemaEstimate="300", input="841")
+        excluded = [dict(row, input=""), dict(row, admission="rejected_before_dispatch", input="1200"),
+                    dict(row, schemaEstimate=""), dict(row, input="0")]
+        fit, project = analysis["fit"], analysis["shadow"]
+        self.assertEqual({}, fit([row] * 99 + excluded))
+        models = fit([row] * 100 + excluded)
+        self.assertEqual(850, project(dict(row, input=""), models))
+        for change in (dict(model="other"), dict(digest="d2"), dict(effectiveContext="4096"),
+                       dict(schemaEstimate=""), dict(schemaEstimate="1"), dict(schemaEstimate="1300")):
+            self.assertEqual(1300, project(dict(row, **change), models))
+        outcome = analysis["evaluate"]([dict(row, input="851"), *excluded[:2]], models)
+        self.assertEqual((1, 1), (outcome["measured"], outcome["undercounts"]))
+
     def test_refusals_and_unknown_schema_costs_cannot_improve_estimates(self):
         row = dict(admission="admitted", estimate="1200", input="400", schemaEstimate="600")
         report = analysis["calibration"]([row, dict(row, estimate="2000", schemaEstimate=""),
@@ -216,6 +247,15 @@ class LocalComparison(unittest.TestCase):
         self.assertIsNone(row["tokens"])
         self.assertIsNone(row["truncated"])
         self.assertEqual(0.5, row["schemaCompliance"])
+
+    def test_repeated_measurements_retain_separate_slots_and_reject_duplicates(self):
+        self.record["calls"][0]["options"] = dict(temperature=0, seed=42)
+        rows = [dict(self.record, repetition=i, temperature=0, seed=42) for i in range(1, 6)]
+        report = local["compare"](self.plan, reversed(rows))
+        self.assertEqual([1, 2, 3, 4, 5], [row["repetition"] for row in report["measured"]])
+        self.assertEqual(43 * 5, len(report["missing"]))
+        with self.assertRaises(ValueError):
+            local["compare"](self.plan, rows + rows[:1])
 
     def test_mismatched_cases_or_unverified_execution_cannot_pass(self):
         for change in (dict(approved=False), dict(total=17), dict(trace=[15]), dict(caseHash="different"),

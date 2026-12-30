@@ -130,7 +130,7 @@ python3 scripts/prepare-local-ollama.py --records "$q/paired/records.jsonl"
 The Python driver checks cloud status, native results and the exact installed
 model digest. It creates a new Server process, private home, workspace and
 databases per trial. A single-use credential protects the local measurement
-relay. The relay forwards the unmodified chat body to port 11434, checks the
+relay. By default the relay forwards the unmodified chat body to port 11434, checks the
 model, context, reasoning, output ceiling, streaming and absence of native tool
 calls, and never forwards the credential. Only counters and fingerprints enter
 the export. Keep the private run directories and Server logs out of source control.
@@ -149,6 +149,55 @@ ceiling is 7,999 estimated input tokens. Verified local inference has zero
 marginal provider fees. Hardware and energy are excluded. The relay stops
 forwarding after an incomplete delivery. Inspect the retained run before any
 further work. Never reuse trial directories or replay uncertain attempts.
+
+### Measuring repeatability
+
+Use `--stable` to repeat every selected condition five times in fresh sessions.
+The relay sets only native `options.temperature=0` and `options.seed=42`
+after host admission. A conflicting option or a change to the decoded payload
+beyond those two fields stops dispatch. The relay retains both body hashes
+privately. The host still estimates the complete issued request, including the
+schema. The local sampling override is outside that measurement. No production
+sampling, request policy, phase ceiling or monetary reservation changes.
+
+Use the same driver, probes, fixtures, reasoning profile and start modes with
+each build. Use fresh batch names and capture the production commit in a
+sibling `.sha` file for each. For example, with the appropriate build installed
+for each side, run the following block once with `side=reference` and once
+with `side=candidate`.
+
+```sh
+git rev-parse HEAD > "$q/$side-controls.sha"
+"$q/venv/bin/python" scripts/run-local-ollama.py "$q/$side-controls" \
+  --stable --cold-only --verify --cases sum-5
+git rev-parse HEAD > "$q/$side-plans.sha"
+"$q/venv/bin/python" scripts/run-local-ollama.py "$q/$side-plans" \
+  --stable --cold-only --generic --cases relay-cedar relay-slate
+```
+
+Export both sides together. The reporter checks all five indices and the
+actual options on every forwarded call. Keep failed repetitions. A fixed
+seed records the requested sampling controls and can still yield different
+outputs. Repeated observations of one fixture do not count as independent
+evidence of transfer to other tasks.
+
+```sh
+python3 scripts/report-local-ollama.py "$q" reference-controls candidate-controls \
+  --measured --output "$q/controls.csv"
+python3 scripts/report-local-ollama.py "$q" reference-plans candidate-plans \
+  --measured --generic --output "$q/plans.csv"
+python3 scripts/analyze-local-ollama.py --stability "$q/controls.csv" "$q/plans.csv"
+```
+
+The offline projection fits the upper observed native input ratio per
+model, digest and context on the frozen history. It subtracts the separately
+measured schema estimate and rounds the ratio up to a whole percent. It keeps
+the original estimate for missing schema data, fewer than 100 usable samples,
+ratios above one, unknown deployments and requests outside the observed
+size range. The four later obligations reports and new measured batches
+remain separate from the fit. Inspect undercounts and maximum errors before
+interpreting medians. Refused requests have no provider counter and cannot
+establish that a larger request would have fit.
 
 By default the harness stops at a waiting or terminal state. Business cases always stop there.
 Only metadata discovery and the local host agent-name lookup are available.

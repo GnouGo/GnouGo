@@ -14,6 +14,7 @@ BASELINE = {
     "qwen3.6:35b": "0ce5ff81f9ffdf89dd8192ca7b5d34cefd8996a875b3aaaaafaf5c4813569eba",
 }
 EVIDENCE = Path(__file__).resolve().parents[1] / "docs/evidence/planner-convergence"
+prepare = runpy.run_path(str(Path(__file__).with_name("prepare-local-ollama.py")))
 METRICS = """status phase planGenerated finalReview compiled approved executed independentlyVerified
 obligationsSatisfied closedRequirements tasks contributions traceSteps publicResults corrections rollbacks consultations
 repeatedStrategies planningMs executionMs executionCalls cpuMs peakMemoryBytes swapBaselineBytes swapPeakBytes
@@ -251,11 +252,13 @@ def metrics(batch, row, digest, phased=False, thinking=False):
     if requests and all("Reissued" in q for q in requests):
         result["reissuedCalls"] = sum(q["Reissued"] for q in admitted)
     result["allRepeatedBodies"] = len(calls) - len({c["sha256"] for c in calls})
+    result.update(prepare["sampling"](row))
     return result
 
 
 def requests(batch, row):
     index = 0
+    profile = prepare["sampling"](row)
     for position, request in enumerate(row["requests"]):
         changes = (row.get("transitions") or [None] * len(row["requests"]))[position]
         patch, intent, consultation, checkpoint = outcomes(changes)
@@ -275,7 +278,7 @@ def requests(batch, row):
                    outputLimit=(call.get("options") or {}).get("num_predict"), effort=call.get("think"), reissued=request.get("Reissued"),
                    patchAccepted=patch, intentCorrected=intent, evidenceRead=consultation, checkpoint=checkpoint,
                    equivalentRead=any("equivalent_read" in (c.get("Signals") or []) for c in changes or []),
-                   componentBytesAndTokens=components(request))
+                   componentBytesAndTokens=components(request), **profile)
         index += admitted
 
 
@@ -292,7 +295,6 @@ def export(root, batches, output, measured=False, phased=False, generic=False, t
     if generic:
         if not measured or phased or thinking:
             raise ValueError("Holdouts require a separate measured report with thinking off")
-        prepare = runpy.run_path(str(Path(__file__).with_name("prepare-local-ollama.py")))
         holdouts = {case["case"]: case for case in prepare["manifest"](True)["cases"]}
     if (phased or thinking) and not measured:
         raise ValueError("Reasoning trials require a separate measured report")
@@ -320,7 +322,12 @@ def export(root, batches, output, measured=False, phased=False, generic=False, t
         commit = (root / f"{batch}.sha").read_text().strip() if measured else None
         if measured and not re.fullmatch("[a-f0-9]{40}", commit):
             raise ValueError("Missing or invalid production commit")
-        for record in trials(root / batch, inspect):
+        records = trials(root / batch, inspect)
+        if any("repetition" in r for r in records):
+            if not measured:
+                raise ValueError("Use a separate measured report for controlled repetitions")
+            prepare["check_repetitions"](records)
+        for record in records:
             key = record["case"], record["model"], record["start"]
             if generic:
                 prepare["validate_holdout"](record, holdouts[record["case"]])
