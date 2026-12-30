@@ -54,6 +54,19 @@ class LocalProbes(unittest.TestCase):
 class ContentFreeComparison(unittest.TestCase):
     report = runpy.run_path(str(Path(__file__).with_name("report-local-ollama.py")))
 
+    def test_selection_counts_exclude_incomplete_output_and_never_export_identifiers(self):
+        bound = dict(binding=dict(operationIds=["private_one", "private_two"]))
+        linked = dict(choiceV1=dict(extension=dict(bindings={"a": 1, "b": []})))
+        data = [dict(response=json.dumps(obj)) for obj in (bound, linked, bound, bound)]
+        data.append(dict(response="  { \n"))
+        calls = [dict(schemaValid=True, truncated=False)] * 3 + [
+            dict(schemaValid=False, truncated=False), dict(schemaValid=False, truncated=True)]
+        count = self.report["inspection_counts"]
+        self.assertEqual(dict(boundOperations=4, repeatedBoundOperations=2, mostBindingsPerOperation=2,
+            linkedDrafts=1, truncatedVisibleChars=5, truncatedWhitespaceChars=4), count(data, calls))
+        with self.assertRaises(ValueError):
+            count(data, calls[:-1])
+
     def test_holdouts_cannot_mix_with_historical_or_receive_execution_credit(self):
         prepare = runner["prepare"]
         baseline = prepare["manifest"]()

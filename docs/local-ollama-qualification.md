@@ -193,6 +193,15 @@ unchanged throughout the batch. Export only those batches with
 Use separate outputs with `--measured --phased` and `--measured --thinking`
 for the respective experiments. Mixed or unexpected efforts fail validation.
 
+For trials collected with `--inspect`, add `--inspection-counts` to the
+report command to count selected operation IDs, repeated selections, linked
+draft proposals and whitespace in truncated content. The counts contain
+no operation IDs or response text. A repeated selection may be deliberate
+and does not prove that the argument, origin or invocation is identical.
+The separate `equivalentReadCheckpoints` field comes from the planner.
+The [matched local report](evidence/planner-convergence/mac-obligations.md)
+gives the exact conditions and the offline analysis command.
+
 The calls CSV encodes each component as a pair of serialized bytes and
 estimated tokens. Count HTTP attempts separately from admitted decisions.
 A `prepared` row records a prospective measurement without a dispatch

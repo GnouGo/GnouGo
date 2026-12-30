@@ -1,5 +1,6 @@
 """Export allowlisted aggregate fields from isolated local qualifications, never prompt text or response bodies."""
 import argparse
+from collections import Counter
 import csv
 import json
 import math
@@ -80,7 +81,29 @@ def historical():
                    finalReview=row["planGenerated"], diagnostics=row["diagnostics"].split("|") if row["diagnostics"] else [])
 
 
-def trials(directory):
+def inspection_counts(inspections, calls):
+    """Count selections, not equivalent invocations. Export no response values."""
+    if len(inspections) != len(calls):
+        raise ValueError("Missing or duplicate private inspections")
+    selected = Counter()
+    linked = visible = whitespace = 0
+    for inspection, call in zip(inspections, calls):
+        response = inspection["response"]
+        if call["truncated"]:
+            visible += len(response)
+            whitespace += sum(c.isspace() for c in response)
+        elif call["schemaValid"] is True:
+            proposal = json.loads(response)
+            action = proposal.get("choiceV1", proposal)
+            selected.update((action.get("binding") or {}).get("operationIds") or [])
+            linked += isinstance((action.get("extension") or {}).get("bindings"), dict)
+    count = sum(selected.values())
+    return dict(boundOperations=count, repeatedBoundOperations=count - len(selected),
+                mostBindingsPerOperation=max(selected.values(), default=0), linkedDrafts=linked,
+                truncatedVisibleChars=visible, truncatedWhitespaceChars=whitespace)
+
+
+def trials(directory, inspect=False):
     records = read(directory / "records.jsonl")
     sessions = {record["session"] for record in records}
     for path in sorted(directory.glob("*/trial.jsonl")):
@@ -89,6 +112,9 @@ def trials(directory):
             # One pre-upgrade recorder failed after delivery but before writing
             # the aggregate. Use only its own receipts, without another dispatch.
             records.append(dict(read(path)[0], **result, calls=read(path.with_name("calls.jsonl")), reconstructed=True))
+        if inspect:
+            record = next(r for r in records if r["session"] == result["session"])
+            record["inspectionCounts"] = inspection_counts(read(path.with_name("private.jsonl")), record["calls"])
     if not records or len(records) != len(list(directory.glob("*/trial.jsonl"))):
         raise ValueError(f"Incomplete or duplicated trial receipts in {directory.name}")
     return records
@@ -256,7 +282,7 @@ def save(output, rows):
         writer.writerows(rows)
 
 
-def export(root, batches, output, measured=False, phased=False, generic=False, thinking=False):
+def export(root, batches, output, measured=False, phased=False, generic=False, thinking=False, inspect=False):
     holdouts = {}
     if generic:
         if not measured or phased or thinking:
@@ -289,7 +315,7 @@ def export(root, batches, output, measured=False, phased=False, generic=False, t
         commit = (root / f"{batch}.sha").read_text().strip() if measured else None
         if measured and not re.fullmatch("[a-f0-9]{40}", commit):
             raise ValueError("Missing or invalid production commit")
-        for record in trials(root / batch):
+        for record in trials(root / batch, inspect):
             key = record["case"], record["model"], record["start"]
             if generic:
                 prepare["validate_holdout"](record, holdouts[record["case"]])
@@ -299,6 +325,8 @@ def export(root, batches, output, measured=False, phased=False, generic=False, t
             if measured:
                 record = wire_receipts(record)
             trial = metrics(batch, record, digests[record["model"]], phased, thinking)
+            if inspect:
+                trial.update(record["inspectionCounts"])
             if generic:
                 trial["independentPlanCheck"] = record["independentPlanCheck"]
             if commit:
@@ -318,5 +346,6 @@ if __name__ == "__main__":
     parser.add_argument("--thinking", action="store_true")
     parser.add_argument("--phased", action="store_true", help="Require a separate validated reasoning profile")
     parser.add_argument("--generic", action="store_true", help="Export the separate isolated planning holdouts")
+    parser.add_argument("--inspection-counts", action="store_true", help="Require --inspect receipts and count selections and whitespace")
     args = parser.parse_args()
-    export(args.root, args.batches, args.output, args.measured, args.phased, args.generic, args.thinking)
+    export(args.root, args.batches, args.output, args.measured, args.phased, args.generic, args.thinking, args.inspection_counts)

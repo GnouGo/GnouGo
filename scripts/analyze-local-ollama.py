@@ -12,6 +12,7 @@ HISTORY = ("incremental", "generic", "generic-holdouts", "decisions", "decisions
            "composition", "composition-controls", "provenance", "provenance-controls")
 METRICS = """admittedDecisions planningCalls inputTokens outputTokens totalEstimate corrections effectiveCorrections
 refusals inputRefusals schemaRefusals truncated invalidSchemas repeatedStrategies allRepeatedBodies
+boundOperations repeatedBoundOperations linkedDrafts equivalentReadCheckpoints truncatedVisibleChars truncatedWhitespaceChars
 planningMs executionMs cpuMs allocatedBytes""".split()
 
 
@@ -98,8 +99,10 @@ def success(r):
 
 def results(rows):
     checked = [(r, success(r)) for r in rows if success(r) is not None]
-    return dict(compiled=rates([r["compiled"] == "True" for r in rows]),
+    return dict(generated=rates([r["planGenerated"] == "True" for r in rows]),
+        compiled=rates([r["compiled"] == "True" for r in rows]),
         finalReview=rates([r["finalReview"] == "True" for r in rows]),
+        executed=rates([r["executed"] == "True" for r in rows if r["case"].startswith("sum-")]),
         independent=rates([ok for _, ok in checked]),
         falseAccepted=sum(r["compiled"] == "True" and not ok for r, ok in checked),
         verifiedAfterChange=sum(ok and int(r["effectiveCorrections"] or 0) > 0 for r, ok in checked),

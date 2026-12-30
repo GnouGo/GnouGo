@@ -80,7 +80,10 @@ call uses its actual issued schema, source version, evidence map and receipt.
 * An initial selection can name a chain in dependency order. For a single
   open root obligation without caller inputs, eligible reads each have one
   required argument and one required string result. The first takes a scalar
-  literal. Later arguments use the preceding observation, optionally with
+  literal. If the original contains one to 32 distinct standalone positive
+  integers, an integer first argument offers those exact values. Reselection
+  opens the general route for another literal or computation.
+  Later arguments use the preceding observation, optionally with
   other earlier results and literal strings. The issued `bindings` object
   names tasks in advance. The host checks each contract and restores the
   normal operation tasks. This draft cannot close the block or export a
@@ -239,7 +242,10 @@ obligation. This conservative comparison supplies no runtime caching.
 New strict bound sessions capture `boundCompactOutput`. With reasoning
 disabled, short decisions use the lower of their captured phase allowance
 and a schema-derived output limit. The calculation resolves the issued
-action envelope and local definitions during replay. Existing captures,
+action envelope and shared local definitions at issuance and during replay.
+The cap is 512 for a return, 512 plus 96 per available recorded operation
+slot, 1,024 for compact intent or bounded discovery, 1,536 for a decision
+and 2,048 for linked bindings or focused arguments. Existing captures,
 general drafts and reasoning retain their original allowances. The full
 input, transport, financial and required-review checks still run.
 
