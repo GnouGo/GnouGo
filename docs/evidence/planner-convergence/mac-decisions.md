@@ -89,6 +89,21 @@ The preselected ten sessions per model and size consist of the two matched start
 
 The one-step case illustrates two independent problems. Early builds invited extra caller inputs and implausible counts. The remaining error in this series came after the correct operation had already been produced. Treating a semantic reviewer as an infallible oracle would lose valid workflows.
 
+## Reasoning and memory
+
+The distinct [reasoning trials](mac-decisions-reason.csv), [call measurements](mac-decisions-reason-calls.csv) and [summary](mac-decisions-reason.json) use the same production commit. Compare only the four cold Qwen 4 sessions for Amazon, SlimFaas, 1 and 10 operations. Navigation stayed off. Seven draft calls used low effort, one repair and two global reviews used high effort. No local review was reached. Qwen 3.6 remained on its supported Boolean off setting. Named levels were never mapped to it.
+
+| Qwen 4 cold | Verified | Calls | Input / generated tokens | Planning ms | Effective corrections / attempts | Input refusals |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Matched off subset | 2/4 | 17 | 20,156 / 9,842 | 356,014 | 0/0 | 1 |
+| Phased | 2/4 | 22 | 32,422 / 12,974 | 208,085 | 1/1 | 2 |
+
+Both verified the two arithmetic cases. Amazon reached three drafts with phased effort but a repair after identity and input conflicts required 11,914 estimated tokens, including 5,863 for schema and 2,379 for contracts. A successful intermediate SlimFaas patch was recorded even though a later draft required 10,807 including 3,807 for schema. Both exceeded 7,999 and were blocked. No strict schema refusals occurred. This experiment provides no reason to change default effort. The off subset includes a particularly slow truncated response. Single pairs under different system loads cannot support a speed claim.
+
+Across the 211 sessions the measured Ollama RSS peak was 25.84 GiB. Sampling includes all local Ollama processes. Swap is system-wide. It started near 2.00 GiB, peaked at 3.33 GiB in the matched set and reached 5.42 GiB during the expanded warm Qwen 4 run at 500. The matched Ollama RSS peaks were 23.82 GiB for Qwen 4 and 22.02 GiB for Qwen 3.6. Eight sessions recorded pressure levels 1 and 2, the other 203 recorded only 1. The measurements include periods of variable background load and sampling gaps. No concurrent full .NET validation ran during these measurements. Per-session CPU is benchmark process CPU, excluding inference server CPU. The matched medians were 17,312.5 ms overall versus 5,580.5 ms in E. As with elapsed time, the mixes of work differ.
+
+The 207 thinking-off rows include 103 targeted trials, 44 ordinary comparisons, 12 expanded comparisons and 48 additional small trials. The four phased runs are separate. Across all reports, 211 distinct sessions were checked against their receipts. For every verified arithmetic session a second pass recomputed the entire expected trace and compared every element and the actual public return. Only content-free fields are published.
+
 ## Deterministic current protocol
 
 `CapturedDecisionExecutionTests` uses normal model-bound capture with `construction_wire=1`, the issued schema, scripted decisions and a restored session. The eight successful synthetic runs start at three and alternate addition and subtraction. Together they check 936 runtime values. They are separate from live inference and from the legacy scale suite.
@@ -102,6 +117,22 @@ The one-step case illustrates two independent problems. Early builds invited ext
 A separate 100-task run injected the wrong operand at 31. The reviewer challenged it, the authorized correction used 4,482 estimated tokens and execution verified the repaired chain in 20 planning calls. A 500-task correction fixture at task 499 used 3,404 estimated tokens with 2,601 schema bytes. It checked the affected neighbors, the unchanged original and rejection of an unauthorized second edit. Eight linked evidence reads peaked at 4,194. These are bounded regressions in the respective paths. Live general tool repairs can still be too large.
 
 Projection tests at 1, 2, 31, 32, 33, 63, 64, 65, 100, 250 and 500 check missing and duplicated actions, wrong sources and public returns, and replacement by a literal. Initial and operand mutations must remain visible for semantic review. These tests construct projections directly and confer no execution credit. Isolated tool tests cover an external count, date, typed loop, conditional unit conversion and multiple results. They exercise compilation and runtime separately from the captured arithmetic session.
+
+## Legacy scale and reproducibility
+
+The [scale measurements](mac-decisions-scale.json) compare a fresh run on `6f7583108e4a6934041884d2af5d711350d6408b` with the production source of `26082846` at reporting commit `908b88ce`. The two sets contain the same 104 tests, including 75 timed instances with final review and execution. Both passed 104/104. The aggregate includes projection and diagnostic tests. Do not treat 104 as a count of verified executions or current model-bound sessions.
+
+| Comparable measurement | Before | After |
+| --- | ---: | ---: |
+| Process CPU in 75 measured cases, ms | 146,961.722 | 148,589.968 |
+| Cumulative allocations, bytes | 221,067,383,280 | 221,108,423,104 |
+| Maximum estimated request in scale suite | 7,997 | 7,997 |
+| Full scale command, seconds | 165.41 | 164.39 |
+| Command peak resident bytes from macOS time | 812,138,496 | 777,502,720 |
+
+CPU increased 1.11% and allocations increased 0.019%. This single comparison does not establish a performance improvement. The macOS process peak field from the test runtime was zero, so the table reports the separate command measurement. The Release benchmark built with warnings as errors, zero warnings and zero errors. All 16 planner qualification tests and 18 local Ollama Python tests passed. The [PR](https://github.com/GnouGo/GnouGo/pull/123) tracks full host, package, native smoke and CI results.
+
+Use the [local qualification procedure](../../local-ollama-qualification.md) with a fresh private directory per batch and immutable production SHA sidecars. For the matched matrix use `--verify` without case filters. For expanded capacity use `--verify --expanded --cases sum-100 sum-250 sum-500`. The additional four pairs per model use `--verify --cases sum-1 sum-5 sum-10`. The reasoning set uses `--phased --models qwen4:35b-a3b-nvfp4 --verify --cases amazon code-local sum-1 sum-10 --cold-only` after separate native controls. Export it with `--measured --phased`. Keep historical, targeted and repeated sessions in their own batches.
 
 ## Protocol and evidence boundary
 
@@ -154,4 +185,9 @@ The first cold verified 500-task executions each used 80 calls including 16 revi
 
 The later tool change excludes numeric fragments embedded in identifiers from the suggested count domain. It stages a binding after a contract inspection, exposes two producer ports plus exact continuation, requires a nonempty invocation objective and keeps auxiliary stall accounting in the journal so it cannot change the measured argument decision. No financial or permission controls changed.
 
-The files include 103 targeted trials, 44 ordinary comparisons, 12 expanded comparisons and 48 additional small trials with thinking off. Each batch retains its own denominator. Phased reasoning, scale and full validation results are tracked separately.
+## Next experiments
+
+1. Reproduce the 6,177 discovery request and 8,426 multi-part draft with a local fixture containing a long operation description, a required caller input and a later public return. Measure each subdecision after the journal update. Split the argument decision from completing the public binding while retaining navigation for controls, prerequisites and cleanup.
+2. Exercise the 12,720 correction shape with a real failed multi-operation consumer. Bind its rejected input and editable location to the existing repair slot. Preserve the authoritative contract and page the alternatives. Check guard, receipt invalidation, recovery and tenant confinement before another live business run.
+3. Re-run only the affected cold business cases first. Require a reviewed, compiled plan for each eligible scenario. Provide authorized DeckCraft metadata before treating it as available. Do not approve business actions.
+4. For ordered reviews, test stable position aliases against the false identifier and initial-operand objections. Keep adversarial wrong-value and missing-link cases. Measure output truncation separately. Keep ordinary ceilings and off as the comparison profile.
