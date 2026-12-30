@@ -38,7 +38,7 @@ internal static class PlanningSourceFragments
     // A reference identifies a numeric anchor in an exact, ordered passage.
     // Repeated numbers have different identities. Only the model can decide
     // whether an anchor denotes a recorded task count.
-    internal static IEnumerable<(string Id, int Count, string Literal)> CountSources(JsonArray rows)
+    internal static IEnumerable<(string Id, int Count, string Literal, int Row)> CountSources(JsonArray rows)
     {
         for (var index = 0; index < rows.Count; index++)
         {
@@ -59,7 +59,30 @@ internal static class PlanningSourceFragments
                     next.Length == 1 && index + 2 < rows.Count && char.IsLetterOrDigit(rows[index + 2]![1]!.GetValue<string>()[0]))
                     continue;
             }
-            yield return (FormattableString.Invariant($"{value}@{index + 1}"), value, part.Trim());
+            yield return (FormattableString.Invariant($"{value}@{index + 1}"), value, part.Trim(), index + 1);
+        }
+    }
+
+    // Only numeric anchors can be selected in a short count decision.
+    // Keep the text between them intact instead of numbering every word.
+    internal static JsonArray CountPassages(JsonArray fragments, IEnumerable<int> anchors)
+    {
+        var rows = new JsonArray();
+        var next = 0;
+        foreach (var through in anchors)
+        {
+            Append(through - 1);
+            Append(through);
+        }
+        Append(fragments.Count);
+        return rows;
+
+        void Append(int end)
+        {
+            if (next == end) return;
+            var text = new StringBuilder();
+            while (next < end) text.Append(fragments[next++]![1]!.GetValue<string>());
+            rows.Add((JsonNode)new JsonArray(rows.Count + 1, text.ToString()));
         }
     }
 

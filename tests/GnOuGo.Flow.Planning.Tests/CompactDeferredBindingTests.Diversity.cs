@@ -412,6 +412,17 @@ public sealed partial class CompactDeferredBindingTests
                 historical["extension"]!["arguments"]![0]!["value"] = repeated;
                 var general = PlanningConstruction.NormalizeDraftResponse(pending, historical, canonical);
                 Assert.True(JsonNode.DeepEquals(repeated, general["extension"]!["tasks"]![0]!["inputs"]![0]!["value"]));
+                var reopened = PlannerFixture.Clone(pending);
+                reopened.PendingCall = null;
+                var contract = OriginalContext(canonical)["operations"]![0]!;
+                var identity = PlanningCompactConstruction.ContractIdentity(contract["id"]!.ToString(), contract["version"]!.ToString());
+                PlanningConstruction.LoadEvidence(reopened, ["schema:" + identity + ":/input/properties/route"]);
+                var generalRequest = PlanningConstruction.DraftRequest(reopened, false);
+                Assert.Null(OriginalContext(generalRequest)["observedArgument"]);
+                var generalSchema = generalRequest.StructuredOutputSchema!;
+                foreach (var field in generalSchema["required"]!.AsArray())
+                    historical.AsObject().TryAdd(field!.ToString(), null);
+                Assert.Empty(PlanningModelCalls.ValidateResponseFindings(historical, generalSchema));
                 var producer = pending.Plan!.Root.Tasks[0].Operation!;
                 var changed = PlannerFixture.Clone(pending);
                 foreach (var capability in changed.Discovery.Resolved.Concat(changed.Catalog!.Capabilities)
@@ -430,7 +441,7 @@ public sealed partial class CompactDeferredBindingTests
                 submitted["source"] = "elsewhere";
                 Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(answer.Json, schema));
                 emitted[0]!["value"] = repeated.DeepClone();
-                Assert.Empty(PlanningModelCalls.ValidateResponseFindings(answer.Json, schema));
+                Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(answer.Json, schema));
                 emitted[0]!["value"]!["items"]![0]!["source"] = "elsewhere";
                 Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(answer.Json, schema));
                 emitted[0]!["value"] = new JsonObject { ["kind"] = "string", ["text"] = "blue.go" };

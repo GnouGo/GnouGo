@@ -7,23 +7,13 @@ namespace GnOuGo.Flow.Planning;
 // References, member completeness/uniqueness and cross-field constraints remain semantic checks.
 internal static class PlanningBindingSchemas
 {
-    // Keep references exact and concat operands nonrecursive. The compiler
-    // retains responsibility for input validation and actual string semantics.
-    internal static JsonObject ObservedString(TaskValue source)
+    // The compact argument uses its selected observation exactly once.
+    // Requesting schema evidence reopens the ordinary expression grammar.
+    internal static JsonObject ObservedString()
     {
-        // The source is already selected. Make the order of the surrounding
-        // literals explicit. Keep general concat for repeated observations.
-        var text = PlanningSchemas.String();
-        text["minLength"] = 1;
-        var affixes = PlanningSchemas.Object(("prefix", PlanningSchemas.Nullable(text.DeepClone().AsObject())),
-            ("suffix", PlanningSchemas.Nullable(text.DeepClone().AsObject())));
-        var choices = new JsonArray(affixes);
-        var operands = new JsonArray(PlanningRepairPatch.Exact(source),
-            PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string")), ("text", text)));
-        choices.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string_operation")),
-            ("text", PlanningSchemas.Enum("concat")),
-            ("items", PlanningSchemas.Array(new JsonObject { ["anyOf"] = operands }, 2, 8))));
-        return new JsonObject { ["anyOf"] = choices };
+        static JsonObject Affix() => new() { ["anyOf"] = new JsonArray(PlanningSchemas.Type("null"),
+            new JsonObject { ["type"] = "string", ["minLength"] = 1 }) };
+        return PlanningSchemas.Object(("prefix", Affix()), ("suffix", Affix()));
     }
 
     internal static JsonObject ForOperation(PlanningCapability capability, OperationPort port, JsonObject definitions, bool constrainResult = false)

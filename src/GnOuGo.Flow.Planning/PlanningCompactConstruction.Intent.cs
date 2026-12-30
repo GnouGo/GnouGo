@@ -59,7 +59,7 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
-    private static LLMRequest SimpleIntent(JsonObject context, (string Id, int Count, string Literal)[] sources, bool hasTools)
+    private static LLMRequest SimpleIntent(JsonObject context, (string Id, int Count, string Literal, int Row)[] sources, bool hasTools)
     {
         JsonObject Scalars() => PlanningSchemas.Array(PlanningSchemas.Object(("name", Text(96)),
             ("type", PlanningSchemas.Enum("integer", "number", "boolean", "string"))), 0, 16);
@@ -93,7 +93,7 @@ internal static partial class PlanningCompactConstruction
         var inputs = sources.Length == 1
             ? "Classify singleNumber by its role in the original. A number identifying what to look up is an identifier. Use distinct_recorded_tasks only when the user explicitly requires that many actions and each must be recorded separately. Use index for ambiguity. "
             : numbered
-            ? "Read fragmentsV1 in order. Each row is [id, exact text]. When the user specifies how many actions to perform and requires each to be recorded, select that number's reference in exactStepsFrom (count@row). Otherwise choose null. The recording requirement can appear elsewhere in the request. A supplied identifier or amount is fixed data. "
+            ? "Read fragmentsV1 in order as one original. Each row is [id, exact text]. For an explicit total of separately recorded actions, even one, set exactStepsFrom to the count@row giving that total. The recording requirement can appear later. Ignore starting positions. For data or no recorded task count choose null. "
             : sources.Length == 0
             ? "First identify any variable that the caller must supply. Choose parameterizedBlock for that input. Never replace it with an invented value. For external work use exactSteps=null. Use exactSteps only for an explicitly required count of distinct recorded tasks. Otherwise choose null. "
             : "When the user specifies how many actions to perform and requires each to be recorded, set exactSteps to that number. The recording requirement can appear elsewhere in the request. Select the total, never the starting position. Otherwise set exactSteps to null. A supplied identifier or amount is fixed data. ";
@@ -187,6 +187,13 @@ internal static partial class PlanningCompactConstruction
                         if (counts.Length > 32 || counts.Length > 0 && !source.Text.Any(char.IsLetter)) return detailed;
                         if (counts.DistinctBy(c => c.Count).Count() == counts.Length)
                             context["sources"] = new JsonArray(Original(source));
+                        else
+                        {
+                            var passages = PlanningSourceFragments.CountPassages(original[PlanningSourceFragments.Field]!.AsArray(),
+                                counts.Select(c => c.Row));
+                            context["sources"]![0]![PlanningSourceFragments.Field] = passages;
+                            counts = PlanningSourceFragments.CountSources(passages).ToArray();
+                        }
                         var simple = SimpleIntent(context, counts, state.Discovery.Sources.Any(source => source.Id != "runtime"));
                         return ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state, IntentPurpose, simple.Prompt,
                             simple.StructuredOutputSchema!.AsObject())) <= limit ? simple : detailed;

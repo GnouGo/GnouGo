@@ -150,6 +150,8 @@ public sealed class CapturedDecisionExecutionTests
     [InlineData("Take 14 observations from 7 devices.", "[14,7]")]
     [InlineData("Keep 1 measurement at position 1.", "[1,1]")]
     [InlineData("Collect 31 records. Repeat 31 times for 2 periods.", "[31,31,2]")]
+    [InlineData("17 items on 2025-03-04, priced at 8.25. Keep 17", "[17,17]")]
+    [InlineData("Sum (2) and [2]. Then perform 3 steps.", "[2,2,3]")]
     [InlineData("Read 7.25 units on 2025-03-04 and record 8 results.", "[8]")]
     public async Task DeclaredCountIsAChoiceAmongSourceLiterals(string source, string domain)
     {
@@ -206,7 +208,7 @@ public sealed class CapturedDecisionExecutionTests
 
     [Theory]
     [InlineData(null, null)]
-    [InlineData("31@6", 31)]
+    [InlineData("31@4", 31)]
     public async Task CountSelectionUsesTheExactOccurrenceWithoutCopyingText(string? selected, int? count)
     {
         const string original = "Read 31 records. Keep 31 tasks. État 👩🏾‍💻.";
@@ -214,7 +216,11 @@ public sealed class CapturedDecisionExecutionTests
         var runtime = new TestRuntime { Respond = (request, _) =>
         {
             Assert.Contains("31@2", request.StructuredOutputSchema!.ToJsonString());
-            Assert.Contains("31@6", request.StructuredOutputSchema!.ToJsonString());
+            Assert.Contains("31@4", request.StructuredOutputSchema!.ToJsonString());
+            var rows = PlanningRepairPatch.RequestContext(request)["sources"]![0]!["fragmentsV1"]!.AsArray();
+            Assert.Equal(5, rows.Count);
+            Assert.Equal("records. Keep ", rows[2]![1]!.ToString());
+            Assert.Equal(original, string.Concat(rows.Select(row => row![1]!.ToString())));
             return new() { Json = JsonSerializer.SerializeToNode(new { intent = new { singleBlock = new
                 { outputs = Array.Empty<string>(), exactStepsFrom = selected } } }) };
         } };
