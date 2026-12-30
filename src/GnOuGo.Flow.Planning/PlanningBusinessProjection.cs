@@ -357,9 +357,9 @@ internal static class PlanningBusinessProjection
             }
             else context["claims"]!["results"] = Outputs(transitions.SelectMany(transition => transition.Outputs));
         }
-        if (global && PlanningSessionCreation.CompactWire(state) && RecordedSequence(plan) is { } sequence)
+        if (global && PlanningSessionCreation.CompactWire(state))
         {
-            context["recordedSequence"] = sequence;
+            if (RecordedSequence(plan) is { } sequence) context["recordedSequence"] = sequence;
             if (verification is not null)
             {
                 var start = verification["offset"]!.GetValue<int>();
@@ -394,22 +394,29 @@ internal static class PlanningBusinessProjection
             plan.Root.Outputs is not [{ Name: var name, Value: { Kind: "output", Source: var source, Port: "result" } }] ||
             source != tasks[^1].Id) return null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var first = tasks[0].Outputs.FirstOrDefault()?.Value;
+        if (first?.Kind is not ("arithmetic" or "string_operation")) return null;
+        var text = first.Kind == "string_operation";
+        bool Literal(TaskValue value) => text ? value is { Kind: "string", Text: not null } :
+            value is { Kind: "number", NumberToken: not null };
+        JsonNode? Token(TaskValue value) => text ? JsonValue.Create(value.Text) : value.NumberToken!.DeepClone();
         for (var index = 0; index < tasks.Count; index++)
         {
             var task = tasks[index];
             if (string.IsNullOrEmpty(task.Id) || !seen.Add(task.Id) ||
                 task is not { Kind: "value", PreserveStep: true, DependsOn.Count: 0, Inputs.Count: 0,
                     Requires: null, Condition: null, Body: null, Otherwise: null, Branches.Count: 0,
-                    Outputs: [{ Name: "result", Value: { Kind: "arithmetic", Items: [var left, { Kind: "number", NumberToken: not null }] } }] })
+                    Outputs: [{ Name: "result", Value: { Kind: var kind, Items: [var left, var right] } }] } ||
+                kind != first.Kind || !Literal(right) || text && task.Outputs[0].Value.Text != "concat")
                 return null;
-            if (index == 0 ? left is not { Kind: "number", NumberToken: not null } :
+            if (index == 0 ? !Literal(left) :
                 left is not { Kind: "output", Port: "result" } || left.Source != tasks[index - 1].Id) return null;
         }
         return new JsonObject
         {
-            ["distinctTasks"] = tasks.Count, ["initial"] = tasks[0].Outputs[0].Value.Items[0].NumberToken!.DeepClone(),
+            ["distinctTasks"] = tasks.Count, ["initial"] = Token(first.Items[0]),
             ["firstOperator"] = tasks[0].Outputs[0].Value.Text,
-            ["firstRightOperand"] = tasks[0].Outputs[0].Value.Items[1].NumberToken!.DeepClone(),
+            ["firstRightOperand"] = Token(first.Items[1]),
             ["everyLinkVerified"] = true, ["callerOutput"] = name,
             ["returnedTask"] = source, ["returnedPosition"] = tasks.Count
         };

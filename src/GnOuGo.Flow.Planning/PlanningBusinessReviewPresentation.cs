@@ -37,7 +37,8 @@ internal static class PlanningBusinessReviewPresentation
             "\nIn an unchanged prior concern, presentedAt points to the identical full obligation in this request." : ValueGuide;
         var rows = context["actions"] as JsonArray;
         if (rows is not null && ShareValueRows(rows, context))
-            guide += "\n" + (context.ContainsKey("supportingRows") ? SpanRows : ValueRows);
+            guide += "\n" + (context.ContainsKey("supportingRows") ? SpanRows : ValueRows) +
+                (rows.Any(row => row?[3]?.ToString() == "concat") ? " [string,text] is a literal. concat appends the right string to the left string." : "");
         else if (rows is not null && ShareActions(rows)) guide += "\n" + RowGuide;
         if (context["evidence"] is JsonObject evidence && ShareValueEvidence(evidence)) guide += "\n" + ValueEvidence;
         var prefix = instructions + "\n" + guide;
@@ -69,12 +70,14 @@ internal static class PlanningBusinessReviewPresentation
         {
             if (action is not JsonObject item || item["kind"]?.ToString() != "value" ||
                 item["outputs"] is not JsonArray { Count: 1 } outputs ||
-                outputs[0]?["value"] is not JsonArray { Count: 3 } formula || formula[0]?.ToString() != "arithmetic" ||
+                outputs[0]?["value"] is not JsonArray { Count: 3 } formula || formula[0]?.ToString() is not ("arithmetic" or "string_operation") ||
                 formula[2] is not JsonArray { Count: 2 } operands ||
                 operands[0] is not JsonArray { Count: >= 2 } left || operands[1] is not JsonArray { Count: >= 2 } right)
                 return false;
             var position = Position(context, rows.Count + supporting.Count);
-            var row = new JsonArray(position, item["id"]?.DeepClone(), left[1]?.DeepClone(), formula[1]?.DeepClone(), right[1]?.DeepClone());
+            // Literal strings must remain distinguishable from producer identities.
+            static JsonNode? Operand(JsonArray value) => (value[0]?.ToString() == "string" ? value : value[1])?.DeepClone();
+            var row = new JsonArray(position, item["id"]?.DeepClone(), Operand(left), formula[1]?.DeepClone(), Operand(right));
             if (!JsonNode.DeepEquals(action, ExpandValueRow(row, scope))) return false;
             // Keep the public producer and adjacent dependencies visible without
             // suggesting that the assigned sequence skips intervening actions.
@@ -141,13 +144,15 @@ internal static class PlanningBusinessReviewPresentation
 
     private static JsonObject ExpandValueRow(JsonArray row, JsonNode scope)
     {
-        static JsonArray Operand(JsonNode? value) => value is JsonValue scalar && scalar.TryGetValue<string>(out var source)
+        static JsonArray Operand(JsonNode? value) => value is JsonArray literal ? literal.DeepClone().AsArray() :
+            value is JsonValue scalar && scalar.TryGetValue<string>(out var source)
             ? new JsonArray("output", source, "result") : new JsonArray("number", value?.DeepClone());
         return new JsonObject
         {
             ["id"] = row[1]?.DeepClone(), ["kind"] = "value", ["scope"] = scope.DeepClone(), ["evidence"] = row[1]?.DeepClone(),
             ["outputs"] = new JsonArray(new JsonObject { ["name"] = "result",
-                ["value"] = new JsonArray("arithmetic", row[3]?.DeepClone(), new JsonArray(Operand(row[2]), Operand(row[4]))) }),
+                ["value"] = new JsonArray(row[3]?.ToString() == "concat" ? "string_operation" : "arithmetic", row[3]?.DeepClone(),
+                    new JsonArray(Operand(row[2]), Operand(row[4]))) }),
             ["runtimeResult"] = "distinct step with recorded output"
         };
     }

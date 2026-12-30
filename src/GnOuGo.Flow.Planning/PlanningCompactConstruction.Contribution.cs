@@ -59,7 +59,7 @@ internal static partial class PlanningCompactConstruction
 
         var budget = PlanningConstructionInputPolicy.ForPresentation(state.Request, PlanningConstruction.DraftPurpose);
         trace.Limit = budget.MaxInputTokens;
-        if (!discovery && NumericContribution(state, block, trace.Limit) is { } numeric) return numeric;
+        if (!discovery && RecordedContribution(state, block, trace.Limit) is { } recorded) return recorded;
         var scope = selected?.Scope ?? construction.OpenScopes.Single();
         directory = discovery ? null : new ImplementationDirectory(state);
         page = discovery ? null : ImplementationContext(state, directory);
@@ -553,7 +553,7 @@ internal static partial class PlanningCompactConstruction
             State(state).CurrentStep is { } current && (current.Scope != scope || current.BaseHash != baseline))
             throw new PlanningConflictException("The contribution lost its issued scope or checkpoint.");
         var step = State(state).CurrentStep ?? BlockStep(state, scope);
-        if (action["operations"] is JsonArray) action = ExpandNumericContribution(state, step, action, context);
+        if (action["operations"] is JsonArray) action = ExpandRecordedContribution(state, step, action, context);
         var wire = action.DeepClone().AsObject();
         var body = wire["extension"]!.AsObject();
         body["scope"] = scope;

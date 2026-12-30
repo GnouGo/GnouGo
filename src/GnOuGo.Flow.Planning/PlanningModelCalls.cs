@@ -121,7 +121,7 @@ internal static partial class PlanningModelCalls
             request.Prompt = PlanningPromptPresentation.PresentContractMaterializationGuidance(request.Prompt);
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
             request.Prompt = PlanningPromptPresentation.PresentDiscoveryResponseFields(request.Prompt, request.StructuredOutputSchema!);
-        var numeric = (schema["properties"]?["step"] ?? schema["properties"]?["extension"])?["anyOf"]?[0]?["properties"]?["operations"] is not null;
+        var recordedDraft = (schema["properties"]?["step"] ?? schema["properties"]?["extension"])?["anyOf"]?[0]?["properties"]?["operations"] is not null;
         var arguments = purpose == PlanningConstruction.DraftPurpose &&
             schema["properties"]?["extension"]?["anyOf"]?[0]?["properties"]?["arguments"] is not null;
         var recorded = purpose is PlanningConstruction.GlobalPurpose or "replan" &&
@@ -134,14 +134,14 @@ internal static partial class PlanningModelCalls
             var beforeInputGuidance = request.Prompt;
             if (ConstructionDecisionActions.OffersRuntimePrerequisite(request.StructuredOutputSchema!))
                 request.Prompt = PlanningPromptPresentation.PresentRuntimePrerequisiteGuidance(request.Prompt);
-            if (!numeric && !recorded && !arguments && purpose != PlanningCompactConstruction.DiscoveryPurpose &&
+            if (!recordedDraft && !recorded && !arguments && purpose != PlanningCompactConstruction.DiscoveryPurpose &&
                 (schema["properties"]?["step"] is null && schema["properties"]?["binding"] is null ||
                  PlanningSchemaReferences.Walk(schema, "", 0).Any(item =>
                      item.Schema["properties"]?["kind"]?["enum"]?[0]?.ToString() == "transform")))
                 request.Prompt = PlanningPromptPresentation.PresentInferenceInputGuidance(request.Prompt, state.Catalog?.MaxLoopIterations);
             if (OverTarget()) request.Prompt = beforeInputGuidance;
         }
-        if (!numeric && !recorded && purpose is PlanningCompactConstruction.SelectPurpose or PlanningCompactConstruction.ImplementationPurpose or
+        if (!recordedDraft && !recorded && purpose is PlanningCompactConstruction.SelectPurpose or PlanningCompactConstruction.ImplementationPurpose or
             PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or
             PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose)
         {
@@ -150,7 +150,7 @@ internal static partial class PlanningModelCalls
             if (OverTarget()) request.Prompt = beforeFailureGuidance;
         }
         string? beforeLifecycleGuidance = null;
-        if (compactJson && !numeric && !arguments)
+        if (compactJson && !recordedDraft && !arguments)
         {
             beforeLifecycleGuidance = request.Prompt;
             request.Prompt = PlanningPromptPresentation.PresentLifecycleScopeGuidance(request.Prompt,

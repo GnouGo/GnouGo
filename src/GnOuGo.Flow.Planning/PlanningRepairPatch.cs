@@ -280,12 +280,16 @@ internal static class PlanningRepairPatch
         {
             if (!recorded || slot.ValueSchema["$ref"]?.ToString() != "#/$defs/value" ||
                 slot.Location.Split('/') is not ["", "tasks", _, "outputs", "result"]) return slot.ValueSchema.DeepClone().AsObject();
-            var number = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("number")), ("number", PlanningSchemas.Type("number")));
+            var expression = state.Plan!.Root.Tasks[0].Outputs[0].Value.Kind;
+            var text = expression == "string_operation";
+            var primitive = text ? "string" : "number";
+            var literal = PlanningSchemas.Object(("kind", PlanningSchemas.Enum(primitive)),
+                (text ? "text" : "number", PlanningSchemas.Type(primitive)));
             var result = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("output")), ("source", PlanningSchemas.String()),
                 ("port", PlanningSchemas.Enum("result")));
-            return PlanningSchemas.Object(("kind", PlanningSchemas.Enum("arithmetic")),
-                ("text", PlanningSchemas.Enum("add", "subtract", "multiply", "divide", "remainder")),
-                ("items", PlanningSchemas.Array(new JsonObject { ["anyOf"] = new JsonArray(number, result) }, 2, 2)));
+            return PlanningSchemas.Object(("kind", PlanningSchemas.Enum(expression)),
+                ("text", PlanningSchemas.Enum(PlanningCompactConstruction.Operators(expression))),
+                ("items", PlanningSchemas.Array(new JsonObject { ["anyOf"] = new JsonArray(literal, result) }, 2, 2)));
         }
         var edits = new JsonArray();
         foreach (var slot in slots)

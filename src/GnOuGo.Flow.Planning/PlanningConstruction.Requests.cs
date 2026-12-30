@@ -9,7 +9,7 @@ internal static partial class PlanningConstruction
     internal static LLMRequest DraftRequest(PlanningSession state, bool repair)
     {
         if (repair && state.Construction!.Candidate is not null && PlanningCompactConstruction.CurrentBlock(state) is { } block &&
-            PlanningCompactConstruction.NumericContribution(state, block, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, "replan")) is { } focused)
+            PlanningCompactConstruction.RecordedContribution(state, block, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, "replan")) is { } focused)
             return focused;
         var context = PlanningCompactConstruction.Context(state);
         PlanningCompactConstruction.ShareBlockIntent(context, context["block"]);
@@ -97,8 +97,8 @@ internal static partial class PlanningConstruction
         {
             if (construction.Candidate is not { AuthorizedPaths: null } candidate || rejected.ToString() != candidate.Hash ||
                 Hash(candidate.Plan) != candidate.Hash || state.EditablePaths is not null)
-                throw new PlanningConflictException("The rejected numeric fragment changed.");
-            normalized["extension"] = PlanningCompactConstruction.ExpandNumericContribution(state, step, arithmetic,
+                throw new PlanningConflictException("The rejected recorded fragment changed.");
+            normalized["extension"] = PlanningCompactConstruction.ExpandRecordedContribution(state, step, arithmetic,
                 issuedContext)["extension"]!.DeepClone();
             return normalized;
         }

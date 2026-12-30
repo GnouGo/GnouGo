@@ -41,7 +41,7 @@ public sealed class CapturedDecisionExecutionTests
         var block = PlanningCompactConstruction.CurrentBlock(state)!;
         Assert.NotNull(block);
         if (count.HasValue) state.Discovery.Sources.Add(new("authorized", "Read the authorized record"));
-        Assert.Null(PlanningCompactConstruction.NumericContribution(state, block, 7999));
+        Assert.Null(PlanningCompactConstruction.RecordedContribution(state, block, 7999));
         Assert.Null(state.Plan);
     }
 
@@ -122,7 +122,7 @@ public sealed class CapturedDecisionExecutionTests
         Assert.Equal("identifier", Assert.Single(state.Requirements!.Inputs!).Name);
         var block = PlanningCompactConstruction.CurrentBlock(state)!;
         Assert.Null(block.ExactSteps);
-        Assert.Null(PlanningCompactConstruction.NumericContribution(state, block, 7999));
+        Assert.Null(PlanningCompactConstruction.RecordedContribution(state, block, 7999));
     }
 
     [Fact]
@@ -276,39 +276,45 @@ public sealed class CapturedDecisionExecutionTests
         TestContext.Current.TestOutputHelper!.WriteLine($"EVIDENCE reads={captured.Count} max={captured.Max()}");
     }
 
-    [Fact]
-    public async Task LastLocalCorrectionKeepsExactNeighborsAndImmutableAuthority()
+    public static IEnumerable<object[]> Positions => GenericHoldouts.RepairPositions.Select(position => new object[] { position });
+
+    [Theory]
+    [MemberData(nameof(Positions))]
+    public async Task LocalCorrectionKeepsExactNeighborsAndImmutableAuthority(int position)
     {
         var (state, _) = await BusinessReviewProtocolTests.Ready();
         state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
         var candidate = state.Construction!.Candidate!;
         candidate.Plan = Chain(500);
         candidate.Hash = PlanningConstruction.Hash(candidate.Plan);
-        const string slot = "/tasks/v499/outputs/result";
+        var slot = $"/tasks/v{position}/outputs/result";
         candidate.AuthorizedPaths = [slot];
-        state.Diagnostics = [new("CONSTRUCTION_BUSINESS_REVIEW", slot, "The operand at position 499 is incorrect.")];
+        state.Diagnostics = [new("CONSTRUCTION_BUSINESS_REVIEW", slot, $"The operand at position {position} is incorrect.")];
         var authority = PlannerFixture.Clone(state);
         authority.Plan = candidate.Plan;
         authority.RevisionScope = [slot];
         authority.EditablePaths = [slot];
         var request = PlanningConstruction.RepairRequest(state, authority);
         var repair = PlanningRepairPatch.RequestContext(request)["repair"]!;
-        Assert.Equal(new[] { "v498", "v499", "v500" }, repair["tasks"]!.AsArray().Select(task => task!["id"]!.ToString()));
-        Assert.Equal("[498,499,500]", repair["scopes"]![0]!["taskPositions"]!.ToJsonString());
+        var neighbors = Enumerable.Range(Math.Max(1, position - 1), position == 1 ? 2 : 3).ToArray();
+        Assert.Equal(neighbors.Select(n => $"v{n}"), repair["tasks"]!.AsArray().Select(task => task!["id"]!.ToString()));
+        Assert.Equal(JsonSerializer.Serialize(neighbors), repair["scopes"]![0]!["taskPositions"]!.ToJsonString());
         Assert.Equal(slot, Assert.Single(repair["slots"]!.AsArray())!["location"]!.ToString());
         var issued = PlanningModelCalls.PrepareRequest(state, "replan", request.Prompt, request.StructuredOutputSchema!.AsObject());
         var estimate = ModelRequestAdmission.EstimateTokens(issued);
-        TestContext.Current.TestOutputHelper!.WriteLine($"REPAIR input={estimate} schemaBytes={issued.StructuredOutputSchema!.ToJsonString().Length} " +
+        TestContext.Current.TestOutputHelper!.WriteLine($"REPAIR position={position} input={estimate} schemaBytes={issued.StructuredOutputSchema!.ToJsonString().Length} " +
             string.Join(" ", PlanningRepairPatch.RequestContext(issued).Select(p => $"{p.Key}={p.Value?.ToJsonString().Length}")));
         Assert.InRange(estimate, 1, 4999);
         Assert.Empty(PlanningContractValidation.ValidateSchema(issued.StructuredOutputSchema!, true));
         var edit = new RepairEdit { Slot = "s0", Action = "replace", Value = JsonNode.Parse(
             """{"kind":"arithmetic","text":"multiply","items":[{"kind":"output","source":"v498","port":"result"},{"kind":"number","number":17}]}""") };
+        edit.Value!["items"]![0] = position == 1 ? JsonNode.Parse("""{"kind":"number","number":7}""") :
+            new JsonObject { ["kind"] = "output", ["source"] = $"v{position - 1}", ["port"] = "result" };
         var patch = new RepairPatch { Edits = [edit] };
         var corrected = PlanningRepairPatch.Apply(authority, patch, request);
-        Assert.Equal(17, corrected.Root.Tasks[498].Outputs[0].Value.Items[1].Number);
-        Assert.Equal(499, candidate.Plan.Root.Tasks[498].Outputs[0].Value.Items[1].Number);
-        corrected.Root.Tasks[498] = candidate.Plan.Root.Tasks[498];
+        Assert.Equal(17, corrected.Root.Tasks[position - 1].Outputs[0].Value.Items[1].Number);
+        Assert.Equal(position, candidate.Plan.Root.Tasks[position - 1].Outputs[0].Value.Items[1].Number);
+        corrected.Root.Tasks[position - 1] = candidate.Plan.Root.Tasks[position - 1];
         Assert.Equal(candidate.Hash, PlanningConstruction.Hash(corrected));
         edit.Slot = "s1";
         Assert.Throws<PlanningResponseException>(() => PlanningRepairPatch.Apply(authority, patch, request));
@@ -328,9 +334,38 @@ public sealed class CapturedDecisionExecutionTests
     [Fact]
     public Task GlobalFindingCorrectsAnEarlierCheckpointAndReviewsTheNewArtifact() => ExecuteRecorded(100, true);
 
-    private static async Task ExecuteRecorded(int count, bool introduceError)
+    public static IEnumerable<object[]> Sizes => GenericHoldouts.Lengths.Select(length => new object[] { length });
+
+    [Theory]
+    [MemberData(nameof(Sizes))]
+    public Task RecordedStringsSurviveReviewRestoreAndExecution(int length) => ExecuteRecorded(length, false, true);
+
+    [Theory]
+    [InlineData("Find 500 products.")]
+    [InlineData("Trouve des produits à moins de 500 euros.")]
+    [InlineData("Analyse 500 fichiers.")]
+    [InlineData("Repeat the operation 500 times.")]
+    [InlineData("Read item 500 on 2026-03-14.")]
+    [InlineData("Gib den Wert 500 zurück.")]
+    public async Task AQuantityDoesNotAuthorizeACountWithoutAnExplicitDecision(string prompt)
     {
-        var state = Capture($"Start at 3. Record exactly {count} tasks. At odd positions add the position and at even positions subtract the position. Return the integer balance.");
+        var state = Capture(prompt);
+        var runtime = new TestRuntime { Respond = (_, _) => new()
+        {
+            Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"amount","type":"integer"}],"exactSteps":null}}}""")
+        } };
+        state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+        var block = PlanningCompactConstruction.CurrentBlock(state)!;
+        Assert.NotNull(block);
+        Assert.Null(block.ExactSteps);
+        Assert.Null(PlanningCompactConstruction.RecordedContribution(state, block, 7999));
+        Assert.Null(PlanningCompactConstruction.RecordedCountFinding(state, Chain(2)));
+    }
+
+    private static async Task ExecuteRecorded(int count, bool introduceError, bool text = false)
+    {
+        var state = Capture(text ? $"Start with the literal value_1. Record exactly {count} auditable concatenations. Append x at odd positions and y at even positions. Return the string balance." :
+            $"Start at 3. Record exactly {count} tasks. At odd positions add the position and at even positions subtract the position. Return the integer balance.");
         Assert.True(PlanningSessionCreation.CompactWire(state));
         var runtime = new TestRuntime { SnapshotCheckpoints = false };
         var accepted = 0;
@@ -345,7 +380,7 @@ public sealed class CapturedDecisionExecutionTests
             Assert.InRange(tokens, 1, 7999);
             maximum = Math.Max(tokens, maximum);
             if (purpose == PlanningCompactConstruction.IntentPurpose)
-                return new() { Json = JsonSerializer.SerializeToNode(new { intent = new { singleBlock = new { outputs = new[] { new { name = "balance", type = "integer" } }, exactSteps = count } } }) };
+                return new() { Json = JsonSerializer.SerializeToNode(new { intent = new { singleBlock = new { outputs = new[] { new { name = "balance", type = text ? "string" : "integer" } }, exactSteps = count } } }) };
             if (purpose == PlanningConstruction.DraftPurpose)
             {
                 var page = PlanningRepairPatch.RequestContext(request);
@@ -353,7 +388,7 @@ public sealed class CapturedDecisionExecutionTests
                 Assert.Equal(accepted, page["acceptedTasks"]!.GetValue<int>());
                 var operations = new JsonArray();
                 var step = new JsonObject { ["kind"] = "contribute", ["operations"] = operations };
-                if (accepted == 0) step["initial"] = 3;
+                if (accepted == 0) step["initial"] = text ? JsonValue.Create("value_1") : JsonValue.Create(3);
                 var extent = schema["properties"]!["step"]!["anyOf"]![0]!["properties"]!["operations"]!;
                 var length = extent["minItems"]!.GetValue<int>();
                 Assert.Equal(length, extent["maxItems"]!.GetValue<int>());
@@ -361,7 +396,8 @@ public sealed class CapturedDecisionExecutionTests
                 for (var i = 0; i < length; i++)
                 {
                     accepted++;
-                    operations.Add((JsonNode)new JsonObject { ["op"] = accepted % 2 == 1 ? "add" : "subtract", ["operand"] = introduceError && accepted == 31 ? 999 : accepted });
+                    operations.Add(text ? (JsonNode)new JsonObject { ["op"] = "concat", ["operand"] = accepted % 2 == 1 ? "x" : "y" } :
+                        new JsonObject { ["op"] = accepted % 2 == 1 ? "add" : "subtract", ["operand"] = introduceError && accepted == 31 ? 999 : accepted });
                 }
                 return new() { Json = new JsonObject { ["step"] = step } };
             }
@@ -434,6 +470,16 @@ public sealed class CapturedDecisionExecutionTests
         {
             var expression = Assert.Single(tasks[i].Outputs).Value;
             Assert.True(tasks[i].PreserveStep);
+            if (text)
+            {
+                Assert.Equal("string_operation", expression.Kind);
+                Assert.Equal("concat", expression.Text);
+                Assert.Equal(i % 2 == 0 ? "x" : "y", expression.Items[1].Text);
+                if (i == 0) Assert.Equal("value_1", expression.Items[0].Text);
+                else Assert.Equal(tasks[i - 1].Id, expression.Items[0].Source);
+                Assert.Equal((i == 0 ? "value_1" : values[i - 1]) + (i % 2 == 0 ? "x" : "y"), values[i]);
+                continue;
+            }
             Assert.Equal(i % 2 == 0 ? "add" : "subtract", expression.Text);
             Assert.Equal(i + 1, expression.Items[1].Number);
             if (i == 0) Assert.Equal(3, expression.Items[0].Number);
@@ -442,6 +488,6 @@ public sealed class CapturedDecisionExecutionTests
             Assert.Equal(expected.ToString(System.Globalization.CultureInfo.InvariantCulture), values[i]);
         }
         Assert.Equal(values[^1], run.Outputs!["balance"]!.ToString());
-        TestContext.Current.TestOutputHelper!.WriteLine($"WIRE tasks={count} reviews={reviews} calls={runtime.Calls.Count} max={maximum}");
+        TestContext.Current.TestOutputHelper!.WriteLine($"WIRE text={text} tasks={count} reviews={reviews} calls={runtime.Calls.Count} max={maximum}");
     }
 }

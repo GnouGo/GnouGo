@@ -47,7 +47,7 @@ internal static class PlanningRepairContext
             // Typed operations/transforms already declare their result contracts.
             // Follow only forwarding/assembly and scope exports, not execution chains.
             if (!collection && PlanningSessionCreation.CompactWire(state) &&
-                site.Task is { Kind: "value", PreserveStep: true, Outputs: [{ Value.Kind: "arithmetic" }] })
+                site.Task is { Kind: "value", PreserveStep: true, Outputs: [{ Value.Kind: "arithmetic" or "string_operation" }] })
                 return;
             if (site.Task.Kind == "value")
                 foreach (var output in site.Task.Outputs.Where(o => port is null || o.Name == port)) Forward(output, site.Scope);
@@ -102,17 +102,18 @@ internal static class PlanningRepairContext
         }
         if (PlanningSessionCreation.CompactWire(state))
         {
-            // Include the actual immediate consumers of edited recorded values,
-            // even if their result types are unchanged. They gain no edit slots.
-            var changedValues = editable.Where(id => symbols.Tasks[id].Task.PreserveStep).ToHashSet(StringComparer.Ordinal);
-            if (changedValues.Count > 0)
-                foreach (var (path, site) in symbols.Values)
-                    if (path.Split('/') is ["", "tasks", var id, ..] &&
-                        TaskPlanCompiler.Values(site.Value).Any(value => value.Kind == "output" && value.Source is { } source && changedValues.Contains(source)))
+            // The same graph used for invalidation exposes immediate consumers
+            // of edited inputs, conditions and results without granting more slots.
+            if (editable.Count > 0)
+            {
+                var graph = new TaskPlanDependencies(symbols, state.Catalog);
+                foreach (var target in editable.SelectMany(graph.Consumers).Select(edge => edge.Key).Distinct(StringComparer.Ordinal))
+                    if (symbols.Tasks.TryGetValue(target, out var consumer))
                     {
-                        tasks.Add(id);
-                        Scope(site.Scope);
+                        tasks.Add(target);
+                        Scope(consumer.Scope);
                     }
+            }
         }
         // Producer constraints can affect other consumers. Include their contracts
         // without authorizing them or recursively retaining unrelated work.
@@ -151,7 +152,10 @@ internal static class PlanningRepairContext
                 else if (v.Kind == "choice" && v.Source is not null) choices.Add(v.Source);
         }
         var presentedTasks = state.Construction is null ? selection.Tasks : selection.EditableTasks.Concat(selection.Tasks.Except(selection.EditableTasks).Order(StringComparer.Ordinal).Take(16)).ToHashSet(StringComparer.Ordinal);
-        foreach (var id in presentedTasks.Order(StringComparer.Ordinal))
+        // Preserve declaration order across numeric and opaque IDs in the repair view.
+        IEnumerable<string> ordered = PlanningSessionCreation.CompactWire(state)
+            ? symbols.Tasks.Keys.Where(presentedTasks.Contains) : presentedTasks.Order(StringComparer.Ordinal);
+        foreach (var id in ordered)
         {
             var task = symbols.Tasks[id].Task;
             var node = JsonSerializer.SerializeToNode(task, PlanningJsonContext.Default.PlanTask)!.AsObject();

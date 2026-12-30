@@ -16,20 +16,28 @@ internal static partial class PlanningCompactConstruction
             $"The captured responsibility requires {expected} distinct operations. The proposed plan declares {actual}. Preserve the requested steps.");
     }
 
-    // A compact spelling of a bounded sequence of ordinary binary value tasks.
-    // The model supplies every operator, operand and completion claim.
-    internal static LLMRequest? NumericContribution(PlanningSession state, PlanningConstructionBlock block, int limit)
+    // This wire action explicitly selects an ordered fold. The normal
+    // contribution remains available for independent or differently wired tasks.
+    internal static string[] Operators(string expression) => expression switch
+    {
+        "arithmetic" => ["add", "subtract", "multiply", "divide", "remainder"],
+        "string_operation" => ["concat"],
+        _ => []
+    };
+    internal static LLMRequest? RecordedContribution(PlanningSession state, PlanningConstructionBlock block, int limit)
     {
         if (!PlanningSessionCreation.CompactWire(state) || state.Request.Baseline is not null ||
-            state.Requirements is not { Inputs.Count: 0, Outputs: [{ Required: true, Type: { Kind: "integer" or "number", Nullable: false } } output] } ||
+            state.Requirements is not { Inputs.Count: 0, Outputs: [{ Required: true, Type: { Kind: "integer" or "number" or "string", Nullable: false } } output] } ||
             state.Construction is not { Requirements.Count: 1, OpenScopes: ["/root"] } construction ||
             block.RequirementIds.Count != 1 || State(state).Sources.Count(source => source.Kind == "page") != 1 ||
             State(state).Sources.Any(source => source.Kind is "revision_page" or "answer_page") ||
             state.Plan is { } plan && (plan.Groups.Count + plan.Root.Always.Count + plan.Root.Outputs.Count + plan.Choices.Count > 0 ||
-                plan.Root.Tasks.Any(task => task is not { Kind: "value", PreserveStep: true, Outputs: [{ Name: "result", Value.Kind: "arithmetic" }] })))
+                plan.Root.Tasks.Any(task => task is not { Kind: "value", PreserveStep: true, Outputs: [{ Name: "result", Value.Kind: "arithmetic" or "string_operation" }] })))
             return null;
-        // A numeric return does not imply a calculation. Require a declared
-        // sequence and route external sources through ordinary navigation.
+        var text = output.Type.Kind == "string";
+        var primitive = text ? "string" : "number";
+        var expression = text ? "string_operation" : "arithmetic";
+        if (state.Plan?.Root.Tasks.Any(task => task.Outputs[0].Value.Kind != expression) == true) return null;
         if (block.ExactSteps is null || state.Discovery.Sources.Any(source => source.Id != "runtime") ||
             RetainedContracts(state).Any(contract => contract.StepType == "mcp.call")) return null;
         var repair = construction.Candidate;
@@ -45,7 +53,8 @@ internal static partial class PlanningCompactConstruction
             ["contributionScope"] = "/root", ["output"] = output.Name, ["type"] = output.Type.Kind,
             ["acceptedTasks"] = accepted?.Count ?? 0, ["previousResult"] = last?.Id,
             ["lastOperation"] = last?.Outputs[0].Value.Text,
-            ["lastOperand"] = last?.Outputs[0].Value.Items.LastOrDefault()?.NumberToken?.DeepClone()
+            ["lastOperand"] = text ? JsonValue.Create(last?.Outputs[0].Value.Items.LastOrDefault()?.Text) :
+                last?.Outputs[0].Value.Items.LastOrDefault()?.NumberToken?.DeepClone()
         };
         var maximum = construction.Limits.MaxTasksPerDraft;
         var remaining = block.ExactSteps.Value - (accepted?.Count ?? 0);
@@ -65,10 +74,10 @@ internal static partial class PlanningCompactConstruction
         var extent = $"Choose contribute to supply exactly {batch} operations at positions {(accepted?.Count ?? 0) + 1} through {(accepted?.Count ?? 0) + batch}. " +
                 (remaining > batch ? "The host will request the next fragment." : "This claims completion and returns the last result.");
         context["declaredSteps"] = block.ExactSteps;
-        var operation = PlanningSchemas.Object(("op", PlanningSchemas.Enum("add", "subtract", "multiply", "divide", "remainder")),
-            ("operand", PlanningSchemas.Type("number")));
+        var operation = PlanningSchemas.Object(("op", PlanningSchemas.Enum(Operators(expression))),
+            ("operand", PlanningSchemas.Type(primitive)));
         List<(string, JsonObject)> fields = [("kind", PlanningSchemas.Enum("contribute"))];
-        if (last is null) fields.Add(("initial", PlanningSchemas.Type("number")));
+        if (last is null) fields.Add(("initial", PlanningSchemas.Type(primitive)));
         fields.Add(("operations", PlanningSchemas.Array(operation, batch, batch)));
         JsonObject schema;
         if (repair is null)
@@ -89,8 +98,8 @@ internal static partial class PlanningCompactConstruction
         }
         var purpose = repair is null ? PlanningConstruction.DraftPurpose : "replan";
         var guidance = repair is null ?
-            "Use contribute for successive binary arithmetic on local numbers. Choose navigate if this cannot express the behavior or you need evidence or clarification." :
-            "Replace only the rejected tentative numeric fragment. Correct the diagnosed behavior. Preserve all accepted tasks. Use reselectStep if this requires a different implementation.";
+            $"Use contribute for successive {(text ? "concatenations of local strings" : "binary arithmetic on local numbers")}. Choose navigate if this cannot express the behavior or you need evidence or clarification." :
+            "Replace only the rejected tentative recorded fragment. Correct the diagnosed behavior. Preserve all accepted tasks. Use reselectStep if this requires a different implementation.";
         var request = Request($"""
             {guidance}
             Each entry creates ONE distinct task: previous result op operand, in order. {(last is null ? "Set initial to the starting value BEFORE the first operation, distinct from the first operand." : "Continue the same sequence from previousResult. It is already bound. No need to compute it or look it up.")} {extent} Preserve every requested step. Never combine steps or precompute results.
@@ -99,11 +108,14 @@ internal static partial class PlanningCompactConstruction
         return ModelRequestAdmission.EstimateTokens(issued) <= limit ? request : null;
     }
 
-    internal static JsonObject ExpandNumericContribution(PlanningSession state, PlanningConstructionStep step, JsonNode action, JsonObject context)
+    internal static JsonObject ExpandRecordedContribution(PlanningSession state, PlanningConstructionStep step, JsonNode action, JsonObject context)
     {
         var previous = state.Plan?.Root.Tasks.LastOrDefault();
-        if (context["previousResult"]?.ToString() != previous?.Id || context["output"]?.ToString() != state.Requirements!.Outputs!.Single().Name)
-            throw new PlanningConflictException("The selected numeric producer or public interface changed.");
+        var output = state.Requirements!.Outputs!.Single();
+        var text = output.Type.Kind == "string";
+        if (context["previousResult"]?.ToString() != previous?.Id || context["output"]?.ToString() != output.Name ||
+            context["type"]?.ToString() != output.Type.Kind)
+            throw new PlanningConflictException("The selected recorded producer or public interface changed.");
         var declared = context["declaredSteps"]?.GetValue<int>();
         if (declared != CurrentBlock(state)!.ExactSteps || context["acceptedTasks"]!.GetValue<int>() != (state.Plan?.Root.Tasks.Count ?? 0))
             throw new PlanningConflictException("The selected fragment no longer matches the original sequence.");
@@ -112,7 +124,8 @@ internal static partial class PlanningCompactConstruction
         var extension = new PlanningConstructionExtension { Scope = step.Scope, RequirementIds = [.. step.RequirementIds],
             CompleteBlock = finish, Complete = finish, CloseScopes = finish ? [step.Scope] : [] };
         TaskValue Reference(string id) => new() { Kind = "output", Source = id, Port = "result" };
-        TaskValue Literal(JsonNode number) => new() { Kind = "number", NumberToken = number.DeepClone() };
+        TaskValue Literal(JsonNode value) => text ? new() { Kind = "string", Text = value.GetValue<string>() } :
+            new() { Kind = "number", NumberToken = value.DeepClone() };
         var left = previous is null ? Literal(action["initial"]!) : Reference(previous.Id);
         if (previous is not null && state.Construction!.Candidate is null) step.Inputs.Add(left);
         var index = state.Plan?.Root.Tasks.Count ?? 0;
@@ -124,7 +137,7 @@ internal static partial class PlanningCompactConstruction
             string id;
             do id = FormattableString.Invariant($"value_{++index}"); while (!occupied.Add(id));
             extension.Tasks.Add(new() { Id = id, Kind = "value", PreserveStep = true, Objective = $"{op} {operand.ToJsonString()}",
-                Outputs = [new("result", new() { Kind = "arithmetic", Text = op, Items = [left, Literal(operand)] })] });
+                Outputs = [new("result", new() { Kind = text ? "string_operation" : "arithmetic", Text = op, Items = [left, Literal(operand)] })] });
             left = Reference(id);
         }
         if (finish) extension.Outputs.Add(new(context["output"]!.ToString(), left));

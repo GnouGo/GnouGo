@@ -59,7 +59,7 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
-    private static LLMRequest SimpleIntent(JsonObject context, JsonArray fragments)
+    private static LLMRequest SimpleIntent(JsonObject context, JsonArray fragments, bool hasTools)
     {
         // A count is a declaration about the source, never an inferred
         // result. Offer distinct standalone positive literals in source order.
@@ -84,7 +84,8 @@ internal static partial class PlanningCompactConstruction
             ("type", PlanningSchemas.Enum("integer", "number", "boolean", "string"))), 0, 16);
         // Without a literal, prefer an unspecified count. A spelled-out
         // obligation can still declare any positive count.
-        var extent = counts.Count == 0 ? new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Type("null"), count) } :
+        var extent = counts.Count == 0 && hasTools ? PlanningSchemas.Type("null") :
+            counts.Count == 0 ? new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Type("null"), count) } :
             PlanningSchemas.Nullable(count);
         var block = PlanningSchemas.Object(("outputs", Scalars()), ("exactSteps", extent));
         var withInputs = PlanningSchemas.Object(("inputs", Scalars()), ("outputs", Scalars()));
@@ -97,7 +98,7 @@ internal static partial class PlanningCompactConstruction
             : "";
         return Request(inputs + """
             Choose singleBlock for one self-contained business result with no runtime inputs, including many steps and restrictions on how to achieve that result. The host retains the complete original as objective and acceptance criteria.
-            For a fixed request use singleBlock. Choose the original count of individually recorded operations for exactSteps, even for one or a long sequence. Do not select an operand, position or starting value as the count. Use index for a count that cannot be expressed here. Use null for external data, effects, missing facts or an unspecified count. A repeated operation belongs to one responsibility.
+            Use exactSteps only for an explicitly required count of distinct recorded tasks, including a single auditable step. Otherwise choose null. Data volumes, result counts, limits, amounts, identifiers, dates, positions and loop iterations are never task counts. Retain them in the objective. For a count outside this menu or an ambiguous obligation use index.
             Use parameterizedBlock for required scalar parameters that the caller supplies at runtime. A requested input without a fixed value must be declared. Never request an input for information already given, an iteration index, a task count, a constant or an intermediate result.
             Outputs are required named caller returns. Preserve exact names and scalar types. Delivery through a file or external effect needs no duplicate return.
             Constants and intermediate results are never caller inputs. Choose index to group independent obligations, classify crosscutting constraints, specify optional, nullable, structured, defaulted or constrained interfaces, or clarify missing facts. No tasks or implementation here.
@@ -181,7 +182,8 @@ internal static partial class PlanningCompactConstruction
                         detailed.StructuredOutputSchema!.AsObject())) <= limit)
                     {
                         context["sources"] = new JsonArray(Original(source));
-                        return SimpleIntent(context, original[PlanningSourceFragments.Field]!.AsArray());
+                        return SimpleIntent(context, original[PlanningSourceFragments.Field]!.AsArray(),
+                            state.Discovery.Sources.Any(source => source.Id != "runtime"));
                     }
                     return detailed;
                 }
