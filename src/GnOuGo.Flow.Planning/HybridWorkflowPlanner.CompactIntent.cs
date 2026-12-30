@@ -28,6 +28,23 @@ public sealed partial class HybridWorkflowPlanner
         return false;
     }
 
+    internal static void NormalizeCount(JsonObject simple, string original)
+    {
+        // Pending calls retain their issued schema, including the earlier
+        // nested citation and the original integer-only declaration.
+        if (simple["exactSteps"] is JsonObject declaration)
+        {
+            simple["sourceQuote"] = declaration["sourceQuote"]?.DeepClone();
+            simple["exactSteps"] = declaration["distinctTasks"]!.DeepClone();
+        }
+        if (simple.TryGetPropertyValue("sourceQuote", out var quote) &&
+            (simple["exactSteps"] is JsonValue count
+                ? quote is null || !CitesCount(original, quote.GetValue<string>(), count.GetValue<int>())
+                : quote is not null))
+            PlanningConstruction.Fail("CONSTRUCTION_COUNT_EVIDENCE", "/intent/singleBlock/exactSteps",
+                "Cite the exact original count of recorded tasks. Use null for both fields for data quantities.");
+    }
+
     private static async Task IndexConstructionIntentAsync(PlanningSession state, IPlanningRuntime runtime,
         PlanningConstructionSource source, CancellationToken ct)
     {
@@ -58,19 +75,7 @@ public sealed partial class HybridWorkflowPlanner
         var singleBlock = response["singleBlock"] ?? response["parameterizedBlock"];
         if (singleBlock is JsonObject simple && simple["block"] is null)
         {
-            // Pending calls retain their issued schema, including the earlier
-            // nested citation and the original integer-only declaration.
-            if (simple["exactSteps"] is JsonObject declaration)
-            {
-                simple["sourceQuote"] = declaration["sourceQuote"]!.DeepClone();
-                simple["exactSteps"] = declaration["distinctTasks"]!.DeepClone();
-            }
-            if (simple.TryGetPropertyValue("sourceQuote", out var quote) &&
-                (simple["exactSteps"] is JsonValue count
-                    ? quote is null || !CitesCount(source.Text, quote.GetValue<string>(), count.GetValue<int>())
-                    : quote is not null))
-                PlanningConstruction.Fail("CONSTRUCTION_COUNT_EVIDENCE", "/intent/singleBlock/exactSteps",
-                    "Cite the exact original count of recorded tasks. Use null for both fields for data quantities.");
+            NormalizeCount(simple, source.Text);
             simple.TryAdd("inputs", new JsonArray());
             foreach (var field in new[] { "inputs", "outputs" })
                 foreach (var item in simple[field]!.AsArray())
@@ -103,6 +108,13 @@ public sealed partial class HybridWorkflowPlanner
             {
                 if (singleBlock is not null) clauses[0]!["through"] = fragments.Count;
                 PlanningSourceFragments.Resolve(source, page, clauses, response["remainder"] as JsonObject);
+                if (singleBlock?["exactStepsFrom"] is JsonValue choice)
+                {
+                    var selectedCount = PlanningSourceFragments.CountSources(fragments).SingleOrDefault(c => c.Id == choice.GetValue<string>());
+                    if (selectedCount.Count <= 0)
+                        throw new PlanningConflictException("The selected count is absent from the issued source.");
+                    singleBlock["block"]!["exactSteps"] = selectedCount.Count;
+                }
             }
         }
         if (string.Concat(clauses.Select(clause => clause!["text"]!.ToString())) != source.Text)

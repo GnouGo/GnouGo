@@ -132,7 +132,7 @@ public sealed class CapturedDecisionExecutionTests
         var runtime = new TestRuntime
         {
             Respond = (_, purpose) => purpose == PlanningCompactConstruction.IntentPurpose
-                ? new() { Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"balance","type":"integer"}],"exactSteps":500,"sourceQuote":"500 distinct operations"}}}""") }
+                ? new() { Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"balance","type":"integer"}],"exactStepsFrom":"500@2"}}}""") }
                 : new() { Json = JsonSerializer.SerializeToNode(new { step = new { kind = "contribute", initial = 1,
                     operations = Enumerable.Repeat(new { op = "multiply", operand = 1 }, 8) } }) }
         };
@@ -148,8 +148,9 @@ public sealed class CapturedDecisionExecutionTests
     [InlineData("Read https://example.invalid/items/315 for 3 successive operations.", "[3]")]
     [InlineData("Read item #172 and keep 4 recorded operations.", "[4]")]
     [InlineData("Take 14 observations from 7 devices.", "[14,7]")]
-    [InlineData("Keep 1 measurement at position 1.", "[1]")]
-    [InlineData("Collect 31 records. Repeat 31 times for 2 periods.", "[31,2]")]
+    [InlineData("Keep 1 measurement at position 1.", "[1,1]")]
+    [InlineData("Collect 31 records. Repeat 31 times for 2 periods.", "[31,31,2]")]
+    [InlineData("Read 7.25 units on 2025-03-04 and record 8 results.", "[8]")]
     public async Task DeclaredCountIsAChoiceAmongSourceLiterals(string source, string domain)
     {
         var state = Capture(source);
@@ -158,14 +159,23 @@ public sealed class CapturedDecisionExecutionTests
             Respond = (request, _) =>
             {
                 var schema = request.StructuredOutputSchema!;
-                var options = schema["properties"]!["intent"]!["anyOf"]![0]!["properties"]!["singleBlock"]!
-                    ["properties"]!["exactSteps"]!["anyOf"]!.AsArray();
-                var declaration = Assert.Single(options, option => option?["type"]?.ToString() == "integer");
-                Assert.Equal(domain, declaration!["enum"]!.ToJsonString());
+                var properties = schema["properties"]!["intent"]!["anyOf"]![0]!["properties"]!["singleBlock"]!["properties"]!;
+                Assert.Null(properties["sourceQuote"]);
+                var offered = properties["exactStepsFrom"]!["anyOf"]![0]!["enum"]!.AsArray();
+                var parts = PlanningRepairPatch.RequestContext(request)["sources"]![0]!["fragmentsV1"]!.AsArray();
+                Assert.Equal(source, string.Concat(parts.Select(row => row![1]!.ToString())));
+                var values = offered.Select(option =>
+                {
+                    var pair = option!.ToString().Split('@');
+                    var fragment = parts[int.Parse(pair[1], System.Globalization.CultureInfo.InvariantCulture) - 1]!;
+                    Assert.Equal(pair[0], fragment[1]!.ToString().Trim());
+                    return int.Parse(pair[0], System.Globalization.CultureInfo.InvariantCulture);
+                });
+                Assert.Equal(domain, JsonSerializer.Serialize(values));
                 Assert.Empty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse(
-                    """{"intent":{"singleBlock":{"outputs":[],"exactSteps":null,"sourceQuote":null}}}"""), schema));
+                    """{"intent":{"singleBlock":{"outputs":[],"exactStepsFrom":null}}}"""), schema));
                 Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse(
-                    """{"intent":{"singleBlock":{"outputs":[],"exactSteps":2024803265,"sourceQuote":"Keep 4 operations"}}}"""), schema));
+                    """{"intent":{"singleBlock":{"outputs":[],"exactStepsFrom":"31@999"}}}"""), schema));
                 return new() { Json = JsonNode.Parse("""{"intent":{"index":"detailed_interface"}}""") };
             }
         };
@@ -174,25 +184,68 @@ public sealed class CapturedDecisionExecutionTests
     }
 
     [Theory]
+    [InlineData(null, null)]
+    [InlineData("31@6", 31)]
+    public async Task CountSelectionUsesTheExactOccurrenceWithoutCopyingText(string? selected, int? count)
+    {
+        const string original = "Read 31 records. Keep 31 tasks. État 👩🏾‍💻.";
+        var state = Capture(original);
+        var runtime = new TestRuntime { Respond = (request, _) =>
+        {
+            Assert.Contains("31@2", request.StructuredOutputSchema!.ToJsonString());
+            Assert.Contains("31@6", request.StructuredOutputSchema!.ToJsonString());
+            return new() { Json = JsonSerializer.SerializeToNode(new { intent = new { singleBlock = new
+                { outputs = Array.Empty<string>(), exactStepsFrom = selected } } }) };
+        } };
+        state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+        Assert.Empty(state.Diagnostics);
+        var block = PlanningCompactConstruction.CurrentBlock(PlannerFixture.Clone(state))!;
+        Assert.Equal(original, block.Objective);
+        Assert.Equal(count, block.ExactSteps);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("31")]
     [InlineData("31 recorded tasks")]
     [InlineData("Keep 131 tasks")]
     [InlineData("Keep 1 task")]
-    public async Task ACountNeedsAnOriginalPhraseContainingTheSelectedWholeNumber(string? quote)
+    [InlineData("Read 31 records... Keep 131 tasks")]
+    public void ReplayedCountsStillRequireTheirVerbatimCitation(string? quote)
     {
-        var state = Capture("Read 31 records. Keep 131 tasks. Keep 1 task summary.");
+        const string original = "Read 31 records. Keep 131 tasks. Keep 1 task summary.";
+        var flat = new JsonObject { ["exactSteps"] = 31, ["sourceQuote"] = quote };
+        var nested = new JsonObject { ["exactSteps"] = new JsonObject { ["distinctTasks"] = 31, ["sourceQuote"] = quote } };
+        foreach (var choice in new[] { flat, nested })
+        {
+            var failure = Assert.Throws<PlanningResponseException>(() => HybridWorkflowPlanner.NormalizeCount(choice, original));
+            Assert.Equal("CONSTRUCTION_COUNT_EVIDENCE", Assert.Single(failure.Diagnostics).Code);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"exactSteps":7}""")]
+    [InlineData("""{"exactSteps":{"distinctTasks":7,"sourceQuote":"Keep 7 tasks"}}""")]
+    [InlineData("""{"exactSteps":7,"sourceQuote":"Keep 7 tasks"}""")]
+    public void PreviousIssuedCountShapesStillResolve(string json)
+    {
+        var choice = JsonNode.Parse(json)!.AsObject();
+        HybridWorkflowPlanner.NormalizeCount(choice, "Keep 7 tasks.");
+        Assert.Equal(7, choice["exactSteps"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task MoreThanOneMenuOfCountOccurrencesKeepsDetailedIndexing()
+    {
+        var state = Capture(string.Concat(Enumerable.Repeat("Keep 3 records. ", 33)));
         var runtime = new TestRuntime { Respond = (request, _) =>
         {
-            var schema = request.StructuredOutputSchema!;
-            Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse(
-                """{"intent":{"singleBlock":{"outputs":[],"exactSteps":31}}}"""), schema));
-            return new() { Json = JsonSerializer.SerializeToNode(new { intent = new { singleBlock = new
-                { outputs = Array.Empty<string>(), exactSteps = 31, sourceQuote = quote } } }) };
+            Assert.DoesNotContain("exactStepsFrom", request.StructuredOutputSchema!.ToJsonString());
+            return new() { Json = JsonNode.Parse("""{"intent":{"clauses":[],"remainder":{"kind":"requirement","inputs":[],"outputs":[]}}}""") };
         } };
         state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
-        Assert.Null(PlanningCompactConstruction.CurrentBlock(state));
-        Assert.Contains(state.Diagnostics, d => d.Code == "CONSTRUCTION_COUNT_EVIDENCE");
+        Assert.Empty(state.Diagnostics);
+        Assert.Single(state.Construction!.Compact!.RequirementSources);
     }
 
     private static TaskPlan Chain(int count)
@@ -377,7 +430,7 @@ public sealed class CapturedDecisionExecutionTests
         var state = Capture(prompt);
         var runtime = new TestRuntime { Respond = (_, _) => new()
         {
-            Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"amount","type":"integer"}],"exactSteps":null,"sourceQuote":null}}}""")
+            Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"amount","type":"integer"}],"exactStepsFrom":null}}}""")
         } };
         state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
         var block = PlanningCompactConstruction.CurrentBlock(state)!;
@@ -406,7 +459,8 @@ public sealed class CapturedDecisionExecutionTests
             maximum = Math.Max(tokens, maximum);
             if (purpose == PlanningCompactConstruction.IntentPurpose)
                 return new() { Json = JsonSerializer.SerializeToNode(new { intent = new { singleBlock = new { outputs = new[] { new { name = "balance", type = text ? "string" : "integer" } },
-                    exactSteps = count, sourceQuote = text ? $"{count} auditable concatenations" : $"{count} tasks" } } }) };
+                    exactStepsFrom = schema["properties"]!["intent"]!["anyOf"]![0]!["properties"]!["singleBlock"]!["properties"]!
+                        ["exactStepsFrom"]!["anyOf"]![0]!["enum"]!.AsArray().Last()!.ToString() } } }) };
             if (purpose == PlanningConstruction.DraftPurpose)
             {
                 var page = PlanningRepairPatch.RequestContext(request);

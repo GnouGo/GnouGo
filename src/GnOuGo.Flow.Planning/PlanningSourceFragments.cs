@@ -35,6 +35,34 @@ internal static class PlanningSourceFragments
         return fragments;
     }
 
+    // A reference identifies a numeric anchor in an exact, ordered passage.
+    // Repeated numbers have different identities. Only the model can decide
+    // whether an anchor denotes a recorded task count.
+    internal static IEnumerable<(string Id, int Count)> CountSources(JsonArray rows)
+    {
+        for (var index = 0; index < rows.Count; index++)
+        {
+            var part = rows[index]![1]!.GetValue<string>();
+            if (!int.TryParse(part.AsSpan().Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var value) || value <= 0)
+                continue;
+            if (index > 0)
+            {
+                var prior = rows[index - 1]![1]!.GetValue<string>()[^1];
+                if (!char.IsWhiteSpace(prior) && prior is not ('(' or '[')) continue;
+            }
+            // Do not turn the leading component of a date, path, decimal
+            // or hyphenated identifier into a standalone count.
+            if (!char.IsWhiteSpace(part[^1]) && index + 1 < rows.Count)
+            {
+                var next = rows[index + 1]![1]!.GetValue<string>();
+                if (next[0] is not ('.' or ',' or ':' or ';' or '!' or '?' or ')' or ']') ||
+                    next.Length == 1 && index + 2 < rows.Count && char.IsLetterOrDigit(rows[index + 2]![1]!.GetValue<string>()[0]))
+                    continue;
+            }
+            yield return (FormattableString.Invariant($"{value}@{index + 1}"), value);
+        }
+    }
+
     internal static void Resolve(PlanningConstructionSource page, JsonObject issued, JsonArray clauses, JsonObject? remainder = null)
     {
         if (issued[Field] is not JsonArray fragments || issued["id"]?.ToString() != page.Id ||
