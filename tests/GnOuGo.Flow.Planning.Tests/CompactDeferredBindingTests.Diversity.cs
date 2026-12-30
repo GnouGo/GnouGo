@@ -19,9 +19,21 @@ public sealed partial class CompactDeferredBindingTests
     [InlineData(500, 50)]
     [InlineData(500, 100)]
     [InlineData(500, 500)]
-    public async Task DiverseReaders(int tasks, int distinct, bool fresh = false)
+    public Task DiverseReaders(int tasks, int distinct, bool fresh = false) =>
+        RunReaders(tasks, distinct, fresh, null);
+
+    public static IEnumerable<TheoryDataRow<int, int>> ReaderVariants() =>
+        from seed in GenericHoldouts.CatalogSeeds
+        from count in GenericHoldouts.Lengths
+        select new TheoryDataRow<int, int>(count, seed);
+
+    [Theory]
+    [MemberData(nameof(ReaderVariants))]
+    public Task UnfamiliarCatalogs(int tasks, int seed) => RunReaders(tasks, Math.Min(tasks, 10), false, seed);
+
+    private static async Task RunReaders(int tasks, int distinct, bool fresh, int? seed)
     {
-        var rng = new Random(671 + distinct);
+        var rng = new Random(seed ?? (671 + distinct));
         var methods = Enumerable.Range(0, distinct).Select(_ => $"r{rng.Next():x8}").ToArray();
         rng.Shuffle(methods);
         var factory = new InMemoryMcpClientFactory();
@@ -29,14 +41,20 @@ public sealed partial class CompactDeferredBindingTests
         var trace = new List<(string Method, string Target)>();
         foreach (var method in methods)
         {
-            source.Tools.Add(new() { Name = method, Description = "Read successor next of target.", EffectKind = "read",
-                InputSchema = Contract().InputSchema.DeepClone(),
-                OutputSchema = JsonNode.Parse("""{"type":"object","properties":{"next":{"type":"string"}},"required":["next"],"additionalProperties":false}""")! });
+            var key = seed is null ? "target" : $"arg_{rng.Next():x8}";
+            var port = seed is null ? "next" : $"res_{rng.Next():x8}";
+            static JsonObject Schema(string name) => new()
+            {
+                ["type"] = "object", ["properties"] = new JsonObject { [name] = new JsonObject { ["type"] = "string" } },
+                ["required"] = new JsonArray(name), ["additionalProperties"] = false
+            };
+            source.Tools.Add(new() { Name = method, Description = $"Read successor {port} of {key}.", EffectKind = "read",
+                InputSchema = Schema(key), OutputSchema = Schema(port) });
             source.ToolHandlers[method] = input =>
             {
-                var target = input!["target"]!.ToString();
+                var target = input![key]!.ToString();
                 trace.Add((method, target));
-                return new() { Content = new JsonObject { ["next"] = target + "." } };
+                return new() { Content = new JsonObject { [port] = target + "." } };
             };
         }
         factory.RegisterServer("records", source);
@@ -45,6 +63,8 @@ public sealed partial class CompactDeferredBindingTests
         var script = new ReaderAdapter();
         var runtime = new TestRuntime(engine) { SnapshotCheckpoints = false, Respond = script.Respond };
         var goal = $"Use {distinct} readers {tasks / distinct} times each. Start at start and pass next into target in one chain. Return the final string as result.";
+        if (seed is not null)
+            goal = $"Use {distinct} readers {tasks / distinct} times each. Feed start to the first reader, then pass each observed successor to the following reader. Expose the final string as result.";
         var state = fresh ? PlannerFixture.Capture(new()
         {
             Request = new() { TenantId = "test", Prompt = goal, Options = new JsonObject { ["automatic_correction"] = true },
@@ -80,12 +100,14 @@ public sealed partial class CompactDeferredBindingTests
         Assert.False(PlanningTokenThresholds.OptimizationAdvisory(state.Request));
         using var process = Process.GetCurrentProcess();
         var cpu = process.TotalProcessorTime;
+        var planning = Stopwatch.StartNew();
         var allocation = GC.GetTotalAllocatedBytes();
         for (var turn = 0; turn < state.Request.MaxModelCalls * 2 && state.Status != PlanningStatus.FinalReview; turn++)
         {
             state = await Advance(state, runtime);
             if (state.Diagnostics.Any(d => d.Required) || PlanningStatus.IsTerminal(state.Status)) break;
         }
+        planning.Stop();
         TestContext.Current.TestOutputHelper!.WriteLine("DIVERSE " + JsonSerializer.Serialize(new
         {
             tasks, distinct, fresh, accepted = state.Plan?.Root.Tasks.Count, state.Status, state.ModelCalls,
@@ -110,12 +132,26 @@ public sealed partial class CompactDeferredBindingTests
         Assert.DoesNotContain(state.RequestMeasurements!, m => m.Admission == "rejected_before_dispatch");
         PlanningArtifactApproval.Verify(state);
         state = await TestRuntime.ApproveAsync(state, engine, "req_0", $"readers/{distinct}");
+        var compile = Stopwatch.StartNew();
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml!));
+        compile.Stop();
+        var execution = Stopwatch.StartNew();
         var result = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), PlannerFixture.Ct);
+        execution.Stop();
         Assert.True(result.Success, result.Error?.Message);
         Assert.Equal(0, guard.Calls);
         Assert.Equal("start" + new string('.', tasks), result.Outputs!["result"]!.ToString());
         Assert.Equal(Enumerable.Range(0, tasks).Select(n => "start" + new string('.', n)), trace.Select(t => t.Target));
+        if (seed is not null)
+        {
+            var maxInput = runtime.Calls.Max(r => ModelRequestAdmission.EstimateTokens(r));
+            Assert.InRange(maxInput, 1, 7999);
+            TestContext.Current.TestOutputHelper!.WriteLine("CATALOG " + JsonSerializer.Serialize(new
+            {
+                tasks, seed, distinct, maxInput, planningMs = planning.Elapsed.TotalMilliseconds,
+                compileMs = compile.Elapsed.TotalMilliseconds, executionMs = execution.Elapsed.TotalMilliseconds
+            }));
+        }
         Assert.Equal(methods.Order(), trace.Select(t => t.Method).Distinct().Order());
         Assert.All(trace.GroupBy(t => t.Method), group => Assert.Equal(tasks / distinct, group.Count()));
         TestContext.Current.TestOutputHelper!.WriteLine("VERIFIED " + JsonSerializer.Serialize(new { status = state.Status, verified = true }));
@@ -129,6 +165,7 @@ public sealed partial class CompactDeferredBindingTests
         private readonly Dictionary<string, int> issued = new(StringComparer.Ordinal);
         private readonly Dictionary<string, int> seen = new(StringComparer.Ordinal);
         private string? previous;
+        private string previousPort = "next";
         private string? original;
         internal int Reviewed { get; private set; }
 
@@ -183,14 +220,19 @@ public sealed partial class CompactDeferredBindingTests
             foreach (var offer in candidates)
             {
                 var op = offer!["id"]!.ToString();
-                Assert.Contains("target", offer.ToJsonString(), StringComparison.Ordinal);
-                Assert.Contains("next", offer.ToJsonString(), StringComparison.Ordinal);
+                // Resolve names from this offer alone, without access to the seed or catalog.
+                var contract = offer.ToJsonString();
+                var input = System.Text.RegularExpressions.Regex.Match(contract, @"target|arg_[0-9a-f]{8}").Value;
+                var output = System.Text.RegularExpressions.Regex.Match(contract, @"res_[0-9a-f]{8}|\bnext\b").Value;
+                Assert.NotEmpty(input);
+                Assert.NotEmpty(output);
                 if (issued.GetValueOrDefault(op) < times && tasks.Count < page["maxTasksPerDraft"]!.GetValue<int>())
                 {
                     var id = $"s{ids.Next():x8}";
                     tasks.Add(new() { Id = id, Kind = "operation", Operation = op, Objective = "Read the successor.",
-                        Inputs = [new("target", previous is null ? new() { Kind = "string", Text = "start" }
-                            : new() { Kind = "output", Source = previous, Port = "next" })] });
+                        Inputs = [new(input, previous is null ? new() { Kind = "string", Text = "start" }
+                            : new() { Kind = "output", Source = previous, Port = previousPort })] });
+                    previousPort = output;
                     issued[op] = issued.GetValueOrDefault(op) + 1;
                     previous = id;
                 }
@@ -201,7 +243,7 @@ public sealed partial class CompactDeferredBindingTests
             var extension = new PlanningConstructionExtension
             {
                 Scope = "/root", Tasks = tasks, RequirementIds = [requirement], Complete = complete, CompleteBlock = complete,
-                CloseScopes = complete ? ["/root"] : [], Outputs = complete ? [new("result", new() { Kind = "output", Source = previous, Port = "next" })] : []
+                CloseScopes = complete ? ["/root"] : [], Outputs = complete ? [new("result", new() { Kind = "output", Source = previous, Port = previousPort })] : []
             };
             if (page["contributionScope"] is null)
                 return Wire(request, new() { ["baseHash"] = page["baseHash"]!.DeepClone(),
