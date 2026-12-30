@@ -7,6 +7,77 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed partial class CompactDeferredBindingTests
 {
     [Fact]
+    public async Task ExplicitReturnUsesTheSelectedAcceptedPortWithoutRepeatingAnInvocation()
+    {
+        var (state, runtime) = Ready(false, "Read the authorized record once. Return its current label as display.", true);
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var output = new TaskInput { Name = "display", Type = new() { Kind = "string" }, Required = true };
+        state.Requirements!.Outputs = [output];
+        state.Construction!.Compact!.Sources.Single(s => s.Kind == "requirement").Outputs = [output];
+        var contract = Contract();
+        contract.OutputSchema = JsonNode.Parse("""
+            {"type":"object","properties":{"historic":{"type":"string"},"current":{"type":"string"},
+            "count":{"type":"integer"}},"required":["historic","current","count"],"additionalProperties":false}
+            """)!.AsObject();
+        AddContract(state, contract);
+        state.Catalog!.Capabilities.Add(contract);
+        var baseline = PlanningConstruction.Hash(state.Plan);
+        state.Plan!.Root.Tasks.Add(new() { Id = "observation", Kind = "operation", Operation = "read",
+            Objective = "Read the record.", Inputs = [new("target", new() { Kind = "string", Text = "authorized" })] });
+        state.Construction.Checkpoints.Add(new() { Sequence = 1, TaskIds = ["observation"], BaseHash = baseline,
+            PlanHash = PlanningConstruction.Hash(state.Plan), RequirementIds = ["req_0"],
+            Step = new() { Id = "previous", Scope = "/root", BlockId = state.Construction.Compact.CurrentBlockId,
+                Kind = "operation", OperationIds = ["read"], RequirementIds = ["req_0"] } });
+        state.Construction.Requirements.Single().Checkpoints.Add(1);
+        state = PlannerFixture.Clone(state);
+        var request = PlanningCompactConstruction.OfferContribution(state, null, PlanningCompactConstruction.ImplementationPurpose);
+        var page = OriginalContext(request);
+        Assert.Equal("display", page["returnToCaller"]?.ToString());
+        var action = new JsonObject { ["kind"] = "contribute", ["returnValue"] = new JsonObject
+            { ["kind"] = "output", ["source"] = "observation", ["port"] = "current" } };
+        var response = new JsonObject { ["step"] = action };
+        var schema = request.StructuredOutputSchema!;
+        foreach (var port in new[] { "current", "historic", "count", "invented" })
+        {
+            action["returnValue"]!["port"] = port;
+            Assert.Equal(port is "current" or "historic", PlanningContractValidation.ValidateInstance(response, schema).Count == 0);
+        }
+        action["returnValue"]!["port"] = "current";
+        var changed = PlannerFixture.Clone(state);
+        changed.Catalog!.AllowedStepTypes.Clear();
+        Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ReadContribution(changed, request, action));
+        var drifted = PlannerFixture.Clone(state);
+        drifted.Catalog!.Capabilities.Single().Description += " This record changed.";
+        drifted.Discovery.Resolved.Single().Description = drifted.Catalog.Capabilities.Single().Description;
+        Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ReadContribution(drifted, request, action));
+        var forged = action.DeepClone();
+        forged["returnValue"]!["source"] = "elsewhere";
+        Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ReadContribution(state, request, forged));
+        Assert.Null(changed.Construction!.Candidate);
+        var defer = PlannerFixture.Clone(state);
+        runtime.Respond = (issued, _) => Wire(issued, new() { ["step"] = new JsonObject
+            { ["kind"] = "navigate", ["need"] = "other_action" } });
+        defer = await Advance(defer, runtime);
+        Assert.Empty(defer.Diagnostics);
+        Assert.Null(defer.Construction!.Candidate);
+        Assert.Empty(defer.Plan!.Root.Outputs);
+        var menu = PlanningCompactConstruction.OfferContribution(defer, null, PlanningCompactConstruction.ImplementationPurpose);
+        Assert.Null(OriginalContext(menu)["returnToCaller"]);
+        runtime.Respond = (issued, phase) => phase == PlanningConstruction.GlobalPurpose
+            ? Wire(issued, BusinessReviewProtocolTests.Report("ok")) : Wire(issued, response);
+        for (var i = 0; i < 6 && state.Status != PlanningStatus.FinalReview; i++)
+            state = await Advance(state, runtime);
+        Assert.Empty(state.Diagnostics);
+        Assert.Equal(PlanningStatus.FinalReview, state.Status);
+        Assert.Single(state.Plan!.Root.Tasks);
+        var binding = Assert.Single(state.Plan.Root.Outputs);
+        Assert.Equal("display", binding.Name);
+        Assert.Equal("observation", binding.Value.Source);
+        Assert.Equal("current", binding.Value.Port);
+        PlanningArtifactApproval.Verify(state);
+    }
+
+    [Fact]
     public async Task DirectRootCleanupKeepsTheBlockOpenForOtherInspectedOperations()
     {
         var (state, runtime) = Ready(false);
