@@ -689,18 +689,27 @@ internal static class PlanningProgress
             !plan.Root.Tasks.Where(t => t.Operation is not null).GroupBy(t => t.Operation).Any(g => g.Skip(1).Any()))
             return repeats;
 
-        var contracts = PlanningCompactConstruction.RetainedContracts(state).ToLookup(TaskOperations.Id, StringComparer.Ordinal);
-        var reads = new Dictionary<string, bool>(StringComparer.Ordinal);
-        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
         var owners = new Dictionary<string, PlanningConstructionCheckpoint>(StringComparer.Ordinal);
         foreach (var checkpoint in state.Construction.Checkpoints)
             foreach (var taskId in checkpoint.TaskIds)
                 if (checkpoint.InvalidatedTaskIds.Contains(taskId)) owners.Remove(taskId);
                 else owners[taskId] = checkpoint;
+        // The count of samples declared together belongs to the fragment.
+        // They may supply an earlier observation to an individual decision,
+        // but cannot be retries of each other. Do not serialize later batches.
+        bool Individual(string id) => owners.TryGetValue(id, out var owner) ? owner.TaskIds.Count == 1 :
+            state.Construction.Candidate?.TaskIds is not { Count: > 1 } batch || !batch.Contains(id);
+        var last = plan.Root.Tasks.FindLastIndex(t => t.Operation is not null && Individual(t.Id));
+        if (last < 1) return repeats;
+
+        var contracts = PlanningCompactConstruction.RetainedContracts(state).ToLookup(TaskOperations.Id, StringComparer.Ordinal);
+        var reads = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
         // Only compare within the same straight-line region. Unknown effects,
         // nested control, group calls and cleanup never share its observations.
-        foreach (var task in plan.Root.Tasks)
+        for (var index = 0; index <= last; index++)
         {
+            var task = plan.Root.Tasks[index];
             if (task.Kind == "value") continue;
             if (task is not { Kind: "operation", Operation: { } id } || !ReadOnly(id))
             {
@@ -710,11 +719,6 @@ internal static class PlanningProgress
             var owner = owners.GetValueOrDefault(task.Id);
             var step = owner?.Step ?? compact.CurrentStep;
             var block = step?.BlockId ?? compact.CurrentBlockId;
-            // The count of samples declared together belongs to the fragment.
-            // Compare subsequent individual decisions to its first observation,
-            // without treating the batch as a sequence of retry decisions.
-            var batch = owner?.TaskIds ?? state.Construction.Candidate?.TaskIds;
-            var individual = batch is not { Count: > 1 } || !batch.Contains(task.Id);
             if (task.PreserveStep || compact.Blocks?.Any(b => b.Id == block && b.ExactSteps.HasValue) == true) continue;
             var declaration = PlanningConstruction.Node(task, PlanningJsonContext.Default.PlanTask)!.AsObject();
             declaration.Remove("id");
@@ -726,7 +730,7 @@ internal static class PlanningProgress
             declaration["block"] = block;
             declaration["requirements"] = Strings((owner?.RequirementIds ?? step?.RequirementIds ?? []).Order(StringComparer.Ordinal));
             var key = Hash(declaration);
-            if (!seen.TryAdd(key, task.Id) && individual) repeats[task.Id] = seen[key];
+            if (!seen.TryAdd(key, task.Id) && Individual(task.Id)) repeats[task.Id] = seen[key];
         }
         return repeats;
 

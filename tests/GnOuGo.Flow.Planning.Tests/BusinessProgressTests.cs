@@ -446,6 +446,7 @@ public sealed class BusinessProgressTests
 
     [Theory]
     [InlineData("repeat", false)]
+    [InlineData("after_batch", false)]
     [InlineData("reordered", false)]
     [InlineData("argument", true)]
     [InlineData("guard", true)]
@@ -475,6 +476,12 @@ public sealed class BusinessProgressTests
                 new("tag", new() { Kind = "string", Text = "abc" })] };
         PlanTask Source(string id) => new() { Id = id, Kind = "value", Outputs = [new("data", new() { Kind = "string", Text = "x" })] };
         state.Plan = new() { Root = new() { Tasks = [Source("source"), Source("other"), Consumer("a")] } };
+        if (change == "after_batch")
+        {
+            state.Plan.Root.Tasks.Add(Consumer("sample"));
+            construction.Checkpoints[0].TaskIds.Add("sample");
+            Assert.Empty(PlanningProgress.EquivalentReads(state, state.Plan));
+        }
         if (change == "after_write") state.Plan.Root.Tasks.Add(new() { Id = "write", Operation = "update" });
         Assert.NotNull(PlanningCompactConstruction.FindContract(state, read.Id));
         PlanningProgress.Initialize(state);
