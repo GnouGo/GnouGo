@@ -12,6 +12,22 @@ public sealed partial class HybridWorkflowPlanner
         : JsonSerializer.Deserialize(JsonSerializer.Serialize(state.Requirements, PlanningJsonContext.Default.PlanningRequirements),
             PlanningJsonContext.Default.PlanningRequirements)!;
 
+    private static bool CitesCount(string original, string quote, int count)
+    {
+        if (!quote.Any(char.IsLetter)) return false;
+        // Check the whole numeric token in the original, including a boundary
+        // outside the cited range. The meaning of the quote stays with review.
+        var number = count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var start = original.IndexOf(quote, StringComparison.Ordinal);
+        if (start < 0) return false;
+        var end = start + quote.Length;
+        for (var i = start; i + number.Length <= end; i++)
+            if ((i == 0 || !char.IsLetterOrDigit(original[i - 1])) &&
+                original.AsSpan(i).StartsWith(number, StringComparison.Ordinal) &&
+                (i + number.Length == original.Length || !char.IsLetterOrDigit(original[i + number.Length]))) return true;
+        return false;
+    }
+
     private static async Task IndexConstructionIntentAsync(PlanningSession state, IPlanningRuntime runtime,
         PlanningConstructionSource source, CancellationToken ct)
     {
@@ -42,6 +58,16 @@ public sealed partial class HybridWorkflowPlanner
         var singleBlock = response["singleBlock"] ?? response["parameterizedBlock"];
         if (singleBlock is JsonObject simple && simple["block"] is null)
         {
+            // Older issued integer and null declarations remain replayable.
+            if (simple["exactSteps"] is JsonObject declaration)
+            {
+                var count = declaration["distinctTasks"]!.GetValue<int>();
+                var quote = declaration["sourceQuote"]!.GetValue<string>();
+                if (!CitesCount(source.Text, quote, count))
+                    PlanningConstruction.Fail("CONSTRUCTION_COUNT_EVIDENCE", "/intent/singleBlock/exactSteps",
+                        "Cite the exact original count and its recorded-task obligation together. Use null for data quantities.");
+                simple["exactSteps"] = count;
+            }
             simple.TryAdd("inputs", new JsonArray());
             foreach (var field in new[] { "inputs", "outputs" })
                 foreach (var item in simple[field]!.AsArray())

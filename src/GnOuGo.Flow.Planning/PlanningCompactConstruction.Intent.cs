@@ -82,11 +82,12 @@ internal static partial class PlanningCompactConstruction
             PlanningSchemas.Integer(1, int.MaxValue);
         JsonObject Scalars() => PlanningSchemas.Array(PlanningSchemas.Object(("name", Text(96)),
             ("type", PlanningSchemas.Enum("integer", "number", "boolean", "string"))), 0, 16);
-        // Without a literal, prefer an unspecified count. A spelled-out
-        // obligation can still declare any positive count.
+        // A displayed number is only a possible count. Require a citation
+        // before turning that number into a hard execution obligation.
         var extent = counts.Count == 0 && hasTools ? PlanningSchemas.Type("null") :
             counts.Count == 0 ? new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Type("null"), count) } :
-            PlanningSchemas.Nullable(count);
+            new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Type("null"),
+                PlanningSchemas.Object(("distinctTasks", count), ("sourceQuote", Text(256)))) };
         var block = PlanningSchemas.Object(("outputs", Scalars()), ("exactSteps", extent));
         var withInputs = PlanningSchemas.Object(("inputs", Scalars()), ("outputs", Scalars()));
         withInputs["properties"]!["inputs"]!["minItems"] = 1;
@@ -95,7 +96,7 @@ internal static partial class PlanningCompactConstruction
             PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
         var inputs = counts.Count == 0
             ? "First identify any variable that the caller must supply. Choose parameterizedBlock for that input. Never replace it with an invented value. For external work use exactSteps=null. "
-            : "";
+            : "Default exactSteps to null. To declare distinctTasks, cite a short verbatim sourceQuote containing that number and the explicit requirement for separately recorded actions. A number alone or a phrase naming data is insufficient. ";
         return Request(inputs + """
             Choose singleBlock for one self-contained business result with no runtime inputs, including many steps and restrictions on how to achieve that result. The host retains the complete original as objective and acceptance criteria.
             Use exactSteps only for an explicitly required count of distinct recorded tasks, including a single auditable step. Otherwise choose null. Data volumes, result counts, limits, amounts, identifiers, dates, positions and loop iterations are never task counts. Retain them in the objective. For a count outside this menu or an ambiguous obligation use index.

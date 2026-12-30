@@ -132,7 +132,7 @@ public sealed class CapturedDecisionExecutionTests
         var runtime = new TestRuntime
         {
             Respond = (_, purpose) => purpose == PlanningCompactConstruction.IntentPurpose
-                ? new() { Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"balance","type":"integer"}],"exactSteps":500}}}""") }
+                ? new() { Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"balance","type":"integer"}],"exactSteps":{"distinctTasks":500,"sourceQuote":"500 distinct operations"}}}}""") }
                 : new() { Json = JsonSerializer.SerializeToNode(new { step = new { kind = "contribute", initial = 1,
                     operations = Enumerable.Repeat(new { op = "multiply", operand = 1 }, 8) } }) }
         };
@@ -159,15 +159,36 @@ public sealed class CapturedDecisionExecutionTests
             {
                 var schema = request.StructuredOutputSchema!;
                 var counts = schema["properties"]!["intent"]!["anyOf"]![0]!["properties"]!["singleBlock"]!
-                    ["properties"]!["exactSteps"]!["anyOf"]![0]!["enum"]!;
+                    ["properties"]!["exactSteps"]!["anyOf"]![1]!["properties"]!["distinctTasks"]!["enum"]!;
                 Assert.Equal(domain, counts.ToJsonString());
                 Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse(
-                    """{"intent":{"singleBlock":{"outputs":[],"exactSteps":2024803265}}}"""), schema));
+                    """{"intent":{"singleBlock":{"outputs":[],"exactSteps":{"distinctTasks":2024803265,"sourceQuote":"Keep 4 operations"}}}}"""), schema));
                 return new() { Json = JsonNode.Parse("""{"intent":{"index":"detailed_interface"}}""") };
             }
         };
         state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
         Assert.Null(PlanningCompactConstruction.CurrentBlock(state));
+    }
+
+    [Theory]
+    [InlineData("31")]
+    [InlineData("31 recorded tasks")]
+    [InlineData("Keep 131 tasks")]
+    [InlineData("Keep 1 task")]
+    public async Task ACountNeedsAnOriginalPhraseContainingTheSelectedWholeNumber(string quote)
+    {
+        var state = Capture("Read 31 records. Keep 131 tasks. Keep 1 task summary.");
+        var runtime = new TestRuntime { Respond = (request, _) =>
+        {
+            var schema = request.StructuredOutputSchema!;
+            Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse(
+                """{"intent":{"singleBlock":{"outputs":[],"exactSteps":31}}}"""), schema));
+            return new() { Json = JsonSerializer.SerializeToNode(new { intent = new { singleBlock = new
+                { outputs = Array.Empty<string>(), exactSteps = new { distinctTasks = 31, sourceQuote = quote } } } }) };
+        } };
+        state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+        Assert.Null(PlanningCompactConstruction.CurrentBlock(state));
+        Assert.Contains(state.Diagnostics, d => d.Code == "CONSTRUCTION_COUNT_EVIDENCE");
     }
 
     private static TaskPlan Chain(int count)
@@ -380,7 +401,8 @@ public sealed class CapturedDecisionExecutionTests
             Assert.InRange(tokens, 1, 7999);
             maximum = Math.Max(tokens, maximum);
             if (purpose == PlanningCompactConstruction.IntentPurpose)
-                return new() { Json = JsonSerializer.SerializeToNode(new { intent = new { singleBlock = new { outputs = new[] { new { name = "balance", type = text ? "string" : "integer" } }, exactSteps = count } } }) };
+                return new() { Json = JsonSerializer.SerializeToNode(new { intent = new { singleBlock = new { outputs = new[] { new { name = "balance", type = text ? "string" : "integer" } },
+                    exactSteps = new { distinctTasks = count, sourceQuote = text ? $"{count} auditable concatenations" : $"{count} tasks" } } } }) };
             if (purpose == PlanningConstruction.DraftPurpose)
             {
                 var page = PlanningRepairPatch.RequestContext(request);
