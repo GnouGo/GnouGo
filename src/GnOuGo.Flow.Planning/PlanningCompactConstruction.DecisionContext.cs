@@ -216,11 +216,22 @@ internal static partial class PlanningCompactConstruction
                     if (state.Requirements?.Inputs is { Count: > 0 } inputs)
                         compacted["callerInputs"] = new JsonArray(inputs.Select(input => (JsonNode)new JsonObject
                             { ["name"] = input.Name, ["type"] = input.Type.Kind, ["required"] = input.Required }).ToArray());
-                    if (SelectedReadArgument(state, State(state).CurrentStep!, SelectedContracts(state).Single()) is { } source)
+                    var selected = SelectedContracts(state).Single();
+                    if (selected is { StepType: "mcp.call", EffectKind: "read", ArtifactContract: null } &&
+                        ReadInterfaces(state).Length > 0 && compacted["block"] is JsonObject invocationBlock)
+                    {
+                        // This cursor cannot bind an export. Keep the original and
+                        // its delivery obligations visible, separate from this read.
+                        invocationBlock["returnBoundary"] = "Public delivery is deferred. This invocation may produce only an intermediate observation.";
+                        compacted["immediateReadPorts"] = List(TaskOperations.Describe(selected).Outputs.Select(port => port.Name));
+                    }
+                    if (SelectedReadArgument(state, State(state).CurrentStep!, selected) is { } source)
                     {
                         compacted["observedArgument"] = PlanningJsonTransport.TaskPlanPart(PlanningConstruction.Node(source, PlanningJsonContext.Default.TaskValue));
-                        instructions = "Bind the required argument using observedArgument exactly. For unchanged data copy that output reference. For text composition use kind=string_operation, text=concat, items in order including the output reference and literal strings. Never encode a reference as text. For other transformations request schema evidence or reselect." + draftSuffix;
+                        instructions = "Bind the required argument using observedArgument exactly. For unchanged data copy that output reference. For text composition use kind=string_operation, text=concat. The items run left to right. Place a prefix literal BEFORE the output reference and a suffix AFTER it. Never encode a reference as text. For other transformations request schema evidence or reselect." + draftSuffix;
                     }
+                    else if (compacted["immediateReadPorts"] is not null)
+                        instructions = "Draft this one read now if its own inputs are available. Describe only this read in objective. Bind its typed arguments from the original or selected inputs. The host keeps immediateReadPorts for subsequent steps. A later consumer does not require reselection. Reselect for an earlier missing prerequisite. Preserve guards, permissions and cleanup." + draftSuffix;
                     else instructions = "Give the purpose and typed arguments of this invocation only. A nominated return is a later obligation. Never create or bind a public output here. Use the displayed editable inputs and original caller data. " +
                         "Supply computed strings through typed expressions. Inspect a field only if needed and absent. Do not repeat earlier reads. " +
                         "Preserve permissions, guards and cleanup. Reselect when another action is needed first." + draftSuffix;

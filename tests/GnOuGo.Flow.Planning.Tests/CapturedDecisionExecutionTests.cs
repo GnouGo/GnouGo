@@ -158,9 +158,12 @@ public sealed class CapturedDecisionExecutionTests
             Respond = (request, _) =>
             {
                 var schema = request.StructuredOutputSchema!;
-                var counts = schema["properties"]!["intent"]!["anyOf"]![0]!["properties"]!["singleBlock"]!
-                    ["properties"]!["exactSteps"]!["anyOf"]![1]!["properties"]!["distinctTasks"]!["enum"]!;
-                Assert.Equal(domain, counts.ToJsonString());
+                var options = schema["properties"]!["intent"]!["anyOf"]![0]!["properties"]!["singleBlock"]!
+                    ["properties"]!["exactSteps"]!["anyOf"]!.AsArray();
+                var declaration = Assert.Single(options, option => option?["properties"]?["distinctTasks"] is not null);
+                Assert.Equal(domain, declaration!["properties"]!["distinctTasks"]!["enum"]!.ToJsonString());
+                Assert.Empty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse(
+                    """{"intent":{"singleBlock":{"outputs":[],"exactSteps":null}}}"""), schema));
                 Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse(
                     """{"intent":{"singleBlock":{"outputs":[],"exactSteps":{"distinctTasks":2024803265,"sourceQuote":"Keep 4 operations"}}}}"""), schema));
                 return new() { Json = JsonNode.Parse("""{"intent":{"index":"detailed_interface"}}""") };

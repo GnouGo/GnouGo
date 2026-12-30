@@ -648,7 +648,7 @@ internal static partial class PlanningCompactConstruction
         {
             actions.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("contribute")),
                 ("returnValue", new JsonObject { ["anyOf"] = ReferenceBranches([.. ports]) })));
-            instructions = "Compare the accepted operations and arguments with the original in order. If all obligations are met, choose contribute and return the exact observed port now. This claims full completion for review. A matching type alone is insufficient. ";
+            instructions = "Trace the requested return back to the actual arguments and eligiblePorts in contracts. Task objectives may mention unfinished work. A type match or a stated goal does not establish a result. Choose contribute only when an observed port already means exactly what the caller requested and every step is complete. ";
         }
         if (reads.Length > 0)
         {

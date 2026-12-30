@@ -247,8 +247,11 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Throws<PlanningConflictException>(() => PlanningRepairPatch.Apply(stale, patch, request));
     }
 
-    [Fact]
-    public async Task FreshReadsComposeThroughOneExplicitRuntimeTransformation()
+    [Theory]
+    [InlineData("Append .go to the grade", "blue.go")]
+    [InlineData("Place .go before the grade", ".goblue")]
+    [InlineData("Keep the grade unchanged", "blue")]
+    public async Task FreshReadsComposeThroughOneExplicitRuntimeTransformation(string instruction, string expected)
     {
         var trace = new List<string>();
         var service = new MockMcpServerConfig { Description = "Current grade and routing registry." };
@@ -275,7 +278,7 @@ public sealed partial class CompactDeferredBindingTests
         var guard = new RejectInference();
         var engine = new WorkflowEngine { LLMClient = guard, McpClientFactory = factory, HumanInputProvider = new PlanningCorpus.Human(true) };
         var runtime = new TestRuntime(engine);
-        var state = CapturedDecisionExecutionTests.Capture("Read the current grade for series K. Append .go to the grade and use the route key to read the destination. Return it as result.");
+        var state = CapturedDecisionExecutionTests.Capture($"Read the current grade for series K. {instruction} and use the route key to read the destination. Return it as result.");
         var drafts = 0;
         var bindings = 0;
         long maximum = 0;
@@ -326,23 +329,33 @@ public sealed partial class CompactDeferredBindingTests
                 ["objective"] = drafts == 1 ? "Read grade." : "Read destination using computed route key.",
                 ["arguments"] = arguments
             } };
-            var argument = ++drafts == 1 ?
-                """{"name":"series","value":{"kind":"string","text":"K"}}""" :
-                """{"name":"route","value":{"kind":"string_operation","text":"concat","items":[{"kind":"output","source":"step_1","port":"grade"},{"kind":"string","text":".go"}]}}""";
-            var answer = Wire(request, Draft(new JsonArray(JsonNode.Parse(argument))));
+            Assert.Equal(drafts == 0 ? "grade" : "destination", Assert.Single(view["immediateReadPorts"]!.AsArray())!.ToString());
+            var grade = new JsonObject { ["kind"] = "output", ["source"] = "step_1", ["port"] = "grade" };
+            var prefix = instruction.StartsWith("Place", StringComparison.Ordinal);
+            var unchanged = instruction.StartsWith("Keep", StringComparison.Ordinal);
+            var literal = new JsonObject { ["kind"] = "string", ["text"] = ".go" };
+            var value = unchanged ? grade : new JsonObject
+            {
+                ["kind"] = "string_operation", ["text"] = "concat",
+                ["items"] = prefix ? new JsonArray(literal, grade) : new JsonArray(grade, literal)
+            };
+            var argument = ++drafts == 1 ? JsonNode.Parse("""{"name":"series","value":{"kind":"string","text":"K"}}""")! :
+                new JsonObject { ["name"] = "route", ["value"] = value };
+            var answer = Wire(request, Draft(new JsonArray(argument.DeepClone())));
             var emitted = answer.Json!["choiceV1"]!["extension"]!["arguments"]!.AsArray();
             Assert.Empty(PlanningModelCalls.ValidateResponseFindings(answer.Json, schema));
             if (drafts == 2)
             {
-                var value = emitted[0]!["value"]!;
-                value["items"]![0]!["source"] = "elsewhere";
+                var submitted = emitted[0]!["value"]!;
+                var reference = unchanged ? submitted : submitted["items"]![prefix ? 1 : 0]!;
+                reference["source"] = "elsewhere";
                 Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(answer.Json, schema));
                 emitted[0]!["value"] = new JsonObject { ["kind"] = "string", ["text"] = "blue.go" };
                 Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(answer.Json, schema));
             }
             emitted.Clear();
             Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(answer.Json, schema));
-            return Wire(request, Draft(new JsonArray(JsonNode.Parse(argument))));
+            return Wire(request, Draft(new JsonArray(argument)));
         };
         var restored = false;
         for (var turn = 0; turn < 26 && state.Status != PlanningStatus.FinalReview; turn++)
@@ -376,7 +389,7 @@ public sealed partial class CompactDeferredBindingTests
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml!));
         var run = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), PlannerFixture.Ct);
         Assert.True(run.Success, run.Error?.Message);
-        Assert.Equal(["m1/K", "m2/blue.go"], trace);
+        Assert.Equal(["m1/K", "m2/" + expected], trace);
         Assert.Equal("delta", run.Outputs!["result"]!.ToString());
         Assert.Equal(0, guard.Calls);
         TestContext.Current.TestOutputHelper!.WriteLine($"COMPOSE calls={runtime.Calls.Count} max={maximum}");
