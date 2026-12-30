@@ -114,6 +114,16 @@ internal static partial class PlanningConstruction
                     issuedContext?["operations"] is not JsonArray { Count: 1 } contracts || contracts[0] is not JsonObject contract ||
                     !PlanningCompactConstruction.MatchesIssuedOperation(state, operation, contract))
                     throw new PlanningConflictException("The selected operation changed after issuing the argument contract.");
+                if (issuedContext["observedArgument"] is JsonObject observed)
+                {
+                    var value = extension["arguments"]?[0]?["value"];
+                    if (step.Inputs is not [var source] || !JsonNode.DeepEquals(observed,
+                        PlanningJsonTransport.TaskPlanPart(Node(source, PlanningJsonContext.Default.TaskValue))))
+                        throw new PlanningConflictException("The selected producer changed after the argument was issued.");
+                    if (!JsonNode.DeepEquals(value, observed) &&
+                        value?["items"]?.AsArray().Any(item => JsonNode.DeepEquals(item, observed)) != true)
+                        Fail("CONSTRUCTION_STEP_INPUT_INVALID", "/extension/arguments", "Use the selected producer or reselect this invocation.");
+                }
                 normalized["extension"] = extension = new JsonObject
                 {
                     ["tasks"] = new JsonArray(new JsonObject

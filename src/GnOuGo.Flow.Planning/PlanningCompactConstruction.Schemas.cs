@@ -352,7 +352,15 @@ internal static partial class PlanningCompactConstruction
         JsonObject OperationTask(PlanningCapability capability)
         {
             var operation = PlanningCapabilityArguments.Editable(capability);
-            var inputs = PlanningSchemas.OperationInputs(capability, SelectedInputPorts(state, capability), definitions);
+            var ports = SelectedInputPorts(state, capability).ToArray();
+            var inputs = PlanningSchemas.OperationInputs(capability, ports, definitions);
+            if (invocation)
+            {
+                inputs["minItems"] = ports.Count(p => p.Required);
+                inputs["maxItems"] = ports.Length;
+                if (SelectedReadArgument(state, step, capability) is { } source)
+                    inputs["items"]!["properties"]!["value"] = PlanningBindingSchemas.ObservedStrings([source]);
+            }
             // Deep argument unions start a separate schema definition. The
             // operation still owns exactly this typed argument domain.
             if (direct && inputs["maxItems"] is null)
@@ -363,6 +371,24 @@ internal static partial class PlanningCompactConstruction
             }
             return PlanningSchemas.OperationTask(PlanningSchemas.Enum(operation.Id), inputs);
         }
+    }
+
+    // A single, explicitly imported observation and a single required
+    // argument leave the transformation to the model. Evidence or reselection
+    // reopens other expressions. Never infer an import from a matching type.
+    internal static TaskValue? SelectedReadArgument(PlanningSession state, PlanningConstructionStep step, PlanningCapability consumer)
+    {
+        if (state.Construction!.Evidence is { Count: > 0 } || state.Plan is null ||
+            step.Inputs is not [{ Kind: "output", Source: { } id, Port: { } name } value] ||
+            consumer is not { StepType: "mcp.call", EffectKind: "read", ArtifactContract: null } ||
+            PlanningCapabilityArguments.Editable(consumer).Inputs is not [{ Required: true, Path.Count: 1 } target] ||
+            target.Schema["type"]?.ToString() != "string" ||
+            !SelectedInputPorts(state, consumer).Any(port => port.Name == target.Name) ||
+            state.Plan.Root.Tasks.Find(t => t.Id == id) is not { Kind: "operation", Operation: { } op } ||
+            FindContract(state, op) is not { EffectKind: "read" } producer ||
+            TaskOperations.Describe(producer).Outputs.Find(p => p.Name == name) is not { Required: true } port ||
+            port.Schema["type"]?.ToString() != "string") return null;
+        return value;
     }
 
     internal static void ProjectIssuedBlockContinuation(JsonObject schema)

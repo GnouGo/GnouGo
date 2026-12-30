@@ -231,14 +231,28 @@ public sealed partial class CompactDeferredBindingTests
                     """{"step":{"kind":"discover","scope":"/root","inputs":[{"kind":"output","source":"step_1","port":"grade"}]}}""" :
                     """{"step":{"kind":"contribute","returnValue":{"kind":"output","source":"step_2","port":"destination"}}}""")!.AsObject());
             }
+            JsonObject Draft(JsonArray arguments) => new() { ["extension"] = new JsonObject
+            {
+                ["objective"] = drafts == 1 ? "Read grade." : "Read destination using computed route key.",
+                ["arguments"] = arguments
+            } };
             var argument = ++drafts == 1 ?
                 """{"name":"series","value":{"kind":"string","text":"K"}}""" :
                 """{"name":"route","value":{"kind":"string_operation","text":"concat","items":[{"kind":"output","source":"step_1","port":"grade"},{"kind":"string","text":".go"}]}}""";
-            return Wire(request, new() { ["extension"] = new JsonObject
+            var answer = Wire(request, Draft(new JsonArray(JsonNode.Parse(argument))));
+            var emitted = answer.Json!["choiceV1"]!["extension"]!["arguments"]!.AsArray();
+            Assert.Empty(PlanningModelCalls.ValidateResponseFindings(answer.Json, schema));
+            if (drafts == 2)
             {
-                ["objective"] = drafts == 1 ? "Read grade." : "Read destination using computed route key.",
-                ["arguments"] = new JsonArray(JsonNode.Parse(argument))
-            } });
+                var value = emitted[0]!["value"]!;
+                value["items"]![0]!["source"] = "elsewhere";
+                Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(answer.Json, schema));
+                emitted[0]!["value"] = new JsonObject { ["kind"] = "string", ["text"] = "blue.go" };
+                Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(answer.Json, schema));
+            }
+            emitted.Clear();
+            Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(answer.Json, schema));
+            return Wire(request, Draft(new JsonArray(JsonNode.Parse(argument))));
         };
         var restored = false;
         for (var turn = 0; turn < 26 && state.Status != PlanningStatus.FinalReview; turn++)

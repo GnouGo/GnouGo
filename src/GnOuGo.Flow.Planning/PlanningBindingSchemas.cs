@@ -7,6 +7,19 @@ namespace GnOuGo.Flow.Planning;
 // References, member completeness/uniqueness and cross-field constraints remain semantic checks.
 internal static class PlanningBindingSchemas
 {
+    // Keep references exact and concat operands nonrecursive. The compiler
+    // retains responsibility for input validation and actual string semantics.
+    internal static JsonObject ObservedStrings(IEnumerable<TaskValue> sources)
+    {
+        var choices = new JsonArray(sources.Select(source => (JsonNode)PlanningRepairPatch.Exact(source)).ToArray());
+        var operands = choices.DeepClone().AsArray();
+        operands.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string")), ("text", PlanningSchemas.String())));
+        choices.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string_operation")),
+            ("text", PlanningSchemas.Enum("concat")),
+            ("items", PlanningSchemas.Array(new JsonObject { ["anyOf"] = operands }, 2, 8))));
+        return new JsonObject { ["anyOf"] = choices };
+    }
+
     internal static JsonObject ForOperation(PlanningCapability capability, OperationPort port, JsonObject definitions, bool constrainResult = false)
     {
         if (capability.ArtifactContract?.Consumes.Any(c => TaskArtifactBindings.Decode(c.Pointer).SequenceEqual(port.Path, StringComparer.Ordinal)) == true)

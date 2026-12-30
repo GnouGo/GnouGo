@@ -216,7 +216,12 @@ internal static partial class PlanningCompactConstruction
                     if (state.Requirements?.Inputs is { Count: > 0 } inputs)
                         compacted["callerInputs"] = new JsonArray(inputs.Select(input => (JsonNode)new JsonObject
                             { ["name"] = input.Name, ["type"] = input.Type.Kind, ["required"] = input.Required }).ToArray());
-                    instructions = "Give the purpose and typed arguments of this invocation only. A nominated return is a later obligation. Never create or bind a public output here. Use the displayed editable inputs and original caller data. " +
+                    if (SelectedReadArgument(state, State(state).CurrentStep!, SelectedContracts(state).Single()) is { } source)
+                    {
+                        compacted["observedArgument"] = PlanningJsonTransport.TaskPlanPart(PlanningConstruction.Node(source, PlanningJsonContext.Default.TaskValue));
+                        instructions = "Bind the required argument using observedArgument exactly. For unchanged data copy that output reference. For text composition use kind=string_operation, text=concat, items in order including the output reference and literal strings. Never encode a reference as text. For other transformations request schema evidence or reselect." + draftSuffix;
+                    }
+                    else instructions = "Give the purpose and typed arguments of this invocation only. A nominated return is a later obligation. Never create or bind a public output here. Use the displayed editable inputs and original caller data. " +
                         "Supply computed strings through typed expressions. Inspect a field only if needed and absent. Do not repeat earlier reads. " +
                         "Preserve permissions, guards and cleanup. Reselect when another action is needed first." + draftSuffix;
                 }
