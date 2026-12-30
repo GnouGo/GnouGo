@@ -12,12 +12,11 @@ public sealed partial class HybridWorkflowPlanner
         : JsonSerializer.Deserialize(JsonSerializer.Serialize(state.Requirements, PlanningJsonContext.Default.PlanningRequirements),
             PlanningJsonContext.Default.PlanningRequirements)!;
 
-    private static bool CitesCount(string original, string quote, int count)
+    private static bool CitesCount(string original, string quote, string number)
     {
         if (!quote.Any(char.IsLetter)) return false;
         // Check the whole numeric token in the original, including a boundary
         // outside the cited range. The meaning of the quote stays with review.
-        var number = count.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var start = original.IndexOf(quote, StringComparison.Ordinal);
         if (start < 0) return false;
         var end = start + quote.Length;
@@ -39,7 +38,7 @@ public sealed partial class HybridWorkflowPlanner
         }
         if (simple.TryGetPropertyValue("sourceQuote", out var quote) &&
             (simple["exactSteps"] is JsonValue count
-                ? quote is null || !CitesCount(original, quote.GetValue<string>(), count.GetValue<int>())
+                ? quote is null || !CitesCount(original, quote.GetValue<string>(), count.GetValue<int>().ToString(System.Globalization.CultureInfo.InvariantCulture))
                 : quote is not null))
             PlanningConstruction.Fail("CONSTRUCTION_COUNT_EVIDENCE", "/intent/singleBlock/exactSteps",
                 "Cite the exact original count of recorded tasks. Use null for both fields for data quantities.");
@@ -104,6 +103,14 @@ public sealed partial class HybridWorkflowPlanner
                 page["version"]?.ToString() != source.Version || page["text"]?.ToString() != source.Text ||
                 page["continuationOf"]?.ToString() != source.ContinuationOf || source.Version != PlanningGraphCompiler.Fingerprint(source.Text)))
                 throw new PlanningConflictException("The selected source differs from the issued original.");
+            if (singleBlock?["numberRole"]?.ToString() == "distinct_recorded_tasks")
+            {
+                if (page["singleNumber"] is not JsonValue literal || !literal.TryGetValue<string>(out var token) ||
+                    !int.TryParse(token, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var count) ||
+                    count <= 0 || !CitesCount(source.Text, source.Text, token))
+                    throw new PlanningConflictException("The selected number differs from the issued original.");
+                singleBlock["block"]!["exactSteps"] = count;
+            }
             if (page[PlanningSourceFragments.Field] is JsonArray fragments)
             {
                 if (singleBlock is not null) clauses[0]!["through"] = fragments.Count;

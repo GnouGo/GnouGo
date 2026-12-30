@@ -315,6 +315,16 @@ public sealed partial class CompactDeferredBindingTests
                 {
                     Assert.Equal("grade", Assert.Single(view["selectedInputs"]!.AsArray())!["port"]!.ToString());
                     Assert.DoesNotContain("Pretend delivery", request.Prompt);
+                    var usage = view["plannedReads"]!.AsArray().OfType<JsonObject>().ToDictionary(row => row["name"]!.ToString());
+                    Assert.Equal("step_1", Assert.Single(usage["m1"]["tasks"]!.AsArray())!.ToString());
+                    Assert.Empty(usage["m0"]["tasks"]!.AsArray());
+                    Assert.Empty(usage["m2"]["tasks"]!.AsArray());
+                    var issued = runtime.Checkpoints.Last(snapshot => snapshot.PendingCall?.Id == request.ClientRequestId);
+                    var stale = PlannerFixture.Clone(issued);
+                    Assert.Single(PlanningCompactConstruction.ResolveDiscoveryNames(stale, request.Prompt, ["m2"]));
+                    stale.Plan!.Root.Tasks[0].Id = "substitute";
+                    Assert.Throws<PlanningConflictException>(() =>
+                        PlanningCompactConstruction.ResolveDiscoveryNames(stale, request.Prompt, ["m2"]));
                 }
                 var operation = bindings == 1 ? "m1" : "m2";
                 return Wire(request, new() { ["binding"] = new JsonObject { ["kind"] = "operation", ["operationIds"] = new JsonArray(operation) } });
@@ -339,6 +349,10 @@ public sealed partial class CompactDeferredBindingTests
             if (view["returnToCaller"] is not null)
             {
                 var first = drafts == 1;
+                var usage = view["plannedReads"]!.AsArray().OfType<JsonObject>().ToDictionary(row => row["name"]!.ToString());
+                Assert.Empty(usage["m0"]["tasks"]!.AsArray());
+                Assert.Equal("step_1", Assert.Single(usage["m1"]["tasks"]!.AsArray())!.ToString());
+                Assert.Equal(drafts - 1, usage["m2"]["tasks"]!.AsArray().Count);
                 Assert.Equal(drafts, view["readFlow"]!["invocations"]!.GetValue<int>());
                 Assert.Equal(drafts - 1, view["readFlow"]!["argumentLinks"]!.AsArray().Count);
                 Assert.Empty(view["readFlow"]!["returnLinks"]!.AsArray());

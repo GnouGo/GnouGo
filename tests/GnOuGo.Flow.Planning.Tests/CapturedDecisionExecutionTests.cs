@@ -132,7 +132,7 @@ public sealed class CapturedDecisionExecutionTests
         var runtime = new TestRuntime
         {
             Respond = (_, purpose) => purpose == PlanningCompactConstruction.IntentPurpose
-                ? new() { Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"balance","type":"integer"}],"exactSteps":500}}}""") }
+                ? new() { Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"balance","type":"integer"}],"numberRole":"distinct_recorded_tasks"}}}""") }
                 : new() { Json = JsonSerializer.SerializeToNode(new { step = new { kind = "contribute", initial = 1,
                     operations = Enumerable.Repeat(new { op = "multiply", operand = 1 }, 8) } }) }
         };
@@ -163,6 +163,16 @@ public sealed class CapturedDecisionExecutionTests
                 Assert.Null(properties["sourceQuote"]);
                 var page = PlanningRepairPatch.RequestContext(request)["sources"]![0]!;
                 var expected = JsonSerializer.Deserialize<int[]>(domain)!;
+                if (expected is [var single])
+                {
+                    Assert.Equal(source, page["text"]!.ToString());
+                    Assert.Equal(single.ToString(System.Globalization.CultureInfo.InvariantCulture), page["singleNumber"]!.ToString());
+                    Assert.Null(properties["exactSteps"]);
+                    Assert.Contains("distinct_recorded_tasks", properties["numberRole"]!["enum"]!.AsArray().Select(v => v!.ToString()));
+                    Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(JsonNode.Parse(
+                        """{"intent":{"singleBlock":{"outputs":[],"exactSteps":999}}}"""), schema));
+                    return new() { Json = JsonNode.Parse("""{"intent":{"index":"detailed_interface"}}""") };
+                }
                 var numbered = expected.Distinct().Count() != expected.Length;
                 var field = numbered ? "exactStepsFrom" : "exactSteps";
                 var offered = properties[field]!["anyOf"]![0]!["enum"]!.AsArray();
@@ -430,18 +440,20 @@ public sealed class CapturedDecisionExecutionTests
     public Task RecordedStringsSurviveReviewRestoreAndExecution(int length) => ExecuteRecorded(length, false, true);
 
     [Theory]
-    [InlineData("Find 500 products.")]
-    [InlineData("Trouve des produits à moins de 500 euros.")]
-    [InlineData("Analyse 500 fichiers.")]
-    [InlineData("Repeat the operation 500 times.")]
-    [InlineData("Read item 500 on 2026-03-14.")]
-    [InlineData("Gib den Wert 500 zurück.")]
-    public async Task AQuantityDoesNotAuthorizeACountWithoutAnExplicitDecision(string prompt)
+    [InlineData("Find 500 products.", "quantity")]
+    [InlineData("Trouve des produits à moins de 500 euros.", "limit")]
+    [InlineData("Analyse 500 fichiers.", "quantity")]
+    [InlineData("Repeat the operation 500 times.", "iterations")]
+    [InlineData("Read item 500 on 2026-03-14.", "identifier")]
+    [InlineData("Read entry at position 500.", "position")]
+    [InlineData("Gib den Wert 500 zurück.", "value")]
+    public async Task AQuantityDoesNotAuthorizeACountWithoutAnExplicitDecision(string prompt, string role)
     {
         var state = Capture(prompt);
         var runtime = new TestRuntime { Respond = (_, _) => new()
         {
-            Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"amount","type":"integer"}],"exactSteps":null}}}""")
+            Json = JsonSerializer.SerializeToNode(new { intent = new { singleBlock = new
+                { outputs = new[] { new { name = "amount", type = "integer" } }, numberRole = role } } })
         } };
         state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
         var block = PlanningCompactConstruction.CurrentBlock(state)!;
@@ -449,6 +461,25 @@ public sealed class CapturedDecisionExecutionTests
         Assert.Null(block.ExactSteps);
         Assert.Null(PlanningCompactConstruction.RecordedContribution(state, block, 7999));
         Assert.Null(PlanningCompactConstruction.RecordedCountFinding(state, Chain(2)));
+    }
+
+    [Theory]
+    [InlineData("Keep 007 distinct recorded actions.", "007", "distinct_recorded_tasks", 7)]
+    [InlineData("Fetch the record for item 007.", "007", "identifier", null)]
+    public async Task SingleNumericTokenRetainsItsSpellingAndRequiresAnExplicitRole(string original, string literal, string role, int? count)
+    {
+        var state = Capture(original);
+        var runtime = new TestRuntime { Respond = (request, _) =>
+        {
+            Assert.Equal(literal, PlanningRepairPatch.RequestContext(request)["sources"]![0]!["singleNumber"]!.ToString());
+            return new() { Json = JsonSerializer.SerializeToNode(new { intent = new { singleBlock = new
+                { outputs = Array.Empty<string>(), numberRole = role } } }) };
+        } };
+        state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+        Assert.Empty(state.Diagnostics);
+        var block = PlanningCompactConstruction.CurrentBlock(PlannerFixture.Clone(state))!;
+        Assert.Equal(original, block.Objective);
+        Assert.Equal(count, block.ExactSteps);
     }
 
     private static async Task ExecuteRecorded(int count, bool introduceError, bool text = false)
@@ -469,8 +500,12 @@ public sealed class CapturedDecisionExecutionTests
             Assert.InRange(tokens, 1, 7999);
             maximum = Math.Max(tokens, maximum);
             if (purpose == PlanningCompactConstruction.IntentPurpose)
-                return new() { Json = JsonSerializer.SerializeToNode(new { intent = new { singleBlock = new { outputs = new[] { new { name = "balance", type = text ? "string" : "integer" } },
-                    exactSteps = count } } }) };
+            {
+                var block = new JsonObject { ["outputs"] = new JsonArray(new JsonObject { ["name"] = "balance", ["type"] = text ? "string" : "integer" }) };
+                if (text) block["numberRole"] = "distinct_recorded_tasks";
+                else block["exactSteps"] = count;
+                return new() { Json = new JsonObject { ["intent"] = new JsonObject { ["singleBlock"] = block } } };
+            }
             if (purpose == PlanningConstruction.DraftPurpose)
             {
                 var page = PlanningRepairPatch.RequestContext(request);

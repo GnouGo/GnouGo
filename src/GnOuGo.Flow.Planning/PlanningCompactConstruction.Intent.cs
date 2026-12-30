@@ -59,26 +59,40 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
-    private static LLMRequest SimpleIntent(JsonObject context, (string Id, int Count)[] sources, bool hasTools)
+    private static LLMRequest SimpleIntent(JsonObject context, (string Id, int Count, string Literal)[] sources, bool hasTools)
     {
         JsonObject Scalars() => PlanningSchemas.Array(PlanningSchemas.Object(("name", Text(96)),
             ("type", PlanningSchemas.Enum("integer", "number", "boolean", "string"))), 0, 16);
         // A unique literal already identifies its occurrence in the issued
         // original. Only repeated numbers need explicit fragment addresses.
         var numbered = context["sources"]![0]![PlanningSourceFragments.Field] is not null;
-        var count = numbered ? PlanningSchemas.Nullable(PlanningSchemas.Enum([.. sources.Select(s => s.Id)])) :
-            sources.Length > 0 ? PlanningSchemas.Nullable(new JsonObject
-            {
-                ["type"] = "integer", ["enum"] = new JsonArray(sources.Select(s => (JsonNode)JsonValue.Create(s.Count)!).ToArray())
-            }) : hasTools ? PlanningSchemas.Type("null") :
-                new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Type("null"), PlanningSchemas.Integer(1, int.MaxValue)) };
-        var block = PlanningSchemas.Object(("outputs", Scalars()), (numbered ? "exactStepsFrom" : "exactSteps", count));
+        JsonObject block;
+        if (sources is [var single])
+        {
+            // With a single anchor the only decision is its meaning. Avoid
+            // asking the model to echo the sole integer as a task count.
+            context["sources"]![0]!["singleNumber"] = single.Literal;
+            block = PlanningSchemas.Object(("outputs", Scalars()), ("numberRole", PlanningSchemas.Enum(
+                "identifier", "quantity", "limit", "value", "position", "iterations", "distinct_recorded_tasks")));
+        }
+        else
+        {
+            var count = numbered ? PlanningSchemas.Nullable(PlanningSchemas.Enum([.. sources.Select(s => s.Id)])) :
+                sources.Length > 0 ? PlanningSchemas.Nullable(new JsonObject
+                {
+                    ["type"] = "integer", ["enum"] = new JsonArray(sources.Select(s => (JsonNode)JsonValue.Create(s.Count)!).ToArray())
+                }) : hasTools ? PlanningSchemas.Type("null") :
+                    new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Type("null"), PlanningSchemas.Integer(1, int.MaxValue)) };
+            block = PlanningSchemas.Object(("outputs", Scalars()), (numbered ? "exactStepsFrom" : "exactSteps", count));
+        }
         var withInputs = PlanningSchemas.Object(("inputs", Scalars()), ("outputs", Scalars()));
         withInputs["properties"]!["inputs"]!["minItems"] = 1;
         var choices = new JsonArray(PlanningSchemas.Object(("singleBlock", block)),
             PlanningSchemas.Object(("parameterizedBlock", withInputs)),
             PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
-        var inputs = numbered
+        var inputs = sources.Length == 1
+            ? "Classify singleNumber by its role in the original. A number identifying what to look up is an identifier. Use distinct_recorded_tasks only when the user explicitly requires that many actions and each must be recorded separately. Use index for ambiguity. "
+            : numbered
             ? "Read fragmentsV1 in order. Each row is [id, exact text]. When the user specifies how many actions to perform and requires each to be recorded, select that number's reference in exactStepsFrom (count@row). Otherwise choose null. The recording requirement can appear elsewhere in the request. A supplied identifier or amount is fixed data. "
             : sources.Length == 0
             ? "First identify any variable that the caller must supply. Choose parameterizedBlock for that input. Never replace it with an invented value. For external work use exactSteps=null. Use exactSteps only for an explicitly required count of distinct recorded tasks. Otherwise choose null. "

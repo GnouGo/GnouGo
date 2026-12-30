@@ -24,8 +24,8 @@ public sealed partial class HybridWorkflowPlanner
             if (!advisoryOptimization) reason["maxLength"] = 768;
             return reason;
         }
-        // Present the factual comparison before the disposition on recorded
-        // sequences. All verdicts still require the same reason and domains.
+        // Compare facts before selecting a verdict on recorded sequences
+        // and linked reads. Every verdict retains its reason and domains.
         JsonObject Verdict(string name, params (string, JsonObject)[] fields) =>
             context["recordedSequence"] is not null || context["readFlow"] is not null
                 ? PlanningSchemas.Object([("reason", Reason()), ("verdict", PlanningSchemas.Enum(name)), .. fields])

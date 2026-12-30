@@ -236,12 +236,15 @@ internal static partial class PlanningCompactConstruction
     {
         var offset = issuedPrompt.LastIndexOf('\n');
         if (offset < 0 || !issuedPrompt.Contains("\"bindByName\"", StringComparison.Ordinal) ||
-            JsonNode.Parse(issuedPrompt[(offset + 1)..])?["bindByName"] is not JsonObject issued ||
+            JsonNode.Parse(issuedPrompt[(offset + 1)..]) is not JsonObject page || page["bindByName"] is not JsonObject issued ||
             !choices.Any(name => issued["entries"] is JsonObject entries && entries.ContainsKey(name))) return choices;
-        if (issuedPrompt.Contains("\"readInterfaces\"", StringComparison.Ordinal) &&
-            JsonNode.Parse(issuedPrompt[(offset + 1)..])?["readInterfaces"] is JsonArray interfaces &&
-            !JsonNode.DeepEquals(interfaces, DescribeReads(ReadInterfaces(state))))
-            throw new PlanningConflictException("The read interfaces changed after selection.");
+        if (page["readInterfaces"] is JsonArray interfaces)
+        {
+            var reads = ReadInterfaces(state);
+            if (!JsonNode.DeepEquals(interfaces, DescribeReads(reads)) ||
+                page["plannedReads"] is JsonArray usage && (state.Plan is null || !JsonNode.DeepEquals(usage, PlannedReads(state.Plan, reads))))
+                throw new PlanningConflictException("The read interfaces or accepted invocations changed after selection.");
+        }
         if (!JsonNode.DeepEquals(issued, DiscoveryNameMenu(state, out var operations)))
             throw new PlanningConflictException("The issued operation name directory changed before binding.");
         return choices.Select(name => operations.GetValueOrDefault(name, name)).ToArray();

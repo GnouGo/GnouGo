@@ -38,7 +38,7 @@ internal static class PlanningSourceFragments
     // A reference identifies a numeric anchor in an exact, ordered passage.
     // Repeated numbers have different identities. Only the model can decide
     // whether an anchor denotes a recorded task count.
-    internal static IEnumerable<(string Id, int Count)> CountSources(JsonArray rows)
+    internal static IEnumerable<(string Id, int Count, string Literal)> CountSources(JsonArray rows)
     {
         for (var index = 0; index < rows.Count; index++)
         {
@@ -59,7 +59,7 @@ internal static class PlanningSourceFragments
                     next.Length == 1 && index + 2 < rows.Count && char.IsLetterOrDigit(rows[index + 2]![1]!.GetValue<string>()[0]))
                     continue;
             }
-            yield return (FormattableString.Invariant($"{value}@{index + 1}"), value);
+            yield return (FormattableString.Invariant($"{value}@{index + 1}"), value, part.Trim());
         }
     }
 
