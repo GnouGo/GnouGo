@@ -129,6 +129,20 @@ internal static partial class PlanningConstruction
                         state.Plan?.Root.Tasks.Find(task => task.Id == source.Source)?.Operation is not { } producerId ||
                         !PlanningCompactConstruction.MatchesIssuedOperation(state, producerId, original))
                         throw new PlanningConflictException("The selected producer contract changed after the argument was issued.");
+                    if (value is JsonObject parts && parts.ContainsKey("prefix") && parts.ContainsKey("suffix"))
+                    {
+                        var items = new JsonArray();
+                        void Literal(JsonNode? text)
+                        {
+                            if (text is not null) items.Add((JsonNode)new JsonObject { ["kind"] = "string", ["text"] = text.DeepClone() });
+                        }
+                        Literal(parts["prefix"]);
+                        items.Add(observed.DeepClone());
+                        Literal(parts["suffix"]);
+                        value = items.Count == 1 ? observed.DeepClone() : new JsonObject
+                            { ["kind"] = "string_operation", ["text"] = "concat", ["items"] = items };
+                        extension["arguments"]![0]!["value"] = value;
+                    }
                     if (!JsonNode.DeepEquals(value, observed) &&
                         value?["items"]?.AsArray().Any(item => JsonNode.DeepEquals(item, observed)) != true)
                         Fail("CONSTRUCTION_STEP_INPUT_INVALID", "/extension/arguments", "Use the selected producer or reselect this invocation.");

@@ -103,7 +103,7 @@ public sealed partial class HybridWorkflowPlanner
                 context["actions"] is JsonArray reads && reads.Count == plan.Root.Tasks.Count &&
                 reads.All(a => a?["kind"]?.ToString() == "operation" && a["effect"]?.ToString() == "read"))
             {
-                context["readFlow"] = PlanningBusinessProjection.ReadFlow(plan);
+                context["readFlow"] = PlanningBusinessProjection.ReadFlow(plan, includeOrder: true);
                 var linked = ReviewRequest(state, global, context);
                 var wire = PlanningModelCalls.PrepareRequest(state, purpose, linked.Request.Prompt, linked.Request.StructuredOutputSchema!.AsObject());
                 if (ModelRequestAdmission.EstimateTokens(wire) <= limit) return linked;
@@ -177,7 +177,7 @@ public sealed partial class HybridWorkflowPlanner
             instructions += $"\nPositions run from 1 through {total} inclusive. The initial literal is the left operand in position 1. It exists before the operation executes. A position variable can be evaluated at its fixed position. Compare the observed operands to the rule at each assigned position. Give the factual comparison first, then your verdict.";
         }
         if (context["readFlow"] is not null)
-            instructions += "\nStart your reason with the actual returned port and what its contract provides. Trace readFlow.returnLinks back through argumentLinks. Verify each required read, argument, transformation order, and any missing or repeated invocation against the original. Only actions execute. Discovery, completion claims and renaming an intermediate port cannot perform another lookup. Use needs_change for a missing consumer or a return with the wrong meaning.";
+            instructions = "First state what the original requires observing and returning. Match EACH requested read to a distinct actual action when required. An intermediate observation renamed as the answer cannot replace a missing lookup. Compare the contract meaning of the source port in readFlow.returnLinks with the requested result. Trace argumentLinks. Compare the actual prefix (before the source), suffix (after it) or unchanged binding with the exact original order. Use needs_change for missing or duplicate work, wrong order or meaning. Give a brief factual comparison.\n" + instructions;
         if (context["claims"]?["completeBlock"]?.GetValue<bool>() == true)
             instructions += "\nThe candidate claims this entire business block is complete. Trace each of its success criteria on the applicable paths. " +
                 "Use needs_change when a required effect or caller return belonging to this block is deferred to an open scope. " +

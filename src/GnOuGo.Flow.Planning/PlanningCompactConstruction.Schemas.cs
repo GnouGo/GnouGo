@@ -359,7 +359,7 @@ internal static partial class PlanningCompactConstruction
                 inputs["minItems"] = ports.Count(p => p.Required);
                 inputs["maxItems"] = ports.Length;
                 if (SelectedReadArgument(state, step, capability) is { } source)
-                    inputs["items"]!["properties"]!["value"] = PlanningBindingSchemas.ObservedStrings([source]);
+                    inputs["items"]!["properties"]!["value"] = PlanningBindingSchemas.ObservedString(source);
             }
             // Deep argument unions start a separate schema definition. The
             // operation still owns exactly this typed argument domain.

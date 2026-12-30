@@ -425,7 +425,7 @@ internal static class PlanningBusinessProjection
     // Port uses are facts about expressions, independent of task labels,
     // type compatibility and declaration order. Leave guards, ordering and
     // transformations in the complete task view beside this navigation index.
-    internal static JsonObject ReadFlow(TaskPlan plan)
+    internal static JsonObject ReadFlow(TaskPlan plan, bool includeOrder = false)
     {
         var arguments = new JsonArray();
         var returns = new JsonArray();
@@ -435,7 +435,7 @@ internal static class PlanningBusinessProjection
         foreach (var output in plan.Root.Outputs) AddLinks(returns, output, null);
         return new() { ["invocations"] = plan.Root.Tasks.Count, ["argumentLinks"] = arguments, ["returnLinks"] = returns };
 
-        static void AddLinks(JsonArray links, TaskOutput binding, string? consumer)
+        void AddLinks(JsonArray links, TaskOutput binding, string? consumer)
         {
             foreach (var value in TaskPlanCompiler.Values(binding.Value))
             {
@@ -446,8 +446,26 @@ internal static class PlanningBusinessProjection
                 {
                     link["consumer"] = consumer;
                     link["argument"] = binding.Name;
+                    if (includeOrder) DescribeOrder(link, binding.Value, value);
                 }
                 links.Add((JsonNode)link);
+            }
+        }
+
+        // Derive the order from the actual TaskValue, regardless of how the
+        // argument was authored. Leave complex expressions in the action view.
+        static void DescribeOrder(JsonObject link, TaskValue argument, TaskValue value)
+        {
+            if (argument == value) link["unchanged"] = true;
+            if (argument is not { Kind: "string_operation", Text: "concat" }) return;
+            if (argument.Items is [{ Kind: "string" } prefix, { Kind: "output" }])
+                link["prefix"] = prefix.Text;
+            else if (argument.Items is [{ Kind: "output" }, { Kind: "string" } suffix])
+                link["suffix"] = suffix.Text;
+            else if (argument.Items is [{ Kind: "string" } left, { Kind: "output" }, { Kind: "string" } right])
+            {
+                link["prefix"] = left.Text;
+                link["suffix"] = right.Text;
             }
         }
     }

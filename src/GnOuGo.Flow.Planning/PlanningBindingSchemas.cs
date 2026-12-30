@@ -9,15 +9,17 @@ internal static class PlanningBindingSchemas
 {
     // Keep references exact and concat operands nonrecursive. The compiler
     // retains responsibility for input validation and actual string semantics.
-    internal static JsonObject ObservedStrings(IEnumerable<TaskValue> sources)
+    internal static JsonObject ObservedString(TaskValue source)
     {
-        var choices = new JsonArray(sources.Select(source => (JsonNode)PlanningRepairPatch.Exact(source)).ToArray());
-        var operands = choices.DeepClone().AsArray();
-        // An empty affix changes nothing. The direct reference already
-        // expresses identity, while whitespace remains a valid delimiter.
+        // The source is already selected. Make the order of the surrounding
+        // literals explicit. Keep general concat for repeated observations.
         var text = PlanningSchemas.String();
         text["minLength"] = 1;
-        operands.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string")), ("text", text)));
+        var affixes = PlanningSchemas.Object(("prefix", PlanningSchemas.Nullable(text.DeepClone().AsObject())),
+            ("suffix", PlanningSchemas.Nullable(text.DeepClone().AsObject())));
+        var choices = new JsonArray(affixes);
+        var operands = new JsonArray(PlanningRepairPatch.Exact(source),
+            PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string")), ("text", text)));
         choices.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string_operation")),
             ("text", PlanningSchemas.Enum("concat")),
             ("items", PlanningSchemas.Array(new JsonObject { ["anyOf"] = operands }, 2, 8))));
