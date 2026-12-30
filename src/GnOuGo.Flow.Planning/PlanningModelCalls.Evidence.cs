@@ -54,6 +54,18 @@ internal static partial class PlanningModelCalls
         var reverse = mapping.Addresses.ToDictionary(pair => pair.Value, pair => pair.Key, StringComparer.Ordinal);
         string Replace(string value) => reverse.GetValueOrDefault(value, value);
         VisitSchema(request.StructuredOutputSchema, Replace);
+        if (PlanningSessionCreation.CompactWire(state)) ShareRequirementOriginals(context, restore: false);
+        if (context?["descriptors"] is JsonObject directory && directory["items"] is JsonArray descriptors &&
+            PlanningSessionCreation.CompactWire(state))
+            foreach (var row in descriptors.OfType<JsonObject>())
+                if (row["id"]?.ToString() is { } id && row["version"]?.ToString() is { Length: > 32 } version &&
+                    row["descriptionEvidence"]?.ToString() is { } reference && reverse.ContainsKey(reference) &&
+                    reference == "description:" + PlanningCompactConstruction.ContractIdentity(id, version) + ":0")
+                {
+                    // The pinned evidence address already contains this exact version.
+                    row.Remove("version");
+                    row["versionFromDescription"] = true;
+                }
         VisitContext(context, Replace);
         if (businessReview) VisitReviewIdentifiers(context, request.StructuredOutputSchema, (kind, value) => Replace(kind + ":" + value));
         var navigation = new JsonArray(mapping.Addresses.Where(pair => !contextAddresses.Contains(pair.Value)).Select(pair => (JsonNode)new JsonObject
@@ -62,6 +74,36 @@ internal static partial class PlanningModelCalls
         if (navigation.Count > 0) context["evidenceNavigation"] = navigation;
         request.Prompt = prefix + "\n" + PlanningJsonTransport.Prompt(context);
         return mapping;
+    }
+
+    // Share an original only across the same issued requirement and provenance.
+    // Keep commitments, status and other evidence local to each row.
+    private static void ShareRequirementOriginals(JsonObject? context, bool restore)
+    {
+        if (context?["requirements"] is not JsonArray displayed || context["evidence"] is not JsonObject inspected) return;
+        foreach (var (address, value) in inspected)
+        {
+            if (value is not JsonArray rows || !(address.StartsWith("page:requirements:", StringComparison.Ordinal) ||
+                address.StartsWith("requirement:", StringComparison.Ordinal))) continue;
+            foreach (var row in rows.OfType<JsonObject>())
+            {
+                if (row["id"] is not JsonValue id || restore != row.ContainsKey("originalFromRequirement")) continue;
+                var source = displayed.OfType<JsonObject>().FirstOrDefault(candidate =>
+                    JsonNode.DeepEquals(id, candidate["id"]) && JsonNode.DeepEquals(row["sources"], candidate["sources"]));
+                if (restore)
+                {
+                    if (source?["original"] is not JsonValue original || !JsonNode.DeepEquals(row["originalFromRequirement"], id) ||
+                        row.ContainsKey("original")) throw new PlanningConflictException("The shared original requirement changed.");
+                    row["original"] = original.DeepClone();
+                    row.Remove("originalFromRequirement");
+                }
+                else if (row["original"] is JsonValue literal && JsonNode.DeepEquals(source?["original"], literal))
+                {
+                    row.Remove("original");
+                    row["originalFromRequirement"] = id.DeepClone();
+                }
+            }
+        }
     }
 
     // Only the transient review view uses aliases for implementation identities.
@@ -516,6 +558,18 @@ internal static partial class PlanningModelCalls
         var shared = PlanningReviewReferenceDomains.Expand(request.StructuredOutputSchema);
         string Resolve(string value) => mapping.Addresses.GetValueOrDefault(value, value);
         VisitContext(context, Resolve);
+        ShareRequirementOriginals(context, restore: true);
+        if (context?["descriptors"] is JsonObject directory && directory["items"] is JsonArray descriptors)
+            foreach (var row in descriptors.OfType<JsonObject>().Where(item => item["versionFromDescription"]?.GetValue<bool>() == true))
+            {
+                var prefixId = "description:" + Uri.EscapeDataString(row["id"]!.ToString()) + "@";
+                var address = row["descriptionEvidence"]!.ToString();
+                if (row.ContainsKey("version") || !address.StartsWith(prefixId, StringComparison.Ordinal) ||
+                    !address.EndsWith(":0", StringComparison.Ordinal) || address.Length <= prefixId.Length + 2)
+                    throw new PlanningConflictException("The selected descriptor lost its original contract version.");
+                row["version"] = Uri.UnescapeDataString(address[prefixId.Length..^2]);
+                row.Remove("versionFromDescription");
+            }
         context?.Remove("evidenceNavigation");
         if (context is not null) request.Prompt = prefix + "\n" + PlanningJsonTransport.Prompt(context);
         VisitSchema(request.StructuredOutputSchema, Resolve);

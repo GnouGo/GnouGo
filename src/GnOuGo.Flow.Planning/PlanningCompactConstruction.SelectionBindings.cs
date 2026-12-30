@@ -118,7 +118,31 @@ internal static partial class PlanningCompactConstruction
             var anchors = available.Where(item => TaskPlanCompiler.HasFieldInterface(item.Schema) &&
                 (owner is null || PlanningContractCompatibility.Fits(item.Schema, PlanningSchemas.Type("object")) &&
                     !PlanningContractCompatibility.Fits(item.Schema, emptyObject))).ToArray();
-            return new([.. roots.Select(Choice)], [.. anchors.Select(Choice)]);
+            return new([.. roots.Select(Choice)], [.. anchors.Select(Choice)],
+                PlanningSessionCreation.CompactWire(state) ? FieldNames(anchors) : []);
+        }
+
+        // Only constrain the vocabulary if it fits in full. The compiler still
+        // checks the exact root, order, guards and nullable path on application.
+        static ImmutableArray<string> FieldNames(TaskPlanCompiler.RepairSource[] anchors)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            return anchors.All(anchor => Visit(anchor.Schema, 0)) ? [.. names.Order(StringComparer.Ordinal)] : [];
+
+            bool Visit(JsonObject schema, int depth)
+            {
+                if (depth > 32 || schema["$ref"] is not null || schema["allOf"] is not null) return false;
+                if ((schema["anyOf"] ?? schema["oneOf"]) is JsonArray variants)
+                    return variants.All(item => item is JsonObject branch && Visit(branch, depth + 1));
+                if (schema["properties"] is not JsonObject fields) return true;
+                foreach (var (name, value) in fields)
+                {
+                    names.Add(name);
+                    if (name.Length is 0 or > 96 || names.Count > 24 || value is not JsonObject nested ||
+                        !Visit(nested, depth + 1)) return false;
+                }
+                return true;
+            }
         }
 
         static BindingChoice Choice(TaskPlanCompiler.RepairSource source) =>
@@ -152,7 +176,8 @@ internal static partial class PlanningCompactConstruction
                     // have a maximum nesting depth of 32.
                     branches.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("fields")),
                         ("from", new JsonObject { ["anyOf"] = fields }),
-                        ("path", PlanningSchemas.Array(Text(state, 96), 1, 32))));
+                        ("path", PlanningSchemas.Array(bindings.FieldNames.IsDefaultOrEmpty
+                            ? Text(state, 96) : PlanningSchemas.Enum([.. bindings.FieldNames]), 1, 32))));
                 }
                 else
                 {

@@ -50,6 +50,9 @@ internal static partial class PlanningCompactConstruction
             instructions += "\nBind only the next executable producer with kind operation. When offered, compose is for inseparable operations such as acquisition with cleanup. Plan downstream consumers after their data exists.";
         if (purpose == DiscoveryPurpose && DiscoveryNameMenu(state, out _) is { } names)
             context["bindByName"] = names;
+        if (purpose == ImplementationPurpose && context["interfaces"] is JsonArray { Count: > 0 } &&
+            PlanningSessionCreation.CompactWire(state))
+            instructions += "\nUse output for a whole port. A fields path starts inside that port. Sibling ports are separate outputs.";
         if (context["producerPageIndex"] is not null)
             instructions += "\nUse producerPageIndex to find the interface page for a known task. That page supplies its selectable bindings.";
         if (purpose is not (ImplementationPurpose or DiscoveryPurpose) && state.Construction?.Compact?.CurrentStep?.OutputNames is { Count: > 0 })
@@ -106,6 +109,7 @@ internal static partial class PlanningCompactConstruction
                 foreach (var key in new[] { "priorContextHash", "priorCandidateIdentity", "priorEditAuthority", "relevantIdentity", "obligationPointerInPriorContext", "implementationPointerInPriorContext", "currentImplementationPointer", "obligation" })
                     finding.Remove(key);
         var compactDiscovery = false;
+        JsonObject? exactDiscovery = null;
         var request = Render(displayed);
         var initialRequest = request;
         var phase = PlanningConstructionInputPolicy.ForPresentation(state.Request, purpose);
@@ -242,32 +246,14 @@ internal static partial class PlanningCompactConstruction
 
         LLMRequest Render(JsonObject page)
         {
-            // Share only the identical original on the final page. Pagination
-            // may have removed it from a previous prospective presentation.
-            if (PlanningSessionCreation.CompactWire(state) && page["requirements"] is JsonArray displayedRequirements &&
-                page["evidence"] is JsonObject inspected)
-            {
-                JsonObject? shared = null;
-                foreach (var (address, value) in inspected)
-                {
-                    if (!address.StartsWith("page:requirements:", StringComparison.Ordinal) || value is not JsonArray rows) continue;
-                    for (var index = 0; index < rows.Count; index++)
-                    {
-                        if (rows[index] is not JsonObject row || row["original"] is not JsonValue literal ||
-                            row["id"] is not JsonValue id || !displayedRequirements.OfType<JsonObject>().Any(requirement =>
-                                JsonNode.DeepEquals(id, requirement["id"]) && JsonNode.DeepEquals(literal, requirement["original"]) &&
-                                JsonNode.DeepEquals(row["sources"], requirement["sources"]))) continue;
-                        shared ??= page.DeepClone().AsObject();
-                        var copy = shared["evidence"]![address]![index]!.AsObject();
-                        copy.Remove("original");
-                        copy["originalFromRequirement"] = id.DeepClone();
-                    }
-                }
-                page = shared ?? page;
-            }
             if (purpose == ImplementationPurpose)
                 return Request(instructions, page, ImplementationSchema(state, page, directory), purpose);
-            var response = schema!.DeepClone().AsObject();
+            // Only advertise name aliases while their identity-bound directory is visible.
+            var contract = purpose == DiscoveryPurpose && context["bindByName"] is not null &&
+                page["bindByName"] is null && PlanningSessionCreation.CompactWire(state)
+                ? exactDiscovery ??= CompactDiscoverySchema(state, context, includeNames: false)
+                : schema!;
+            var response = contract.DeepClone().AsObject();
             if (response["properties"] is JsonObject properties && properties.ContainsKey("evidenceRequests"))
             {
                 if (purpose == DiscoveryPurpose) ConstrainDiscoveryEvidence(state, page, response);

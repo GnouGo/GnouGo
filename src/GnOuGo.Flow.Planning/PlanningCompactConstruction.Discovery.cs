@@ -693,7 +693,7 @@ internal static partial class PlanningCompactConstruction
             1, PlanningSessionCreation.CompactWire(state) ? 1 : PlanningOptimizationThresholds.Maximum(state, 2));
     }
 
-    private static JsonObject CompactDiscoverySchema(PlanningSession state, JsonObject context)
+    private static JsonObject CompactDiscoverySchema(PlanningSession state, JsonObject context, bool includeNames = true)
     {
         var groups = PresentedGroups(state, context);
         var maximum = PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft);
@@ -704,7 +704,8 @@ internal static partial class PlanningCompactConstruction
         string[]? ids = null;
         if (PlanningSessionCreation.CompactWire(state))
         {
-            DiscoveryNameMenu(state, out var names);
+            Dictionary<string, string> names = new(StringComparer.Ordinal);
+            if (includeNames) DiscoveryNameMenu(state, out names);
             var allowed = KnownOperationContracts(state).Select(contract => TaskOperations.Id(contract))
                 .Concat(DescriptorCandidates(state, PlanningDiscoveryFocus.VisiblePages(state)).Select(c => c.Operation!.Id))
                 .Concat(names.Keys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();

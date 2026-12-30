@@ -1481,6 +1481,9 @@ public sealed class CompactAcceptedTaskNavigationTests
         var grammar = branch.DeepClone().AsObject();
         grammar["$defs"] = schema["$defs"]?.DeepClone();
         Assert.Empty(PlanningContractValidation.ValidateInstance(path, grammar));
+        path["path"]![0] = "unknown_sibling";
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(path, grammar));
+        path["path"]![0] = "port_08";
         path["from"]!["source"] = "future";
         Assert.NotEmpty(PlanningContractValidation.ValidateInstance(path, grammar));
         path["from"] = expanded;

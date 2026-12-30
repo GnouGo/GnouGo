@@ -11,6 +11,50 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class CompactDecisionWireTests
 {
     [Theory]
+    [InlineData("requirement:r")]
+    [InlineData("page:requirements:0")]
+    public void RepeatedOriginalRoundTripsWithoutSharingDifferentEvidence(string key)
+    {
+        var state = CapturedDecisionExecutionTests.Capture("Return a reading.");
+        var row = new JsonObject { ["id"] = "r", ["original"] = "Return a reading.", ["sources"] = new JsonArray("s") };
+        var rows = new JsonArray(row.DeepClone(), row.DeepClone(), row.DeepClone());
+        rows[0]!["commitments"] = new JsonArray("retain");
+        rows[1]!["original"] = "Return a different reading.";
+        rows[2]!["sources"] = new JsonArray("other");
+        var context = new JsonObject { ["requirements"] = new JsonArray(row), ["evidence"] = new JsonObject { [key] = rows } };
+        var wire = PlanningModelCalls.PrepareRequest(state, "replan", "Check.\n" + context.ToJsonString(),
+            PlanningSchemas.Object(("binding", PlanningSchemas.Type("null"))), null, null, out var map);
+        var page = PlanningRepairPatch.RequestContext(wire)["evidence"]!.AsObject().Single().Value!;
+        Assert.Null(page[0]!["original"]);
+        Assert.NotNull(page[1]!["original"]);
+        Assert.NotNull(page[2]!["original"]);
+        var restored = PlanningModelCalls.CanonicalEvidenceRequest(new()
+            { Id = wire.ClientRequestId!, Request = wire, EvidenceAddresses = map });
+        Assert.True(JsonNode.DeepEquals(context, PlanningRepairPatch.RequestContext(restored)));
+    }
+
+    [Fact]
+    public void DiscoveryVersionsRoundTripOnlyThroughMatchingBoundDescriptions()
+    {
+        var state = CapturedDecisionExecutionTests.Capture("Inspect the supplied catalog.");
+        const string id = "tool/@:1";
+        var version = "version:@/" + new string('b', 64);
+        var reference = "description:" + PlanningCompactConstruction.ContractIdentity(id, version) + ":0";
+        var original = new JsonArray(
+            new JsonObject { ["id"] = id, ["version"] = version, ["descriptionEvidence"] = reference },
+            new JsonObject { ["id"] = "other", ["version"] = version, ["descriptionEvidence"] = reference });
+        var context = new JsonObject { ["descriptors"] = new JsonObject { ["items"] = original } };
+        var issued = PlanningModelCalls.PrepareRequest(state, PlanningCompactConstruction.DiscoveryPurpose,
+            "Inspect.\n" + context.ToJsonString(), PlanningSchemas.Object(("binding", PlanningSchemas.Type("null"))), null, null, out var map);
+        var items = PlanningRepairPatch.RequestContext(issued)["descriptors"]!["items"]!;
+        Assert.Null(items[0]!["version"]);
+        Assert.Equal(version, items[1]!["version"]!.ToString());
+        var canonical = PlanningModelCalls.CanonicalEvidenceRequest(new()
+            { Id = issued.ClientRequestId!, Request = issued, EvidenceAddresses = map });
+        Assert.True(JsonNode.DeepEquals(original, PlanningRepairPatch.RequestContext(canonical)["descriptors"]!["items"]));
+    }
+
+    [Theory]
     [InlineData("step")]
     [InlineData("binding")]
     [InlineData("patch")]
