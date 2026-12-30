@@ -171,6 +171,21 @@ class Calibration(unittest.TestCase):
             with self.assertRaises(ValueError):
                 analysis["paired"]([row], [dict(row, **{field: "different"})])
 
+    def test_controlled_pairs_distinguish_compilation_from_correct_composition(self):
+        trial = dict(case="relay-example", model="m", digest="d", start="cold", profile="off", expanded="False",
+                     seed="42", temperature="0", planningCalls="6", compiled="True", diagnostics="", status="final_review")
+        records = [dict(trial, repetition=str(i), productionCommit=side, batch=side + "-plans",
+                        independentPlanCheck=str(side == "corrected"))
+                   for i in range(1, 6) for side in ("reference", "candidate", "corrected")]
+        compare = analysis["controlled_pairs"]
+        report, = compare(records).values()
+        self.assertEqual(5, report["samples"]["candidate-plans"]["falseAccepted"])
+        self.assertEqual(0, report["comparisons"]["candidate-plans"]["gain"])
+        self.assertEqual(5, report["comparisons"]["corrected-plans"]["gain"])
+        for bad in (records[:-1], records + records[:1], records[:-1] + [dict(records[-1], productionCommit="other")]):
+            with self.assertRaises(ValueError):
+                compare(bad)
+
     def test_calibration_excludes_unmeasured_and_refused_calls_and_falls_back_off_support(self):
         row = dict(model="m", digest="d", effectiveContext="32768", admission="admitted",
                    estimate="1300", schemaEstimate="300", input="841")

@@ -212,33 +212,39 @@ def stability(files):
     models = fit(training)
     validation = list(receipts(EVIDENCE / f"mac-{name}.csv" for name in VALIDATION))
     fresh = list(receipts(files))
-    result = dict(provider="ollama", models={"/".join(k): v for k, v in models.items()}, pairs={})
+    result = dict(provider="ollama", models={"/".join(k): v for k, v in models.items()})
     for label, rows in (("validation", validation), ("fresh", fresh)):
         result[label] = {k: evaluate(v, models) for k, v in groups(rows, "model", "digest").items()}
-    trials = [r for path in files for r in read(path)]
+    result["pairs"] = controlled_pairs([r for path in files for r in read(path)])
+    return result
+
+
+def controlled_pairs(trials):
+    pairs = {}
     for condition, rows in groups(trials, "case", "model", "start", "profile", "expanded").items():
         sides = groups(rows, "batch")
-        if len(sides) != 2:
-            raise ValueError("Expected a reference and candidate for each condition")
-        before = next((name for name in sides if name.startswith("reference-")), None)
-        after = before and "candidate-" + before.removeprefix("reference-")
-        if after not in sides:
-            raise ValueError("Expected matching reference-* and candidate-* batches")
-        pair = paired(sides[before], sides[after])
-        for key in (before, after):
-            sample = sides[key]
+        references = [name for name in sides if name.startswith("reference-")]
+        if len(references) != 1 or len(sides) < 2:
+            raise ValueError("Expected one reference and at least one comparison per condition")
+        before = references[0]
+        summary = {}
+        for key, sample in sides.items():
+            if key.partition("-")[2] != before.partition("-")[2]:
+                raise ValueError("Unmatched measurement batches")
             if ({r.get("repetition") for r in sample} != {"1", "2", "3", "4", "5"} or
                     any(r.get("temperature") != "0" or r.get("seed") != "42" for r in sample) or
                     len({r["productionCommit"] for r in sample}) != 1):
                 raise ValueError("Expected five controlled repetitions per build")
             checks = [success(r) for r in sample]
-            pair[key] = dict(commit=sample[0]["productionCommit"],
-                             successes=None if None in checks else sum(checks),
-                             calls=stats(int(r["planningCalls"]) for r in sample),
-                             totalCalls=sum(int(r["planningCalls"]) for r in sample),
-                             outcomes=dict(Counter(r["diagnostics"] or r["status"] for r in sample)))
-        result["pairs"][condition] = pair
-    return result
+            summary[key] = dict(commit=sample[0]["productionCommit"],
+                                successes=None if None in checks else sum(checks),
+                                falseAccepted=sum(r["compiled"] == "True" and ok is False for r, ok in zip(sample, checks)),
+                                calls=stats(int(r["planningCalls"]) for r in sample),
+                                totalCalls=sum(int(r["planningCalls"]) for r in sample),
+                                outcomes=dict(Counter(r["diagnostics"] or r["status"] for r in sample)))
+        pairs[condition] = dict(samples=summary, comparisons={
+            name: paired(sides[before], rows) for name, rows in sides.items() if name != before})
+    return pairs
 
 
 def provenance():
