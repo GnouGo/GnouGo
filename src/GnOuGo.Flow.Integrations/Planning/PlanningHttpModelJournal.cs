@@ -229,6 +229,7 @@ public sealed class PlanningHttpModelJournal(
         InterruptedPlanningGeneration.IsOverload(state, state.Attempts[^1]);
 
     private bool AllowsWhitespaceRegeneration(LLMHttpRetryState previous) =>
+        previous.Transport?.Protocol != LLMTransportResolver.OllamaChat &&
         Policy.MaxStructuralWhitespaceRegenerations == 1 && request.StructuredOutputSchema is not null &&
         previous.Attempts.Count(a => a.Failure == StructuredOutputStalledException.Failure) == 1 &&
         StructuredOutputStalledException.IsRecordedRegeneration(previous.Attempts[^1]);

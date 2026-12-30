@@ -620,12 +620,22 @@ preserves the accepted guard as the left operand.
 Fresh default journaled planning captures `maxStructuralWhitespaceRegenerations: 1`.
 Explicit transport profiles can set this field to zero for detection alone or one
 for a single independent regeneration within the existing physical-attempt ceiling.
-Historical captures without the field keep their issued behavior. At 4,096 consecutive
-JSON whitespace characters outside a string, the native reader stops and journals
-the partial response. Interleaved native output parts keep independent JSON string
-and whitespace state. A live, synchronous tool-free call can then reserve another
-physical attempt with the identical request. A missing terminal receipt keeps the
-first attempt's usage reserved. A cold reader cannot restart a recorded whitespace stall.
+Historical captures without the field keep their issued behavior. The native
+reader stops at 4,096 consecutive JSON whitespace characters outside a string.
+It also detects repeated runs separated by small amounts of data. Each gap
+allows 64 characters of indentation. Every extra whitespace character adds one
+to a counter and each data character subtracts one down to zero. At 8,192
+excess characters the reader stops. Quoted content counts as data, including
+escapes across deltas. Interleaved native output parts have independent state.
+Very deeply indented JSON can still trip this resource limit.
+
+Repeated padding only stops the stream. An Ollama interruption before
+`done:true` also stops without a resend, even at the consecutive limit. The
+journal retains partial evidence and the full reservation. A terminal Ollama
+chunk takes precedence over padding in that chunk so a length stop retains
+reported usage before the planner rejects the output. On other protocols
+the existing live tool-free allowance applies only to the consecutive limit.
+A cold reader cannot restart a recorded whitespace stall.
 
 For synchronous, tool-free structured planning, a native chat stream can report
 `server_is_overloaded` after HTTP 200. The parser retains the partial bytes and

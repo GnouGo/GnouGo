@@ -240,10 +240,14 @@ public static class HttpRequestHelper
             {
                 if (originalFailure is not StructuredOutputStalledException stall) throw new InvalidOperationException(
                     "A retained whitespace stall cannot authorize dispatch after interruption.");
-                var regenerate = context?.MaxStructuralWhitespaceRegenerations == 1 && previous.UsageKnown != true &&
+                // Repeated padding is a stop signal only. Closing an Ollama stream
+                // before done:true also leaves its outcome and consumption unknown.
+                var stopOnly = stall.Accumulated || transport?.Protocol == LLMTransportResolver.OllamaChat;
+                var regenerate = !stopOnly && context?.MaxStructuralWhitespaceRegenerations == 1 && previous.UsageKnown != true &&
                     state.Attempts.Count < retryPolicy.MaxAttempts &&
                     state.Attempts.Count(a => a.Failure == StructuredOutputStalledException.Failure) == 1;
-                previous.RetryDecision = regenerate ? StructuredOutputStalledException.Regenerate : "blocked; structural whitespace regeneration exhausted";
+                previous.RetryDecision = stopOnly ? "blocked; structural whitespace without terminal receipt" :
+                    regenerate ? StructuredOutputStalledException.Regenerate : "blocked; structural whitespace regeneration exhausted";
                 await SaveAsync(ct).ConfigureAwait(false);
                 if (!regenerate) throw stall;
             }
