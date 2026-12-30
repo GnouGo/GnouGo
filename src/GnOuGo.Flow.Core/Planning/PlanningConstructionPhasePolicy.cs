@@ -106,27 +106,28 @@ public static class PlanningConstructionPhasePolicies
     // Resolve from both the ordinary schema and the issued action envelope.
     // The full phase allowance stays reserved for unconstrained drafts and
     // reasoning. Older captures keep their allocation on recovery.
-    private static int Allocation(PlanningPhaseSettings phase, JsonNode? schema)
+    internal static int Allocation(PlanningPhaseSettings phase, JsonNode? schema)
     {
         if (!phase.BoundCompactOutput || phase.Reasoning != "none" || schema?["properties"] is not JsonObject fields)
             return phase.OutputTokens;
+        JsonNode? ResolveField(JsonNode? member) =>
+            member?["$ref"]?.ToString() is { } reference && reference.StartsWith("#/$defs/", StringComparison.Ordinal)
+                ? schema["$defs"]?[reference[8..]] : member;
         JsonObject? Branch(string field)
         {
-            var member = fields[field] ?? (fields["choiceV1"]?["anyOf"] as JsonArray ?? [])
-                .Select(c => c?["properties"]?[field]).FirstOrDefault(c => c is not null);
-            if (member?["$ref"]?.ToString() is { } reference && reference.StartsWith("#/$defs/", StringComparison.Ordinal))
-                member = schema["$defs"]?[reference[8..]];
+            var member = ResolveField(fields[field] ?? (fields["choiceV1"]?["anyOf"] as JsonArray ?? [])
+                .Select(c => c?["properties"]?[field]).FirstOrDefault(c => c is not null));
             return member?["properties"] as JsonObject ?? (member?["anyOf"] as JsonArray)?
-                .Select(c => c?["properties"]).OfType<JsonObject>().FirstOrDefault();
+                .Select(c => ResolveField(c)?["properties"]).OfType<JsonObject>().FirstOrDefault();
         }
         var step = Branch("step");
         var extension = Branch("extension");
         var bound = step?["returnValue"] is not null ? 512 :
-            (step ?? extension)?["operations"]?["maxItems"] is JsonValue count && count.TryGetValue<int>(out var n) &&
+            ResolveField((step ?? extension)?["operations"])?["maxItems"] is JsonValue count && count.TryGetValue<int>(out var n) &&
                 n is > 0 and <= 32 ? 512 + 96 * n :
             extension?["bindings"] is not null || extension?["arguments"] is not null ? 2048 :
-            Branch("binding")?["operationIds"]?["maxItems"] is not null ? 1024 :
-            Branch("intent")?["singleBlock"]?["properties"]?["outputs"] is not null ? 1024 :
+            ResolveField(Branch("binding")?["operationIds"])?["maxItems"] is not null ? 1024 :
+            ResolveField(Branch("intent")?["singleBlock"])?["properties"]?["outputs"] is not null ? 1024 :
             fields["decision"] is not null ? 1536 : phase.OutputTokens;
         return Math.Min(bound, phase.OutputTokens);
     }

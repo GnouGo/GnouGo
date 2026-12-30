@@ -275,7 +275,9 @@ public sealed partial class CompactDeferredBindingTests
     [InlineData("Place .go before the grade", ".goblue", false, true)]
     [InlineData("Keep the grade unchanged", "blue", false, true)]
     [InlineData("Enclose the grade in brackets", "[blue]", false, true)]
-    public async Task FreshReadsComposeThroughOneExplicitRuntimeTransformation(string instruction, string expected, bool together = false, bool mixed = false)
+    [InlineData("Keep the grade unchanged", "blue", true, true, true)]
+    public async Task FreshReadsComposeThroughOneExplicitRuntimeTransformation(string instruction, string expected,
+        bool together = false, bool mixed = false, bool numeric = false)
     {
         var trace = new List<string>();
         var service = new MockMcpServerConfig { Description = "Current grade and routing registry." };
@@ -297,6 +299,7 @@ public sealed partial class CompactDeferredBindingTests
         Add("m2", "Read the destination for a route key.", "route", "destination", "delta");
         Add("m0", "Only the previous grade for a series.", "series", "grade", "obsolete");
         Add("m1", "Read the current grade for a series.", "series", "grade", "blue");
+        if (numeric) service.Tools[2].InputSchema!["properties"]!["series"]!["type"] = "integer";
         mixed |= together;
         if (mixed)
         {
@@ -309,7 +312,8 @@ public sealed partial class CompactDeferredBindingTests
         var guard = new RejectInference();
         var engine = new WorkflowEngine { LLMClient = guard, McpClientFactory = factory, HumanInputProvider = new PlanningCorpus.Human(true) };
         var runtime = new TestRuntime(engine);
-        var state = CapturedDecisionExecutionTests.Capture($"Read the current grade for series K. {instruction} and use the route key to read the destination. Return it as result.");
+        var series = numeric ? "724" : "K";
+        var state = CapturedDecisionExecutionTests.Capture($"Read the current grade for series {series}. {instruction} and use the route key to read the destination. Return it as result.");
         long input = 0;
         var started = System.Diagnostics.Stopwatch.StartNew();
         var drafts = 0;
@@ -326,7 +330,9 @@ public sealed partial class CompactDeferredBindingTests
             var schema = request.StructuredOutputSchema!;
             Assert.Empty(PlanningContractValidation.ValidateSchema(schema, true));
             if (phase == PlanningCompactConstruction.IntentPurpose)
-                return new() { Json = JsonNode.Parse("""{"intent":{"singleBlock":{"outputs":[{"name":"result","type":"string"}],"exactSteps":null}}}""") };
+                return new() { Json = JsonNode.Parse(numeric ?
+                    """{"intent":{"singleBlock":{"outputs":[{"name":"result","type":"string"}],"numberRole":"identifier"}}}""" :
+                    """{"intent":{"singleBlock":{"outputs":[{"name":"result","type":"string"}],"exactSteps":null}}}""") };
             if (phase == PlanningCompactConstruction.ImplementationPurpose)
             {
                 var source = view["providerRequests"]!["items"]!.AsArray().First(r => r!["description"]!.ToString().Contains("registry", StringComparison.Ordinal))!;
@@ -396,7 +402,13 @@ public sealed partial class CompactDeferredBindingTests
             {
                 drafts++;
                 var decision = new JsonObject { ["extension"] = new JsonObject { ["bindings"] = new JsonObject
-                    { ["step_1"] = "K", ["step_2"] = items } } };
+                    { ["step_1"] = numeric ? JsonValue.Create(724) : JsonValue.Create("K"), ["step_2"] = items } } };
+                if (numeric)
+                {
+                    var guessed = decision.DeepClone().AsObject();
+                    guessed["extension"]!["bindings"]!["step_1"] = 725;
+                    Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(Wire(request, guessed).Json!, schema));
+                }
                 var linkedAnswer = Wire(request, decision);
                 Assert.Empty(PlanningModelCalls.ValidateResponseFindings(linkedAnswer.Json!, schema));
                 var pending = PlannerFixture.Clone(runtime.Checkpoints.Last(snapshot => snapshot.PendingCall?.Id == request.ClientRequestId));
@@ -522,9 +534,9 @@ public sealed partial class CompactDeferredBindingTests
                 var issued = PlanningCompactConstruction.OfferContribution(altered, null, PlanningCompactConstruction.DiscoveryPurpose);
                 Assert.Equal(mixed ? 4 : 3, OriginalContext(issued)["readInterfaces"]!.AsArray().Count);
                 var first = altered.Discovery.Pages.SelectMany(p => p.Capabilities).Single(c => c.Name == "m1");
-                first.Operation!.Inputs[0].Schema["type"] = "integer";
+                first.Operation!.Inputs[0].Schema["type"] = "boolean";
                 Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ResolveDiscoveryNames(altered, issued.Prompt, ["m1"]));
-                first.Operation.Inputs[0].Schema["type"] = "string";
+                first.Operation.Inputs[0].Schema["type"] = numeric ? "integer" : "string";
                 Assert.Single(PlanningCompactConstruction.ResolveDiscoveryNames(altered, issued.Prompt, ["m1"]));
                 altered.Catalog!.Policy.DeniedCapabilityIds.Add(first.Id);
                 Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ResolveDiscoveryNames(altered, issued.Prompt, ["m1"]));
@@ -543,10 +555,10 @@ public sealed partial class CompactDeferredBindingTests
         var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml!));
         var run = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), PlannerFixture.Ct);
         Assert.True(run.Success, run.Error?.Message);
-        Assert.Equal(["m1/K", "m2/" + expected], trace);
+        Assert.Equal(["m1/" + series, "m2/" + expected], trace);
         Assert.Equal("delta", run.Outputs!["result"]!.ToString());
         Assert.Equal(0, guard.Calls);
-        TestContext.Current.TestOutputHelper!.WriteLine($"COMPOSE together={together} mixed={mixed} corrections={state.ReplanAttempts} calls={runtime.Calls.Count} max={maximum} input={input} ms={started.ElapsedMilliseconds}");
+        TestContext.Current.TestOutputHelper!.WriteLine($"COMPOSE together={together} mixed={mixed} numeric={numeric} corrections={state.ReplanAttempts} calls={runtime.Calls.Count} max={maximum} input={input} ms={started.ElapsedMilliseconds}");
     }
 
     // Change one fact at a time in a clone of the actual review. These are

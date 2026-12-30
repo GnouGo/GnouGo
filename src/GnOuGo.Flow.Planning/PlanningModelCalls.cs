@@ -159,6 +159,10 @@ internal static partial class PlanningModelCalls
         if (PlanningSessionCreation.CompactWire(state) && purpose is PlanningCompactConstruction.ImplementationPurpose
             or PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan")
             PlanningActionWire.Project(request.StructuredOutputSchema!.AsObject());
+        // Schema sharing can move whole alternatives into definitions. Bind
+        // the allocation to exactly the schema that the journal will verify.
+        if (phase.BoundCompactOutput)
+            request.MaxTokens = PlanningConstructionPhasePolicies.Allocation(phase, request.StructuredOutputSchema);
         // Bind the evidence basis after fresh field presentation; issued recovery
         // keeps its exact captured prompt/schema instead of preparing another one.
         var prefix = state.Request.SessionId + ":" + (state.ModelCalls + 1) + ":" +

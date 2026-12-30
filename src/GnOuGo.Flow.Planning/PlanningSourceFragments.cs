@@ -11,6 +11,9 @@ internal static class PlanningSourceFragments
 {
     internal const string Field = "fragmentsV1";
 
+    internal static JsonArray Numbered(string original) => new(Split(original).Select((part, i) =>
+        (JsonNode)new JsonArray(i + 1, part!.DeepClone())).ToArray());
+
     internal static JsonArray Split(string original)
     {
         var fragments = new JsonArray();

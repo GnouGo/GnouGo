@@ -120,10 +120,9 @@ internal static partial class PlanningCompactConstruction
         var fragments = 0;
         if (PlanningSessionCreation.CompactWire(state) && source.Text.Length > 0)
         {
-            var parts = PlanningSourceFragments.Split(source.Text);
+            var parts = PlanningSourceFragments.Numbered(source.Text);
             original.Remove("text");
-            original[PlanningSourceFragments.Field] = new JsonArray(parts.Select((part, i) =>
-                (JsonNode)new JsonArray(i + 1, part!.DeepClone())).ToArray());
+            original[PlanningSourceFragments.Field] = parts;
             fragments = parts.Count;
         }
         var others = pages.Where(s => s.Id != source.Id).ToArray();

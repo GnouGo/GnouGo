@@ -9,6 +9,25 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class ConstructionPhasePolicyTests
 {
+    [Fact]
+    public void DiscoveryOutputLimitSurvivesFactoringRepeatedOperationArrays()
+    {
+        var state = CapturedDecisionExecutionTests.Capture("Read an observation and look it up.");
+        var navigation = state.Request.Options["construction_limits"]!["phasePolicy"]!["navigation"]!;
+        navigation["boundCompactOutput"] = true;
+        navigation["reasoning"] = "none";
+        var ids = PlanningSchemas.Array(PlanningSchemas.Enum("first_read", "second_read", "another_read"), 1, 3);
+        JsonObject Choice(string kind) => PlanningSchemas.Object(("kind", PlanningSchemas.Enum(kind)),
+            ("operationIds", ids.DeepClone().AsObject()));
+        var schema = PlanningSchemas.Object(("binding", new JsonObject
+            { ["anyOf"] = new JsonArray(Choice("operation"), Choice("compose")) }));
+        schema["$defs"] = new JsonObject();
+        var request = PlanningModelCalls.PrepareRequest(state, PlanningCompactConstruction.DiscoveryPurpose, "Choose.\n{}", schema);
+        Assert.Contains("$ref", request.StructuredOutputSchema!.ToJsonString());
+        PlanningConstructionPhasePolicies.ValidateIssued(request, state.Request);
+        Assert.Equal(1024, request.MaxTokens);
+    }
+
     [Theory]
     [InlineData(true, "none", 8000, 896)]
     [InlineData(true, "none", 256, 256)]
