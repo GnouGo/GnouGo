@@ -416,6 +416,14 @@ public sealed partial class CompactDeferredBindingTests
                 var edited = PlannerFixture.Clone(pending);
                 edited.Catalog!.Policy.DeniedCapabilityIds.Add(edited.Discovery.Resolved.First().Id);
                 Assert.Throws<PlanningConflictException>(() => PlanningConstruction.NormalizeDraftResponse(edited, decision, canonical));
+                if (!numeric)
+                {
+                    var ungrounded = decision.DeepClone();
+                    ungrounded["extension"]!["bindings"]!["step_1"] = "invented series";
+                    Assert.Throws<PlanningResponseException>(() => PlanningConstruction.NormalizeDraftResponse(pending, ungrounded, canonical));
+                    ungrounded["extension"]!["bindings"]!["step_1"] = "series k";
+                    Assert.Throws<PlanningResponseException>(() => PlanningConstruction.NormalizeDraftResponse(pending, ungrounded, canonical));
+                }
                 var modified = decision.DeepClone();
                 modified["extension"]!["bindings"]!["step_2"] = new JsonArray(JsonNode.Parse("""{"kind":"string","text":"invented"}"""));
                 Assert.Throws<PlanningResponseException>(() => PlanningConstruction.NormalizeDraftResponse(pending, modified, canonical));

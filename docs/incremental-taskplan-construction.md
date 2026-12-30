@@ -80,7 +80,11 @@ call uses its actual issued schema, source version, evidence map and receipt.
 * An initial selection can name a chain in dependency order. For a single
   open root obligation without caller inputs, eligible reads each have one
   required argument and one required string result. The first takes a scalar
-  literal. If the original contains one to 32 distinct standalone positive
+  literal. When the issued context specifies `copyFirstText`, the first
+  string must be a nonempty, exact substring of the original request.
+  A computed or implicit first value needs the ordinary expression path.
+  Source membership alone cannot establish that the right value was chosen.
+  If the original contains one to 32 distinct standalone positive
   integers, an integer first argument offers those exact values. Reselection
   opens the general route for another literal or computation.
   Later arguments use the preceding observation, optionally with
@@ -239,14 +243,16 @@ explicit counts and co-authored batches retain their multiplicity. For a
 fresh sample use an explicit prerequisite or the distinct original
 obligation. This conservative comparison supplies no runtime caching.
 
-New strict bound sessions capture `boundCompactOutput`. With reasoning
+New strict bound sessions capture `boundCompactOutput` for navigation and
+drafting. With reasoning
 disabled, short decisions use the lower of their captured phase allowance
 and a schema-derived output limit. The calculation resolves the issued
 action envelope and shared local definitions at issuance and during replay.
 The cap is 512 for a return, 512 plus 96 per available recorded operation
-slot, 1,024 for compact intent or bounded discovery, 1,536 for a decision
-and 2,048 for linked bindings or focused arguments. Existing captures,
-general drafts and reasoning retain their original allowances. The full
+slot, 1,024 for compact intent or bounded discovery and 2,048 for linked
+bindings or focused arguments. Reviews retain their configured allowance.
+An earlier capture with the flag set on review replays its 1,536 decision
+cap. General drafts and reasoning retain their original allowances. The full
 input, transport, financial and required-review checks still run.
 
 ## Authoring from an active business block

@@ -10,6 +10,25 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class ConstructionPhasePolicyTests
 {
     [Fact]
+    public void FreshReviewsRetainTheirConfiguredAllowanceAndOldReservationsReplay()
+    {
+        var state = CapturedDecisionExecutionTests.Capture("Read a public value.");
+        var review = state.Request.Options["construction_limits"]!["phasePolicy"]!["review"]!;
+        review["reasoning"] = "none";
+        review["outputTokens"] = 2048;
+        var purpose = PlanningConstruction.GlobalPurpose;
+        var schema = PlanningSchemas.Object(("decision", PlanningSchemas.Enum("ok")));
+        schema["title"] = purpose;
+        LLMRequest Issue() => PlanningConstructionPhasePolicies.Apply(new() { RequiredReviewCalls = 1,
+            StructuredOutputSchema = schema }, state.Request, purpose);
+        Assert.Equal(2048, Issue().MaxTokens);
+        review["boundCompactOutput"] = true;
+        var old = Issue();
+        Assert.Equal(1536, old.MaxTokens);
+        PlanningConstructionPhasePolicies.ValidateIssued(old, state.Request);
+    }
+
+    [Fact]
     public void DiscoveryOutputLimitSurvivesFactoringRepeatedOperationArrays()
     {
         var state = CapturedDecisionExecutionTests.Capture("Read an observation and look it up.");
