@@ -10,6 +10,28 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class ConstructionPhasePolicyTests
 {
     [Theory]
+    [InlineData(true, "none", 8000, 896)]
+    [InlineData(true, "none", 256, 256)]
+    [InlineData(false, "none", 8000, 8000)]
+    [InlineData(true, "low", 8000, 8000)]
+    public void ShortAllocationIsBoundToTheCapturedPolicyAndExactDecision(bool compact, string effort, int limit, int expected)
+    {
+        var state = PlannerFixture.Session();
+        var draft = state.Request.Options["construction_limits"]!["phasePolicy"]!["draft"]!;
+        draft["boundCompactOutput"] = compact;
+        draft["reasoning"] = effort;
+        draft["outputTokens"] = limit;
+        state = PlannerFixture.Clone(state);
+        var schema = JsonNode.Parse("""{"title":"construction_draft","properties":{"step":{"anyOf":[{"properties":{"operations":{"maxItems":4}}}]}}}""");
+        var request = PlanningConstructionPhasePolicies.Apply(new() { RequiredReviewCalls = 1,
+            StructuredOutputSchema = schema }, state.Request, "construction_draft");
+        Assert.Equal(expected, request.MaxTokens);
+        PlanningConstructionPhasePolicies.ValidateIssued(request, state.Request);
+        request.MaxTokens--;
+        Assert.Throws<PlanningConflictException>(() => PlanningConstructionPhasePolicies.ValidateIssued(request, state.Request));
+    }
+
+    [Theory]
     [InlineData(1, 7)]
     [InlineData(256000, 512000)]
     public async Task FreshDiagnosticInputTargetsSurviveCaptureRecoveryAndPlannerDispatch(int generationInput, int maximum)

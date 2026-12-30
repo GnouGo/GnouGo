@@ -223,7 +223,9 @@ internal static partial class PlanningConstruction
         if ((context["defectProgress"] as JsonArray ?? []).Any(row => row?["previousFields"] is not null))
             concise += " previousFields gives only the old fields differing from current.value.";
         if (observationRepair)
-            concise += " Choose a visible output from repair.observations. To use a different expression, first request task evidence.";
+            concise += " Choose a visible output from repair.observations." +
+                (slots[0].OrderedText ? " For concatenation, list references and literals in exact execution order." : "") +
+                " To use a different expression, first request task evidence.";
         if (recordedRepair)
             return PlanningCompactConstruction.Request(concise + " taskPositions aligns with taskOrder. Read one task page for other expressions." +
                 guidance, context, projected, "replan");

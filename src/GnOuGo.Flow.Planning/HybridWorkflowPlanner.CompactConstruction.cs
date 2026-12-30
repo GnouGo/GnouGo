@@ -336,6 +336,7 @@ public sealed partial class HybridWorkflowPlanner
         if (inspect || selection["kind"]?.ToString() == "discover")
         {
             selection.Remove("discoveryRequests");
+            selection.Remove("need"); // A repeat justification stays in the issued decision. It grants no authority.
             selection["kind"] = null;
         }
         if (selection["inputs"] is JsonArray inputs)

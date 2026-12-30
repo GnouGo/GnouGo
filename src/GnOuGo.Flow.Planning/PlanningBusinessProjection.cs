@@ -425,20 +425,25 @@ internal static class PlanningBusinessProjection
     // Port uses are facts about expressions, independent of task labels,
     // type compatibility and declaration order. Leave guards, ordering and
     // transformations in the complete task view beside this navigation index.
-    internal static JsonObject ReadFlow(TaskPlan plan, bool includeOrder = false)
+    internal static JsonObject ReadFlow(TaskPlan plan, bool includeOrder = false, IReadOnlyList<PlanTask>? visible = null)
     {
         var arguments = new JsonArray();
         var returns = new JsonArray();
-        foreach (var task in plan.Root.Tasks)
+        var tasks = visible ?? plan.Root.Tasks;
+        foreach (var task in tasks)
             foreach (var input in task.Inputs)
                 AddLinks(arguments, input, task.Id);
         foreach (var output in plan.Root.Outputs) AddLinks(returns, output, null);
-        return new() { ["invocations"] = plan.Root.Tasks.Count, ["argumentLinks"] = arguments, ["returnLinks"] = returns };
+        return new() { ["invocations"] = tasks.Count(t => t.Operation is not null), ["argumentLinks"] = arguments, ["returnLinks"] = returns };
 
         void AddLinks(JsonArray links, TaskOutput binding, string? consumer)
         {
-            foreach (var value in TaskPlanCompiler.Values(binding.Value))
+            var operand = 0;
+            var ordered = includeOrder && binding.Value is { Kind: "string_operation", Text: "concat" } &&
+                binding.Value.Items.All(v => v.Kind is "output" or "string");
+            foreach (var value in ordered ? binding.Value.Items : TaskPlanCompiler.Values(binding.Value))
             {
+                operand++;
                 if (value is not { Kind: "output", Source: { } source }) continue;
                 var link = new JsonObject { ["source"] = source, ["port"] = value.Port };
                 if (consumer is null) link["output"] = binding.Name;
@@ -446,26 +451,17 @@ internal static class PlanningBusinessProjection
                 {
                     link["consumer"] = consumer;
                     link["argument"] = binding.Name;
-                    if (includeOrder) DescribeOrder(link, binding.Value, value);
+                    if (includeOrder && binding.Value == value) link["unchanged"] = true;
+                    if (ordered)
+                    {
+                        link["operand"] = operand;
+                        if (operand == 2 && binding.Value.Items[0].Kind == "string")
+                            link["prefix"] = binding.Value.Items[0].Text;
+                        if (operand == binding.Value.Items.Count - 1 && binding.Value.Items[^1].Kind == "string")
+                            link["suffix"] = binding.Value.Items[^1].Text;
+                    }
                 }
                 links.Add((JsonNode)link);
-            }
-        }
-
-        // Derive the order from the actual TaskValue, regardless of how the
-        // argument was authored. Leave complex expressions in the action view.
-        static void DescribeOrder(JsonObject link, TaskValue argument, TaskValue value)
-        {
-            if (argument == value) link["unchanged"] = true;
-            if (argument is not { Kind: "string_operation", Text: "concat" }) return;
-            if (argument.Items is [{ Kind: "string" } prefix, { Kind: "output" }])
-                link["prefix"] = prefix.Text;
-            else if (argument.Items is [{ Kind: "output" }, { Kind: "string" } suffix])
-                link["suffix"] = suffix.Text;
-            else if (argument.Items is [{ Kind: "string" } left, { Kind: "output" }, { Kind: "string" } right])
-            {
-                link["prefix"] = left.Text;
-                link["suffix"] = right.Text;
             }
         }
     }

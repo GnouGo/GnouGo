@@ -11,6 +11,7 @@ internal static partial class PlanningConstruction
         if (repair && state.Construction!.Candidate is not null && PlanningCompactConstruction.CurrentBlock(state) is { } block &&
             PlanningCompactConstruction.RecordedContribution(state, block, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, "replan")) is { } focused)
             return focused;
+        if (!repair && PlanningCompactConstruction.LinkedDraft(state) is { } linked) return linked;
         var context = PlanningCompactConstruction.Context(state);
         PlanningCompactConstruction.ShareBlockIntent(context, context["block"]);
         var schema = PlanningCompactConstruction.DraftSchema(state, out var controlGuidance);
@@ -107,6 +108,11 @@ internal static partial class PlanningConstruction
         {
             if (extension.ContainsKey("scope"))
                 throw new PlanningConflictException("The response supplied a host-owned draft scope.");
+            if (shape["properties"]!["bindings"] is not null)
+            {
+                normalized["extension"] = PlanningCompactConstruction.ExpandBindings(state, step, issuedContext!, extension["bindings"]!.AsObject());
+                return normalized;
+            }
             if (shape["properties"]!["arguments"] is not null)
             {
                 if (construction.Candidate is not null ||
@@ -129,6 +135,7 @@ internal static partial class PlanningConstruction
                         state.Plan?.Root.Tasks.Find(task => task.Id == source.Source)?.Operation is not { } producerId ||
                         !PlanningCompactConstruction.MatchesIssuedOperation(state, producerId, original))
                         throw new PlanningConflictException("The selected producer contract changed after the argument was issued.");
+                    // Pending decisions may still carry the original affix pair.
                     if (value is JsonObject parts && parts.ContainsKey("prefix") && parts.ContainsKey("suffix"))
                     {
                         var items = new JsonArray();
@@ -139,8 +146,12 @@ internal static partial class PlanningConstruction
                         Literal(parts["prefix"]);
                         items.Add(observed.DeepClone());
                         Literal(parts["suffix"]);
-                        value = items.Count == 1 ? observed.DeepClone() : new JsonObject
-                            { ["kind"] = "string_operation", ["text"] = "concat", ["items"] = items };
+                        value = items;
+                    }
+                    if (value is JsonArray ordered)
+                    {
+                        value = ordered.Count == 1 ? ordered[0]!.DeepClone() : new JsonObject
+                            { ["kind"] = "string_operation", ["text"] = "concat", ["items"] = ordered.DeepClone() };
                         extension["arguments"]![0]!["value"] = value;
                     }
                     if (!JsonNode.DeepEquals(value, observed) &&

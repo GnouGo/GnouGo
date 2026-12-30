@@ -7,13 +7,11 @@ namespace GnOuGo.Flow.Planning;
 // References, member completeness/uniqueness and cross-field constraints remain semantic checks.
 internal static class PlanningBindingSchemas
 {
-    // The compact argument uses its selected observation exactly once.
-    // Requesting schema evidence reopens the ordinary expression grammar.
-    internal static JsonObject ObservedString()
+    internal static JsonObject OrderedText(JsonArray sources, int minimum)
     {
-        static JsonObject Affix() => new() { ["anyOf"] = new JsonArray(PlanningSchemas.Type("null"),
-            new JsonObject { ["type"] = "string", ["minLength"] = 1 }) };
-        return PlanningSchemas.Object(("prefix", Affix()), ("suffix", Affix()));
+        sources.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string")),
+            ("text", new JsonObject { ["type"] = "string", ["minLength"] = 1 })));
+        return PlanningSchemas.Array(new JsonObject { ["anyOf"] = sources }, minimum, 8);
     }
 
     internal static JsonObject ForOperation(PlanningCapability capability, OperationPort port, JsonObject definitions, bool constrainResult = false)

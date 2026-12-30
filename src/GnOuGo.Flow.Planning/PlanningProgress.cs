@@ -84,8 +84,8 @@ internal static class PlanningProgress
         var changes = new HashSet<string>(StringComparer.Ordinal);
         if (checkpoint.PlanHash != checkpoint.BaseHash || !before.OpenScopes.SequenceEqual(construction.OpenScopes))
         {
-            changes = new Behavior(state.Plan, construction.OpenScopes).Facts();
-            if (before.Plan is not null) changes.ExceptWith(new Behavior(before.Plan, before.OpenScopes).Facts());
+            changes = new Behavior(state.Plan, construction.OpenScopes).Facts(EquivalentReads(state, state.Plan));
+            if (before.Plan is not null) changes.ExceptWith(new Behavior(before.Plan, before.OpenScopes).Facts(EquivalentReads(state, before.Plan)));
         }
         var closed = construction.Requirements.Where(requirement => requirement.Status == "closed").Select(requirement => requirement.Id)
             .Except(before.Closed).Count();
@@ -232,7 +232,12 @@ internal static class PlanningProgress
             if (completed.Length != 0) signals.Add("obligation_closed");
             if (before?.Construction is { } prior)
             {
-                if (state.Construction.Checkpoints.Count > prior.Checkpoints.Count) signals.Add("checkpoint_accepted");
+                if (state.Construction.Checkpoints.Count > prior.Checkpoints.Count)
+                {
+                    signals.Add("checkpoint_accepted");
+                    if (state.Construction.Checkpoints[^1].TaskIds is { Count: > 0 } ids && ids.All(facts.Repeats.ContainsKey))
+                        signals.Add("equivalent_read");
+                }
                 // Record successful intent recovery separately from repair
                 // progress. A normal switch to detailed indexing is not a fix.
                 if (measurement.Phase == PlanningCompactConstruction.IntentPurpose &&
@@ -321,7 +326,8 @@ internal static class PlanningProgress
             if (index == 0 || call.Result != "complete" || call.Transitions is not { Count: > 0 } changes ||
                 changes.Any(change => change.ProductiveChanges > 0 || change.CompletedRequirements > 0 ||
                     change.Kind == "prerequisite_binding" || change.Signals?.Any(signal => signal is
-                        "checkpoint_accepted" or "prerequisite_bound" or "dependency_satisfied" or "effective_correction") == true)) yield break;
+                        "prerequisite_bound" or "dependency_satisfied" or "effective_correction") == true ||
+                    change.Signals is { } signals && signals.Contains("checkpoint_accepted") && !signals.Contains("equivalent_read"))) yield break;
             var attempt = attempts[--index];
             if (attempt["requestId"]?.ToString() != call.RequestId ||
                 attempt["blockId"]?.ToString() != state.Construction?.Compact?.CurrentBlockId) yield break;
@@ -564,7 +570,7 @@ internal static class PlanningProgress
         }
     }
 
-    private static (HashSet<string> Evidence, HashSet<string> Behaviors, HashSet<string> Completed) Facts(PlanningSession state)
+    private static (HashSet<string> Evidence, HashSet<string> Behaviors, HashSet<string> Completed, Dictionary<string, string> Repeats) Facts(PlanningSession state)
     {
         var evidence = (state.Construction?.Compact?.Progress?.Evidence ?? []).ToHashSet(StringComparer.Ordinal);
         evidence.UnionWith(SuppliedOriginals(state));
@@ -600,7 +606,8 @@ internal static class PlanningProgress
         var openScopes = plan is not null && ReferenceEquals(plan, state.Construction?.Candidate?.Plan)
             ? state.Construction!.Candidate!.OpenScopes : state.Construction?.OpenScopes ?? [];
         var behavior = plan is null ? null : new Behavior(plan, openScopes);
-        var behaviors = behavior?.Facts() ?? [];
+        var repeats = plan is null ? [] : EquivalentReads(state, plan);
+        var behaviors = behavior?.Facts(repeats) ?? [];
         // ResumeStep has checked the owner, checkpoint, lexical visibility and
         // expected type. Count the resulting input once across cursor renames.
         if (state.Construction?.Compact is { ResumingStepId: { } id, CurrentStep: { } step } compact &&
@@ -618,7 +625,7 @@ internal static class PlanningProgress
         }
         var completed = (state.Construction?.Requirements ?? []).Where(requirement => requirement.Status == "closed")
             .Select(requirement => requirement.Id).ToHashSet(StringComparer.Ordinal);
-        return (evidence, behaviors, completed);
+        return (evidence, behaviors, completed, repeats);
     }
 
     private static IEnumerable<string> SuppliedOriginals(PlanningSession state)
@@ -672,6 +679,66 @@ internal static class PlanningProgress
             }
         }
     }
+    // A read is still a real invocation. An unchanged observation alone
+    // earns no additional progress. Keep exact source IDs here: two equal
+    // producers can denote different samples even under the same contract.
+    internal static Dictionary<string, string> EquivalentReads(PlanningSession state, TaskPlan plan)
+    {
+        var repeats = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (state.Construction?.Compact is not { } compact || state.Catalog is null ||
+            !plan.Root.Tasks.Where(t => t.Operation is not null).GroupBy(t => t.Operation).Any(g => g.Skip(1).Any()))
+            return repeats;
+
+        var contracts = PlanningCompactConstruction.RetainedContracts(state).ToLookup(TaskOperations.Id, StringComparer.Ordinal);
+        var reads = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        var owners = new Dictionary<string, PlanningConstructionCheckpoint>(StringComparer.Ordinal);
+        foreach (var checkpoint in state.Construction.Checkpoints)
+            foreach (var taskId in checkpoint.TaskIds)
+                if (checkpoint.InvalidatedTaskIds.Contains(taskId)) owners.Remove(taskId);
+                else owners[taskId] = checkpoint;
+        // Only compare within the same straight-line region. Unknown effects,
+        // nested control, group calls and cleanup never share its observations.
+        foreach (var task in plan.Root.Tasks)
+        {
+            if (task.Kind == "value") continue;
+            if (task is not { Kind: "operation", Operation: { } id } || !ReadOnly(id))
+            {
+                seen.Clear();
+                continue;
+            }
+            var owner = owners.GetValueOrDefault(task.Id);
+            var step = owner?.Step ?? compact.CurrentStep;
+            var block = step?.BlockId ?? compact.CurrentBlockId;
+            // The count of samples declared together belongs to the fragment.
+            // Compare subsequent individual decisions to its first observation,
+            // without treating the batch as a sequence of retry decisions.
+            var batch = owner?.TaskIds ?? state.Construction.Candidate?.TaskIds;
+            var individual = batch is not { Count: > 1 } || !batch.Contains(task.Id);
+            if (task.PreserveStep || compact.Blocks?.Any(b => b.Id == block && b.ExactSteps.HasValue) == true) continue;
+            var declaration = PlanningConstruction.Node(task, PlanningJsonContext.Default.PlanTask)!.AsObject();
+            declaration.Remove("id");
+            declaration.Remove("objective");
+            if (task.Inputs.Count > 1)
+                declaration["inputs"] = new JsonArray(declaration["inputs"]!.AsArray()
+                    .OrderBy(item => item!["name"]!.ToString(), StringComparer.Ordinal).Select(item => item!.DeepClone()).ToArray());
+            declaration["dependsOn"] = Strings(task.DependsOn.Order(StringComparer.Ordinal));
+            declaration["block"] = block;
+            declaration["requirements"] = Strings((owner?.RequirementIds ?? step?.RequirementIds ?? []).Order(StringComparer.Ordinal));
+            var key = Hash(declaration);
+            if (!seen.TryAdd(key, task.Id) && individual) repeats[task.Id] = seen[key];
+        }
+        return repeats;
+
+        bool ReadOnly(string id)
+        {
+            if (!reads.TryGetValue(id, out var read))
+                reads[id] = read = PlanningCompactConstruction.UniqueAllowedContract(state, contracts[id]) is
+                    { EffectKind: "read", Version.Length: > 0, ArtifactContract: null, Composition: null };
+            return read;
+        }
+    }
+
     private sealed class Behavior(TaskPlan plan, IEnumerable<string> openScopes)
     {
         private readonly TaskPlanSymbols _symbols = new(plan);
@@ -679,10 +746,11 @@ internal static class PlanningProgress
         private readonly Dictionary<string, string> _identities = new(StringComparer.Ordinal);
         private readonly HashSet<string> _visiting = new(StringComparer.Ordinal);
 
-        internal HashSet<string> Facts()
+        internal HashSet<string> Facts(Dictionary<string, string> repeats)
         {
             var facts = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var group in _symbols.Tasks.Values.Where(task => !TransparentSequence(task.Task) && Productive(task.Task))
+            foreach (var group in _symbols.Tasks.Values.Where(task => !repeats.ContainsKey(task.Task.Id) &&
+                !TransparentSequence(task.Task) && Productive(task.Task))
                 .GroupBy(task => TaskIdentity(task.Task.Id), StringComparer.Ordinal))
                 for (var occurrence = 0; occurrence < group.Count(); occurrence++)
                     facts.Add("task:" + group.Key + ":" + occurrence.ToString(System.Globalization.CultureInfo.InvariantCulture));

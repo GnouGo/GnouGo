@@ -39,6 +39,7 @@ internal static class PlanningRepairPatch
     {
         // Derived only for the initial presentation. Permissions are always hashed in full.
         internal TaskValue[]? Observations { get; init; }
+        internal bool OrderedText { get; init; }
     }
     internal static bool Active(PlanningSession state) => state.Plan is not null && state.RevisionScope.Count > 0 && (state.EditablePaths is not null || PlanningModelCalls.IsRepair(state));
     internal static bool Issued(JsonObject? schema) => schema?["properties"] is JsonObject properties &&
@@ -91,6 +92,7 @@ internal static class PlanningRepairPatch
         {
             if (path.EndsWith("/kind", StringComparison.Ordinal) && structuralSlots.Any(s => s.Kind == "task" && path == s.Location + "/kind")) continue;
             TaskValue[]? observations = null;
+            var orderedText = false;
             var kind = "value"; var schema = PlanningSchemas.Ref("value"); var actions = new List<string>();
             var site = FindSite(index, path);
             if (explicitRevision)
@@ -108,7 +110,7 @@ internal static class PlanningRepairPatch
                         _ => schema
                     };
                 if (site is not null && symbols.Values.ContainsKey(path))
-                    schema = TypedValue(path, out observations) ?? schema;
+                    schema = TypedValue(path, out observations, out orderedText) ?? schema;
                 // Restrict the pending finding in both the issued schema and the
                 // recomputed authority. A separate explicit revision keeps its own scope.
                 var strengthenOnly = path.Split('/') is ["", "tasks", var assertion, "requires"] &&
@@ -156,7 +158,7 @@ internal static class PlanningRepairPatch
                 {
                     actions.Add("replace");
                     if (plan.Root.Outputs.Any(o => path == "/root/outputs/" + o.Name))
-                        schema = TypedValue(path, out _) ?? schema;
+                        schema = TypedValue(path, out _, out _) ?? schema;
                     if (path.Split('/') is ["", "tasks", var id, "inputs", var name] && symbols.Tasks.TryGetValue(id, out var task))
                     {
                         var contracts = state.Catalog!.Capabilities.Where(c => TaskOperations.Id(c) == task.Task.Operation).ToArray();
@@ -220,7 +222,7 @@ internal static class PlanningRepairPatch
                 schema = PlanningSchemas.Ref(PlanningConditionGroups.Definition);
             }
             slots.Add(new("s" + slots.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), path, kind, schema, actions.ToArray())
-                { Observations = observations });
+                { Observations = observations, OrderedText = orderedText });
         }
         foreach (var slot in structuralSlots)
         {
@@ -231,9 +233,10 @@ internal static class PlanningRepairPatch
         }
         return slots.Select((s, i) => s with { Id = "s" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToArray();
 
-        JsonObject? TypedValue(string location, out TaskValue[]? observations)
+        JsonObject? TypedValue(string location, out TaskValue[]? observations, out bool orderedText)
         {
             observations = null;
+            orderedText = false;
             // Only accepted interfaces and exact inspected operation contracts establish
             // result types. References and nested composition retain semantic validation;
             // the model's current producer declarations do not authorize guessed types.
@@ -252,11 +255,15 @@ internal static class PlanningRepairPatch
             if (contracts.Length != 1) return null;
             var ports = TaskOperations.Describe(contracts[0]).Inputs.Where(p => location == "/tasks/" + consumer.Id + "/inputs/" + p.Name).ToArray();
             if (ports.Length != 1 || ports[0].Path.Count == 0) return null;
-            // Only project a direct read-to-read replacement. Never guess a
-            // binding from the type alone or silently truncate the source set.
+            // Only shorten the first presentation. Keep original authority
+            // and expose all compatible, visible observations or fall back.
+            var current = symbols.Values[location].Value;
+            var text = ports[0].Schema["type"]?.ToString() == "string";
             if (state.RevisionScope.Count == 1 && state.EditablePaths is [_] &&
                 state.Construction is { Candidate: not null, Evidence: not { Count: > 0 } } &&
-                PlanningSessionCreation.CompactWire(state) && symbols.Values[location].Value.Kind == "output" &&
+                PlanningSessionCreation.CompactWire(state) &&
+                (current.Kind == "output" || text && current is { Kind: "string_operation", Text: "concat" } &&
+                    current.Items.Any(v => v.Kind == "output") && current.Items.All(v => v.Kind is "output" or "string")) &&
                 contracts[0] is { StepType: "mcp.call", EffectKind: "read", ArtifactContract: null } &&
                 PlanningCompactConstruction.FindContract(state, consumer.Operation!) is not null &&
                 sources.TryGetValue(location, out var visible))
@@ -265,7 +272,11 @@ internal static class PlanningRepairPatch
                     symbols.Tasks.TryGetValue(id, out var site) && site.Task.Operation is { } op &&
                     PlanningCompactConstruction.FindContract(state, op) is { EffectKind: "read", ArtifactContract: null } &&
                     PlanningContractCompatibility.Fits(s.Schema, ports[0].Schema)).Select(s => s.Value).Take(9).ToArray();
-                if (alternatives.Length is > 1 and <= 8) observations = alternatives;
+                if (alternatives.Length is > 0 and <= 8 && (text || alternatives.Length > 1))
+                {
+                    observations = alternatives;
+                    orderedText = text;
+                }
             }
             return PlanningBindingSchemas.ForOperation(contracts[0], ports[0], definitions, constrainResult: true);
         }
@@ -301,7 +312,15 @@ internal static class PlanningRepairPatch
         JsonObject Payload(Slot slot)
         {
             if (slot.Observations is { } values)
-                return new JsonObject { ["anyOf"] = new JsonArray(values.Select(v => (JsonNode)Exact(v)).ToArray()) };
+            {
+                var references = new JsonArray(values.Select(v => (JsonNode)Exact(v)).ToArray());
+                if (!slot.OrderedText) return new JsonObject { ["anyOf"] = references };
+                definitions["visibleObservation"] = new JsonObject { ["anyOf"] = references };
+                definitions["orderedObservation"] = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string_operation")),
+                    ("text", PlanningSchemas.Enum("concat")),
+                    ("items", PlanningBindingSchemas.OrderedText(new JsonArray(PlanningSchemas.Ref("visibleObservation")), 2)));
+                return new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Ref("visibleObservation"), PlanningSchemas.Ref("orderedObservation")) };
+            }
             if (!recorded || slot.ValueSchema["$ref"]?.ToString() != "#/$defs/value" ||
                 slot.Location.Split('/') is not ["", "tasks", _, "outputs", "result"]) return slot.ValueSchema.DeepClone().AsObject();
             var expression = state.Plan!.Root.Tasks[0].Outputs[0].Value.Kind;
@@ -412,6 +431,10 @@ internal static class PlanningRepairPatch
         {
             if (!slots.TryGetValue(edit.Slot, out var slot) || !slot.Actions.Contains(edit.Action, StringComparer.Ordinal))
                 throw new PlanningResponseException([new("REVISION_SCOPE_CHANGED", "/patch/edits", "Only issued typed repair slots and actions are permitted.")]);
+            if (slot.OrderedText && RequestContext(request)["repair"]?["observations"] is JsonArray &&
+                edit.Value?["kind"]?.ToString() == "string_operation" &&
+                !edit.Value["items"]!.AsArray().Any(item => item?["kind"]?.ToString() == "output"))
+                throw new PlanningResponseException([new("REVISION_SCOPE_CHANGED", slot.Location, "Keep a visible observation in the expression.")]);
             var previous = selected.FindIndex(s => s.Id == slot.Id || s.Location.StartsWith(slot.Location + "/", StringComparison.Ordinal) || slot.Location.StartsWith(s.Location + "/", StringComparison.Ordinal));
             if (previous >= 0)
                 throw new PlanningResponseException([new("REVISION_SCOPE_CHANGED", slot.Location,

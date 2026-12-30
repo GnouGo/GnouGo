@@ -81,6 +81,7 @@ public sealed partial class HybridWorkflowPlanner
                     .SelectMany(c => c?["targets"] as JsonArray ?? []).Select(id => id!.ToString()).Distinct(StringComparer.Ordinal).ToArray();
                 reviewed.Remove("priorConcerns");
                 var projection = PlanningBusinessProjection.Build(state, global, offset, end - offset, prior, targets, symbols);
+                if (reviewed["readFlow"] is not null) AddLinks(projection);
                 if (!JsonNode.DeepEquals(reviewed, projection)) continue;
             }
             // The previous measured span is a packing hint only. Allow
@@ -95,15 +96,10 @@ public sealed partial class HybridWorkflowPlanner
         for (var take = batch; ; take = Math.Max(1, take / 2))
         {
             var context = PlanningBusinessProjection.Build(state, global, offset, take, prior, outstanding, symbols);
-            // The whole unpaged read plan is visible. Add a reverse index only
-            // when the complete issued request fits. Prior receipts and pending
-            // reviews keep their own frozen contexts.
-            if (global && PlanningSessionCreation.CompactWire(state) && context["verification"] is null &&
-                candidate.Plan is { Root: { Tasks.Count: > 0, Always.Count: 0, Outputs.Count: > 0 }, Groups.Count: 0, Choices.Count: 0 } plan &&
-                context["actions"] is JsonArray reads && reads.Count == plan.Root.Tasks.Count &&
-                reads.All(a => a?["kind"]?.ToString() == "operation" && a["effect"]?.ToString() == "read"))
+            // Index only the consumers actually shown. The full expressions,
+            // scopes, conditions and linked coverage still govern review.
+            if (PlanningSessionCreation.CompactWire(state) && AddLinks(context))
             {
-                context["readFlow"] = PlanningBusinessProjection.ReadFlow(plan, includeOrder: true);
                 var linked = ReviewRequest(state, global, context);
                 var wire = PlanningModelCalls.PrepareRequest(state, purpose, linked.Request.Prompt, linked.Request.StructuredOutputSchema!.AsObject());
                 if (ModelRequestAdmission.EstimateTokens(wire) <= limit) return linked;
@@ -116,6 +112,14 @@ public sealed partial class HybridWorkflowPlanner
             var prepared = PlanningModelCalls.PrepareRequest(state, purpose, request.Prompt, request.StructuredOutputSchema!.AsObject());
             if (ModelRequestAdmission.EstimateTokens(prepared) <= limit) return proposal;
             take = Math.Min(take, context["actions"]!.AsArray().Count);
+        }
+
+        bool AddLinks(JsonObject projection)
+        {
+            if (projection["actions"] is not JsonArray actions || !actions.Any(a => a?["effect"]?.ToString() == "read")) return false;
+            var visible = actions.Select(a => symbols.Tasks[a!["id"]!.ToString()].Task).ToArray();
+            projection["readFlow"] = PlanningBusinessProjection.ReadFlow(candidate.Plan, true, visible);
+            return true;
         }
     }
 
@@ -177,7 +181,7 @@ public sealed partial class HybridWorkflowPlanner
             instructions += $"\nPositions run from 1 through {total} inclusive. The initial literal is the left operand in position 1. It exists before the operation executes. A position variable can be evaluated at its fixed position. Compare the observed operands to the rule at each assigned position. Give the factual comparison first, then your verdict.";
         }
         if (context["readFlow"] is not null)
-            instructions = "First state what the original requires observing and returning. Match EACH requested read to a distinct actual action when required. An intermediate observation renamed as the answer cannot replace a missing lookup. Compare the contract meaning of the source port in readFlow.returnLinks with the requested result. Trace argumentLinks. Compare the actual prefix (before the source), suffix (after it) or unchanged binding with the exact original order. Use needs_change for missing or duplicate work, wrong order or meaning. Give a brief factual comparison.\n" + instructions;
+            instructions = "Trace readFlow.argumentLinks for visible consumers. Check each observation against its original arguments, guards, contract meaning and required multiplicity. operand is the one-based concatenation position. Compare literal order and actual caller returnLinks. An intermediate value renamed as the answer cannot replace a missing action. Judge only the assigned scope or span until final composition.\n" + instructions;
         if (context["claims"]?["completeBlock"]?.GetValue<bool>() == true)
             instructions += "\nThe candidate claims this entire business block is complete. Trace each of its success criteria on the applicable paths. " +
                 "Use needs_change when a required effect or caller return belonging to this block is deferred to an open scope. " +

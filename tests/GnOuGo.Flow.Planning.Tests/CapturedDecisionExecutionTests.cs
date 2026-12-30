@@ -196,6 +196,7 @@ public sealed class CapturedDecisionExecutionTests
                 var offered = properties[field]!["anyOf"]![0]!["enum"]!.AsArray();
                 if (numbered)
                 {
+                    Assert.True(JsonNode.DeepEquals(offered, page["countReferences"]));
                     var parts = page["fragmentsV1"]!.AsArray();
                     Assert.Equal(source, string.Concat(parts.Select(row => row![1]!.ToString())));
                     Assert.Equal(expected, offered.Select(option =>
@@ -219,6 +220,7 @@ public sealed class CapturedDecisionExecutionTests
             }
         };
         state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+        Assert.Empty(state.Diagnostics);
         Assert.Null(PlanningCompactConstruction.CurrentBlock(state));
     }
 

@@ -71,13 +71,22 @@ call uses its actual issued schema, source version, evidence map and receipt.
   A binding omits fixed null fields for groups and scope closure. Group and
   close choices remain explicit when available. Inspecting an MCP contract
   opens the binding menu before argument authoring.
-* A small discovery page can show two to four read-only MCP contracts
-  together, including their descriptions and typed inputs and outputs.
-  Each must have one to four inputs and outputs and no composition or artifact
-  contract. With no imports the decision asks for the first missing read.
-  With imports it asks for their consumer. The model selects the operation
-  by name. Binding checks the issued directory and interface snapshot against
-  the current catalog and permissions. Navigation retains the wider choices.
+* A discovery page can shortlist up to eight read interfaces even when
+  other capabilities write or require complex arguments. Each shortlisted
+  read has one to four inputs and outputs, with no composition or artifact
+  contract. Larger directories use the existing relevance ranking. Binding
+  checks the exact directory, version, interface and permissions again.
+  Navigation retains access to the full catalog.
+* An initial selection can name a chain in dependency order. For a single
+  open root obligation without caller inputs, eligible reads each have one
+  required argument and one required string result. The first takes a scalar
+  literal. Later arguments use the preceding observation, optionally with
+  other earlier results and literal strings. The issued `bindings` object
+  names tasks in advance. The host checks each contract and restores the
+  normal operation tasks. This draft cannot close the block or export a
+  result. It still needs compilation, a delivery decision and review.
+  The captured contribution size, strict schema and full input limits apply.
+  More complex selections use ordinary drafting.
 * A focused operation contribution can supply an objective and typed
   `arguments`. The host checks the issued operation ID, version, contract
   hash, step, scope and accepted plan hash before assigning the task ID and
@@ -87,13 +96,12 @@ call uses its actual issued schema, source version, evidence map and receipt.
   For a small read catalog, the argument page displays the immediate read
   ports separately from deferred public delivery. A single imported
   required string output and one editable required string input on a read
-  allow a smaller first offer. The model supplies nullable `prefix` and
-  `suffix` literals. Two nulls preserve the exact output reference. The host
-  inserts that reference between the supplied nonempty strings in a normal
-  ordered `concat`. White space is significant. The first offer uses the
-  observation once. An evidence request reopens the ordinary expression
-  grammar for repeated uses. Earlier direct and ordered decisions retain
-  their original format. Normalization requires
+  allow a smaller first offer. The argument is an ordered list of up to
+  eight output references and nonempty string literals. A single reference
+  passes through. Multiple items form one ordinary `concat`. White space and
+  repeated references are significant. Recovery accepts the previously
+  issued `prefix` and `suffix` pair as well as direct and composite TaskValue
+  decisions. Normalization requires
   the actual reference and rejects a literal-only expression. For an `observedArgument` the host
   also checks the producer contract in the issued interface against the
   current allowed operation, version and hash before expanding the
@@ -133,22 +141,29 @@ call uses its actual issued schema, source version, evidence map and receipt.
   `plannedReads` associates each available operation with the task IDs
   that actually use it. A repeated operation retains all its invocations.
   The host rechecks this mapping when resolving a selection.
-* For a flat read-only plan, `readFlow` indexes actual output references
+  On a chain, `availableResults` identifies reusable return ports and
+  equivalent invocations. Further discovery requires a reason. The reason
+  stays in the decision record and grants no additional authority.
+* For visible actions in local and global reviews, including mixed plans
+  and nested scopes, `readFlow` indexes actual output references
   in arguments and public results. A matching type, an ordering dependency
   or a literal that names a task creates no link. The ordered expressions
   and guards remain authoritative. The host checks the offered links again
-  when consuming a return decision. The complete global review includes
-  this index if it fits alongside all evidence. The review uses the same
+  when consuming a return decision. The review includes this index when
+  it fits alongside the full evidence and shows each referenced operand's
+  position in flat text concatenations. The review uses the same
   task aliases throughout and asks for a factual comparison before the
   verdict. For a direct read or simple string composition the review
   derives the unchanged binding or surrounding literals from the actual
   ordered TaskValue operands. The frozen review context remains bound to that
   candidate. Paged reviews keep the ordinary span and composition rules.
-* When review grants replacement of one existing read input bound to an
-  output, the compiler's repair sources can offer two to eight visible,
-  compatible observations. Their task objectives, ports and evidence
-  addresses accompany the current value. The issued schema limits this
-  first replacement to those references. An independent fixed sibling
+* When review grants replacement of one observed read argument, the
+  compiler can offer up to eight visible, compatible observations and
+  their evidence addresses. For a string, even one visible observation can
+  support a change in concatenation order. A factored definition limits
+  the first replacement to a reference or an ordered expression using
+  at least one such reference. Other types require at least two alternatives
+  for a focused choice. An independent fixed sibling
   retains its value and requiredness, with a directory for its constraints.
   Coupled schemas keep their full constraints. Wider sets, other expression
   shapes and evidence follow-ups retain the ordinary grammar. The authority
@@ -202,6 +217,31 @@ with the same ID and source coordinates. It restores the text and the
 descriptor versions when replaying the issued request. Reading evidence
 reopens the wider grammar. The authority hash always covers the original
 slots. Changing a displayed neighbor requires its own authorized slot.
+
+### Reuse and progress
+
+The progress index keeps accepted contributions separate from original
+requirements, current coverage, unbound caller returns and review. A new
+observation may advance a partial implementation without closing anything.
+Only review can establish coverage. Execution is recorded separately.
+
+For a new individual read in a straight-line root region, the progress
+comparison retains the allowed versioned contract, named arguments sorted
+by name, exact source identities and ports, dependencies, guards, block
+and requirements. A matching observation alone cannot reset the stall
+counter. Its checkpoint remains visible and the invocation stays in the
+plan. Such checkpoints do not interrupt cycle detection. Unknown effects,
+writes and control boundaries invalidate the comparison. Recorded tasks,
+explicit counts and co-authored batches retain their multiplicity. For a
+fresh sample use an explicit prerequisite or the distinct original
+obligation. This conservative comparison supplies no runtime caching.
+
+New strict bound sessions capture `boundCompactOutput`. With reasoning
+disabled, short decisions use the lower of their captured phase allowance
+and a schema-derived output limit. The calculation resolves the issued
+action envelope and local definitions during replay. Existing captures,
+general drafts and reasoning retain their original allowances. The full
+input, transport, financial and required-review checks still run.
 
 ## Authoring from an active business block
 

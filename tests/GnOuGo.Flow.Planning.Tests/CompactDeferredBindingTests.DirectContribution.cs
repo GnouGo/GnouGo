@@ -117,6 +117,22 @@ public sealed partial class CompactDeferredBindingTests
     }
 
     [Fact]
+    public void VisibleReviewLinksPreserveRepeatedUsesAcrossNestedScopesAndOrder()
+    {
+        var port = new TaskValue { Kind = "output", Source = "earlier", Port = "data" };
+        var join = new TaskValue { Kind = "string_operation", Text = "concat",
+            Items = [port, new() { Kind = "string", Text = "-" }, port] };
+        var plan = new TaskPlan { Root = new() { Tasks = [new() { Id = "earlier", Operation = "lookup" },
+            new() { Id = "choice", Kind = "conditional", Body = new() { Tasks = [
+                new() { Id = "later", Operation = "consume", Inputs = [new("key", join)] }] } }] } };
+        var flow = PlanningBusinessProjection.ReadFlow(plan, true, [plan.Root.Tasks[1].Body!.Tasks[0]]);
+        Assert.Equal(1, flow["invocations"]!.GetValue<int>());
+        Assert.Equal([1, 3], flow["argumentLinks"]!.AsArray().Select(x => x!["operand"]!.GetValue<int>()));
+        Assert.All(flow["argumentLinks"]!.AsArray(), link => Assert.Equal("earlier", link!["source"]!.ToString()));
+        Assert.Empty(flow["returnLinks"]!.AsArray());
+    }
+
+    [Fact]
     public async Task DirectRootCleanupKeepsTheBlockOpenForOtherInspectedOperations()
     {
         var (state, runtime) = Ready(false);

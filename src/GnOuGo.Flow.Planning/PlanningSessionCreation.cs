@@ -45,7 +45,11 @@ internal static class PlanningSessionCreation
                 Draft = { Reasoning = state.Request.Generation.Reasoning, OutputTokens = state.Construction.Limits.DraftOutputTokens },
                 Review = { Reasoning = state.Request.Generation.Reasoning, OutputTokens = state.Construction.Limits.ReviewOutputTokens }
             };
-        state.Construction.Limits.PhasePolicy = PlanningConstructionPhasePolicies.Capture(state.Request, policy);
+        var captured = PlanningConstructionPhasePolicies.Capture(state.Request, policy);
+        if (CompactWire(state) && !PlanningTokenThresholds.Advisory(state.Request))
+            foreach (var phase in new[] { captured.Navigation, captured.Draft, captured.Review })
+                phase.BoundCompactOutput = true;
+        state.Construction.Limits.PhasePolicy = captured;
         options["construction_limits"] = System.Text.Json.JsonSerializer.SerializeToNode(
             state.Construction.Limits, PlanningJsonContext.Default.PlanningConstructionOptions);
         if (state.Request.Baseline is { } baseline) state.Plan = PlanningConstruction.Clone(baseline);

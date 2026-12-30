@@ -29,6 +29,8 @@ public sealed class PlanningConstructionPhasePolicy
 
 public sealed class PlanningPhaseSettings
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool BoundCompactOutput { get; set; }
     public int TargetInputTokens { get; set; }
     public int MaxInputTokens { get; set; }
     public string Reasoning { get; set; } = "medium";
@@ -101,12 +103,40 @@ public static class PlanningConstructionPhasePolicies
         return selected;
     }
 
+    // Resolve from both the ordinary schema and the issued action envelope.
+    // The full phase allowance stays reserved for unconstrained drafts and
+    // reasoning. Older captures keep their allocation on recovery.
+    private static int Allocation(PlanningPhaseSettings phase, JsonNode? schema)
+    {
+        if (!phase.BoundCompactOutput || phase.Reasoning != "none" || schema?["properties"] is not JsonObject fields)
+            return phase.OutputTokens;
+        JsonObject? Branch(string field)
+        {
+            var member = fields[field] ?? (fields["choiceV1"]?["anyOf"] as JsonArray ?? [])
+                .Select(c => c?["properties"]?[field]).FirstOrDefault(c => c is not null);
+            if (member?["$ref"]?.ToString() is { } reference && reference.StartsWith("#/$defs/", StringComparison.Ordinal))
+                member = schema["$defs"]?[reference[8..]];
+            return member?["properties"] as JsonObject ?? (member?["anyOf"] as JsonArray)?
+                .Select(c => c?["properties"]).OfType<JsonObject>().FirstOrDefault();
+        }
+        var step = Branch("step");
+        var extension = Branch("extension");
+        var bound = step?["returnValue"] is not null ? 512 :
+            (step ?? extension)?["operations"]?["maxItems"] is JsonValue count && count.TryGetValue<int>(out var n) &&
+                n is > 0 and <= 32 ? 512 + 96 * n :
+            extension?["bindings"] is not null || extension?["arguments"] is not null ? 2048 :
+            Branch("binding")?["operationIds"]?["maxItems"] is not null ? 1024 :
+            Branch("intent")?["singleBlock"]?["properties"]?["outputs"] is not null ? 1024 :
+            fields["decision"] is not null ? 1536 : phase.OutputTokens;
+        return Math.Min(bound, phase.OutputTokens);
+    }
+
     public static LLMRequest Apply(LLMRequest request, PlanningRequest planning, string purpose)
     {
         var explicitlyDisabled = request.DisableTransportRetries;
         var phase = Resolve(planning, purpose);
         // The phase reservation replaces a caller's legacy default, before hashing or dispatch.
-        request.MaxTokens = phase.OutputTokens;
+        request.MaxTokens = Allocation(phase, request.StructuredOutputSchema);
         return PlanningTransportPolicies.Apply(PlanningGenerationPolicy.Apply(request, new()
         {
             MaxInputTokensPerRequest = phase.MaxInputTokens, MaxOutputTokens = phase.OutputTokens, Reasoning = phase.Reasoning
@@ -117,7 +147,7 @@ public static class PlanningConstructionPhasePolicies
     {
         PlanningTransportPolicies.ValidateIssued(request, planning);
         var phase = Resolve(planning, request.StructuredOutputSchema?["title"]?.ToString() ?? "");
-        if (request.Reasoning != phase.Reasoning || request.MaxTokens != phase.OutputTokens ||
+        if (request.Reasoning != phase.Reasoning || request.MaxTokens != Allocation(phase, request.StructuredOutputSchema) ||
             !request.RequireOutputTokenLimit || PlanningTransportPolicies.Read(planning) is null && !request.DisableTransportRetries)
             throw new PlanningConflictException("The issued request differs from its captured construction phase policy.");
     }

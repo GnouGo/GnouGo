@@ -83,7 +83,9 @@ internal static partial class PlanningCompactConstruction
                     ["type"] = "integer", ["enum"] = new JsonArray(sources.Select(s => (JsonNode)JsonValue.Create(s.Count)!).ToArray())
                 }) : hasTools ? PlanningSchemas.Type("null") :
                     new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Type("null"), PlanningSchemas.Integer(1, int.MaxValue)) };
-            block = PlanningSchemas.Object(("outputs", Scalars()), (numbered ? "exactStepsFrom" : "exactSteps", count));
+            if (numbered) context["sources"]![0]!["countReferences"] = count["anyOf"]![0]!["enum"]!.DeepClone();
+            block = numbered ? PlanningSchemas.Object(("exactStepsFrom", count), ("outputs", Scalars())) :
+                PlanningSchemas.Object(("outputs", Scalars()), ("exactSteps", count));
         }
         var withInputs = PlanningSchemas.Object(("inputs", Scalars()), ("outputs", Scalars()));
         withInputs["properties"]!["inputs"]!["minItems"] = 1;
@@ -91,18 +93,18 @@ internal static partial class PlanningCompactConstruction
             PlanningSchemas.Object(("parameterizedBlock", withInputs)),
             PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
         var inputs = sources.Length == 1
-            ? "Classify singleNumber by its role in the original. A number identifying what to look up is an identifier. Use distinct_recorded_tasks only when the user explicitly requires that many actions and each must be recorded separately. Use index for ambiguity. "
+            ? "Classify singleNumber in the original. If it counts actions explicitly required as separate recorded steps, choose distinct_recorded_tasks. A lookup key is an identifier. A repetition without separate records is iterations. For ambiguity choose index. "
             : numbered
-            ? "Read fragmentsV1 in order as one original. Each row is [id, exact text]. For an explicit total of separately recorded actions, even one, set exactStepsFrom to the count@row giving that total. The recording requirement can appear later. Ignore starting positions. For data or no recorded task count choose null. "
+            ? "Read fragmentsV1 together as one original. Each row is [id, exact text]. Check whether each requested action must be a distinct task. If so, select the countReferences entry for the number of actions in exactStepsFrom, even for one action. Each entry is count@row. Equal numbers in other positions can have different roles. Use null when there is no explicit recorded count. "
             : sources.Length == 0
             ? "First identify any variable that the caller must supply. Choose parameterizedBlock for that input. Never replace it with an invented value. For external work use exactSteps=null. Use exactSteps only for an explicitly required count of distinct recorded tasks. Otherwise choose null. "
             : "When the user specifies how many actions to perform and requires each to be recorded, set exactSteps to that number. The recording requirement can appear elsewhere in the request. Select the total, never the starting position. Otherwise set exactSteps to null. A supplied identifier or amount is fixed data. ";
         return Request(inputs + """
-            Choose singleBlock for one self-contained business result with no runtime inputs, including many steps and restrictions on how to achieve that result. The host retains the complete original as objective and acceptance criteria.
+            Choose singleBlock for one result when the original supplies all inputs. Many steps, intermediate values and restrictions can serve one result. The host retains the complete original as objective and acceptance criteria.
             Data volumes, result counts, limits, amounts, identifiers, dates, positions and loop iterations are never task counts. Retain them in the objective. For a count outside this menu or an ambiguous obligation use index.
-            Use parameterizedBlock for required scalar parameters that the caller supplies at runtime. A requested input without a fixed value must be declared. Never request an input for information already given, an iteration index, a task count, a constant or an intermediate result.
+            Use parameterizedBlock only for required scalar inputs that the caller must supply later. Declare each one. An iteration index, a task count, a constant and a computed result are internal.
             Outputs are required named caller returns. Preserve exact names and scalar types. Delivery through a file or external effect needs no duplicate return.
-            Constants and intermediate results are never caller inputs. Choose index to group independent obligations, classify crosscutting constraints, specify optional, nullable, structured, defaulted or constrained interfaces, or clarify missing facts. No tasks or implementation here.
+            Choose index to group independent obligations, classify crosscutting constraints, specify optional, nullable, structured, defaulted or constrained interfaces, or clarify missing facts. No tasks or implementation here.
             """, context, PlanningSchemas.Object(("intent", new JsonObject { ["anyOf"] = choices })), IntentPurpose);
     }
 

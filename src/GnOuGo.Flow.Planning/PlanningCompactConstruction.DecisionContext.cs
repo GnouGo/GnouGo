@@ -228,7 +228,7 @@ internal static partial class PlanningCompactConstruction
                     if (SelectedReadArgument(state, State(state).CurrentStep!, selected) is { } source)
                     {
                         compacted["observedArgument"] = PlanningJsonTransport.TaskPlanPart(PlanningConstruction.Node(source, PlanningJsonContext.Default.TaskValue));
-                        instructions = "The host inserts observedArgument. Set prefix to text placed before it, suffix to text appended after it. Use null for each absent part. For unchanged data set both to null. Use each observation once here. Never invent an observed value. For repeated uses or other transformations request schema evidence or reselect." + draftSuffix;
+                        instructions = "Give the argument value as an ordered list of observedArgument and literal strings to concatenate. For unchanged data supply just the reference in the list. Never invent an observed value. For other transformations request schema evidence or reselect." + draftSuffix;
                     }
                     else if (compacted["immediateReadPorts"] is not null)
                         instructions = "Draft this one read now if its own inputs are available. Describe only this read in objective. Bind its typed arguments from the original or selected inputs. The host keeps immediateReadPorts for subsequent steps. A later consumer does not require reselection. Reselect for an earlier missing prerequisite. Preserve guards, permissions and cleanup." + draftSuffix;

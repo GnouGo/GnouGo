@@ -290,6 +290,9 @@ internal static partial class PlanningCompactConstruction
         // Originals, criteria and accepted contribution descriptions already have
         // canonical presentation/evidence. Index them without copying their text,
         // schemas, technical scopes or operation identities into another view.
+        var contributions = state.Construction!.Checkpoints.Where(c => c.InvalidatedTaskIds.Count == 0 && c.TaskIds.Count > 0)
+            .SelectMany(c => c.RequirementIds).ToHashSet(StringComparer.Ordinal);
+        var remaining = facts.RequirementIds.ToHashSet(StringComparer.Ordinal);
         var view = new JsonObject
         {
             ["expectedResultCount"] = originals.Count,
@@ -322,6 +325,16 @@ internal static partial class PlanningCompactConstruction
             ["globalReview"] = "required", ["globalReviewCurrent"] = HybridWorkflowPlanner.ConstructionArtifactReviewValid(state),
             ["executionObserved"] = false
         };
+        foreach (var item in view["expectedResults"]!.AsArray().OfType<JsonObject>())
+        {
+            var id = item["requirementId"]!.ToString();
+            if (contributions.Contains(id))
+                item["contribution"] = remaining.Contains(id) ? "partial_or_unreviewed" : "reviewed";
+            var prefix = "coverage:" + Uri.EscapeDataString(id) + ":";
+            var unmet = facts.Coverage.Count(c => c.Id.StartsWith(prefix, StringComparison.Ordinal) &&
+                c.Id.EndsWith(":operation", StringComparison.Ordinal) && c.Outcome == "violation");
+            if (unmet > 0) item["missingRequiredActions"] = unmet;
+        }
         var reviewedClaims = ReviewedDependencyClaims(state, facts);
         if (reviewedClaims.Count > 0) view["reviewedDependencyClaims"] = reviewedClaims;
         if (facts.ResultCount > facts.Results.Count)
