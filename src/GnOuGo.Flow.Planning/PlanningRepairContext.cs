@@ -251,12 +251,19 @@ internal static class PlanningRepairContext
             ["slots"] = new JsonArray(slots.Select(s => (JsonNode)new JsonObject { ["id"] = s.Id, ["location"] = s.Location, ["kind"] = s.Kind,
                 ["actions"] = new JsonArray(s.Actions.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()) }).ToArray()),
             ["tasks"] = taskNodes, ["scopes"] = scopeNodes,
-            ["contracts"] = PlanningCompactConstruction.RepairContractEvidence(state, selection),
+            ["contracts"] = PlanningCompactConstruction.RepairContractEvidence(state, selection,
+                slots is [{ Observations: not null } inputSlot] ? inputSlot.Location : null),
             ["inputs"] = PlanningJsonTransport.TaskPlanPart(JsonSerializer.SerializeToNode(state.Plan.Inputs.Where(i => inputs.Contains(i.Name)).ToList(), PlanningJsonContext.Default.ListTaskInput)),
             ["groups"] = new JsonArray(groups.Select(g => (JsonNode)new JsonObject { ["id"] = g.Id,
                 ["inputs"] = PlanningJsonTransport.TaskPlanPart(JsonSerializer.SerializeToNode(g.Inputs, PlanningJsonContext.Default.ListTaskInput)) }).ToArray()),
             ["choices"] = JsonSerializer.SerializeToNode(state.Plan.Choices.Where(c => choices.Contains(c.Id)).ToList(), PlanningJsonContext.Default.ListPlanningChoice)
         };
+        if (slots is [{ Observations: { } observations }])
+            result["observations"] = new JsonArray(observations.Select(value => (JsonNode)new JsonObject
+            {
+                ["source"] = value.Source, ["port"] = value.Port,
+                ["objective"] = symbols.Tasks[value.Source!].Task.Objective, ["evidence"] = "task:" + value.Source
+            }).ToArray());
         if (selection.IterationProducers.Count > 0)
             result["producers"] = new JsonArray(selection.IterationProducers.Order(StringComparer.Ordinal).Select(id =>
                 (JsonNode)new JsonObject { ["task"] = id, ["evidence"] = "task:" + id }).ToArray());

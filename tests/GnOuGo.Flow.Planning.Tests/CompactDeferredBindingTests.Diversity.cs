@@ -157,8 +157,96 @@ public sealed partial class CompactDeferredBindingTests
         TestContext.Current.TestOutputHelper!.WriteLine("VERIFIED " + JsonSerializer.Serialize(new { status = state.Status, verified = true }));
     }
 
-    // Nothing here receives a session, expected result, catalog or plan. The
-    // two ledgers contain only previous issued declarations and review data.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OneGrantedReadInputOffersOnlyVisibleCompatibleObservations(bool collection)
+    {
+        const string path = "/tasks/resolve/inputs/target";
+        var (state, _) = Ready(true, "Resolve the current record in the original locale.", true);
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var contract = Contract();
+        var consumer = Contract();
+        consumer.Id = consumer.Method = "resolve_key";
+        consumer.InputSchema["properties"]!["locale"] = JsonNode.Parse("""{"type":"string","enum":["fr","en"]}""");
+        consumer.InputSchema["required"]!.AsArray().Add("locale");
+        for (var index = 0; index < 96; index++)
+            consumer.InputSchema["properties"]!["locale"]!["enum"]!.AsArray().Add($"alternate_{index:D3}_" + new string('a', 72));
+        contract.OutputSchema = JsonNode.Parse("""
+            {"type":"object","properties":{"key":{"type":"string"},"score":{"type":"integer"}},
+             "required":["key","score"],"additionalProperties":false}
+            """)!.AsObject();
+        if (collection)
+        {
+            var keys = JsonNode.Parse("""{"type":"array","items":{"type":"string"}}""")!;
+            contract.OutputSchema["properties"]!["key"] = keys;
+            consumer.InputSchema["properties"]!["target"] = keys.DeepClone();
+        }
+        state.Catalog!.Capabilities.AddRange([contract, consumer]);
+        PlanTask Read(string id, string objective) => new()
+        {
+            Id = id, Kind = "operation", Operation = TaskOperations.Describe(contract).Id, Objective = objective,
+            Inputs = [new("target", new() { Kind = "string", Text = id })]
+        };
+        var plan = new TaskPlan();
+        plan.Root.Tasks = [Read("past", "Read archived key."), Read("current", "Read active key."),
+            Read("resolve", "Resolve the active key."), Read("later", "Read downstream key.")];
+        plan.Root.Tasks[2].Operation = TaskOperations.Describe(consumer).Id;
+        plan.Root.Tasks[2].Inputs.Add(new("locale", new() { Kind = "string", Text = "fr" }));
+        plan.Root.Tasks[2].Inputs[0] = new("target", new() { Kind = "output", Source = "past", Port = "key" });
+        var hash = PlanningConstruction.Hash(plan);
+        state.Diagnostics = [new("CONSTRUCTION_BUSINESS_REVIEW", path, "The resolution uses the archived key.")];
+        state.Construction!.Candidate = new()
+        {
+            Plan = plan, Hash = hash, AuthorizedPaths = [path, "/tasks/resolve/inputs/locale"], TaskIds = ["resolve"],
+            Diagnostics = state.Diagnostics,
+            Reviews = [new JsonObject { ["candidateHash"] = hash, ["pendingRepairPaths"] = new JsonArray(path) }]
+        };
+        var (authority, _, unsupported) = HybridWorkflowPlanner.ScopedRepairAuthority(state, state.Construction.Candidate);
+        Assert.Empty(unsupported);
+        Assert.Equal(path, Assert.Single(authority.EditablePaths!));
+        var request = PlanningConstruction.RepairRequest(state, authority);
+        var issued = PlanningModelCalls.PrepareRequest(state, "replan", request.Prompt, request.StructuredOutputSchema!.AsObject());
+        var estimate = ModelRequestAdmission.EstimateTokens(issued);
+        TestContext.Current.TestOutputHelper!.WriteLine($"OBSERVATION collection={collection} input={estimate} schemaBytes={issued.StructuredOutputSchema!.ToJsonString().Length}");
+        Assert.Empty(PlanningContractValidation.ValidateSchema(issued.StructuredOutputSchema!, true));
+        var repair = PlanningRepairPatch.RequestContext(request)["repair"]!;
+        Assert.Equal(path, Assert.Single(repair["slots"]!.AsArray())!["location"]!.ToString());
+        Assert.Equal(new[] { "past", "current" }, repair["observations"]!.AsArray().Select(o => o!["source"]!.ToString()));
+        Assert.Contains("Read active key.", repair["observations"]!.ToJsonString());
+        Assert.Single(repair["contracts"]!.AsArray().SelectMany(c => c!["selectedInputs"]!.AsArray()));
+        Assert.DoesNotContain("alternate_", request.Prompt);
+        Assert.Contains("fixedSiblingDirectory", request.Prompt);
+        Assert.Contains("locale", repair["tasks"]!.ToJsonString());
+        Assert.InRange(estimate, 1, 5999);
+        var edit = new RepairEdit { Slot = "s0", Action = "replace", Value = JsonNode.Parse(
+            """{"kind":"output","source":"current","port":"key"}""") };
+        var patch = new RepairPatch { Edits = [edit] };
+        var corrected = PlanningRepairPatch.Apply(authority, patch, request);
+        Assert.Equal("current", corrected.Root.Tasks[2].Inputs[0].Value.Source);
+        corrected.Root.Tasks[2].Inputs[0] = plan.Root.Tasks[2].Inputs[0];
+        Assert.Equal(hash, PlanningConstruction.Hash(corrected));
+        Assert.Equal(hash, PlanningConstruction.Hash(authority.Plan));
+        edit.Value!["source"] = "later";
+        Assert.Throws<PlanningResponseException>(() => PlanningRepairPatch.Apply(authority, patch, request));
+        edit.Value["source"] = "current";
+        edit.Value["port"] = "score";
+        Assert.Throws<PlanningResponseException>(() => PlanningRepairPatch.Apply(authority, patch, request));
+        edit.Value["port"] = "key";
+        edit.Slot = "s1";
+        Assert.Throws<PlanningResponseException>(() => PlanningRepairPatch.Apply(authority, patch, request));
+        edit.Slot = "s0";
+        authority.Construction!.Evidence = new() { ["task:past"] = new JsonObject() };
+        Assert.Null(PlanningRepairContext.Build(authority)["observations"]);
+        Assert.True(PlanningRepairPatch.Verify(authority, request));
+        var stale = PlannerFixture.Clone(authority);
+        stale.Plan!.Root.Tasks[2].Inputs[1].Value.Text = "en";
+        Assert.Throws<PlanningConflictException>(() => PlanningRepairPatch.Apply(stale, patch, request));
+        stale = PlannerFixture.Clone(authority);
+        stale.Catalog!.Policy.DeniedCapabilityIds.Add(contract.Id);
+        Assert.Throws<PlanningConflictException>(() => PlanningRepairPatch.Apply(stale, patch, request));
+    }
+
     [Fact]
     public async Task FreshReadsComposeThroughOneExplicitRuntimeTransformation()
     {
@@ -267,6 +355,8 @@ public sealed partial class CompactDeferredBindingTests
                 var first = altered.Discovery.Pages.SelectMany(p => p.Capabilities).Single(c => c.Name == "m1");
                 first.Operation!.Inputs[0].Schema["type"] = "integer";
                 Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ResolveDiscoveryNames(altered, issued.Prompt, ["m1"]));
+                first.Operation.Inputs[0].Schema["type"] = "string";
+                Assert.Single(PlanningCompactConstruction.ResolveDiscoveryNames(altered, issued.Prompt, ["m1"]));
                 altered.Catalog!.Policy.DeniedCapabilityIds.Add(first.Id);
                 Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ResolveDiscoveryNames(altered, issued.Prompt, ["m1"]));
             }
@@ -290,6 +380,8 @@ public sealed partial class CompactDeferredBindingTests
         TestContext.Current.TestOutputHelper!.WriteLine($"COMPOSE calls={runtime.Calls.Count} max={maximum}");
     }
 
+    // Nothing here receives a session, expected result, catalog or plan. The
+    // two ledgers contain only previous issued declarations and review data.
     private sealed class ReaderAdapter
     {
         private readonly Random ids = new(803);

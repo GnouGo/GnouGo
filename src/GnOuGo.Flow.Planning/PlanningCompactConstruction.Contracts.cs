@@ -337,7 +337,7 @@ internal static partial class PlanningCompactConstruction
         }).ToArray());
     }
 
-    internal static JsonArray RepairContractEvidence(PlanningSession authority, PlanningRepairContext.Selection selected)
+    internal static JsonArray RepairContractEvidence(PlanningSession authority, PlanningRepairContext.Selection selected, string? inputPath = null)
     {
         var result = new JsonArray();
         foreach (var tasks in selected.Tasks.Select(id => selected.Symbols.Tasks[id].Task)
@@ -346,14 +346,16 @@ internal static partial class PlanningCompactConstruction
             if (FindContract(authority, tasks.Key) is not { } capability) continue;
             var operation = PlanningCapabilityArguments.Editable(capability);
             var identity = ContractIdentity(operation.Id, operation.Version);
-            var bound = tasks.SelectMany(task => task.Inputs).Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
+            var bound = tasks.SelectMany(task => task.Inputs.Where(input =>
+                inputPath is null || inputPath == "/tasks/" + task.Id + "/inputs/" + input.Name))
+                .Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
             var contract = new JsonObject
             {
                 ["id"] = operation.Id, ["version"] = operation.Version,
                 ["descriptionEvidence"] = "description:" + identity + ":0",
                 ["inputs"] = CompletePortDirectory(operation.Inputs.Where(port => bound.Contains(port.Name)), identity, "/input"),
                 ["selectedInputs"] = new JsonArray(operation.Inputs.Where(port => bound.Contains(port.Name)).Select(port =>
-                    (JsonNode)ExactSchemaView(capability, PortPointer("/input", port.Path))).ToArray()),
+                    (JsonNode)ExactSchemaView(capability, PortPointer("/input", port.Path), siblingsFixed: inputPath is not null)).ToArray()),
                 ["outputDirectory"] = "port-page:" + identity + ":/output:0"
             };
             if (PlanningSessionCreation.CompactWire(authority) && contract["selectedInputs"] is JsonArray { Count: > 1 })
@@ -392,7 +394,7 @@ internal static partial class PlanningCompactConstruction
         return original;
     }
 
-    private static PlanningCapability? FindContract(PlanningSession state, string operation, string? version = null) =>
+    internal static PlanningCapability? FindContract(PlanningSession state, string operation, string? version = null) =>
         UniqueAllowedContract(state, RetainedContracts(state).Where(c => TaskOperations.Id(c) == operation &&
             (version is null || c.Version == version)));
 
@@ -1040,7 +1042,7 @@ internal static partial class PlanningCompactConstruction
         // navigation excerpt is valid when its exact original remains addressable.
         => maximum < 14 ? "" : description[..OriginalPageLength(description, 0, maximumCharacters: maximum, maximumEscapedBytes: maximum + 12)];
 
-    private static JsonObject ExactSchemaView(PlanningCapability capability, string pointer)
+    private static JsonObject ExactSchemaView(PlanningCapability capability, string pointer, bool siblingsFixed = false)
     {
         var entries = PlanningSchemaReferences.Entries(capability).ToArray();
         var entry = entries.SingleOrDefault(e => e.Path == pointer);
@@ -1063,6 +1065,14 @@ internal static partial class PlanningCompactConstruction
             // unrelated sibling output trees already checked at runtime.
             if (pointer.StartsWith("/input/", StringComparison.Ordinal) && a.Schema["properties"] is JsonObject properties && a.Schema["required"] is JsonArray required)
             {
+                // A leaf repair cannot change the other values. Keep their
+                // names, requiredness and evidence directory. Coupled constraints
+                // still need the complete branch and reference closure.
+                if (siblingsFixed && !HasCoupledConstraints(a.Schema))
+                {
+                    view["fixedSiblingDirectory"] = "schema-page:" + ContractIdentity(operation.Id, operation.Version) + ":" + a.Path + ":0";
+                    return (JsonNode)view;
+                }
                 var siblings = new JsonObject();
                 var omitted = new List<string>();
                 foreach (var name in required.Select(n => n!.ToString()))
@@ -1088,7 +1098,8 @@ internal static partial class PlanningCompactConstruction
         {
             ["id"] = operation.Id, ["version"] = operation.Version, ["hash"] = ContractHash(capability), ["pointer"] = pointer,
             ["schema"] = entry.Schema!.DeepClone(), ["ancestors"] = ancestorViews, ["referenceClosure"] = closure,
-            ["view"] = "Exact selected original and ancestor constraints with required sibling branches; independent optional sibling descendants are explicitly omitted and addressable. References remain relative to the retained original root. Not a replacement contract."
+            ["view"] = siblingsFixed ? "Exact field and ancestor constraints. Independent siblings are fixed and available by directory. References use the original root." :
+                "Exact selected original and ancestor constraints with required sibling branches; independent optional sibling descendants are explicitly omitted and addressable. References remain relative to the retained original root. Not a replacement contract."
         };
         // A step may retrieve this row independently of its operation directory.
         // Required fields from the original schema include catalog-owned bindings.

@@ -35,7 +35,11 @@ internal static class PlanningRepairPatch
     internal const int CurrentVersion = 15;
     internal static int Version(PlanningSession state) => CurrentVersion;
     internal static JsonObject Template(PlanningSession state) => PlanningSchemas.TaskPlanGrammar(state);
-    internal sealed record Slot(string Id, string Location, string Kind, JsonObject ValueSchema, string[] Actions);
+    internal sealed record Slot(string Id, string Location, string Kind, JsonObject ValueSchema, string[] Actions)
+    {
+        // Derived only for the initial presentation. Permissions are always hashed in full.
+        internal TaskValue[]? Observations { get; init; }
+    }
     internal static bool Active(PlanningSession state) => state.Plan is not null && state.RevisionScope.Count > 0 && (state.EditablePaths is not null || PlanningModelCalls.IsRepair(state));
     internal static bool Issued(JsonObject? schema) => schema?["properties"] is JsonObject properties &&
         (properties.ContainsKey("patch") || properties[PlanningActionWire.Field]?["anyOf"] is JsonArray choices &&
@@ -86,6 +90,7 @@ internal static class PlanningRepairPatch
         foreach (var path in state.RevisionScope.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             if (path.EndsWith("/kind", StringComparison.Ordinal) && structuralSlots.Any(s => s.Kind == "task" && path == s.Location + "/kind")) continue;
+            TaskValue[]? observations = null;
             var kind = "value"; var schema = PlanningSchemas.Ref("value"); var actions = new List<string>();
             var site = FindSite(index, path);
             if (explicitRevision)
@@ -103,7 +108,7 @@ internal static class PlanningRepairPatch
                         _ => schema
                     };
                 if (site is not null && symbols.Values.ContainsKey(path))
-                    schema = TypedValue(path) ?? schema;
+                    schema = TypedValue(path, out observations) ?? schema;
                 // Restrict the pending finding in both the issued schema and the
                 // recomputed authority. A separate explicit revision keeps its own scope.
                 var strengthenOnly = path.Split('/') is ["", "tasks", var assertion, "requires"] &&
@@ -151,7 +156,7 @@ internal static class PlanningRepairPatch
                 {
                     actions.Add("replace");
                     if (plan.Root.Outputs.Any(o => path == "/root/outputs/" + o.Name))
-                        schema = TypedValue(path) ?? schema;
+                        schema = TypedValue(path, out _) ?? schema;
                     if (path.Split('/') is ["", "tasks", var id, "inputs", var name] && symbols.Tasks.TryGetValue(id, out var task))
                     {
                         var contracts = state.Catalog!.Capabilities.Where(c => TaskOperations.Id(c) == task.Task.Operation).ToArray();
@@ -214,7 +219,8 @@ internal static class PlanningRepairPatch
                 PlanningConditionGroups.AddDefinition(definitions);
                 schema = PlanningSchemas.Ref(PlanningConditionGroups.Definition);
             }
-            slots.Add(new("s" + slots.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), path, kind, schema, actions.ToArray()));
+            slots.Add(new("s" + slots.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), path, kind, schema, actions.ToArray())
+                { Observations = observations });
         }
         foreach (var slot in structuralSlots)
         {
@@ -225,8 +231,9 @@ internal static class PlanningRepairPatch
         }
         return slots.Select((s, i) => s with { Id = "s" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToArray();
 
-        JsonObject? TypedValue(string location)
+        JsonObject? TypedValue(string location, out TaskValue[]? observations)
         {
+            observations = null;
             // Only accepted interfaces and exact inspected operation contracts establish
             // result types. References and nested composition retain semantic validation;
             // the model's current producer declarations do not authorize guessed types.
@@ -245,6 +252,21 @@ internal static class PlanningRepairPatch
             if (contracts.Length != 1) return null;
             var ports = TaskOperations.Describe(contracts[0]).Inputs.Where(p => location == "/tasks/" + consumer.Id + "/inputs/" + p.Name).ToArray();
             if (ports.Length != 1 || ports[0].Path.Count == 0) return null;
+            // Only project a direct read-to-read replacement. Never guess a
+            // binding from the type alone or silently truncate the source set.
+            if (state.RevisionScope.Count == 1 && state.EditablePaths is [_] &&
+                state.Construction is { Candidate: not null, Evidence: not { Count: > 0 } } &&
+                PlanningSessionCreation.CompactWire(state) && symbols.Values[location].Value.Kind == "output" &&
+                contracts[0] is { StepType: "mcp.call", EffectKind: "read", ArtifactContract: null } &&
+                PlanningCompactConstruction.FindContract(state, consumer.Operation!) is not null &&
+                sources.TryGetValue(location, out var visible))
+            {
+                var alternatives = visible.Where(s => s.Value is { Kind: "output", Source: { } id, Port: not null } &&
+                    symbols.Tasks.TryGetValue(id, out var site) && site.Task.Operation is { } op &&
+                    PlanningCompactConstruction.FindContract(state, op) is { EffectKind: "read", ArtifactContract: null } &&
+                    PlanningContractCompatibility.Fits(s.Schema, ports[0].Schema)).Select(s => s.Value).Take(9).ToArray();
+                if (alternatives.Length is > 1 and <= 8) observations = alternatives;
+            }
             return PlanningBindingSchemas.ForOperation(contracts[0], ports[0], definitions, constrainResult: true);
         }
     }
@@ -278,6 +300,8 @@ internal static class PlanningRepairPatch
             construction.Evidence is not { Count: > 0 } && PlanningBusinessProjection.RecordedSequence(state.Plan!) is not null;
         JsonObject Payload(Slot slot)
         {
+            if (slot.Observations is { } values)
+                return new JsonObject { ["anyOf"] = new JsonArray(values.Select(v => (JsonNode)Exact(v)).ToArray()) };
             if (!recorded || slot.ValueSchema["$ref"]?.ToString() != "#/$defs/value" ||
                 slot.Location.Split('/') is not ["", "tasks", _, "outputs", "result"]) return slot.ValueSchema.DeepClone().AsObject();
             var expression = state.Plan!.Root.Tasks[0].Outputs[0].Value.Kind;
