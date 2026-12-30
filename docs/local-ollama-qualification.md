@@ -2,6 +2,10 @@
 
 ## Current evidence
 
+The [source selection and read review measurements](evidence/planner-convergence/mac-provenance.md)
+compare two count presentations on the same short request, check 500
+recorded operations at expanded capacity and revisit multi-tool plans.
+
 The [two-tool follow-up](evidence/planner-convergence/mac-composition.md)
 separates compiled plans from exact producer, transformation and return checks.
 The [generic contribution measurements](evidence/planner-convergence/mac-generic.md)

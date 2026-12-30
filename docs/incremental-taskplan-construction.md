@@ -9,14 +9,24 @@ call uses its actual issued schema, source version, evidence map and receipt.
 
 * When the entire original fits and a detailed follow-up is admissible,
   `singleBlock` can declare the required scalar returns and an explicit
-  count of individually recorded operations. For one to 32 distinct positive
-  integer literals the count menu contains every such value in source order.
-  With standalone candidates the model pairs `exactSteps` with an adjacent
-  verbatim `sourceQuote`. Both fields must be null for data quantities.
-  The host checks for a letter and the entire decimal token in the original
-  before normalizing the decision. Earlier integer and nested decisions remain replayable.
-  The check proves the citation exists. Review must still distinguish a
-  recorded-work obligation from a quoted data quantity.
+  count of individually recorded operations. The short form offers up to
+  32 occurrences of standalone positive integer literals. For one
+  candidate, `singleNumber` retains the exact spelling from the source.
+  The model classifies its `numberRole`. Only `distinct_recorded_tasks`
+  authorizes a count. With multiple distinct values, the model sees the
+  original prose and selects an integer or null from the issued
+  `exactSteps` enumeration.
+  If a value repeats, `exactStepsFrom` offers `count@row` references into
+  `fragmentsV1`. The intervening text stays together in exact passages.
+  The host checks the ordered source text, page identity,
+  version and continuation before resolving an occurrence. It retains the
+  original and the selected count in the same business block. Larger menus
+  and numeric-only pages with candidates use detailed indexing.
+  No short form asks the model to transcribe a quotation. A null choice
+  leaves the number in the objective without fixing the task count. The
+  model and the final review still have to distinguish quantities from
+  explicit obligations to record distinct work. Pending integer, nested and
+  adjacent `sourceQuote` declarations retain their issued rules.
   Quantities, limits, identifiers, dates and iterations stay in the objective.
   If external tools are already visible at intent and there is no standalone
   candidate, the short form offers only null. Discovery can happen later.
@@ -75,11 +85,19 @@ call uses its actual issued schema, source version, evidence map and receipt.
   On a single invocation the argument array is bounded by the required
   and total visible ports. The compiler still checks names and uniqueness.
   For a small read catalog, the argument page displays the immediate read
-  ports separately from deferred public delivery. A single imported required string output and one editable required string
-  input on a read allow a smaller first offer. It accepts the selected
-  reference directly or within an ordered, flat `concat` of two to eight
-  references and nonempty string literals. Normalization requires the actual reference
-  and rejects a literal-only expression. Schema evidence or reselection
+  ports separately from deferred public delivery. A single imported
+  required string output and one editable required string input on a read
+  allow a smaller first offer. The model supplies nullable `prefix` and
+  `suffix` literals. Two nulls preserve the exact output reference. The host
+  inserts that reference between the supplied nonempty strings in a normal
+  ordered `concat`. White space is significant. The first offer uses the
+  observation once. An evidence request reopens the ordinary expression
+  grammar for repeated uses. Earlier direct and ordered decisions retain
+  their original format. Normalization requires
+  the actual reference and rejects a literal-only expression. For an `observedArgument` the host
+  also checks the producer contract in the issued interface against the
+  current allowed operation, version and hash before expanding the
+  consumer. Schema evidence or reselection
   opens other expressions. The host never evaluates the read while planning.
   Selected result ports retain their source and exact port as a pair.
   A producer preview shows two ports and links to the remaining directory.
@@ -109,6 +127,23 @@ call uses its actual issued schema, source version, evidence map and receipt.
   fits, the same offer also lets the model choose `discover` with explicit
   visible ports as imports for another operation. The next decision still
   selects a consumer. Navigation reopens the full implementation choices.
+  Operation objectives can mention future work. The short read decision
+  shows executable bindings without those labels. The stored TaskPlan and
+  historical pending proposals retain their objectives. On a small menu,
+  `plannedReads` associates each available operation with the task IDs
+  that actually use it. A repeated operation retains all its invocations.
+  The host rechecks this mapping when resolving a selection.
+* For a flat read-only plan, `readFlow` indexes actual output references
+  in arguments and public results. A matching type, an ordering dependency
+  or a literal that names a task creates no link. The ordered expressions
+  and guards remain authoritative. The host checks the offered links again
+  when consuming a return decision. The complete global review includes
+  this index if it fits alongside all evidence. The review uses the same
+  task aliases throughout and asks for a factual comparison before the
+  verdict. For a direct read or simple string composition the review
+  derives the unchanged binding or surrounding literals from the actual
+  ordered TaskValue operands. The frozen review context remains bound to that
+  candidate. Paged reviews keep the ordinary span and composition rules.
 * When review grants replacement of one existing read input bound to an
   output, the compiler's repair sources can offer two to eight visible,
   compatible observations. Their task objectives, ports and evidence

@@ -10,6 +10,11 @@ a new revision. For example, use
 with a fresh results directory. Compare matched cases and identify projection
 probes separately from executed workflows.
 
+The [provenance follow-up](evidence/planner-convergence/mac-provenance.md)
+keeps the failed count presentation, expanded synthetic runs and independent
+producer-to-consumer checks separate. The previously used fixtures are
+regression controls, so they cannot establish first-use transfer.
+
 The [two-tool qualification](evidence/planner-convergence/mac-composition.md)
 reports a targeted follow-up with frozen contracts, an independent plan
 check and separate measurements of scoped input repair.
