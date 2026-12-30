@@ -307,7 +307,9 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Contains("previous grade", request.Prompt);
                 Assert.Contains("destination", request.Prompt);
                 Assert.Equal(3, view["readInterfaces"]!.AsArray().Count);
-                var operation = ++bindings == 1 ? "m1" : "m2";
+                if (++bindings == 1) Assert.Empty(view["selectedInputs"]!.AsArray());
+                else Assert.Equal("grade", Assert.Single(view["selectedInputs"]!.AsArray())!["port"]!.ToString());
+                var operation = bindings == 1 ? "m1" : "m2";
                 return Wire(request, new() { ["binding"] = new JsonObject { ["kind"] = "operation", ["operationIds"] = new JsonArray(operation) } });
             }
             if (phase == PlanningConstruction.GlobalPurpose) return Wire(request, BusinessReviewProtocolTests.Report("ok"));

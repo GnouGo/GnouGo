@@ -96,7 +96,7 @@ internal static partial class PlanningCompactConstruction
             PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
         var inputs = counts.Count == 0
             ? "First identify any variable that the caller must supply. Choose parameterizedBlock for that input. Never replace it with an invented value. For external work use exactSteps=null. "
-            : "Default exactSteps to null. To declare distinctTasks, cite a short verbatim sourceQuote containing that number and the explicit requirement for separately recorded actions. A number alone or a phrase naming data is insufficient. ";
+            : "A supplied identifier or amount is already known. Keep fixed values in singleBlock unless the caller must supply another input at runtime. Default exactSteps to null. To declare distinctTasks, cite a short verbatim sourceQuote containing that number and the explicit requirement for separately recorded actions. A number alone or a phrase naming data is insufficient. ";
         return Request(inputs + """
             Choose singleBlock for one self-contained business result with no runtime inputs, including many steps and restrictions on how to achieve that result. The host retains the complete original as objective and acceptance criteria.
             Use exactSteps only for an explicitly required count of distinct recorded tasks, including a single auditable step. Otherwise choose null. Data volumes, result counts, limits, amounts, identifiers, dates, positions and loop iterations are never task counts. Retain them in the objective. For a count outside this menu or an ambiguous obligation use index.
