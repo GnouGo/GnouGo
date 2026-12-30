@@ -348,6 +348,13 @@ public sealed partial class CompactDeferredBindingTests
             {
                 var submitted = emitted[0]!["value"]!;
                 var reference = unchanged ? submitted : submitted["items"]![prefix ? 1 : 0]!;
+                if (!unchanged)
+                {
+                    var affix = submitted["items"]![prefix ? 0 : 1]!;
+                    affix["text"] = "";
+                    Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(answer.Json, schema));
+                    affix["text"] = ".go";
+                }
                 reference["source"] = "elsewhere";
                 Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(answer.Json, schema));
                 emitted[0]!["value"] = new JsonObject { ["kind"] = "string", ["text"] = "blue.go" };

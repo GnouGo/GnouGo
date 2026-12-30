@@ -13,7 +13,11 @@ internal static class PlanningBindingSchemas
     {
         var choices = new JsonArray(sources.Select(source => (JsonNode)PlanningRepairPatch.Exact(source)).ToArray());
         var operands = choices.DeepClone().AsArray();
-        operands.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string")), ("text", PlanningSchemas.String())));
+        // An empty affix changes nothing. The direct reference already
+        // expresses identity, while whitespace remains a valid delimiter.
+        var text = PlanningSchemas.String();
+        text["minLength"] = 1;
+        operands.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string")), ("text", text)));
         choices.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string_operation")),
             ("text", PlanningSchemas.Enum("concat")),
             ("items", PlanningSchemas.Array(new JsonObject { ["anyOf"] = operands }, 2, 8))));
