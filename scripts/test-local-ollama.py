@@ -226,7 +226,7 @@ class Relay(unittest.TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         info = dict(model=native["MODELS"][0], digest="one")
-        self.relay = Mock(info=info, path=Path(folder.name), calls=[], token="ephemeral", blocked=False, phased=False)
+        self.relay = Mock(info=info, path=Path(folder.name), calls=[], token="ephemeral", blocked=False, phased=False, pair=None)
         self.connection = Mock()
         scoped = patch.dict(native, deployment=Mock(return_value=info), connect=Mock(return_value=self.connection))
         scoped.start()
@@ -241,6 +241,35 @@ class Relay(unittest.TestCase):
         self.assertTrue(allowed(toggle, True, True, False))
         self.assertFalse(allowed(levels, True, True, False))
         self.assertFalse(allowed(toggle, False, False, True))
+
+    def test_paired_review_forwards_only_one_real_verdict(self):
+        pairs = runpy.run_path(str(Path(__file__).with_name("review-local-ollama.py")))
+        case = dict(public="answer", argument=41, first=["first", "", "number", "observed"])
+        pair = self.relay.pair = pairs["ReadPair"](case, " a", "b ")
+        self.relay.stable = True
+        step = self.request(format={"type": "object", "required": ["intent"]})
+        step.do_POST()
+        self.assertEqual(0, json.loads(step.wfile.getvalue())["eval_count"])
+        self.connection.request.assert_not_called()
+        self.assertEqual([], self.relay.calls)
+        pair.index = 3
+        self.assertEqual([dict(kind="string", text=" a"), dict(kind="output", source="step_1", port="observed"),
+                          dict(kind="string", text="b ")], pair.reply({})["choiceV1"]["extension"]["bindings"]["step_2"])
+        pair.index = 5
+        with self.assertRaises(ValueError):
+            self.request().do_POST()
+        self.connection.request.assert_not_called()
+        schema = dict(type="object", properties=dict(decision=dict(type="object")))
+        row = dict(done=True, done_reason="stop", message=dict(content='{"decision":{"verdict":"needs_change"}}'))
+        response = Mock(status=200)
+        response.__iter__ = Mock(return_value=iter([(json.dumps(row) + "\n").encode()]))
+        self.connection.getresponse.return_value = response
+        self.request(format=schema).do_POST()
+        self.assertEqual("needs_change", self.relay.calls[0]["verdict"])
+        followup = self.request(format=schema)
+        followup.do_POST()
+        followup.send_error.assert_called_once_with(400)
+        self.connection.request.assert_called_once()
 
     def test_endpoint_model_context_and_tools_are_confined(self):
         wrong_path = self.request()

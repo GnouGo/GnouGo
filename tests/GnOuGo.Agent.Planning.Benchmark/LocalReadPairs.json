@@ -1,0 +1,12 @@
+[
+  ["A", "relay-cedar", "correct", "", "-N"],
+  ["A", "relay-cedar", "reversed", "-N", ""],
+  ["A", "relay-cedar", "omitted", "", ""],
+  ["B", "audit-violet", "correct", "", ""],
+  ["B", "audit-violet", "added", "", ".x"],
+  ["B", "audit-pine", "correct", "[", "]"],
+  ["B", "audit-pine", "reversed", "]", "["],
+  ["C", "audit-frost", "correct", "R/", ""],
+  ["C", "audit-frost", "reversed", "", "R/"],
+  ["C", "audit-frost", "omitted", "", ""]
+]

@@ -1,0 +1,41 @@
+[
+  {
+    "case": "audit-violet",
+    "prompt": "For manuscript 635, read its current cabinet code. Use that exact code without adding or removing anything as the key in the access directory. Return only the access zone as a string called zone. Read each service once. No parameters, files or runtime model.",
+    "source": "Manuscript register and access directory",
+    "argument": 635,
+    "first": ["fetch_833f", "Read the current cabinet code of a manuscript by number.", "manuscript", "cabinet"],
+    "decoy": ["fetch_449d", "Read the first cabinet code before any transfers.", "manuscript", "cabinet"],
+    "second": ["zone_bf53", "Read the access zone assigned to a cabinet key.", "cabinet_key", "zone_name"],
+    "order": ["decoy", "second", "first"],
+    "public": "zone",
+    "sample": ["JR", "JR", "North"]
+  },
+  {
+    "case": "audit-pine",
+    "prompt": "Relève la marque actuelle du lot 273. Entoure cette marque des deux caractères [ et ] dans cet ordre pour former la clé de stockage. Avec cette clé, consulte le dépôt et renvoie uniquement son adresse sous forme de chaîne nommée adresse. Une lecture par service. Sans fichier, paramètre ni modèle à l’exécution.",
+    "source": "Registre des lots et annuaire des dépôts",
+    "argument": 273,
+    "first": ["voir_035d", "Lire la marque actuelle du lot par numéro.", "lot", "marque"],
+    "decoy": ["voir_289f", "Consulter la marque précédente avant révision.", "lot", "marque"],
+    "second": ["chercher_a226", "Lire l’adresse du dépôt par clé de stockage.", "cle", "adresse_depot"],
+    "order": ["first", "decoy", "second"],
+    "prefix": "[",
+    "suffix": "]",
+    "public": "adresse",
+    "sample": ["HT", "[HT]", "Lille"]
+  },
+  {
+    "case": "audit-frost",
+    "prompt": "For consignment 916, read its current station identifier. Form the registry key by placing the literal R/ before the observed identifier. Read the corresponding platform from the registry and return that platform alone as the string platform. Use each lookup exactly once. No parameters, files or runtime model.",
+    "source": "Consignment tracking and platform registry",
+    "argument": 916,
+    "first": ["locate_b61d", "Get the current station identifier of a numbered consignment.", "consignment", "station"],
+    "decoy": ["locate_f067", "Get the station at which the consignment was first registered.", "consignment", "station"],
+    "second": ["check_1ac3", "Read the current platform using the complete registry key.", "registry_key", "platform_code"],
+    "order": ["second", "first", "decoy"],
+    "prefix": "R/",
+    "public": "platform",
+    "sample": ["XP", "R/XP", "Nine"]
+  }
+]

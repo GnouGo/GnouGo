@@ -194,6 +194,36 @@ python3 scripts/report-local-ollama.py "$q" reference-plans candidate-plans \
 python3 scripts/analyze-local-ollama.py --stability "$q/controls.csv" "$q/plans.csv"
 ```
 
+### Isolating the first review
+
+After the same local authorization, build and native probes, use the
+paired driver with a fresh directory under `artifacts`. It reads the
+same sibling probe files. Keep set C unused until the candidate is frozen.
+
+```sh
+git rev-parse HEAD > "$q/$side-review.sha"
+"$q/venv/bin/python" scripts/review-local-ollama.py "$q/$side-review" A B
+"$q/venv/bin/python" scripts/review-local-ollama.py "$q/$side-review" A B --export "$q/$side-review.csv"
+```
+
+The driver pins the requests, read-only catalogs, expected plans and
+variants by digest. Each case has a correct plan and at least one plan
+with a different argument for the second read. Five schema-checked,
+zero-usage replies construct the plan through the protected Server
+session. The relay forwards only the first review, with the same stable
+sampling controls and deployment checks. The review sees the actual
+candidate. Expected plans, samples and variant labels remain with the
+test harness. There is no approval or execution.
+
+The offline export reconciles the native receipt with its admission,
+checks five trials per variant and model and distinguishes the raw verdict
+from actual compilation and independent plan agreement. Follow-up requests
+can fail host admission or be stopped at the relay. They never reach
+Ollama. Use a separate ordinary planning run to measure repairs and
+end-to-end success. Repeat with a new directory and set C after freezing.
+
+### Input calibration
+
 The offline projection fits the upper observed native input ratio per
 model, digest and context on the frozen history. It subtracts the separately
 measured schema estimate and rounds the ratio up to a whole percent. It keeps

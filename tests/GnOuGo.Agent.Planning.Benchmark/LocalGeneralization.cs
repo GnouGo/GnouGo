@@ -14,11 +14,13 @@ internal static class LocalGeneralization
     {
         var transfer = scenario.StartsWith("dev-", StringComparison.Ordinal) || scenario.StartsWith("blind-", StringComparison.Ordinal);
         var composition = scenario.StartsWith("relay-", StringComparison.Ordinal);
-        if (!transfer && !composition && !scenario.StartsWith("source-", StringComparison.Ordinal) && !scenario.StartsWith("text-", StringComparison.Ordinal))
+        var audit = scenario.StartsWith("audit-", StringComparison.Ordinal);
+        if (!audit && !transfer && !composition && !scenario.StartsWith("source-", StringComparison.Ordinal) && !scenario.StartsWith("text-", StringComparison.Ordinal))
             return null;
         var bytes = File.ReadAllBytes(Path.Combine(root, "tests", "GnOuGo.Agent.Planning.Benchmark",
-            transfer ? "LocalTransfer.json" : composition ? "LocalComposition.json" : "LocalGeneralization.json"));
-        var digest = transfer ? "b43f822743fc43433c750040e34d638d17dcd7f412f0d34eeba5981f9a77f28f" :
+            audit ? "LocalReadReview.json" : transfer ? "LocalTransfer.json" : composition ? "LocalComposition.json" : "LocalGeneralization.json"));
+        var digest = audit ? "a76c93a28d91dcfefa0b1b282842fd36531e292cfc0fd59ca0dbd3e3b754d2d4" :
+            transfer ? "b43f822743fc43433c750040e34d638d17dcd7f412f0d34eeba5981f9a77f28f" :
             composition ? "d720102b52beac195f5ca273ebd6aa60ca1a2dbf1d4bc4e7c76ccff792ea0259" :
             "334878bc61d94e6fc3a98df9a791cfbcd7346899c59d2cd86ad3dc698ef69df2";
         if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != digest)
@@ -152,14 +154,16 @@ internal static class LocalGeneralization
                 });
                 previous = new() { Kind = "output", Source = task.Id, Port = fields[3]!.ToString() };
                 if (role != "first") continue;
-                if ((fixture["prefix"] ?? fixture["suffix"]) is not { } affix)
+                if (fixture["prefix"] is null && fixture["suffix"] is null)
                 {
                     if (tasks.Count != chain.Length) return false;
                     continue;
                 }
-                var literal = new TaskValue { Kind = "string", Text = affix.ToString() };
-                previous = new() { Kind = "string_operation", Text = "concat",
-                    Items = fixture["prefix"] is null ? [previous, literal] : [literal, previous] };
+                var pieces = new List<TaskValue>();
+                if (fixture["prefix"] is { } prefix) pieces.Add(new() { Kind = "string", Text = prefix.ToString() });
+                pieces.Add(previous);
+                if (fixture["suffix"] is { } suffix) pieces.Add(new() { Kind = "string", Text = suffix.ToString() });
+                previous = new() { Kind = "string_operation", Text = "concat", Items = pieces };
                 if (tasks.Count == 3)
                 {
                     var middle = tasks[1];

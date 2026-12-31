@@ -1,0 +1,149 @@
+"""Isolate the first real semantic review behind five scripted planning replies."""
+import argparse
+import csv
+import hashlib
+import json
+from pathlib import Path
+import runpy
+
+runner = runpy.run_path(str(Path(__file__).with_name("run-local-ollama.py")))
+fixtures = runner["ROOT"] / "tests" / runner["BENCH"]
+
+
+def frozen(name, digest):
+    data = (fixtures / name).read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError("Changed review fixture")
+    return json.loads(data)
+
+
+class ReadPair:
+    def __init__(self, case, left, right):
+        self.case = case
+        self.pieces = []
+        if left:
+            self.pieces.append(dict(kind="string", text=left))
+        self.pieces.append(dict(kind="output", source="step_1", port=case["first"][3]))
+        if right:
+            self.pieces.append(dict(kind="string", text=right))
+        self.index = 0
+
+    def reply(self, body):
+        case = self.case
+        if self.index == 0:
+            return dict(intent=dict(singleBlock=dict(outputs=[dict(name=case["public"], type="string")], numberRole="identifier")))
+        if self.index == 1:
+            view = json.loads(body["messages"][-1]["content"].splitlines()[-1])
+            source, = view["providerRequests"]["items"]
+            request = dict(sourceId=source["sourceId"], focusId=source["focusId"], cursor=None,
+                           operationIds=None, query=None, justification="Inspect the available read contracts.")
+            return dict(baseHash=body["format"]["properties"]["baseHash"]["enum"][0],
+                        choiceV1=dict(step=dict(kind="inspect", scope="/root", closeRequirementIds=[],
+                                                outputNames=[], discoveryRequests=[request])))
+        if self.index == 2:
+            return dict(binding=dict(kind="operation", operationIds=[case["first"][0], case["second"][0]]))
+        if self.index == 3:
+            return dict(choiceV1=dict(extension=dict(bindings=dict(step_1=case["argument"], step_2=self.pieces))))
+        if self.index == 4:
+            return dict(step=dict(kind="contribute", returnValue=dict(kind="output", source="step_2", port=case["second"][3])))
+        raise ValueError("Unexpected construction step")
+
+    def respond(self, handler, body):
+        relay = handler.server
+        if relay.calls:
+            # Follow-up context and repairs are outside the first-verdict experiment.
+            handler.send_error(400)
+            return True
+        if self.index == 5:
+            if "decision" not in body["format"]["properties"]:
+                raise ValueError("Expected the first review")
+            return False
+        content = json.dumps(self.reply(body), ensure_ascii=False)
+        if runner["validate"](content, body["format"]) is not True:
+            raise ValueError("Unrecognized construction schema")
+        self.index += 1
+        handler.send_response(200)
+        handler.send_header("Content-Type", "application/x-ndjson")
+        handler.send_header("Connection", "close")
+        handler.end_headers()
+        response = dict(model=body["model"], message=dict(role="assistant", content=content),
+                        done=True, done_reason="stop", prompt_eval_count=0, eval_count=0)
+        handler.wfile.write((json.dumps(response) + "\n").encode())
+        return True
+
+
+def export_reviews(directory, pairs, cases, destination):
+    """Audit the boundary between the scripted exchanges and native usage."""
+    report = runpy.run_path(str(Path(__file__).with_name("report-local-ollama.py")))
+    pending = {(split, key, variant, model, repeat)
+               for split, key, variant, *_ in pairs for model in report["BASELINE"]
+               for repeat in range(1, runner["REPETITIONS"] + 1)}
+    rows = []
+    for record in report["read"](directory / "records.jsonl"):
+        split, key, variant, model, repeat = identity = tuple(record[k] for k in
+            ("split", "case", "variant", "model", "repetition"))
+        pending.remove(identity)
+        case, = [c for c in cases if c["case"] == key]
+        call, = record["calls"]
+        admitted = [r for r in record["requests"] if r["Admission"] == "admitted"]
+        if (record["scriptedSteps"] != 5 or record["start"] != "cold" or record["expanded"]
+                or record["maxCalls"] != 64 or record["maxSteps"] != 300
+                or record["approved"] or record["executed"] or record["executionCalls"]
+                or record["promptHash"] != hashlib.sha256(case["prompt"].encode()).hexdigest()
+                or len(admitted) < 6 or admitted[5]["Phase"] != "construction_global_judge"
+                or any(r["EstimatedInputTokens"] > min(7999, r["InputLimit"]) for r in admitted)
+                or any(r["InputTokens"] or r["OutputTokens"] for r in admitted[:5])
+                or (admitted[5]["InputTokens"], admitted[5]["OutputTokens"]) !=
+                   (call["prompt_eval_count"], call["eval_count"])
+                or call["http"] != 200 or call["done_reason"] not in ("stop", "length")
+                or call.get("verdict") not in (None, "ok", "needs_change", "needs_context")
+                or record["compiled"] and (call.get("verdict") != "ok" or call["truncated"]
+                                          or record["independentPlanCheck"] != (variant == "correct"))):
+            raise ValueError(f"Unmatched review or oracle for {identity}")
+        # Reuse the standard receipt checks for the one physical review.
+        metrics = report["metrics"]("review", dict(record, requests=[admitted[5]]), report["BASELINE"][model])
+        rows.append(dict(split=split, case=key, variant=variant, model=model, repetition=repeat,
+                         verdict=call.get("verdict"), compiled=record["compiled"], independent=record["independentPlanCheck"],
+                         scripted=5, native=1, followupAdmitted=len(admitted) - 6,
+                         followupRefused=sum(r["Admission"] == "rejected_before_dispatch" for r in record["requests"]),
+                         diagnostics=metrics["diagnostics"], estimated=metrics["maxEstimate"], schemaBytes=metrics["MaxSchemaBytes"],
+                         **{k: metrics[k] for k in ("inputTokens", "outputTokens", "truncated", "medianFirstTokenMs",
+                                                    "planningMs", "cpuMs", "allocatedBytes", "peakMemoryBytes",
+                                                    "swapBaselineBytes", "swapPeakBytes", "corrections")}))
+    if pending:
+        raise ValueError("Missing review repetitions")
+    with destination.open("x", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=rows[0].keys(), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("sets", nargs="+", choices=["A", "B", "C"])
+    parser.add_argument("--export", type=Path, help="Validate and export completed trials offline without dispatch")
+    args = parser.parse_args()
+    directory = args.directory.resolve()
+    if runner["ROOT"] / "artifacts" not in directory.parents:
+        parser.error("Use a fresh private directory under artifacts")
+    cases = frozen("LocalComposition.json", "d720102b52beac195f5ca273ebd6aa60ca1a2dbf1d4bc4e7c76ccff792ea0259")
+    cases += frozen("LocalReadReview.json", "a76c93a28d91dcfefa0b1b282842fd36531e292cfc0fd59ca0dbd3e3b754d2d4")
+    pairs = frozen("LocalReadPairs.json", "a85b7f8729623463a643e2fea9c3dc02f647b021ee0c881389bfc57c48d20b52")
+    pairs = [p for p in pairs if p[0] in args.sets]
+    if args.export:
+        return export_reviews(directory, pairs, cases, args.export)
+    directory.mkdir(mode=0o700)
+    for repetition in range(1, runner["REPETITIONS"] + 1):
+        for name, model in zip(("q4", "q36"), runner["native"]["MODELS"]):
+            for split, key, variant, left, right in pairs:
+                case, = [c for c in cases if c["case"] == key]
+                path = directory / f"{key}-{variant}-{name}-{repetition}"
+                test = dict(model=model, case=key, start="cold", repetition=repetition, split=split,
+                            variant=variant, scriptedSteps=5, **runner["STABLE"])
+                runner["run"](test, case["prompt"], path, directory.parent / (name + "-native.jsonl"),
+                              pair=ReadPair(case, left, right))
+
+
+if __name__ == "__main__":
+    main()

@@ -86,6 +86,10 @@ class Observer(BaseHTTPRequestHandler):
             append(relay.path / "refused.jsonl", dict(options=options, stream=body.get("stream"),
                    think=body.get("think"), formatType=type(body.get("format")).__name__))
             return self.send_error(403)
+        # A paired trial scripts construction, varying only the consumer
+        # argument. Only the first review reaches Ollama.
+        if relay.pair is not None and relay.pair.respond(self, body):
+            return
         relay.blocked = True
         admitted_hash = hashlib.sha256(payload).hexdigest()
         if relay.stable is True:
@@ -132,6 +136,8 @@ class Observer(BaseHTTPRequestHandler):
                     call["visibleChars"] = sum(map(len, content))
                     append(relay.path / "completed.jsonl", call)
                     call["schemaValid"] = validate("".join(content), body["format"])
+                    if relay.pair is not None and call["schemaValid"]:
+                        call["verdict"] = json.loads("".join(content))["decision"]["verdict"]
                     relay.blocked = False
         except (BrokenPipeError, ConnectionResetError, TimeoutError) as error:
             relay.blocked = True
@@ -163,7 +169,9 @@ def qualify(info, probes, phased=False, thinking=False):
         raise ValueError("Native deployment checks did not pass")
 
 
-def run(test, prompt, path, probes, phased=False, navigation_low=False, inspect=False, verify=False, expanded=False, thinking=False):
+def run(test, prompt, path, probes, phased=False, navigation_low=False, inspect=False, verify=False, expanded=False, thinking=False, pair=None):
+    if pair is not None and (verify or expanded or phased or navigation_low or thinking or "repetition" not in test):
+        raise ValueError("Paired reviews require stable planning-only trials")
     model = test["model"]
     info = native["deployment"](model)
     qualify(info, probes, phased, thinking)
@@ -176,6 +184,7 @@ def run(test, prompt, path, probes, phased=False, navigation_low=False, inspect=
                 promptHash=hashlib.sha256(prompt.encode()).hexdigest())
     append(path / "trial.jsonl", task)
     with HTTPServer(("127.0.0.1", 0), Observer) as relay:
+        relay.pair = pair
         relay.stable = "repetition" in test
         relay.thinking = thinking
         relay.inspect, relay.expanded = inspect, expanded
