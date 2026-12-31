@@ -474,17 +474,11 @@ internal static class PlanningBusinessProjection
                         textPorts.Contains((source, "output", port)) &&
                         (binding.Value == value || singleObservation))
                     {
+                        link["check"] = ++check;
                         if (operand > 1)
                             link["prefix"] = string.Concat(binding.Value.Items.Take(operand - 1).Select(v => v.Text));
                         if (ordered && operand < binding.Value.Items.Count)
                             link["suffix"] = string.Concat(binding.Value.Items.Skip(operand).Select(v => v.Text));
-                        // One unambiguous stand-in per link. The initial V cannot
-                        // recur inside its digits or overlap another occurrence.
-                        string sample;
-                        do sample = "V" + (++check).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                        while (link["prefix"]?.ToString().Contains(sample, StringComparison.Ordinal) == true ||
-                            link["suffix"]?.ToString().Contains(sample, StringComparison.Ordinal) == true);
-                        link["ifObserved"] = sample;
                     }
                 }
                 links.Add((JsonNode)link);
