@@ -79,13 +79,13 @@ class ReadPair:
         return True
 
 
-def export_reviews(directory, pairs, cases, destination, follow=False):
+def export_reviews(directory, pairs, cases, destination, follow=False, ledger=None):
     """Audit the boundary between the scripted exchanges and native usage."""
     report = runpy.run_path(str(Path(__file__).with_name("report-local-ollama.py")))
     pending = {(split, key, variant, model, repeat)
                for split, key, variant, *_ in pairs for model in report["BASELINE"]
                for repeat in range(1, runner["REPETITIONS"] + 1)}
-    rows, sessions = [], set()
+    rows, sessions, measurements = [], set(), []
     for record in report["read"](directory / "records.jsonl"):
         split, key, variant, model, repeat = identity = tuple(record[k] for k in
             ("split", "case", "variant", "model", "repetition"))
@@ -119,6 +119,11 @@ def export_reviews(directory, pairs, cases, destination, follow=False):
                                            or calls[-1].get("verdict") != "ok" or calls[-1]["truncated"])):
             raise ValueError(f"Unmatched review or oracle for {identity}")
         metrics = report["metrics"]("review", dict(record, requests=native), report["BASELINE"][model])
+        if ledger is not None:
+            # Drop the entire scripted prefix, including its non-dispatched previews.
+            first = next(i for i, request in enumerate(record["requests"]) if request is native[0])
+            actual = dict(record, requests=record["requests"][first:], transitions=(record.get("transitions") or [])[first:])
+            measurements.extend(dict(r, split=split, variant=variant) for r in report["requests"](directory.name, actual))
         if metrics["reportedCalls"] != len(calls):
             raise ValueError(f"Missing native usage for {identity}")
         rows.append(dict(split=split, case=key, variant=variant, model=model, repetition=repeat,
@@ -143,6 +148,10 @@ def export_reviews(directory, pairs, cases, destination, follow=False):
                             finalVerdict=calls[-1].get("verdict"))
     if pending:
         raise ValueError("Missing review repetitions")
+    if ledger is not None:
+        if ledger.exists() or ledger == destination:
+            raise ValueError("Use a fresh, separate ledger")
+        report["save"](ledger, measurements)
     with destination.open("x", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=rows[0].keys(), lineterminator="\n")
         writer.writeheader()
@@ -154,8 +163,11 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("sets", nargs="+", choices=["A", "B", "C", "D"])
     parser.add_argument("--export", type=Path, help="Validate and export completed trials offline without dispatch")
+    parser.add_argument("--export-calls", type=Path, help="Export native call measurements with --export and --follow")
     parser.add_argument("--follow", action="store_true", help="Forward ordinary planning follow-ups after the review")
     args = parser.parse_args()
+    if args.export_calls and not (args.export and args.follow):
+        parser.error("Use --export-calls only with --export and --follow")
     directory = args.directory.resolve()
     if runner["ROOT"] / "artifacts" not in directory.parents:
         parser.error("Use a fresh private directory under artifacts")
@@ -168,7 +180,7 @@ def main():
         pairs += [["D", c["case"], *variant] for c in validation for variant in c["variants"]]
     pairs = [p for p in pairs if p[0] in args.sets]
     if args.export:
-        return export_reviews(directory, pairs, cases, args.export, args.follow)
+        return export_reviews(directory, pairs, cases, args.export, args.follow, args.export_calls)
     directory.mkdir(mode=0o700)
     for repetition in range(1, runner["REPETITIONS"] + 1):
         for name, model in zip(("q4", "q36"), runner["native"]["MODELS"]):

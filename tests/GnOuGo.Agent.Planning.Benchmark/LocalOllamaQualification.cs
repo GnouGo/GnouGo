@@ -193,6 +193,7 @@ internal static class LocalOllamaQualification
                     {
                         session = id, status = state.Status, phase = state.Phase, planningMs = clock.ElapsedMilliseconds,
                         planGenerated = ready, finalReview = ready, compiled = ready && state.Yaml is not null,
+                        clarificationCheck = LocalWorkflowChecks.Clarification(state, holdout),
                         independentPlanCheck = holdout is null ? (bool?)null : ready && LocalGeneralization.Matches(state, holdout),
                         approved = reviewer?.Approved == true, executed = reviewer?.Executed == true,
                         independentlyVerified = reviewer?.Verified == true, traceSteps = reviewer?.Trace.Count,

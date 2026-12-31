@@ -377,6 +377,11 @@ def export(root, batches, output, measured=False, phased=False, generic=False, t
                 trial.update(record["inspectionCounts"])
             if generic:
                 trial["independentPlanCheck"] = record["independentPlanCheck"]
+                if record.get("clarificationCheck") is not None:
+                    if type(record["clarificationCheck"]) is not bool or record["clarificationCheck"] and (
+                            record["status"] != "clarification" or record["planGenerated"]):
+                        raise ValueError("Invalid clarification check")
+                    trial["clarificationCheck"] = record["clarificationCheck"]
             if commit:
                 trial["productionCommit"] = commit
             rows.append(trial)

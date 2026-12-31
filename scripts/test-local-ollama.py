@@ -194,7 +194,7 @@ class ContentFreeComparison(unittest.TestCase):
         holdouts = prepare["manifest"](True)
         previous = [r for r in holdouts["runOrder"] if r["case"].startswith(("source-", "text-"))]
         self.assertEqual((44, 16), (len(baseline["runOrder"]), len(previous)))
-        for prefix, count in (("relay-", 3), ("dev-", 7), ("blind-", 5), ("chain-", 3), ("key-", 3), ("pick-", 2)):
+        for prefix, count in (("relay-", 3), ("dev-", 7), ("blind-", 5), ("chain-", 3), ("key-", 3), ("pick-", 2), ("field-", 13)):
             self.assertEqual(4 * count, sum(r["case"].startswith(prefix) for r in holdouts["runOrder"]))
         self.assertTrue({c["case"] for c in baseline["cases"]}.isdisjoint(c["case"] for c in holdouts["cases"]))
         for case in holdouts["cases"]:
@@ -205,6 +205,34 @@ class ContentFreeComparison(unittest.TestCase):
             for flag in ("approved", "executed", "independentlyVerified", "expanded", "compiled", "finalReview"):
                 with self.assertRaises(ValueError):
                     prepare["validate_holdout"](dict(record, **{flag: not record[flag]}), case)
+
+    def test_verified_cost_accounts_for_failures_and_separates_questions(self):
+        module = runpy.run_path(str(Path(__file__).with_name("analyze-local-ollama.py")))
+        base = dict(case="field-random", planGenerated="True", compiled="True", finalReview="True", executed="False",
+                    approved="False", independentPlanCheck="True", planningCalls="3", inputTokens="60",
+                    outputTokens="30", planningMs="600", effectiveCorrections="0")
+        rows = [base, dict(base, independentPlanCheck="False"), dict(base, clarificationCheck="True",
+                compiled="False", finalReview="False", planGenerated="False", independentPlanCheck="False")]
+        result = module["results"](rows)
+        self.assertEqual(2, result["independent"]["trials"])
+        self.assertEqual(1, result["clarification"]["successes"])
+        self.assertEqual(1, result["falseAccepted"])
+        self.assertEqual(120, result["perSuccess"]["inputTokens"])
+        self.assertIsNone(module["results"](rows[1:])["perSuccess"]["inputTokens"])
+
+    def test_blind_catalog_controls_only_change_the_offered_tools(self):
+        path = Path(__file__).resolve().parents[1] / "tests/GnOuGo.Agent.Planning.Benchmark/LocalWorkflowTrials.json"
+        cases = json.loads(path.read_bytes())
+        self.assertEqual(13, len({r["case"] for r in cases}))
+        self.assertGreaterEqual(len({r["prompt"] for r in cases}), 10)
+        self.assertEqual(2, sum("question" in row for row in cases))
+        self.assertEqual(4, sum("returns" in row for row in cases))
+        for key in ("prompt", "source", "first", "second", "argument", "public"):
+            self.assertEqual(cases[0][key], cases[1][key])
+            self.assertEqual(cases[0][key], cases[2][key])
+        self.assertEqual(cases[0]["order"][::-1], cases[1]["order"])
+        self.assertEqual(cases[0]["order"] + ["extra"], cases[2]["order"])
+        self.assertEqual(5, len(cases[2]["extra"]))
 
     def test_baseline_preserves_unobserved_usage_and_refusals(self):
         records = list(self.report["historical"]())

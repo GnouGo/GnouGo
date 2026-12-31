@@ -94,6 +94,8 @@ def rates(outcomes):
 
 
 def success(r):
+    if r.get("clarificationCheck"):
+        return None
     if r["case"] in ("amazon", "deckcraft", "code-local"):
         return None
     return r["independentlyVerified" if r["case"].startswith("sum-") else "independentPlanCheck"] == "True"
@@ -101,11 +103,16 @@ def success(r):
 
 def results(rows):
     checked = [(r, success(r)) for r in rows if success(r) is not None]
+    successes = sum(ok for _, ok in checked)
     return dict(generated=rates([r["planGenerated"] == "True" for r in rows]),
         compiled=rates([r["compiled"] == "True" for r in rows]),
         finalReview=rates([r["finalReview"] == "True" for r in rows]),
         executed=rates([r["executed"] == "True" for r in rows if r["case"].startswith("sum-")]),
         independent=rates([ok for _, ok in checked]),
+        clarification=rates([r["clarificationCheck"] == "True" for r in rows if r.get("clarificationCheck")]),
+        approved=rates([r["approved"] == "True" for r in rows]),
+        perSuccess={k: round(sum(int(r[k]) for r, _ in checked) / successes, 2) if successes else None
+                    for k in ("planningCalls", "inputTokens", "outputTokens", "planningMs")},
         falseAccepted=sum(r["compiled"] == "True" and not ok for r, ok in checked),
         verifiedAfterChange=sum(ok and int(r["effectiveCorrections"] or 0) > 0 for r, ok in checked),
         totals={k: sum(int(r[k]) for r in rows) if all(r.get(k) for r in rows) else None for k in METRICS},
@@ -124,6 +131,8 @@ def paired(before, after):
     if left.keys() != right.keys():
         raise ValueError("Unmatched cases")
     def passed(r):
+        if r.get("clarificationCheck"):
+            return r["clarificationCheck"] == "True"
         return success(r) if success(r) is not None else r["compiled"] == "True"
     both = [key for key, r in left.items() if passed(r) and passed(right[key])]
     def delta(keys):
@@ -265,6 +274,27 @@ def provenance():
         compiledAfterChange=sum(int(r["effectiveCorrections"]) > 0 and r["compiled"] == "True" for r in rows))
 
 
+def matched(files):
+    """Compare two complete runs. Fit the projection only on immutable, earlier observations."""
+    if len(files) != 2:
+        raise ValueError("Supply the reference and candidate trial exports")
+    trials = [read(path) for path in files]
+    ledgers = [list(receipts([path])) for path in files]
+    models = fit(receipts(EVIDENCE / f"mac-{name}.csv" for name in HISTORY))
+    report = {}
+    for label, rows, calls in zip(("reference", "candidate"), trials, ledgers):
+        commits = {r["productionCommit"] for r in rows}
+        if len(commits) != 1:
+            raise ValueError("Do not pool different code revisions")
+        report[label] = dict(commit=commits.pop(),
+            scenarios={key: results(v) for key, v in groups(rows, "model", "case").items()},
+            deployments={key: dict(measured=calibration(v, True), projection=evaluate(v, models))
+                         for key, v in groups(calls, "model").items()},
+            phases={key: calibration(v, True) for key, v in groups(calls, "model", "phase").items()})
+    report["paired"] = paired(*trials)
+    return report
+
+
 def analyze(files):
     historical = [r for stem in HISTORY for r in read(EVIDENCE / ("mac-" + stem + "-calls.csv"))]
     for row in historical:
@@ -296,7 +326,8 @@ def analyze(files):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--matched", action="store_true", help="Compare two measured files and evaluate the frozen projection")
     parser.add_argument("--stability", action="store_true", help="Fit on frozen history and evaluate controlled pairs")
     parser.add_argument("files", nargs="*", type=Path, help="Measured trial CSVs with sibling -calls.csv files")
     args = parser.parse_args()
-    print(json.dumps((stability if args.stability else analyze)(args.files), indent=2, sort_keys=True))
+    print(json.dumps((matched if args.matched else stability if args.stability else analyze)(args.files), indent=2, sort_keys=True))

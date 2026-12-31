@@ -15,6 +15,7 @@ internal static class LocalGeneralization
         var (name, digest) = scenario.Split('-', 2)[0] switch
         {
             "dev" or "blind" => ("LocalTransfer.json", "b43f822743fc43433c750040e34d638d17dcd7f412f0d34eeba5981f9a77f28f"),
+            "field" => ("LocalWorkflowTrials.json", "fe119f66dc06983b4e16d1cd3e7f274aa21e30d586ae8a889658afda5477c5e1"),
             "pick" => ("LocalReadAlternatives.json", "c46c365f8ac10e292fe1686d31a72feb42dfe37fef402259dc1b02ca14e4f9c6"),
             "key" => ("LocalReadKeys.json", "3366167b2f5019e62c82809b3d5d026955d3d3de54ffb3ea90ef2ea5cf371806"),
             "chain" => ("LocalReadChains.json", "3eac0faf4de351daa1e19da2b82155541e301e8ccd36964114bc1eaa7f755bf1"),
@@ -49,6 +50,11 @@ internal static class LocalGeneralization
     {
         var factory = new InMemoryMcpClientFactory();
         var discovery = new MetadataOnly(factory, host, PlanningGraphCompiler.Fingerprint(fixture.ToJsonString()));
+        if (fixture["tools"] is JsonArray)
+        {
+            LocalWorkflowChecks.Register(factory, fixture);
+            return discovery;
+        }
         if (fixture["order"] is JsonArray order)
         {
             var service = new MockMcpServerConfig { Description = fixture["source"]!.ToString() };
@@ -56,11 +62,18 @@ internal static class LocalGeneralization
             {
                 var fields = fixture[role!.ToString()]!.AsArray();
                 var method = fields[0]!.ToString();
+                var arguments = Field(fields[2]!.ToString(), role.ToString() is "first" or "decoy" &&
+                    fixture["argument"]!.GetValueKind() == JsonValueKind.Number ? "integer" : "string");
+                if (fields.Count == 5)
+                {
+                    var extra = fields[4]!.ToString();
+                    arguments["properties"]![extra] = new JsonObject { ["type"] = "string" };
+                    arguments["required"]!.AsArray().Add(extra);
+                }
                 service.Tools.Add(new()
                 {
                     Name = method, Description = fields[1]!.ToString(), EffectKind = "read",
-                    InputSchema = Field(fields[2]!.ToString(), role.ToString() is "first" or "decoy" &&
-                        fixture["argument"]!.GetValueKind() == JsonValueKind.Number ? "integer" : "string"),
+                    InputSchema = arguments,
                     OutputSchema = Field(fields[3]!.ToString(), "string")
                 });
                 service.ToolHandlers.Add(method, _ => throw new InvalidOperationException("Metadata inspection only."));
@@ -120,6 +133,8 @@ internal static class LocalGeneralization
 
     internal static bool Matches(PlanningSession state, JsonObject fixture)
     {
+        if (fixture["question"] is not null) return false;
+        if (fixture["expected"] is JsonObject) return LocalWorkflowChecks.Matches(state, fixture);
         var plan = state.Plan;
         if (plan is null || state.Yaml is null || state.ComputeArtifactHash() is null || state.Diagnostics.Count != 0 ||
             state.Request.Prompt != fixture["prompt"]!.ToString() || state.AnswerHistory?.Count > 0 ||

@@ -12,6 +12,12 @@ using GnOuGo.KeyVault.Core.Services;
 using GnOuGo.Planning.Examples;
 using GnOuGo.Workspace;
 
+if (args is ["--check-local-workflow-fixtures"])
+{
+    await LocalWorkflowChecks.VerifyAsync();
+    return;
+}
+
 if (args is ["--local-ollama-qualification"])
 {
     await LocalOllamaQualification.RunAsync();
