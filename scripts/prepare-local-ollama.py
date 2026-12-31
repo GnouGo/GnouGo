@@ -43,8 +43,11 @@ def holdouts():
     transfer = source.with_name("LocalTransfer.json").read_bytes()
     if hashlib.sha256(transfer).hexdigest() != "b43f822743fc43433c750040e34d638d17dcd7f412f0d34eeba5981f9a77f28f":
         raise ValueError("Frozen transfer cases changed")
+    chains = source.with_name("LocalReadChains.json").read_bytes()
+    if hashlib.sha256(chains).hexdigest() != "3eac0faf4de351daa1e19da2b82155541e301e8ccd36964114bc1eaa7f755bf1":
+        raise ValueError("Frozen read chains changed")
     return [dict(case=item["case"], naturalTemplate=item["prompt"], templateSha256=natural["digest"](item["prompt"].encode()),
-                 fixtureHash=fingerprint(item), planningOnly=True) for item in [*json.loads(data), *json.loads(composition), *json.loads(transfer)]]
+                 fixtureHash=fingerprint(item), planningOnly=True) for item in [*json.loads(data), *json.loads(composition), *json.loads(transfer), *json.loads(chains)]]
 
 
 def manifest(generic=False):
