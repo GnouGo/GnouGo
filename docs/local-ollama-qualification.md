@@ -2,6 +2,10 @@
 
 ## Current evidence
 
+The [read chain and repair measurements](evidence/planner-convergence/mac-read-chains.md)
+compare complete native plans on six requests, track the first review
+through correction and measure every link on 500-task pages.
+
 The [paired read reviews](evidence/planner-convergence/mac-read-review.md)
 measure incorrect admissions, blocked correct plans, conflicting verdicts,
 follow-up limits and the cost of checking each observed argument.

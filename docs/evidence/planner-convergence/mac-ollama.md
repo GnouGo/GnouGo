@@ -1,5 +1,8 @@
 # Local Ollama qualification on Apple Silicon
 
+This page preserves the original baseline. The [read chain follow-up](mac-read-chains.md)
+reports the subsequent two-tool trials and scoped corrections.
+
 **Neither model qualifies for end-to-end GnOuGo planning on this configuration.**
 All 44 baseline trials stopped before a plan was ready for final approval.
 Neither model produced a deliverable. There were no approvals, workflow executions

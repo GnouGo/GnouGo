@@ -211,6 +211,13 @@ call uses its actual issued schema, source version, evidence map and receipt.
   sequence and retrieval link when all previewed tasks are already
   present. An argument change replaces the full input list on a granted
   `/inputs` slot. A `/requires` slot governs a separate precondition.
+  When the latest review of that candidate checked the only required
+  read argument against one observation, the replacement list contains
+  exactly the declared input name with a `prefix` and `suffix` pair.
+  The host keeps the observation from that reviewed expression, so
+  replacing the list cannot drop the link and bypass its next check.
+  Different producers require separate revision authority. Previously
+  issued ordinary expressions keep their captured grammar.
 * A declared local sequence with a single required non-null number, integer
   or string result, no caller inputs and no external capability source can
   use ordered binary operations. Arithmetic and string concatenation share
