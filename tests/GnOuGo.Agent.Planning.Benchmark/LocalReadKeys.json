@@ -1,0 +1,37 @@
+[
+  {
+    "case": "key-willow",
+    "prompt": "Find the live storage zone of crate PZ-07 from inventory. Pass the zone exactly as received to the warehouse register to fetch its supervisor. Return only the supervisor's name as the string owner. Read each service once. No parameters, files or models at runtime.",
+    "source": "Warehouse register and crate inventory",
+    "argument": "PZ-07",
+    "first": ["scan_bc71", "Read the current storage zone for a crate.", "crate", "zone"],
+    "decoy": ["scan_792b", "Read the storage zone assigned when the crate was delivered.", "crate", "zone"],
+    "second": ["staff_d18c", "Get the supervisor name for a warehouse zone.", "zone_id", "supervisor"],
+    "order": ["decoy", "first", "second"],
+    "public": "owner"
+  },
+  {
+    "case": "key-flint",
+    "prompt": "Consulte le registre des jardins pour connaître le secteur actuel de la parcelle NQ. Place «j/» devant ce secteur et utilise la clé obtenue dans le service d’arrosage. Renvoie uniquement son horaire sous forme de chaîne nommée plage. Une consultation par service. Sans paramètre, fichier ni modèle à l’exécution.",
+    "source": "Jardins et cycles d’arrosage",
+    "argument": "NQ",
+    "first": ["lot_19ab", "Lire le secteur actuel attribué à une parcelle.", "parcelle", "secteur"],
+    "decoy": ["lot_9891", "Lire le secteur initial de la parcelle à sa création.", "parcelle", "secteur"],
+    "second": ["tour_b113", "Lire l’horaire d’arrosage par clé complète.", "cle", "horaire"],
+    "order": ["second", "decoy", "first"],
+    "prefix": "j/",
+    "public": "plage"
+  },
+  {
+    "case": "key-fern",
+    "prompt": "Request the active route for shipment 519 from dispatch. Append the literal .out to that route to form the tracking key. Use the tracking service to look up that key and return only the gate code as a string called exitGate. One read from each service. No caller inputs, files or runtime model.",
+    "source": "Freight dispatch and tracking",
+    "argument": 519,
+    "first": ["route_85d3", "Find the active route of a shipment.", "shipment", "route"],
+    "decoy": ["route_1daf", "Find the originally booked route of a shipment.", "shipment", "route"],
+    "second": ["trace_22ac", "Read the gate code for a complete tracking key.", "tracking_key", "gate"],
+    "order": ["first", "second", "decoy"],
+    "suffix": ".out",
+    "public": "exitGate"
+  }
+]

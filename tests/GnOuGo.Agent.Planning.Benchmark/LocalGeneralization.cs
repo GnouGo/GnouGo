@@ -15,6 +15,7 @@ internal static class LocalGeneralization
         var (name, digest) = scenario.Split('-', 2)[0] switch
         {
             "dev" or "blind" => ("LocalTransfer.json", "b43f822743fc43433c750040e34d638d17dcd7f412f0d34eeba5981f9a77f28f"),
+            "key" => ("LocalReadKeys.json", "3366167b2f5019e62c82809b3d5d026955d3d3de54ffb3ea90ef2ea5cf371806"),
             "chain" => ("LocalReadChains.json", "3eac0faf4de351daa1e19da2b82155541e301e8ccd36964114bc1eaa7f755bf1"),
             "relay" => ("LocalComposition.json", "d720102b52beac195f5ca273ebd6aa60ca1a2dbf1d4bc4e7c76ccff792ea0259"),
             "source" or "text" => ("LocalGeneralization.json", "334878bc61d94e6fc3a98df9a791cfbcd7346899c59d2cd86ad3dc698ef69df2"),
