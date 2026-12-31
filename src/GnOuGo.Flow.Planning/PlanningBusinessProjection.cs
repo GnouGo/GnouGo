@@ -13,7 +13,8 @@ internal static class PlanningBusinessProjection
     internal const int MaximumReviewPageSize = 160;
     internal static int ReviewPageSize(PlanningSession state) =>
         PlanningSessionCreation.CompactWire(state) && (state.Construction?.Candidate?.Plan ?? state.Plan)?.Root.Tasks
-            is { Count: > 0 } tasks && tasks.All(task => task.PreserveStep) ? 32 : MaximumReviewPageSize;
+            is { Count: > 0 } tasks && tasks.All(task => task.PreserveStep) &&
+            state.Construction?.Compact?.CurrentStep?.RecordedRule is null ? 32 : MaximumReviewPageSize;
 
     internal static JsonObject Build(PlanningSession state, bool global, int offset = 0, int take = int.MaxValue, string? prior = null,
         IReadOnlyList<string>? outstandingTargets = null, TaskPlanSymbols? symbols = null)
@@ -359,7 +360,15 @@ internal static class PlanningBusinessProjection
         }
         if (global && PlanningSessionCreation.CompactWire(state))
         {
-            if (RecordedSequence(plan) is { } sequence) context["recordedSequence"] = sequence;
+            if (RecordedSequence(plan) is { } sequence)
+            {
+                if (construction.Compact?.CurrentStep?.RecordedRule is { } rule && rule.Count == plan.Root.Tasks.Count &&
+                    PlanningCompactConstruction.MatchesRule(state, plan, rule))
+                    sequence["verifiedRule"] = new JsonObject { ["source"] = rule.Source, ["operator"] = rule.Operator,
+                        ["firstIndex"] = rule.FirstIndex, ["operand"] = PlanningConstruction.Node(rule.Operand, PlanningJsonContext.Default.TaskValue),
+                        ["checkedOccurrences"] = rule.Count };
+                context["recordedSequence"] = sequence;
+            }
             if (verification is not null)
             {
                 var start = verification["offset"]!.GetValue<int>();

@@ -80,9 +80,25 @@ internal static partial class PlanningCompactConstruction
         if (last is null) fields.Add(("initial", PlanningSchemas.Type(primitive)));
         fields.Add(("operations", PlanningSchemas.Array(operation, batch, batch)));
         JsonObject schema;
+        var repeat = repair is null && last is null && remaining > batch && RuleFits(state, remaining);
         if (repair is null)
-            schema = PlanningSchemas.Object(("step", new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Object([.. fields]),
-                PlanningSchemas.Object(("kind", PlanningSchemas.Enum("navigate")), ("need", PlanningSchemas.Enum("other_action")))) }));
+        {
+            var alternatives = new JsonArray(PlanningSchemas.Object([.. fields]));
+            if (repeat)
+            {
+                context["ruleBatch"] = batch;
+                var operand = text ? PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string")), ("text", Text(256))) :
+                    new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Object(("kind", PlanningSchemas.Enum("index"))),
+                        PlanningSchemas.Object(("kind", PlanningSchemas.Enum("number")), ("number", PlanningSchemas.Type("number")))) };
+                var rule = PlanningSchemas.Object(("source", Text(512)), ("count", PlanningSchemas.Integer(remaining, remaining)),
+                    ("firstIndex", PlanningSchemas.Integer(0, int.MaxValue - remaining)),
+                    ("op", PlanningSchemas.Enum(Operators(expression))), ("operand", operand));
+                alternatives.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("contribute")),
+                    ("initial", text ? Text(256) : PlanningSchemas.Type("number")), ("repeat", rule)));
+            }
+            alternatives.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("navigate")), ("need", PlanningSchemas.Enum("other_action"))));
+            schema = PlanningSchemas.Object(("step", new JsonObject { ["anyOf"] = alternatives }));
+        }
         else
         {
             var step = State(state).CurrentStep!;
@@ -100,6 +116,11 @@ internal static partial class PlanningCompactConstruction
         var guidance = repair is null ?
             $"Use contribute for successive {(text ? "concatenations of local strings" : "binary arithmetic on local numbers")}. Choose navigate if this cannot express the behavior or you need evidence or clarification." :
             "Replace only the rejected tentative recorded fragment. Correct the diagnosed behavior. Preserve all accepted tasks. Use reselectStep if this requires a different implementation.";
+        if (repeat)
+        {
+            guidance += " When the original explicitly gives one uniform transformation for every recorded step, prefer repeat for the entire declared count. Quote the exact rule in source. Use firstIndex for the starting index and operand kind index for an index advancing by one, or supply a fixed literal. Never infer a rule from examples. For exceptions, changing operations, runtime collections or uncertainty choose operations or navigate.";
+            extent = "Only for an explicit list of operations, " + extent;
+        }
         var request = Request($"""
             {guidance}
             Each entry creates ONE distinct task: previous result op operand, in order. {(last is null ? "Set initial to the starting value BEFORE the first operation, distinct from the first operand." : "Continue the same sequence from previousResult. It is already bound. No need to compute it or look it up.")} {extent} Preserve every requested step. Never combine steps or precompute results.

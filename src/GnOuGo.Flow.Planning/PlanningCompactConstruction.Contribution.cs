@@ -734,9 +734,12 @@ internal static partial class PlanningCompactConstruction
     }
 
     internal static (PlanningConstructionStep Step, PlanningConstructionResponse Proposal) ReadContribution(
-        PlanningSession state, LLMRequest request, JsonNode action)
+        PlanningSession state, LLMRequest request, JsonNode action) =>
+        ReadContribution(state, PlanningRepairPatch.RequestContext(request), action);
+
+    private static (PlanningConstructionStep Step, PlanningConstructionResponse Proposal) ReadContribution(
+        PlanningSession state, JsonObject context, JsonNode action)
     {
-        var context = PlanningRepairPatch.RequestContext(request);
         var baseline = PlanningConstruction.Hash(state.Plan);
         if (context["baseHash"]?.ToString() != baseline || context["contributionScope"]?.ToString() is not { } scope ||
             State(state).CurrentStep is { } current && (current.Scope != scope || current.BaseHash != baseline))
@@ -765,6 +768,7 @@ internal static partial class PlanningCompactConstruction
             return (step, new() { Extension = new() { Scope = scope, RequirementIds = [.. step.RequirementIds],
                 Outputs = [new(name, binding)], Complete = true, CompleteBlock = true, CloseScopes = [scope] } });
         }
+        if (action["repeat"] is JsonObject rule) action = SelectRecordedRule(state, step, context, action, rule);
         if (action["operations"] is JsonArray) action = ExpandRecordedContribution(state, step, action, context);
         var wire = action.DeepClone().AsObject();
         var body = wire["extension"]!.AsObject();

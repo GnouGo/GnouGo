@@ -99,6 +99,9 @@ public sealed class PlanningConstructionSource
 /// <summary>One immediate business step and its host-checked selection, not a future workflow outline.</summary>
 public sealed class PlanningConstructionStep
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PlanningRecordedRule? RecordedRule { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? DiscoveryProtocol { get; set; }
     /// <summary>Owning business responsibility, independent of this implementation cursor.</summary>
@@ -135,6 +138,9 @@ public sealed class PlanningConstructionStep
     public PlanningConstructionDiscoveryContinuation? PendingDiscovery { get; set; }
     public bool DiscoveryComplete { get; set; }
 }
+
+/// <summary>An explicit, source-bound recurrence for consecutive preserved values. No runtime authority.</summary>
+public sealed record PlanningRecordedRule(string Source, int Count, int FirstIndex, TaskValue Initial, string Operator, TaskValue Operand);
 
 /// <summary>Retained business selection and its reviewed completion, never executable work or scheduling authority.</summary>
 public sealed class PlanningConstructionBlock

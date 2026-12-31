@@ -298,6 +298,13 @@ public sealed partial class HybridWorkflowPlanner
 
     private static async Task SelectConstructionStepAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)
     {
+        if (PlanningCompactConstruction.ContinuingRule(state) is { } rule)
+        {
+            var probe = PlanningCompactConstruction.CloneTransitionState(state);
+            var (repeated, proposal) = PlanningCompactConstruction.ContinueRule(probe, rule);
+            await CommitContributionAsync(state, probe, runtime, repeated, proposal, ct);
+            return;
+        }
         using var correction = new PlanningCorrectionAttempt(state, state.Diagnostics.Any(d => d.Required));
         var (response, exactRequest) = await CompactCallAsync(state, runtime, PlanningCompactConstruction.ImplementationPurpose,
             null, ct, correction);
@@ -444,8 +451,15 @@ public sealed partial class HybridWorkflowPlanner
         if (action?["kind"]?.ToString() == "navigate") return true;
         if (action?["kind"]?.ToString() != "contribute") return false;
         var probe = PlanningCompactConstruction.CloneTransitionState(state);
-        var compact = PlanningCompactConstruction.State(probe);
         var (step, proposal) = PlanningCompactConstruction.ReadContribution(probe, request, action);
+        await CommitContributionAsync(state, probe, runtime, step, proposal, ct);
+        return true;
+    }
+
+    private static async Task CommitContributionAsync(PlanningSession state, PlanningSession probe, IPlanningRuntime runtime,
+        PlanningConstructionStep step, PlanningConstructionResponse proposal, CancellationToken ct)
+    {
+        var compact = PlanningCompactConstruction.State(probe);
         if (compact.CurrentStep is null) compact.NextStep++;
         compact.CurrentStep = step;
         await BindConstructionStepAsync(probe, runtime, step, step.Kind!, [.. step.OperationIds], null, null, admit: false, ct);
@@ -459,7 +473,6 @@ public sealed partial class HybridWorkflowPlanner
         state.Status = probe.Status;
         state.InspectionEvents = probe.InspectionEvents;
         state.ThresholdWarnings = probe.ThresholdWarnings;
-        return true;
     }
 
     private static async Task BindConstructionStepAsync(PlanningSession state, IPlanningRuntime runtime, PlanningConstructionStep step,

@@ -300,6 +300,26 @@ descriptor versions when replaying the issued request. Reading evidence
 reopens the wider grammar. The authority hash always covers the original
 slots. Changing a displayed neighbor requires its own authorized slot.
 
+For a declared sequence longer than one draft, the author can cite a
+contiguous source excerpt and supply one static rule. The count must
+match the previously selected count. The initial literal and the right
+operand have the result type. A numeric operand can also be the
+consecutive index from a given start. The existing binary operations
+and string concatenation apply to the previous result. A changing
+operator or exception needs the ordinary operations list. Runtime
+collections retain the existing iteration controls.
+
+The coordinator checks the captured step and checkpoint limits, then
+expands one bounded contribution per advance. Each checkpoint retains
+the typed rule and its source. Before reuse, the planner compares the
+accepted plan hash and every operand, operator and dependency. A pending
+model request takes precedence. An edited prefix invalidates mechanical
+continuation. Each generated value is an ordinary preserved task with
+a stable ID. A complete matching recurrence can use the normal wide
+review page with the same measured splitting, coverage and composition
+checks. The review still assesses the rule against the original.
+Only the approved compiled workflow can execute.
+
 ### Reuse and progress
 
 The progress index keeps accepted contributions separate from original
