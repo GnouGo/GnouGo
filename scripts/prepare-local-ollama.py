@@ -49,8 +49,11 @@ def holdouts():
     keys = source.with_name("LocalReadKeys.json").read_bytes()
     if hashlib.sha256(keys).hexdigest() != "3366167b2f5019e62c82809b3d5d026955d3d3de54ffb3ea90ef2ea5cf371806":
         raise ValueError("Frozen read keys changed")
+    alternatives = source.with_name("LocalReadAlternatives.json").read_bytes()
+    if hashlib.sha256(alternatives).hexdigest() != "c46c365f8ac10e292fe1686d31a72feb42dfe37fef402259dc1b02ca14e4f9c6":
+        raise ValueError("Frozen read alternatives changed")
     return [dict(case=item["case"], naturalTemplate=item["prompt"], templateSha256=natural["digest"](item["prompt"].encode()),
-                 fixtureHash=fingerprint(item), planningOnly=True) for item in [*json.loads(data), *json.loads(composition), *json.loads(transfer), *json.loads(chains), *json.loads(keys)]]
+                 fixtureHash=fingerprint(item), planningOnly=True) for item in [*json.loads(data), *json.loads(composition), *json.loads(transfer), *json.loads(chains), *json.loads(keys), *json.loads(alternatives)]]
 
 
 def manifest(generic=False):

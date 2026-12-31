@@ -1,0 +1,25 @@
+[
+  {
+    "case": "pick-snow",
+    "prompt": "Look up the recorder originally assigned to station XY-62. Use its identifier unchanged in the calibration directory to read the instrument's calibration date. Return only that date as the string baseline. Read each service once. No external inputs, files or runtime model.",
+    "source": "Station instruments and calibration directory",
+    "argument": "XY-62",
+    "first": ["rack_45cb", "Find the recorder assigned when a station was installed.", "station", "recorder"],
+    "decoy": ["rack_18ae", "Find the recorder currently assigned to a station.", "station", "recorder"],
+    "second": ["cert_837d", "Read the calibration date by instrument identifier.", "instrument_id", "date"],
+    "order": ["second", "decoy", "first"],
+    "public": "baseline"
+  },
+  {
+    "case": "pick-river",
+    "prompt": "Pour le concert HM, retrouve la salle prévue lors de la mise en vente. Ajoute «s:» devant son code et envoie cette clé au service des salles. Renvoie uniquement la capacité obtenue sous forme de chaîne nommée jauge. Une lecture par service. Sans paramètre, fichier ni modèle à l’exécution.",
+    "source": "Billetterie et salles de concert",
+    "argument": "HM",
+    "first": ["lieu_c392", "Obtenir le code de la salle retenue à l’ouverture des ventes pour un concert.", "concert", "salle"],
+    "decoy": ["lieu_062f", "Obtenir le code de la salle actuellement prévue pour un concert.", "concert", "salle"],
+    "second": ["place_9c43", "Consulter la capacité de la salle pour une clé complète.", "cle", "capacite"],
+    "order": ["first", "decoy", "second"],
+    "prefix": "s:",
+    "public": "jauge"
+  }
+]
