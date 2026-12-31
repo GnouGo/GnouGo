@@ -173,7 +173,9 @@ call uses its actual issued schema, source version, evidence map and receipt.
   and lists the nonempty `path` in access order, up to the 32-level producer
   schema bound. The host expands it into ordinary nested `field` values before
   validation or resumption. A small, fully enumerable set of field names
-  constrains the path grammar. The compiler checks the actual path and guards.
+  constrains the path grammar. A directory beyond 24 names must
+  fit the complete enum in 768 bytes and contain at most 64 names.
+  The compiler checks the actual path and guards.
   Broad or unresolved interfaces retain the general field syntax. Earlier
   recursive selections still decode. A nominated public result does not force
   the selected invocation to deliver it. The model can bind its arguments and

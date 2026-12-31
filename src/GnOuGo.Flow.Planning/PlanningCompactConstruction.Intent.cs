@@ -94,9 +94,7 @@ internal static partial class PlanningCompactConstruction
         var choices = new JsonArray(PlanningSchemas.Object(("singleBlock", block)),
             PlanningSchemas.Object(("parameterizedBlock", withInputs)),
             PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
-        var inputs = sources.Length == 1
-            ? "Classify singleNumber in the original. If it counts actions explicitly required as separate recorded steps, choose distinct_recorded_tasks. A lookup key is an identifier. A repetition without separate records is iterations. For ambiguity choose index. "
-            : numbered
+        var inputs = sources.Length == 1 ? "" : numbered
             ? "Read fragmentsV1 together as one original. Each row is [id, exact text]. Check whether each requested action must be a distinct task. If so, select the countReferences entry for the number of actions in exactStepsFrom, even for one action. Each entry is count@row. Equal numbers in other positions can have different roles. Use null when there is no explicit recorded count. "
             : sources.Length == 0
             ? "A name, code or other value already given in the original is a fixed literal. A value obtained by a read is internal. Use singleBlock when no new caller input is needed. Use exactSteps only for an explicitly required count of distinct recorded tasks, otherwise null. "
@@ -114,6 +112,10 @@ internal static partial class PlanningCompactConstruction
                 Use argument "unchanged" by default. Only for explicit additions to the previous result, copy the exact literal as prefix or suffix. Service names, instructions and descriptions are never added data.
                 """ + "\n";
         }
+        // Keep classification adjacent to the singleBlock alternative. A
+        // standalone identifier is also a possible initial lookup key.
+        if (sources.Length == 1)
+            inputs += "Classify singleNumber in the original. If it counts actions explicitly required as separate recorded steps, choose distinct_recorded_tasks. A lookup key is an identifier. A repetition without separate records is iterations. For ambiguity choose index. ";
         return Request(inputs + """
             Choose singleBlock for one result when the original supplies all inputs. Many steps, intermediate values and restrictions can serve one result. The host retains the complete original as objective and acceptance criteria.
             Data volumes, result counts, limits, amounts, identifiers, dates, positions and loop iterations are never task counts. Retain them in the objective. For a count outside this menu or an ambiguous obligation use index.

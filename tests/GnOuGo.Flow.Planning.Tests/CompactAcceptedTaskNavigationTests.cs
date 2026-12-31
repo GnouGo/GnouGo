@@ -1458,10 +1458,13 @@ public sealed class CompactAcceptedTaskNavigationTests
         Assert.Equal(saved, JsonSerializer.Serialize(state, PlanningJsonContext.Default.PlanningSession));
     }
 
-    [Fact]
-    public async Task BoundArgumentFieldPathStartsFromAnOfferedProducerAndRestoresOrdinaryFieldOrder()
+    [Theory]
+    [InlineData(19)]
+    [InlineData(36)]
+    [InlineData(80)]
+    public async Task BoundArgumentFieldPathStartsFromAnOfferedProducerAndRestoresOrdinaryFieldOrder(int count)
     {
-        var state = await PagedSelectionState(19);
+        var state = await PagedSelectionState(count);
         state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
         var request = AuthorRequest(state, PlanningCompactConstruction.ImplementationPurpose, PlanningCompactConstruction.ImplementationContext(state));
         var schema = request.StructuredOutputSchema!.AsObject();
@@ -1482,7 +1485,9 @@ public sealed class CompactAcceptedTaskNavigationTests
         grammar["$defs"] = schema["$defs"]?.DeepClone();
         Assert.Empty(PlanningContractValidation.ValidateInstance(path, grammar));
         path["path"]![0] = "unknown_sibling";
-        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(path, grammar));
+        var invalid = PlanningContractValidation.ValidateInstance(path, grammar);
+        if (count == 80) Assert.Empty(invalid); // General syntax defers open vocabulary to the compiler.
+        else Assert.NotEmpty(invalid);
         path["path"]![0] = "port_08";
         path["from"]!["source"] = "future";
         Assert.NotEmpty(PlanningContractValidation.ValidateInstance(path, grammar));

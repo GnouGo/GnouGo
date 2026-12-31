@@ -127,7 +127,14 @@ internal static partial class PlanningCompactConstruction
         static ImmutableArray<string> FieldNames(TaskPlanCompiler.RepairSource[] anchors)
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
-            return anchors.All(anchor => Visit(anchor.Schema, 0)) ? [.. names.Order(StringComparer.Ordinal)] : [];
+            if (!anchors.All(anchor => Visit(anchor.Schema, 0))) return [];
+            // Keep the original small domains. A wider directory of short
+            // names can still be cheaper than 24 long ones. Never offer a
+            // partial vocabulary that excludes a legitimate projection.
+            var ordered = names.Order(StringComparer.Ordinal).ToArray();
+            if (ordered.Length > 24 && System.Text.Encoding.UTF8.GetByteCount(PlanningSchemas.Enum(ordered).ToJsonString()) > 768)
+                return [];
+            return [.. ordered];
 
             bool Visit(JsonObject schema, int depth)
             {
@@ -138,7 +145,7 @@ internal static partial class PlanningCompactConstruction
                 foreach (var (name, value) in fields)
                 {
                     names.Add(name);
-                    if (name.Length is 0 or > 96 || names.Count > 24 || value is not JsonObject nested ||
+                    if (name.Length is 0 or > 96 || names.Count > 64 || value is not JsonObject nested ||
                         !Visit(nested, depth + 1)) return false;
                 }
                 return true;
