@@ -54,6 +54,11 @@ internal static partial class PlanningCompactConstruction
                     if (anchors.Length is > 0 and <= 32)
                         literal["enum"] = new JsonArray(anchors.Select(n => (JsonNode)JsonValue.Create(n)!).ToArray());
                 }
+                if (literal["type"]!.ToString() == "string")
+                {
+                    literal["minLength"] = 1;
+                    literal["maxLength"] = state.Request.Prompt.Length;
+                }
                 fields.Add((id, literal));
             }
             else if (sources.Count == 1)
@@ -71,7 +76,13 @@ internal static partial class PlanningCompactConstruction
         }
         var context = new JsonObject { ["original"] = state.Request.Prompt, ["baseHash"] = step.BaseHash,
             ["step"] = new JsonObject { ["id"] = step.Id, ["scope"] = step.Scope }, ["operations"] = contracts };
-        if (fields[0].Schema["type"]!.ToString() == "string") context["copyFirstText"] = true;
+        if (fields[0].Schema["type"]!.ToString() == "string")
+        {
+            context["copyFirstTextFromOriginal"] = contracts[0]!["input"]!.DeepClone();
+            // Put the source next to the named key after the catalog data.
+            context.Remove("original");
+            context["original"] = state.Request.Prompt;
+        }
         var schema = PlanningSchemas.Object(
             ("extension", PlanningSchemas.Nullable(PlanningSchemas.Object(("bindings", PlanningSchemas.Object([.. fields]))))),
             ("reselectStep", PlanningSchemas.Nullable(PlanningSchemas.String())));
@@ -102,7 +113,7 @@ internal static partial class PlanningCompactConstruction
             TaskValue argument;
             if (index == 0)
             {
-                if (context["copyFirstText"]?.GetValue<bool>() == true &&
+                if ((context["copyFirstTextFromOriginal"] is not null || context["copyFirstText"]?.GetValue<bool>() == true) &&
                     (value.GetValue<string>() is not { Length: > 0 } key || !state.Request.Prompt.Contains(key, StringComparison.Ordinal)))
                     PlanningConstruction.Fail("CONSTRUCTION_STEP_INPUT_INVALID", "/extension/bindings/" + id,
                         "Copy the exact first argument from the original or reselect for a computed value.");

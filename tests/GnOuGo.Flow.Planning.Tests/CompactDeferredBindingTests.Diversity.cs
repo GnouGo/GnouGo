@@ -363,7 +363,11 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Contains("previous grade", request.Prompt);
                 Assert.Contains("destination", request.Prompt);
                 Assert.Equal(mixed ? 4 : 3, view["readInterfaces"]!.AsArray().Count);
-                if (++bindings == 1) Assert.Empty(view["selectedInputs"]!.AsArray());
+                if (++bindings == 1)
+                {
+                    Assert.Empty(view["selectedInputs"]!.AsArray());
+                    Assert.Equal("result", view["requestedReturn"]?.ToString());
+                }
                 else
                 {
                     Assert.Equal("grade", Assert.Single(view["selectedInputs"]!.AsArray())!["port"]!.ToString());
@@ -485,6 +489,12 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Throws<PlanningConflictException>(() => PlanningConstruction.NormalizeDraftResponse(edited, decision, canonical));
                 if (!numeric)
                 {
+                    Assert.Equal("series", view["copyFirstTextFromOriginal"]?.ToString());
+                    var blank = decision.DeepClone().AsObject();
+                    blank["extension"]!["bindings"]!["step_1"] = "";
+                    Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(Wire(request, blank).Json!, schema));
+                    blank["extension"]!["bindings"]!["step_1"] = goal + "!";
+                    Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(Wire(request, blank).Json!, schema));
                     var ungrounded = decision.DeepClone();
                     ungrounded["extension"]!["bindings"]!["step_1"] = "invented series";
                     Assert.Throws<PlanningResponseException>(() => PlanningConstruction.NormalizeDraftResponse(pending, ungrounded, canonical));
