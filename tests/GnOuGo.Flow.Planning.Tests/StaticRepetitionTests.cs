@@ -78,6 +78,10 @@ public sealed class StaticRepetitionTests
             if (request.Prompt.Contains(PlanningBusinessReviewPresentation.RuleRows, StringComparison.Ordinal))
             {
                 var presented = PlanningModelCalls.PromptContext(request.Prompt).Context!;
+                var operand = presented["recordedSequence"]!["verifiedRule"]!["operand"]!.AsObject();
+                Assert.Equal(text ? "string" : "index", operand["kind"]!.ToString());
+                Assert.Equal(text ? 2 : 1, operand.Count);
+                if (text) Assert.Equal("Z", operand["text"]!.ToString());
                 var assigned = presented["actions"]!.AsArray();
                 Assert.Equal(5, assigned[0]!.AsArray().Count);
                 Assert.All(assigned.Skip(1), row => Assert.Equal(3, row!.AsArray().Count));

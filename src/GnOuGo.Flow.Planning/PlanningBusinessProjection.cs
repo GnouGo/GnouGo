@@ -366,7 +366,7 @@ internal static class PlanningBusinessProjection
                 if (construction.Compact?.CurrentStep?.RecordedRule is { } rule && rule.Count == plan.Root.Tasks.Count &&
                     PlanningCompactConstruction.MatchesRule(state, plan, rule))
                     sequence["verifiedRule"] = new JsonObject { ["source"] = rule.Source, ["operator"] = rule.Operator,
-                        ["firstIndex"] = rule.FirstIndex, ["operand"] = PlanningConstruction.Node(rule.Operand, PlanningJsonContext.Default.TaskValue),
+                        ["firstIndex"] = rule.FirstIndex, ["operand"] = Value(rule.Operand),
                         ["checkedOccurrences"] = rule.Count };
                 context["recordedSequence"] = sequence;
             }
