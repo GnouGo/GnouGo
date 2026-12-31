@@ -419,9 +419,6 @@ public sealed partial class CompactDeferredBindingTests
                     CompareReviewEvidence(runtime.Checkpoints.Last(snapshot => snapshot.PendingCall?.Id == request.ClientRequestId));
                 var actions = view["actions"]!.AsArray();
                 var flow = view["readFlow"]!;
-                Assert.DoesNotContain("Predicate items evaluate", request.Prompt);
-                Assert.Contains("literal text before", request.Prompt);
-                Assert.Contains("needs_context", request.Prompt);
                 Assert.Equal(2, flow["invocations"]!.GetValue<int>());
                 var link = Assert.Single(flow["argumentLinks"]!.AsArray())!;
                 Assert.Equal(actions[0]!["id"]!.ToString(), link["source"]!.ToString());
