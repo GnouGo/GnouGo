@@ -82,7 +82,12 @@ call uses its actual issued schema, source version, evidence map and receipt.
 * An initial selection can name a chain in dependency order. When there is
   a single required caller return, the chain menu shows its name. The model
   traces dependencies from the result and selects operations in execution
-  order. For a single open root obligation without caller inputs, eligible
+  order. When several reads can be selected together, their names, sources,
+  descriptions and complete ports are shown together. The issued name
+  directory fingerprints all corresponding operation IDs and versions.
+  Binding rechecks that directory and the complete displayed interface.
+  Single choices and earlier checkpoints retain their explicit IDs and
+  versions. For a single open root obligation without caller inputs, eligible
   reads each have one required argument and one required string result.
   The first takes a scalar literal. For text, `namedFirstText` places the
   literal under the issued input name. The schema bounds its length by

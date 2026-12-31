@@ -243,7 +243,9 @@ internal static partial class PlanningCompactConstruction
         if (page["readInterfaces"] is JsonArray interfaces)
         {
             var reads = ReadInterfaces(state, operations);
-            if (!JsonNode.DeepEquals(interfaces, DescribeReads(reads)) ||
+            // Older issued directories and single selections include the full operation identity.
+            var byName = interfaces.FirstOrDefault() is JsonObject row && row["operation"] is JsonObject op && !op.ContainsKey("id");
+            if (!JsonNode.DeepEquals(interfaces, DescribeReads(reads, byName)) ||
                 page["plannedReads"] is JsonArray usage && (state.Plan is null || !JsonNode.DeepEquals(usage, PlannedReads(state.Plan, reads))))
                 throw new PlanningConflictException("The read interfaces or accepted invocations changed after selection.");
         }

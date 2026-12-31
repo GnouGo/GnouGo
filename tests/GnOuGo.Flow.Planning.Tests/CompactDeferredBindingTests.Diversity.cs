@@ -369,6 +369,15 @@ public sealed partial class CompactDeferredBindingTests
                 {
                     Assert.Empty(view["selectedInputs"]!.AsArray());
                     Assert.Equal("result", view["requestedReturn"]?.ToString());
+                    foreach (var row in view["readInterfaces"]!.AsArray())
+                    {
+                        var descriptor = row!["operation"]!.AsObject();
+                        Assert.False(descriptor.ContainsKey("id"));
+                        Assert.False(descriptor.ContainsKey("version"));
+                        Assert.False(string.IsNullOrEmpty(descriptor["description"]?.ToString()));
+                        Assert.Single(descriptor["inputs"]!.AsArray());
+                        Assert.Single(descriptor["outputs"]!.AsArray());
+                    }
                 }
                 else
                 {
@@ -723,6 +732,10 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ResolveDiscoveryNames(altered, issued.Prompt, ["m1"]));
                 first.Operation.Inputs[0].Schema["type"] = numeric ? "integer" : "string";
                 Assert.Single(PlanningCompactConstruction.ResolveDiscoveryNames(altered, issued.Prompt, ["m1"]));
+                var version = first.Operation.Version;
+                first.Operation.Version = "stale";
+                Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ResolveDiscoveryNames(altered, issued.Prompt, ["m1"]));
+                first.Operation.Version = version;
                 altered.Catalog!.Policy.DeniedCapabilityIds.Add(first.Id);
                 Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ResolveDiscoveryNames(altered, issued.Prompt, ["m1"]));
             }
