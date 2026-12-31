@@ -119,6 +119,17 @@ class ContentFreeComparison(unittest.TestCase):
                 self.assertEqual("admitted", first["firstRepairAdmission"])
                 self.assertEqual(str(sequence[6]["EstimatedInputTokens"]), first["firstRepairEstimate"])
                 self.assertEqual("", first["refusedRepairEstimate"])
+            measured = path / "measured"
+            measured.mkdir()
+            measured.with_suffix(".sha").write_text("a" * 40)
+            (measured / "records.jsonl").write_text("\n".join(map(json.dumps, follow)))
+            export(measured, pairs, cases, measured.with_suffix(".csv"), follow=True, ledger=path / "measured-calls.csv")
+            analyze = runpy.run_path(str(Path(__file__).with_name("analyze-local-ollama.py")))
+            calls = list(analyze["receipts"]([measured.with_suffix(".csv")]))
+            self.assertEqual(30, len(calls))
+            self.assertEqual({"construction_global_judge", "replan"}, {c["phase"] for c in calls})
+            self.assertEqual({"reversed"}, {c["variant"] for c in calls})
+            self.assertNotIn("private", (path / "measured-calls.csv").read_text())
             (path / "records.jsonl").write_text("\n".join(json.dumps(dict(r, transitions=[])) for r in follow))
             with self.assertRaises(ValueError):
                 export(path, pairs, cases, path / "unproven.csv", follow=True)

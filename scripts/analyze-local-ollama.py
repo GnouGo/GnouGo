@@ -68,7 +68,7 @@ def calibration(rows, detail=False):
     if detail:
         result["complete"] = summarize(complete)
         result["distributions"] = {key: stats(int(r[key]) for r in sent if r.get(key)) for key in
-            ("estimate", "input", "output", "bytes", "schemaEstimate", "schemaBytes", "firstTokenMs", "elapsedMs")}
+            ("estimate", "input", "output", "outputLimit", "bytes", "schemaEstimate", "schemaBytes", "firstTokenMs", "elapsedMs")}
         parts = [json.loads(r["componentBytesAndTokens"]) for r in measured if r.get("componentBytesAndTokens")]
         result["componentRows"] = len(parts)
         result["components"] = {name: dict(bytes=stats(p[name][0] for p in parts if name in p),
@@ -123,7 +123,8 @@ def results(rows):
 def paired(before, after):
     def identify(rows):
         index = {(r["case"], r["start"], r["model"], r["digest"], r["profile"], r["expanded"],
-                  r.get("temperature"), r.get("seed"), r.get("repetition"), r.get("effectiveContext")): r for r in rows}
+                  r.get("temperature"), r.get("seed"), r.get("repetition"), r.get("effectiveContext"),
+                  r.get("split"), r.get("variant")): r for r in rows}
         if len(index) != len(rows):
             raise ValueError("Duplicate paired condition")
         return index
@@ -147,7 +148,7 @@ def receipts(files):
     """Resolve the exact local deployment within each evidence file, before pooling batches."""
     for path in files:
         def key(row):
-            return tuple(row.get(k) for k in ("batch", "model", "case", "start", "repetition"))
+            return tuple(row.get(k) for k in ("batch", "model", "case", "start", "repetition", "split", "variant"))
         trials = read(path)
         index = {key(t): t for t in trials}
         if len(index) != len(trials):
@@ -286,8 +287,10 @@ def matched(files):
         commits = {r["productionCommit"] for r in rows}
         if len(commits) != 1:
             raise ValueError("Do not pool different code revisions")
+        dimensions = ("model", "case", "split", "variant") if "variant" in rows[0] else ("model", "case")
         report[label] = dict(commit=commits.pop(),
-            scenarios={key: results(v) for key, v in groups(rows, "model", "case").items()},
+            scenarios={key: results(v) for key, v in groups(rows, *dimensions).items()},
+            scenarioCalls={key: calibration(v, True) for key, v in groups(calls, *dimensions).items()},
             deployments={key: dict(measured=calibration(v, True), projection=evaluate(v, models))
                          for key, v in groups(calls, "model").items()},
             phases={key: calibration(v, True) for key, v in groups(calls, "model", "phase").items()})

@@ -3,6 +3,7 @@ import argparse
 import csv
 import hashlib
 import json
+import re
 from pathlib import Path
 import runpy
 
@@ -86,6 +87,10 @@ def export_reviews(directory, pairs, cases, destination, follow=False, ledger=No
                for split, key, variant, *_ in pairs for model in report["BASELINE"]
                for repeat in range(1, runner["REPETITIONS"] + 1)}
     rows, sessions, measurements = [], set(), []
+    if ledger is not None:
+        commit = directory.with_suffix(".sha").read_text().strip()
+        if not re.fullmatch("[a-f0-9]{40}", commit) or not re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9_-]*", directory.name):
+            raise ValueError("Invalid measured review provenance")
     for record in report["read"](directory / "records.jsonl"):
         split, key, variant, model, repeat = identity = tuple(record[k] for k in
             ("split", "case", "variant", "model", "repetition"))
@@ -134,6 +139,10 @@ def export_reviews(directory, pairs, cases, destination, follow=False, ledger=No
                          **{k: metrics[k] for k in ("inputTokens", "outputTokens", "truncated", "medianFirstTokenMs",
                                                     "planningMs", "cpuMs", "allocatedBytes", "peakMemoryBytes",
                                                     "swapBaselineBytes", "swapPeakBytes", "corrections")}))
+        if ledger is not None:
+            rows[-1].update(batch=directory.name, productionCommit=commit, independentPlanCheck=record["independentPlanCheck"],
+                **{k: metrics[k] for k in ("start", "seed", "temperature", "digest", "effectiveContext", "profile",
+                    "expanded", "planGenerated", "finalReview", "approved", "executed", "planningCalls", "totalEstimate")})
         if follow:
             attempts = [r for r in record["requests"] if r["Phase"] == "replan"]
             if (variant != "correct" and record["independentPlanCheck"] and
