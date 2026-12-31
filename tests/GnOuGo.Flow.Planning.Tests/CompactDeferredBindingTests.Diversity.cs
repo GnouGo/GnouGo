@@ -276,8 +276,12 @@ public sealed partial class CompactDeferredBindingTests
     [InlineData("Keep the grade unchanged", "blue", false, true)]
     [InlineData("Enclose the grade in brackets", "[blue]", false, true)]
     [InlineData("Keep the grade unchanged", "blue", true, true, true)]
+    [InlineData("Append .go to the grade", ".goblue", true, false, false, "blue.go")]
+    [InlineData("Append .go to the grade", "blue", true, false, false, "blue.go")]
+    [InlineData("Keep the grade unchanged", "blue.go", true, false, false, "blue")]
+    [InlineData("Enclose the grade in brackets", "[blue]", true, false, false, "blue]")]
     public async Task FreshReadsComposeThroughOneExplicitRuntimeTransformation(string instruction, string expected,
-        bool together = false, bool mixed = false, bool numeric = false)
+        bool together = false, bool mixed = false, bool numeric = false, string? conflictingReview = null)
     {
         var trace = new List<string>();
         var service = new MockMcpServerConfig { Description = "Current grade and routing registry." };
@@ -389,7 +393,14 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Equal(actions[1]!["id"]!.ToString(), export["source"]!.ToString());
                 Assert.Equal("destination", export["port"]!.ToString());
                 Assert.Equal("result", export["output"]!.ToString());
-                return Wire(request, BusinessReviewProtocolTests.Report("ok"));
+                Assert.Equal(1, link["check"]!.GetValue<int>());
+                var report = BusinessReviewProtocolTests.Report("ok");
+                Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(report, schema));
+                var parts = (conflictingReview ?? expected).Split("blue", StringSplitOptions.None);
+                report["expected"] = new JsonArray(new JsonObject { ["before"] = parts[0], ["after"] = parts[1] });
+                Assert.Empty(PlanningModelCalls.ValidateResponseFindings(report, schema));
+                Assert.Equal(conflictingReview is null, HybridWorkflowPlanner.TextExpectationsMatch(view, report));
+                return Wire(request, report);
             }
             Assert.Equal(PlanningConstruction.DraftPurpose, phase);
             var items = new JsonArray();
@@ -535,6 +546,22 @@ public sealed partial class CompactDeferredBindingTests
         for (var turn = 0; turn < 26 && state.Status != PlanningStatus.FinalReview; turn++)
         {
             state = await Advance(state, runtime);
+            if (conflictingReview is not null && state.Diagnostics.Count != 0)
+            {
+                Assert.Equal("CONSTRUCTION_REVIEW_INCONCLUSIVE", Assert.Single(state.Diagnostics).Code);
+                var restoredState = PlannerFixture.Clone(state);
+                var candidate = restoredState.Construction!.Candidate!;
+                Assert.False(candidate.BusinessReviewed);
+                var receipt = candidate.Reviews.Last();
+                Assert.Equal("ok", receipt["rawResponse"]!["decision"]!["verdict"]!.ToString());
+                Assert.Equal("inconsistent_report", receipt["outcome"]!.ToString());
+                receipt["outcome"] = "ok";
+                candidate.BusinessReviewed = true;
+                Assert.False(HybridWorkflowPlanner.ConstructionBusinessReviewValid(restoredState, candidate, true));
+                Assert.Null(state.Yaml);
+                Assert.Empty(trace);
+                return;
+            }
             Assert.Empty(state.Diagnostics);
             if (bindings == 0 && state.Construction?.Compact?.CurrentStep is not null && state.Discovery.Pages.Count > 0)
             {
@@ -554,6 +581,7 @@ public sealed partial class CompactDeferredBindingTests
             restored = true;
         }
         Assert.True(restored);
+        Assert.Null(conflictingReview);
         Assert.Equal(PlanningStatus.FinalReview, state.Status);
         Assert.Equal(together ? 1 : 2, drafts);
         Assert.Equal(together ? 1 : 2, bindings);
@@ -567,6 +595,58 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Equal("delta", run.Outputs!["result"]!.ToString());
         Assert.Equal(0, guard.Calls);
         TestContext.Current.TestOutputHelper!.WriteLine($"COMPOSE together={together} mixed={mixed} numeric={numeric} corrections={state.ReplanAttempts} calls={runtime.Calls.Count} max={maximum} input={input} ms={started.ElapsedMilliseconds}");
+    }
+
+    [Fact]
+    public void ReadTextComparisonsRequireExactOrderedStringLinksAndPreserveOlderReports()
+    {
+        var source = new PlanTask { Id = "producer", Kind = "operation" };
+        var consumer = new PlanTask { Id = "reader", Kind = "operation" };
+        var plan = new TaskPlan { Root = new() { Tasks = [source, consumer] } };
+        var actions = JsonNode.Parse("""
+            [{"id":"producer","effect":"read","ports":[{"name":"tag","direction":"output","type":"string"}]},
+             {"id":"reader","effect":"read","ports":[{"name":"key","direction":"input","type":"string"},
+                {"name":"raw","direction":"input","type":"string"},{"name":"note","direction":"input","type":"string"}]}]
+            """)!.AsArray();
+        var tag = new TaskValue { Kind = "output", Source = source.Id, Port = "tag" };
+        static TaskValue Text(string text) => new() { Kind = "string", Text = text };
+        static TaskValue Concat(params TaskValue[] items) => new() { Kind = "string_operation", Text = "concat", Items = [.. items] };
+        consumer.Inputs = [new("key", Concat(Text(" ß"), Text("/"), tag, Text("é"), Text(" "))),
+            new("raw", tag), new("note", Concat(tag, Text("-"), tag))];
+        JsonObject Context(JsonArray? visible) => new()
+        {
+            ["readFlow"] = PlanningBusinessProjection.ReadFlow(plan, true, reviewActions: visible)
+        };
+        var old = Context(null);
+        var report = BusinessReviewProtocolTests.Report("ok");
+        Assert.True(HybridWorkflowPlanner.TextExpectationsMatch(old, report));
+        Assert.Null(HybridWorkflowPlanner.ConstructionReviewSchema(old)["properties"]!["expected"]);
+        var context = Context(actions);
+        var links = context["readFlow"]!["argumentLinks"]!.AsArray();
+        Assert.Equal(4, links.Count);
+        Assert.Equal(1, links[0]!["check"]!.GetValue<int>());
+        Assert.Equal(2, links[1]!["check"]!.GetValue<int>());
+        Assert.Null(links[2]!["check"]);
+        Assert.Null(links[3]!["check"]);
+        Assert.False(HybridWorkflowPlanner.TextExpectationsMatch(context, report));
+        var expected = new JsonArray(new JsonObject { ["before"] = " ß/", ["after"] = "é " },
+            new JsonObject { ["before"] = "", ["after"] = "" });
+        report["expected"] = expected;
+        Assert.True(HybridWorkflowPlanner.TextExpectationsMatch(context, report));
+        Assert.False(HybridWorkflowPlanner.TextExpectationsMatch(old, report));
+        foreach (var invalid in new JsonArray[]
+        {
+            [], new(expected[1]!.DeepClone(), expected[0]!.DeepClone()),
+            new(expected[0]!.DeepClone(), null), new(expected[0]!.DeepClone(), expected[1]!.DeepClone(), expected[1]!.DeepClone())
+        })
+            Assert.False(HybridWorkflowPlanner.TextExpectationsMatch(context, new JsonObject { ["expected"] = invalid }));
+        expected[0]!["after"] = "e\u0301 ";
+        Assert.False(HybridWorkflowPlanner.TextExpectationsMatch(context, report));
+        actions[0]!["ports"]![0]!["type"] = "integer";
+        Assert.True(JsonNode.DeepEquals(old, Context(actions)));
+        actions[0]!["ports"]![0]!["type"] = "string";
+        actions[1]!["effect"] = "write";
+        Assert.True(JsonNode.DeepEquals(old, Context(actions)));
     }
 
     // Change one fact at a time in a clone of the actual review. These are
@@ -658,7 +738,11 @@ public sealed partial class CompactDeferredBindingTests
                     var result = Assert.Single(page["publicOutputs"]!.AsArray())!["value"]!;
                     Assert.Equal(actions.Last()!["id"]!.ToString(), (result is JsonArray row ? row[1] : result["source"])!.ToString());
                 }
-                return Wire(request, BusinessReviewProtocolTests.Report("ok"));
+                var report = BusinessReviewProtocolTests.Report("ok");
+                if (page["readFlow"]?["argumentLinks"] is JsonArray links && links.Any(l => l?["check"] is not null))
+                    report["expected"] = new JsonArray(links.Where(l => l?["check"] is not null)
+                        .Select(_ => (JsonNode)new JsonObject { ["before"] = "", ["after"] = "" }).ToArray());
+                return Wire(request, report);
             }
             Assert.Equal(PlanningConstruction.DraftPurpose, purpose);
             if (previous is not null) Assert.Contains((page["recentProducers"] ?? page["interfaces"])!.AsArray(),

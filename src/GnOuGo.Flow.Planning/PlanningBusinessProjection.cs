@@ -425,11 +425,17 @@ internal static class PlanningBusinessProjection
     // Port uses are facts about expressions, independent of task labels,
     // type compatibility and declaration order. Leave guards, ordering and
     // transformations in the complete task view beside this navigation index.
-    internal static JsonObject ReadFlow(TaskPlan plan, bool includeOrder = false, IReadOnlyList<PlanTask>? visible = null)
+    internal static JsonObject ReadFlow(TaskPlan plan, bool includeOrder = false, IReadOnlyList<PlanTask>? visible = null,
+        JsonArray? reviewActions = null)
     {
         var arguments = new JsonArray();
         var returns = new JsonArray();
         var tasks = visible ?? plan.Root.Tasks;
+        var textPorts = new HashSet<(string Task, string Direction, string Port)>();
+        foreach (var action in (reviewActions ?? []).OfType<JsonObject>().Where(a => a["effect"]?.ToString() == "read"))
+            foreach (var port in action["ports"]!.AsArray().OfType<JsonObject>().Where(p => p["type"]?.ToString() == "string"))
+                textPorts.Add((action["id"]!.ToString(), port["direction"]!.ToString(), port["name"]!.ToString()));
+        var check = 0;
         foreach (var task in tasks)
             foreach (var input in task.Inputs)
                 AddLinks(arguments, input, task.Id);
@@ -459,6 +465,19 @@ internal static class PlanningBusinessProjection
                             link["prefix"] = binding.Value.Items[0].Text;
                         if (operand == binding.Value.Items.Count - 1 && binding.Value.Items[^1].Kind == "string")
                             link["suffix"] = binding.Value.Items[^1].Text;
+                    }
+                    // Only a single unmodified observation surrounded by literals
+                    // admits an exact before/after comparison. Never infer the
+                    // whole expression from a partial list of referenced ports.
+                    if (textPorts.Contains((consumer, "input", binding.Name)) && value.Port is { } port &&
+                        textPorts.Contains((source, "output", port)) &&
+                        (binding.Value == value || ordered && binding.Value.Items.Count(v => v.Kind == "output") == 1))
+                    {
+                        link["check"] = ++check;
+                        if (operand > 1)
+                            link["prefix"] = string.Concat(binding.Value.Items.Take(operand - 1).Select(v => v.Text));
+                        if (ordered && operand < binding.Value.Items.Count)
+                            link["suffix"] = string.Concat(binding.Value.Items.Skip(operand).Select(v => v.Text));
                     }
                 }
                 links.Add((JsonNode)link);

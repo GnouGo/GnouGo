@@ -39,7 +39,29 @@ public sealed partial class HybridWorkflowPlanner
         var addresses = BusinessEvidenceAddresses(context, advisoryOptimization);
         decisions.Add((JsonNode)Verdict("needs_context", ("contextRequests", addresses.Length == 0
                 ? PlanningSchemas.Array(PlanningSchemas.String(), 0, 0) : PlanningSchemas.Array(PlanningSchemas.Enum(addresses), 1, singleRead ? 1 : advisoryOptimization ? null : 8))));
-        return PlanningSchemas.Object(("decision", new JsonObject { ["anyOf"] = decisions }));
+        var decision = new JsonObject { ["anyOf"] = decisions };
+        var count = TextChecks(context).Count();
+        if (count == 0) return PlanningSchemas.Object(("decision", decision));
+        var expected = PlanningSchemas.Object(("before", PlanningSchemas.String()), ("after", PlanningSchemas.String()));
+        return PlanningSchemas.Object(("expected", PlanningSchemas.Array(expected, count, count)), ("decision", decision));
+    }
+
+    private static IEnumerable<JsonObject> TextChecks(JsonObject context) =>
+        (context["readFlow"]?["argumentLinks"] as JsonArray ?? []).OfType<JsonObject>().Where(link => link["check"] is not null);
+
+    internal static bool TextExpectationsMatch(JsonObject context, JsonNode report)
+    {
+        var checks = TextChecks(context).ToArray();
+        if (checks.Length == 0) return report["expected"] is null;
+        if (report["expected"] is not JsonArray expected || expected.Count != checks.Length) return false;
+        for (var i = 0; i < checks.Length; i++)
+        {
+            var link = checks[i];
+            if (expected[i] is not JsonObject { Count: 2 } pair ||
+                !JsonNode.DeepEquals(pair["before"], JsonValue.Create(link["prefix"]?.ToString() ?? "")) ||
+                !JsonNode.DeepEquals(pair["after"], JsonValue.Create(link["suffix"]?.ToString() ?? ""))) return false;
+        }
+        return true;
     }
 
     internal static bool ConstructionReviewIssued(JsonNode? schema) => schema?["properties"]?["decision"]?["anyOf"] is JsonArray branches &&
@@ -81,7 +103,7 @@ public sealed partial class HybridWorkflowPlanner
                     .SelectMany(c => c?["targets"] as JsonArray ?? []).Select(id => id!.ToString()).Distinct(StringComparer.Ordinal).ToArray();
                 reviewed.Remove("priorConcerns");
                 var projection = PlanningBusinessProjection.Build(state, global, offset, end - offset, prior, targets, symbols);
-                if (reviewed["readFlow"] is not null) AddLinks(projection);
+                if (reviewed["readFlow"] is not null) AddLinks(projection, TextChecks(reviewed).Any());
                 if (!JsonNode.DeepEquals(reviewed, projection)) continue;
             }
             // The previous measured span is a packing hint only. Allow
@@ -103,6 +125,14 @@ public sealed partial class HybridWorkflowPlanner
                 var linked = ReviewRequest(state, global, context);
                 var wire = PlanningModelCalls.PrepareRequest(state, purpose, linked.Request.Prompt, linked.Request.StructuredOutputSchema!.AsObject());
                 if (ModelRequestAdmission.EstimateTokens(wire) <= limit) return linked;
+                if (TextChecks(context).Any())
+                {
+                    // Split or let normal admission refuse the indivisible request.
+                    // Dropping the comparison would change the approval standard.
+                    take = Math.Min(take, context["actions"]!.AsArray().Count);
+                    if (take == 1) return linked;
+                    continue;
+                }
                 context.Remove("readFlow");
             }
             var proposal = ReviewRequest(state, global, context);
@@ -114,11 +144,11 @@ public sealed partial class HybridWorkflowPlanner
             take = Math.Min(take, context["actions"]!.AsArray().Count);
         }
 
-        bool AddLinks(JsonObject projection)
+        bool AddLinks(JsonObject projection, bool checkText = true)
         {
             if (projection["actions"] is not JsonArray actions || !actions.Any(a => a?["effect"]?.ToString() == "read")) return false;
             var visible = actions.Select(a => symbols.Tasks[a!["id"]!.ToString()].Task).ToArray();
-            projection["readFlow"] = PlanningBusinessProjection.ReadFlow(candidate.Plan, true, visible);
+            projection["readFlow"] = PlanningBusinessProjection.ReadFlow(candidate.Plan, true, visible, checkText ? actions : null);
             return true;
         }
     }
@@ -182,6 +212,8 @@ public sealed partial class HybridWorkflowPlanner
         }
         if (context["readFlow"] is not null)
             instructions = "State the required initial arguments and transformations from the original first. Compare them to the actual arguments and readFlow.argumentLinks for each visible consumer. operand is the one-based concatenation position. Compare every literal and its order, including unchanged inputs. Check guards, contract meaning, multiplicity and actual caller returnLinks. An intermediate result cannot replace a missing action. Use needs_change for a mismatch. Judge only the assigned scope or span until final composition.\n" + instructions;
+        if (TextChecks(context).Any())
+            instructions = "First derive expected from the original request alone. For each numbered check in order, give the exact literal text required before and after the observed value in the consumer argument. Use an empty string on each side with no added text. Then compare with the implementation. A wrong side, extra or missing text requires needs_change. For essential uncertainty use needs_context.\n" + instructions;
         if (context["claims"]?["completeBlock"]?.GetValue<bool>() == true)
             instructions += "\nThe candidate claims this entire business block is complete. Trace each of its success criteria on the applicable paths. " +
                 "Use needs_change when a required effect or caller return belonging to this block is deferred to an open scope. " +
@@ -296,6 +328,12 @@ public sealed partial class HybridWorkflowPlanner
             return;
         }
         if (verdict != "ok") { Incomplete("The business report supplied no supported verdict."); return; }
+        if (!TextExpectationsMatch(context, report))
+        {
+            row["outcome"] = "inconsistent_report";
+            Incomplete("The review accepted an argument that differs from its stated text transformation.");
+            return;
+        }
         if (context["verification"] is JsonObject span && span["composition"] is null)
         {
             construction.PendingReviewContext = null; construction.PendingReviewHash = null;
@@ -591,6 +629,7 @@ public sealed partial class HybridWorkflowPlanner
         row["responseHash"]?.ToString() == PlanningGraphCompiler.Fingerprint(row["rawResponse"]!.ToJsonString()) &&
         row["claimsHash"]?.ToString() == PlanningGraphCompiler.Fingerprint(row["claims"]!.ToJsonString()) &&
         row["context"] is JsonObject context && row["fingerprint"]?.ToString() == RowFingerprint(row, context) &&
+        (verdict != "ok" || TextExpectationsMatch(context, row["response"]!)) &&
         new[] { "fingerprint", "requestHash", "responseHash" }.All(key => IsHash(row[key]?.ToString())) &&
         !string.IsNullOrEmpty(row["requestId"]?.ToString()) && state.RequestMeasurements?.Any(measurement => measurement.Admission == "admitted" &&
             measurement.RequestHash == row["requestHash"]?.ToString() && measurement.RequestId == row["requestId"]?.ToString() && measurement.Phase == purpose) == true &&
