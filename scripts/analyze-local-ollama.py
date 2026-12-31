@@ -113,7 +113,8 @@ def results(rows):
         approved=rates([r["approved"] == "True" for r in rows]),
         perSuccess={k: round(sum(int(r[k]) for r, _ in checked) / successes, 2) if successes else None
                     for k in ("planningCalls", "inputTokens", "outputTokens", "planningMs")},
-        falseAccepted=sum(r["compiled"] == "True" and not ok for r, ok in checked),
+        falseAccepted=sum(r["compiled"] == "True" and not ok for r, ok in checked if not r["case"].startswith("sum-")),
+        compiledUnverified=sum(r["compiled"] == "True" and not ok for r, ok in checked if r["case"].startswith("sum-")),
         verifiedAfterChange=sum(ok and int(r["effectiveCorrections"] or 0) > 0 for r, ok in checked),
         totals={k: sum(int(r[k]) for r in rows) if all(r.get(k) for r in rows) else None for k in METRICS},
         distributions={k: stats(int(r[k]) for r in rows if r.get(k)) for k in

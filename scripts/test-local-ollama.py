@@ -229,6 +229,9 @@ class ContentFreeComparison(unittest.TestCase):
         self.assertEqual(1, result["clarification"]["successes"])
         self.assertEqual(1, result["falseAccepted"])
         self.assertEqual(120, result["perSuccess"]["inputTokens"])
+        stopped = module["results"]([dict(base, case="sum-5", independentlyVerified="False")])
+        self.assertEqual(0, stopped["falseAccepted"])
+        self.assertEqual(1, stopped["compiledUnverified"])
         self.assertIsNone(module["results"](rows[1:])["perSuccess"]["inputTokens"])
 
     def test_blind_catalog_controls_only_change_the_offered_tools(self):
