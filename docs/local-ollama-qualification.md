@@ -2,6 +2,10 @@
 
 ## Current evidence
 
+The [paired read reviews](evidence/planner-convergence/mac-read-review.md)
+measure incorrect admissions, blocked correct plans, conflicting verdicts,
+follow-up limits and the cost of checking each observed argument.
+
 The [source selection and read review measurements](evidence/planner-convergence/mac-provenance.md)
 compare two count presentations on the same short request, check 500
 recorded operations at expanded capacity and revisit multi-tool plans.
@@ -221,6 +225,11 @@ from actual compilation and independent plan agreement. Follow-up requests
 can fail host admission or be stopped at the relay. They never reach
 Ollama. Use a separate ordinary planning run to measure repairs and
 end-to-end success. Repeat with a new directory and set C after freezing.
+If the results inform another round of changes, treat C as a regression
+case. The separate French set D requires the harness from `f5d28980`
+or later. Use the same harness on both builds with `D` in place of
+`A B` in both commands. Run it only after the next freeze. Once a set
+has been examined, use new cases for future independent qualification.
 
 ### Input calibration
 

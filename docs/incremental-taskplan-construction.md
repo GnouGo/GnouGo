@@ -164,8 +164,9 @@ call uses its actual issued schema, source version, evidence map and receipt.
   derives the unchanged binding or surrounding literals from the actual
   ordered TaskValue operands. The frozen review context remains bound to that
   candidate. Paged reviews keep the ordinary span and composition rules.
-* When both read ports are strings and the argument passes one observation
-  directly or surrounds it with literal text, the link carries a one-based
+* When both read ports are visible on the same compact review page,
+  both are strings and the argument passes one observation directly or
+  surrounds it with literal text, the link carries a one-based
   `check`. An `ok` verdict includes `expected`, one pair of
   literal strings (`prefix`, `suffix`) per check in order, derived from the
   originals. An empty string represents no addition on that side. The
