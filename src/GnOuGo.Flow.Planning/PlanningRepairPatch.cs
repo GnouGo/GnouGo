@@ -311,6 +311,17 @@ internal static class PlanningRepairPatch
             construction.Evidence is not { Count: > 0 } && PlanningBusinessProjection.RecordedSequence(state.Plan!) is not null;
         JsonObject Payload(Slot slot)
         {
+            // A whole input-list replacement must still bind the one required
+            // argument exactly once. Keep the full expression grammar.
+            if (slot.Location.Split('/') is ["", "tasks", var owner, "inputs"] &&
+                state.EditablePaths is not null && PlanningSessionCreation.CompactWire(state) &&
+                TaskPlanRevisions.Tasks(state.Plan!).FirstOrDefault(t => t.Id == owner) is
+                    { Operation: { } operation, Inputs: [var current] } &&
+                PlanningCompactConstruction.FindContract(state, operation) is
+                    { StepType: "mcp.call", FixedInput.Count: 0, RequestBindings.Count: 0 } contract &&
+                TaskOperations.Describe(contract).Inputs is [{ Required: true, Path.Count: 1 } port] &&
+                current.Name == port.Name)
+                return PlanningSchemas.Array(FixedName(definitions["output"]!.DeepClone().AsObject(), "name", port.Name), 1, 1);
             if (slot.Observations is { } values)
             {
                 var references = new JsonArray(values.Select(v => (JsonNode)Exact(v)).ToArray());

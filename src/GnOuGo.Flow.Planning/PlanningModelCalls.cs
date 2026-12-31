@@ -125,6 +125,9 @@ internal static partial class PlanningModelCalls
         var arguments = purpose == PlanningConstruction.DraftPurpose &&
             schema["properties"]?["extension"]?["anyOf"]?[0]?["properties"] is JsonObject fields &&
             (fields["arguments"] is not null || fields["bindings"] is not null);
+        var operationRepair = purpose == "replan" && PlanningSessionCreation.CompactWire(state) &&
+            state.Construction?.Candidate is { AuthorizedPaths.Count: > 0 } revision &&
+            TaskPlanRevisions.Tasks(revision.Plan).All(task => task.Kind == "operation");
         var recorded = purpose is PlanningConstruction.GlobalPurpose or "replan" &&
             PlanningSessionCreation.CompactWire(state) && state.Construction?.Candidate is { } held &&
             PlanningBusinessProjection.RecordedSequence(held.Plan) is not null;
@@ -135,7 +138,7 @@ internal static partial class PlanningModelCalls
             var beforeInputGuidance = request.Prompt;
             if (ConstructionDecisionActions.OffersRuntimePrerequisite(request.StructuredOutputSchema!))
                 request.Prompt = PlanningPromptPresentation.PresentRuntimePrerequisiteGuidance(request.Prompt);
-            if (!recordedDraft && !recorded && !arguments && purpose != PlanningCompactConstruction.DiscoveryPurpose &&
+            if (!recordedDraft && !recorded && !arguments && !operationRepair && purpose != PlanningCompactConstruction.DiscoveryPurpose &&
                 (schema["properties"]?["step"] is null && schema["properties"]?["binding"] is null ||
                  PlanningSchemaReferences.Walk(schema, "", 0).Any(item =>
                      item.Schema["properties"]?["kind"]?["enum"]?[0]?.ToString() == "transform")))

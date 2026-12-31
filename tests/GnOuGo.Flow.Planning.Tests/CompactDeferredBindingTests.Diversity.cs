@@ -388,6 +388,7 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Equal(1, ++edits);
                 Assert.NotNull(view["defectProgress"]);
                 Assert.Contains("replace the inputs", request.Prompt);
+                Assert.DoesNotContain("Transforms see only", request.Prompt);
                 Assert.DoesNotContain("Bind a declared return directly", request.Prompt);
                 var previous = Assert.Single(view["requirements"]![0]!["acceptedProgress"]!["items"]!.AsArray())!;
                 Assert.Null(previous["tasks"]);
@@ -399,8 +400,17 @@ public sealed partial class CompactDeferredBindingTests
                     {"kind":"string_operation","text":"concat","items":[{"kind":"output","source":"step_1","port":"grade"},{"kind":"string","text":".go"}]}
                     """);
                 expected = "blue.go";
-                return Wire(request, new() { ["patch"] = new JsonObject { ["edits"] = new JsonArray(new JsonObject
+                var patchReply = Wire(request, new() { ["patch"] = new JsonObject { ["edits"] = new JsonArray(new JsonObject
                     { ["slot"] = target["id"]!.DeepClone(), ["action"] = "replace", ["value"] = new JsonArray(new JsonObject { ["name"] = "route", ["value"] = corrected }) }) } });
+                Assert.Empty(PlanningModelCalls.ValidateResponseFindings(patchReply.Json!, schema));
+                var invalid = patchReply.Json!.DeepClone();
+                var inputs = invalid["choiceV1"]!["patch"]!["edits"]![0]!["value"]!.AsArray();
+                inputs.Add(inputs[0]!.DeepClone());
+                Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(invalid, schema));
+                inputs.RemoveAt(1);
+                inputs[0]!["name"] = "unlisted";
+                Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(invalid, schema));
+                return patchReply;
             }
             if (phase == PlanningConstruction.GlobalPurpose)
             {
