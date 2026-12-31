@@ -12,17 +12,17 @@ internal static class LocalGeneralization
 {
     internal static JsonObject? Select(string root, string scenario, string prompt)
     {
-        var transfer = scenario.StartsWith("dev-", StringComparison.Ordinal) || scenario.StartsWith("blind-", StringComparison.Ordinal);
-        var composition = scenario.StartsWith("relay-", StringComparison.Ordinal);
-        var audit = scenario.StartsWith("audit-", StringComparison.Ordinal);
-        if (!audit && !transfer && !composition && !scenario.StartsWith("source-", StringComparison.Ordinal) && !scenario.StartsWith("text-", StringComparison.Ordinal))
-            return null;
-        var bytes = File.ReadAllBytes(Path.Combine(root, "tests", "GnOuGo.Agent.Planning.Benchmark",
-            audit ? "LocalReadReview.json" : transfer ? "LocalTransfer.json" : composition ? "LocalComposition.json" : "LocalGeneralization.json"));
-        var digest = audit ? "a76c93a28d91dcfefa0b1b282842fd36531e292cfc0fd59ca0dbd3e3b754d2d4" :
-            transfer ? "b43f822743fc43433c750040e34d638d17dcd7f412f0d34eeba5981f9a77f28f" :
-            composition ? "d720102b52beac195f5ca273ebd6aa60ca1a2dbf1d4bc4e7c76ccff792ea0259" :
-            "334878bc61d94e6fc3a98df9a791cfbcd7346899c59d2cd86ad3dc698ef69df2";
+        var (name, digest) = scenario.Split('-', 2)[0] switch
+        {
+            "dev" or "blind" => ("LocalTransfer.json", "b43f822743fc43433c750040e34d638d17dcd7f412f0d34eeba5981f9a77f28f"),
+            "relay" => ("LocalComposition.json", "d720102b52beac195f5ca273ebd6aa60ca1a2dbf1d4bc4e7c76ccff792ea0259"),
+            "source" or "text" => ("LocalGeneralization.json", "334878bc61d94e6fc3a98df9a791cfbcd7346899c59d2cd86ad3dc698ef69df2"),
+            "audit" => ("LocalReadReview.json", "a76c93a28d91dcfefa0b1b282842fd36531e292cfc0fd59ca0dbd3e3b754d2d4"),
+            "validation" => ("LocalReadValidation.json", "00a841d43f951ac304d5e57082c1be55dfd8ea99fa3a38612dea8414c7026fa2"),
+            _ => (null, null)
+        };
+        if (name is null || !scenario.Contains('-')) return null;
+        var bytes = File.ReadAllBytes(Path.Combine(root, "tests", "GnOuGo.Agent.Planning.Benchmark", name));
         if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != digest)
             throw new InvalidOperationException("The frozen holdouts changed.");
         return JsonNode.Parse(bytes)!.AsArray().OfType<JsonObject>().Single(c =>

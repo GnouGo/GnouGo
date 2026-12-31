@@ -1,0 +1,16 @@
+[
+  {
+    "case": "validation-mica",
+    "prompt": "Pour le vol 527, consulte le terminal actuel. Construis l’identifiant du guichet en ajoutant «zone-» au début du code de terminal obtenu. Lis alors le nom de la compagnie dans l’annuaire des guichets et renvoie seulement ce nom sous forme de chaîne compagnie. Une lecture par service. Sans paramètre, fichier ni modèle à l’exécution.",
+    "source": "Tableau des vols et annuaire des guichets",
+    "argument": 527,
+    "first": ["desservir_9b6c", "Lire le code du terminal actuel par numéro de vol.", "vol", "terminal"],
+    "decoy": ["desservir_13ae", "Lire le code du terminal initial avant tout changement.", "vol", "terminal"],
+    "second": ["guichet_297b", "Consulter le nom de la compagnie par identifiant de guichet.", "identifiant", "nom"],
+    "order": ["decoy", "second", "first"],
+    "prefix": "zone-",
+    "public": "compagnie",
+    "sample": ["GR", "zone-GR", "Montagne"],
+    "variants": [["correct", "zone-", ""], ["reversed", "", "zone-"], ["omitted", "", ""]]
+  }
+]

@@ -121,7 +121,7 @@ def export_reviews(directory, pairs, cases, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("sets", nargs="+", choices=["A", "B", "C"])
+    parser.add_argument("sets", nargs="+", choices=["A", "B", "C", "D"])
     parser.add_argument("--export", type=Path, help="Validate and export completed trials offline without dispatch")
     args = parser.parse_args()
     directory = args.directory.resolve()
@@ -130,6 +130,10 @@ def main():
     cases = frozen("LocalComposition.json", "d720102b52beac195f5ca273ebd6aa60ca1a2dbf1d4bc4e7c76ccff792ea0259")
     cases += frozen("LocalReadReview.json", "a76c93a28d91dcfefa0b1b282842fd36531e292cfc0fd59ca0dbd3e3b754d2d4")
     pairs = frozen("LocalReadPairs.json", "a85b7f8729623463a643e2fea9c3dc02f647b021ee0c881389bfc57c48d20b52")
+    if "D" in args.sets:
+        validation = frozen("LocalReadValidation.json", "00a841d43f951ac304d5e57082c1be55dfd8ea99fa3a38612dea8414c7026fa2")
+        cases += validation
+        pairs += [["D", c["case"], *variant] for c in validation for variant in c["variants"]]
     pairs = [p for p in pairs if p[0] in args.sets]
     if args.export:
         return export_reviews(directory, pairs, cases, args.export)
