@@ -78,30 +78,38 @@ def export_reviews(directory, pairs, cases, destination):
     pending = {(split, key, variant, model, repeat)
                for split, key, variant, *_ in pairs for model in report["BASELINE"]
                for repeat in range(1, runner["REPETITIONS"] + 1)}
-    rows = []
+    rows, sessions = [], set()
     for record in report["read"](directory / "records.jsonl"):
         split, key, variant, model, repeat = identity = tuple(record[k] for k in
             ("split", "case", "variant", "model", "repetition"))
+        if identity not in pending or not record["session"] or record["session"] in sessions:
+            raise ValueError(f"Unexpected trial or reused session for {identity}")
         pending.remove(identity)
+        sessions.add(record["session"])
         case, = [c for c in cases if c["case"] == key]
         call, = record["calls"]
         admitted = [r for r in record["requests"] if r["Admission"] == "admitted"]
         if (record["scriptedSteps"] != 5 or record["start"] != "cold" or record["expanded"]
                 or record["maxCalls"] != 64 or record["maxSteps"] != 300
-                or record["approved"] or record["executed"] or record["executionCalls"]
+                or record["approved"] or record["executed"] or record["executionCalls"] or record["independentlyVerified"]
                 or record["promptHash"] != hashlib.sha256(case["prompt"].encode()).hexdigest()
-                or len(admitted) < 6 or admitted[5]["Phase"] != "construction_global_judge"
+                or [r["Phase"] for r in admitted[:6]] != [
+                    "construction_intent", "construction_implementation", "construction_discovery",
+                    "construction_draft", "construction_draft", "construction_global_judge"]
                 or any(r["EstimatedInputTokens"] > min(7999, r["InputLimit"]) for r in admitted)
                 or any(r["InputTokens"] or r["OutputTokens"] for r in admitted[:5])
                 or (admitted[5]["InputTokens"], admitted[5]["OutputTokens"]) !=
                    (call["prompt_eval_count"], call["eval_count"])
                 or call["http"] != 200 or call["done_reason"] not in ("stop", "length")
                 or call.get("verdict") not in (None, "ok", "needs_change", "needs_context")
-                or record["compiled"] and (call.get("verdict") != "ok" or call["truncated"]
-                                          or record["independentPlanCheck"] != (variant == "correct"))):
+                or record["compiled"] != record["finalReview"] or record["compiled"] != record["planGenerated"]
+                or record["independentPlanCheck"] != (record["compiled"] and variant == "correct")
+                or record["compiled"] and (call.get("verdict") != "ok" or call["truncated"])):
             raise ValueError(f"Unmatched review or oracle for {identity}")
         # Reuse the standard receipt checks for the one physical review.
         metrics = report["metrics"]("review", dict(record, requests=[admitted[5]]), report["BASELINE"][model])
+        if metrics["reportedCalls"] != 1:
+            raise ValueError(f"Missing native usage for {identity}")
         rows.append(dict(split=split, case=key, variant=variant, model=model, repetition=repeat,
                          verdict=call.get("verdict"), compiled=record["compiled"], independent=record["independentPlanCheck"],
                          scripted=5, native=1, followupAdmitted=len(admitted) - 6,

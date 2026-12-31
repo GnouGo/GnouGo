@@ -1,5 +1,7 @@
 """Offline regression checks for the opt-in Ollama harness. Requires jsonschema."""
 from collections import Counter
+import csv
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -61,6 +63,44 @@ class LocalProbes(unittest.TestCase):
 
 class ContentFreeComparison(unittest.TestCase):
     report = runpy.run_path(str(Path(__file__).with_name("report-local-ollama.py")))
+
+    def test_paired_export_separates_raw_ok_from_compilation_and_requires_independent_sessions(self):
+        export = runpy.run_path(str(Path(__file__).with_name("review-local-ollama.py")))["export_reviews"]
+        phases = ("intent", "implementation", "discovery", "draft", "draft", "global_judge")
+        requests = [dict(Admission="admitted", Phase="construction_" + phase, EstimatedInputTokens=200,
+                         InputLimit=7999, InputTokens=0, OutputTokens=0) for phase in phases]
+        requests[-1].update(InputTokens=50, OutputTokens=10)
+        call = dict(http=200, done_reason="stop", truncated=False, think=False, verdict="ok",
+                    prompt_eval_count=50, eval_count=10, prompt_eval_duration=10, eval_duration=10,
+                    options=runner["STABLE"], sha256="private")
+        pairs = [["A", "example", "reversed", "x", ""]]
+        cases = [dict(case="example", prompt="private prompt")]
+        rows = [dict(split="A", case="example", variant="reversed", model=model, repetition=i,
+                     session=f"private-{model}-{i}", start="cold", scriptedSteps=5, expanded=False,
+                     maxCalls=64, maxSteps=300, approved=False, executed=False, executionCalls=0,
+                     independentlyVerified=False, compiled=False, finalReview=False, planGenerated=False,
+                     independentPlanCheck=False, promptHash=hashlib.sha256(cases[0]["prompt"].encode()).hexdigest(),
+                     calls=[call], requests=requests, tasks=2, contributions=1, corrections=0,
+                     diagnostics=["CONSTRUCTION_REVIEW_INCONCLUSIVE"], **runner["STABLE"])
+                for model in native["MODELS"] for i in range(1, 6)]
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+
+            def write(records):
+                (path / "records.jsonl").write_text("\n".join(map(json.dumps, records)))
+                export(path, pairs, cases, path / "report.csv")
+
+            for change in (dict(session=rows[1]["session"]), dict(independentPlanCheck=True),
+                           dict(requests=requests[1:]), dict(calls=[dict(call, eval_duration=None)])):
+                with self.assertRaises(ValueError):
+                    write([dict(rows[0], **change), *rows[1:]])
+            with self.assertRaises(ValueError):
+                write(rows[:-1])
+            write(rows)
+            data = (path / "report.csv").read_text()
+            self.assertNotIn("private", data)
+            self.assertEqual([("ok", "False", "False")] * 10,
+                [(r["verdict"], r["compiled"], r["independent"]) for r in csv.DictReader(io.StringIO(data))])
 
     def test_controlled_batches_require_five_unique_repetitions_and_exact_native_options(self):
         check = runner["prepare"]["check_repetitions"]
