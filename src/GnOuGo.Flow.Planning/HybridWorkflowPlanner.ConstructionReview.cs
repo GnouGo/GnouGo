@@ -116,7 +116,7 @@ public sealed partial class HybridWorkflowPlanner
         // This is a materialization batch, not a workflow or token limit.
         // Split on the serialized wire request, including strict schema and IDs.
         var outstanding = PlanningConstruction.OutstandingTargets(candidate);
-        for (var take = batch; ; take = Math.Max(1, take / 2))
+        for (var take = batch; ;)
         {
             var context = PlanningBusinessProjection.Build(state, global, offset, take, prior, outstanding, symbols);
             // Index only the consumers actually shown. The full expressions,
@@ -125,13 +125,17 @@ public sealed partial class HybridWorkflowPlanner
             {
                 var linked = ReviewRequest(state, global, context);
                 var wire = PlanningModelCalls.PrepareRequest(state, purpose, linked.Request.Prompt, linked.Request.StructuredOutputSchema!.AsObject());
-                if (ModelRequestAdmission.EstimateTokens(wire) <= limit) return linked;
+                var size = ModelRequestAdmission.EstimateTokens(wire);
+                if (size <= limit) return linked;
                 if (TextChecks(context).Any())
                 {
                     // Split or let normal admission refuse the indivisible request.
                     // Dropping the comparison would change the approval standard.
                     take = Math.Min(take, context["actions"]!.AsArray().Count);
                     if (take == 1) return linked;
+                    // Reserve space for fixed instructions and supporting rows.
+                    // This is only a sizing hint. Remeasure the entire new page.
+                    take = Math.Clamp((int)(take * (double)limit / size * 0.875), 1, take - 1);
                     continue;
                 }
                 context.Remove("readFlow");
@@ -142,7 +146,7 @@ public sealed partial class HybridWorkflowPlanner
             var request = proposal.Request;
             var prepared = PlanningModelCalls.PrepareRequest(state, purpose, request.Prompt, request.StructuredOutputSchema!.AsObject());
             if (ModelRequestAdmission.EstimateTokens(prepared) <= limit) return proposal;
-            take = Math.Min(take, context["actions"]!.AsArray().Count);
+            take = Math.Max(1, Math.Min(take, context["actions"]!.AsArray().Count) / 2);
         }
 
         bool AddLinks(JsonObject projection, bool checkText = true)
