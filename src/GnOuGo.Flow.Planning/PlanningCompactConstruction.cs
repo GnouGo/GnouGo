@@ -240,7 +240,8 @@ internal static partial class PlanningCompactConstruction
         return new JsonObject { ["type"] = type, ["literal"] = literal, ["output"] = input, ["input"] = withDefault };
     }
 
-    internal static JsonObject ImplementationSchema(PlanningSession state, JsonObject? page = null, ImplementationDirectory? directory = null)
+    internal static JsonObject ImplementationSchema(PlanningSession state, JsonObject? page = null, ImplementationDirectory? directory = null,
+        bool omitFixed = false)
     {
         directory ??= new(state);
         var displayed = page ?? ImplementationContext(state, directory);
@@ -266,10 +267,10 @@ internal static partial class PlanningCompactConstruction
             if (!decision.CompletionOnly)
             {
                 var explicitDiscovery = deferred && PlanningSessionCreation.CompactWire(state);
-                if (known.Length > 0 && deferred)
+                if (known.Length > 0 && deferred && !omitFixed)
                     foreach (var scope in scopes) Add(scope, explicitDiscovery ? PlanningSchemas.Enum("discover") : PlanningSchemas.Type("null"), null);
                 foreach (var scope in scopes)
-                    Add(scope, known.Length == 0 && deferred
+                    Add(scope, (known.Length == 0 || omitFixed) && deferred
                         ? explicitDiscovery ? PlanningSchemas.Enum(["discover", .. local]) : PlanningSchemas.Nullable(PlanningSchemas.Enum(local))
                         : PlanningSchemas.Enum(local), EmptyArray());
                 if (!groups.IsEmpty)
@@ -308,6 +309,12 @@ internal static partial class PlanningCompactConstruction
                     0, PlanningOptimizationThresholds.Maximum(state, 4)))));
             if (operations is not null) fields.Add(("operationIds", operations));
             fields.Add(("closeScopes", closes ?? PlanningSchemas.Type("null")));
+            // On a strict overflow the step DTO already supplies these exact
+            // empty defaults. Never omit an offered operation, group or closure.
+            if (omitFixed)
+                fields.RemoveAll(pair => pair.Item2["type"]?.ToString() == "null" ||
+                    pair.Item2["maxItems"]?.GetValue<int>() == 0 ||
+                    pair.Item1 == "scope" && scope == "/root" && scopes.Length == 1);
             choices.Add((JsonNode)PlanningSchemas.Object([.. fields]));
         }
         var schema = PlanningSchemas.Object(("baseHash", PlanningSchemas.Enum(decision.PlanHash)),

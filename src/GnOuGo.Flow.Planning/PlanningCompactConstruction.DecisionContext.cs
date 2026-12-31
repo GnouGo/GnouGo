@@ -113,6 +113,7 @@ internal static partial class PlanningCompactConstruction
                 foreach (var key in new[] { "priorContextHash", "priorCandidateIdentity", "priorEditAuthority", "relevantIdentity", "obligationPointerInPriorContext", "implementationPointerInPriorContext", "currentImplementationPointer", "obligation" })
                     finding.Remove(key);
         var compactDiscovery = false;
+        var minimalSelection = false;
         JsonObject? exactDiscovery = null;
         var request = Render(displayed);
         var initialRequest = request;
@@ -246,6 +247,34 @@ internal static partial class PlanningCompactConstruction
             }
         }
         var fitted = FitNavigation(state, compacted, purpose, Render, reuse ? request : null, reuse ? prepared : null, directory, out var fits);
+        if (!fits && purpose == ImplementationPurpose && PlanningSessionCreation.CompactWire(state) &&
+            !PlanningTokenThresholds.Advisory(state.Request))
+        {
+            minimalSelection = true;
+            instructions = "Select the next executable work. Use an offered operation or discover external data and effects. Bind visible inputs. Claim only actual returns and completed obligations. Keep guards, order, permissions and cleanup. Clarify missing facts." +
+                instructions[guidanceLength..];
+            fitted = Repack(out fits);
+            if (!fits && compacted["interfaces"] is JsonArray { Count: > 0 } interfaces &&
+                compacted["continuation"] is null && compacted["rebuild"]?["acceptedContribution"] is null &&
+                !(compacted["evidence"] as JsonObject ?? []).Any(pair => pair.Key.StartsWith("page:interfaces:", StringComparison.Ordinal)))
+            {
+                // Shorten only the optional preview. The original interface
+                // directory remains addressable, including its continuation.
+                var reduced = compacted.DeepClone().AsObject();
+                reduced["interfacesDirectory"] = FormattableString.Invariant($"page:interfaces:{State(state).InterfaceOffset}");
+                foreach (var row in reduced["interfaces"]!.AsArray().OfType<JsonObject>())
+                    if (row["outputDirectory"] is not null && row["ports"] is JsonArray { Count: > 0 })
+                        row.Remove("outputs");
+                for (var keep = interfaces.Count; keep >= 0; keep--)
+                {
+                    var next = FitNavigation(state, reduced, purpose, Render, null, null, directory, out fits);
+                    if (fits) return next;
+                    if (keep == 0) break;
+                    reduced["interfaces"]!.AsArray().RemoveAt(keep - 1);
+                }
+            }
+            return fitted;
+        }
         if (fits || concise is null || estimate <= phase.MaxInputTokens) return fitted;
         if (schema!["description"]?.ToString() is { } summary)
             schema["description"] = summary.Replace(PlanningPromptPresentation.FinalizationSemantics,
@@ -274,7 +303,7 @@ internal static partial class PlanningCompactConstruction
         LLMRequest Render(JsonObject page)
         {
             if (purpose == ImplementationPurpose)
-                return Request(instructions, page, ImplementationSchema(state, page, directory), purpose);
+                return Request(instructions, page, ImplementationSchema(state, page, directory, minimalSelection), purpose);
             // Only advertise name aliases while their identity-bound directory is visible.
             var contract = purpose == DiscoveryPurpose && context["bindByName"] is not null &&
                 page["bindByName"] is null && PlanningSessionCreation.CompactWire(state)
