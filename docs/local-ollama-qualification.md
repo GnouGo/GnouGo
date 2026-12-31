@@ -231,6 +231,30 @@ or later. Use the same harness on both builds with `D` in place of
 `A B` in both commands. Run it only after the next freeze. Once a set
 has been examined, use new cases for future independent qualification.
 
+### Following a scoped correction
+
+Use a new directory and pass `--follow` to **both** commands to measure
+the normal response to a review finding. Only the first five construction
+responses are scripted. The driver encodes the same frozen ordered
+argument using the issued binding form. The Server decides which
+additional requests to issue. Admitted evidence, repair and renewed
+review calls use the same local deployment and limits. A disagreement
+on the first review can stop the run without issuing a correction.
+
+```sh
+git rev-parse HEAD > "$q/$side-follow.sha"
+"$q/venv/bin/python" scripts/review-local-ollama.py "$q/$side-follow" A --follow
+"$q/venv/bin/python" scripts/review-local-ollama.py "$q/$side-follow" A --follow --export "$q/$side-follow.csv"
+```
+
+Report the first verdict separately from final compilation and independent
+agreement. A negative starting plan counts as recovered only if the
+resulting artifact matches the independent oracle after another review.
+An effective edit can still leave an incorrect or incomplete plan.
+The offline export checks usage for every native dispatch. No scripted
+exchange contributes native tokens. An incomplete dispatch stays outside
+the completed totals with its usage marked unknown. Never retry it.
+
 ### Input calibration
 
 The offline projection fits the upper observed native input ratio per

@@ -16,7 +16,7 @@ internal static partial class PlanningCompactConstruction
     }
 
     internal static LLMRequest Request(PlanningSession state, string instructions, JsonObject context, JsonObject? schema, string purpose,
-        ImplementationDirectory? directory = null, string? concise = null, string? minimum = null)
+        ImplementationDirectory? directory = null, string? concise = null, string? minimum = null, bool bindingRepair = false)
     {
         var guidanceLength = instructions.Length;
         using var presentation = PlanningModelCalls.Timing.StartActivity("pack_construction_context");
@@ -55,7 +55,9 @@ internal static partial class PlanningCompactConstruction
             instructions += "\nUse output for a whole port. A fields path starts inside that port. Sibling ports are separate outputs.";
         if (context["producerPageIndex"] is not null)
             instructions += "\nUse producerPageIndex to find the interface page for a known task. That page supplies its selectable bindings.";
-        if (purpose is not (ImplementationPurpose or DiscoveryPurpose) && state.Construction?.Compact?.CurrentStep?.OutputNames is { Count: > 0 })
+        if (purpose is not (ImplementationPurpose or DiscoveryPurpose) && state.Construction?.Compact?.CurrentStep?.OutputNames is { Count: > 0 } &&
+            (context["repair"]?["editablePaths"] is not JsonArray { Count: > 0 } paths ||
+             paths.Any(path => path!.ToString().StartsWith("/root/outputs", StringComparison.Ordinal))))
             instructions += "\nOn workflow completion the runtime returns bound root outputs to the caller. Bind a declared return directly. A separately requested delivery to another destination requires its own effect. A public object declaring its fields is closed. For a structured producer returned directly, match that extra-field policy at every declared object, including array items.";
         if (context["operationCompositions"] is not null || (context["operations"] as JsonArray ?? []).Any(op => op?["composition"] is not null))
             instructions += "\nA complete_operation performs its listed same-provider phases. Bind it once for that result and reuse its outputs. Schedule lower-level operations only for independent work or an explicitly required session lifecycle.";
@@ -73,6 +75,8 @@ internal static partial class PlanningCompactConstruction
             context["retainedEvidence"] = history;
         }
         AddOriginalDecisionContext(state, context);
+        // Link to the final set of applicable originals, after their order is fixed.
+        if (bindingRepair && PlanningSessionCreation.CompactWire(state)) ShareBindingEvidence(context);
         // Share verbatim objectives only where this exact original is already
         // visible. The host retains both identities for subsequent review.
         if (PlanningSessionCreation.CompactWire(state) && context["requirements"] is JsonArray clauses)

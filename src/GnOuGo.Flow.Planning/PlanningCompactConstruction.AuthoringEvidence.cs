@@ -6,6 +6,84 @@ namespace GnOuGo.Flow.Planning;
 
 internal static partial class PlanningCompactConstruction
 {
+    // Keep the full diagnostic, requirement and repair declarations in one place.
+    // References here describe the prompt only. They never enter patch authority.
+    private static void ShareBindingEvidence(JsonObject context)
+    {
+        CompactAuthoringNavigation(context, compactCheckpoints: true);
+        var repair = context["repair"]!;
+        // A directory page can index several contributions. Keep its exact
+        // sequence and retrieval link when every previewed task is already here.
+        foreach (var requirement in (context["requirements"] as JsonArray ?? []).OfType<JsonObject>())
+            foreach (var checkpoint in (requirement["acceptedProgress"]?["items"] as JsonArray ?? []).OfType<JsonObject>())
+                if (checkpoint["evidence"] is JsonValue && checkpoint["taskCount"] is JsonValue &&
+                    checkpoint["tasks"] is JsonArray previews && previews.All(p =>
+                        p?["task"] is JsonValue id && repair["tasks"]!.AsArray().Any(t => JsonNode.DeepEquals(t!["id"], id))))
+                    checkpoint.Remove("tasks");
+        var contracts = (repair["contracts"] as JsonArray ?? []).OfType<JsonObject>().ToArray();
+        if (contracts.Length > 1 && contracts[0]["selectedSchemaView"] is JsonValue view &&
+            contracts.All(c => JsonNode.DeepEquals(c["selectedSchemaView"], view)))
+        {
+            repair["selectedSchemaView"] = view.DeepClone();
+            foreach (var contract in contracts) contract.Remove("selectedSchemaView");
+        }
+        foreach (var producer in (context["interfaces"] as JsonArray ?? [])
+            .SelectMany(row => row?["producers"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            ShareTask(producer, producer["task"] as JsonObject);
+            if (producer["contract"] is not JsonObject used || used["hash"] is null) continue;
+            var index = Array.FindIndex(contracts, c => new[] { "id", "version", "hash", "selectedInputs" }
+                .All(key => JsonNode.DeepEquals(c[key], used[key])));
+            if (index >= 0 && used["selectedInputs"] is JsonArray { Count: > 0 } &&
+                used["selectedInputsSharedSchemaMetadata"] is null && contracts[index]["selectedInputsSharedSchemaMetadata"] is null)
+            {
+                used.Remove("selectedInputs");
+                used["selectedInputsPresentedAt"] = $"/repair/contracts/{index}/selectedInputs";
+            }
+            if (repair["selectedSchemaView"] is { } shared && JsonNode.DeepEquals(used["selectedSchemaView"], shared))
+            {
+                used.Remove("selectedSchemaView");
+                used["selectedSchemaViewPresentedAt"] = "/repair/selectedSchemaView";
+            }
+        }
+        foreach (var (address, entry) in context["evidence"] as JsonObject ?? [])
+            if (entry is JsonObject task && address == "task:" + task["id"]) ShareTask(task, task);
+
+        void ShareTask(JsonObject owner, JsonObject? task)
+        {
+            if (task is null || repair["tasks"] is not JsonArray tasks || task["id"] is null ||
+                tasks.FirstOrDefault(t => JsonNode.DeepEquals(t?["id"], task["id"]) &&
+                    JsonNode.DeepEquals(t?["scope"], owner["scope"]) && JsonNode.DeepEquals(t?["phase"], owner["phase"])) is not JsonObject same)
+                return;
+            var fields = task.Where(p => p.Key is not ("id" or "phase" or "scope" or "kind") &&
+                p.Value is not null && JsonNode.DeepEquals(same[p.Key], p.Value)).Select(p => p.Key).ToArray();
+            if (fields.Sum(key => task[key]!.ToJsonString().Length) <= 128) return;
+            foreach (var field in fields) task.Remove(field);
+            task["sharedTaskFields"] = new JsonObject
+            {
+                ["at"] = $"/repair/tasks/{tasks.IndexOf(same)}",
+                ["fields"] = new JsonArray(fields.Select(key => (JsonNode)JsonValue.Create(key)!).ToArray())
+            };
+        }
+        foreach (var finding in (context["defectProgress"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            if (finding["explanation"] is JsonValue explanation && context["diagnostics"] is JsonArray diagnostics &&
+                diagnostics.FirstOrDefault(d => JsonNode.DeepEquals(d?["message"], explanation)) is { } diagnostic)
+            {
+                finding.Remove("explanation");
+                finding["explanationPresentedAt"] = $"/diagnostics/{diagnostics.IndexOf(diagnostic)}/message";
+            }
+            foreach (var item in (finding["obligations"] as JsonArray ?? []).OfType<JsonObject>())
+                if (item["original"] is JsonValue original && context["requirements"] is JsonArray requirements &&
+                    requirements.FirstOrDefault(r => JsonNode.DeepEquals(r?["id"], item["id"]) &&
+                        JsonNode.DeepEquals(r?["original"], original)) is { } requirement)
+                {
+                    item.Remove("original");
+                    item["originalPresentedAt"] = $"/requirements/{requirements.IndexOf(requirement)}/original";
+                }
+        }
+    }
+
     internal static void CompactAuthoringNavigation(JsonObject context, bool compactCheckpoints = false, bool preserveBindings = false)
     {
         // Actual operands, producer tasks/contracts, ancestor controls, originals

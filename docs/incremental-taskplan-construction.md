@@ -87,8 +87,14 @@ call uses its actual issued schema, source version, evidence map and receipt.
   If the original contains one to 32 distinct standalone positive
   integers, an integer first argument offers those exact values. Reselection
   opens the general route for another literal or computation.
-  Later arguments use the preceding observation, optionally with
-  other earlier results and literal strings. The issued `bindings` object
+  The second read has just one possible preceding observation. Its
+  contract identifies the source task and port. The author supplies the
+  two literal strings `prefix` and `suffix`. Empty strings pass the result
+  unchanged. The host checks both contracts and builds the ordered
+  argument with the actual output between the strings. Reselect for a
+  different expression. Later reads can combine the preceding observation
+  with other earlier results and literal strings. Pending ordered lists
+  remain valid under their original contract. The issued `bindings` object
   names tasks in advance. The host checks each contract and restores the
   normal operation tasks. This draft cannot close the block or export a
   result. It still needs compilation, a delivery decision and review.
@@ -176,6 +182,13 @@ call uses its actual issued schema, source version, evidence map and receipt.
   with its original report and usage intact. Only an explicit finding
   grounded in obligations and concrete targets can authorize repair.
   The host splits oversized pages or leaves refusal to normal admission.
+  For repeated direct links a page can present one row per check, ordered
+  as `[check, source, port, consumer, argument]`. Supporting references
+  and transformed arguments retain their named fields. The host restores
+  full links before resolving aliases. For an oversized checked page,
+  the ratio between the ceiling and the measured size guides the next
+  span, with one eighth reserved for fixed costs. The entire candidate
+  request is measured again, including its response schema.
   Issued reviews without checks retain their original format. Multiple
   observations, other expressions, controls and delivery still require
   the ordinary semantic assessment.
@@ -191,6 +204,13 @@ call uses its actual issued schema, source version, evidence map and receipt.
   shapes and evidence follow-ups retain the ordinary grammar. The authority
   hash still covers the full baseline, permissions and catalog. Only the
   latest granted paths can change. Applying a patch has no execution step.
+  In a scoped binding correction, exact duplicates of task fields,
+  contract facets, explanations and original clauses can reference
+  their location in the request. The final set of applicable originals
+  determines those locations. The checkpoint directory keeps its
+  sequence and retrieval link when all previewed tasks are already
+  present. An argument change replaces the full input list on a granted
+  `/inputs` slot. A `/requires` slot governs a separate precondition.
 * A declared local sequence with a single required non-null number, integer
   or string result, no caller inputs and no external capability source can
   use ordered binary operations. Arithmetic and string concatenation share

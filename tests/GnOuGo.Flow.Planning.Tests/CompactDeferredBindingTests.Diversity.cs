@@ -387,6 +387,12 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.True(repair);
                 Assert.Equal(1, ++edits);
                 Assert.NotNull(view["defectProgress"]);
+                Assert.Contains("replace the inputs", request.Prompt);
+                Assert.DoesNotContain("Bind a declared return directly", request.Prompt);
+                var previous = Assert.Single(view["requirements"]![0]!["acceptedProgress"]!["items"]!.AsArray())!;
+                Assert.Null(previous["tasks"]);
+                Assert.NotNull(previous["evidence"]);
+                Assert.Contains(view["repair"]!["slots"]!.AsArray(), s => s!["location"]!.ToString() == "/tasks/step_2/requires");
                 var target = view["repair"]!["slots"]!.AsArray().Single(s =>
                     s!["location"]!.ToString() == "/tasks/step_2/inputs")!;
                 var corrected = JsonNode.Parse("""
