@@ -37,9 +37,24 @@ internal static partial class PlanningConstruction
             Always = child.Source.Always.Select(task => task.Id).ToList(), Outputs = child.Source.Outputs };
     }
 
-    internal static GnOuGo.Flow.Core.Runtime.LLMRequest RepairRequest(PlanningSession state, PlanningSession authority, string? guidance = null)
+    internal static LLMRequest RepairRequest(PlanningSession state, PlanningSession authority, string? guidance = null)
     {
-        var schema = PlanningSchemas.RepairSchema(authority, out var slots, out var permissionHash);
+        var full = PresentRepair(state, authority, guidance, null, out var slots);
+        if (PlanningTokenThresholds.Advisory(state.Request) ||
+            slots is not [{ CheckedInput: { } input, Location: var inputs }, { Location: var guard, Actions: ["replace"] }] ||
+            inputs.Split('/') is not ["", "tasks", var owner, "inputs"] || guard != $"/tasks/{owner}/requires") return full;
+        // Only shrink a request that could not be dispatched. Preserve both
+        // grants and the full evidence, including any previous failed edits.
+        var wire = PlanningModelCalls.PrepareRequest(state, "replan", full.Prompt, full.StructuredOutputSchema!.AsObject());
+        if (ModelRequestAdmission.EstimateTokens(wire) <= PlanningConstructionInputPolicy.EffectiveLimit(state.Request, "replan") ||
+            new TaskPlanSymbols(authority.Plan!).Tasks[owner].Task.Requires is not null) return full;
+        return PresentRepair(state, authority, guidance, input.Value, out _);
+    }
+
+    private static LLMRequest PresentRepair(PlanningSession state, PlanningSession authority, string? guidance,
+        TaskValue? guardObservation, out IReadOnlyList<PlanningRepairPatch.Slot> slots)
+    {
+        var schema = PlanningSchemas.RepairSchema(authority, out slots, out var permissionHash, guardObservation);
         schema["properties"]!["evidenceRequests"] = PlanningSchemas.Nullable(PlanningSchemas.Array(PlanningSchemas.String(), 1, PlanningOptimizationThresholds.Maximum(state, 8)));
         schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("evidenceRequests"));
         var withdrawClaim = HybridWorkflowPlanner.CanWithdrawRejectedClaim(state);

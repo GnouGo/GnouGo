@@ -32,8 +32,10 @@ call uses its actual issued schema, source version, evidence map and receipt.
   candidate, the short form offers only null. Discovery can happen later.
   Use detailed indexing for a worded count or an ambiguity. For other local
   sources the general positive integer field remains available.
-  `parameterizedBlock` declares required
-  runtime inputs separately. `index` opens detailed grouping, parameter
+  `parameterizedBlock` declares values the caller must supply at runtime.
+  On pages without a numeric anchor, the model distinguishes fixed values
+  in the original and observations supplied by reads from caller parameters.
+  `index` opens detailed grouping, parameter
   declarations and clarification. The host keeps the exact source.
 * During selection without prior results, `originals` associates a short
   objective with a nonempty selection of original clause IDs. The full block
@@ -77,11 +79,16 @@ call uses its actual issued schema, source version, evidence map and receipt.
   contract. Larger directories use the existing relevance ranking. Binding
   checks the exact directory, version, interface and permissions again.
   Navigation retains access to the full catalog.
-* An initial selection can name a chain in dependency order. For a single
-  open root obligation without caller inputs, eligible reads each have one
-  required argument and one required string result. The first takes a scalar
-  literal. When the issued context specifies `copyFirstText`, the first
-  string must be a nonempty, exact substring of the original request.
+* An initial selection can name a chain in dependency order. When there is
+  a single required caller return, the chain menu shows its name. The model
+  traces dependencies from the result and selects operations in execution
+  order. For a single open root obligation without caller inputs, eligible
+  reads each have one required argument and one required string result.
+  The first takes a scalar literal. For text, `namedFirstText` places the
+  literal under the issued input name. The schema bounds its length by
+  the original request. The host checks a nonempty, exact substring,
+  including punctuation, case and internal whitespace. Earlier scalar
+  `copyFirstText` requests retain their original validation on recovery.
   A computed or implicit first value needs the ordinary expression path.
   Source membership alone cannot establish that the right value was chosen.
   If the original contains one to 32 distinct standalone positive
@@ -176,7 +183,12 @@ call uses its actual issued schema, source version, evidence map and receipt.
   `check`. An `ok` verdict includes `expected`, one pair of
   literal strings (`prefix`, `suffix`) per check in order, derived from the
   originals. An empty string represents no addition on that side. The
-  schema supplies no expected values. The host compares both strings
+  schema supplies no expected values. An unpaged review with one original
+  and a single checked argument also asks for a verbatim excerpt when
+  `readFlow.quoteRequired` is set. The host rejects a missing, blank or
+  invented excerpt. It checks source membership only. The model still
+  determines what the quoted passage means. Historical reviews retain
+  their captured comparison policy. The host compares both strings
   exactly against the ordered expression before accepting an `ok` and
   when checking a stored receipt. A contradiction remains inconclusive
   with its original report and usage intact. Only an explicit finding
@@ -206,7 +218,11 @@ call uses its actual issued schema, source version, evidence map and receipt.
   latest granted paths can change. Applying a patch has no execution step.
   In a scoped binding correction, exact duplicates of task fields,
   contract facets, explanations and original clauses can reference
-  their location in the request. The final set of applicable originals
+  their location in the request. A producer can refer to an accepted task
+  at its exact evidence address. A prior finding can point to the current
+  input list under `repair.tasks` only when the identity, scope, operation
+  and ordered arguments match. A previous argument remains visible when
+  an attempted correction changes it. The final set of applicable originals
   determines those locations. The checkpoint directory keeps its
   sequence and retrieval link when all previewed tasks are already
   present. An argument change replaces the full input list on a granted
@@ -216,6 +232,12 @@ call uses its actual issued schema, source version, evidence map and receipt.
   exactly the declared input name with a `prefix` and `suffix` pair.
   The host keeps the observation from that reviewed expression, so
   replacing the list cannot drop the link and bypass its next check.
+  If a strict request with just that slot and an absent precondition
+  exceeds the captured input ceiling, the host prepares a smaller schema
+  before dispatch. The optional guard can compare that observation and
+  string literals for equality or inequality, including ordered groups.
+  An existing guard retains its full grammar. Permissions, the compiler,
+  the input ceiling and renewed business review still apply.
   Different producers require separate revision authority. Previously
   issued ordinary expressions keep their captured grammar.
 * A declared local sequence with a single required non-null number, integer

@@ -319,12 +319,21 @@ internal static class PlanningRepairPatch
         Schema(state, template, out _, out _, version);
 
     internal static JsonObject Schema(PlanningSession state, JsonObject template, out IReadOnlyList<Slot> slots,
-        out string authority, int version = CurrentVersion)
+        out string authority, int version = CurrentVersion, TaskValue? guardObservation = null)
     {
         var definitions = template["$defs"]!.DeepClone().AsObject();
         slots = Slots(state, definitions, version);
         // Bind the unabridged permissions before projecting the wire grammar.
         authority = Authority(state, version, definitions, slots);
+        if (guardObservation is not null)
+        {
+            // An optional new guard can compare the checked string with a
+            // literal. Keep the existing ordered all/any syntax above it.
+            var literal = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string")), ("text", PlanningSchemas.String()));
+            var operand = new JsonObject { ["anyOf"] = new JsonArray(Exact(guardObservation), literal) };
+            definitions["guard"] = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("predicate")),
+                ("predicate", PlanningSchemas.Enum("equal", "not_equal")), ("items", PlanningSchemas.Array(operand, 2, 2)));
+        }
         // An initial correction of a recorded calculation can change the
         // actual operator or either operand. Read evidence to reopen the entire
         // value grammar. Both pages use the same unabridged slot authority.

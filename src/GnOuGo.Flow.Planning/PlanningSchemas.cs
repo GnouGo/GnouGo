@@ -7,11 +7,12 @@ internal static class PlanningSchemas
 {
     internal static JsonObject RepairSchema(PlanningSession state) => RepairSchema(state, out _, out _);
 
-    internal static JsonObject RepairSchema(PlanningSession state, out IReadOnlyList<PlanningRepairPatch.Slot> slots, out string authority)
+    internal static JsonObject RepairSchema(PlanningSession state, out IReadOnlyList<PlanningRepairPatch.Slot> slots,
+        out string authority, TaskValue? guardObservation = null)
     {
         if (!PlanningRepairPatch.Active(state))
             throw new PlanningConflictException("Typed repair requires an existing plan and exact edit authority.");
-        return PlanningRepairPatch.Schema(state, PlanningRepairPatch.Template(state), out slots, out authority);
+        return PlanningRepairPatch.Schema(state, PlanningRepairPatch.Template(state), out slots, out authority, guardObservation: guardObservation);
     }
 
     // A shared semantic type grammar for compiler/repair tooling. This is not a

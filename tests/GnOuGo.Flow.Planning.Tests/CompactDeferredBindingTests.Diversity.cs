@@ -323,6 +323,7 @@ public sealed partial class CompactDeferredBindingTests
         var runtime = new TestRuntime(engine);
         var series = numeric ? "724" : "K";
         var goal = $"Read the current grade for series {series}. {instruction} and use the route key to read the destination. Return it as result.";
+        if (retry) goal += " Keep the series code fixed. The grade is available only at execution time. The destination must be the value returned by the routing service, even if the looked-up grade changes between runs.";
         if (repair) goal += " Read each registry only once. Use the actual observed value even when an older grade exists. Return only the destination string. No files, caller parameters or runtime inference.";
         var state = CapturedDecisionExecutionTests.Capture(goal);
         long input = 0;
@@ -407,6 +408,18 @@ public sealed partial class CompactDeferredBindingTests
                 var patchReply = Wire(request, new() { ["patch"] = new JsonObject { ["edits"] = new JsonArray(new JsonObject
                     { ["slot"] = target["id"]!.DeepClone(), ["action"] = "replace", ["value"] = new JsonArray(new JsonObject { ["name"] = "route", ["value"] = corrected }) }) } });
                 Assert.Empty(PlanningModelCalls.ValidateResponseFindings(patchReply.Json!, schema));
+                if (edits == 2)
+                {
+                    var guarded = patchReply.Json!.DeepClone();
+                    var guardEdit = JsonNode.Parse("""
+                        {"slot":"s1","action":"replace","value":{"kind":"predicate","predicate":"not_equal",
+                         "items":[{"kind":"output","source":"step_1","port":"grade"},{"kind":"string","text":""}]}}
+                        """)!;
+                    guarded["choiceV1"]!["patch"]!["edits"]!.AsArray().Add(guardEdit);
+                    Assert.Empty(PlanningModelCalls.ValidateResponseFindings(guarded, schema));
+                    guardEdit["value"]!["items"]![0]!["source"] = "step_2";
+                    Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(guarded, schema));
+                }
                 var invalid = patchReply.Json!.DeepClone();
                 var inputs = invalid["choiceV1"]!["patch"]!["edits"]![0]!["value"]!.AsArray();
                 inputs.Add(inputs[0]!.DeepClone());
@@ -443,7 +456,10 @@ public sealed partial class CompactDeferredBindingTests
                     return Wire(request, new() { ["decision"] = new JsonObject
                     {
                         ["verdict"] = "needs_change", ["reason"] = reviews == 2 ?
-                            "The route uses the wrong literal suffix. Use .go after the current observed grade instead of .wrong. Do not change the first read, its contract, or the destination output. The original specifies a fixed addition after the grade. A different suffix selects a different destination, even when the result type is correct." :
+                            "The route uses the wrong literal suffix. Use .go after the current observed grade instead of .wrong. Do not change the first read, its contract, or the destination output. The original specifies a fixed addition after the grade. A different suffix selects a different destination, even when the result type is correct. " +
+                            "The resulting route must use precisely the specified text appended to the value supplied by the registry. " +
+                            "Keep the exact initial identifier, pass the actual observation, and preserve the original caller result name. " +
+                            "The destination must remain the result of the second read and no other lookup is required." :
                             "The route places .go before the observed grade instead of after it. " +
                             "The first lookup supplies the requested current grade, but the next read uses the wrong route key. " +
                             "The caller will receive the destination for a different key even though the public result has the requested name and type. " +
@@ -665,6 +681,7 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Contains(edits == 0 ? "The route places .go" : "The route uses the wrong", displayed["diagnostics"]![0]!["message"]!.ToString());
                 if (edits == 1)
                 {
+                    Assert.Equal(PlanningRepairPatch.Authority(authority), displayed["repair"]!["authority"]!.ToString());
                     Assert.Contains(".wrong", displayed["repair"]!["tasks"]!.ToJsonString());
                     var prior = displayed["defectProgress"]![0]!;
                     Assert.Contains("The route places .go", prior["explanation"]!.ToString());
