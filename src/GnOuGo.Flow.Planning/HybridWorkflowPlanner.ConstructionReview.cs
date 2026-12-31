@@ -31,8 +31,15 @@ public sealed partial class HybridWorkflowPlanner
                 ? PlanningSchemas.Object([("reason", Reason()), ("verdict", PlanningSchemas.Enum(name)), .. fields])
                 : PlanningSchemas.Object([("verdict", PlanningSchemas.Enum(name)), ("reason", Reason()), .. fields]);
         var count = TextChecks(context).Count();
-        var decisions = new JsonArray(count == 0 ? Verdict("ok") :
-            Verdict("ok", ("expected", PlanningSchemas.Array(PlanningBindingSchemas.TextAffixes(), count, count))));
+        var accept = Verdict("ok");
+        if (count > 0)
+        {
+            var expected = PlanningSchemas.Array(PlanningBindingSchemas.TextAffixes(), count, count);
+            accept = context["readFlow"]?["quoteRequired"]?.GetValue<bool>() == true
+                ? Verdict("ok", ("quote", Reason()), ("expected", expected))
+                : Verdict("ok", ("expected", expected));
+        }
+        var decisions = new JsonArray(accept);
         var (obligations, targets) = BusinessFindingDomains(context);
         if (obligations.Length > 0 && targets.Length > 0)
             decisions.Add((JsonNode)Verdict("needs_change",
@@ -47,10 +54,19 @@ public sealed partial class HybridWorkflowPlanner
     private static IEnumerable<JsonObject> TextChecks(JsonObject context) =>
         (context["readFlow"]?["argumentLinks"] as JsonArray ?? []).OfType<JsonObject>().Where(link => link["check"] is not null);
 
+    private static string? SingleOriginal(JsonObject context) =>
+        context["requirements"] is JsonArray { Count: 1 } requirements &&
+        requirements[0]?["original"] is JsonValue original && original.TryGetValue<string>(out var text) ? text : null;
+
     internal static bool TextExpectationsMatch(JsonObject context, JsonNode report)
     {
         var checks = TextChecks(context).ToArray();
         if (checks.Length == 0) return report["decision"]?["expected"] is null;
+        // The frozen context, including on replay, determines whether the
+        // reviewer must cite the source. Never infer intent from its prose.
+        if (context["readFlow"]?["quoteRequired"]?.GetValue<bool>() == true &&
+            (report["decision"]?["quote"] is not JsonValue citation || !citation.TryGetValue<string>(out var quote) ||
+             string.IsNullOrWhiteSpace(quote) || SingleOriginal(context)?.Contains(quote, StringComparison.Ordinal) != true)) return false;
         if (report["decision"]?["expected"] is not JsonArray expected || expected.Count != checks.Length) return false;
         for (var i = 0; i < checks.Length; i++)
         {
@@ -154,6 +170,8 @@ public sealed partial class HybridWorkflowPlanner
             if (projection["actions"] is not JsonArray actions || !actions.Any(a => a?["effect"]?.ToString() == "read")) return false;
             var visible = actions.Select(a => symbols.Tasks[a!["id"]!.ToString()].Task).ToArray();
             projection["readFlow"] = PlanningBusinessProjection.ReadFlow(candidate.Plan, true, visible, checkText ? actions : null);
+            if (projection["verification"] is null && SingleOriginal(projection) is { Length: > 0 } && TextChecks(projection).Count() == 1)
+                projection["readFlow"]!["quoteRequired"] = true;
             return true;
         }
     }
@@ -222,6 +240,8 @@ public sealed partial class HybridWorkflowPlanner
                 """ + "\n" + instructions;
         else if (context["readFlow"] is not null)
             instructions = "State the required initial arguments and transformations from the original first. Compare them to the actual arguments and readFlow.argumentLinks for each visible consumer. operand is the one-based concatenation position. Compare every literal and its order, including unchanged inputs. Check guards, contract meaning, multiplicity and actual caller returnLinks. An intermediate result cannot replace a missing action. Use needs_change for a mismatch. Judge only the assigned scope or span until final composition.\n" + instructions;
+        if (context["readFlow"]?["quoteRequired"]?.GetValue<bool>() == true)
+            instructions += "\nFor ok, first quote the exact words in requirements[0].original that specify how to use the observation. Copy a contiguous excerpt in the original language. Derive expected from that quote. No extra text is permitted unless the user requested it. Check the actual argument against this requirement.";
         if (context["claims"]?["completeBlock"]?.GetValue<bool>() == true)
             instructions += "\nThe candidate claims this entire business block is complete. Trace each of its success criteria on the applicable paths. " +
                 "Use needs_change when a required effect or caller return belonging to this block is deferred to an open scope. " +

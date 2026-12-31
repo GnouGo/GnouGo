@@ -455,6 +455,11 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(report, schema));
                 var parts = (conflictingReview ?? expected).Split("blue", StringSplitOptions.None);
                 report["decision"]!["expected"] = new JsonArray(new JsonObject { ["prefix"] = parts[0], ["suffix"] = parts[1] });
+                Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(report, schema));
+                Assert.False(HybridWorkflowPlanner.TextExpectationsMatch(view, report));
+                report["decision"]!["quote"] = "Printed in a catalog, absent from the source.";
+                Assert.False(HybridWorkflowPlanner.TextExpectationsMatch(view, report));
+                report["decision"]!["quote"] = instruction;
                 Assert.Empty(PlanningModelCalls.ValidateResponseFindings(report, schema));
                 Assert.Equal(conflictingReview is null, HybridWorkflowPlanner.TextExpectationsMatch(view, report));
                 return Wire(request, report);
