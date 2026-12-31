@@ -114,7 +114,9 @@ internal static partial class PlanningCompactConstruction
                 return paged ? null : new JsonObject { ["id"] = id, ["evidence"] = List(links.Select(link => "source:" + link)) };
             return new JsonObject { ["id"] = id, ["original"] = text };
         }
-        return new JsonArray(state.Requirements!.Outcomes.Where(item => shown.Contains(item.Id)).Select(Original).OfType<JsonNode>().ToArray());
+        var rows = new JsonArray(state.Requirements!.Outcomes.Where(item => shown.Contains(item.Id)).Select(Original).OfType<JsonNode>().ToArray());
+        CiteSourceRoles(state, rows);
+        return rows;
     }
 
     private static JsonObject SelectionContext(PlanningSession state, SelectionFacts facts)

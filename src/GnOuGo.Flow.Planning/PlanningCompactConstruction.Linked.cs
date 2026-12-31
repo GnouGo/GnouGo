@@ -58,6 +58,8 @@ internal static partial class PlanningCompactConstruction
                 {
                     literal["minLength"] = 1;
                     literal["maxLength"] = state.Request.Prompt.Length;
+                    if (CurrentBlock(state)?.ReadExpectation is { } expected)
+                        literal["enum"] = new JsonArray(expected.Key);
                     // Present the port as a property so its name is distinct
                     // from the literal to copy, including multiword keys.
                     literal = PlanningSchemas.Object((input.Name, literal));
@@ -79,6 +81,8 @@ internal static partial class PlanningCompactConstruction
         }
         var context = new JsonObject { ["original"] = state.Request.Prompt, ["baseHash"] = step.BaseHash,
             ["step"] = new JsonObject { ["id"] = step.Id, ["scope"] = step.Scope }, ["operations"] = contracts };
+        if (CurrentBlock(state)?.ReadExpectation is { } intent)
+            context["requestedObservations"] = ObservationRoles(intent);
         if (fields[0].Schema["type"]!.ToString() == "object") context["namedFirstText"] = true;
         var schema = PlanningSchemas.Object(
             ("extension", PlanningSchemas.Nullable(PlanningSchemas.Object(("bindings", PlanningSchemas.Object([.. fields]))))),

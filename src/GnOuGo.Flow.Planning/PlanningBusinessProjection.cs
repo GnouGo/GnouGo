@@ -201,6 +201,7 @@ internal static class PlanningBusinessProjection
         var requirements = new JsonArray(state.Requirements!.Outcomes.Where(row => localRequirements is null || localRequirements.Contains(row.Id))
             .Select(row => (JsonNode)new JsonObject { ["id"] = row.Id, ["original"] = row.Description,
                 ["evidence"] = "requirement:" + row.Id }).ToArray());
+        PlanningCompactConstruction.CiteSourceRoles(state, requirements);
         var globals = new JsonArray(PlanningCompactConstruction.OriginalGlobalRows(state).OfType<JsonObject>()
             .Select(row => (JsonNode)new JsonObject { ["id"] = row["id"]!.DeepClone(), ["text"] = row["text"]!.DeepClone(),
                 ["evidence"] = "source:" + row["id"]!.ToString() }).ToArray());

@@ -83,6 +83,10 @@ public sealed class PlanningConstructionSuspendedStep
 /// <summary>An exact retained source page or a verbatim indexed clause.</summary>
 public sealed class PlanningConstructionSource
 {
+    /// <summary>Interpretation of an explicit indexed clause. Never an executable commitment.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Role { get; set; }
+
     public string Id { get; set; } = "";
     public string Version { get; set; } = "";
     public string Text { get; set; } = "";
@@ -142,9 +146,16 @@ public sealed class PlanningConstructionStep
 /// <summary>An explicit, source-bound recurrence for consecutive preserved values. No runtime authority.</summary>
 public sealed record PlanningRecordedRule(string Source, int Count, int FirstIndex, TaskValue Initial, string Operator, TaskValue Operand);
 
+/// <summary>Quoted data roles in an unconditional observation chain. No service selection or execution authority.</summary>
+public sealed record PlanningReadExpectation(string Output, string Key, string First, List<PlanningReadDependency> Then);
+public sealed record PlanningReadDependency(string Observation, string Prefix, string Suffix);
+
 /// <summary>Retained business selection and its reviewed completion, never executable work or scheduling authority.</summary>
 public sealed class PlanningConstructionBlock
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PlanningReadExpectation? ReadExpectation { get; set; }
+
     public string Id { get; set; } = "";
     public string Objective { get; set; } = "";
     public List<string> RequirementIds { get; set; } = [];

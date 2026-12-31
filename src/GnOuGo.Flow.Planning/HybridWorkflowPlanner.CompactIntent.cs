@@ -72,6 +72,13 @@ public sealed partial class HybridWorkflowPlanner
         }
         if (response["index"] is not null) return;
         var singleBlock = response["singleBlock"] ?? response["parameterizedBlock"];
+        PlanningReadExpectation? expectation = null;
+        if (response["readChain"] is JsonObject roles)
+        {
+            expectation = PlanningCompactConstruction.ReadExpectation(roles, source.Text);
+            singleBlock = new JsonObject { ["outputs"] = new JsonArray(new JsonObject
+                { ["name"] = expectation.Output, ["type"] = "string" }) };
+        }
         if (singleBlock is JsonObject simple && simple["block"] is null)
         {
             NormalizeCount(simple, source.Text);
@@ -124,6 +131,14 @@ public sealed partial class HybridWorkflowPlanner
                 }
             }
         }
+        // Preserve the interpretation separately. All specific roles have
+        // exactly the same authority and coverage rules as a requirement.
+        foreach (var item in clauses.OfType<JsonObject>())
+            if (item["kind"]!.ToString() is not ("global" or "requirement"))
+            {
+                item["role"] = item["kind"]!.DeepClone();
+                item["kind"] = "requirement";
+            }
         if (string.Concat(clauses.Select(clause => clause!["text"]!.ToString())) != source.Text)
             PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", "/clauses", "Verbatim clauses must cover the entire exact original source, in order, without omissions or duplication.");
         if (clauses.Any(clause => clause!["kind"]!.ToString() == "requirement" && string.IsNullOrWhiteSpace(clause["text"]!.ToString())))
@@ -141,7 +156,7 @@ public sealed partial class HybridWorkflowPlanner
             // Reuse the existing interface compiler preflight before committing any source progress.
             next.Requirements = ReadConstructionInterfaces(next, clause, source.Kind);
             var text = clause["text"]!.ToString(); var kind = clause["kind"]!.ToString(); var id = source.Id + ":clause:" + index;
-            compact.Sources.Add(new() { Id = id, Version = PlanningGraphCompiler.Fingerprint(text), Text = text, Kind = kind, Indexed = true,
+            compact.Sources.Add(new() { Id = id, Version = PlanningGraphCompiler.Fingerprint(text), Text = text, Kind = kind, Role = clause["role"]?.ToString(), Indexed = true,
                 Inputs = clause["inputs"]!.Deserialize(PlanningJsonContext.Default.ListTaskInput)!,
                 Outputs = clause["outputs"]!.Deserialize(PlanningJsonContext.Default.ListTaskInput)! });
             if (kind == "global") compact.GlobalSourceIds.Add(id);
@@ -159,6 +174,7 @@ public sealed partial class HybridWorkflowPlanner
         original.Indexed = true;
         next.Diagnostics.Clear();
         if (singleBlock is not null) PlanningCompactConstruction.SelectBlock(next, singleBlock["block"]!);
+        if (expectation is not null) PlanningCompactConstruction.CurrentBlock(next)!.ReadExpectation = expectation;
         if (next.Construction!.Candidate is { } candidate && compact.Sources.All(s => s.Indexed))
         {
             candidate.BusinessReviewed = false;

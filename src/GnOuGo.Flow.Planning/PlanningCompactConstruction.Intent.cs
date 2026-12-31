@@ -25,15 +25,17 @@ internal static partial class PlanningCompactConstruction
         PlanningRequirements? fixedInterface = null, JsonObject? singleBlock = null, int fragmentCount = 0)
     {
         var evidence = (addresses ?? []).ToArray();
+        JsonObject Classification() => fragmentCount == 0 ? PlanningSchemas.Enum("requirement", "global") :
+            PlanningSchemas.Enum("requirement", "global", "literal", "observation", "transformation", "dependency", "condition", "effect", "return");
         var clause = PlanningSchemas.Object(
-            fragmentCount > 0 ? ("through", PlanningSchemas.Integer(1, Math.Max(1, fragmentCount - 1))) : ("text", Text(source.Text.Length)), ("kind", PlanningSchemas.Enum("requirement", "global")),
+            fragmentCount > 0 ? ("through", PlanningSchemas.Integer(1, Math.Max(1, fragmentCount - 1))) : ("text", Text(source.Text.Length)), ("kind", Classification()),
             ("inputs", Declarations("input", fixedInterface?.Inputs)), ("outputs", Declarations("output", fixedInterface?.Outputs)));
         JsonObject grouping;
         if (fragmentCount > 0)
         {
             // The final endpoint is known. Let the model classify the suffix
             // without asking it to count the source or copy a sentinel.
-            var remainder = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("requirement", "global")),
+            var remainder = PlanningSchemas.Object(("kind", Classification()),
                 ("inputs", Declarations("input", fixedInterface?.Inputs)), ("outputs", Declarations("output", fixedInterface?.Outputs)));
             var maximum = Math.Min(fragmentCount - 1, diagnostic ? int.MaxValue : 127);
             grouping = PlanningSchemas.Object(("clauses", PlanningSchemas.Array(clause, 0, maximum)), ("remainder", remainder));
@@ -99,6 +101,14 @@ internal static partial class PlanningCompactConstruction
             : sources.Length == 0
             ? "A name, code or other value already given in the original is a fixed literal. A value obtained by a read is internal. Use singleBlock when no new caller input is needed. Use exactSteps only for an explicitly required count of distinct recorded tasks, otherwise null. "
             : "When the user specifies how many actions to perform and requires each to be recorded, set exactSteps to that number. The recording requirement can appear elsewhere in the request. Select the total, never the starting position. Otherwise set exactSteps to null. A supplied identifier or amount is fixed data. ";
+        // The catalog is usually discovered later. A role is evidence about
+        // the request even when its producer is missing or inaccessible.
+        var link = PlanningSchemas.Object(("observation", Text(192)), ("prefix", Text(128)), ("suffix", Text(128)));
+        choices.Add((JsonNode)PlanningSchemas.Object(("readChain", PlanningSchemas.Object(("output", Text(96)),
+            ("key", Text(192)), ("first", Text(192)), ("then", PlanningSchemas.Array(link, 1, 7))))));
+        inputs = """
+            Prefer readChain for a sequence of unconditional lookups starting from one supplied key, returning the last observation as a single string without other work. Copy key exactly as text, even for a number. For first and each later observation quote the exact words naming the required data, including qualifiers. Never predict a value. Each next argument is prefix + previous observation + suffix. Copy only explicitly added text, using "" for each empty side. Set output to the public return name. For other cases use the alternatives below.
+            """ + "\n" + inputs;
         return Request(inputs + """
             Choose singleBlock for one result when the original supplies all inputs. Many steps, intermediate values and restrictions can serve one result. The host retains the complete original as objective and acceptance criteria.
             Data volumes, result counts, limits, amounts, identifiers, dates, positions and loop iterations are never task counts. Retain them in the objective. For a count outside this menu or an ambiguous obligation use index.
@@ -161,7 +171,7 @@ internal static partial class PlanningCompactConstruction
             var instructions = fixedInterface is null ? IntentInstructions : FixedInterfaceInstructions;
             if (fragments > 0)
                 instructions = instructions.Replace(IntentCoverage,
-                    $"Each fragmentsV1 row is [id, exact text]. Classify contiguous groups as requirement or global (crosscutting constraint). Keep actors, actions and related restrictions together. For each group BEFORE the last, add a clause ending at the inclusive through id in increasing order. Classify the entire last group in remainder through id {fragments}. For one group use clauses:[] and remainder. The host preserves all text.", StringComparison.Ordinal);
+                    $"Each fragmentsV1 row is [id, exact text]. Classify contiguous groups as requirement or global (crosscutting constraint). For a specific explicit requirement prefer its exact role in kind. Keep actors, conditions, order and restrictions with the associated action. Never classify an assumption as an explicit fact. For each group BEFORE the last, add a clause ending at the inclusive through id in increasing order. Classify the entire last group in remainder through id {fragments}. For one group use clauses:[] and remainder. The host preserves all text.", StringComparison.Ordinal);
             LLMRequest Render(JsonObject? block)
             {
                 var request = Request(instructions + (block is null ? "" :

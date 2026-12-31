@@ -22,7 +22,7 @@ call uses its actual issued schema, source version, evidence map and receipt.
   version and continuation before resolving an occurrence. It retains the
   original and the selected count in the same business block. Larger menus
   and numeric-only pages with candidates use detailed indexing.
-  No short form asks the model to transcribe a quotation. A null choice
+  Count selection needs no quotation. A null choice
   leaves the number in the objective without fixing the task count. The
   model and the final review still have to distinguish quantities from
   explicit obligations to record distinct work. Pending integer, nested and
@@ -37,6 +37,25 @@ call uses its actual issued schema, source version, evidence map and receipt.
   in the original and observations supplied by reads from caller parameters.
   `index` opens detailed grouping, parameter
   declarations and clarification. The host keeps the exact source.
+* Before seeing any candidate, the same intent call can select
+  `readChain` for two to eight unconditional observations ending in a
+  single text result. The host checks the initial key, roles and any
+  literal additions against the exact original. They are interpretations.
+  They identify neither executable services nor future values. A text
+  binding can reference this key through a singleton domain. Reselection
+  remains available. A revised or clarified original retires this shortcut.
+  Detailed indexing for requests and answers can preserve a proposed data,
+  control, effect or result role on an exact clause. Selection and review
+  show it only beside its original with the matching fingerprint.
+* The global review compares the extracted roles with the actual retained
+  operation order, read effects, count, guards, key, ordered data links and
+  public return. A compatible port cannot establish the intended meaning.
+  When facts conflict, an ordinary acceptance is unavailable. A reviewer
+  can document a defect or challenge the extraction with a quotation.
+  The latter requests a fresh judgment against the original once for this
+  candidate, with the same coverage, evidence and text checks. Neither the
+  discrepancy nor the challenge creates edit permissions. Historical
+  verdicts retain their original comparison domains.
 * During selection without prior results, `originals` associates a short
   objective with a nonempty selection of original clause IDs. The full block
   option remains available for additional criteria or information needs.
@@ -319,6 +338,40 @@ a stable ID. A complete matching recurrence can use the normal wide
 review page with the same measured splitting, coverage and composition
 checks. The review still assesses the rule against the original.
 Only the approved compiled workflow can execute.
+
+A verified sequence may share the previous producer and operator
+columns after the first full row of each contiguous span. Each row
+still carries its absolute position, evidence ID and actual right
+operand. Boundary producers remain full rows. Evidence recovery
+restores the complete ordered expressions before checking the receipt.
+
+### Draft width and navigation
+
+The visible read directory forms a bounded search space. From missing
+required outputs and retained operation commitments, visit compatible
+producers, then their required arguments, once per visible name. Keep
+alternatives, compatible caller parameters and accepted observations.
+An unrelated multi-input service stays selectable individually. It cannot
+disable a linked offer for the useful unary services. Ordinary navigation
+can inspect other pages, request clarification or bind richer expressions.
+Type compatibility never proves that an observation is current or reusable.
+
+The coordinator sizes a new recorded list or connected read offer using
+the captured task cap, output allowance, remaining tasks, contract bytes,
+remaining calls and checkpoints. It reserves review and repair capacity.
+Long sequences start at half the cap when affordable. A comparable
+checkpoint permits 50% growth. A known size rejection or terminal output
+failure narrows a subsequent offer. The recorded schema fixes the actual
+extent on recovery. A semantic correction stays within its authorized
+fragment. Expanding one selected rule uses the full mechanical chunk
+because there is no generated per-item payload.
+
+If the complete implementation request still fails strict admission,
+the host removes only fixed defaults from the selection schema and
+shortens general guidance. It can reduce the optional interface preview
+while keeping an address for the full page. Each attempt recomputes
+selectable bindings and measures the complete wire request. Requested
+evidence and the lower phase limit still apply.
 
 ### Reuse and progress
 

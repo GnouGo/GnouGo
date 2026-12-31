@@ -1,0 +1,104 @@
+using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Planning;
+
+namespace GnOuGo.Flow.Planning;
+
+internal static partial class PlanningCompactConstruction
+{
+    internal static void CiteSourceRoles(PlanningSession state, JsonArray requirements)
+    {
+        if (state.Construction?.Compact is not { } compact || !compact.Sources.Any(s => s.Role is not null)) return;
+        var indexed = compact.Sources.Where(s => s.Role is not null).ToDictionary(s => s.Id, StringComparer.Ordinal);
+        foreach (var row in requirements.OfType<JsonObject>())
+            if (row["id"]?.ToString() is { } id && compact.RequirementSources.GetValueOrDefault(id) is [var link] &&
+                indexed.TryGetValue(link, out var source) && row["original"]?.ToString() == source.Text &&
+                source.Version == PlanningGraphCompiler.Fingerprint(source.Text))
+                row["proposedRole"] = source.Role;
+    }
+
+    internal static PlanningReadExpectation ReadExpectation(JsonObject roles, string original)
+    {
+        string Quote(JsonNode item, string field, bool optional = false)
+        {
+            var quote = item[field]!.GetValue<string>();
+            if (!optional && string.IsNullOrWhiteSpace(quote) || !original.Contains(quote, StringComparison.Ordinal))
+                PlanningConstruction.Fail("CONSTRUCTION_SOURCE_EVIDENCE", "/intent/readChain/" + field,
+                    "Use a verbatim excerpt for each role and literal. Choose another declaration for other transformations.");
+            return quote;
+        }
+        return new(roles["output"]!.GetValue<string>(), Quote(roles, "key"), Quote(roles, "first"),
+            [.. roles["then"]!.AsArray().Select(item => new PlanningReadDependency(Quote(item!, "observation"),
+                Quote(item!, "prefix", true), Quote(item!, "suffix", true)))]);
+    }
+
+    private static JsonObject ObservationRoles(PlanningReadExpectation expected) => new()
+    {
+        ["key"] = expected.Key, ["first"] = expected.First, ["output"] = expected.Output,
+        ["then"] = new JsonArray(expected.Then.Select(next => (JsonNode)new JsonObject
+        {
+            ["observation"] = next.Observation, ["prefix"] = next.Prefix, ["suffix"] = next.Suffix
+        }).ToArray())
+    };
+
+    internal static void ProjectExpectation(PlanningSession state, JsonObject context)
+    {
+        if (state.Construction?.Compact is not { Blocks: [{ ReadExpectation: { } expected }] } compact ||
+            compact.Sources.Any(s => s.Kind is "revision_page" or "answer_page") ||
+            context["verification"] is JsonObject window && window["composition"] is null) return;
+        var candidate = state.Construction.Candidate!;
+        var plan = candidate.Plan;
+        // The operation choice is an interpretation, distinct from the original quotes.
+        // Compare order only for a selection explicitly covering the whole chain.
+        var sequence = state.Construction.Checkpoints.Where(c => c.InvalidatedTaskIds.Count == 0)
+            .Select(c => c.Step).Append(compact.CurrentStep).FirstOrDefault(s => s?.OperationIds.Count == expected.Then.Count + 1);
+        context["sourceExpectation"] = CompareObservations(expected, plan,
+            id => FindContract(state, id) is { EffectKind: "read" } capability ? TaskOperations.Describe(capability) : null,
+            sequence?.OperationIds);
+    }
+
+    internal static JsonObject CompareObservations(PlanningReadExpectation expected, TaskPlan plan,
+        Func<string, PlanningOperation?> read, IReadOnlyList<string>? selected)
+    {
+        var facts = ObservationRoles(expected);
+        var conflicts = new List<string>();
+        var tasks = plan.Root.Tasks;
+        if (tasks.Count != expected.Then.Count + 1) conflicts.Add("observation count");
+        if (plan.Root.Always.Count > 0 || plan.Groups.Count > 0 || plan.Inputs.Count > 0) conflicts.Add("scope");
+        PlanningOperation? previous = null;
+        for (var i = 0; i < tasks.Count; i++)
+        {
+            var task = tasks[i];
+            var op = task.Operation is null ? null : read(task.Operation);
+            if (task.Kind != "operation" || op is null) conflicts.Add(task.Id + " effect");
+            if (task.Requires is not null || task.Condition is not null) conflicts.Add(task.Id + " guard");
+            if (selected is not null && i < selected.Count && selected[i] != task.Operation) conflicts.Add(task.Id + " producer order");
+            if (task.Inputs is not [{ Value: { } argument }]) conflicts.Add(task.Id + " inputs");
+            else if (i == 0)
+            {
+                var literal = argument.Kind switch { "string" => argument.Text, "number" => argument.NumberToken?.ToString(), _ => null };
+                if (literal != expected.Key) conflicts.Add(task.Id + " key");
+            }
+            else if (i <= expected.Then.Count && !Matches(argument, tasks[i - 1].Id, previous, expected.Then[i - 1]))
+                conflicts.Add(task.Id + " argument");
+            previous = op;
+        }
+        if (tasks.Count == 0 || plan.Root.Outputs is not [var result] || result.Name != expected.Output ||
+            !Direct(result.Value, tasks[^1].Id, previous)) conflicts.Add("public return");
+        facts["conflicts"] = List(conflicts);
+        return facts;
+
+        static bool Direct(TaskValue value, string producer, PlanningOperation? operation) =>
+            value.Kind == "output" && value.Source == producer && operation?.Outputs.Any(p => p.Name == value.Port) == true;
+
+        static bool Matches(TaskValue value, string producer, PlanningOperation? operation, PlanningReadDependency link)
+        {
+            if (Direct(value, producer, operation)) return link.Prefix.Length + link.Suffix.Length == 0;
+            if (value is not { Kind: "string_operation", Text: "concat" } ||
+                value.Items.Count(v => v.Kind != "string") != 1) return false;
+            var at = value.Items.FindIndex(v => v.Kind != "string");
+            return Direct(value.Items[at], producer, operation) &&
+                link.Prefix == string.Concat(value.Items.Take(at).Select(v => v.Text)) &&
+                link.Suffix == string.Concat(value.Items.Skip(at + 1).Select(v => v.Text));
+        }
+    }
+}

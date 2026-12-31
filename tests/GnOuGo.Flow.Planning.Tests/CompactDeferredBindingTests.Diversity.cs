@@ -285,8 +285,12 @@ public sealed partial class CompactDeferredBindingTests
     [InlineData("Enclose the grade in brackets", "[blue]", true, false, false, "blue]")]
     [InlineData("Append .go to the grade", ".goblue", true, true, true, null, true)]
     [InlineData("Append .go to the grade", ".goblue", true, true, true, null, true, true)]
+    [InlineData("Keep the grade unchanged", "blue", true, true, false, null, false, false, true)]
+    [InlineData("Keep the grade unchanged", "blue", true, true, false, null, false, false, false, true)]
+    [InlineData("Keep the grade unchanged", "blue", true, true, false, null, false, false, false, true, true)]
     public async Task FreshReadsComposeThroughOneExplicitRuntimeTransformation(string instruction, string expected,
-        bool together = false, bool mixed = false, bool numeric = false, string? conflictingReview = null, bool repair = false, bool retry = false)
+        bool together = false, bool mixed = false, bool numeric = false, string? conflictingReview = null, bool repair = false, bool retry = false,
+        bool unrelated = false, bool extract = false, bool challenge = false)
     {
         var trace = new List<string>();
         var service = new MockMcpServerConfig { Description = "Current grade and routing registry." };
@@ -316,6 +320,14 @@ public sealed partial class CompactDeferredBindingTests
             service.Tools.Add(new() { Name = "m4", Description = "Edit a routing label.", EffectKind = "write",
                 InputSchema = service.Tools[0].InputSchema, OutputSchema = service.Tools[0].OutputSchema });
         }
+        if (unrelated)
+        {
+            Add("m5", "Compare two grades.", "series", "grade", "unused");
+            var schema = service.Tools[^1].InputSchema!;
+            schema["properties"]!["other"] = new JsonObject { ["type"] = "string" };
+            schema["required"]!.AsArray().Add("other");
+            service.Tools.Reverse();
+        }
         var factory = new InMemoryMcpClientFactory();
         factory.RegisterServer("registry", service);
         var guard = new RejectInference();
@@ -343,6 +355,18 @@ public sealed partial class CompactDeferredBindingTests
             var view = OriginalContext(request);
             var schema = request.StructuredOutputSchema!;
             Assert.Empty(PlanningContractValidation.ValidateSchema(schema, true));
+            if (phase == PlanningCompactConstruction.IntentPurpose && extract)
+            {
+                Assert.Null(view["actions"]);
+                Assert.Null(view["readInterfaces"]);
+                var response = JsonNode.Parse("""
+                    {"intent":{"readChain":{"output":"result","key":"K","first":"current grade",
+                        "then":[{"observation":"destination","prefix":"","suffix":""}]}}}
+                    """)!;
+                if (challenge) response["intent"]!["readChain"]!["then"]![0]!["prefix"] = "K";
+                Assert.Empty(PlanningModelCalls.ValidateResponseFindings(response, schema));
+                return new() { Json = response };
+            }
             if (phase == PlanningCompactConstruction.IntentPurpose)
                 return new() { Json = JsonNode.Parse(numeric ?
                     """{"intent":{"singleBlock":{"outputs":[{"name":"result","type":"string"}],"numberRole":"identifier"}}}""" :
@@ -364,18 +388,19 @@ public sealed partial class CompactDeferredBindingTests
             {
                 Assert.Contains("previous grade", request.Prompt);
                 Assert.Contains("destination", request.Prompt);
-                Assert.Equal(mixed ? 4 : 3, view["readInterfaces"]!.AsArray().Count);
+                Assert.Equal(unrelated ? 5 : mixed ? 4 : 3, view["readInterfaces"]!.AsArray().Count);
                 if (++bindings == 1)
                 {
                     Assert.Empty(view["selectedInputs"]!.AsArray());
                     Assert.Equal("result", view["requestedReturn"]?.ToString());
+                    if (extract) Assert.Equal("current grade", view["requestedObservations"]!["first"]!.ToString());
                     foreach (var row in view["readInterfaces"]!.AsArray())
                     {
                         var descriptor = row!["operation"]!.AsObject();
                         Assert.False(descriptor.ContainsKey("id"));
                         Assert.False(descriptor.ContainsKey("version"));
                         Assert.False(string.IsNullOrEmpty(descriptor["description"]?.ToString()));
-                        Assert.Single(descriptor["inputs"]!.AsArray());
+                        Assert.Equal(row["name"]!.ToString() == "m5" ? 2 : 1, descriptor["inputs"]!.AsArray().Count);
                         Assert.Single(descriptor["outputs"]!.AsArray());
                     }
                 }
@@ -461,6 +486,19 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Equal("destination", export["port"]!.ToString());
                 Assert.Equal("result", export["output"]!.ToString());
                 Assert.Equal(1, link["check"]!.GetValue<int>());
+                if (extract && reviews == 0)
+                {
+                    var conflicts = view["sourceExpectation"]!["conflicts"]!.AsArray();
+                    if (challenge)
+                    {
+                        Assert.Single(conflicts);
+                        reviews++;
+                        return Wire(request, new() { ["decision"] = new JsonObject { ["verdict"] = "challenge",
+                            ["reason"] = "K is the series, not a prefix.", ["quote"] = instruction } });
+                    }
+                    Assert.Empty(conflicts);
+                }
+                else Assert.Null(view["sourceExpectation"]);
                 if (++reviews <= (retry ? 2 : 1) && repair)
                     return Wire(request, new() { ["decision"] = new JsonObject
                     {
@@ -508,6 +546,12 @@ public sealed partial class CompactDeferredBindingTests
                 var decision = new JsonObject { ["extension"] = new JsonObject { ["bindings"] = new JsonObject
                     { ["step_1"] = numeric ? JsonValue.Create(724) : new JsonObject { ["series"] = series },
                       ["step_2"] = new JsonObject { ["prefix"] = sides[0], ["suffix"] = sides[1] } } } };
+                if (extract)
+                {
+                    var guessed = decision.DeepClone().AsObject();
+                    guessed["extension"]!["bindings"]!["step_1"]!["series"] = "grade";
+                    Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(Wire(request, guessed).Json!, schema));
+                }
                 if (numeric)
                 {
                     var guessed = decision.DeepClone().AsObject();
@@ -726,7 +770,7 @@ public sealed partial class CompactDeferredBindingTests
             {
                 var altered = PlannerFixture.Clone(state);
                 var issued = PlanningCompactConstruction.OfferContribution(altered, null, PlanningCompactConstruction.DiscoveryPurpose);
-                Assert.Equal(mixed ? 4 : 3, OriginalContext(issued)["readInterfaces"]!.AsArray().Count);
+                Assert.Equal(unrelated ? 5 : mixed ? 4 : 3, OriginalContext(issued)["readInterfaces"]!.AsArray().Count);
                 var first = altered.Discovery.Pages.SelectMany(p => p.Capabilities).Single(c => c.Name == "m1");
                 first.Operation!.Inputs[0].Schema["type"] = "boolean";
                 Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ResolveDiscoveryNames(altered, issued.Prompt, ["m1"]));
@@ -748,7 +792,7 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Equal(PlanningStatus.FinalReview, state.Status);
         Assert.Equal(together ? 1 : 2, drafts);
         Assert.Equal(together ? 1 : 2, bindings);
-        Assert.Equal(retry ? 3 : repair ? 2 : 1, reviews);
+        Assert.Equal(retry ? 3 : repair || challenge ? 2 : 1, reviews);
         Assert.Equal(retry ? 2 : repair ? 1 : 0, edits);
         Assert.Empty(trace);
         PlanningArtifactApproval.Verify(state);

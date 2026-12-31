@@ -39,7 +39,12 @@ public sealed partial class HybridWorkflowPlanner
                 ? Verdict("ok", ("quote", Reason()), ("expected", expected))
                 : Verdict("ok", ("expected", expected));
         }
-        var decisions = new JsonArray(accept);
+        var decisions = new JsonArray();
+        if (context["sourceExpectation"]?["conflicts"] is JsonArray { Count: > 0 })
+        {
+            if (SingleOriginal(context) is not null) decisions.Add((JsonNode)Verdict("challenge", ("quote", Reason())));
+        }
+        else decisions.Add((JsonNode)accept);
         var (obligations, targets) = BusinessFindingDomains(context);
         if (obligations.Length > 0 && targets.Length > 0)
             decisions.Add((JsonNode)Verdict("needs_change",
@@ -60,6 +65,7 @@ public sealed partial class HybridWorkflowPlanner
 
     internal static bool TextExpectationsMatch(JsonObject context, JsonNode report)
     {
+        if (context["sourceExpectation"]?["conflicts"] is JsonArray { Count: > 0 }) return false;
         var checks = TextChecks(context).ToArray();
         if (checks.Length == 0) return report["decision"]?["expected"] is null;
         // The frozen context, including on replay, determines whether the
@@ -82,7 +88,7 @@ public sealed partial class HybridWorkflowPlanner
     }
 
     internal static bool ConstructionReviewIssued(JsonNode? schema) => schema?["properties"]?["decision"]?["anyOf"] is JsonArray branches &&
-        branches.Any(branch => branch?["properties"]?["verdict"]?["enum"]?[0]?.ToString() == "ok");
+        branches.Any(branch => branch?["properties"]?["verdict"]?["enum"]?[0]?.ToString() is "ok" or "challenge" or "needs_context");
 
     internal static (JsonObject Context, LLMRequest Request) CreateConstructionReviewRequest(PlanningSession state, bool global)
     {
@@ -135,6 +141,7 @@ public sealed partial class HybridWorkflowPlanner
         for (var take = batch; ;)
         {
             var context = PlanningBusinessProjection.Build(state, global, offset, take, prior, outstanding, symbols);
+            if (global) PlanningCompactConstruction.ProjectExpectation(state, context);
             // Index only the consumers actually shown. The full expressions,
             // scopes, conditions and linked coverage still govern review.
             if (PlanningSessionCreation.CompactWire(state) && AddLinks(context))
@@ -244,6 +251,8 @@ public sealed partial class HybridWorkflowPlanner
             instructions = "State the required initial arguments and transformations from the original first. Compare them to the actual arguments and readFlow.argumentLinks for each visible consumer. operand is the one-based concatenation position. Compare every literal and its order, including unchanged inputs. Check guards, contract meaning, multiplicity and actual caller returnLinks. An intermediate result cannot replace a missing action. Use needs_change for a mismatch. Judge only the assigned scope or span until final composition.\n" + instructions;
         if (context["readFlow"]?["quoteRequired"]?.GetValue<bool>() == true)
             instructions += "\nFor ok, first quote the exact words in requirements[0].original that specify how to use the observation. Copy a contiguous excerpt in the original language. Derive expected from that quote. No extra text is permitted unless the user requested it. Check the actual argument against this requirement.";
+        if (context["sourceExpectation"] is not null)
+            instructions += "\nsourceExpectation quotes an earlier interpretation, independent of the candidate. Verify each role against the original and the actual service descriptions. Check freshness, qualifiers and provenance even for identical types. Resolve conflicts with needs_change for a proved defect. If the interpretation itself is wrong, use challenge when offered and cite a contiguous original quote contradicting it. Challenge only requests a fresh review.";
         if (context["claims"]?["completeBlock"]?.GetValue<bool>() == true)
             instructions += "\nThe candidate claims this entire business block is complete. Trace each of its success criteria on the applicable paths. " +
                 "Use needs_change when a required effect or caller return belonging to this block is deferred to an open scope. " +
@@ -329,6 +338,19 @@ public sealed partial class HybridWorkflowPlanner
         var verdict = decision["verdict"]!.ToString();
         var row = ReviewRecord(state, context, request, report, global, verdict, receivedCall, rawReport);
         candidate.Reviews.Add(row);
+        if (verdict == "challenge")
+        {
+            var quote = decision["quote"]?.ToString();
+            if (context["sourceExpectation"]?["conflicts"] is not JsonArray { Count: > 0 } ||
+                string.IsNullOrWhiteSpace(quote) || SingleOriginal(context)?.Contains(quote, StringComparison.Ordinal) != true ||
+                candidate.Reviews.Any(r => r != row && r["candidateIdentity"]?.ToString() == row["candidateIdentity"]?.ToString() &&
+                    r["outcome"]?.ToString() == "challenge"))
+            { Incomplete("An interpretation challenge needs new original evidence."); return; }
+            var fresh = context.DeepClone().AsObject();
+            fresh.Remove("sourceExpectation");
+            PrepareBusinessReconsideration(state, candidate, row, fresh, "Reassess the original independently of the disputed extraction.");
+            return;
+        }
         if (verdict == "needs_context")
         {
             if (decision["contextRequests"] is JsonArray { Count: 0 })
