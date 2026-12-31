@@ -321,7 +321,12 @@ for the respective experiments. Mixed or unexpected efforts fail validation.
 
 For trials collected with `--inspect`, add `--inspection-counts` to the
 report command to count selected operation IDs, repeated selections, linked
-draft proposals and whitespace in truncated content. The counts contain
+draft proposals and whitespace in truncated content. For length stops,
+`truncatedPeriodicChars` sums terminal runs of at least 32 non-whitespace
+Unicode characters repeating a unit of 1–16 characters at least eight times.
+It counts a partial final copy. This offline measure cannot determine intent
+or authorize cancelling a stream, accepting a result or retrying a request.
+It ignores completed strings and reasoning traces. The counts contain
 no operation IDs or response text. A repeated selection may be deliberate
 and does not prove that the argument, origin or invocation is identical.
 The separate `equivalentReadCheckpoints` field comes from the planner.

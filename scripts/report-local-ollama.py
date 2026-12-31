@@ -82,18 +82,33 @@ def historical():
                    finalReview=row["planGenerated"], diagnostics=row["diagnostics"].split("|") if row["diagnostics"] else [])
 
 
+def periodic_tail(text):
+    """Measure a short non-space cycle at a length stop, including a partial final copy."""
+    for period in range(1, min(16, len(text) // 8) + 1):
+        if any(c.isspace() for c in text[-period:]):
+            break
+        start = len(text) - period
+        while start and text[start - 1] == text[start - 1 + period]:
+            start -= 1
+        length = len(text) - start
+        if length >= max(32, 8 * period):
+            return length
+    return 0
+
+
 def inspection_counts(inspections, calls):
     """Count selections, not equivalent invocations. Export no response values."""
     if len(inspections) != len(calls):
         raise ValueError("Missing or duplicate private inspections")
     selected = Counter()
     reviews = Counter()
-    linked = visible = whitespace = 0
+    linked = visible = whitespace = periodic = 0
     for inspection, call in zip(inspections, calls):
         response = inspection["response"]
         if call["truncated"]:
             visible += len(response)
             whitespace += sum(c.isspace() for c in response)
+            periodic += periodic_tail(response)
         elif call["schemaValid"] is True:
             proposal = json.loads(response)
             action = proposal.get("choiceV1", proposal)
@@ -104,7 +119,7 @@ def inspection_counts(inspections, calls):
     count = sum(selected.values())
     return dict(boundOperations=count, repeatedBoundOperations=count - len(selected),
                 mostBindingsPerOperation=max(selected.values(), default=0), linkedDrafts=linked,
-                truncatedVisibleChars=visible, truncatedWhitespaceChars=whitespace,
+                truncatedVisibleChars=visible, truncatedWhitespaceChars=whitespace, truncatedPeriodicChars=periodic,
                 reviewOk=reviews["ok"], reviewNeedsChange=reviews["needs_change"],
                 reviewNeedsContext=reviews["needs_context"])
 
@@ -358,6 +373,6 @@ if __name__ == "__main__":
     parser.add_argument("--thinking", action="store_true")
     parser.add_argument("--phased", action="store_true", help="Require a separate validated reasoning profile")
     parser.add_argument("--generic", action="store_true", help="Export the separate isolated planning holdouts")
-    parser.add_argument("--inspection-counts", action="store_true", help="Require --inspect receipts and count selections and whitespace")
+    parser.add_argument("--inspection-counts", action="store_true", help="Require --inspect receipts and count selections, whitespace and periodic tails")
     args = parser.parse_args()
     export(args.root, args.batches, args.output, args.measured, args.phased, args.generic, args.thinking, args.inspection_counts)

@@ -152,10 +152,23 @@ class ContentFreeComparison(unittest.TestCase):
             dict(schemaValid=False, truncated=False), dict(schemaValid=False, truncated=True)]
         count = self.report["inspection_counts"]
         self.assertEqual(dict(boundOperations=4, repeatedBoundOperations=2, mostBindingsPerOperation=2,
-            linkedDrafts=1, truncatedVisibleChars=5, truncatedWhitespaceChars=4,
+            linkedDrafts=1, truncatedVisibleChars=5, truncatedWhitespaceChars=4, truncatedPeriodicChars=0,
             reviewOk=0, reviewNeedsChange=0, reviewNeedsContext=0), count(data, calls))
         with self.assertRaises(ValueError):
             count(data, calls[:-1])
+
+    def test_truncated_periodic_tail_is_distinct_from_formatting_and_valid_text(self):
+        count = self.report["inspection_counts"]
+        completed = json.dumps(dict(description="?" * 300))
+        data = [dict(response=value) for value in (" " * 2048, "before:" + "αβ" * 50 + "α",
+                                                    "!" * 32, "hi" * 9, "a " * 60, completed)]
+        counts = count(data, [dict(truncated=i < 5, schemaValid=i == 5) for i in range(len(data))])
+        self.assertEqual(133, counts["truncatedPeriodicChars"])
+        self.assertEqual(2108, counts["truncatedWhitespaceChars"])
+        self.assertNotIn("αβ", json.dumps(counts, ensure_ascii=False))
+        self.assertEqual(0, self.report["periodic_tail"]("abc" * 20 + "!"))
+        self.assertEqual(0, self.report["periodic_tail"]("0123456789" * 7))
+        self.assertEqual(80, self.report["periodic_tail"]("0123456789" * 8))
 
     def test_only_complete_review_verdicts_contribute_to_context_counts(self):
         data = [dict(response=json.dumps(dict(decision=dict(verdict=v, reason="private"))))
