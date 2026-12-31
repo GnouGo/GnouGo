@@ -399,14 +399,11 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Equal(1, link["check"]!.GetValue<int>());
                 var report = BusinessReviewProtocolTests.Report("ok");
                 Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(report, schema));
-                report["decision"]!["expected"] = new JsonArray((conflictingReview ?? expected) switch
-                {
-                    "blue" => "unchanged", "blue.go" or "blue]" => "suffix", ".goblue" => "prefix", "[blue]" => "both",
-                    _ => throw new InvalidOperationException()
-                });
+                var parts = (conflictingReview ?? expected).Split("blue", StringSplitOptions.None);
+                report["decision"]!["expected"] = new JsonArray(new JsonObject { ["argument"] = "route", ["prefix"] = parts[0], ["suffix"] = parts[1] });
                 Assert.Empty(PlanningModelCalls.ValidateResponseFindings(report, schema));
                 Assert.Equal(conflictingReview is null, HybridWorkflowPlanner.TextExpectationsMatch(view, report));
-                return new() { Json = report };
+                return Wire(request, report);
             }
             Assert.Equal(PlanningConstruction.DraftPurpose, phase);
             var items = new JsonArray();
@@ -604,7 +601,7 @@ public sealed partial class CompactDeferredBindingTests
     }
 
     [Fact]
-    public void ReadTextComparisonsRequireOrderedStringLinksAndPreserveOlderReports()
+    public void ReadTextComparisonsRequireExactOrderedStringLinksAndPreserveOlderReports()
     {
         var source = new PlanTask { Id = "producer", Kind = "operation" };
         var consumer = new PlanTask { Id = "reader", Kind = "operation" };
@@ -635,22 +632,22 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Null(links[2]!["check"]);
         Assert.Null(links[3]!["check"]);
         Assert.False(HybridWorkflowPlanner.TextExpectationsMatch(context, report));
-        Assert.Equal(" ß/", links[0]!["prefix"]!.ToString());
-        Assert.Equal("é ", links[0]!["suffix"]!.ToString());
-        var expected = new JsonArray("both", "unchanged");
+        var expected = new JsonArray(new JsonObject { ["argument"] = "key", ["prefix"] = " ß/", ["suffix"] = "é " },
+            new JsonObject { ["argument"] = "raw", ["prefix"] = "", ["suffix"] = "" });
         report["decision"]!["expected"] = expected;
         Assert.True(HybridWorkflowPlanner.TextExpectationsMatch(context, report));
         Assert.False(HybridWorkflowPlanner.TextExpectationsMatch(old, report));
         foreach (var invalid in new JsonArray[]
         {
             [], new(expected[1]!.DeepClone(), expected[0]!.DeepClone()),
-            new(expected[0]!.DeepClone(), new JsonObject { ["prefix"] = "", ["suffix"] = "" }),
-            new(expected[0]!.DeepClone(), new JsonObject { ["unchanged"] = false }),
             new(expected[0]!.DeepClone(), null), new(expected[0]!.DeepClone(), expected[1]!.DeepClone(), expected[1]!.DeepClone())
         })
             Assert.False(HybridWorkflowPlanner.TextExpectationsMatch(context,
                 new JsonObject { ["decision"] = new JsonObject { ["expected"] = invalid } }));
-        expected[0] = "suffix";
+        expected[0]!["argument"] = "raw";
+        Assert.False(HybridWorkflowPlanner.TextExpectationsMatch(context, report));
+        expected[0]!["argument"] = "key";
+        expected[0]!["suffix"] = "e\u0301 ";
         Assert.False(HybridWorkflowPlanner.TextExpectationsMatch(context, report));
         actions[0]!["ports"]![0]!["type"] = "integer";
         Assert.True(JsonNode.DeepEquals(old, Context(actions)));
@@ -751,8 +748,9 @@ public sealed partial class CompactDeferredBindingTests
                 var report = BusinessReviewProtocolTests.Report("ok");
                 if (page["readFlow"]?["argumentLinks"] is JsonArray links && links.Any(l => l?["check"] is not null))
                     report["decision"]!["expected"] = new JsonArray(links.Where(l => l?["check"] is not null)
-                        .Select(_ => (JsonNode?)JsonValue.Create("unchanged")).ToArray());
-                return new() { Json = report };
+                        .Select(link => (JsonNode)new JsonObject { ["argument"] = link!["argument"]!.DeepClone(),
+                            ["prefix"] = "", ["suffix"] = "" }).ToArray());
+                return Wire(request, report);
             }
             Assert.Equal(PlanningConstruction.DraftPurpose, purpose);
             if (previous is not null) Assert.Contains((page["recentProducers"] ?? page["interfaces"])!.AsArray(),
