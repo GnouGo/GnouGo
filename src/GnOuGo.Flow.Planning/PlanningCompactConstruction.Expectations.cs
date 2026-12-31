@@ -16,24 +16,23 @@ internal static partial class PlanningCompactConstruction
                 row["proposedRole"] = source.Role;
     }
 
-    internal static PlanningReadExpectation ReadExpectation(JsonObject roles, string original)
+    internal static PlanningReadExpectation? ReadExpectation(JsonObject roles, string original)
     {
         var key = roles["key"]!.GetValue<string>();
         if (string.IsNullOrWhiteSpace(key) || !original.Contains(key, StringComparison.Ordinal))
-            PlanningConstruction.Fail("CONSTRUCTION_SOURCE_EVIDENCE", "/intent/readChain/key",
-                "Use the exact original key or choose another declaration for computed values.");
+            return null; // Only the independently declared return survives. No binding to a guessed value.
         // A paraphrased label cannot become source evidence. Keep independent
         // quoted facts. Null means unknown and is distinct from an empty side.
         string? Quote(JsonNode? item) => item?.GetValue<string>() is { } text &&
             !string.IsNullOrWhiteSpace(text) && original.Contains(text, StringComparison.Ordinal) ? text : null;
-        return new(roles["output"]!.GetValue<string>(), key, Quote(roles["first"]),
-            [.. roles["then"]!.AsArray().OfType<JsonObject>().Select(item =>
-            {
-                // Older issued decisions place both literal sides on the link.
-                var sides = item["argument"] as JsonObject ?? item;
-                string? Side(string name) => sides[name] is null || sides[name]!.ToString() == "" ? "" : Quote(sides[name]);
-                return new PlanningReadDependency(Quote(item["observation"]), Side("prefix"), Side("suffix"));
-            })]);
+        var links = roles["then"]!.AsArray().OfType<JsonObject>().Select(item =>
+        {
+            // Older issued decisions place both literal sides on the link.
+            var sides = item["argument"] as JsonObject ?? item;
+            string? Side(string name) => sides[name] is null || sides[name]!.ToString() == "" ? "" : Quote(sides[name]);
+            return new PlanningReadDependency(Quote(item["observation"]), Side("prefix"), Side("suffix"));
+        }).ToList();
+        return new(roles["output"]!.GetValue<string>(), key, Quote(roles["first"]), links);
     }
 
     private static JsonObject ObservationRoles(PlanningReadExpectation expected) => new()
@@ -67,7 +66,11 @@ internal static partial class PlanningCompactConstruction
         var facts = ObservationRoles(expected);
         var conflicts = new List<string>();
         var tasks = plan.Root.Tasks;
-        if (tasks.Count != expected.Then.Count + 1) conflicts.Add("observation count");
+        // The chain declaration entails at least two observations. Unquoted
+        // roles cannot prove an exact count or positional correspondence.
+        var aligned = tasks.Count == expected.Then.Count + 1;
+        if (tasks.Count < 2 || !aligned && expected.First is not null && expected.Then.All(link => link.Observation is not null))
+            conflicts.Add("observation count");
         if (plan.Root.Always.Count > 0 || plan.Groups.Count > 0 || plan.Inputs.Count > 0) conflicts.Add("scope");
         PlanningOperation? previous = null;
         for (var i = 0; i < tasks.Count; i++)
@@ -83,7 +86,8 @@ internal static partial class PlanningCompactConstruction
                 var literal = argument.Kind switch { "string" => argument.Text, "number" => argument.NumberToken?.ToString(), _ => null };
                 if (literal != expected.Key) conflicts.Add(task.Id + " key");
             }
-            else if (i <= expected.Then.Count && !Matches(argument, tasks[i - 1].Id, previous, expected.Then[i - 1]))
+            else if (aligned ? !Matches(argument, tasks[i - 1].Id, previous, expected.Then[i - 1]) :
+                !TaskPlanCompiler.Values(argument).Any(v => Direct(v, tasks[i - 1].Id, previous)))
                 conflicts.Add(task.Id + " argument");
             previous = op;
         }

@@ -42,7 +42,9 @@ call uses its actual issued schema, source version, evidence map and receipt.
   single text result. The host requires the exact initial key and checks
   roles and literal additions independently against the original. A
   paraphrased role or unsupported literal stays unknown. It cannot
-  replace the original or erase an independently verified key. A transfer
+  replace the original or erase an independently verified key. Without
+  a source key only the declared scalar output survives. Unquoted roles
+  cannot establish an exact number of observations. A transfer
   can explicitly pass an observation unchanged or add a prefix, a suffix
   or both. These fields are interpretations.
   They identify neither executable services nor future values. A text

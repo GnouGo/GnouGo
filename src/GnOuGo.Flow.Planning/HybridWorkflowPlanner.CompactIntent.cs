@@ -77,7 +77,7 @@ public sealed partial class HybridWorkflowPlanner
         {
             expectation = PlanningCompactConstruction.ReadExpectation(roles, source.Text);
             singleBlock = new JsonObject { ["outputs"] = new JsonArray(new JsonObject
-                { ["name"] = expectation.Output, ["type"] = "string" }) };
+                { ["name"] = roles["output"]!.DeepClone(), ["type"] = "string" }) };
         }
         if (singleBlock is JsonObject simple && simple["block"] is null)
         {

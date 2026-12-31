@@ -51,18 +51,40 @@ public sealed class SourceExpectationTests
     }
 
     [Fact]
+    public async Task UngroundedKeyRetainsOnlyTheDeclaredReturnAndCannotConstrainABinding()
+    {
+        var state = CapturedDecisionExecutionTests.Capture(Original);
+        var roles = Roles();
+        roles["key"] = "unverified";
+        roles["then"]![0]!["argument"] = new JsonObject { ["prefix"] = "+" };
+        roles["then"]![0]!.AsObject().Remove("prefix");
+        roles["then"]![0]!.AsObject().Remove("suffix");
+        var runtime = new TestRuntime { Respond = (_, _) =>
+            new() { Json = new JsonObject { ["intent"] = new JsonObject { ["readChain"] = roles } } } };
+        state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+        Assert.Empty(state.Diagnostics);
+        var block = PlanningCompactConstruction.CurrentBlock(PlannerFixture.Clone(state))!;
+        Assert.Null(block.ReadExpectation);
+        Assert.Equal(Original, block.Objective);
+        Assert.Equal("name", Assert.Single(state.Requirements!.Outputs!).Name);
+        Assert.Single(runtime.Calls);
+        Assert.Null(state.ApprovedHash);
+    }
+
+    [Fact]
     public void UnquotedMeaningIsNotSourceEvidence()
     {
         var roles = Roles();
         roles["first"] = "former zone";
         roles["then"]![0]!["suffix"] = "invented";
         var expectation = PlanningCompactConstruction.ReadExpectation(roles, Original);
+        Assert.NotNull(expectation);
         Assert.Null(expectation.First);
         Assert.Null(expectation.Then[0].Suffix);
         Assert.Equal("+", expectation.Then[0].Prefix);
         Assert.Equal("A2", expectation.Key);
         roles["key"] = "A3";
-        Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ReadExpectation(roles, Original));
+        Assert.Null(PlanningCompactConstruction.ReadExpectation(roles, Original));
     }
 
     [Theory]
@@ -79,6 +101,7 @@ public sealed class SourceExpectationTests
     public void IndependentExpectationsConstrainTheActualPlanAndReplay(string change)
     {
         var expected = PlanningCompactConstruction.ReadExpectation(Roles(), Original);
+        Assert.NotNull(expected);
         var first = new PlanTask { Id = "a", Operation = "current", Inputs = [new("id", new() { Kind = "string", Text = "A2" })] };
         var observation = new TaskValue { Kind = "output", Source = first.Id, Port = "data" };
         var argument = new TaskValue { Kind = "string_operation", Text = "concat",
