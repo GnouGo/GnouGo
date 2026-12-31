@@ -166,10 +166,10 @@ call uses its actual issued schema, source version, evidence map and receipt.
   candidate. Paged reviews keep the ordinary span and composition rules.
 * When both read ports are strings and the argument passes one observation
   directly or surrounds it with literal text, the link carries a one-based
-  `check`. An `ok` verdict includes `expected`, one pair of
-  literal strings (`prefix`, `suffix`) per check in order, derived from the
-  originals. An empty string represents no addition on that side. The
-  schema supplies no expected values. The host compares both strings
+  `check`. An `ok` verdict includes `expected`, one entry per check
+  in order, derived from the originals. Each entry supplies the required
+  nonempty literal `prefix`, `suffix`, both or an explicit `unchanged`
+  flag. The schema supplies no answers. The host compares each entry
   exactly against the ordered expression before accepting an `ok` and
   when checking a stored receipt. A contradiction remains inconclusive
   with its original report and usage intact. Only an explicit finding

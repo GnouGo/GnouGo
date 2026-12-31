@@ -30,10 +30,18 @@ public sealed partial class HybridWorkflowPlanner
             context["recordedSequence"] is not null || context["readFlow"] is not null
                 ? PlanningSchemas.Object([("reason", Reason()), ("verdict", PlanningSchemas.Enum(name)), .. fields])
                 : PlanningSchemas.Object([("verdict", PlanningSchemas.Enum(name)), ("reason", Reason()), .. fields]);
+        static JsonObject TextExpectation()
+        {
+            static JsonObject Literal() => new() { ["type"] = "string", ["minLength"] = 1 };
+            return new() { ["anyOf"] = new JsonArray(
+                PlanningSchemas.Object(("prefix", Literal())),
+                PlanningSchemas.Object(("suffix", Literal())),
+                PlanningSchemas.Object(("prefix", Literal()), ("suffix", Literal())),
+                PlanningSchemas.Object(("unchanged", new JsonObject { ["type"] = "boolean", ["enum"] = new JsonArray(true) }))) };
+        }
         var count = TextChecks(context).Count();
         var decisions = new JsonArray(count == 0 ? Verdict("ok") :
-            Verdict("ok", ("expected", PlanningSchemas.Array(PlanningSchemas.Object(
-                ("prefix", PlanningSchemas.String()), ("suffix", PlanningSchemas.String())), count, count))));
+            Verdict("ok", ("expected", PlanningSchemas.Array(TextExpectation(), count, count))));
         var (obligations, targets) = BusinessFindingDomains(context);
         if (obligations.Length > 0 && targets.Length > 0)
             decisions.Add((JsonNode)Verdict("needs_change",
@@ -56,12 +64,12 @@ public sealed partial class HybridWorkflowPlanner
         for (var i = 0; i < checks.Length; i++)
         {
             var link = checks[i];
+            var actual = new JsonObject();
+            if (link["prefix"]?.ToString() is { Length: > 0 } prefix) actual["prefix"] = prefix;
+            if (link["suffix"]?.ToString() is { Length: > 0 } suffix) actual["suffix"] = suffix;
+            if (actual.Count == 0) actual["unchanged"] = true;
             if (!JsonNode.DeepEquals(link["check"], JsonValue.Create(i + 1)) ||
-                expected[i] is not JsonObject { Count: 2 } pair ||
-                !Matches("prefix") || !Matches("suffix")) return false;
-
-            bool Matches(string side) => pair[side] is JsonValue part && part.TryGetValue<string>(out var literal) &&
-                literal == (link[side]?.ToString() ?? "");
+                !JsonNode.DeepEquals(expected[i], actual)) return false;
         }
         return true;
     }
@@ -214,7 +222,7 @@ public sealed partial class HybridWorkflowPlanner
         }
         if (TextChecks(context).Any())
             instructions = """
-                Derive expected from the original user request only. In check number order, specify the literal prefix and suffix the user requires around each observed value in the next read. Required argument = prefix + observed value + suffix. Use "" on a side where nothing is added. Never include the observation itself.
+                Derive expected from the original user request only. In check number order, specify the literal prefix and suffix the user requires around each observed value in the next read. Required argument = prefix + observed value + suffix. Include only the literal sides required. Choose unchanged only when the user wants the observation passed directly. Never include the observation itself.
                 Then trace the actual arguments in actions and readFlow. Operand positions start at 1. Compare both sides exactly. Any insertion, omission or reversal requires needs_change. Check initial arguments, contracts, guards, multiplicity and actual caller returns. Give one short comparison.
                 """ + "\n" + instructions;
         else if (context["readFlow"] is not null)
