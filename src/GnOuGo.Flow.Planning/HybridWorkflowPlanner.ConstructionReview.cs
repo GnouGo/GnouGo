@@ -42,7 +42,7 @@ public sealed partial class HybridWorkflowPlanner
         var decision = new JsonObject { ["anyOf"] = decisions };
         var count = TextChecks(context).Count();
         if (count == 0) return PlanningSchemas.Object(("decision", decision));
-        var expected = PlanningSchemas.Object(("before", PlanningSchemas.String()), ("after", PlanningSchemas.String()));
+        var expected = PlanningSchemas.Object(("prefix", PlanningSchemas.String()), ("suffix", PlanningSchemas.String()));
         return PlanningSchemas.Object(("expected", PlanningSchemas.Array(expected, count, count)), ("decision", decision));
     }
 
@@ -57,9 +57,12 @@ public sealed partial class HybridWorkflowPlanner
         for (var i = 0; i < checks.Length; i++)
         {
             var link = checks[i];
-            if (expected[i] is not JsonObject { Count: 2 } pair ||
-                !JsonNode.DeepEquals(pair["before"], JsonValue.Create(link["prefix"]?.ToString() ?? "")) ||
-                !JsonNode.DeepEquals(pair["after"], JsonValue.Create(link["suffix"]?.ToString() ?? ""))) return false;
+            if (!JsonNode.DeepEquals(link["check"], JsonValue.Create(i + 1)) ||
+                expected[i] is not JsonObject { Count: 2 } pair ||
+                !Matches("prefix") || !Matches("suffix")) return false;
+
+            bool Matches(string side) => pair[side] is JsonValue part && part.TryGetValue<string>(out var literal) &&
+                literal == (link[side]?.ToString() ?? "");
         }
         return true;
     }
@@ -210,10 +213,13 @@ public sealed partial class HybridWorkflowPlanner
             var total = facts["distinctTasks"]!.GetValue<int>();
             instructions += $"\nPositions run from 1 through {total} inclusive. The initial literal is the left operand in position 1. It exists before the operation executes. A position variable can be evaluated at its fixed position. Compare the observed operands to the rule at each assigned position. Give the factual comparison first, then your verdict.";
         }
-        if (context["readFlow"] is not null)
-            instructions = "State the required initial arguments and transformations from the original first. Compare them to the actual arguments and readFlow.argumentLinks for each visible consumer. operand is the one-based concatenation position. Compare every literal and its order, including unchanged inputs. Check guards, contract meaning, multiplicity and actual caller returnLinks. An intermediate result cannot replace a missing action. Use needs_change for a mismatch. Judge only the assigned scope or span until final composition.\n" + instructions;
         if (TextChecks(context).Any())
-            instructions = "First derive expected from the original request alone. For each numbered check in order, give the exact literal text required before and after the observed value in the consumer argument. Use an empty string on each side with no added text. Then compare with the implementation. A wrong side, extra or missing text requires needs_change. For essential uncertainty use needs_context.\n" + instructions;
+            instructions = """
+                Derive expected from the original user request only. In check number order, specify the literal prefix and suffix the user requires around each observed value in the next read. Required argument = prefix + observed value + suffix. Use "" on a side where nothing is added. Never include the observation itself.
+                Then trace the actual arguments in actions and readFlow. Operand positions start at 1. Compare both sides exactly. Any insertion, omission or reversal requires needs_change. Check initial arguments, contracts, guards, multiplicity and actual caller returns. Give one short comparison.
+                """ + "\n" + instructions;
+        else if (context["readFlow"] is not null)
+            instructions = "State the required initial arguments and transformations from the original first. Compare them to the actual arguments and readFlow.argumentLinks for each visible consumer. operand is the one-based concatenation position. Compare every literal and its order, including unchanged inputs. Check guards, contract meaning, multiplicity and actual caller returnLinks. An intermediate result cannot replace a missing action. Use needs_change for a mismatch. Judge only the assigned scope or span until final composition.\n" + instructions;
         if (context["claims"]?["completeBlock"]?.GetValue<bool>() == true)
             instructions += "\nThe candidate claims this entire business block is complete. Trace each of its success criteria on the applicable paths. " +
                 "Use needs_change when a required effect or caller return belonging to this block is deferred to an open scope. " +

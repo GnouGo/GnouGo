@@ -167,7 +167,7 @@ call uses its actual issued schema, source version, evidence map and receipt.
 * When both read ports are strings and the argument passes one observation
   directly or surrounds it with literal text, the link carries a one-based
   `check`. The same review response starts with `expected`, one pair of
-  literal strings (`before`, `after`) per check in order, derived from the
+  literal strings (`prefix`, `suffix`) per check in order, derived from the
   originals. An empty string represents no addition on that side. The
   schema supplies no expected values. The host compares both strings
   exactly against the ordered expression before accepting an `ok` and

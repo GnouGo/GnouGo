@@ -447,6 +447,7 @@ internal static class PlanningBusinessProjection
             var operand = 0;
             var ordered = includeOrder && binding.Value is { Kind: "string_operation", Text: "concat" } &&
                 binding.Value.Items.All(v => v.Kind is "output" or "string");
+            var singleObservation = ordered && binding.Value.Items.Count(v => v.Kind == "output") == 1;
             foreach (var value in ordered ? binding.Value.Items : TaskPlanCompiler.Values(binding.Value))
             {
                 operand++;
@@ -471,7 +472,7 @@ internal static class PlanningBusinessProjection
                     // whole expression from a partial list of referenced ports.
                     if (textPorts.Contains((consumer, "input", binding.Name)) && value.Port is { } port &&
                         textPorts.Contains((source, "output", port)) &&
-                        (binding.Value == value || ordered && binding.Value.Items.Count(v => v.Kind == "output") == 1))
+                        (binding.Value == value || singleObservation))
                     {
                         link["check"] = ++check;
                         if (operand > 1)
