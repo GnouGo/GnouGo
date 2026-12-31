@@ -129,7 +129,15 @@ def export_reviews(directory, pairs, cases, destination, follow=False):
                                                     "planningMs", "cpuMs", "allocatedBytes", "peakMemoryBytes",
                                                     "swapBaselineBytes", "swapPeakBytes", "corrections")}))
         if follow:
-            rows[-1].update(replans=sum(r["Phase"] == "replan" for r in native),
+            attempts = [r for r in record["requests"] if r["Phase"] == "replan"]
+            if (variant != "correct" and record["independentPlanCheck"] and
+                    (metrics["globalReviews"] < 2 or not metrics.get("effectiveCorrections"))):
+                raise ValueError(f"No effective correction and renewed review for {identity}")
+            rows[-1].update(replans=sum(r["Admission"] == "admitted" for r in attempts),
+                            firstRepairEstimate=attempts[0]["EstimatedInputTokens"] if attempts else None,
+                            firstRepairAdmission=attempts[0]["Admission"] if attempts else None,
+                            refusedRepairEstimate=max((r["EstimatedInputTokens"] for r in attempts
+                                if r["Admission"] == "rejected_before_dispatch"), default=None),
                             reviews=metrics["globalReviews"], effectiveCorrections=metrics["effectiveCorrections"],
                             finalVerdict=calls[-1].get("verdict"))
     if pending:

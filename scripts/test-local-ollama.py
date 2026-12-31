@@ -116,6 +116,12 @@ class ContentFreeComparison(unittest.TestCase):
                 first = next(csv.DictReader(report))
                 self.assertEqual(["needs_change", "ok", "3", "2", "1", "1", "True"],
                     [first[k] for k in ("verdict", "finalVerdict", "native", "reviews", "replans", "effectiveCorrections", "independent")])
+                self.assertEqual("admitted", first["firstRepairAdmission"])
+                self.assertEqual(str(sequence[6]["EstimatedInputTokens"]), first["firstRepairEstimate"])
+                self.assertEqual("", first["refusedRepairEstimate"])
+            (path / "records.jsonl").write_text("\n".join(json.dumps(dict(r, transitions=[])) for r in follow))
+            with self.assertRaises(ValueError):
+                export(path, pairs, cases, path / "unproven.csv", follow=True)
             attempts[1]["eval_count"] = 20
             (path / "records.jsonl").write_text("\n".join(map(json.dumps, follow)))
             with self.assertRaises(ValueError):
