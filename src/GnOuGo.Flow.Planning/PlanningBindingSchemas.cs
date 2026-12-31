@@ -7,6 +7,9 @@ namespace GnOuGo.Flow.Planning;
 // References, member completeness/uniqueness and cross-field constraints remain semantic checks.
 internal static class PlanningBindingSchemas
 {
+    internal static JsonObject TextAffixes() => PlanningSchemas.Object(
+        ("prefix", PlanningSchemas.String()), ("suffix", PlanningSchemas.String()));
+
     internal static JsonObject OrderedText(JsonArray sources, int minimum)
     {
         sources.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string")),

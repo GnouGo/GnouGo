@@ -32,8 +32,7 @@ public sealed partial class HybridWorkflowPlanner
                 : PlanningSchemas.Object([("verdict", PlanningSchemas.Enum(name)), ("reason", Reason()), .. fields]);
         var count = TextChecks(context).Count();
         var decisions = new JsonArray(count == 0 ? Verdict("ok") :
-            Verdict("ok", ("expected", PlanningSchemas.Array(PlanningSchemas.Object(
-                ("prefix", PlanningSchemas.String()), ("suffix", PlanningSchemas.String())), count, count))));
+            Verdict("ok", ("expected", PlanningSchemas.Array(PlanningBindingSchemas.TextAffixes(), count, count))));
         var (obligations, targets) = BusinessFindingDomains(context);
         if (obligations.Length > 0 && targets.Length > 0)
             decisions.Add((JsonNode)Verdict("needs_change",

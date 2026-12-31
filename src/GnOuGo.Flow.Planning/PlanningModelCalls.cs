@@ -123,7 +123,8 @@ internal static partial class PlanningModelCalls
             request.Prompt = PlanningPromptPresentation.PresentDiscoveryResponseFields(request.Prompt, request.StructuredOutputSchema!);
         var recordedDraft = (schema["properties"]?["step"] ?? schema["properties"]?["extension"])?["anyOf"]?[0]?["properties"]?["operations"] is not null;
         var arguments = purpose == PlanningConstruction.DraftPurpose &&
-            schema["properties"]?["extension"]?["anyOf"]?[0]?["properties"]?["arguments"] is not null;
+            schema["properties"]?["extension"]?["anyOf"]?[0]?["properties"] is JsonObject fields &&
+            (fields["arguments"] is not null || fields["bindings"] is not null);
         var recorded = purpose is PlanningConstruction.GlobalPurpose or "replan" &&
             PlanningSessionCreation.CompactWire(state) && state.Construction?.Candidate is { } held &&
             PlanningBusinessProjection.RecordedSequence(held.Plan) is not null;

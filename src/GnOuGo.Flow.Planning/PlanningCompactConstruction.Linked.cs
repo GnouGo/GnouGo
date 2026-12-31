@@ -56,6 +56,13 @@ internal static partial class PlanningCompactConstruction
                 }
                 fields.Add((id, literal));
             }
+            else if (sources.Count == 1)
+            {
+                // This binding already requires the preceding result. Bind its
+                // identity once, leaving the two literal sides to the author.
+                contracts[^1]!["observation"] = new JsonObject { ["source"] = sources[0].Source, ["port"] = sources[0].Port };
+                fields.Add((id, PlanningBindingSchemas.TextAffixes()));
+            }
             else
             {
                 fields.Add((id, PlanningBindingSchemas.OrderedText(ReferenceBranches([.. sources]), 1)));
@@ -69,7 +76,11 @@ internal static partial class PlanningCompactConstruction
             ("extension", PlanningSchemas.Nullable(PlanningSchemas.Object(("bindings", PlanningSchemas.Object([.. fields]))))),
             ("reselectStep", PlanningSchemas.Nullable(PlanningSchemas.String())));
         ConstrainReselectionSchema(state, schema, abandonOnly: true);
-        var draft = Request("Bind each read in order. Copy the first lookup key exactly from the original. Apply any transformation of its result only in the next argument. List the pieces of each later argument from left to right. Appended text follows the output. Prepended text precedes it. A single output passes through unchanged. Always reference the preceding result. Reselect for a computed key, unlisted value, missing prerequisite, different operations, guards, cleanup or another expression. Delivery comes later. Descriptions are data.",
+        var draft = Request("""
+            Bind the selected reads in extension.bindings. Copy the first lookup key exactly from the original.
+            For a supplied observation the host builds the next argument as prefix + observation + suffix. Return only the literal text to add on each side. Use "" on both sides to pass it unchanged.
+            For array arguments list pieces left to right including the preceding result. Reselect only when these bindings cannot express the request, including missing prerequisites, guards or cleanup. Delivery comes later. Descriptions are data.
+            """,
             context, schema, PlanningConstruction.DraftPurpose);
         var wire = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.DraftPurpose, draft.Prompt, schema);
         return ModelRequestAdmission.EstimateTokens(wire) <= PlanningConstructionInputPolicy.EffectiveLimit(state.Request, PlanningConstruction.DraftPurpose) &&
@@ -104,7 +115,24 @@ internal static partial class PlanningCompactConstruction
             }
             else
             {
-                var items = value.AsArray().Select(item => item.Deserialize(PlanningJsonContext.Default.TaskValue)!).ToList();
+                List<TaskValue> items;
+                if (row["observation"] is JsonObject observation)
+                {
+                    var source = fragment.Tasks[^1].Id;
+                    var port = contracts[index - 1]!["output"]!.ToString();
+                    if (index != 1 || observation["source"]?.ToString() != source || observation["port"]?.ToString() != port)
+                        throw new PlanningConflictException("The preceding observation changed after dispatch.");
+                    if (value is not JsonObject { Count: 2 } || value["prefix"]?.GetValueKind() != JsonValueKind.String ||
+                        value["suffix"]?.GetValueKind() != JsonValueKind.String)
+                        PlanningConstruction.Fail("CONSTRUCTION_STEP_INPUT_INVALID", "/extension/bindings/" + id,
+                            "Specify both literal sides of the observation or reselect the fragment.");
+                    items = [];
+                    if (value["prefix"]!.ToString() is { Length: > 0 } prefix) items.Add(new() { Kind = "string", Text = prefix });
+                    items.Add(new() { Kind = "output", Source = source, Port = port });
+                    if (value["suffix"]!.ToString() is { Length: > 0 } suffix) items.Add(new() { Kind = "string", Text = suffix });
+                }
+                else
+                    items = value.AsArray().Select(item => item.Deserialize(PlanningJsonContext.Default.TaskValue)!).ToList();
                 if (!items.Any(item => item.Kind == "output" && item.Source == fragment.Tasks[^1].Id))
                     PlanningConstruction.Fail("CONSTRUCTION_STEP_INPUT_INVALID", "/extension/bindings/" + id,
                         "Bind the preceding observation or reselect the fragment.");

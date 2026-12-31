@@ -312,8 +312,13 @@ class Relay(unittest.TestCase):
         self.connection.request.assert_not_called()
         self.assertEqual([], self.relay.calls)
         pair.index = 3
+        def argument(second):
+            body = dict(messages=[dict(content=json.dumps(dict(operations=[{}, second])))])
+            return pair.reply(body)["choiceV1"]["extension"]["bindings"]["step_2"]
+
         self.assertEqual([dict(kind="string", text=" a"), dict(kind="output", source="step_1", port="observed"),
-                          dict(kind="string", text="b ")], pair.reply({})["choiceV1"]["extension"]["bindings"]["step_2"])
+                          dict(kind="string", text="b ")], argument({}))
+        self.assertEqual(dict(prefix=" a", suffix="b "), argument(dict(observation=dict(source="step_1", port="observed"))))
         pair.index = 5
         with self.assertRaises(ValueError):
             self.request().do_POST()

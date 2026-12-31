@@ -444,8 +444,15 @@ public sealed partial class CompactDeferredBindingTests
             if (together && view["returnToCaller"] is null)
             {
                 drafts++;
+                Assert.DoesNotContain("Transforms see only", request.Prompt);
+                Assert.DoesNotContain(PlanningPromptPresentation.LifecycleScopeSemantics, request.Prompt);
+                var previous = view["operations"]![1]!["observation"]!;
+                Assert.Equal("step_1", previous["source"]!.ToString());
+                Assert.Equal("grade", previous["port"]!.ToString());
+                var sides = expected.Split("blue", StringSplitOptions.None);
                 var decision = new JsonObject { ["extension"] = new JsonObject { ["bindings"] = new JsonObject
-                    { ["step_1"] = numeric ? JsonValue.Create(724) : JsonValue.Create("K"), ["step_2"] = items } } };
+                    { ["step_1"] = numeric ? JsonValue.Create(724) : JsonValue.Create("K"),
+                      ["step_2"] = new JsonObject { ["prefix"] = sides[0], ["suffix"] = sides[1] } } } };
                 if (numeric)
                 {
                     var guessed = decision.DeepClone().AsObject();
@@ -469,7 +476,25 @@ public sealed partial class CompactDeferredBindingTests
                 }
                 var modified = decision.DeepClone();
                 modified["extension"]!["bindings"]!["step_2"] = new JsonArray(JsonNode.Parse("""{"kind":"string","text":"invented"}"""));
+                var invalidWire = linkedAnswer.Json!.DeepClone();
+                invalidWire["choiceV1"]!["extension"]!["bindings"]!["step_2"] = modified["extension"]!["bindings"]!["step_2"]!.DeepClone();
+                Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(invalidWire, schema));
                 Assert.Throws<PlanningResponseException>(() => PlanningConstruction.NormalizeDraftResponse(pending, modified, canonical));
+                var incomplete = decision.DeepClone();
+                incomplete["extension"]!["bindings"]!["step_2"]!.AsObject().Remove("suffix");
+                Assert.Throws<PlanningResponseException>(() => PlanningConstruction.NormalizeDraftResponse(pending, incomplete, canonical));
+                // A captured ordered-pieces request still expands the exact old answer.
+                var old = PlanningRepairPatch.RequestContext(canonical);
+                old["operations"]![1]!["observation"]!["port"] = "unknown";
+                Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.ExpandBindings(pending,
+                    pending.Construction!.Compact!.CurrentStep!, old, decision["extension"]!["bindings"]!.AsObject()));
+                old["operations"]![1]!.AsObject().Remove("observation");
+                var legacy = decision["extension"]!["bindings"]!.DeepClone().AsObject();
+                legacy["step_2"] = items;
+                var restoredExtension = PlanningCompactConstruction.ExpandBindings(pending,
+                    pending.Construction!.Compact!.CurrentStep!, old, legacy);
+                var normalized = PlanningConstruction.NormalizeDraftResponse(pending, decision, canonical);
+                Assert.True(JsonNode.DeepEquals(normalized["extension"], restoredExtension));
                 return linkedAnswer;
             }
             if (view["returnToCaller"] is not null)

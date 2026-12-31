@@ -21,6 +21,7 @@ class ReadPair:
     def __init__(self, case, left, right, follow=False):
         self.follow = follow
         self.case = case
+        self.affixes = dict(prefix=left, suffix=right)
         self.pieces = []
         if left:
             self.pieces.append(dict(kind="string", text=left))
@@ -44,7 +45,9 @@ class ReadPair:
         if self.index == 2:
             return dict(binding=dict(kind="operation", operationIds=[case["first"][0], case["second"][0]]))
         if self.index == 3:
-            return dict(choiceV1=dict(extension=dict(bindings=dict(step_1=case["argument"], step_2=self.pieces))))
+            view = json.loads(body["messages"][-1]["content"].splitlines()[-1])
+            value = self.affixes if "observation" in view["operations"][1] else self.pieces
+            return dict(choiceV1=dict(extension=dict(bindings=dict(step_1=case["argument"], step_2=value))))
         if self.index == 4:
             return dict(step=dict(kind="contribute", returnValue=dict(kind="output", source="step_2", port=case["second"][3])))
         raise ValueError("Unexpected construction step")
