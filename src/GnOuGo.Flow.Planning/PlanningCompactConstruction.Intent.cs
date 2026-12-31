@@ -97,7 +97,7 @@ internal static partial class PlanningCompactConstruction
             : numbered
             ? "Read fragmentsV1 together as one original. Each row is [id, exact text]. Check whether each requested action must be a distinct task. If so, select the countReferences entry for the number of actions in exactStepsFrom, even for one action. Each entry is count@row. Equal numbers in other positions can have different roles. Use null when there is no explicit recorded count. "
             : sources.Length == 0
-            ? "First identify any variable that the caller must supply. Choose parameterizedBlock for that input. Never replace it with an invented value. For external work use exactSteps=null. Use exactSteps only for an explicitly required count of distinct recorded tasks. Otherwise choose null. "
+            ? "A name, code or other value already given in the original is a fixed literal. A value obtained by a read is internal. Use singleBlock when no new caller input is needed. Use exactSteps only for an explicitly required count of distinct recorded tasks, otherwise null. "
             : "When the user specifies how many actions to perform and requires each to be recorded, set exactSteps to that number. The recording requirement can appear elsewhere in the request. Select the total, never the starting position. Otherwise set exactSteps to null. A supplied identifier or amount is fixed data. ";
         return Request(inputs + """
             Choose singleBlock for one result when the original supplies all inputs. Many steps, intermediate values and restrictions can serve one result. The host retains the complete original as objective and acceptance criteria.

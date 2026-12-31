@@ -47,7 +47,8 @@ class ReadPair:
         if self.index == 3:
             view = json.loads(body["messages"][-1]["content"].splitlines()[-1])
             value = self.affixes if "observation" in view["operations"][1] else self.pieces
-            return dict(choiceV1=dict(extension=dict(bindings=dict(step_1=case["argument"], step_2=value))))
+            key = {case["first"][2]: case["argument"]} if view.get("namedFirstText") else case["argument"]
+            return dict(choiceV1=dict(extension=dict(bindings=dict(step_1=key, step_2=value))))
         if self.index == 4:
             return dict(step=dict(kind="contribute", returnValue=dict(kind="output", source="step_2", port=case["second"][3])))
         raise ValueError("Unexpected construction step")

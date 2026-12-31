@@ -58,6 +58,9 @@ internal static partial class PlanningCompactConstruction
                 {
                     literal["minLength"] = 1;
                     literal["maxLength"] = state.Request.Prompt.Length;
+                    // Present the port as a property so its name is distinct
+                    // from the literal to copy, including multiword keys.
+                    literal = PlanningSchemas.Object((input.Name, literal));
                 }
                 fields.Add((id, literal));
             }
@@ -76,13 +79,7 @@ internal static partial class PlanningCompactConstruction
         }
         var context = new JsonObject { ["original"] = state.Request.Prompt, ["baseHash"] = step.BaseHash,
             ["step"] = new JsonObject { ["id"] = step.Id, ["scope"] = step.Scope }, ["operations"] = contracts };
-        if (fields[0].Schema["type"]!.ToString() == "string")
-        {
-            context["copyFirstTextFromOriginal"] = contracts[0]!["input"]!.DeepClone();
-            // Put the source next to the named key after the catalog data.
-            context.Remove("original");
-            context["original"] = state.Request.Prompt;
-        }
+        if (fields[0].Schema["type"]!.ToString() == "object") context["namedFirstText"] = true;
         var schema = PlanningSchemas.Object(
             ("extension", PlanningSchemas.Nullable(PlanningSchemas.Object(("bindings", PlanningSchemas.Object([.. fields]))))),
             ("reselectStep", PlanningSchemas.Nullable(PlanningSchemas.String())));
@@ -113,7 +110,15 @@ internal static partial class PlanningCompactConstruction
             TaskValue argument;
             if (index == 0)
             {
-                if ((context["copyFirstTextFromOriginal"] is not null || context["copyFirstText"]?.GetValue<bool>() == true) &&
+                var named = context["namedFirstText"]?.GetValue<bool>() == true;
+                if (named)
+                {
+                    if (value is not JsonObject { Count: 1 } || value[row["input"]!.ToString()]?.GetValueKind() != JsonValueKind.String)
+                        PlanningConstruction.Fail("CONSTRUCTION_STEP_INPUT_INVALID", "/extension/bindings/" + id,
+                            "Supply the issued argument name and its exact original value.");
+                    value = value[row["input"]!.ToString()]!;
+                }
+                if ((named || context["copyFirstTextFromOriginal"] is not null || context["copyFirstText"]?.GetValue<bool>() == true) &&
                     (value.GetValue<string>() is not { Length: > 0 } key || !state.Request.Prompt.Contains(key, StringComparison.Ordinal)))
                     PlanningConstruction.Fail("CONSTRUCTION_STEP_INPUT_INVALID", "/extension/bindings/" + id,
                         "Copy the exact first argument from the original or reselect for a computed value.");

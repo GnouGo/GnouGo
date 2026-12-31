@@ -481,7 +481,7 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Equal("grade", previous["port"]!.ToString());
                 var sides = expected.Split("blue", StringSplitOptions.None);
                 var decision = new JsonObject { ["extension"] = new JsonObject { ["bindings"] = new JsonObject
-                    { ["step_1"] = numeric ? JsonValue.Create(724) : JsonValue.Create("K"),
+                    { ["step_1"] = numeric ? JsonValue.Create(724) : new JsonObject { ["series"] = series },
                       ["step_2"] = new JsonObject { ["prefix"] = sides[0], ["suffix"] = sides[1] } } } };
                 if (numeric)
                 {
@@ -498,16 +498,20 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Throws<PlanningConflictException>(() => PlanningConstruction.NormalizeDraftResponse(edited, decision, canonical));
                 if (!numeric)
                 {
-                    Assert.Equal("series", view["copyFirstTextFromOriginal"]?.ToString());
+                    Assert.True(view["namedFirstText"]!.GetValue<bool>());
+                    var renamed = decision.DeepClone().AsObject();
+                    renamed["extension"]!["bindings"]!["step_1"] = new JsonObject { ["alternate"] = series };
+                    Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(Wire(request, renamed).Json!, schema));
+                    Assert.Throws<PlanningResponseException>(() => PlanningConstruction.NormalizeDraftResponse(pending, renamed, canonical));
                     var blank = decision.DeepClone().AsObject();
-                    blank["extension"]!["bindings"]!["step_1"] = "";
+                    blank["extension"]!["bindings"]!["step_1"]!["series"] = "";
                     Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(Wire(request, blank).Json!, schema));
-                    blank["extension"]!["bindings"]!["step_1"] = goal + "!";
+                    blank["extension"]!["bindings"]!["step_1"]!["series"] = goal + "!";
                     Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(Wire(request, blank).Json!, schema));
                     var ungrounded = decision.DeepClone();
-                    ungrounded["extension"]!["bindings"]!["step_1"] = "invented series";
+                    ungrounded["extension"]!["bindings"]!["step_1"]!["series"] = "invented series";
                     Assert.Throws<PlanningResponseException>(() => PlanningConstruction.NormalizeDraftResponse(pending, ungrounded, canonical));
-                    ungrounded["extension"]!["bindings"]!["step_1"] = "series k";
+                    ungrounded["extension"]!["bindings"]!["step_1"]!["series"] = "series k";
                     Assert.Throws<PlanningResponseException>(() => PlanningConstruction.NormalizeDraftResponse(pending, ungrounded, canonical));
                 }
                 var modified = decision.DeepClone();
@@ -526,6 +530,12 @@ public sealed partial class CompactDeferredBindingTests
                     pending.Construction!.Compact!.CurrentStep!, old, decision["extension"]!["bindings"]!.AsObject()));
                 old["operations"]![1]!.AsObject().Remove("observation");
                 var legacy = decision["extension"]!["bindings"]!.DeepClone().AsObject();
+                if (!numeric)
+                {
+                    old.Remove("namedFirstText");
+                    old["copyFirstText"] = true;
+                    legacy["step_1"] = series;
+                }
                 legacy["step_2"] = items;
                 var restoredExtension = PlanningCompactConstruction.ExpandBindings(pending,
                     pending.Construction!.Compact!.CurrentStep!, old, legacy);

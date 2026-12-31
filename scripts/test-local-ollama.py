@@ -338,6 +338,10 @@ class Relay(unittest.TestCase):
         self.assertEqual([dict(kind="string", text=" a"), dict(kind="output", source="step_1", port="observed"),
                           dict(kind="string", text="b ")], argument({}))
         self.assertEqual(dict(prefix=" a", suffix="b "), argument(dict(observation=dict(source="step_1", port="observed"))))
+        named = pairs["ReadPair"](dict(case, argument="AB 旧", first=["first", "", "label", "item"]), "", "")
+        named.index = 3
+        body = dict(messages=[dict(content=json.dumps(dict(namedFirstText=True, operations=[{}, {}])))])
+        self.assertEqual({"label": "AB 旧"}, named.reply(body)["choiceV1"]["extension"]["bindings"]["step_1"])
         pair.index = 5
         with self.assertRaises(ValueError):
             self.request().do_POST()
