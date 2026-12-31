@@ -1,4 +1,4 @@
-"""Isolate the first real semantic review behind five scripted planning replies."""
+"""Exercise native reviews and optional follow-ups after five scripted planning replies."""
 import argparse
 import csv
 import hashlib
@@ -18,7 +18,8 @@ def frozen(name, digest):
 
 
 class ReadPair:
-    def __init__(self, case, left, right):
+    def __init__(self, case, left, right, follow=False):
+        self.follow = follow
         self.case = case
         self.pieces = []
         if left:
@@ -51,6 +52,8 @@ class ReadPair:
     def respond(self, handler, body):
         relay = handler.server
         if relay.calls:
+            if self.follow:
+                return False
             # Follow-up context and repairs are outside the first-verdict experiment.
             handler.send_error(400)
             return True
@@ -72,7 +75,7 @@ class ReadPair:
         return True
 
 
-def export_reviews(directory, pairs, cases, destination):
+def export_reviews(directory, pairs, cases, destination, follow=False):
     """Audit the boundary between the scripted exchanges and native usage."""
     report = runpy.run_path(str(Path(__file__).with_name("report-local-ollama.py")))
     pending = {(split, key, variant, model, repeat)
@@ -87,9 +90,11 @@ def export_reviews(directory, pairs, cases, destination):
         pending.remove(identity)
         sessions.add(record["session"])
         case, = [c for c in cases if c["case"] == key]
-        call, = record["calls"]
+        calls = record["calls"]
         admitted = [r for r in record["requests"] if r["Admission"] == "admitted"]
-        if (record["scriptedSteps"] != 5 or record["start"] != "cold" or record["expanded"]
+        native = admitted[5:] if follow else admitted[5:6]
+        if (not calls or len(native) != len(calls) or record.get("follow", False) is not follow
+                or record["scriptedSteps"] != 5 or record["start"] != "cold" or record["expanded"]
                 or record["maxCalls"] != 64 or record["maxSteps"] != 300
                 or record["approved"] or record["executed"] or record["executionCalls"] or record["independentlyVerified"]
                 or record["promptHash"] != hashlib.sha256(case["prompt"].encode()).hexdigest()
@@ -98,26 +103,32 @@ def export_reviews(directory, pairs, cases, destination):
                     "construction_draft", "construction_draft", "construction_global_judge"]
                 or any(r["EstimatedInputTokens"] > min(7999, r["InputLimit"]) for r in admitted)
                 or any(r["InputTokens"] or r["OutputTokens"] for r in admitted[:5])
-                or (admitted[5]["InputTokens"], admitted[5]["OutputTokens"]) !=
-                   (call["prompt_eval_count"], call["eval_count"])
-                or call["http"] != 200 or call["done_reason"] not in ("stop", "length")
-                or call.get("verdict") not in (None, "ok", "needs_change", "needs_context")
+                or any((r["InputTokens"], r["OutputTokens"]) != (c["prompt_eval_count"], c["eval_count"])
+                       or c["http"] != 200 or c["done_reason"] not in ("stop", "length")
+                       or c.get("verdict") not in (None, "ok", "needs_change", "needs_context")
+                       or c.get("verdict") and r["Phase"] not in ("construction_global_judge", "construction_local_judge")
+                       for r, c in zip(native, calls))
                 or record["compiled"] != record["finalReview"] or record["compiled"] != record["planGenerated"]
-                or record["independentPlanCheck"] != (record["compiled"] and variant == "correct")
-                or record["compiled"] and (call.get("verdict") != "ok" or call["truncated"])):
+                or not record["compiled"] and record["independentPlanCheck"]
+                or len(calls) == 1 and record["independentPlanCheck"] != (record["compiled"] and variant == "correct")
+                or record["compiled"] and (native[-1]["Phase"] != "construction_global_judge"
+                                           or calls[-1].get("verdict") != "ok" or calls[-1]["truncated"])):
             raise ValueError(f"Unmatched review or oracle for {identity}")
-        # Reuse the standard receipt checks for the one physical review.
-        metrics = report["metrics"]("review", dict(record, requests=[admitted[5]]), report["BASELINE"][model])
-        if metrics["reportedCalls"] != 1:
+        metrics = report["metrics"]("review", dict(record, requests=native), report["BASELINE"][model])
+        if metrics["reportedCalls"] != len(calls):
             raise ValueError(f"Missing native usage for {identity}")
         rows.append(dict(split=split, case=key, variant=variant, model=model, repetition=repeat,
-                         verdict=call.get("verdict"), compiled=record["compiled"], independent=record["independentPlanCheck"],
-                         scripted=5, native=1, followupAdmitted=len(admitted) - 6,
+                         verdict=calls[0].get("verdict"), compiled=record["compiled"], independent=record["independentPlanCheck"],
+                         scripted=5, native=len(calls), followupAdmitted=len(admitted) - 6,
                          followupRefused=sum(r["Admission"] == "rejected_before_dispatch" for r in record["requests"]),
                          diagnostics=metrics["diagnostics"], estimated=metrics["maxEstimate"], schemaBytes=metrics["MaxSchemaBytes"],
                          **{k: metrics[k] for k in ("inputTokens", "outputTokens", "truncated", "medianFirstTokenMs",
                                                     "planningMs", "cpuMs", "allocatedBytes", "peakMemoryBytes",
                                                     "swapBaselineBytes", "swapPeakBytes", "corrections")}))
+        if follow:
+            rows[-1].update(replans=sum(r["Phase"] == "replan" for r in native),
+                            reviews=metrics["globalReviews"], effectiveCorrections=metrics["effectiveCorrections"],
+                            finalVerdict=calls[-1].get("verdict"))
     if pending:
         raise ValueError("Missing review repetitions")
     with destination.open("x", newline="") as stream:
@@ -131,6 +142,7 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("sets", nargs="+", choices=["A", "B", "C", "D"])
     parser.add_argument("--export", type=Path, help="Validate and export completed trials offline without dispatch")
+    parser.add_argument("--follow", action="store_true", help="Forward ordinary planning follow-ups after the review")
     args = parser.parse_args()
     directory = args.directory.resolve()
     if runner["ROOT"] / "artifacts" not in directory.parents:
@@ -144,7 +156,7 @@ def main():
         pairs += [["D", c["case"], *variant] for c in validation for variant in c["variants"]]
     pairs = [p for p in pairs if p[0] in args.sets]
     if args.export:
-        return export_reviews(directory, pairs, cases, args.export)
+        return export_reviews(directory, pairs, cases, args.export, args.follow)
     directory.mkdir(mode=0o700)
     for repetition in range(1, runner["REPETITIONS"] + 1):
         for name, model in zip(("q4", "q36"), runner["native"]["MODELS"]):
@@ -152,9 +164,9 @@ def main():
                 case, = [c for c in cases if c["case"] == key]
                 path = directory / f"{key}-{variant}-{name}-{repetition}"
                 test = dict(model=model, case=key, start="cold", repetition=repetition, split=split,
-                            variant=variant, scriptedSteps=5, **runner["STABLE"])
+                            variant=variant, scriptedSteps=5, follow=args.follow, **runner["STABLE"])
                 runner["run"](test, case["prompt"], path, directory.parent / (name + "-native.jsonl"),
-                              pair=ReadPair(case, left, right))
+                              pair=ReadPair(case, left, right, args.follow))
 
 
 if __name__ == "__main__":

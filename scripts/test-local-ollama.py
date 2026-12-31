@@ -101,6 +101,25 @@ class ContentFreeComparison(unittest.TestCase):
             self.assertNotIn("private", data)
             self.assertEqual([("ok", "False", "False")] * 10,
                 [(r["verdict"], r["compiled"], r["independent"]) for r in csv.DictReader(io.StringIO(data))])
+            # A wrong initial argument can only earn credit after the real repair
+            # and a new review. The default experiment cannot import this batch.
+            attempts = [dict(call, verdict="needs_change", sha256="first"), dict(call, verdict=None, sha256="patch"), call]
+            sequence = requests + [dict(requests[-1], Phase="replan"), requests[-1]]
+            follow = [dict(row, calls=attempts, requests=sequence, follow=True, compiled=True, planGenerated=True,
+                           finalReview=True, independentPlanCheck=True, diagnostics=[], corrections=1,
+                           transitions=[[]] * 6 + [[dict(Signals=["effective_correction"], NonProductiveModelCalls=0)], []])
+                      for row in rows]
+            with self.assertRaises(ValueError):
+                write(follow)
+            export(path, pairs, cases, path / "follow.csv", follow=True)
+            with (path / "follow.csv").open() as report:
+                first = next(csv.DictReader(report))
+                self.assertEqual(["needs_change", "ok", "3", "2", "1", "1", "True"],
+                    [first[k] for k in ("verdict", "finalVerdict", "native", "reviews", "replans", "effectiveCorrections", "independent")])
+            attempts[1]["eval_count"] = 20
+            (path / "records.jsonl").write_text("\n".join(map(json.dumps, follow)))
+            with self.assertRaises(ValueError):
+                export(path, pairs, cases, path / "bad.csv", follow=True)
 
     def test_controlled_batches_require_five_unique_repetitions_and_exact_native_options(self):
         check = runner["prepare"]["check_repetitions"]
@@ -310,6 +329,8 @@ class Relay(unittest.TestCase):
         followup.do_POST()
         followup.send_error.assert_called_once_with(400)
         self.connection.request.assert_called_once()
+        pair.follow = True
+        self.assertFalse(pair.respond(followup, {}))
 
     def test_endpoint_model_context_and_tools_are_confined(self):
         wrong_path = self.request()

@@ -87,7 +87,7 @@ class Observer(BaseHTTPRequestHandler):
                    think=body.get("think"), formatType=type(body.get("format")).__name__))
             return self.send_error(403)
         # A paired trial scripts construction, varying only the consumer
-        # argument. Only the first review reaches Ollama.
+        # argument. Follow-ups require an explicit planning-only trial.
         if relay.pair is not None and relay.pair.respond(self, body):
             return
         relay.blocked = True
@@ -136,7 +136,7 @@ class Observer(BaseHTTPRequestHandler):
                     call["visibleChars"] = sum(map(len, content))
                     append(relay.path / "completed.jsonl", call)
                     call["schemaValid"] = validate("".join(content), body["format"])
-                    if relay.pair is not None and call["schemaValid"]:
+                    if relay.pair is not None and call["schemaValid"] and "decision" in body["format"]["properties"]:
                         call["verdict"] = json.loads("".join(content))["decision"]["verdict"]
                     relay.blocked = False
         except (BrokenPipeError, ConnectionResetError, TimeoutError) as error:
