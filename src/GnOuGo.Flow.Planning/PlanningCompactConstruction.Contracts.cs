@@ -358,7 +358,7 @@ internal static partial class PlanningCompactConstruction
                     (JsonNode)ExactSchemaView(capability, PortPointer("/input", port.Path), siblingsFixed: inputPath is not null)).ToArray()),
                 ["outputDirectory"] = "port-page:" + identity + ":/output:0"
             };
-            if (PlanningSessionCreation.CompactWire(authority) && contract["selectedInputs"] is JsonArray { Count: > 1 })
+            if (PlanningSessionCreation.CompactWire(authority) && contract["selectedInputs"] is JsonArray { Count: > 0 })
             {
                 contract["hash"] = ContractHash(capability);
                 CompactProducerSchemaMetadata(contract, shareConstraints: true);

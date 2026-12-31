@@ -283,8 +283,9 @@ public sealed partial class CompactDeferredBindingTests
     [InlineData("Append .go to the grade", "blue", true, false, false, "blue.go")]
     [InlineData("Keep the grade unchanged", "blue.go", true, false, false, "blue")]
     [InlineData("Enclose the grade in brackets", "[blue]", true, false, false, "blue]")]
+    [InlineData("Append .go to the grade", ".goblue", true, true, true, null, true)]
     public async Task FreshReadsComposeThroughOneExplicitRuntimeTransformation(string instruction, string expected,
-        bool together = false, bool mixed = false, bool numeric = false, string? conflictingReview = null)
+        bool together = false, bool mixed = false, bool numeric = false, string? conflictingReview = null, bool repair = false)
     {
         var trace = new List<string>();
         var service = new MockMcpServerConfig { Description = "Current grade and routing registry." };
@@ -320,11 +321,15 @@ public sealed partial class CompactDeferredBindingTests
         var engine = new WorkflowEngine { LLMClient = guard, McpClientFactory = factory, HumanInputProvider = new PlanningCorpus.Human(true) };
         var runtime = new TestRuntime(engine);
         var series = numeric ? "724" : "K";
-        var state = CapturedDecisionExecutionTests.Capture($"Read the current grade for series {series}. {instruction} and use the route key to read the destination. Return it as result.");
+        var goal = $"Read the current grade for series {series}. {instruction} and use the route key to read the destination. Return it as result.";
+        if (repair) goal += " Read each registry only once. Use the actual observed value even when an older grade exists. Return only the destination string. No files, caller parameters or runtime inference.";
+        var state = CapturedDecisionExecutionTests.Capture(goal);
         long input = 0;
         var started = System.Diagnostics.Stopwatch.StartNew();
         var drafts = 0;
         var bindings = 0;
+        var reviews = 0;
+        var edits = 0;
         long maximum = 0;
         runtime.Respond = (request, phase) =>
         {
@@ -377,9 +382,23 @@ public sealed partial class CompactDeferredBindingTests
                 var operation = bindings == 1 ? "m1" : "m2";
                 return Wire(request, new() { ["binding"] = new JsonObject { ["kind"] = "operation", ["operationIds"] = together ? new JsonArray("m1", "m2") : new JsonArray(operation) } });
             }
+            if (phase == "replan")
+            {
+                Assert.True(repair);
+                Assert.Equal(1, ++edits);
+                Assert.NotNull(view["defectProgress"]);
+                var target = view["repair"]!["slots"]!.AsArray().Single(s =>
+                    s!["location"]!.ToString() == "/tasks/step_2/inputs")!;
+                var corrected = JsonNode.Parse("""
+                    {"kind":"string_operation","text":"concat","items":[{"kind":"output","source":"step_1","port":"grade"},{"kind":"string","text":".go"}]}
+                    """);
+                expected = "blue.go";
+                return Wire(request, new() { ["patch"] = new JsonObject { ["edits"] = new JsonArray(new JsonObject
+                    { ["slot"] = target["id"]!.DeepClone(), ["action"] = "replace", ["value"] = new JsonArray(new JsonObject { ["name"] = "route", ["value"] = corrected }) }) } });
+            }
             if (phase == PlanningConstruction.GlobalPurpose)
             {
-                if (together && expected == "blue.go")
+                if (!repair && together && expected == "blue.go")
                     CompareReviewEvidence(runtime.Checkpoints.Last(snapshot => snapshot.PendingCall?.Id == request.ClientRequestId));
                 var actions = view["actions"]!.AsArray();
                 var flow = view["readFlow"]!;
@@ -397,6 +416,16 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Equal("destination", export["port"]!.ToString());
                 Assert.Equal("result", export["output"]!.ToString());
                 Assert.Equal(1, link["check"]!.GetValue<int>());
+                if (++reviews == 1 && repair)
+                    return Wire(request, new() { ["decision"] = new JsonObject
+                    {
+                        ["verdict"] = "needs_change", ["reason"] = "The route places .go before the observed grade instead of after it. " +
+                            "The first lookup supplies the requested current grade, but the next read uses the wrong route key. " +
+                            "The caller will receive the destination for a different key even though the public result has the requested name and type. " +
+                            "Retain the first read and change the order of the argument pieces.",
+                        ["obligations"] = new JsonArray(view["requirements"]![0]!["id"]!.DeepClone()),
+                        ["targets"] = new JsonArray(link["consumer"]!.DeepClone())
+                    } });
                 var report = BusinessReviewProtocolTests.Report("ok");
                 Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(report, schema));
                 var parts = (conflictingReview ?? expected).Split("blue", StringSplitOptions.None);
@@ -549,6 +578,25 @@ public sealed partial class CompactDeferredBindingTests
         for (var turn = 0; turn < 26 && state.Status != PlanningStatus.FinalReview; turn++)
         {
             state = await Advance(state, runtime);
+            if (repair && reviews == 1 && edits == 0 && state.Construction!.Candidate is not null)
+            {
+                state = PlannerFixture.Clone(state);
+                var authority = HybridWorkflowPlanner.ScopedRepairAuthority(state, state.Construction!.Candidate!).State;
+                var proposal = PlanningConstruction.RepairRequest(state, authority);
+                var prepared = PlanningModelCalls.PrepareRequest(state, "replan", proposal.Prompt, proposal.StructuredOutputSchema!.AsObject());
+                TestContext.Current.TestOutputHelper!.WriteLine("ESTIMATE " + ModelRequestAdmission.EstimateTokens(prepared));
+                Assert.True(PlanningRepairPatch.Verify(authority, proposal));
+                var displayed = OriginalContext(prepared);
+                Assert.Equal(goal, displayed["requirements"]![0]!["original"]!.ToString());
+                Assert.Contains("The route places .go", displayed["diagnostics"]![0]!["message"]!.ToString());
+                var finding = displayed["defectProgress"]![0]!;
+                Assert.Equal("/requirements/0/original", finding["obligations"]![0]!["originalPresentedAt"]!.ToString());
+                Assert.Equal("/diagnostics/0/message", finding["explanationPresentedAt"]!.ToString());
+                Assert.Contains("grade", displayed["repair"]!["tasks"]!.ToJsonString());
+                Assert.Empty(trace);
+                Assert.InRange(ModelRequestAdmission.EstimateTokens(prepared), 1, 7999);
+                continue;
+            }
             if (conflictingReview is not null && state.Diagnostics.Count != 0)
             {
                 Assert.Equal("CONSTRUCTION_REVIEW_INCONCLUSIVE", Assert.Single(state.Diagnostics).Code);
@@ -588,6 +636,8 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Equal(PlanningStatus.FinalReview, state.Status);
         Assert.Equal(together ? 1 : 2, drafts);
         Assert.Equal(together ? 1 : 2, bindings);
+        Assert.Equal(repair ? 2 : 1, reviews);
+        Assert.Equal(repair ? 1 : 0, edits);
         Assert.Empty(trace);
         PlanningArtifactApproval.Verify(state);
         state = await TestRuntime.ApproveAsync(state, engine, "req_0", "Read destination");
