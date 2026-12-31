@@ -742,11 +742,7 @@ public sealed partial class CompactDeferredBindingTests
                     var result = Assert.Single(page["publicOutputs"]!.AsArray())!["value"]!;
                     Assert.Equal(actions.Last()!["id"]!.ToString(), (result is JsonArray row ? row[1] : result["source"])!.ToString());
                 }
-                var report = BusinessReviewProtocolTests.Report("ok");
-                if (page["readFlow"]?["argumentLinks"] is JsonArray links && links.Any(l => l?["check"] is not null))
-                    report["decision"]!["expected"] = new JsonArray(links.Where(l => l?["check"] is not null)
-                        .Select(_ => (JsonNode)new JsonObject { ["prefix"] = "", ["suffix"] = "" }).ToArray());
-                return Wire(request, report);
+                return UnchangedReadReport(request, page);
             }
             Assert.Equal(PlanningConstruction.DraftPurpose, purpose);
             if (previous is not null) Assert.Contains((page["recentProducers"] ?? page["interfaces"])!.AsArray(),
@@ -908,9 +904,9 @@ public sealed partial class CompactDeferredBindingTests
     [InlineData(500, 1, 50)]
     [InlineData(500, 1, 1, 50)]
     [InlineData(500, 1, 1, 1, 50)]
-    public void CompositionProjection(int tasks, int distinct, int originals = 1, int outputs = 1, int constraints = 0)
+    public async Task CompositionProjection(int tasks, int distinct, int originals = 1, int outputs = 1, int constraints = 0)
     {
-        var (state, _) = Ready(true, "Follow the declared route and return the final records.", true);
+        var (state, runtime) = Ready(true, "Follow the declared route and return the final records.", true);
         var construction = state.Construction!;
         var plan = new TaskPlan();
         var random = new Random(91);
@@ -1039,6 +1035,7 @@ public sealed partial class CompactDeferredBindingTests
             var peak = EstimateReview(state, first.Context);
             TestContext.Current.TestOutputHelper!.WriteLine($"READPAGE {tasks} {distinct} {end} {count} {peak}");
             Assert.InRange(end, 2, PlanningBusinessProjection.MaximumReviewPageSize);
+            if (distinct is 1 or 500) await CheckReadSpans(state, runtime, first.Context, plan, distinct);
             Assert.Equal(end - 1, count);
             Assert.InRange(peak, 1, 7999);
             var schema = first.Request.StructuredOutputSchema!["properties"]!["decision"]!["anyOf"]!.AsArray();
@@ -1046,5 +1043,53 @@ public sealed partial class CompactDeferredBindingTests
             Assert.All(schema.Skip(1), branch => Assert.Null(branch!["properties"]!["expected"]));
         }
         TaskValue Link(int index) => new() { Kind = "output", Source = plan.Root.Tasks[index].Id, Port = "next" };
+    }
+
+    private static LLMResponse UnchangedReadReport(LLMRequest request, JsonObject page)
+    {
+        var report = BusinessReviewProtocolTests.Report("ok");
+        report["decision"]!["reason"] = "Each read receives the previous result unchanged.";
+        if (page["readFlow"]?["argumentLinks"] is JsonArray links && links.Any(l => l?["check"] is not null))
+            report["decision"]!["expected"] = new JsonArray(links.Where(l => l?["check"] is not null)
+                .Select(_ => (JsonNode)new JsonObject { ["prefix"] = "", ["suffix"] = "" }).ToArray());
+        return Wire(request, report);
+    }
+
+    // Consume every intermediate receipt through the planner. Stop before
+    // accepting the final composition of this preassembled projection.
+    private static async Task CheckReadSpans(PlanningSession state, TestRuntime runtime, JsonObject page, TaskPlan plan, int distinct)
+    {
+        var edges = new HashSet<(string, string)>();
+        var sizes = new List<long>();
+        runtime.SnapshotCheckpoints = false;
+        runtime.Respond = (request, purpose) =>
+        {
+            Assert.Equal(PlanningConstruction.GlobalPurpose, purpose);
+            return UnchangedReadReport(request, OriginalContext(request));
+        };
+        var tasks = plan.Root.Tasks;
+        for (var offset = 0; offset < tasks.Count;)
+        {
+            var span = page["verification"]!;
+            Assert.Equal(offset, span["offset"]!.GetValue<int>());
+            var end = span["end"]!.GetValue<int>();
+            Assert.InRange(end, offset + 1, tasks.Count);
+            sizes.Add(EstimateReview(state, page));
+            Assert.InRange(sizes[^1], 1, 7999);
+            if (page["readFlow"]?["argumentLinks"] is JsonArray links)
+                foreach (var link in links.OfType<JsonObject>().Where(l => l["check"] is not null))
+                    edges.Add((link["source"]!.ToString(), link["consumer"]!.ToString()));
+            if (end == tasks.Count)
+            {
+                Assert.NotNull(span["composition"]);
+                break;
+            }
+            state = await Advance(state, runtime);
+            Assert.Empty(state.Diagnostics);
+            offset = end;
+            page = HybridWorkflowPlanner.CreateConstructionReviewRequest(state, true).Context;
+        }
+        TestContext.Current.TestOutputHelper!.WriteLine($"READSPANS {distinct} {edges.Count} {string.Join(',', sizes)}");
+        Assert.True(edges.SetEquals(tasks.Zip(tasks.Skip(1), (left, right) => (left.Id, right.Id))));
     }
 }
