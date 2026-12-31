@@ -147,8 +147,8 @@ public sealed class PlanningConstructionStep
 public sealed record PlanningRecordedRule(string Source, int Count, int FirstIndex, TaskValue Initial, string Operator, TaskValue Operand);
 
 /// <summary>Quoted data roles in an unconditional observation chain. No service selection or execution authority.</summary>
-public sealed record PlanningReadExpectation(string Output, string Key, string First, List<PlanningReadDependency> Then);
-public sealed record PlanningReadDependency(string Observation, string Prefix, string Suffix);
+public sealed record PlanningReadExpectation(string Output, string Key, string? First, List<PlanningReadDependency> Then);
+public sealed record PlanningReadDependency(string? Observation, string? Prefix, string? Suffix);
 
 /// <summary>Retained business selection and its reviewed completion, never executable work or scheduling authority.</summary>
 public sealed class PlanningConstructionBlock

@@ -103,11 +103,15 @@ internal static partial class PlanningCompactConstruction
             : "When the user specifies how many actions to perform and requires each to be recorded, set exactSteps to that number. The recording requirement can appear elsewhere in the request. Select the total, never the starting position. Otherwise set exactSteps to null. A supplied identifier or amount is fixed data. ";
         // The catalog is usually discovered later. A role is evidence about
         // the request even when its producer is missing or inaccessible.
-        var link = PlanningSchemas.Object(("observation", Text(192)), ("prefix", Text(128)), ("suffix", Text(128)));
+        var argument = new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Enum("unchanged"),
+            PlanningSchemas.Object(("prefix", Text(128))), PlanningSchemas.Object(("suffix", Text(128))),
+            PlanningSchemas.Object(("prefix", Text(128)), ("suffix", Text(128)))) };
+        var link = PlanningSchemas.Object(("argument", argument), ("observation", Text(192)));
         choices.Add((JsonNode)PlanningSchemas.Object(("readChain", PlanningSchemas.Object(("output", Text(96)),
             ("key", Text(192)), ("first", Text(192)), ("then", PlanningSchemas.Array(link, 1, 7))))));
         inputs = """
-            Prefer readChain for a sequence of unconditional lookups starting from one supplied key, returning the last observation as a single string without other work. Copy key exactly as text, even for a number. For first and each later observation quote the exact words naming the required data, including qualifiers. Never predict a value. Each next argument is prefix + previous observation + suffix. Copy only explicitly added text, using "" for each empty side. Set output to the public return name. For other cases use the alternatives below.
+            Prefer readChain when a supplied key leads through consecutive unconditional reads to one public string output. Copy key exactly as text. For first, quote the data requested from the first service. In then add one entry per subsequent read. Quote its requested result in observation. Include qualifiers. Never predict values. Formatting an argument and returning the answer are not reads.
+            Use argument "unchanged" by default. Only for explicit additions to the previous result, copy the exact literal as prefix or suffix. Service names, instructions and descriptions are never added data. Use the other declarations below for other work.
             """ + "\n" + inputs;
         return Request(inputs + """
             Choose singleBlock for one result when the original supplies all inputs. Many steps, intermediate values and restrictions can serve one result. The host retains the complete original as objective and acceptance criteria.

@@ -18,17 +18,22 @@ internal static partial class PlanningCompactConstruction
 
     internal static PlanningReadExpectation ReadExpectation(JsonObject roles, string original)
     {
-        string Quote(JsonNode item, string field, bool optional = false)
-        {
-            var quote = item[field]!.GetValue<string>();
-            if (!optional && string.IsNullOrWhiteSpace(quote) || !original.Contains(quote, StringComparison.Ordinal))
-                PlanningConstruction.Fail("CONSTRUCTION_SOURCE_EVIDENCE", "/intent/readChain/" + field,
-                    "Use a verbatim excerpt for each role and literal. Choose another declaration for other transformations.");
-            return quote;
-        }
-        return new(roles["output"]!.GetValue<string>(), Quote(roles, "key"), Quote(roles, "first"),
-            [.. roles["then"]!.AsArray().Select(item => new PlanningReadDependency(Quote(item!, "observation"),
-                Quote(item!, "prefix", true), Quote(item!, "suffix", true)))]);
+        var key = roles["key"]!.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(key) || !original.Contains(key, StringComparison.Ordinal))
+            PlanningConstruction.Fail("CONSTRUCTION_SOURCE_EVIDENCE", "/intent/readChain/key",
+                "Use the exact original key or choose another declaration for computed values.");
+        // A paraphrased label cannot become source evidence. Keep independent
+        // quoted facts. Null means unknown and is distinct from an empty side.
+        string? Quote(JsonNode? item) => item?.GetValue<string>() is { } text &&
+            !string.IsNullOrWhiteSpace(text) && original.Contains(text, StringComparison.Ordinal) ? text : null;
+        return new(roles["output"]!.GetValue<string>(), key, Quote(roles["first"]),
+            [.. roles["then"]!.AsArray().OfType<JsonObject>().Select(item =>
+            {
+                // Older issued decisions place both literal sides on the link.
+                var sides = item["argument"] as JsonObject ?? item;
+                string? Side(string name) => sides[name] is null || sides[name]!.ToString() == "" ? "" : Quote(sides[name]);
+                return new PlanningReadDependency(Quote(item["observation"]), Side("prefix"), Side("suffix"));
+            })]);
     }
 
     private static JsonObject ObservationRoles(PlanningReadExpectation expected) => new()
@@ -92,13 +97,13 @@ internal static partial class PlanningCompactConstruction
 
         static bool Matches(TaskValue value, string producer, PlanningOperation? operation, PlanningReadDependency link)
         {
-            if (Direct(value, producer, operation)) return link.Prefix.Length + link.Suffix.Length == 0;
+            if (Direct(value, producer, operation)) return link.Prefix is null or "" && link.Suffix is null or "";
             if (value is not { Kind: "string_operation", Text: "concat" } ||
                 value.Items.Count(v => v.Kind != "string") != 1) return false;
             var at = value.Items.FindIndex(v => v.Kind != "string");
             return Direct(value.Items[at], producer, operation) &&
-                link.Prefix == string.Concat(value.Items.Take(at).Select(v => v.Text)) &&
-                link.Suffix == string.Concat(value.Items.Skip(at + 1).Select(v => v.Text));
+                (link.Prefix is null || link.Prefix == string.Concat(value.Items.Take(at).Select(v => v.Text))) &&
+                (link.Suffix is null || link.Suffix == string.Concat(value.Items.Skip(at + 1).Select(v => v.Text)));
         }
     }
 }

@@ -361,9 +361,9 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Null(view["readInterfaces"]);
                 var response = JsonNode.Parse("""
                     {"intent":{"readChain":{"output":"result","key":"K","first":"current grade",
-                        "then":[{"observation":"destination","prefix":"","suffix":""}]}}}
+                        "then":[{"argument":"unchanged","observation":"destination"}]}}}
                     """)!;
-                if (challenge) response["intent"]!["readChain"]!["then"]![0]!["prefix"] = "K";
+                if (challenge) response["intent"]!["readChain"]!["then"]![0]!["argument"] = new JsonObject { ["prefix"] = "K" };
                 Assert.Empty(PlanningModelCalls.ValidateResponseFindings(response, schema));
                 return new() { Json = response };
             }

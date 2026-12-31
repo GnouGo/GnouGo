@@ -55,6 +55,13 @@ public sealed class SourceExpectationTests
     {
         var roles = Roles();
         roles["first"] = "former zone";
+        roles["then"]![0]!["suffix"] = "invented";
+        var expectation = PlanningCompactConstruction.ReadExpectation(roles, Original);
+        Assert.Null(expectation.First);
+        Assert.Null(expectation.Then[0].Suffix);
+        Assert.Equal("+", expectation.Then[0].Prefix);
+        Assert.Equal("A2", expectation.Key);
+        roles["key"] = "A3";
         Assert.Throws<PlanningResponseException>(() => PlanningCompactConstruction.ReadExpectation(roles, Original));
     }
 

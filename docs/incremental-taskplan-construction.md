@@ -39,8 +39,12 @@ call uses its actual issued schema, source version, evidence map and receipt.
   declarations and clarification. The host keeps the exact source.
 * Before seeing any candidate, the same intent call can select
   `readChain` for two to eight unconditional observations ending in a
-  single text result. The host checks the initial key, roles and any
-  literal additions against the exact original. They are interpretations.
+  single text result. The host requires the exact initial key and checks
+  roles and literal additions independently against the original. A
+  paraphrased role or unsupported literal stays unknown. It cannot
+  replace the original or erase an independently verified key. A transfer
+  can explicitly pass an observation unchanged or add a prefix, a suffix
+  or both. These fields are interpretations.
   They identify neither executable services nor future values. A text
   binding can reference this key through a singleton domain. Reselection
   remains available. A revised or clarified original retires this shortcut.
