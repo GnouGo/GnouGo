@@ -42,12 +42,11 @@ public sealed partial class HybridWorkflowPlanner
         var decision = new JsonObject { ["anyOf"] = decisions };
         var count = TextChecks(context).Count();
         if (count == 0) return PlanningSchemas.Object(("decision", decision));
-        var expected = PlanningSchemas.Object(("prefix", PlanningSchemas.String()), ("suffix", PlanningSchemas.String()));
-        return PlanningSchemas.Object(("expected", PlanningSchemas.Array(expected, count, count)), ("decision", decision));
+        return PlanningSchemas.Object(("expected", PlanningSchemas.Array(PlanningSchemas.String(), count, count)), ("decision", decision));
     }
 
     private static IEnumerable<JsonObject> TextChecks(JsonObject context) =>
-        (context["readFlow"]?["argumentLinks"] as JsonArray ?? []).OfType<JsonObject>().Where(link => link["check"] is not null);
+        (context["readFlow"]?["argumentLinks"] as JsonArray ?? []).OfType<JsonObject>().Where(link => link["ifObserved"] is not null);
 
     internal static bool TextExpectationsMatch(JsonObject context, JsonNode report)
     {
@@ -57,12 +56,9 @@ public sealed partial class HybridWorkflowPlanner
         for (var i = 0; i < checks.Length; i++)
         {
             var link = checks[i];
-            if (!JsonNode.DeepEquals(link["check"], JsonValue.Create(i + 1)) ||
-                expected[i] is not JsonObject { Count: 2 } pair ||
-                !Matches("prefix") || !Matches("suffix")) return false;
-
-            bool Matches(string side) => pair[side] is JsonValue part && part.TryGetValue<string>(out var literal) &&
-                literal == (link[side]?.ToString() ?? "");
+            if (link["ifObserved"] is not JsonValue sample || !sample.TryGetValue<string>(out var observed) ||
+                expected[i] is not JsonValue answer || !answer.TryGetValue<string>(out var text) ||
+                text != string.Concat(link["prefix"]?.ToString(), observed, link["suffix"]?.ToString())) return false;
         }
         return true;
     }
@@ -215,8 +211,8 @@ public sealed partial class HybridWorkflowPlanner
         }
         if (TextChecks(context).Any())
             instructions = """
-                Derive expected from the original user request only. In check number order, specify the literal prefix and suffix the user requires around each observed value in the next read. Required argument = prefix + observed value + suffix. Use "" on a side where nothing is added. Never include the observation itself.
-                Then trace the actual arguments in actions and readFlow. Operand positions start at 1. Compare both sides exactly. Any insertion, omission or reversal requires needs_change. Check initial arguments, contracts, guards, multiplicity and actual caller returns. Give one short comparison.
+                Answer a hypothetical question from the original user request first. For each argumentLink with ifObserved, suppose its source returned that exact sample string. What exact string does the user require as the consumer argument? Put those strings in expected in link order. Keep the sample unchanged unless the original requires a transformation. Samples are fictional.
+                Then evaluate the actual expressions in actions and readFlow on those samples. Compare character by character. Use needs_change for a difference. Also check initial arguments, contracts, guards, multiplicity and actual caller returns. Give one short comparison.
                 """ + "\n" + instructions;
         else if (context["readFlow"] is not null)
             instructions = "State the required initial arguments and transformations from the original first. Compare them to the actual arguments and readFlow.argumentLinks for each visible consumer. operand is the one-based concatenation position. Compare every literal and its order, including unchanged inputs. Check guards, contract meaning, multiplicity and actual caller returnLinks. An intermediate result cannot replace a missing action. Use needs_change for a mismatch. Judge only the assigned scope or span until final composition.\n" + instructions;
