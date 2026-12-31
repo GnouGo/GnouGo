@@ -72,6 +72,31 @@ public sealed class SourceExpectationTests
         Assert.Single(runtime.Calls);
     }
 
+    [Theory]
+    [InlineData("Find the owner of record 37 and return name.", "identifier", null)]
+    [InlineData("Keep 37 separate recorded lookups and return name.", "distinct_recorded_tasks", 37)]
+    public async Task AVisibleSourceDoesNotDetermineTheRoleOfASingleNumber(string original, string role, int? count)
+    {
+        var state = CapturedDecisionExecutionTests.Capture(original);
+        var catalog = new InMemoryMcpClientFactory();
+        catalog.RegisterServer("visible", new() { Description = "Read catalog" });
+        var runtime = new TestRuntime(new() { McpClientFactory = catalog }) { Respond = (request, _) =>
+        {
+            Assert.Contains("readChain", request.StructuredOutputSchema!.ToJsonString());
+            var answer = JsonNode.Parse("""
+                {"intent":{"singleBlock":{"outputs":[{"name":"name","type":"string"}],"numberRole":"identifier"}}}
+                """)!;
+            answer["intent"]!["singleBlock"]!["numberRole"] = role;
+            Assert.Empty(PlanningModelCalls.ValidateResponseFindings(answer, request.StructuredOutputSchema!));
+            return new() { Json = answer };
+        } };
+        state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+        Assert.Empty(state.Diagnostics);
+        Assert.Equal(count, PlanningCompactConstruction.CurrentBlock(state)!.ExactSteps);
+        Assert.Equal(0, runtime.Discoveries);
+        Assert.Single(runtime.Calls);
+    }
+
     [Fact]
     public async Task UngroundedKeyRetainsOnlyTheDeclaredReturnAndCannotConstrainABinding()
     {

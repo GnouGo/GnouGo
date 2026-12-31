@@ -94,7 +94,9 @@ internal static partial class PlanningCompactConstruction
         var choices = new JsonArray(PlanningSchemas.Object(("singleBlock", block)),
             PlanningSchemas.Object(("parameterizedBlock", withInputs)),
             PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
-        var inputs = sources.Length == 1 ? "" : numbered
+        var inputs = sources.Length == 1
+            ? "Classify singleNumber in the original. If it counts actions explicitly required as separate recorded steps, choose distinct_recorded_tasks. A lookup key is an identifier. A repetition without separate records is iterations. For ambiguity choose index. "
+            : numbered
             ? "Read fragmentsV1 together as one original. Each row is [id, exact text]. Check whether each requested action must be a distinct task. If so, select the countReferences entry for the number of actions in exactStepsFrom, even for one action. Each entry is count@row. Equal numbers in other positions can have different roles. Use null when there is no explicit recorded count. "
             : sources.Length == 0
             ? "A name, code or other value already given in the original is a fixed literal. A value obtained by a read is internal. Use singleBlock when no new caller input is needed. Use exactSteps only for an explicitly required count of distinct recorded tasks, otherwise null. "
@@ -107,15 +109,18 @@ internal static partial class PlanningCompactConstruction
             var link = PlanningSchemas.Object(("argument", argument), ("observation", Text(192)));
             choices.Add((JsonNode)PlanningSchemas.Object(("readChain", PlanningSchemas.Object(("output", Text(96)),
                 ("key", Text(192)), ("first", Text(192)), ("then", PlanningSchemas.Array(link, 1, 7))))));
-            inputs += "\n" + """
-                Use readChain only if the entire request consists of consecutive unconditional external reads from one supplied key to a single public string. For any other work, effect, caller input, condition or additional result use the other declarations. Copy key exactly as text. For first, quote the data requested from the first service. In then add one entry per subsequent read. Quote its requested result in observation. Include qualifiers. Never predict values. Formatting an argument and returning the answer are not reads.
+            // A sole numeric anchor has an explicit role choice. Present
+            // the lookup alternative before classifying it as a count.
+            var classifyNumber = sources.Length == 1;
+            var reads = (classifyNumber
+                ? "Prefer readChain when a supplied key leads through consecutive unconditional reads to one public string output. "
+                : "Use readChain only if the entire request consists of consecutive unconditional external reads from one supplied key to a single public string. For any other work, effect, caller input, condition or additional result use the other declarations. ") + """
+                Copy key exactly as text. For first, quote the data requested from the first service. In then add one entry per subsequent read. Quote its requested result in observation. Include qualifiers. Never predict values. Formatting an argument and returning the answer are not reads.
                 Use argument "unchanged" by default. Only for explicit additions to the previous result, copy the exact literal as prefix or suffix. Service names, instructions and descriptions are never added data.
-                """ + "\n";
+                """;
+            inputs = classifyNumber ? reads + " Use the other declarations below for other work.\n" + inputs
+                : inputs + "\n" + reads + "\n";
         }
-        // Keep classification adjacent to the singleBlock alternative. A
-        // standalone identifier is also a possible initial lookup key.
-        if (sources.Length == 1)
-            inputs += "Classify singleNumber in the original. If it counts actions explicitly required as separate recorded steps, choose distinct_recorded_tasks. A lookup key is an identifier. A repetition without separate records is iterations. For ambiguity choose index. ";
         return Request(inputs + """
             Choose singleBlock for one result when the original supplies all inputs. Many steps, intermediate values and restrictions can serve one result. The host retains the complete original as objective and acceptance criteria.
             Data volumes, result counts, limits, amounts, identifiers, dates, positions and loop iterations are never task counts. Retain them in the objective. For a count outside this menu or an ambiguous obligation use index.
