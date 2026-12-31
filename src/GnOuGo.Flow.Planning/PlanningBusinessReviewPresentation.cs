@@ -11,6 +11,7 @@ internal static class PlanningBusinessReviewPresentation
     internal const string SpanRows = "Each row [position, id, left, operator, right] records a distinct value task in valueScope. Its id also identifies its evidence. A string operand reads that task's result port. A number is a literal. Review all actions in order. supportingRows are producer references from other pages. Check their links to this span. Check overall delivery at composition.";
     internal const string ValueEvidence = "In evidence only, a valueStep row [id, objective, left, operator, right] is a preserved value task in /root tasks. A string operand reads the named result port of that producer. Numbers are literals. Its only output is result. There are no explicit dependsOn entries or child scopes.";
     internal const string RowGuide = "In actions, each array is a separate invocation of the preceding full action. Its first entry replaces id and evidence. Remaining entries replace output source IDs in argument order. A zero refers to the immediately preceding invocation. All other fields, including ports, scope and failure behavior, are identical.";
+    internal const string ReadRows = "In readFlow.argumentLinks, arrays [check, source, port, consumer, argument] pass that output unchanged. Objects retain their named fields. Verify every numbered argument against the original.";
     private static readonly string[] ReviewSections = ["actions", "scopes"];
     private static readonly string[] ReviewFields = ["arguments", "outputs", "result", "ports", "requires", "condition", "items", "instruction", "meaning", "inputMeaning", "outputMeaning"];
     private const string ValueGuide = """
@@ -40,6 +41,20 @@ internal static class PlanningBusinessReviewPresentation
             guide += "\n" + (context.ContainsKey("supportingRows") ? SpanRows : ValueRows) +
                 (rows.Any(row => row?[3]?.ToString() == "concat") ? " [string,text] is a literal. concat appends the right string to the left string." : "");
         else if (rows is not null && ShareActions(rows)) guide += "\n" + RowGuide;
+        if (context["verification"] is not null && context["readFlow"]?["argumentLinks"] is JsonArray links)
+        {
+            var direct = links.Index().Where(pair => pair.Item is JsonObject { Count: 6 } link &&
+                link["unchanged"]?.GetValue<bool>() == true && link["check"] is not null &&
+                link["source"] is not null && link["port"] is not null &&
+                link["consumer"] is not null && link["argument"] is not null).ToArray();
+            if (direct.Length >= 4)
+            {
+                foreach (var (index, link) in direct)
+                    links[index] = new JsonArray(link!["check"]!.DeepClone(), link["source"]!.DeepClone(),
+                        link["port"]!.DeepClone(), link["consumer"]!.DeepClone(), link["argument"]!.DeepClone());
+                guide += "\n" + ReadRows;
+            }
+        }
         if (context["evidence"] is JsonObject evidence && ShareValueEvidence(evidence)) guide += "\n" + ValueEvidence;
         var prefix = instructions + "\n" + guide;
         var compact = prefix + "\n" + PlanningJsonTransport.Prompt(context);
@@ -240,6 +255,20 @@ internal static class PlanningBusinessReviewPresentation
             if (actions[index] is JsonObject action) previous = action;
             else actions[index] = previous = ExpandAction(previous, actions[index]!.AsArray()) ??
                 throw new PlanningConflictException("A repeated action is missing its exact original.");
+    }
+
+    internal static void RestoreReadRows(JsonObject context)
+    {
+        var links = context["readFlow"]!["argumentLinks"]!.AsArray();
+        for (var index = 0; index < links.Count; index++)
+        {
+            if (links[index] is JsonObject) continue;
+            if (links[index] is not JsonArray { Count: 5 } row)
+                throw new PlanningConflictException("A read argument row is incomplete.");
+            links[index] = new JsonObject { ["source"] = row[1]?.DeepClone(), ["port"] = row[2]?.DeepClone(),
+                ["consumer"] = row[3]?.DeepClone(), ["argument"] = row[4]?.DeepClone(),
+                ["unchanged"] = true, ["check"] = row[0]?.DeepClone() };
+        }
     }
 
     private static bool ShareRepeatedFields(JsonObject context)

@@ -1113,6 +1113,18 @@ public sealed partial class CompactDeferredBindingTests
             if (distinct is 1 or 500) await CheckReadSpans(state, runtime, first.Context, plan, distinct);
             Assert.Equal(end - 1, count);
             Assert.InRange(peak, 1, 7999);
+            var spanWire = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.GlobalPurpose,
+                first.Request.Prompt, first.Request.StructuredOutputSchema!.AsObject());
+            var ordered = OriginalContext(spanWire)["readFlow"]!["argumentLinks"]!.AsArray();
+            Assert.Equal(count, ordered.Count);
+            foreach (var (index, row) in ordered.Index())
+            {
+                var cells = Assert.IsType<JsonArray>(row);
+                Assert.Equal(5, cells.Count);
+                Assert.Equal(index + 1, cells[0]!.GetValue<int>());
+                Assert.Equal("next", cells[2]!.ToString());
+                if (index > 0) Assert.Equal(ordered[index - 1]![3]!.ToString(), cells[1]!.ToString());
+            }
             var schema = first.Request.StructuredOutputSchema!["properties"]!["decision"]!["anyOf"]!.AsArray();
             Assert.Equal(count, schema[0]!["properties"]!["expected"]!["minItems"]!.GetValue<int>());
             Assert.All(schema.Skip(1), branch => Assert.Null(branch!["properties"]!["expected"]));
@@ -1124,8 +1136,9 @@ public sealed partial class CompactDeferredBindingTests
     {
         var report = BusinessReviewProtocolTests.Report("ok");
         report["decision"]!["reason"] = "Each read receives the previous result unchanged.";
-        if (page["readFlow"]?["argumentLinks"] is JsonArray links && links.Any(l => l?["check"] is not null))
-            report["decision"]!["expected"] = new JsonArray(links.Where(l => l?["check"] is not null)
+        var checks = (page["readFlow"]?["argumentLinks"] as JsonArray ?? []).Count(l => l is JsonArray || l?["check"] is not null);
+        if (checks > 0)
+            report["decision"]!["expected"] = new JsonArray(Enumerable.Range(0, checks)
                 .Select(_ => (JsonNode)new JsonObject { ["prefix"] = "", ["suffix"] = "" }).ToArray());
         return Wire(request, report);
     }
@@ -1140,7 +1153,11 @@ public sealed partial class CompactDeferredBindingTests
         runtime.Respond = (request, purpose) =>
         {
             Assert.Equal(PlanningConstruction.GlobalPurpose, purpose);
-            return UnchangedReadReport(request, OriginalContext(request));
+            var issued = OriginalContext(request);
+            var links = issued["readFlow"]!["argumentLinks"]!.AsArray();
+            Assert.NotEmpty(links.OfType<JsonArray>());
+            Assert.DoesNotContain(links.OfType<JsonObject>(), l => l["check"] is not null);
+            return UnchangedReadReport(request, issued);
         };
         var tasks = plan.Root.Tasks;
         for (var offset = 0; offset < tasks.Count;)
