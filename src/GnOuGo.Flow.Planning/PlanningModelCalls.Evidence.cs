@@ -427,10 +427,11 @@ internal static partial class PlanningModelCalls
                 PlanningBusinessReviewPresentation.RestoreSharedFields(context);
             if (guides.Contains(PlanningBusinessReviewPresentation.ValueEvidence))
                 PlanningBusinessReviewPresentation.RestoreValueEvidence(context);
+            var rule = guides.Contains(PlanningBusinessReviewPresentation.RuleRows);
             if (guides.Contains(PlanningBusinessReviewPresentation.SpanRows))
-                PlanningBusinessReviewPresentation.RestoreValueRows(context, split: true);
+                PlanningBusinessReviewPresentation.RestoreValueRows(context, split: true, rule: rule);
             else if (guides.Contains(PlanningBusinessReviewPresentation.ValueRows))
-                PlanningBusinessReviewPresentation.RestoreValueRows(context);
+                PlanningBusinessReviewPresentation.RestoreValueRows(context, rule: rule);
             if (guides.Contains(PlanningBusinessReviewPresentation.RowGuide))
                 PlanningBusinessReviewPresentation.RestoreActions(context);
             if (guides.Contains(PlanningBusinessReviewPresentation.ReadRows))

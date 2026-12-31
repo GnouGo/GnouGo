@@ -12,9 +12,10 @@ public sealed class StaticRepetitionTests
 {
     [Theory]
     [InlineData(500, 1, false)]
+    [InlineData(500, 1, false, true)]
     [InlineData(35, 7, false)]
     [InlineData(17, 0, true)]
-    public async Task OneExplicitRuleSurvivesRestoreAndEveryIntermediateResultIsRecorded(int count, int start, bool text)
+    public async Task OneExplicitRuleSurvivesRestoreAndEveryIntermediateResultIsRecorded(int count, int start, bool text, bool explicitList = false)
     {
         var quote = text ? "Append the literal Z at every position" : $"Add the current index at every position starting at {start}";
         var prompt = $"Start with {(text ? "root" : "3")}. Record exactly {count} distinct tasks. {quote}. Return balance.";
@@ -39,7 +40,20 @@ public sealed class StaticRepetitionTests
             if (purpose == PlanningConstruction.DraftPurpose)
             {
                 draftTokens += tokens;
-                Assert.Equal(1, ++drafts);
+                drafts++;
+                if (explicitList)
+                {
+                    var page = PlanningRepairPatch.RequestContext(request);
+                    var offset = page["acceptedTasks"]!.GetValue<int>();
+                    var size = request.StructuredOutputSchema!["properties"]!["step"]!["anyOf"]![0]!["properties"]!["operations"]!["minItems"]!.GetValue<int>();
+                    var items = new JsonArray();
+                    for (int i = 0; i < size; i++)
+                        items.Add((JsonNode)new JsonObject { ["op"] = "add", ["operand"] = start + offset + i });
+                    var step = new JsonObject { ["kind"] = "contribute", ["operations"] = items };
+                    if (offset == 0) step["initial"] = 3;
+                    return new() { Json = new JsonObject { ["step"] = step } };
+                }
+                Assert.Equal(1, drafts);
                 var rule = new JsonObject
                 {
                     ["source"] = quote, ["count"] = count, ["firstIndex"] = start,
@@ -55,7 +69,21 @@ public sealed class StaticRepetitionTests
                 return new() { Json = answer };
             }
             Assert.Equal(PlanningConstruction.GlobalPurpose, purpose);
-            Assert.Contains("verifiedRule", request.Prompt);
+            if (explicitList) Assert.DoesNotContain("verifiedRule", request.Prompt);
+            else Assert.Contains("verifiedRule", request.Prompt);
+            if (request.Prompt.Contains(PlanningBusinessReviewPresentation.RuleRows, StringComparison.Ordinal))
+            {
+                var presented = PlanningModelCalls.PromptContext(request.Prompt).Context!;
+                var assigned = presented["actions"]!.AsArray();
+                Assert.Equal(5, assigned[0]!.AsArray().Count);
+                Assert.All(assigned.Skip(1), row => Assert.Equal(3, row!.AsArray().Count));
+                var split = presented.ContainsKey("supportingRows");
+                var corrupt = presented.DeepClone().AsObject();
+                corrupt["actions"]![1]![0] = 0;
+                Assert.Throws<PlanningConflictException>(() => PlanningBusinessReviewPresentation.RestoreValueRows(corrupt, split, rule: true));
+                PlanningBusinessReviewPresentation.RestoreValueRows(presented, split, rule: true);
+                Assert.All(presented["actions"]!.AsArray(), task => Assert.Equal("value", task!["kind"]!.ToString()));
+            }
             reviews++;
             reviewTokens += tokens;
             return new() { Json = BusinessReviewProtocolTests.Report("ok") };
@@ -68,13 +96,27 @@ public sealed class StaticRepetitionTests
             if (!restored && state.Plan?.Root.Tasks.Count >= 8)
             {
                 state = PlannerFixture.Clone(state);
+                if (!explicitList)
+                {
+                    Assert.NotNull(PlanningCompactConstruction.ContinuingRule(state));
+                    var interrupted = PlannerFixture.Clone(state);
+                    interrupted.PendingCall = new() { Id = "uncertain" };
+                    Assert.Null(PlanningCompactConstruction.ContinuingRule(interrupted));
+                    var reduced = PlannerFixture.Clone(state);
+                    reduced.Request.Policy.MaxStepsTotal = count - 1;
+                    Assert.Null(PlanningCompactConstruction.ContinuingRule(reduced));
+                    var edited = PlannerFixture.Clone(state);
+                    edited.Plan!.Root.Tasks[0].Objective += " altered";
+                    Assert.Null(PlanningCompactConstruction.ContinuingRule(edited));
+                }
                 restored = true;
             }
         }
         Assert.True(restored);
         Assert.True(state.Status == PlanningStatus.FinalReview, string.Join(",", state.Diagnostics.Select(d => d.Code)));
         Assert.True(reviews > 0);
-        Assert.Equal(1, drafts);
+        if (explicitList) Assert.True(drafts > 1);
+        else Assert.Equal(1, drafts);
         var tasks = state.Plan!.Root.Tasks;
         Assert.Equal(count, tasks.Count);
         Assert.Equal(tasks[^1].Id, Assert.Single(state.Plan.Root.Outputs).Value.Source);
@@ -82,10 +124,7 @@ public sealed class StaticRepetitionTests
         Assert.All(checkpoints, c => Assert.InRange(c.TaskIds.Count, 0, state.Construction.Limits.MaxTasksPerDraft));
         // The journal sorts identifiers within each span. The plan owns execution order.
         Assert.Equal(tasks.Select(t => t.Id).Order(StringComparer.Ordinal), checkpoints.SelectMany(c => c.TaskIds).Order(StringComparer.Ordinal));
-        var lastRule = checkpoints[^1].Step!.RecordedRule!;
-        var changed = PlanningConstruction.Clone(state.Plan);
-        changed.Root.Tasks[count / 2].Outputs[0].Value.Items[1] = new() { Kind = "string", Text = "exception" };
-        Assert.False(PlanningCompactConstruction.MatchesRule(state, changed, lastRule));
+        if (!explicitList) CheckException(state, count);
         TestContext.Current.TestOutputHelper!.WriteLine($"STATIC tasks={count} drafts={drafts} input={draftTokens} reviews={reviews} reviewInput={reviewTokens} checkpoints={checkpoints.Count}");
         var engine = new WorkflowEngine();
         state = await TestRuntime.ApproveAsync(state, engine, "req_0", "Recorded running balance");
@@ -104,5 +143,13 @@ public sealed class StaticRepetitionTests
             total += start + i;
             Assert.Equal(text ? "root" + new string('Z', i + 1) : total.ToString(System.Globalization.CultureInfo.InvariantCulture), results[i]);
         }
+    }
+
+    private static void CheckException(PlanningSession state, int count)
+    {
+        var lastRule = state.Construction!.Checkpoints[^1].Step!.RecordedRule!;
+        var changed = PlanningConstruction.Clone(state.Plan!);
+        changed.Root.Tasks[count / 2].Outputs[0].Value.Items[1] = new() { Kind = "string", Text = "exception" };
+        Assert.False(PlanningCompactConstruction.MatchesRule(state, changed, lastRule));
     }
 }

@@ -24,6 +24,42 @@ internal static partial class PlanningCompactConstruction
         "string_operation" => ["concat"],
         _ => []
     };
+    // Bound a newly issued offer only. The captured schema is authoritative
+    // on recovery. A terminal length receipt is distinct from a semantic error.
+    internal static int DraftWidth(PlanningSession state, int useful, int contractBytes = 0)
+    {
+        var construction = state.Construction!;
+        var block = CurrentBlock(state)!;
+        var maximum = Math.Min(useful, construction.Limits.MaxTasksPerDraft);
+        var recorded = contractBytes == 0;
+        var phase = PlanningConstructionInputPolicy.ForPresentation(state.Request, PlanningConstruction.DraftPurpose);
+        var perItem = PlanningConstructionPhasePolicies.RecordedItemAllowance;
+        var width = Math.Clamp((phase.OutputTokens - PlanningConstructionPhasePolicies.ListOverhead) / perItem, 1, maximum);
+        if (!recorded)
+        {
+            // Reserve the non-contract portion for the actual bindings and guidance.
+            // Admission still measures the entire request, including the schema.
+            var room = Math.Max(phase.TargetInputTokens / 2, phase.MaxInputTokens - phase.TargetInputTokens);
+            while (width > 1 && ModelRequestAdmission.EstimateTokens((long)width * contractBytes) > room) width--;
+        }
+        var previous = construction.Checkpoints.LastOrDefault();
+        var comparable = previous is { InvalidatedTaskIds.Count: 0, TaskIds.Count: > 0, Step: { } step } &&
+            step.BlockId == block.Id && step.Kind == (recorded ? "value" : "operation") ? previous.TaskIds.Count : 0;
+        var receipt = state.RequestMeasurements?.LastOrDefault(r => r.BlockId == block.Id && r.Phase == PlanningConstruction.DraftPurpose);
+        if (receipt?.Result is "output_limit" or "output_stalled" or "output_allowance_exceeded" ||
+            receipt is { Admission: "rejected_before_dispatch", InputLimit: > 0 } && receipt.EstimatedInputTokens > receipt.InputLimit)
+            return Math.Clamp((comparable > 0 ? comparable : width) / 2, 1, width);
+        if (comparable > 0 && receipt?.OutputTokens is > 0 and var output)
+            width = Math.Min(width, (int)Math.Clamp(phase.OutputTokens * (long)comparable / output, 1, maximum));
+        var proposed = comparable > 0 ? comparable + Math.Max(1, comparable / 2) :
+            useful > maximum ? (maximum + 1) / 2 : maximum;
+        var reviews = 1L + (Math.Max(useful, block.ExactSteps ?? 0) - 1L) / PlanningBusinessProjection.MaximumReviewPageSize;
+        var available = Math.Min(construction.Limits.MaxCheckpoints - construction.Checkpoints.Count,
+            PlanningModelCalls.RemainingCalls(state) - reviews - (PlanningModelCalls.HasRepairCapacity(state) ? 1 : 0));
+        var minimum = available <= 0 ? maximum : 1 + (useful - 1) / available;
+        return (int)Math.Min(width, Math.Max(minimum, proposed));
+    }
+
     internal static LLMRequest? RecordedContribution(PlanningSession state, PlanningConstructionBlock block, int limit)
     {
         if (!PlanningSessionCreation.CompactWire(state) || state.Request.Baseline is not null ||
@@ -70,7 +106,7 @@ internal static partial class PlanningCompactConstruction
                 throw new WorkflowRuntimeException("CONSTRUCTION_REVIEW_ALLOWANCE",
                     $"The declared {block.ExactSteps} operations need at least {drafts} more contributions and {reviews} review calls. The remaining call allowance is insufficient.");
         }
-        var batch = Math.Min(remaining, maximum);
+        var batch = repair is null ? DraftWidth(state, remaining) : Math.Min(remaining, repair.Extension.Tasks.Count);
         var extent = $"Choose contribute to supply exactly {batch} operations at positions {(accepted?.Count ?? 0) + 1} through {(accepted?.Count ?? 0) + batch}. " +
                 (remaining > batch ? "The host will request the next fragment." : "This claims completion and returns the last result.");
         context["declaredSteps"] = block.ExactSteps;
@@ -80,13 +116,13 @@ internal static partial class PlanningCompactConstruction
         if (last is null) fields.Add(("initial", PlanningSchemas.Type(primitive)));
         fields.Add(("operations", PlanningSchemas.Array(operation, batch, batch)));
         JsonObject schema;
-        var repeat = repair is null && last is null && remaining > batch && RuleFits(state, remaining);
+        var repeat = repair is null && last is null && remaining > maximum && RuleFits(state, remaining);
         if (repair is null)
         {
             var alternatives = new JsonArray(PlanningSchemas.Object([.. fields]));
             if (repeat)
             {
-                context["ruleBatch"] = batch;
+                context["ruleBatch"] = maximum;
                 var operand = text ? PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string")), ("text", Text(256))) :
                     new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Object(("kind", PlanningSchemas.Enum("index"))),
                         PlanningSchemas.Object(("kind", PlanningSchemas.Enum("number")), ("number", PlanningSchemas.Type("number")))) };

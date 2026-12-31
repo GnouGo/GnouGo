@@ -9,6 +9,7 @@ internal static class PlanningBusinessReviewPresentation
     internal const string FieldReferenceGuide = "An action or scope field containing only presentedAt has the exact value at that JSON Pointer in this request. Evaluate it at the referring action or scope. Its own evidence address still identifies the producer.";
     internal const string ValueRows = "Each actions row [position, id, left, operator, right] is a distinct value task with a recorded result in valueScope. Its id also identifies its evidence. A string operand reads that task's result port. A number is a literal. Check every ordered dependency and the public return.";
     internal const string SpanRows = "Each row [position, id, left, operator, right] records a distinct value task in valueScope. Its id also identifies its evidence. A string operand reads that task's result port. A number is a literal. Review all actions in order. supportingRows are producer references from other pages. Check their links to this span. Check overall delivery at composition.";
+    internal const string RuleRows = "In actions only, after the first full row, each [position, id, right] uses the immediately preceding action's recorded result as left and the same operator as the first action. All supporting rows are full.";
     internal const string ValueEvidence = "In evidence only, a valueStep row [id, objective, left, operator, right] is a preserved value task in /root tasks. A string operand reads the named result port of that producer. Numbers are literals. Its only output is result. There are no explicit dependsOn entries or child scopes.";
     internal const string RowGuide = "In actions, each array is a separate invocation of the preceding full action. Its first entry replaces id and evidence. Remaining entries replace output source IDs in argument order. A zero refers to the immediately preceding invocation. All other fields, including ports, scope and failure behavior, are identical.";
     internal const string ReadRows = "In readFlow.argumentLinks, arrays [check, source, port, consumer, argument] pass that output unchanged. Objects retain their named fields. Verify every numbered argument against the original.";
@@ -38,8 +39,14 @@ internal static class PlanningBusinessReviewPresentation
             "\nIn an unchanged prior concern, presentedAt points to the identical full obligation in this request." : ValueGuide;
         var rows = context["actions"] as JsonArray;
         if (rows is not null && ShareValueRows(rows, context))
-            guide += "\n" + (context.ContainsKey("supportingRows") ? SpanRows : ValueRows) +
-                (rows.Any(row => row?[3]?.ToString() == "concat") ? " [string,text] is a literal. concat appends the right string to the left string." : "");
+        {
+            var assigned = context["actions"]!.AsArray();
+            guide += "\n" + (context.ContainsKey("supportingRows") ? SpanRows : ValueRows);
+            if (context["recordedSequence"]?["verifiedRule"] is not null && ShareRule(assigned))
+                guide += "\n" + RuleRows;
+            if (assigned.Any(row => row is JsonArray { Count: 5 } && row[3]?.ToString() == "concat"))
+                guide += "\n[string,text] is a literal. concat appends the right string to the left string.";
+        }
         else if (rows is not null && ShareActions(rows)) guide += "\n" + RowGuide;
         if (context["verification"] is not null && context["readFlow"]?["argumentLinks"] is JsonArray links)
         {
@@ -172,10 +179,38 @@ internal static class PlanningBusinessReviewPresentation
         };
     }
 
-    internal static void RestoreValueRows(JsonObject context, bool split = false)
+    // Keep absolute positions, IDs and actual operands. Omit only the two
+    // columns that can be recovered exactly within the assigned span.
+    private static bool ShareRule(JsonArray rows)
+    {
+        if (rows.Count < 12) return false;
+        for (var i = 1; i < rows.Count; i++)
+            if (!JsonNode.DeepEquals(rows[i]![2], rows[i - 1]![1]) || !JsonNode.DeepEquals(rows[i]![3], rows[0]![3]) ||
+                rows[i]![0]!.GetValue<int>() != rows[i - 1]![0]!.GetValue<int>() + 1) return false;
+        for (var i = 1; i < rows.Count; i++)
+        {
+            rows[i]!.AsArray().RemoveAt(3);
+            rows[i]!.AsArray().RemoveAt(2);
+        }
+        return true;
+    }
+
+    internal static void RestoreValueRows(JsonObject context, bool split = false, bool rule = false)
     {
         if (context["actions"] is not JsonArray rows || context["valueScope"] is not JsonValue scope)
             throw new PlanningConflictException("The ordered value actions lost their scope.");
+        if (rule)
+        {
+            if (context["recordedSequence"]?["verifiedRule"] is null || rows.Count < 2 || rows[0] is not JsonArray { Count: 5 })
+                throw new PlanningConflictException("The assigned recurrence lost its first occurrence.");
+            for (var i = 1; i < rows.Count; i++)
+            {
+                if (rows[i] is not JsonArray { Count: 3 } next || next[0]!.GetValue<int>() != rows[i - 1]![0]!.GetValue<int>() + 1)
+                    throw new PlanningConflictException("The assigned recurrence lost an ordered occurrence.");
+                next.Insert(2, rows[i - 1]![1]!.DeepClone());
+                next.Insert(3, rows[0]![3]!.DeepClone());
+            }
+        }
         var supporting = split ? context["supportingRows"] as JsonArray : null;
         var count = rows.Count + (supporting?.Count ?? 0);
         if (split && (supporting is not { Count: > 0 } || context["verification"]?["positions"] is not JsonArray positions ||

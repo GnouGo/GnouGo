@@ -106,6 +106,9 @@ public static class PlanningConstructionPhasePolicies
     // Resolve from both the ordinary schema and the issued action envelope.
     // The full phase allowance stays reserved for unconstrained drafts and
     // reasoning. Older captures keep their allocation on recovery.
+    internal const int ListOverhead = 512;
+    internal const int RecordedItemAllowance = 96;
+
     internal static int Allocation(PlanningPhaseSettings phase, JsonNode? schema)
     {
         if (!phase.BoundCompactOutput || phase.Reasoning != "none" || schema?["properties"] is not JsonObject fields)
@@ -124,7 +127,7 @@ public static class PlanningConstructionPhasePolicies
         var extension = Branch("extension");
         var bound = step?["returnValue"] is not null ? 512 :
             ResolveField((step ?? extension)?["operations"])?["maxItems"] is JsonValue count && count.TryGetValue<int>(out var n) &&
-                n is > 0 and <= 32 ? 512 + 96 * n :
+                n is > 0 and <= 32 ? ListOverhead + RecordedItemAllowance * n :
             extension?["bindings"] is not null || extension?["arguments"] is not null ? 2048 :
             ResolveField(Branch("binding")?["operationIds"])?["maxItems"] is not null ? 1024 :
             ResolveField(Branch("intent")?["singleBlock"])?["properties"]?["outputs"] is not null ? 1024 :
