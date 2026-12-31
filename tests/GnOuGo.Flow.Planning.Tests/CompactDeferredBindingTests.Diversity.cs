@@ -1027,6 +1027,24 @@ public sealed partial class CompactDeferredBindingTests
             TestContext.Current.TestOutputHelper!.WriteLine($"ALLSPANS {tasks} {originals} {outputs} {constraints} {maximum}");
             Assert.InRange(maximum, 1, 8000);
         }
+        if (tasks == 500 && outputs == 1 && originals == 1 && constraints == 0)
+        {
+            // Exercise the current compact request separately from the legacy
+            // projection. Oversized pages must split without losing the checks.
+            state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+            var first = HybridWorkflowPlanner.CreateConstructionReviewRequest(state, true);
+            var end = first.Context["verification"]!["end"]!.GetValue<int>();
+            var count = (first.Context["readFlow"]?["argumentLinks"] as JsonArray ?? [])
+                .Count(link => link!["check"] is not null);
+            var peak = EstimateReview(state, first.Context);
+            TestContext.Current.TestOutputHelper!.WriteLine($"READPAGE {tasks} {distinct} {end} {count} {peak}");
+            Assert.InRange(end, 2, PlanningBusinessProjection.MaximumReviewPageSize);
+            Assert.Equal(end - 1, count);
+            Assert.InRange(peak, 1, 7999);
+            var schema = first.Request.StructuredOutputSchema!["properties"]!["decision"]!["anyOf"]!.AsArray();
+            Assert.Equal(count, schema[0]!["properties"]!["expected"]!["minItems"]!.GetValue<int>());
+            Assert.All(schema.Skip(1), branch => Assert.Null(branch!["properties"]!["expected"]));
+        }
         TaskValue Link(int index) => new() { Kind = "output", Source = plan.Root.Tasks[index].Id, Port = "next" };
     }
 }
