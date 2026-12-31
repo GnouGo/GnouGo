@@ -9,6 +9,9 @@ namespace GnOuGo.Flow.Planning.Capabilities;
 /// <summary>Lazy source discovery. Only resolved contracts are authorized for graph binding.</summary>
 public sealed class CapabilityDiscovery(WorkflowEngine engine) : ICapabilityCatalog, ICapabilitySnapshotCatalog
 {
+    // Local configuration only. No provider inspection, session or tool call.
+    internal bool HasMcpSources => engine.McpClientFactory?.ServerMetadata.Count > 0;
+
     private readonly Dictionary<string, List<PlanningCapability>> _cache = new(StringComparer.Ordinal);
     internal static Task<PlanningCatalog> DiscoverAsync(WorkflowEngine engine, PlanningRequest request, CancellationToken ct, int? maxLoopIterations = null)
     {

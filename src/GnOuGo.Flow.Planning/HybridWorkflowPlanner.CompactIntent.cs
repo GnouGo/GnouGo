@@ -49,7 +49,8 @@ public sealed partial class HybridWorkflowPlanner
     {
         using var correction = new PlanningCorrectionAttempt(state, state.Diagnostics.Any(d => d.Required));
         var (response, issued) = await CompactCallAsync(state, runtime, PlanningCompactConstruction.IntentPurpose,
-            () => PlanningCompactConstruction.IntentRequest(state, source), ct, correction);
+            () => PlanningCompactConstruction.IntentRequest(state, source,
+                offerReads: runtime.Capabilities is not Capabilities.CapabilityDiscovery { HasMcpSources: false }), ct, correction);
         var selected = ConstructionDecisionActions.Selected(issued.StructuredOutputSchema!, response);
         response = response["intent"] ?? response;
         if (selected == ConstructionAction.ReadEvidence && response["evidenceRequests"] is JsonArray evidence)

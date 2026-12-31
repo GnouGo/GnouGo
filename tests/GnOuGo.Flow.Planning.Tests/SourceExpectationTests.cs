@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
 using GnOuGo.Flow.Planning;
 
 namespace GnOuGo.Flow.Planning.Tests;
@@ -50,6 +51,27 @@ public sealed class SourceExpectationTests
         Assert.Null(rows[0]!["proposedRole"]);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task AReadShorthandRequiresAPermittedSourceWithoutOpeningIt(bool configured, bool restricted)
+    {
+        var state = CapturedDecisionExecutionTests.Capture(Original);
+        var catalog = new InMemoryMcpClientFactory();
+        if (configured) catalog.RegisterServer("visible", new() { Description = "Read catalog" });
+        if (restricted) state.Request.Policy.AllowedStepTypes.Add("value");
+        var runtime = new TestRuntime(new() { McpClientFactory = catalog }) { Respond = (request, _) =>
+        {
+            Assert.DoesNotContain("readChain", request.StructuredOutputSchema!.ToJsonString());
+            return new() { Json = JsonNode.Parse("""{"intent":{"index":"clarification"}}""") };
+        } };
+        state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
+        Assert.Empty(state.Diagnostics);
+        Assert.Equal(0, runtime.Discoveries);
+        Assert.Empty(state.Discovery.Pages);
+        Assert.Single(runtime.Calls);
+    }
+
     [Fact]
     public async Task UngroundedKeyRetainsOnlyTheDeclaredReturnAndCannotConstrainABinding()
     {
@@ -59,7 +81,9 @@ public sealed class SourceExpectationTests
         roles["then"]![0]!["argument"] = new JsonObject { ["prefix"] = "+" };
         roles["then"]![0]!.AsObject().Remove("prefix");
         roles["then"]![0]!.AsObject().Remove("suffix");
-        var runtime = new TestRuntime { Respond = (_, _) =>
+        var catalog = new InMemoryMcpClientFactory();
+        catalog.RegisterServer("visible", new() { Description = "Read catalog" });
+        var runtime = new TestRuntime(new() { McpClientFactory = catalog }) { Respond = (_, _) =>
             new() { Json = new JsonObject { ["intent"] = new JsonObject { ["readChain"] = roles } } } };
         state = await new HybridWorkflowPlanner().AdvanceAsync(state, new() { ExpectedRevision = state.Revision }, runtime, PlannerFixture.Ct);
         Assert.Empty(state.Diagnostics);

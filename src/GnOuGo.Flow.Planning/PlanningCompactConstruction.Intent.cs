@@ -61,7 +61,7 @@ internal static partial class PlanningCompactConstruction
         }
     }
 
-    private static LLMRequest SimpleIntent(JsonObject context, (string Id, int Count, string Literal, int Row)[] sources, bool hasTools)
+    private static LLMRequest SimpleIntent(JsonObject context, (string Id, int Count, string Literal, int Row)[] sources, bool hasTools, bool offerReads)
     {
         JsonObject Scalars() => PlanningSchemas.Array(PlanningSchemas.Object(("name", Text(96)),
             ("type", PlanningSchemas.Enum("integer", "number", "boolean", "string"))), 0, 16);
@@ -101,18 +101,19 @@ internal static partial class PlanningCompactConstruction
             : sources.Length == 0
             ? "A name, code or other value already given in the original is a fixed literal. A value obtained by a read is internal. Use singleBlock when no new caller input is needed. Use exactSteps only for an explicitly required count of distinct recorded tasks, otherwise null. "
             : "When the user specifies how many actions to perform and requires each to be recorded, set exactSteps to that number. The recording requirement can appear elsewhere in the request. Select the total, never the starting position. Otherwise set exactSteps to null. A supplied identifier or amount is fixed data. ";
-        // The catalog is usually discovered later. A role is evidence about
-        // the request even when its producer is missing or inaccessible.
-        var argument = new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Enum("unchanged"),
-            PlanningSchemas.Object(("prefix", Text(128))), PlanningSchemas.Object(("suffix", Text(128))),
-            PlanningSchemas.Object(("prefix", Text(128)), ("suffix", Text(128)))) };
-        var link = PlanningSchemas.Object(("argument", argument), ("observation", Text(192)));
-        choices.Add((JsonNode)PlanningSchemas.Object(("readChain", PlanningSchemas.Object(("output", Text(96)),
-            ("key", Text(192)), ("first", Text(192)), ("then", PlanningSchemas.Array(link, 1, 7))))));
-        inputs = """
-            Prefer readChain when a supplied key leads through consecutive unconditional reads to one public string output. Copy key exactly as text. For first, quote the data requested from the first service. In then add one entry per subsequent read. Quote its requested result in observation. Include qualifiers. Never predict values. Formatting an argument and returning the answer are not reads.
-            Use argument "unchanged" by default. Only for explicit additions to the previous result, copy the exact literal as prefix or suffix. Service names, instructions and descriptions are never added data. Use the other declarations below for other work.
-            """ + "\n" + inputs;
+        if (offerReads)
+        {
+            var argument = new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Enum("unchanged"),
+                PlanningSchemas.Object(("prefix", Text(128))), PlanningSchemas.Object(("suffix", Text(128))),
+                PlanningSchemas.Object(("prefix", Text(128)), ("suffix", Text(128)))) };
+            var link = PlanningSchemas.Object(("argument", argument), ("observation", Text(192)));
+            choices.Add((JsonNode)PlanningSchemas.Object(("readChain", PlanningSchemas.Object(("output", Text(96)),
+                ("key", Text(192)), ("first", Text(192)), ("then", PlanningSchemas.Array(link, 1, 7))))));
+            inputs += "\n" + """
+                Use readChain only if the entire request consists of consecutive unconditional external reads from one supplied key to a single public string. For any other work, effect, caller input, condition or additional result use the other declarations. Copy key exactly as text. For first, quote the data requested from the first service. In then add one entry per subsequent read. Quote its requested result in observation. Include qualifiers. Never predict values. Formatting an argument and returning the answer are not reads.
+                Use argument "unchanged" by default. Only for explicit additions to the previous result, copy the exact literal as prefix or suffix. Service names, instructions and descriptions are never added data.
+                """ + "\n";
+        }
         return Request(inputs + """
             Choose singleBlock for one result when the original supplies all inputs. Many steps, intermediate values and restrictions can serve one result. The host retains the complete original as objective and acceptance criteria.
             Data volumes, result counts, limits, amounts, identifiers, dates, positions and loop iterations are never task counts. Retain them in the objective. For a count outside this menu or an ambiguous obligation use index.
@@ -122,7 +123,8 @@ internal static partial class PlanningCompactConstruction
             """, context, PlanningSchemas.Object(("intent", new JsonObject { ["anyOf"] = choices })), IntentPurpose);
     }
 
-    internal static LLMRequest IntentRequest(PlanningSession state, PlanningConstructionSource source, IEnumerable<PlanningConstructionSource>? prospective = null)
+    internal static LLMRequest IntentRequest(PlanningSession state, PlanningConstructionSource source, IEnumerable<PlanningConstructionSource>? prospective = null,
+        bool offerReads = true)
     {
         var compact = State(state);
         var pages = compact.Sources.Where(s => s.Kind is "page" or "answer_page" or "revision_page").Concat(prospective ?? []).DistinctBy(s => s.Id).ToList();
@@ -209,7 +211,9 @@ internal static partial class PlanningCompactConstruction
                             context["sources"]![0]![PlanningSourceFragments.Field] = passages;
                             counts = PlanningSourceFragments.CountSources(passages).ToArray();
                         }
-                        var simple = SimpleIntent(context, counts, state.Discovery.Sources.Any(source => source.Id != "runtime"));
+                        var allowed = state.Request.Policy.AllowedStepTypes;
+                        var simple = SimpleIntent(context, counts, state.Discovery.Sources.Any(source => source.Id != "runtime"),
+                            offerReads && (allowed.Count == 0 || allowed.Contains("mcp.call")));
                         return ModelRequestAdmission.EstimateTokens(PlanningModelCalls.PrepareRequest(state, IntentPurpose, simple.Prompt,
                             simple.StructuredOutputSchema!.AsObject())) <= limit ? simple : detailed;
                     }

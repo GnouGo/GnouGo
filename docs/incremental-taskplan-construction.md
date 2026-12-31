@@ -39,7 +39,11 @@ call uses its actual issued schema, source version, evidence map and receipt.
   declarations and clarification. The host keeps the exact source.
 * Before seeing any candidate, the same intent call can select
   `readChain` for two to eight unconditional observations ending in a
-  single text result. The host requires the exact initial key and checks
+  single text result. Omit that choice when the configured catalog has
+  no MCP sources or the allowed step types exclude calls. Discovery
+  still checks the individual contracts and permissions. An effect,
+  condition or additional result requires a general declaration.
+  The host requires the exact initial key and checks
   roles and literal additions independently against the original. A
   paraphrased role or unsupported literal stays unknown. It cannot
   replace the original or erase an independently verified key. Without
