@@ -30,18 +30,10 @@ public sealed partial class HybridWorkflowPlanner
             context["recordedSequence"] is not null || context["readFlow"] is not null
                 ? PlanningSchemas.Object([("reason", Reason()), ("verdict", PlanningSchemas.Enum(name)), .. fields])
                 : PlanningSchemas.Object([("verdict", PlanningSchemas.Enum(name)), ("reason", Reason()), .. fields]);
-        static JsonObject TextExpectation()
-        {
-            static JsonObject Literal() => new() { ["type"] = "string", ["minLength"] = 1 };
-            return new() { ["anyOf"] = new JsonArray(
-                PlanningSchemas.Object(("prefix", Literal())),
-                PlanningSchemas.Object(("suffix", Literal())),
-                PlanningSchemas.Object(("prefix", Literal()), ("suffix", Literal())),
-                PlanningSchemas.Object(("unchanged", new JsonObject { ["type"] = "boolean", ["enum"] = new JsonArray(true) }))) };
-        }
         var count = TextChecks(context).Count();
         var decisions = new JsonArray(count == 0 ? Verdict("ok") :
-            Verdict("ok", ("expected", PlanningSchemas.Array(TextExpectation(), count, count))));
+            Verdict("ok", ("expected", PlanningSchemas.Array(
+                PlanningSchemas.Enum("unchanged", "prefix", "suffix", "both"), count, count))));
         var (obligations, targets) = BusinessFindingDomains(context);
         if (obligations.Length > 0 && targets.Length > 0)
             decisions.Add((JsonNode)Verdict("needs_change",
@@ -64,12 +56,14 @@ public sealed partial class HybridWorkflowPlanner
         for (var i = 0; i < checks.Length; i++)
         {
             var link = checks[i];
-            var actual = new JsonObject();
-            if (link["prefix"]?.ToString() is { Length: > 0 } prefix) actual["prefix"] = prefix;
-            if (link["suffix"]?.ToString() is { Length: > 0 } suffix) actual["suffix"] = suffix;
-            if (actual.Count == 0) actual["unchanged"] = true;
+            var prefix = link["prefix"]?.ToString() is { Length: > 0 };
+            var suffix = link["suffix"]?.ToString() is { Length: > 0 };
+            var actual = (prefix, suffix) switch
+            {
+                (true, true) => "both", (true, false) => "prefix", (false, true) => "suffix", _ => "unchanged"
+            };
             if (!JsonNode.DeepEquals(link["check"], JsonValue.Create(i + 1)) ||
-                !JsonNode.DeepEquals(expected[i], actual)) return false;
+                !JsonNode.DeepEquals(expected[i], JsonValue.Create(actual))) return false;
         }
         return true;
     }
@@ -222,8 +216,8 @@ public sealed partial class HybridWorkflowPlanner
         }
         if (TextChecks(context).Any())
             instructions = """
-                Derive expected from the original user request only. In check number order, specify the literal prefix and suffix the user requires around each observed value in the next read. Required argument = prefix + observed value + suffix. Include only the literal sides required. Choose unchanged only when the user wants the observation passed directly. Never include the observation itself.
-                Then trace the actual arguments in actions and readFlow. Operand positions start at 1. Compare both sides exactly. Any insertion, omission or reversal requires needs_change. Check initial arguments, contracts, guards, multiplicity and actual caller returns. Give one short comparison.
+                Derive expected from the original user request only. For each numbered check in order, classify how the user wants the observed string passed to the next read. Use prefix for text before the observation, suffix for text after it, both for surrounding text, unchanged for a direct copy.
+                Then trace the actual arguments in actions and readFlow. Compare each literal exactly, including order. Operand positions start at 1. Any insertion, omission or reversal requires needs_change. Check initial arguments, contracts, guards, multiplicity and actual caller returns. Give one short comparison.
                 """ + "\n" + instructions;
         else if (context["readFlow"] is not null)
             instructions = "State the required initial arguments and transformations from the original first. Compare them to the actual arguments and readFlow.argumentLinks for each visible consumer. operand is the one-based concatenation position. Compare every literal and its order, including unchanged inputs. Check guards, contract meaning, multiplicity and actual caller returnLinks. An intermediate result cannot replace a missing action. Use needs_change for a mismatch. Judge only the assigned scope or span until final composition.\n" + instructions;

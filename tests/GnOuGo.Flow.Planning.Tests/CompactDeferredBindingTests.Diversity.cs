@@ -399,12 +399,11 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Equal(1, link["check"]!.GetValue<int>());
                 var report = BusinessReviewProtocolTests.Report("ok");
                 Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(report, schema));
-                var parts = (conflictingReview ?? expected).Split("blue", StringSplitOptions.None);
-                var required = new JsonObject();
-                if (parts[0] != "") required["prefix"] = parts[0];
-                if (parts[1] != "") required["suffix"] = parts[1];
-                if (required.Count == 0) required["unchanged"] = true;
-                report["decision"]!["expected"] = new JsonArray(required);
+                report["decision"]!["expected"] = new JsonArray((conflictingReview ?? expected) switch
+                {
+                    "blue" => "unchanged", "blue.go" or "blue]" => "suffix", ".goblue" => "prefix", "[blue]" => "both",
+                    _ => throw new InvalidOperationException()
+                });
                 Assert.Empty(PlanningModelCalls.ValidateResponseFindings(report, schema));
                 Assert.Equal(conflictingReview is null, HybridWorkflowPlanner.TextExpectationsMatch(view, report));
                 return new() { Json = report };
@@ -605,7 +604,7 @@ public sealed partial class CompactDeferredBindingTests
     }
 
     [Fact]
-    public void ReadTextComparisonsRequireExactOrderedStringLinksAndPreserveOlderReports()
+    public void ReadTextComparisonsRequireOrderedStringLinksAndPreserveOlderReports()
     {
         var source = new PlanTask { Id = "producer", Kind = "operation" };
         var consumer = new PlanTask { Id = "reader", Kind = "operation" };
@@ -636,8 +635,9 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Null(links[2]!["check"]);
         Assert.Null(links[3]!["check"]);
         Assert.False(HybridWorkflowPlanner.TextExpectationsMatch(context, report));
-        var expected = new JsonArray(new JsonObject { ["prefix"] = " ß/", ["suffix"] = "é " },
-            new JsonObject { ["unchanged"] = true });
+        Assert.Equal(" ß/", links[0]!["prefix"]!.ToString());
+        Assert.Equal("é ", links[0]!["suffix"]!.ToString());
+        var expected = new JsonArray("both", "unchanged");
         report["decision"]!["expected"] = expected;
         Assert.True(HybridWorkflowPlanner.TextExpectationsMatch(context, report));
         Assert.False(HybridWorkflowPlanner.TextExpectationsMatch(old, report));
@@ -650,7 +650,7 @@ public sealed partial class CompactDeferredBindingTests
         })
             Assert.False(HybridWorkflowPlanner.TextExpectationsMatch(context,
                 new JsonObject { ["decision"] = new JsonObject { ["expected"] = invalid } }));
-        expected[0]!["suffix"] = "e\u0301 ";
+        expected[0] = "suffix";
         Assert.False(HybridWorkflowPlanner.TextExpectationsMatch(context, report));
         actions[0]!["ports"]![0]!["type"] = "integer";
         Assert.True(JsonNode.DeepEquals(old, Context(actions)));
@@ -751,7 +751,7 @@ public sealed partial class CompactDeferredBindingTests
                 var report = BusinessReviewProtocolTests.Report("ok");
                 if (page["readFlow"]?["argumentLinks"] is JsonArray links && links.Any(l => l?["check"] is not null))
                     report["decision"]!["expected"] = new JsonArray(links.Where(l => l?["check"] is not null)
-                        .Select(_ => (JsonNode)new JsonObject { ["unchanged"] = true }).ToArray());
+                        .Select(_ => (JsonNode?)JsonValue.Create("unchanged")).ToArray());
                 return new() { Json = report };
             }
             Assert.Equal(PlanningConstruction.DraftPurpose, purpose);
