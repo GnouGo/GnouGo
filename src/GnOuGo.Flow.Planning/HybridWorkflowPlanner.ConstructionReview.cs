@@ -30,11 +30,10 @@ public sealed partial class HybridWorkflowPlanner
             context["recordedSequence"] is not null || context["readFlow"] is not null
                 ? PlanningSchemas.Object([("reason", Reason()), ("verdict", PlanningSchemas.Enum(name)), .. fields])
                 : PlanningSchemas.Object([("verdict", PlanningSchemas.Enum(name)), ("reason", Reason()), .. fields]);
-        var arguments = TextChecks(context).Select(link => link["argument"]!.ToString()).ToArray();
-        var decisions = new JsonArray(arguments.Length == 0 ? Verdict("ok") :
+        var count = TextChecks(context).Count();
+        var decisions = new JsonArray(count == 0 ? Verdict("ok") :
             Verdict("ok", ("expected", PlanningSchemas.Array(PlanningSchemas.Object(
-                ("argument", PlanningSchemas.Enum(arguments.Distinct(StringComparer.Ordinal).ToArray())),
-                ("prefix", PlanningSchemas.String()), ("suffix", PlanningSchemas.String())), arguments.Length, arguments.Length))));
+                ("prefix", PlanningSchemas.String()), ("suffix", PlanningSchemas.String())), count, count))));
         var (obligations, targets) = BusinessFindingDomains(context);
         if (obligations.Length > 0 && targets.Length > 0)
             decisions.Add((JsonNode)Verdict("needs_change",
@@ -58,7 +57,7 @@ public sealed partial class HybridWorkflowPlanner
         {
             var link = checks[i];
             if (!JsonNode.DeepEquals(link["check"], JsonValue.Create(i + 1)) ||
-                expected[i] is not JsonObject { Count: 3 } pair || !JsonNode.DeepEquals(link["argument"], pair["argument"]) ||
+                expected[i] is not JsonObject { Count: 2 } pair ||
                 !Matches("prefix") || !Matches("suffix")) return false;
 
             bool Matches(string side) => pair[side] is JsonValue part && part.TryGetValue<string>(out var literal) &&
