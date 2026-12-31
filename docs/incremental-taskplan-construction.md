@@ -107,6 +107,12 @@ call uses its actual issued schema, source version, evidence map and receipt.
   result. It still needs compilation, a delivery decision and review.
   The captured contribution size, strict schema and full input limits apply.
   More complex selections use ordinary drafting.
+* A focused sequence draft keeps its outer control and offers executable
+  children in its body and cleanup. It cannot repeatedly wrap a child
+  in another sequence in that same draft. Use `continueInScope` for
+  subsequent control selection inside an open body. The full draft
+  grammar still supports nested controls and the server still counts
+  all descendants against the captured allowance.
 * A focused operation contribution can supply an objective and typed
   `arguments`. The host checks the issued operation ID, version, contract
   hash, step, scope and accepted plan hash before assigning the task ID and

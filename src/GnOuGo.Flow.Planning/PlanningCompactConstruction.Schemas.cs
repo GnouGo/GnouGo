@@ -141,6 +141,18 @@ internal static partial class PlanningCompactConstruction
             fields["requires"] = PlanningSchemas.Nullable(PlanningSchemas.Ref(PlanningConditionGroups.Definition));
             if (fields.ContainsKey("condition")) fields["condition"] = PlanningSchemas.Ref(PlanningConditionGroups.Definition);
         }
+        // A focused sequence already supplies the ordered scope. Offer its
+        // executable children directly. A further control can be selected in
+        // the open body on continuation. Full drafts retain recursive scopes.
+        const string sequenceGuidance = "Put executable work directly in the sequence body. Continue in that body for a further control.";
+        var sequenceBody = focused && kind == "sequence" && kinds.Contains("sequence") && kinds.Contains("value");
+        if (sequenceBody)
+        {
+            var children = tasks.Where(task => task?["properties"]?["kind"]?["enum"]?[0]?.ToString() != "sequence")
+                .Select(task => task!.DeepClone()).ToArray();
+            definitions["sequenceChild"] = children.Length == 1 ? children[0] : new JsonObject { ["anyOf"] = new JsonArray(children) };
+            nestedTask = "sequenceChild";
+        }
         // Related technical work shares one bounded recursive TaskPlan fragment.
         // Apply counts descendants, so nesting cannot evade the task allowance.
         definitions["scope"] = PlanningSchemas.Object(("tasks", PlanningSchemas.Array(PlanningSchemas.Ref(nestedTask), 0, maximum)),
@@ -174,8 +186,9 @@ internal static partial class PlanningCompactConstruction
         }).ToList();
         if (step.Kind == "group" && !BlockAnchorConstructed(state)) childTaskLists.Add("groups[].body.tasks");
         var createsScopes = childTaskLists.Count > 0;
-        controlGuidance = createsScopes
-            ? "\nChild task lists available here (" + string.Join(", ", childTaskLists) + ") accept recursive " +
+        controlGuidance = sequenceBody
+            ? "\n" + sequenceGuidance
+            : createsScopes ? "\nChild task lists available here (" + string.Join(", ", childTaskLists) + ") accept recursive " +
                 string.Join(", ", NestedControlKinds) + (step.OperationIds.Count > 0 ? " and selected operation tasks." : " tasks.") +
                 FormattableString.Invariant($" Set foreach.itemLimit (1..{TaskPlanCompiler.MaximumIterationItems}) beside items and body on each loop, including inner loops. When a producer enumerates the remaining arguments, iterate that ordered collection once. Guard a nullable collection on the loop and put each item's checks beside its consumer. A fixed chain of conditionals cannot cover an unknown runtime count.")
             : "";
@@ -335,6 +348,8 @@ internal static partial class PlanningCompactConstruction
         // back only the semantics needed by this selected kind and scope.
         projected["description"] = focused ? "Use the selected anchor. Bind operands, exports and cleanup in scope. Use reselectStep for a missing prerequisite or a different calculation." :
             semantics + " " + PlanningConditionGroups.Guidance;
+        if (sequenceBody)
+            projected["description"] += " " + sequenceGuidance;
         if (argumentsOnly)
             projected["description"] = "One selected operation only. Its result remains available to later work. Use caller inputs or selected producer ports. Request omitted arguments before using them. Use reselectStep for a missing producer, guard, cleanup or composition. Never substitute a constant for missing data.";
         if (eligible.Length > 0 && State(state).SuspendedSteps?.LastOrDefault(Active) is { Status: "waiting" })

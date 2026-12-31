@@ -152,7 +152,7 @@ class ContentFreeComparison(unittest.TestCase):
             dict(schemaValid=False, truncated=False), dict(schemaValid=False, truncated=True)]
         count = self.report["inspection_counts"]
         self.assertEqual(dict(boundOperations=4, repeatedBoundOperations=2, mostBindingsPerOperation=2,
-            linkedDrafts=1, truncatedVisibleChars=5, truncatedWhitespaceChars=4, truncatedPeriodicChars=0,
+            linkedDrafts=1, truncatedVisibleChars=5, truncatedWhitespaceChars=4, truncatedPeriodicChars=0, truncatedMaxDepth=1,
             reviewOk=0, reviewNeedsChange=0, reviewNeedsContext=0), count(data, calls))
         with self.assertRaises(ValueError):
             count(data, calls[:-1])
@@ -169,6 +169,15 @@ class ContentFreeComparison(unittest.TestCase):
         self.assertEqual(0, self.report["periodic_tail"]("abc" * 20 + "!"))
         self.assertEqual(0, self.report["periodic_tail"]("0123456789" * 7))
         self.assertEqual(80, self.report["periodic_tail"]("0123456789" * 8))
+
+    def test_truncated_depth_excludes_strings_escapes_and_completed_documents(self):
+        text = '{"body":[' * 276 + json.dumps('["]\\{{{{')
+        counts = self.report["inspection_counts"](
+            [dict(response=text), dict(response='[[[]]'), dict(response='{"note":"[["}')],
+            [dict(truncated=True, schemaValid=False)] * 2 + [dict(truncated=False, schemaValid=True)])
+        self.assertEqual(552, counts["truncatedMaxDepth"])
+        self.assertEqual(0, self.report["json_depth"](json.dumps('\\"[[[')))
+        self.assertEqual(2, self.report["json_depth"]('{"key":[0]} ['))
 
     def test_only_complete_review_verdicts_contribute_to_context_counts(self):
         data = [dict(response=json.dumps(dict(decision=dict(verdict=v, reason="private"))))

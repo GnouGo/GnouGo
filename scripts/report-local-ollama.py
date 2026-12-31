@@ -82,6 +82,25 @@ def historical():
                    finalReview=row["planGenerated"], diagnostics=row["diagnostics"].split("|") if row["diagnostics"] else [])
 
 
+def json_depth(text):
+    """Peak container nesting in an incomplete stream, without recursive parsing."""
+    depth = peak = 0
+    quoted = escaped = False
+    for char in text:
+        if escaped:
+            escaped = False
+        elif quoted and char == "\\":
+            escaped = True
+        elif char == '"':
+            quoted = not quoted
+        elif not quoted and char in "[{":
+            depth += 1
+            peak = max(peak, depth)
+        elif not quoted and char in "]}":
+            depth = max(0, depth - 1)
+    return peak
+
+
 def periodic_tail(text):
     """Measure a short non-space cycle at a length stop, including a partial final copy."""
     for period in range(1, min(16, len(text) // 8) + 1):
@@ -102,13 +121,14 @@ def inspection_counts(inspections, calls):
         raise ValueError("Missing or duplicate private inspections")
     selected = Counter()
     reviews = Counter()
-    linked = visible = whitespace = periodic = 0
+    linked = visible = whitespace = periodic = depth = 0
     for inspection, call in zip(inspections, calls):
         response = inspection["response"]
         if call["truncated"]:
             visible += len(response)
             whitespace += sum(c.isspace() for c in response)
             periodic += periodic_tail(response)
+            depth = max(depth, json_depth(response))
         elif call["schemaValid"] is True:
             proposal = json.loads(response)
             action = proposal.get("choiceV1", proposal)
@@ -120,6 +140,7 @@ def inspection_counts(inspections, calls):
     return dict(boundOperations=count, repeatedBoundOperations=count - len(selected),
                 mostBindingsPerOperation=max(selected.values(), default=0), linkedDrafts=linked,
                 truncatedVisibleChars=visible, truncatedWhitespaceChars=whitespace, truncatedPeriodicChars=periodic,
+                truncatedMaxDepth=depth,
                 reviewOk=reviews["ok"], reviewNeedsChange=reviews["needs_change"],
                 reviewNeedsContext=reviews["needs_context"])
 

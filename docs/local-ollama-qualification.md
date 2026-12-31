@@ -324,9 +324,12 @@ report command to count selected operation IDs, repeated selections, linked
 draft proposals and whitespace in truncated content. For length stops,
 `truncatedPeriodicChars` sums terminal runs of at least 32 non-whitespace
 Unicode characters repeating a unit of 1–16 characters at least eight times.
-It counts a partial final copy. This offline measure cannot determine intent
-or authorize cancelling a stream, accepting a result or retrying a request.
-It ignores completed strings and reasoning traces. The counts contain
+It counts a partial final copy. `truncatedMaxDepth` reports the peak
+container nesting across truncated responses in the session, ignoring
+brackets and braces inside strings. It can expose recursion even when
+identifiers change on each level. These offline measures exclude completed
+responses and reasoning traces. They cannot authorize cancelling a stream,
+accepting a result or retrying a request. The counts contain
 no operation IDs or response text. A repeated selection may be deliberate
 and does not prove that the argument, origin or invocation is identical.
 The separate `equivalentReadCheckpoints` field comes from the planner.

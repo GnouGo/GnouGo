@@ -9,6 +9,40 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class CompactDraftFixedFactsTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FocusedSequenceCanContinueWithWorkWithoutNestingItsOwnWrapper(bool cleanup)
+    {
+        var state = State();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        state.Construction!.Compact!.CurrentStep!.Kind = "sequence";
+        var narrow = PlanningCompactConstruction.DraftSchema(state, out _, bindingOnly: true);
+        var full = PlanningCompactConstruction.DraftSchema(state);
+        var leaf = new PlanTask { Id = "capture", Kind = "value", Objective = "Retain the supplied value.",
+            Outputs = [new("label", new() { Kind = "string", Text = "fixed" })] };
+        var body = new TaskScope();
+        var children = cleanup ? body.Always : body.Tasks;
+        children.Add(leaf);
+        var extension = new PlanningConstructionExtension
+        {
+            Scope = "/tasks/outer/body", RequirementIds = ["req"], CompleteBlock = false,
+            Tasks = [new() { Id = "stage", Kind = "sequence", Objective = "Collect the observations.", Body = body }],
+            ContinueInScope = "/tasks/stage/body"
+        };
+        bool Valid(JsonObject schema)
+        {
+            var raw = PlanningCorpus.Transport(new JsonObject { ["extension"] = JsonSerializer.SerializeToNode(extension,
+                PlanningJsonContext.Default.PlanningConstructionExtension) }, schema, schema)!;
+            return PlanningModelCalls.ValidateResponseFindings(raw, schema).Count == 0;
+        }
+        Assert.True(Valid(narrow));
+        children[0] = new() { Id = "wrapper", Kind = "sequence", Objective = "Nested stage.", Body = new() { Tasks = [leaf] } };
+        Assert.True(Valid(full));
+        Assert.False(Valid(narrow));
+        Assert.Empty(PlanningContractValidation.ValidateSchema(narrow, true));
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void FinalRootDraftOffersGlobalReviewWhenTheSelectionClaimsTheRemainingObligation(bool claim)
