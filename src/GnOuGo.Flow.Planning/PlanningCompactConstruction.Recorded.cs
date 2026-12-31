@@ -129,7 +129,7 @@ internal static partial class PlanningCompactConstruction
                 var rule = PlanningSchemas.Object(("source", Text(512)), ("count", PlanningSchemas.Integer(remaining, remaining)),
                     ("firstIndex", PlanningSchemas.Integer(0, int.MaxValue - remaining)),
                     ("op", PlanningSchemas.Enum(Operators(expression))), ("operand", operand));
-                alternatives.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("contribute")),
+                alternatives.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("repeat")),
                     ("initial", text ? Text(256) : PlanningSchemas.Type("number")), ("repeat", rule)));
             }
             alternatives.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("navigate")), ("need", PlanningSchemas.Enum("other_action"))));
@@ -154,8 +154,10 @@ internal static partial class PlanningCompactConstruction
             "Replace only the rejected tentative recorded fragment. Correct the diagnosed behavior. Preserve all accepted tasks. Use reselectStep if this requires a different implementation.";
         if (repeat)
         {
-            guidance += " When the original explicitly gives one uniform transformation for every recorded step, prefer repeat for the entire declared count. Quote the exact rule in source. Use firstIndex for the starting index and operand kind index for an index advancing by one, or supply a fixed literal. Never infer a rule from examples. For exceptions, changing operations, runtime collections or uncertainty choose operations or navigate.";
-            extent = "Only for an explicit list of operations, " + extent;
+            guidance = "Select step.kind from the original. For a single explicitly requested operation repeated over the full declared count, choose repeat. " +
+                "Set repeat.source to the exact passage defining the rule. Use firstIndex for the starting index and operand kind index for an index advancing by one, or supply a fixed literal. " +
+                "Never extrapolate from examples. For changing operations or exceptions choose contribute. For runtime collections, other behavior or uncertainty choose navigate.";
+            extent = $"Only contribute needs an operations list of length {batch} for the first fragment. The repeat choice covers all {remaining} positions in one rule.";
         }
         var request = Request($"""
             {guidance}

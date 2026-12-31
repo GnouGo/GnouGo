@@ -60,9 +60,13 @@ public sealed class StaticRepetitionTests
                     ["op"] = text ? "concat" : "add",
                     ["operand"] = text ? new JsonObject { ["kind"] = "string", ["text"] = "Z" } : new JsonObject { ["kind"] = "index" }
                 };
-                var answer = new JsonObject { ["step"] = new JsonObject { ["kind"] = "contribute",
+                var answer = new JsonObject { ["step"] = new JsonObject { ["kind"] = "repeat",
                     ["initial"] = text ? JsonValue.Create("root") : JsonValue.Create(3), ["repeat"] = rule } };
                 Assert.Empty(PlanningContractValidation.ValidateInstance(answer, request.StructuredOutputSchema!));
+                var oldAction = answer["step"]!.DeepClone();
+                oldAction["kind"] = "contribute";
+                var oldChoice = PlanningCompactConstruction.ReadContribution(PlanningCompactConstruction.CloneTransitionState(state), request, oldAction);
+                Assert.Equal(count, oldChoice.Step.RecordedRule!.Count);
                 rule["count"] = count + 1;
                 Assert.NotEmpty(PlanningContractValidation.ValidateInstance(answer, request.StructuredOutputSchema!));
                 rule["count"] = count;

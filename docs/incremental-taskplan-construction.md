@@ -330,7 +330,11 @@ reopens the wider grammar. The authority hash always covers the original
 slots. Changing a displayed neighbor requires its own authorized slot.
 
 For a declared sequence longer than one draft, the author can cite a
-contiguous source excerpt and supply one static rule. The count must
+contiguous source excerpt and supply one static rule. The first
+decision distinguishes `step.kind=repeat` from the fragment list
+(`contribute`) and `navigate`. Both kinds of contribution follow the
+same validation and commit path. Earlier issued contributions with a
+`repeat` field keep their captured grammar. The count must
 match the previously selected count. The initial literal and the right
 operand have the result type. A numeric operand can also be the
 consecutive index from a given start. The existing binary operations
