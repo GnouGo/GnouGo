@@ -30,7 +30,10 @@ public sealed partial class HybridWorkflowPlanner
             context["recordedSequence"] is not null || context["readFlow"] is not null
                 ? PlanningSchemas.Object([("reason", Reason()), ("verdict", PlanningSchemas.Enum(name)), .. fields])
                 : PlanningSchemas.Object([("verdict", PlanningSchemas.Enum(name)), ("reason", Reason()), .. fields]);
-        var decisions = new JsonArray(Verdict("ok"));
+        var count = TextChecks(context).Count();
+        var decisions = new JsonArray(count == 0 ? Verdict("ok") :
+            Verdict("ok", ("expected", PlanningSchemas.Array(PlanningSchemas.Object(
+                ("prefix", PlanningSchemas.String()), ("suffix", PlanningSchemas.String())), count, count))));
         var (obligations, targets) = BusinessFindingDomains(context);
         if (obligations.Length > 0 && targets.Length > 0)
             decisions.Add((JsonNode)Verdict("needs_change",
@@ -39,11 +42,7 @@ public sealed partial class HybridWorkflowPlanner
         var addresses = BusinessEvidenceAddresses(context, advisoryOptimization);
         decisions.Add((JsonNode)Verdict("needs_context", ("contextRequests", addresses.Length == 0
                 ? PlanningSchemas.Array(PlanningSchemas.String(), 0, 0) : PlanningSchemas.Array(PlanningSchemas.Enum(addresses), 1, singleRead ? 1 : advisoryOptimization ? null : 8))));
-        var decision = new JsonObject { ["anyOf"] = decisions };
-        var count = TextChecks(context).Count();
-        if (count == 0) return PlanningSchemas.Object(("decision", decision));
-        var expected = PlanningSchemas.Object(("prefix", PlanningSchemas.String()), ("suffix", PlanningSchemas.String()));
-        return PlanningSchemas.Object(("expected", PlanningSchemas.Array(expected, count, count)), ("decision", decision));
+        return PlanningSchemas.Object(("decision", new JsonObject { ["anyOf"] = decisions }));
     }
 
     private static IEnumerable<JsonObject> TextChecks(JsonObject context) =>
@@ -52,8 +51,8 @@ public sealed partial class HybridWorkflowPlanner
     internal static bool TextExpectationsMatch(JsonObject context, JsonNode report)
     {
         var checks = TextChecks(context).ToArray();
-        if (checks.Length == 0) return report["expected"] is null;
-        if (report["expected"] is not JsonArray expected || expected.Count != checks.Length) return false;
+        if (checks.Length == 0) return report["decision"]?["expected"] is null;
+        if (report["decision"]?["expected"] is not JsonArray expected || expected.Count != checks.Length) return false;
         for (var i = 0; i < checks.Length; i++)
         {
             var link = checks[i];
@@ -152,10 +151,6 @@ public sealed partial class HybridWorkflowPlanner
             if (projection["actions"] is not JsonArray actions || !actions.Any(a => a?["effect"]?.ToString() == "read")) return false;
             var visible = actions.Select(a => symbols.Tasks[a!["id"]!.ToString()].Task).ToArray();
             projection["readFlow"] = PlanningBusinessProjection.ReadFlow(candidate.Plan, true, visible, checkText ? actions : null);
-            // Put the originals next to the requested comparison, after the
-            // candidate's derived labels. Keep their exact text and references.
-            if (TextChecks(projection).Any() && projection.Remove("requirements", out var originals))
-                projection["requirements"] = originals;
             return true;
         }
     }
@@ -219,8 +214,8 @@ public sealed partial class HybridWorkflowPlanner
         }
         if (TextChecks(context).Any())
             instructions = """
-                Read requirements.original first. For each numbered check in order, derive expected solely from what the user asked, independently of the proposed plan. Use only literal additions. Place text to prepend on the left in prefix and text to append on the right in suffix. An unchanged value has prefix "" and suffix "". Never include a field name or the observed value.
-                Now compare each actual consumer argument against prefix + observed value + suffix. Use needs_change for any insertion, omission or reversal. Trace initial arguments, contracts, guards, multiplicity and actual caller returns. Give one short comparison.
+                Derive expected from the original user request only. In check number order, specify the literal prefix and suffix the user requires around each observed value in the next read. Required argument = prefix + observed value + suffix. Use "" on a side where nothing is added. Never include the observation itself.
+                Then trace the actual arguments in actions and readFlow. Operand positions start at 1. Compare both sides exactly. Any insertion, omission or reversal requires needs_change. Check initial arguments, contracts, guards, multiplicity and actual caller returns. Give one short comparison.
                 """ + "\n" + instructions;
         else if (context["readFlow"] is not null)
             instructions = "State the required initial arguments and transformations from the original first. Compare them to the actual arguments and readFlow.argumentLinks for each visible consumer. operand is the one-based concatenation position. Compare every literal and its order, including unchanged inputs. Check guards, contract meaning, multiplicity and actual caller returnLinks. An intermediate result cannot replace a missing action. Use needs_change for a mismatch. Judge only the assigned scope or span until final composition.\n" + instructions;
