@@ -2,6 +2,10 @@
 
 ## Current evidence
 
+The [read key and correction study](evidence/planner-convergence/mac-read-keys.md)
+separates initial key selection, choice of producer, contradictory verdicts,
+follow-up admission and excessive nesting in sequence drafts.
+
 The [read chain and repair measurements](evidence/planner-convergence/mac-read-chains.md)
 compare complete native plans on six requests, track the first review
 through correction and measure every link on 500-task pages.
@@ -258,6 +262,20 @@ An effective edit can still leave an incorrect or incomplete plan.
 The offline export checks usage for every native dispatch. No scripted
 exchange contributes native tokens. An incomplete dispatch stays outside
 the completed totals with its usage marked unknown. Never retry it.
+
+For measured pairs, retain the exact build identifier in the sibling
+`.sha` file. Add `--export-calls "$q/$side-follow-calls.csv"` to the
+export to retain a content-free ledger from the first native judgment
+onward. Select `A B C D` in both commands to cover all historic pairs.
+Use `python3 scripts/analyze-local-ollama.py --matched BEFORE.csv AFTER.csv`
+for two corresponding measured trial tables with their sibling
+`-calls.csv` files. The analyzer checks deployment, seed, variant and
+repetition identity. It reports per-case, per-model and phase distributions,
+including issued output allowance, component bytes and estimates. The
+calibration uses disjoint historical observations. Independent compilation
+checks, isolated arithmetic execution and justified clarification have
+different denominators. A recovered negative control must also show a
+changed artifact and a subsequent review.
 
 ### Input calibration
 
