@@ -40,6 +40,7 @@ internal static class PlanningRepairPatch
         // Derived only for the initial presentation. Permissions are always hashed in full.
         internal TaskValue[]? Observations { get; init; }
         internal bool OrderedText { get; init; }
+        internal TaskOutput? CheckedInput { get; init; }
     }
     internal static bool Active(PlanningSession state) => state.Plan is not null && state.RevisionScope.Count > 0 && (state.EditablePaths is not null || PlanningModelCalls.IsRepair(state));
     internal static bool Issued(JsonObject? schema) => schema?["properties"] is JsonObject properties &&
@@ -222,7 +223,7 @@ internal static class PlanningRepairPatch
                 schema = PlanningSchemas.Ref(PlanningConditionGroups.Definition);
             }
             slots.Add(new("s" + slots.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), path, kind, schema, actions.ToArray())
-                { Observations = observations, OrderedText = orderedText });
+                { Observations = observations, OrderedText = orderedText, CheckedInput = CheckedInput(path) });
         }
         foreach (var slot in structuralSlots)
         {
@@ -232,6 +233,26 @@ internal static class PlanningRepairPatch
             slots.Add(slot with { ValueSchema = PlanningSchemas.Ref(name) });
         }
         return slots.Select((s, i) => s with { Id = "s" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToArray();
+
+        // A whole-list edit must not erase the only checked data dependency
+        // and thereby make its renewed comparison disappear.
+        TaskOutput? CheckedInput(string path)
+        {
+            if (!explicitRevision || path.Split('/') is not ["", "tasks", var owner, "inputs"] ||
+                !PlanningSessionCreation.CompactWire(state) || state.Construction?.Candidate is not { } held ||
+                held.Reviews.LastOrDefault() is not JsonObject report || report["candidateHash"]?.ToString() != held.Hash ||
+                report["context"]?["readFlow"]?["argumentLinks"] is not JsonArray links ||
+                !symbols.Tasks.TryGetValue(owner, out var task) ||
+                task.Task is not { Operation: { } operation, Inputs: [var current] } ||
+                PlanningCompactConstruction.FindContract(state, operation) is not
+                    { StepType: "mcp.call", EffectKind: "read", FixedInput.Count: 0, RequestBindings.Count: 0 } contract ||
+                TaskOperations.Describe(contract).Inputs is not [{ Required: true, Path.Count: 1 } port] ||
+                current.Name != port.Name ||
+                TaskPlanCompiler.Values(current.Value).Where(v => v.Kind == "output").ToArray() is not [var producer]) return null;
+            return links.Any(link => link?["check"] is not null && link["consumer"]?.ToString() == owner &&
+                link["argument"]?.ToString() == current.Name && link["source"]?.ToString() == producer.Source &&
+                link["port"]?.ToString() == producer.Port) ? new(current.Name, producer) : null;
+        }
 
         JsonObject? TypedValue(string location, out TaskValue[]? observations, out bool orderedText)
         {
@@ -311,17 +332,9 @@ internal static class PlanningRepairPatch
             construction.Evidence is not { Count: > 0 } && PlanningBusinessProjection.RecordedSequence(state.Plan!) is not null;
         JsonObject Payload(Slot slot)
         {
-            // A whole input-list replacement must still bind the one required
-            // argument exactly once. Keep the full expression grammar.
-            if (slot.Location.Split('/') is ["", "tasks", var owner, "inputs"] &&
-                state.EditablePaths is not null && PlanningSessionCreation.CompactWire(state) &&
-                TaskPlanRevisions.Tasks(state.Plan!).FirstOrDefault(t => t.Id == owner) is
-                    { Operation: { } operation, Inputs: [var current] } &&
-                PlanningCompactConstruction.FindContract(state, operation) is
-                    { StepType: "mcp.call", FixedInput.Count: 0, RequestBindings.Count: 0 } contract &&
-                TaskOperations.Describe(contract).Inputs is [{ Required: true, Path.Count: 1 } port] &&
-                current.Name == port.Name)
-                return PlanningSchemas.Array(FixedName(definitions["output"]!.DeepClone().AsObject(), "name", port.Name), 1, 1);
+            if (slot.CheckedInput is { } input)
+                return PlanningSchemas.Array(PlanningSchemas.Object(("name", PlanningSchemas.Enum(input.Name)),
+                    ("value", PlanningBindingSchemas.TextAffixes())), 1, 1);
             if (slot.Observations is { } values)
             {
                 var references = new JsonArray(values.Select(v => (JsonNode)Exact(v)).ToArray());
@@ -464,6 +477,14 @@ internal static class PlanningRepairPatch
             // The raw patch remains the issued evidence. Only the local edit uses canonical operands.
             var value = slot.ValueSchema["$ref"]?.ToString() == "#/$defs/" + PlanningConditionGroups.Definition && edit.Value is not null
                 ? PlanningConditionGroups.Canonical(edit.Value) : edit.Value;
+            if (slot.CheckedInput is { } input && value is JsonArray { Count: 1 } && value[0]?["value"] is JsonObject sides &&
+                sides["prefix"] is not null && sides["suffix"] is not null)
+            {
+                var pieces = PlanningCompactConstruction.SurroundObservation(input.Value, sides);
+                TaskValue argument = pieces.Count == 1 ? pieces[0] : new() { Kind = "string_operation", Text = "concat", Items = pieces };
+                value = value.DeepClone();
+                value[0]!["value"] = PlanningConstruction.Node(argument, PlanningJsonContext.Default.TaskValue);
+            }
             if (edit.Action == "remove") site!.Remove();
             else if (edit.Action == "conjoin")
             {

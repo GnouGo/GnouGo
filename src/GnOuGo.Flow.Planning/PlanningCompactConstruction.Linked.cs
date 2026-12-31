@@ -126,10 +126,7 @@ internal static partial class PlanningCompactConstruction
                         value["suffix"]?.GetValueKind() != JsonValueKind.String)
                         PlanningConstruction.Fail("CONSTRUCTION_STEP_INPUT_INVALID", "/extension/bindings/" + id,
                             "Specify both literal sides of the observation or reselect the fragment.");
-                    items = [];
-                    if (value["prefix"]!.ToString() is { Length: > 0 } prefix) items.Add(new() { Kind = "string", Text = prefix });
-                    items.Add(new() { Kind = "output", Source = source, Port = port });
-                    if (value["suffix"]!.ToString() is { Length: > 0 } suffix) items.Add(new() { Kind = "string", Text = suffix });
+                    items = SurroundObservation(new() { Kind = "output", Source = source, Port = port }, value);
                 }
                 else
                     items = value.AsArray().Select(item => item.Deserialize(PlanningJsonContext.Default.TaskValue)!).ToList();
@@ -142,5 +139,14 @@ internal static partial class PlanningCompactConstruction
                 Inputs = [new(row["input"]!.ToString(), argument)] });
         }
         return PlanningConstruction.Node(fragment, PlanningJsonContext.Default.PlanningConstructionExtension)!;
+    }
+
+    internal static List<TaskValue> SurroundObservation(TaskValue observation, JsonNode sides)
+    {
+        var items = new List<TaskValue>();
+        if (sides["prefix"]!.ToString() is { Length: > 0 } prefix) items.Add(new() { Kind = "string", Text = prefix });
+        items.Add(observation);
+        if (sides["suffix"]!.ToString() is { Length: > 0 } suffix) items.Add(new() { Kind = "string", Text = suffix });
+        return items;
     }
 }

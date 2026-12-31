@@ -387,7 +387,7 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.True(repair);
                 Assert.Equal(1, ++edits);
                 Assert.NotNull(view["defectProgress"]);
-                Assert.Contains("replace the inputs", request.Prompt);
+                Assert.Contains("prefix", request.Prompt);
                 Assert.DoesNotContain("Transforms see only", request.Prompt);
                 Assert.DoesNotContain("Bind a declared return directly", request.Prompt);
                 var previous = Assert.Single(view["requirements"]![0]!["acceptedProgress"]!["items"]!.AsArray())!;
@@ -396,9 +396,7 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Contains(view["repair"]!["slots"]!.AsArray(), s => s!["location"]!.ToString() == "/tasks/step_2/requires");
                 var target = view["repair"]!["slots"]!.AsArray().Single(s =>
                     s!["location"]!.ToString() == "/tasks/step_2/inputs")!;
-                var corrected = JsonNode.Parse("""
-                    {"kind":"string_operation","text":"concat","items":[{"kind":"output","source":"step_1","port":"grade"},{"kind":"string","text":".go"}]}
-                    """);
+                var corrected = new JsonObject { ["prefix"] = "", ["suffix"] = ".go" };
                 expected = "blue.go";
                 var patchReply = Wire(request, new() { ["patch"] = new JsonObject { ["edits"] = new JsonArray(new JsonObject
                     { ["slot"] = target["id"]!.DeepClone(), ["action"] = "replace", ["value"] = new JsonArray(new JsonObject { ["name"] = "route", ["value"] = corrected }) }) } });
@@ -409,6 +407,9 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(invalid, schema));
                 inputs.RemoveAt(1);
                 inputs[0]!["name"] = "unlisted";
+                Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(invalid, schema));
+                inputs[0]!["name"] = "route";
+                inputs[0]!["value"] = new JsonObject { ["kind"] = "string", ["text"] = "724.go" };
                 Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(invalid, schema));
                 return patchReply;
             }
@@ -630,6 +631,9 @@ public sealed partial class CompactDeferredBindingTests
                 var prepared = PlanningModelCalls.PrepareRequest(state, "replan", proposal.Prompt, proposal.StructuredOutputSchema!.AsObject());
                 TestContext.Current.TestOutputHelper!.WriteLine("ESTIMATE " + ModelRequestAdmission.EstimateTokens(prepared));
                 Assert.True(PlanningRepairPatch.Verify(authority, proposal));
+                var literal = new RepairPatch { Edits = [new() { Slot = "s0", Action = "replace", Value =
+                    JsonNode.Parse("""[{"name":"route","value":{"kind":"string","text":"724.go"}}]""") }] };
+                Assert.Throws<PlanningResponseException>(() => PlanningRepairPatch.Apply(authority, literal, proposal));
                 var displayed = OriginalContext(prepared);
                 Assert.Equal(goal, displayed["requirements"]![0]!["original"]!.ToString());
                 Assert.Contains("The route places .go", displayed["diagnostics"]![0]!["message"]!.ToString());

@@ -226,6 +226,8 @@ internal static partial class PlanningConstruction
             concise += " Choose a visible output from repair.observations." +
                 (slots[0].OrderedText ? " For concatenation, list references and literals in exact execution order." : "") +
                 " To use a different expression, first request task evidence.";
+        else if (slots.Any(slot => slot.CheckedInput is not null))
+            concise += " For an inputs value with prefix and suffix, the host keeps the referenced output between those literal strings. Use \"\" on any side with no added text. Edit requires only for a guard defect.";
         else if (bindingRepair)
             concise += " For an argument error replace the inputs slot with the complete corrected list of name/value pairs. " +
                 "For concat put the output reference and literals in execution order. Edit requires only for a guard defect.";
