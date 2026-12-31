@@ -12,6 +12,13 @@ internal static partial class PlanningCompactConstruction
     {
         CompactAuthoringNavigation(context, compactCheckpoints: true);
         var repair = context["repair"]!;
+        ShareBlockIntent(context, context["block"]);
+        // Empty structural lists are not edits or task values. Retain all
+        // arrays inside actual arguments, diagnostics and schemas.
+        foreach (var section in new[] { "block", "draft", "repair" })
+            if (context[section] is JsonObject container)
+                foreach (var key in new[] { "informationNeeds", "dependencies", "always", "groups", "choices", "inputs" })
+                    if (container[key] is JsonArray { Count: 0 }) container.Remove(key);
         // A directory page can index several contributions. Keep its exact
         // sequence and retrieval link when every previewed task is already here.
         foreach (var requirement in (context["requirements"] as JsonArray ?? []).OfType<JsonObject>())
@@ -30,15 +37,27 @@ internal static partial class PlanningCompactConstruction
         foreach (var producer in (context["interfaces"] as JsonArray ?? [])
             .SelectMany(row => row?["producers"] as JsonArray ?? []).OfType<JsonObject>())
         {
-            ShareTask(producer, producer["task"] as JsonObject);
+            // The producer preview describes the accepted plan. A rejected
+            // revision can differ, so only share an exact accepted snapshot.
+            if (producer["task"] is JsonObject preview && producer["evidence"]?.ToString() is { } address &&
+                context["evidence"]?[address] is JsonObject accepted &&
+                preview["id"] is not null && address == "task:" + preview["id"] &&
+                new[] { "scope", "phase" }.All(key => JsonNode.DeepEquals(producer[key], accepted[key])) &&
+                preview.All(pair => accepted.ContainsKey(pair.Key) && JsonNode.DeepEquals(pair.Value, accepted[pair.Key])))
+            {
+                producer.Remove("task");
+                producer["taskAtEvidence"] = true;
+            }
+            else ShareTask(producer, producer["task"] as JsonObject);
             if (producer["contract"] is not JsonObject used || used["hash"] is null) continue;
             var index = Array.FindIndex(contracts, c => new[] { "id", "version", "hash", "selectedInputs" }
                 .All(key => JsonNode.DeepEquals(c[key], used[key])));
             if (index >= 0 && used["selectedInputs"] is JsonArray { Count: > 0 } &&
                 used["selectedInputsSharedSchemaMetadata"] is null && contracts[index]["selectedInputsSharedSchemaMetadata"] is null)
             {
-                used.Remove("selectedInputs");
-                used["selectedInputsPresentedAt"] = $"/repair/contracts/{index}/selectedInputs";
+                used["contractAt"] = $"/repair/contracts/{index}";
+                foreach (var field in new[] { "version", "hash", "descriptionEvidence", "outputDirectory", "selectedInputs" })
+                    if (JsonNode.DeepEquals(used[field], contracts[index][field])) used.Remove(field);
             }
             if (repair["selectedSchemaView"] is { } shared && JsonNode.DeepEquals(used["selectedSchemaView"], shared))
             {
@@ -67,6 +86,14 @@ internal static partial class PlanningCompactConstruction
         }
         foreach (var finding in (context["defectProgress"] as JsonArray ?? []).OfType<JsonObject>())
         {
+            if (finding["current"]?["value"] is JsonObject action && action["arguments"] is JsonArray { Count: > 0 } arguments &&
+                repair["tasks"] is JsonArray actual && actual.OfType<JsonObject>().FirstOrDefault(t =>
+                    t["id"] is not null && new[] { "id", "kind", "scope", "operation" }.All(key => JsonNode.DeepEquals(t[key], action[key])) &&
+                    JsonNode.DeepEquals(t["inputs"], arguments)) is { } match)
+            {
+                action.Remove("arguments");
+                action["argumentsPresentedAt"] = $"/repair/tasks/{actual.IndexOf(match)}/inputs";
+            }
             if (finding["explanation"] is JsonValue explanation && context["diagnostics"] is JsonArray diagnostics &&
                 diagnostics.FirstOrDefault(d => JsonNode.DeepEquals(d?["message"], explanation)) is { } diagnostic)
             {

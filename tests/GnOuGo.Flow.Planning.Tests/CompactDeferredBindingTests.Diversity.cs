@@ -284,8 +284,9 @@ public sealed partial class CompactDeferredBindingTests
     [InlineData("Keep the grade unchanged", "blue.go", true, false, false, "blue")]
     [InlineData("Enclose the grade in brackets", "[blue]", true, false, false, "blue]")]
     [InlineData("Append .go to the grade", ".goblue", true, true, true, null, true)]
+    [InlineData("Append .go to the grade", ".goblue", true, true, true, null, true, true)]
     public async Task FreshReadsComposeThroughOneExplicitRuntimeTransformation(string instruction, string expected,
-        bool together = false, bool mixed = false, bool numeric = false, string? conflictingReview = null, bool repair = false)
+        bool together = false, bool mixed = false, bool numeric = false, string? conflictingReview = null, bool repair = false, bool retry = false)
     {
         var trace = new List<string>();
         var service = new MockMcpServerConfig { Description = "Current grade and routing registry." };
@@ -389,7 +390,7 @@ public sealed partial class CompactDeferredBindingTests
             if (phase == "replan")
             {
                 Assert.True(repair);
-                Assert.Equal(1, ++edits);
+                Assert.InRange(++edits, 1, retry ? 2 : 1);
                 Assert.NotNull(view["defectProgress"]);
                 Assert.Contains("prefix", request.Prompt);
                 Assert.DoesNotContain("Transforms see only", request.Prompt);
@@ -400,8 +401,9 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Contains(view["repair"]!["slots"]!.AsArray(), s => s!["location"]!.ToString() == "/tasks/step_2/requires");
                 var target = view["repair"]!["slots"]!.AsArray().Single(s =>
                     s!["location"]!.ToString() == "/tasks/step_2/inputs")!;
-                var corrected = new JsonObject { ["prefix"] = "", ["suffix"] = ".go" };
-                expected = "blue.go";
+                var suffix = retry && edits == 1 ? ".wrong" : ".go";
+                var corrected = new JsonObject { ["prefix"] = "", ["suffix"] = suffix };
+                expected = "blue" + suffix;
                 var patchReply = Wire(request, new() { ["patch"] = new JsonObject { ["edits"] = new JsonArray(new JsonObject
                     { ["slot"] = target["id"]!.DeepClone(), ["action"] = "replace", ["value"] = new JsonArray(new JsonObject { ["name"] = "route", ["value"] = corrected }) }) } });
                 Assert.Empty(PlanningModelCalls.ValidateResponseFindings(patchReply.Json!, schema));
@@ -431,16 +433,18 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Equal("route", link["argument"]!.ToString());
                 Assert.Equal(expected == "blue", link["unchanged"]?.GetValue<bool>() ?? false);
                 Assert.Equal(expected switch { ".goblue" => ".go", "[blue]" => "[", _ => null }, link["prefix"]?.ToString());
-                Assert.Equal(expected switch { "blue.go" => ".go", "[blue]" => "]", _ => null }, link["suffix"]?.ToString());
+                Assert.Equal(expected switch { "blue.go" => ".go", "blue.wrong" => ".wrong", "[blue]" => "]", _ => null }, link["suffix"]?.ToString());
                 var export = Assert.Single(flow["returnLinks"]!.AsArray())!;
                 Assert.Equal(actions[1]!["id"]!.ToString(), export["source"]!.ToString());
                 Assert.Equal("destination", export["port"]!.ToString());
                 Assert.Equal("result", export["output"]!.ToString());
                 Assert.Equal(1, link["check"]!.GetValue<int>());
-                if (++reviews == 1 && repair)
+                if (++reviews <= (retry ? 2 : 1) && repair)
                     return Wire(request, new() { ["decision"] = new JsonObject
                     {
-                        ["verdict"] = "needs_change", ["reason"] = "The route places .go before the observed grade instead of after it. " +
+                        ["verdict"] = "needs_change", ["reason"] = reviews == 2 ?
+                            "The route uses the wrong literal suffix. Use .go after the current observed grade instead of .wrong. Do not change the first read, its contract, or the destination output. The original specifies a fixed addition after the grade. A different suffix selects a different destination, even when the result type is correct." :
+                            "The route places .go before the observed grade instead of after it. " +
                             "The first lookup supplies the requested current grade, but the next read uses the wrong route key. " +
                             "The caller will receive the destination for a different key even though the public result has the requested name and type. " +
                             "Retain the first read and change the order of the argument pieces.",
@@ -630,7 +634,7 @@ public sealed partial class CompactDeferredBindingTests
         for (var turn = 0; turn < 26 && state.Status != PlanningStatus.FinalReview; turn++)
         {
             state = await Advance(state, runtime);
-            if (repair && reviews == 1 && edits == 0 && state.Construction!.Candidate is not null)
+            if (repair && reviews == edits + 1 && edits < (retry ? 2 : 1) && state.Construction!.Candidate is not null)
             {
                 state = PlannerFixture.Clone(state);
                 var authority = HybridWorkflowPlanner.ScopedRepairAuthority(state, state.Construction!.Candidate!).State;
@@ -643,8 +647,16 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Throws<PlanningResponseException>(() => PlanningRepairPatch.Apply(authority, literal, proposal));
                 var displayed = OriginalContext(prepared);
                 Assert.Equal(goal, displayed["requirements"]![0]!["original"]!.ToString());
-                Assert.Contains("The route places .go", displayed["diagnostics"]![0]!["message"]!.ToString());
-                var finding = displayed["defectProgress"]![0]!;
+                Assert.Contains(edits == 0 ? "The route places .go" : "The route uses the wrong", displayed["diagnostics"]![0]!["message"]!.ToString());
+                if (edits == 1)
+                {
+                    Assert.Contains(".wrong", displayed["repair"]!["tasks"]!.ToJsonString());
+                    var prior = displayed["defectProgress"]![0]!;
+                    Assert.Contains("The route places .go", prior["explanation"]!.ToString());
+                    Assert.Contains(".go", prior["previousFields"]!["arguments"]!.ToJsonString());
+                    Assert.Equal("/repair/tasks/1/inputs", prior["current"]!["value"]!["argumentsPresentedAt"]!.ToString());
+                }
+                var finding = displayed["defectProgress"]!.AsArray()[^1]!;
                 Assert.Equal("/requirements/0/original", finding["obligations"]![0]!["originalPresentedAt"]!.ToString());
                 Assert.Equal("/diagnostics/0/message", finding["explanationPresentedAt"]!.ToString());
                 Assert.Contains("grade", displayed["repair"]!["tasks"]!.ToJsonString());
@@ -691,8 +703,8 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Equal(PlanningStatus.FinalReview, state.Status);
         Assert.Equal(together ? 1 : 2, drafts);
         Assert.Equal(together ? 1 : 2, bindings);
-        Assert.Equal(repair ? 2 : 1, reviews);
-        Assert.Equal(repair ? 1 : 0, edits);
+        Assert.Equal(retry ? 3 : repair ? 2 : 1, reviews);
+        Assert.Equal(retry ? 2 : repair ? 1 : 0, edits);
         Assert.Empty(trace);
         PlanningArtifactApproval.Verify(state);
         state = await TestRuntime.ApproveAsync(state, engine, "req_0", "Read destination");
