@@ -238,7 +238,7 @@ public sealed partial class HybridWorkflowPlanner
         if (context["recordedSequence"] is JsonObject facts)
         {
             if (facts["verifiedRule"] is not null)
-                instructions += "\nThe host compared every occurrence to verifiedRule. The rule is a proposal. Independently compare its initial value, first index, recurrence, count and exceptions with the original. An index increases by one at each position.";
+                instructions += "\nThe host compared every occurrence to verifiedRule. The rule is a proposal. Independently compare its initial value, first index, recurrence, count and exceptions with the original. For an index operand, right = firstIndex + absolute position - 1. The first position is 1. A fixed operand never changes.";
             var total = facts["distinctTasks"]!.GetValue<int>();
             instructions += $"\nPositions run from 1 through {total} inclusive. The initial literal is the left operand in position 1. It exists before the operation executes. A position variable can be evaluated at its fixed position. Compare the observed operands to the rule at each assigned position. Give the factual comparison first, then your verdict.";
         }

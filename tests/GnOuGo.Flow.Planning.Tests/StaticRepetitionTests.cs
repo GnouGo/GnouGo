@@ -83,6 +83,7 @@ public sealed class StaticRepetitionTests
                 Assert.Equal(text ? 2 : 1, operand.Count);
                 if (text) Assert.Equal("Z", operand["text"]!.ToString());
                 var assigned = presented["actions"]!.AsArray();
+                Assert.InRange(assigned.Count, 1, PlanningBusinessProjection.RulePageSize);
                 Assert.Equal(5, assigned[0]!.AsArray().Count);
                 Assert.All(assigned.Skip(1), row => Assert.Equal(3, row!.AsArray().Count));
                 var split = presented.ContainsKey("supportingRows");
@@ -123,6 +124,7 @@ public sealed class StaticRepetitionTests
         Assert.True(restored);
         Assert.True(state.Status == PlanningStatus.FinalReview, string.Join(",", state.Diagnostics.Select(d => d.Code)));
         Assert.True(reviews > 0);
+        if (!explicitList) Assert.True(reviews >= (count + PlanningBusinessProjection.RulePageSize - 1) / PlanningBusinessProjection.RulePageSize);
         if (explicitList) Assert.True(drafts > 1);
         else Assert.Equal(1, drafts);
         var tasks = state.Plan!.Root.Tasks;

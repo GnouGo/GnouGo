@@ -348,9 +348,10 @@ the typed rule and its source. Before reuse, the planner compares the
 accepted plan hash and every operand, operator and dependency. A pending
 model request takes precedence. An edited prefix invalidates mechanical
 continuation. Each generated value is an ordinary preserved task with
-a stable ID. A complete matching recurrence can use the normal wide
-review page with the same measured splitting, coverage and composition
-checks. The review still assesses the rule against the original.
+a stable ID. A matching recurrence can assign up to 64 positions per
+review page, twice the ordinary 32 for a preserved sequence. The
+reservation accounts for this width. Measured splitting, coverage
+and composition checks still apply. The review still assesses the rule against the original.
 Only the approved compiled workflow can execute.
 
 A verified sequence may share the previous producer and operator

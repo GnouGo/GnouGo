@@ -16,7 +16,7 @@ internal static partial class PlanningCompactConstruction
             count <= (state.Catalog?.Policy.MaxStepsTotal ?? policy.MaxStepsTotal) &&
             count <= (state.Catalog?.Policy.MaxStepsPerWorkflow ?? policy.MaxStepsTotal) &&
             1L + (count - (state.Plan?.Root.Tasks.Count ?? 0) - 1L) / size <= limits.MaxCheckpoints - construction.Checkpoints.Count &&
-            PlanningModelCalls.HasCallCapacity(state, 1 + (count - 1L) / PlanningBusinessProjection.MaximumReviewPageSize) &&
+            PlanningModelCalls.HasCallCapacity(state, 1 + (count - 1L) / PlanningBusinessProjection.RulePageSize) &&
             state.EditablePaths is null && state.Request.Baseline is null && construction.Invalidations.Count == 0 &&
             construction.RevisionGuidance is null && construction.RebuildTasks.Count == 0;
     }

@@ -11,10 +11,15 @@ internal static class PlanningBusinessProjection
     // A compact table can fit many more declarations than a reviewer can
     // reliably audit in one response. Bound both the projection and reservation.
     internal const int MaximumReviewPageSize = 160;
+    // Shared columns allow two recorded spans per page. The full catalog
+    // of evidence and the repair target domains still grow with each task.
+    internal const int RecordedPageSize = 32;
+    internal const int RulePageSize = 2 * RecordedPageSize;
     internal static int ReviewPageSize(PlanningSession state) =>
         PlanningSessionCreation.CompactWire(state) && (state.Construction?.Candidate?.Plan ?? state.Plan)?.Root.Tasks
-            is { Count: > 0 } tasks && tasks.All(task => task.PreserveStep) &&
-            state.Construction?.Compact?.CurrentStep?.RecordedRule is null ? 32 : MaximumReviewPageSize;
+            is { Count: > 0 } tasks && tasks.All(task => task.PreserveStep)
+            ? state.Construction?.Compact?.CurrentStep?.RecordedRule is null ? RecordedPageSize : RulePageSize
+            : MaximumReviewPageSize;
 
     internal static JsonObject Build(PlanningSession state, bool global, int offset = 0, int take = int.MaxValue, string? prior = null,
         IReadOnlyList<string>? outstandingTargets = null, TaskPlanSymbols? symbols = null)
