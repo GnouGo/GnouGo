@@ -45,6 +45,14 @@ public sealed partial class HybridWorkflowPlanner
                 var response = await PlanningModelCalls.CallAsync(state, runtime, state.Phase, reading.Prompt,
                     reading.StructuredOutputSchema!.AsObject(), ct, construction.Limits.DraftOutputTokens, correction);
                 var decision = (response["readingV2"] ?? response["readingV1"])!.AsObject();
+                if (decision["checkAvailability"] is not null)
+                {
+                    if (state.Diagnostics.Any(d => d.Code == PlanningCompactConstruction.CheckAvailability))
+                        PlanningConstruction.Fail("REPLAN_NO_PROGRESS", "/readingV2", "This source availability check was already requested.");
+                    state.Diagnostics.Add(new(PlanningCompactConstruction.CheckAvailability, "/readingV2",
+                        "Check the visible read contracts before asking for a business decision.", Required: false));
+                    return;
+                }
                 if (decision["clarifications"] is JsonArray questions)
                 {
                     var parsed = questions.Deserialize(PlanningJsonContext.Default.ListPlanningQuestion)!;
@@ -77,7 +85,7 @@ public sealed partial class HybridWorkflowPlanner
                         }
                     }
                 }
-                state.Diagnostics.RemoveAll(d => d.Code == "INDEPENDENT_REFERENCE_INVALID");
+                state.Diagnostics.RemoveAll(d => d.Code is "INDEPENDENT_REFERENCE_INVALID" or PlanningCompactConstruction.CheckAvailability);
             }
             catch (PlanningResponseException)
             {

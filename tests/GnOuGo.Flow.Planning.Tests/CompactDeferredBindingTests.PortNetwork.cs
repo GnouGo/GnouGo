@@ -170,11 +170,26 @@ public sealed partial class CompactDeferredBindingTests
             ? "Read train Polar, then for every carriage in order (at most 9) read the ticket allowance. Return the array allowances and its length size."
             : "Check whether train Polar is cancelled. If cancelled return 0, otherwise get its ticket allowance by code Polar. Return capacity.");
         var checks = 0;
+        var availability = 0;
         runtime.Respond = (request, phase) =>
         {
             var view = OriginalContext(request);
-            if (request.StructuredOutputSchema!["properties"]?["readingV2"] is not null)
+            if (request.StructuredOutputSchema!["properties"]?["readingV2"] is JsonObject menu)
+            {
+                Assert.DoesNotContain("chain", menu.ToJsonString());
+                Assert.Null(view["step"]);
+                Assert.Null(view["actions"]);
+                if (++availability == 1)
+                {
+                    Assert.DoesNotContain("clarifications", menu.ToJsonString());
+                    return new() { Json = JsonNode.Parse("""{"readingV2":{"checkAvailability":"missing_input"}}""") };
+                }
+                Assert.Equal(2, availability);
+                Assert.Contains("seats", view["portsByMeaning"]!.ToJsonString());
+                Assert.DoesNotContain("checkAvailability", menu.ToJsonString());
+                Assert.Contains("clarifications", menu.ToJsonString());
                 return new() { Json = JsonNode.Parse("""{"readingV2":{"claims":[{"role":"identifier","source":{"quote":"Polar","occurrence":1}}]}}""") };
+            }
             if (phase == PlanningCompactConstruction.IntentPurpose)
                 return new() { Json = JsonNode.Parse(loop ?
                     """{"intent":{"singleBlock":{"outputs":[{"name":"allowances","type":"integer[]"},{"name":"size","type":"integer"}],"numberRole":"limit"}}}""" :
@@ -206,9 +221,11 @@ public sealed partial class CompactDeferredBindingTests
         for (var turn = 0; turn < 12 && state.Status != PlanningStatus.FinalReview; turn++)
         {
             state = PlannerFixture.Clone(await Advance(state, runtime));
-            Assert.Empty(state.Diagnostics);
+            if (availability == 1) Assert.Equal(PlanningCompactConstruction.CheckAvailability, Assert.Single(state.Diagnostics).Code);
+            else Assert.Empty(state.Diagnostics);
         }
         Assert.Equal(PlanningStatus.FinalReview, state.Status);
+        Assert.Equal(2, availability);
         Assert.Equal(1, checks);
         var control = state.Plan!.Root.Tasks[1];
         Assert.Single(control.Body!.Tasks);
