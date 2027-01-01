@@ -173,7 +173,10 @@ internal static partial class PlanningCompactConstruction
         if (selecting && !delayed && (State(state).ReplacementScope is not null || construction.RebuildTasks.Count != 0)) return request;
         var phase = PlanningConstructionInputPolicy.ForPresentation(state.Request, purpose);
         var baseline = ModelRequestAdmission.EstimateTokens(bytes);
-        var limit = phase.MaxInputTokens;
+        // Speculative previews should not fill the gap reserved for an
+        // explicit read. A stalled delivery still receives recovery evidence.
+        var limit = !delayed && PlanningSessionCreation.CompactWire(state) &&
+            !PlanningTokenThresholds.OptimizationAdvisory(state.Request) ? phase.TargetInputTokens : phase.MaxInputTokens;
         var remaining = Math.Min(phase.TargetInputTokens / 4, limit - baseline);
         if (remaining <= 0) return request;
         var offered = PlanningModelCalls.OfferedEvidence(request.StructuredOutputSchema!);

@@ -99,6 +99,28 @@ internal static partial class PlanningModelCalls
             request.Prompt = PlanningBusinessReviewPresentation.CompactValues(request.Prompt);
         if (request.StructuredOutputSchema?["$defs"] is JsonObject)
             request.StructuredOutputSchema = PlanningSchemas.Compact(request.StructuredOutputSchema.AsObject(), preserveDescriptions: true);
+        else if (purpose is PlanningConstruction.DraftPurpose or "replan" &&
+            PlanningSessionCreation.CompactWire(state) && ModelRequestAdmission.EstimateTokens(request) > phase.TargetInputTokens)
+        {
+            // Fixed port and repair menus can repeat whole value grammars
+            // without defining any shared types. Keep semantic field names
+            // and the root action envelope stable for reply normalization.
+            var shared = request.StructuredOutputSchema!.DeepClone().AsObject();
+            var definitions = new JsonObject();
+            shared["$defs"] = definitions;
+            var nested = new List<JsonObject>();
+            PlanningSchemas.Visit(shared, node =>
+            {
+                if ((node["type"] is JsonValue || node["anyOf"] is JsonArray) &&
+                    node.Parent?.Parent?.Parent is not null && node["properties"]?["dependsOn"] is null &&
+                    !(node.Parent is JsonObject && node.GetPropertyName() is "kind" or "action" or "slot"))
+                    nested.Add(node);
+            });
+            PlanningSchemas.ShareRepeatedSchemas(shared, definitions, schemaNodes: nested);
+            if (definitions.Count > 0 && shared.ToJsonString().Length < request.StructuredOutputSchema.ToJsonString().Length &&
+                PlanningContractValidation.ValidateSchema(shared, true).Count == 0)
+                request.StructuredOutputSchema = shared;
+        }
         if (purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose)
             PlanningReviewReferenceDomains.Share(request.StructuredOutputSchema);
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose && !PlanningSessionCreation.CompactWire(state))

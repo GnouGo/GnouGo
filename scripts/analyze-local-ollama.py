@@ -216,6 +216,7 @@ def refused_projection(rows, models):
     return dict(refused=len(refused), missing=len(refused) - len(known), fallback=len(known) - len(eligible),
                 estimated=stats(int(r["estimate"]) for r in known), projected=stats(n for _, n in eligible),
                 withinPhase=sum(n <= int(r["limit"]) for r, n in eligible),
+                paddedWithinPhase=sum(min(int(r["estimate"]), (n * 9 + 7) // 8) <= int(r["limit"]) for r, n in eligible),
                 withinPhaseByModel=dict(Counter(r["model"] for r, n in eligible if n <= int(r["limit"]))))
 
 

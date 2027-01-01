@@ -283,7 +283,9 @@ internal static partial class PlanningCompactConstruction
             }
             return fitted;
         }
-        if (fits || concise is null || estimate <= phase.MaxInputTokens) return fitted;
+        // The last measured rendering includes evidence aliases and response
+        // projection. It can cross the ceiling even when the first one fit.
+        if (fits || concise is null) return fitted;
         if (schema!["description"]?.ToString() is { } summary)
             schema["description"] = summary.Replace(PlanningPromptPresentation.FinalizationSemantics,
                 " always runs cleanup on success or failure. Guard nullable reads. ", StringComparison.Ordinal);
@@ -300,7 +302,7 @@ internal static partial class PlanningCompactConstruction
         {
             foreach (var option in alternatives.Where(a => a?["properties"]?["disposition"]?["enum"]?[0]?.ToString() == "suspend").ToArray())
                 alternatives.Remove(option);
-            PlanningSchemas.ResolveDefinitions(schema, schema["$defs"]!.AsObject());
+            if (schema["$defs"] is JsonObject definitions) PlanningSchemas.ResolveDefinitions(schema, definitions);
             fitted = Repack(out fits);
             if (fits) return fitted;
         }
@@ -680,6 +682,32 @@ internal static partial class PlanningCompactConstruction
         bool tryAllPorts, Action<string, JsonObject> Consider)
     {
         var advisory = PlanningTokenThresholds.OptimizationAdvisory(state.Request);
+        if (overLimit && PlanningSessionCreation.CompactWire(state) && purpose is PlanningConstruction.DraftPurpose or "replan" &&
+            page["historicalTechnicalRejections"]?["entries"] is JsonArray { Count: > 0 })
+        {
+            // Diagnostics, slots and the current fragment are mandatory. Share
+            // only byte-identical snapshots of previous rejected attempts.
+            var trial = page.DeepClone().AsObject();
+            var history = trial["historicalTechnicalRejections"]!["entries"]!.AsArray();
+            foreach (var entry in history.OfType<JsonObject>())
+            {
+                if (entry["diagnostic"]?["value"] is JsonObject finding &&
+                    (trial["diagnostics"] as JsonArray ?? []).FirstOrDefault(d =>
+                        JsonNode.DeepEquals(d?["code"], finding["code"]) && JsonNode.DeepEquals(d?["location"], finding["location"]) &&
+                        JsonNode.DeepEquals(d?["message"], finding["message"])) is { } current)
+                {
+                    entry.Remove("diagnostic");
+                    entry["diagnosticPointer"] = "/diagnostics/" + current.GetElementIndex().ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+                foreach (var name in new[] { "target", "rejectedValue" })
+                    if (entry[name] is JsonObject snapshot && snapshot["omitted"]?.GetValue<bool>() == false && snapshot["value"] is not null)
+                    {
+                        snapshot.Remove("hash");
+                        snapshot.Remove("bytes");
+                    }
+            }
+            Consider("rejection_history", trial);
+        }
         foreach (var key in new[] { "selectedProducers", "bindByName", "scopeContext", "contractInspection" })
         {
             if (!page.ContainsKey(key) || (key switch

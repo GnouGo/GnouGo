@@ -256,10 +256,16 @@ public static class PlanningRequestMeasurements
         "sources" => phase is "construction_intent" or "construction_select" or "construction_implementation" ? "intent" : "mcp_descriptors",
         "requirements" or "answers" or "globalConstraints" or "requirementsPage" => "requirements",
         "operations" or "contracts" => "mcp_contracts",
+        "readInterfaces" or "bindByName" or "companionOperations" => "mcp_descriptors",
+        "historicalTechnicalRejections" or "checkpoints" or "priorDecisions" or "priorReviews" or
+            "retainedEvidence" or "accepted" or "reselection" or "plannedReads" => "history",
+        "repair" or "rebuild" or "rollback" or "defectProgress" or "tentative" or "rejectedCandidate" => "repair_context",
+        "verification" or "recordedSequence" or "readFlow" or "independent" or "sourceExpectation" or
+            "claims" or "validatedBoundaryTransitions" => "validation_evidence",
         "operationDirectory" or "optionalOperationContracts" or "capabilities" or "descriptors" or "describedOperations" or "providerRequests" => "mcp_descriptors",
         "interfaces" or "imports" or "inputDeclarations" or "scopeInterface" or "group" or "groups" or "inputs" or "publicOutputs" or "scopeGroup" or "existingInputs" or "existingOutputs" => "interfaces",
         "draft" or "tasks" or "actions" or "fragment" or "closures" => "fragment",
-        "evidence" or "retainedEvidence" => "evidence",
+        "evidence" or "supportingEvidence" or "taskEvidence" => "evidence",
         "diagnostics" => "diagnostics",
         _ => "construction_context"
     };

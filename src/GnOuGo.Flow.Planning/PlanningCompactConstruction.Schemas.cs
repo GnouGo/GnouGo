@@ -84,6 +84,15 @@ internal static partial class PlanningCompactConstruction
                     for (var index = values.Count - 1; index >= 0; index--)
                     {
                         var tag = values[index]?["properties"]?["kind"]?["enum"]?[0]?.ToString();
+                        // Neither a new caller input nor an iteration variable can
+                        // be introduced by a root binding. Nested controls retain
+                        // the full lexical grammar for their child scopes.
+                        if (focused && step.Scope == "/root" && !kinds.Overlaps(NestedControlKinds) &&
+                            (tag == "item" || tag == "input" && state.Requirements?.Inputs is not { Count: > 0 }))
+                        {
+                            values.RemoveAt(index);
+                            continue;
+                        }
                         if (operationsOnly ? tag is not ("input" or "output") :
                             tag is "lookup" or "string_operation" or "array_length" or "at_index" || tag == "arithmetic" && kind is "operation" or "transform")
                             values.RemoveAt(index);

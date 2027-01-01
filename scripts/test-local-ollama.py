@@ -231,6 +231,9 @@ class ContentFreeComparison(unittest.TestCase):
         result = module["refused_projection"]([base, dict(base, digest="other"), dict(base, estimate="7001"),
             dict(base, refusal="schema"), dict(base, limit=""), dict(base, admission="prepared")], model)
         self.assertEqual((4, 2, 1, 1), tuple(result[key] for key in ("refused", "fallback", "missing", "withinPhase")))
+        self.assertEqual(1, result["paddedWithinPhase"])
+        tighter = module["refused_projection"]([dict(base, limit="5939")], model)
+        self.assertEqual((1, 0), (tighter["withinPhase"], tighter["paddedWithinPhase"]))
         with self.assertRaises(ValueError):
             module["refused_projection"]([dict(base, input="1")], model)
 
