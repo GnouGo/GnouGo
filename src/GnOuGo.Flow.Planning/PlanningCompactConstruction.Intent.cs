@@ -101,6 +101,12 @@ internal static partial class PlanningCompactConstruction
             : sources.Length == 0
             ? "A name, code or other value already given in the original is a fixed literal. A value obtained by a read is internal. Use singleBlock when no new caller input is needed. Use exactSteps only for an explicitly required count of distinct recorded tasks, otherwise null. "
             : "When the user specifies how many actions to perform and requires each to be recorded, set exactSteps to that number. The recording requirement can appear elsewhere in the request. Select the total, never the starting position. Otherwise set exactSteps to null. A supplied identifier or amount is fixed data. ";
+        if (sources is [var countSource] && context["sources"]![0]!["text"] is JsonValue original &&
+            OperationList(original.ToString()) is { } list && list.Items.Length == countSource.Count)
+        {
+            context["listedItems"] = list.Items.Length;
+            inputs = "The original contains listedItems individual expressions. If each item must be recorded separately, select numberRole distinct_recorded_tasks. Use iterations only for a runtime loop with no individual task requirement. The list alone imposes no recording requirement. " + inputs;
+        }
         if (offerReads)
         {
             var argument = new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Enum("unchanged"),
@@ -144,6 +150,16 @@ internal static partial class PlanningCompactConstruction
         if (PlanningSessionCreation.CompactWire(state) && source.Text.Length > 0)
         {
             var parts = PlanningSourceFragments.Numbered(source.Text);
+            // Number the prose and keep an explicit data row intact. Issued
+            // endpoints still reconstruct every byte of the original.
+            if (OperationList(source.Text) is { } data && source.Text.IndexOf(data.Text, StringComparison.Ordinal) is var start &&
+                start == source.Text.LastIndexOf(data.Text, StringComparison.Ordinal))
+            {
+                parts = PlanningSourceFragments.Numbered(source.Text[..start]);
+                parts.Add((JsonNode)new JsonArray(parts.Count + 1, data.Text));
+                foreach (var part in PlanningSourceFragments.Split(source.Text[(start + data.Text.Length)..]))
+                    parts.Add((JsonNode)new JsonArray(parts.Count + 1, part!.DeepClone()));
+            }
             original.Remove("text");
             original[PlanningSourceFragments.Field] = parts;
             fragments = parts.Count;

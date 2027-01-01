@@ -400,7 +400,11 @@ internal static class PlanningBusinessProjection
     }
 
     internal static JsonObject RuleProjection(PlanningRecordedRule rule) =>
-        new JsonObject { ["source"] = rule.Source, ["operator"] = rule.Operator,
+        rule.Operator == PlanningCompactConstruction.ListedOperator
+        ? new JsonObject { ["operator"] = rule.Operator, ["firstIndex"] = rule.FirstIndex, ["checkedOccurrences"] = rule.Count,
+            ["operand"] = new JsonObject { ["kind"] = "item", ["order"] = "left_to_right",
+                ["mapping"] = "Each position uses the exact operator symbol and unsigned operand in the unique original list. + add, - subtract, * multiply, / divide, % remainder." } }
+        : new JsonObject { ["source"] = rule.Source, ["operator"] = rule.Operator,
             ["firstIndex"] = rule.FirstIndex, ["operand"] = Value(rule.Operand),
             ["checkedOccurrences"] = rule.Count };
 

@@ -190,17 +190,17 @@ public sealed class StaticRepetitionTests
     private static void CheckException(PlanningSession state, int count)
     {
         var lastRule = state.Construction!.Checkpoints[^1].Step!.RecordedRule!;
-        Assert.True(PlanningCompactConstruction.CoversUniformRule(state, state.Plan!));
+        Assert.True(PlanningCompactConstruction.CoversRecordedRule(state, state.Plan!));
         var corrupt = PlannerFixture.Clone(state);
         corrupt.Construction!.Checkpoints[0].Fragment["tasks"]![0]!["objective"] = "changed";
         Assert.False(HybridWorkflowPlanner.ConstructionArtifactReviewValid(corrupt));
         Assert.False(PlanningCompactConstruction.MatchesRule(state, state.Plan!, lastRule with { Count = count - 1 }));
         var changed = PlanningConstruction.Clone(state.Plan!);
         changed.Root.Tasks[count / 2].Outputs[0].Value.Text = "divide";
-        Assert.False(PlanningCompactConstruction.CoversUniformRule(state, changed));
+        Assert.False(PlanningCompactConstruction.CoversRecordedRule(state, changed));
         changed = PlanningConstruction.Clone(state.Plan!);
         changed.Root.Tasks[count / 2].Outputs[0].Value.Items[0].Source = changed.Root.Tasks[0].Id;
-        Assert.False(PlanningCompactConstruction.CoversUniformRule(state, changed));
+        Assert.False(PlanningCompactConstruction.CoversRecordedRule(state, changed));
         changed = PlanningConstruction.Clone(state.Plan!);
         changed.Root.Tasks[count / 2].Outputs[0].Value.Items[1] = new() { Kind = "string", Text = "exception" };
         Assert.False(PlanningCompactConstruction.MatchesRule(state, changed, lastRule));

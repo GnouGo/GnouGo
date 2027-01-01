@@ -53,8 +53,13 @@ internal static partial class PlanningCompactConstruction
     private static JsonObject Materialize(PlanningRecordedRule rule, int offset, int maximum)
     {
         var operations = new JsonArray();
+        var list = rule.Operator == ListedOperator ? OperationList(rule.Source) : null;
         for (var i = 0; i < Math.Min(maximum, rule.Count - offset); i++)
-            operations.Add((JsonNode)new JsonObject { ["op"] = rule.Operator, ["operand"] = RightOperand(rule, offset + i) });
+        {
+            var item = list?.Items[offset + i];
+            operations.Add((JsonNode)new JsonObject { ["op"] = item?.Operator ?? rule.Operator,
+                ["operand"] = item is { } entry ? JsonValue.Create(entry.Operand) : RightOperand(rule, offset + i) });
+        }
         return new JsonObject { ["initial"] = LiteralToken(rule.Initial), ["operations"] = operations };
     }
 
@@ -85,7 +90,7 @@ internal static partial class PlanningCompactConstruction
             ["declaredSteps"] = rule.Count, ["acceptedTasks"] = tasks.Count, ["previousResult"] = tasks[^1].Id,
             ["output"] = output.Name, ["type"] = output.Type.Kind
         };
-        var next = ReadContribution(state, context, Materialize(rule, tasks.Count, state.Construction!.Limits.MaxTasksPerDraft));
+        var next = ReadContribution(state, context, Materialize(rule, tasks.Count, DraftWidth(state, rule.Count - tasks.Count)));
         next.Step.RecordedRule = rule;
         return next;
     }
@@ -125,7 +130,7 @@ internal static partial class PlanningCompactConstruction
     // Before the last checkpoint and again at approval, reconcile every
     // checkpoint with the same rule, source, ordered declarations and return.
     // The existing signed business context binds the full plan and source versions.
-    internal static bool CoversUniformRule(PlanningSession state, TaskPlan plan, JsonObject? issued = null)
+    internal static bool CoversRecordedRule(PlanningSession state, TaskPlan plan, JsonObject? issued = null)
     {
         var c = state.Construction!;
         var pending = c.Candidate is { } draft && ReferenceEquals(draft.Plan, plan) ? draft : null;
@@ -187,9 +192,12 @@ internal static partial class PlanningCompactConstruction
 
     private static bool MatchesExpansion(PlanningSession state, List<PlanTask> tasks, PlanningRecordedRule rule)
     {
+        var listed = rule.Operator == ListedOperator ? OperationList(state.Request.Prompt) : null;
         if (tasks.Count == 0 || tasks.Count > rule.Count || rule.FirstIndex < 0 || rule.FirstIndex > int.MaxValue - rule.Count ||
             string.IsNullOrWhiteSpace(rule.Source) ||
-            (rule.Initial.Kind == "string" ? rule.Initial.Text is null || rule.Operator != "concat" ||
+            (rule.Operator == ListedOperator ? listed is null || listed.Text != rule.Source || listed.Items.Length != rule.Count ||
+                rule.FirstIndex != 1 || rule.Initial is not { Kind: "number", NumberToken: not null } || rule.Operand.Kind != "item" :
+                rule.Initial.Kind == "string" ? rule.Initial.Text is null || rule.Operator != "concat" ||
                 rule.Operand is not { Kind: "string", Text: not null } :
                 rule.Initial is not { Kind: "number", NumberToken: not null } || !Operators("arithmetic").Contains(rule.Operator) ||
                 rule.Operand is not ({ Kind: "index" } or { Kind: "number", NumberToken: not null })) ||
@@ -201,8 +209,8 @@ internal static partial class PlanningCompactConstruction
                 Items: null, Each: null, Mode: null, ResultType: null, Parallel: false, Inputs.Count: 0,
                 Outputs: [{ Name: "result", Value: { Items: [var previous, var operand] } expression }] } ||
                 expression.Kind != (rule.Initial.Kind == "string" ? "string_operation" : "arithmetic") ||
-                expression.Text != rule.Operator || operand.Kind != rule.Initial.Kind ||
-                !JsonNode.DeepEquals(LiteralToken(operand), RightOperand(rule, i)) ||
+                expression.Text != (listed?.Items[i].Operator ?? rule.Operator) || operand.Kind != rule.Initial.Kind ||
+                !JsonNode.DeepEquals(LiteralToken(operand), listed is null ? RightOperand(rule, i) : JsonValue.Create(listed.Items[i].Operand)) ||
                 (i == 0 ? previous.Kind != rule.Initial.Kind || !JsonNode.DeepEquals(LiteralToken(previous), LiteralToken(rule.Initial)) :
                     previous is not { Kind: "output", Port: "result" } || previous.Source != tasks[i - 1].Id)) return false;
         }

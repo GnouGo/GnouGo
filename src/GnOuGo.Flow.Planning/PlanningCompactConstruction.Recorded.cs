@@ -44,9 +44,17 @@ internal static partial class PlanningCompactConstruction
         if (comparable > 0 && last?.OutputTokens is > 0 and var output)
         {
             // Include the emitted expression complexity, with headroom for changed bindings.
-            cost = Math.Max(cost, (output + comparable - 1) / comparable);
+            // Keep a quarter of the last observed cost in reserve on a
+            // variable-size response. A receipt is a packing hint only.
+            cost = Math.Max(cost, (output + output / 4 + comparable - 1) / comparable);
         }
         var width = (int)Math.Clamp((phase.OutputTokens - overhead) / cost, 1, maximum);
+        if (recorded && last is { InputLimit: > 0, EstimatedInputTokens: > 0 } && comparable > 0)
+        {
+            // The original and contract are fixed costs for a recorded list.
+            // Avoid adding schema alternatives when previous input barely fit.
+            if (last.InputLimit - last.EstimatedInputTokens < overhead) width = Math.Min(width, comparable);
+        }
         if (!recorded)
         {
             var fixedCost = last is { EstimatedInputTokens: > 0 } && comparable > 0
@@ -65,10 +73,12 @@ internal static partial class PlanningCompactConstruction
         static bool Capacity(PlanningRequestMeasurement r) =>
             r.Result is "output_limit" or "output_stalled" or "output_allowance_exceeded" ||
             r is { Admission: "rejected_before_dispatch", InputLimit: > 0 } && r.EstimatedInputTokens > r.InputLimit;
-        if (last is not null && Capacity(last))
+        if (last is not null && (Capacity(last) ||
+            last is { IssuedOutputTokens: > 0 and var reserved, OutputTokens: > 0 and var used } && used >= reserved - reserved / 8))
             return Math.Clamp((comparable > 0 ? comparable : width) / 2, 1, width);
         if (comparable == 0) return width;
-        var next = receipts.Any(Capacity) ? comparable : comparable + Math.Max(1, comparable / 2);
+        var clean = receipts.Reverse().TakeWhile(r => !Capacity(r)).Count();
+        var next = clean < receipts.Length && clean < 2 ? comparable : comparable + Math.Max(1, comparable / 2);
         return (int)Math.Min(width, Math.Max(minimum, next));
     }
 
@@ -128,10 +138,17 @@ internal static partial class PlanningCompactConstruction
         if (last is null) fields.Add(("initial", PlanningSchemas.Type(primitive)));
         fields.Add(("operations", PlanningSchemas.Array(operation, batch, batch)));
         JsonObject schema;
-        var repeat = repair is null && last is null && remaining > maximum && RuleFits(state, remaining);
+        var listed = !text && repair is null && last is null && OperationList(state.Request.Prompt)?.Items.Length == remaining && RuleFits(state, remaining);
+        var repeat = !listed && repair is null && last is null && remaining > maximum && RuleFits(state, remaining);
         if (repair is null)
         {
             var alternatives = new JsonArray(PlanningSchemas.Object([.. fields]));
+            if (listed)
+            {
+                context["listedCount"] = remaining;
+                alternatives.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("contribute")),
+                    ("sourceOrder", PlanningSchemas.Enum("left_to_right")), ("initial", PlanningSchemas.Type("number"))));
+            }
             if (repeat)
             {
                 context["ruleBatch"] = maximum;
@@ -171,6 +188,11 @@ internal static partial class PlanningCompactConstruction
         var guidance = repair is null ?
             $"Use contribute for successive {(text ? "concatenations of local strings" : "binary arithmetic on local numbers")}. Choose navigate if this cannot express the behavior or you need evidence or clarification." :
             "Replace only the rejected tentative recorded fragment. Correct the diagnosed behavior. Preserve all accepted tasks. Use reselectStep if this requires a different implementation.";
+        if (listed)
+        {
+            guidance = "For an exact ordered fold over the entire operator list choose sourceOrder left_to_right and supply the initial number. Each symbol applies its own arithmetic operator to the running result and the following unsigned operand. The host records a distinct task per item in checked fragments. Use this only if every listed expression applies exactly once in order. Choose navigate if neither contribution applies.";
+            extent = $"Only for a different mapping, supply operations for the first {batch} positions.";
+        }
         if (repeat)
         {
             guidance = "Select step.kind from the original. For a single explicitly requested operation repeated over the full declared count, choose repeat. " +

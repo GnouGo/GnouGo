@@ -779,6 +779,7 @@ internal static partial class PlanningCompactConstruction
             return (step, new() { Extension = new() { Scope = scope, RequirementIds = [.. step.RequirementIds],
                 Outputs = [new(name, binding)], Complete = true, CompleteBlock = true, CloseScopes = [scope] } });
         }
+        if (action["sourceOrder"] is not null) action = SelectListedOperations(state, step, context, action);
         if (action["repeat"] is JsonObject rule) action = SelectRecordedRule(state, step, context, action, rule);
         if (action["operations"] is JsonArray) action = ExpandRecordedContribution(state, step, action, context);
         var wire = action.DeepClone().AsObject();

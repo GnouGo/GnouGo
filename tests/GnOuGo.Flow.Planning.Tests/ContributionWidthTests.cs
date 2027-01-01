@@ -129,6 +129,23 @@ public sealed class ContributionWidthTests
     }
 
     [Fact]
+    public void NearExhaustionUsesTheIssuedAllowanceThenRecoversWithinTheCapturedCeiling()
+    {
+        var state = CapturedDecisionExecutionTests.Capture("Bind the next sequence.");
+        state.Construction = new() { Compact = new() { CurrentBlockId = "b", Blocks = [new() { Id = "b" }] },
+            Checkpoints = [new() { Step = new() { Kind = "value", BlockId = "b" }, TaskIds = ["x","y","z","w"] }] };
+        state.RequestMeasurements = [new() { BlockId = "b", Phase = PlanningConstruction.DraftPurpose,
+            Result = "complete", IssuedOutputTokens = 512, OutputTokens = 461 }];
+        Assert.Equal(2, PlanningCompactConstruction.DraftWidth(state, 20));
+        state.RequestMeasurements[0].OutputTokens = 120;
+        state.RequestMeasurements[0].InputLimit = 6000;
+        state.RequestMeasurements[0].EstimatedInputTokens = 5960;
+        Assert.Equal(4, PlanningCompactConstruction.DraftWidth(state, 20));
+        state.RequestMeasurements[0].EstimatedInputTokens = 2000;
+        Assert.Equal(6, PlanningCompactConstruction.DraftWidth(state, 20));
+    }
+
+    [Fact]
     public void EstimatedOutputAndRecentFailuresConstrainGrowth()
     {
         var state = CapturedDecisionExecutionTests.Capture("Bind the next sequence.");

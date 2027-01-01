@@ -121,7 +121,8 @@ internal static partial class PlanningModelCalls
             request.Prompt = PlanningPromptPresentation.PresentContractMaterializationGuidance(request.Prompt);
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
             request.Prompt = PlanningPromptPresentation.PresentDiscoveryResponseFields(request.Prompt, request.StructuredOutputSchema!);
-        var recordedDraft = (schema["properties"]?["step"] ?? schema["properties"]?["extension"])?["anyOf"]?[0]?["properties"]?["operations"] is not null;
+        var recordedDraft = schema["properties"]?["step"]?["anyOf"]?[0]?["properties"]?["sourceOrder"] is not null ||
+            (schema["properties"]?["step"] ?? schema["properties"]?["extension"])?["anyOf"]?[0]?["properties"]?["operations"] is not null;
         var arguments = purpose == PlanningConstruction.DraftPurpose &&
             schema["properties"]?["extension"]?["anyOf"]?[0]?["properties"] is JsonObject fields &&
             (fields["arguments"] is not null || fields["bindings"] is not null);
