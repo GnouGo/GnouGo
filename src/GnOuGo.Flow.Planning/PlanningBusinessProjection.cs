@@ -370,9 +370,7 @@ internal static class PlanningBusinessProjection
             {
                 if (construction.Compact?.CurrentStep?.RecordedRule is { } rule && rule.Count == plan.Root.Tasks.Count &&
                     PlanningCompactConstruction.MatchesRule(state, plan, rule))
-                    sequence["verifiedRule"] = new JsonObject { ["source"] = rule.Source, ["operator"] = rule.Operator,
-                        ["firstIndex"] = rule.FirstIndex, ["operand"] = Value(rule.Operand),
-                        ["checkedOccurrences"] = rule.Count };
+                    sequence["verifiedRule"] = RuleProjection(rule);
                 context["recordedSequence"] = sequence;
             }
             if (verification is not null)
@@ -400,6 +398,11 @@ internal static class PlanningBusinessProjection
             return false;
         }
     }
+
+    internal static JsonObject RuleProjection(PlanningRecordedRule rule) =>
+        new JsonObject { ["source"] = rule.Source, ["operator"] = rule.Operator,
+            ["firstIndex"] = rule.FirstIndex, ["operand"] = Value(rule.Operand),
+            ["checkedOccurrences"] = rule.Count };
 
     // Describe only a mechanically verified, unconditional chain. A model
     // must still check the initial value and each operand against the source.

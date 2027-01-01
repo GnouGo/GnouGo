@@ -91,11 +91,85 @@ internal static partial class PlanningCompactConstruction
     internal static bool MatchesRule(PlanningSession state, TaskPlan plan, PlanningRecordedRule rule)
     {
         var tasks = plan.Root.Tasks;
-        if (CurrentBlock(state)?.ExactSteps != rule.Count || tasks.Count == 0 || tasks.Count > rule.Count ||
+        if (CurrentBlock(state)?.ExactSteps != rule.Count) return false;
+        return MatchesExpansion(state, tasks, rule);
+    }
+
+    // Before the last checkpoint and again at approval, reconcile every
+    // checkpoint with the same rule, source, ordered declarations and return.
+    // The existing signed business context binds the full plan and source versions.
+    internal static bool CoversUniformRule(PlanningSession state, TaskPlan plan, JsonObject? issued = null)
+    {
+        var c = state.Construction!;
+        var pending = c.Candidate is { } draft && ReferenceEquals(draft.Plan, plan) ? draft : null;
+        var step = pending is null ? c.Checkpoints.LastOrDefault()?.Step : c.Compact?.CurrentStep;
+        if (step?.RecordedRule is not { } rule || plan.Root.Tasks.Count != rule.Count ||
+            c.Compact?.Blocks is not [var block] || block.Id != step.BlockId || block.ExactSteps != rule.Count ||
+            c.Compact.Sources.Any(s => s.Kind is "revision_page" or "answer_page") || state.AnswerHistory?.Count > 0 ||
+            c.Invalidations.Count != 0 || c.RevisionGuidance is not null || state.Request.Baseline is not null ||
+            plan.Inputs.Count != 0 || state.Requirements?.Outputs is not [{ Required: true } output] ||
+            plan.Root.Outputs is not [var result] || result.Name != output.Name ||
+            PlanningBusinessProjection.RecordedSequence(plan) is null || !MatchesExpansion(state, plan.Root.Tasks, rule)) return false;
+
+        if (issued is not null)
+        {
+            var projection = PlanningBusinessProjection.RuleProjection(rule);
+            projection["lastIndex"] = rule.FirstIndex + rule.Count - 1;
+            if (!JsonNode.DeepEquals(projection, issued["recordedSequence"]?["verifiedRule"])) return false;
+        }
+        var prefix = new TaskPlan();
+        var expectedBase = PlanningConstruction.Hash(null);
+        var position = 0;
+        var sequence = 0;
+        foreach (var cp in c.Checkpoints)
+        {
+            if (cp.Sequence != ++sequence || cp.BaseHash != expectedBase || cp.InvalidatedTaskIds.Count != 0 ||
+                cp.Step is not { Scope: "/root", RecordedRule: { } prior } || cp.Step.BlockId != block.Id ||
+                prior.Source != rule.Source || prior.Count != rule.Count || prior.FirstIndex != rule.FirstIndex ||
+                prior.Operator != rule.Operator || !Same(prior.Initial, rule.Initial) || !Same(prior.Operand, rule.Operand) ||
+                cp.Fragment["tasks"] is not JsonArray snapshots || snapshots.Count != cp.TaskIds.Count ||
+                !MatchSpan(cp.TaskIds, snapshots)) return false;
+            var last = position == rule.Count;
+            if (last) prefix.Root.Outputs = plan.Root.Outputs;
+            if (cp.Fragment["complete"]?.GetValue<bool>() != last ||
+                !JsonNode.DeepEquals(cp.Fragment["outputs"], PlanningConstruction.Node(prefix.Root.Outputs, PlanningJsonContext.Default.ListTaskOutput)) ||
+                cp.PlanHash != PlanningConstruction.Hash(prefix)) return false;
+            expectedBase = cp.PlanHash;
+        }
+        if (pending is not null && (!pending.Extension.Complete || pending.BaseHash != expectedBase ||
+            pending.Hash != PlanningConstruction.Hash(plan) || !MatchSpan(pending.TaskIds, null))) return false;
+        return position == rule.Count;
+
+        static bool Same(TaskValue a, TaskValue b) => JsonNode.DeepEquals(
+            PlanningConstruction.Node(a, PlanningJsonContext.Default.TaskValue), PlanningConstruction.Node(b, PlanningJsonContext.Default.TaskValue));
+
+        bool MatchSpan(List<string> ids, JsonArray? snapshots)
+        {
+            if (ids.Count == 0 || ids.Count > rule.Count - position) return false;
+            var tasks = plan.Root.Tasks.GetRange(position, ids.Count);
+            position += ids.Count;
+            prefix.Root.Tasks.AddRange(tasks);
+            var byId = tasks.ToDictionary(task => task.Id, StringComparer.Ordinal);
+            return ids.Distinct(StringComparer.Ordinal).Count() == ids.Count && ids.Index().All(pair =>
+                byId.TryGetValue(pair.Item, out var task) && (snapshots is null || JsonNode.DeepEquals(snapshots[pair.Index],
+                    PlanningConstruction.Node(task, PlanningJsonContext.Default.PlanTask))));
+        }
+    }
+
+    private static bool MatchesExpansion(PlanningSession state, List<PlanTask> tasks, PlanningRecordedRule rule)
+    {
+        if (tasks.Count == 0 || tasks.Count > rule.Count || rule.FirstIndex < 0 || rule.FirstIndex > int.MaxValue - rule.Count ||
+            string.IsNullOrWhiteSpace(rule.Source) ||
+            (rule.Initial.Kind == "string" ? rule.Initial.Text is null || rule.Operator != "concat" ||
+                rule.Operand is not { Kind: "string", Text: not null } :
+                rule.Initial is not { Kind: "number", NumberToken: not null } || !Operators("arithmetic").Contains(rule.Operator) ||
+                rule.Operand is not ({ Kind: "index" } or { Kind: "number", NumberToken: not null })) ||
             !state.Request.Prompt.Contains(rule.Source, StringComparison.Ordinal)) return false;
         for (var i = 0; i < tasks.Count; i++)
         {
             if (tasks[i] is not { Kind: "value", PreserveStep: true, Requires: null, DependsOn.Count: 0,
+                Condition: null, Operation: null, Group: null, Body: null, Otherwise: null, Branches.Count: 0,
+                Items: null, Each: null, Mode: null, ResultType: null, Parallel: false, Inputs.Count: 0,
                 Outputs: [{ Name: "result", Value: { Items: [var previous, var operand] } expression }] } ||
                 expression.Kind != (rule.Initial.Kind == "string" ? "string_operation" : "arithmetic") ||
                 expression.Text != rule.Operator || operand.Kind != rule.Initial.Kind ||

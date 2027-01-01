@@ -6,11 +6,11 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed class ContributionWidthTests
 {
     [Theory]
-    [InlineData(8, 512, 500, 4)]
-    [InlineData(16, 512, 500, 8)]
+    [InlineData(8, 512, 500, 8)]
+    [InlineData(16, 512, 500, 16)]
     [InlineData(8, 64, 500, 8)]
     [InlineData(8, 64, 3, 3)]
-    public void GrowthUsesComparableCheckpointsAndKeepsCallHeadroom(int ceiling, int calls, int work, int initial)
+    public void StartsAtLargestAffordableWidthAndKeepsCallHeadroom(int ceiling, int calls, int work, int initial)
     {
         var state = CapturedDecisionExecutionTests.Capture("Return a recorded result.", calls);
         state.Construction = new() { Limits = new() { MaxTasksPerDraft = ceiling },
@@ -29,7 +29,7 @@ public sealed class ContributionWidthTests
             remaining -= n;
             state.ModelCalls++;
         }
-        Assert.True(batches[1] > batches[0]);
+        Assert.Equal((work + ceiling - 1) / ceiling, batches.Count);
         Assert.Contains(ceiling, batches);
         Assert.Equal(work, batches.Sum());
         TestContext.Current.TestOutputHelper!.WriteLine($"WIDTH tasks={work} cap={ceiling} fixed={(work + ceiling - 1) / ceiling} adaptive={batches.Count} sizes={string.Join(",", batches.Take(4))}");
@@ -55,5 +55,89 @@ public sealed class ContributionWidthTests
         state.RequestMeasurements[0].Result = "output_limit";
         state.RequestMeasurements[0].BlockId = "elsewhere";
         Assert.Equal(6, PlanningCompactConstruction.DraftWidth(state, 6, 250));
+    }
+
+    [Fact]
+    public void EarlierHalfWidthRampCostsAnExtraDraft()
+    {
+        var widths = new List<int>();
+        for (var left = 500; left > 0; left -= widths[^1])
+            widths.Add(Math.Min(left, widths.Count == 0 ? 4 : Math.Min(8, widths[^1] + widths[^1] / 2)));
+        Assert.Equal([4, 6, 8], widths.Take(3));
+        Assert.Equal(64, widths.Count);
+        Assert.Equal(63, (500 + 7) / 8);
+    }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(100)]
+    [InlineData(500)]
+    public void CompareIrregularListsWithinCapturedCapacity(int count)
+    {
+        // Only this sizing experiment can propose 64. No host configuration changes.
+        var values = Enumerable.Range(1, count).Select(i => new
+        {
+            op = i % 3 == 0 ? "subtract" : "add",
+            operand = (i * 193 + i * i) % 709 - 19
+        }).ToArray();
+        foreach (var cap in new[] { 8, 16, 32, 64 })
+        foreach (var adaptive in new[] { false, true })
+        {
+            var state = CapturedDecisionExecutionTests.Capture("Record each listed operation.");
+            state.Construction = new() { Limits = new() { MaxTasksPerDraft = cap },
+                Compact = new() { CurrentBlockId = "b", Blocks = [new() { Id = "b", ExactSteps = count }] } };
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var position = 0;
+            var drafts = 0;
+            var restores = 0;
+            var errors = 0;
+            var observed = new List<int>();
+            while (position < count)
+            {
+                var width = adaptive ? PlanningCompactConstruction.DraftWidth(state, count - position) : Math.Min(cap, count - position);
+                var group = values.Skip(position).Take(width).ToArray();
+                var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(group).Length;
+                drafts++;
+                state.ModelCalls++;
+                if (bytes > 3 * (state.Construction.Limits.DraftOutputTokens - PlanningConstructionPhasePolicies.ListOverhead))
+                {
+                    errors++;
+                    break;
+                }
+                (state.RequestMeasurements ??= []).Add(new() { BlockId = "b", Phase = PlanningConstruction.DraftPurpose,
+                    Admission = "admitted", OutputTokens = (bytes + 2) / 3, Result = "complete" });
+                state.Construction.Checkpoints.Add(new() { Step = new() { BlockId = "b", Kind = "value" },
+                    TaskIds = Enumerable.Range(position, width).Select(i => $"v{i}").ToList() });
+                foreach (var step in group)
+                    observed.Add(observed.LastOrDefault() + (step.op == "add" ? step.operand : -step.operand));
+                position += width;
+                if (drafts == 1)
+                {
+                    state = PlannerFixture.Clone(state);
+                    Assert.Equal(position, state.Construction!.Checkpoints.Sum(c => c.TaskIds.Count));
+                    restores++;
+                }
+            }
+            timer.Stop();
+            Assert.Equal(0, errors);
+            Assert.Equal(count, observed.Count);
+            Assert.Equal(values.Sum(v => v.op == "add" ? v.operand : -v.operand), observed[^1]);
+            var pages = 1 + (count - 1) / PlanningBusinessProjection.RecordedPageSize;
+            Assert.Equal((count + cap - 1) / cap, drafts);
+            TestContext.Current.TestOutputHelper!.WriteLine($"IRREGULAR {count} {cap} {adaptive} {drafts} {pages} {errors} {restores} {timer.Elapsed.Ticks}");
+        }
+    }
+
+    [Fact]
+    public void EstimatedOutputAndRecentFailuresConstrainGrowth()
+    {
+        var state = CapturedDecisionExecutionTests.Capture("Bind the next sequence.");
+        state.Construction = new() { Compact = new() { CurrentBlockId = "b", Blocks = [new() { Id = "b" }] },
+            Checkpoints = [new() { Step = new() { Kind = "value", BlockId = "b" }, TaskIds = ["x","y","z","w"] }] };
+        state.RequestMeasurements = [new() { BlockId = "b", Phase = PlanningConstruction.DraftPurpose, Result = "output_limit" },
+            new() { BlockId = "b", Phase = PlanningConstruction.DraftPurpose, Result = "complete", OutputTokens = 500 }];
+        Assert.Equal(4, PlanningCompactConstruction.DraftWidth(state, 20));
+        state.RequestMeasurements[^1].OutputTokens = 8192;
+        Assert.InRange(PlanningCompactConstruction.DraftWidth(state, 20), 1, 3);
     }
 }

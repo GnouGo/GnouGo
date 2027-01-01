@@ -14,10 +14,11 @@ public sealed class StaticRepetitionTests
     [InlineData(500, 1, false)]
     [InlineData(500, 1, false, true)]
     [InlineData(35, 7, false)]
+    [InlineData(21, 2, false, false, "subtract")]
     [InlineData(17, 0, true)]
-    public async Task OneExplicitRuleSurvivesRestoreAndEveryIntermediateResultIsRecorded(int count, int start, bool text, bool explicitList = false)
+    public async Task OneExplicitRuleSurvivesRestoreAndEveryIntermediateResultIsRecorded(int count, int start, bool text, bool explicitList = false, string op = "add")
     {
-        var quote = text ? "Append the literal Z at every position" : $"Add the current index at every position starting at {start}";
+        var quote = text ? "Append the literal Z at every position" : $"{op} the current index at every position starting at {start}";
         var prompt = $"Start with {(text ? "root" : "3")}. Record exactly {count} distinct tasks. {quote}. Return balance.";
         var state = CapturedDecisionExecutionTests.Capture(prompt);
         var runtime = new TestRuntime { SnapshotCheckpoints = false };
@@ -57,7 +58,7 @@ public sealed class StaticRepetitionTests
                 var rule = new JsonObject
                 {
                     ["source"] = quote, ["count"] = count, ["firstIndex"] = start,
-                    ["op"] = text ? "concat" : "add",
+                    ["op"] = text ? "concat" : op,
                     ["operand"] = text ? new JsonObject { ["kind"] = "string", ["text"] = "Z" } : new JsonObject { ["kind"] = "index" }
                 };
                 var answer = new JsonObject { ["step"] = new JsonObject { ["kind"] = "repeat",
@@ -124,7 +125,7 @@ public sealed class StaticRepetitionTests
         Assert.True(restored);
         Assert.True(state.Status == PlanningStatus.FinalReview, string.Join(",", state.Diagnostics.Select(d => d.Code)));
         Assert.True(reviews > 0);
-        if (!explicitList) Assert.True(reviews >= (count + PlanningBusinessProjection.RulePageSize - 1) / PlanningBusinessProjection.RulePageSize);
+        if (!explicitList) Assert.Equal(1, reviews);
         if (explicitList) Assert.True(drafts > 1);
         else Assert.Equal(1, drafts);
         var tasks = state.Plan!.Root.Tasks;
@@ -150,7 +151,7 @@ public sealed class StaticRepetitionTests
             Assert.Equal($"value_{i + 1}", tasks[i].Id);
             var expression = Assert.Single(tasks[i].Outputs).Value;
             if (i > 0) Assert.Equal(tasks[i - 1].Id, expression.Items[0].Source);
-            total += start + i;
+            total += op == "subtract" ? -(start + i) : start + i;
             Assert.Equal(text ? "root" + new string('Z', i + 1) : total.ToString(System.Globalization.CultureInfo.InvariantCulture), results[i]);
         }
     }
@@ -158,7 +159,18 @@ public sealed class StaticRepetitionTests
     private static void CheckException(PlanningSession state, int count)
     {
         var lastRule = state.Construction!.Checkpoints[^1].Step!.RecordedRule!;
+        Assert.True(PlanningCompactConstruction.CoversUniformRule(state, state.Plan!));
+        var corrupt = PlannerFixture.Clone(state);
+        corrupt.Construction!.Checkpoints[0].Fragment["tasks"]![0]!["objective"] = "changed";
+        Assert.False(HybridWorkflowPlanner.ConstructionArtifactReviewValid(corrupt));
+        Assert.False(PlanningCompactConstruction.MatchesRule(state, state.Plan!, lastRule with { Count = count - 1 }));
         var changed = PlanningConstruction.Clone(state.Plan!);
+        changed.Root.Tasks[count / 2].Outputs[0].Value.Text = "divide";
+        Assert.False(PlanningCompactConstruction.CoversUniformRule(state, changed));
+        changed = PlanningConstruction.Clone(state.Plan!);
+        changed.Root.Tasks[count / 2].Outputs[0].Value.Items[0].Source = changed.Root.Tasks[0].Id;
+        Assert.False(PlanningCompactConstruction.CoversUniformRule(state, changed));
+        changed = PlanningConstruction.Clone(state.Plan!);
         changed.Root.Tasks[count / 2].Outputs[0].Value.Items[1] = new() { Kind = "string", Text = "exception" };
         Assert.False(PlanningCompactConstruction.MatchesRule(state, changed, lastRule));
     }

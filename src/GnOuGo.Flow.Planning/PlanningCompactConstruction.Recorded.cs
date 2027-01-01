@@ -33,31 +33,43 @@ internal static partial class PlanningCompactConstruction
         var maximum = Math.Min(useful, construction.Limits.MaxTasksPerDraft);
         var recorded = contractBytes == 0;
         var phase = PlanningConstructionInputPolicy.ForPresentation(state.Request, PlanningConstruction.DraftPurpose);
-        var perItem = PlanningConstructionPhasePolicies.RecordedItemAllowance;
-        var width = Math.Clamp((phase.OutputTokens - PlanningConstructionPhasePolicies.ListOverhead) / perItem, 1, maximum);
-        if (!recorded)
-        {
-            // Reserve the non-contract portion for the actual bindings and guidance.
-            // Admission still measures the entire request, including the schema.
-            var room = Math.Max(phase.TargetInputTokens / 2, phase.MaxInputTokens - phase.TargetInputTokens);
-            while (width > 1 && ModelRequestAdmission.EstimateTokens((long)width * contractBytes) > room) width--;
-        }
         var previous = construction.Checkpoints.LastOrDefault();
         var comparable = previous is { InvalidatedTaskIds.Count: 0, TaskIds.Count: > 0, Step: { } step } &&
             step.BlockId == block.Id && step.Kind == (recorded ? "value" : "operation") ? previous.TaskIds.Count : 0;
-        var receipt = state.RequestMeasurements?.LastOrDefault(r => r.BlockId == block.Id && r.Phase == PlanningConstruction.DraftPurpose);
-        if (receipt?.Result is "output_limit" or "output_stalled" or "output_allowance_exceeded" ||
-            receipt is { Admission: "rejected_before_dispatch", InputLimit: > 0 } && receipt.EstimatedInputTokens > receipt.InputLimit)
-            return Math.Clamp((comparable > 0 ? comparable : width) / 2, 1, width);
-        if (comparable > 0 && receipt?.OutputTokens is > 0 and var output)
-            width = Math.Min(width, (int)Math.Clamp(phase.OutputTokens * (long)comparable / output, 1, maximum));
-        var proposed = comparable > 0 ? comparable + Math.Max(1, comparable / 2) :
-            useful > maximum ? (maximum + 1) / 2 : maximum;
-        var reviews = 1L + (Math.Max(useful, block.ExactSteps ?? 0) - 1L) / PlanningBusinessProjection.MaximumReviewPageSize;
+        var receipts = (state.RequestMeasurements ?? []).Where(r => r.BlockId == block.Id &&
+            r.Phase == PlanningConstruction.DraftPurpose && (r.Admission != "prepared" || r.Result is not null || r.OutputTokens is not null)).TakeLast(3).ToArray();
+        var last = receipts.LastOrDefault();
+        const int overhead = PlanningConstructionPhasePolicies.ListOverhead;
+        long cost = PlanningConstructionPhasePolicies.RecordedItemAllowance;
+        if (comparable > 0 && last?.OutputTokens is > 0 and var output)
+        {
+            // Include the emitted expression complexity, with headroom for changed bindings.
+            cost = Math.Max(cost, (output + comparable - 1) / comparable);
+        }
+        var width = (int)Math.Clamp((phase.OutputTokens - overhead) / cost, 1, maximum);
+        if (!recorded)
+        {
+            var fixedCost = last is { EstimatedInputTokens: > 0 } && comparable > 0
+                ? Math.Max(0, last.EstimatedInputTokens - ModelRequestAdmission.EstimateTokens((long)comparable * contractBytes))
+                : Math.Min(phase.TargetInputTokens, phase.MaxInputTokens / 2);
+            var room = phase.MaxInputTokens - fixedCost;
+            while (width > 1 && ModelRequestAdmission.EstimateTokens((long)width * contractBytes) > room) width--;
+        }
+        var page = recorded ? PlanningBusinessProjection.RecordedPageSize : PlanningBusinessProjection.MaximumReviewPageSize;
+        var reviews = 1L + (Math.Max(useful, block.ExactSteps ?? 0) - 1L) / page;
         var available = Math.Min(construction.Limits.MaxCheckpoints - construction.Checkpoints.Count,
             PlanningModelCalls.RemainingCalls(state) - reviews - (PlanningModelCalls.HasRepairCapacity(state) ? 1 : 0));
         var minimum = available <= 0 ? maximum : 1 + (useful - 1) / available;
-        return (int)Math.Min(width, Math.Max(minimum, proposed));
+        // Start at the largest fitting offer. After a capacity failure, reduce once,
+        // hold through the next two successful drafts, then grow cautiously.
+        static bool Capacity(PlanningRequestMeasurement r) =>
+            r.Result is "output_limit" or "output_stalled" or "output_allowance_exceeded" ||
+            r is { Admission: "rejected_before_dispatch", InputLimit: > 0 } && r.EstimatedInputTokens > r.InputLimit;
+        if (last is not null && Capacity(last))
+            return Math.Clamp((comparable > 0 ? comparable : width) / 2, 1, width);
+        if (comparable == 0) return width;
+        var next = receipts.Any(Capacity) ? comparable : comparable + Math.Max(1, comparable / 2);
+        return (int)Math.Min(width, Math.Max(minimum, next));
     }
 
     internal static LLMRequest? RecordedContribution(PlanningSession state, PlanningConstructionBlock block, int limit)
@@ -97,11 +109,11 @@ internal static partial class PlanningCompactConstruction
         if (remaining is <= 0) return null;
         // Once a recorded contribution is selected the declared number of
         // tasks is binding. Even a different fragment cannot exceed a hard
-        // recursive task limit. Use the widest legal global review page.
+        // recursive task limit. Explicit lists use recorded-value pages.
         if (repair is null && last is not null && PlanningOptimizationThresholds.Maximum(state, maximum) is { } perDraft)
         {
             var drafts = 1L + (remaining - 1L) / perDraft;
-            var reviews = 1L + (block.ExactSteps.Value - 1L) / PlanningBusinessProjection.MaximumReviewPageSize;
+            var reviews = 1L + (block.ExactSteps.Value - 1L) / PlanningBusinessProjection.RecordedPageSize;
             if (!PlanningModelCalls.HasCallCapacity(state, drafts + reviews))
                 throw new WorkflowRuntimeException("CONSTRUCTION_REVIEW_ALLOWANCE",
                     $"The declared {block.ExactSteps} operations need at least {drafts} more contributions and {reviews} review calls. The remaining call allowance is insufficient.");

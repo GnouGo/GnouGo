@@ -23,6 +23,8 @@ internal static partial class PlanningCompactConstruction
                 row["purpose"]?.ToString() == PlanningConstruction.GlobalPurpose &&
                 row["candidateHash"]?.ToString() == candidate.Hash)?["context"]?["verification"] is JsonObject window)
             remaining = window["total"]!.GetValue<int>() - window["end"]!.GetValue<int>();
+        if (candidate is { Extension.Complete: true } && state.Construction?.Compact?.CurrentStep?.RecordedRule is not null &&
+            state.Construction.Evidence is not { Count: > 0 } && PlanningCompactConstruction.CoversUniformRule(state, candidate.Plan)) return 1;
         var global = 1 + Math.Max(0, remaining - 1) / PlanningBusinessProjection.ReviewPageSize(state);
         return candidate is { Extension.Complete: false, BusinessReviewed: false } &&
             HybridWorkflowPlanner.NeedsBusinessReview(state, candidate) ? global + 1 : global;
