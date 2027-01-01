@@ -24,6 +24,26 @@ public sealed partial class HybridWorkflowPlanner
             if (!advisoryOptimization) reason["maxLength"] = 768;
             return reason;
         }
+        JsonObject Citation()
+        {
+            // Give exact alternatives when typography is easily lost during
+            // transcription. Each choice is still checked against the original.
+            if (SingleOriginal(context) is not { Length: > 0 and <= 768 } text ||
+                !text.Any(c => c > 127 && char.IsPunctuation(c))) return Reason();
+            var parts = new List<string>();
+            var start = 0;
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (text[i] is not ('.' or '!' or '?' or '\n') ||
+                    i + 1 < text.Length && !char.IsWhiteSpace(text[i + 1]) && text[i] != '\n') continue;
+                parts.Add(text[start..(i + 1)].Trim());
+                start = i + 1;
+            }
+            parts.Add(text[start..].Trim());
+            parts.Add(text);
+            var menu = parts.Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+            return menu.Length is > 0 and <= 16 ? PlanningSchemas.Enum(menu) : Reason();
+        }
         // Compare facts before selecting a verdict on recorded sequences
         // and linked reads. Every verdict retains its reason and domains.
         JsonObject Verdict(string name, params (string, JsonObject)[] fields) =>
@@ -36,15 +56,15 @@ public sealed partial class HybridWorkflowPlanner
         {
             var expected = PlanningSchemas.Array(PlanningBindingSchemas.TextAffixes(), count, count);
             accept = context["readFlow"]?["quoteRequired"]?.GetValue<bool>() == true
-                ? Verdict("ok", ("quote", Reason()), ("expected", expected))
+                ? Verdict("ok", ("quote", Citation()), ("expected", expected))
                 : Verdict("ok", ("expected", expected));
         }
         var decisions = new JsonArray();
         if (context["independent"]?["conflicts"] is not JsonArray { Count: > 0 } &&
             context["sourceExpectation"]?["conflicts"] is not JsonArray { Count: > 0 }) decisions.Add((JsonNode)accept);
         else if (SingleOriginal(context) is not null && context["challengeUsed"] is null &&
-            (context["independent"]?["conflicts"] is not JsonArray { Count: > 0 } || context["independent"]?["interpretationsDiffer"] is not null))
-            decisions.Add((JsonNode)Verdict("challenge", ("quote", Reason())));
+            (context["independent"]?["conflicts"] is not JsonArray { Count: > 0 } || context["independent"]?["first"] is not null))
+            decisions.Add((JsonNode)Verdict("challenge", ("quote", Citation())));
         var (obligations, targets) = BusinessFindingDomains(context);
         if (obligations.Length > 0 && targets.Length > 0)
             decisions.Add((JsonNode)Verdict("needs_change",

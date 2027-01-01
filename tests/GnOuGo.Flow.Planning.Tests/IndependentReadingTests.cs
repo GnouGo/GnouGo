@@ -100,6 +100,23 @@ public sealed class IndependentReadingTests
     }
 
     [Fact]
+    public void ReconsiderationUsesFullMeaningsWithoutExposingEitherInterpretation()
+    {
+        var state = Fixture(Original);
+        var compact = state.Construction!.Compact!;
+        compact.Reading = new(null, new("hidden", "private_key", "private_read", []), [], []);
+        var request = PlanningCompactConstruction.IndependentRequest(state)!;
+        Assert.DoesNotContain("private", request.Prompt);
+        var answer = JsonNode.Parse("""
+            {"readingV2":{"chain":{"key":"BX","first":"Current pier of a ferry","then":[{"meaning":"Supervisor for a pier reference","prefix":"+","suffix":""}],"output":"chief"}}}
+            """)!;
+        Assert.Empty(PlanningContractValidation.ValidateInstance(answer, request.StructuredOutputSchema!));
+        PlanningCompactConstruction.AcceptReading(state, request, answer["readingV2"]!.AsObject());
+        Assert.Equal(["d1", "d3"], compact.Reading.Origins.Select(o => o.Operation));
+        Assert.Null(PlanningCompactConstruction.IndependentRequest(PlannerFixture.Clone(state)));
+    }
+
+    [Fact]
     public void PreviouslyIssuedPositionBasedCitationsRetainTheirMeaning()
     {
         var state = Fixture(Original);
