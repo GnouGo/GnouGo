@@ -146,7 +146,7 @@ internal static partial class PlanningCompactConstruction
             if (listed)
             {
                 context["listedCount"] = remaining;
-                alternatives.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("contribute")),
+                alternatives.Insert(0, (JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("applyList")),
                     ("sourceOrder", PlanningSchemas.Enum("left_to_right")), ("initial", PlanningSchemas.Type("number"))));
             }
             if (repeat)
@@ -190,8 +190,8 @@ internal static partial class PlanningCompactConstruction
             "Replace only the rejected tentative recorded fragment. Correct the diagnosed behavior. Preserve all accepted tasks. Use reselectStep if this requires a different implementation.";
         if (listed)
         {
-            guidance = "For an exact ordered fold over the entire operator list choose sourceOrder left_to_right and supply the initial number. Each symbol applies its own arithmetic operator to the running result and the following unsigned operand. The host records a distinct task per item in checked fragments. Use this only if every listed expression applies exactly once in order. Choose navigate if neither contribution applies.";
-            extent = $"Only for a different mapping, supply operations for the first {batch} positions.";
+            guidance = "Choose step.kind applyList to perform the listed operations one after another in sourceOrder left_to_right. Supply the initial number only. Each symbol applies its own arithmetic operator to the running result and the following unsigned operand. The host records a distinct task per item in checked fragments. Use this only if every listed expression applies exactly once in order. Choose navigate if neither contribution applies.";
+            extent = $"Only for a different mapping, choose contribute and supply operations for the first {batch} positions.";
         }
         if (repeat)
         {

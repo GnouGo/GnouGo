@@ -288,7 +288,7 @@ public sealed partial class HybridWorkflowPlanner
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
             PlanningCompactConstruction.RecordPresentedOperations(state, request.Prompt);
         var compact = PlanningCompactConstruction.State(state);
-        var direct = (response["step"] ?? response["binding"])?["kind"]?.ToString() is "contribute" or "repeat";
+        var direct = (response["step"] ?? response["binding"])?["kind"]?.ToString() is "contribute" or "repeat" or "applyList";
         var hash = PlanningProgress.AssessAttempt(state, direct ? dispatch : purpose, response, completedCall!.Id,
             prefix: direct ? "strategy:" : "", suffix: descriptionReadKey);
         if (direct) state.Construction!.LastProposalHash = hash;
@@ -503,7 +503,7 @@ public sealed partial class HybridWorkflowPlanner
         LLMRequest request, JsonNode? action, CancellationToken ct)
     {
         if (action?["kind"]?.ToString() == "navigate") return true;
-        if (action?["kind"]?.ToString() is not ("contribute" or "repeat")) return false;
+        if (action?["kind"]?.ToString() is not ("contribute" or "repeat" or "applyList")) return false;
         var probe = PlanningCompactConstruction.CloneTransitionState(state);
         var (step, proposal) = PlanningCompactConstruction.ReadContribution(probe, request, action);
         await CommitContributionAsync(state, probe, runtime, step, proposal, ct);

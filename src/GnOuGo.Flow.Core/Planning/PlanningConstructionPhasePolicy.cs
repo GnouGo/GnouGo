@@ -124,6 +124,9 @@ public static class PlanningConstructionPhasePolicies
                 .Select(c => ResolveField(c)?["properties"]).OfType<JsonObject>().FirstOrDefault();
         }
         var step = Branch("step");
+        if (step?["sourceOrder"] is not null && fields["step"]?["anyOf"] is JsonArray alternatives)
+            step = alternatives.Select(option => ResolveField(option)?["properties"]).OfType<JsonObject>()
+                .FirstOrDefault(option => option["operations"] is not null);
         var extension = Branch("extension");
         var bound = step?["returnValue"] is not null ? 512 :
             ResolveField((step ?? extension)?["operations"])?["maxItems"] is JsonValue count && count.TryGetValue<int>(out var n) &&

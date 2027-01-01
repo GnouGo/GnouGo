@@ -44,7 +44,7 @@ public sealed class ListedOperationTests
             {
                 drafts++;
                 response = JsonNode.Parse("""
-                    {"step":{"kind":"contribute","initial":7,"sourceOrder":"left_to_right"}}
+                    {"step":{"kind":"applyList","initial":7,"sourceOrder":"left_to_right"}}
                     """)!.AsObject();
             }
             else
