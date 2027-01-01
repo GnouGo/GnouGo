@@ -40,7 +40,8 @@ internal static class PlanningSchemas
     {
         var definitions = new JsonObject
         {
-            ["id"] = Identity(), ["goal"] = Nonblank(),
+            // Preserve the semantic definition used to fingerprint issued repair authority.
+            ["id"] = Identity(), ["goal"] = new JsonObject { ["type"] = "string", ["pattern"] = @"\S" },
             ["identities"] = Array(Identity()),
             ["value"] = new JsonObject { ["anyOf"] = new JsonArray(
                 Object(("kind", Enum("null"))), Object(("kind", Enum("string")), ("text", String())),
@@ -321,7 +322,9 @@ internal static class PlanningSchemas
 
     private static JsonObject Described(JsonObject schema, string description) { schema["description"] = description; return schema; }
     private static JsonObject Identity() => new() { ["type"] = "string", ["pattern"] = TaskPlanCompiler.IdentityPattern };
-    internal static JsonObject Nonblank() => new() { ["type"] = "string", ["pattern"] = @"\S" };
+    // Make the entire string explicit. A grammar that consumes the pattern as
+    // a full match must still allow multi-character names and questions.
+    internal static JsonObject Nonblank() => new() { ["type"] = "string", ["pattern"] = @"^\s*\S(.|\n)*$" };
     internal static JsonObject Integer(int minimum, int maximum) => new() { ["type"] = "integer", ["minimum"] = minimum, ["maximum"] = maximum };
     internal static JsonObject String() => Type("string");
     internal static JsonObject Type(string type) => new() { ["type"] = type };

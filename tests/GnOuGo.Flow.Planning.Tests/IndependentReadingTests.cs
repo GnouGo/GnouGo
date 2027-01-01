@@ -100,6 +100,19 @@ public sealed class IndependentReadingTests
         Assert.Throws<PlanningConflictException>(() => PlanningSourceFragments.Select(page, issued, Range(3, 3)));
     }
 
+    [Theory]
+    [InlineData("  ", false)]
+    [InlineData("", false)]
+    [InlineData("\n  May I use Île de Ré?\n", true)]
+    [InlineData("AB12", true)]
+    public void FullMatchAndSubstringValidatorsAgreeOnNonblankText(string value, bool expected)
+    {
+        var schema = PlanningSchemas.Nonblank();
+        var pattern = schema["pattern"]!.ToString();
+        Assert.Equal(expected, System.Text.RegularExpressions.Regex.IsMatch(value, pattern));
+        Assert.Equal(expected, System.Text.RegularExpressions.Regex.IsMatch(value, @"\A(?:" + pattern + @")\z"));
+    }
+
     // Optional private export/replay. This test never contacts a model. Both
     // policies reuse identical receipts and differ only in which inputs trigger a read.
     [Theory]
