@@ -23,6 +23,29 @@ internal static class PlanningSourceFragments
             (JsonNode)new JsonArray(i + 1, v!.DeepClone())).ToArray())
     };
 
+    // A unique quote is a short reference. Repeated text needs an explicit
+    // occurrence in this issued source. Positions are ordinal UTF-16 offsets.
+    internal static (string Text, int From, int Through) Occurrence(PlanningConstructionSource page, JsonObject issued, JsonNode reference)
+    {
+        Verify(page, issued);
+        var quote = reference is JsonObject ? reference["quote"]?.GetValue<string>() : reference.GetValue<string>();
+        var ordinal = reference is JsonObject ? reference["occurrence"]?.GetValue<int>() : null;
+        if (!string.IsNullOrEmpty(quote) && ordinal is not <= 0 &&
+            (reference is not JsonObject obj || obj.Count == 2 && ordinal is not null))
+        {
+            var start = -1;
+            for (var n = 0; n < (ordinal ?? 1); n++)
+            {
+                start = page.Text.IndexOf(quote, start + 1, StringComparison.Ordinal);
+                if (start < 0) break;
+            }
+            if (start >= 0 && (ordinal is not null || page.Text.IndexOf(quote, start + 1, StringComparison.Ordinal) < 0))
+                return (page.Text.Substring(start, quote.Length), start + 1, start + quote.Length);
+        }
+        throw new PlanningResponseException([new("CONSTRUCTION_SOURCE_COVERAGE", "/source",
+            "Cite a unique original value or give its one-based occurrence.")]);
+    }
+
     internal static JsonObject Range(int count) => PlanningSchemas.Object(
         ("from", PlanningSchemas.Integer(1, count)), ("through", PlanningSchemas.Integer(1, count)));
 

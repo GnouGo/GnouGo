@@ -57,15 +57,11 @@ public sealed class IndependentReadingTests
         var issued = PlanningCompactConstruction.IndependentRequest(state)!;
         Assert.DoesNotContain("private_primary", issued.Prompt);
         Assert.DoesNotContain("secret_candidate", issued.Prompt);
-        var page = PlanningRepairPatch.RequestContext(issued)["sourcePage"]!;
-        int Row(string text) => page["fragmentsV1"]!.AsArray().Single(r => r![1]!.ToString() == text)![0]!.GetValue<int>();
-        var answer = System.Text.Json.JsonSerializer.SerializeToNode(new { readingV1 = new
-        {
-            chain = new { key = new { from = Row("BX"), through = Row("BX") }, first = 1,
-                then = new[] { new { meaning = 3, prefix = new { from = Row("+"), through = Row("+") }, suffix = "" } }, output = "chief" }
-        } })!;
+        var answer = JsonNode.Parse("""
+            {"readingV2":{"chain":{"key":"BX","reads":["m1","m3"],"format":[{"beforeRead":2,"side":"prefix","literal":"+"}],"output":"chief"}}}
+            """)!;
         Assert.Empty(PlanningContractValidation.ValidateInstance(answer, issued.StructuredOutputSchema!));
-        PlanningCompactConstruction.AcceptReading(state, issued, answer["readingV1"]!.AsObject());
+        PlanningCompactConstruction.AcceptReading(state, issued, answer["readingV2"]!.AsObject());
         var clone = PlannerFixture.Clone(state);
         Assert.Null(PlanningCompactConstruction.IndependentRequest(clone));
         var reading = clone.Construction!.Compact!.Reading!;
@@ -96,6 +92,10 @@ public sealed class IndependentReadingTests
             changed[field] = "other";
             Assert.Throws<PlanningConflictException>(() => PlanningSourceFragments.Select(page, changed, Range(1, 1)));
         }
+        Assert.Throws<PlanningResponseException>(() => PlanningSourceFragments.Occurrence(page, issued, JsonValue.Create("BX")!));
+        var selected = PlanningSourceFragments.Occurrence(page, issued, new JsonObject { ["quote"] = "BX", ["occurrence"] = 2 });
+        Assert.Equal(9, selected.From);
+        Assert.Equal("BX", selected.Text);
         rows[5]![0] = 3;
         Assert.Throws<PlanningConflictException>(() => PlanningSourceFragments.Select(page, issued, Range(3, 3)));
     }
@@ -142,7 +142,7 @@ public sealed class IndependentReadingTests
             var result = "unusable";
             var restored = PlannerFixture.Clone(state);
             if (PlanningContractValidation.ValidateInstance(answer, wire.StructuredOutputSchema!).Count == 0 &&
-                answer["readingV1"] is JsonObject reading && reading["clarifications"] is null)
+                answer["readingV2"] is JsonObject reading && reading["clarifications"] is null)
             {
                 try
                 {

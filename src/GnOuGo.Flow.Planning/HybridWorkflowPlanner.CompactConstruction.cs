@@ -43,20 +43,20 @@ public sealed partial class HybridWorkflowPlanner
             {
                 var response = await PlanningModelCalls.CallAsync(state, runtime, state.Phase, reading.Prompt,
                     reading.StructuredOutputSchema!.AsObject(), ct, construction.Limits.DraftOutputTokens, correction);
-                if (response["readingV1"]?["clarifications"] is JsonArray questions)
+                if (response["readingV2"]?["clarifications"] is JsonArray questions)
                 {
                     var parsed = questions.Deserialize(PlanningJsonContext.Default.ListPlanningQuestion)!;
                     PlanningClarifications.Suspend(state, parsed);
                     state.PendingQuestions = parsed;
                     state.Status = PlanningStatus.Clarification;
                 }
-                else PlanningCompactConstruction.AcceptReading(state, reading, response["readingV1"]!.AsObject());
+                else PlanningCompactConstruction.AcceptReading(state, reading, response["readingV2"]!.AsObject());
                 state.Diagnostics.RemoveAll(d => d.Code == "INDEPENDENT_REFERENCE_INVALID");
             }
             catch (PlanningResponseException)
             {
                 // Retry against the same source-only evidence, never a candidate or prior interpretation.
-                PlanningConstruction.Fail("INDEPENDENT_REFERENCE_INVALID", "/readingV1", "Select exact, unambiguous original occurrences and issued meanings.");
+                PlanningConstruction.Fail("INDEPENDENT_REFERENCE_INVALID", "/readingV2", "Select exact, unambiguous original occurrences and issued meanings.");
             }
             return;
         }
