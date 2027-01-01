@@ -76,7 +76,12 @@ internal static partial class PlanningCompactConstruction
             }
             else
             {
-                fields.Add((id, PlanningBindingSchemas.OrderedText(ReferenceBranches([.. sources]), 1)));
+                // Every linked argument already requires the immediate
+                // predecessor. Offer it explicitly even when the argument
+                // can also combine several distinct earlier observations.
+                contracts[^1]!["observation"] = new JsonObject { ["source"] = sources[^1].Source, ["port"] = sources[^1].Port };
+                fields.Add((id, new JsonObject { ["anyOf"] = new JsonArray(PlanningBindingSchemas.TextAffixes(),
+                    PlanningBindingSchemas.OrderedText(ReferenceBranches([.. sources]), 1)) }));
             }
             sources.Add(new("output", id, output.Name));
         }
@@ -148,7 +153,7 @@ internal static partial class PlanningCompactConstruction
             else
             {
                 List<TaskValue> items;
-                if (row["observation"] is JsonObject observation)
+                if (row["observation"] is JsonObject observation && value is not JsonArray)
                 {
                     var source = fragment.Tasks[^1].Id;
                     var port = contracts[index - 1]!["output"]!.ToString();

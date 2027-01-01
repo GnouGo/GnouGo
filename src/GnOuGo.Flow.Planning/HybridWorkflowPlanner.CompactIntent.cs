@@ -87,7 +87,11 @@ public sealed partial class HybridWorkflowPlanner
             foreach (var field in new[] { "inputs", "outputs" })
                 foreach (var item in simple[field]!.AsArray())
                 {
-                    item!["type"] = new JsonObject { ["kind"] = item["type"]!.ToString(), ["nullable"] = false };
+                    var kind = item!["type"]!.ToString();
+                    item["type"] = kind.EndsWith("[]", StringComparison.Ordinal)
+                        ? new JsonObject { ["kind"] = "array", ["nullable"] = false,
+                            ["items"] = new JsonObject { ["kind"] = kind[..^2], ["nullable"] = false } }
+                        : new JsonObject { ["kind"] = kind, ["nullable"] = false };
                     item["required"] = true;
                 }
             simple["block"] = new JsonObject

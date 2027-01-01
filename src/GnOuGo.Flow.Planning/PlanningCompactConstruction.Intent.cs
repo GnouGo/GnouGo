@@ -63,8 +63,9 @@ internal static partial class PlanningCompactConstruction
 
     private static LLMRequest SimpleIntent(JsonObject context, (string Id, int Count, string Literal, int Row)[] sources, bool hasTools, bool offerReads)
     {
-        JsonObject Scalars() => PlanningSchemas.Array(PlanningSchemas.Object(("name", Text(96)),
-            ("type", PlanningSchemas.Enum("integer", "number", "boolean", "string"))), 0, 16);
+        JsonObject Ports() => PlanningSchemas.Array(PlanningSchemas.Object(("name", Text(96)),
+            ("type", hasTools ? PlanningSchemas.Enum("integer", "number", "boolean", "string", "integer[]", "number[]", "boolean[]", "string[]") :
+                PlanningSchemas.Enum("integer", "number", "boolean", "string"))), 0, 16);
         // A unique literal already identifies its occurrence in the issued
         // original. Only repeated numbers need explicit fragment addresses.
         var numbered = context["sources"]![0]![PlanningSourceFragments.Field] is not null;
@@ -74,7 +75,7 @@ internal static partial class PlanningCompactConstruction
             // With a single anchor the only decision is its meaning. Avoid
             // asking the model to echo the sole integer as a task count.
             context["sources"]![0]!["singleNumber"] = single.Literal;
-            block = PlanningSchemas.Object(("outputs", Scalars()), ("numberRole", PlanningSchemas.Enum(
+            block = PlanningSchemas.Object(("outputs", Ports()), ("numberRole", PlanningSchemas.Enum(
                 "identifier", "quantity", "limit", "value", "position", "iterations", "distinct_recorded_tasks")));
         }
         else
@@ -86,10 +87,10 @@ internal static partial class PlanningCompactConstruction
                 }) : hasTools ? PlanningSchemas.Type("null") :
                     new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Type("null"), PlanningSchemas.Integer(1, int.MaxValue)) };
             if (numbered) context["sources"]![0]!["countReferences"] = count["anyOf"]![0]!["enum"]!.DeepClone();
-            block = numbered ? PlanningSchemas.Object(("exactStepsFrom", count), ("outputs", Scalars())) :
-                PlanningSchemas.Object(("outputs", Scalars()), ("exactSteps", count));
+            block = numbered ? PlanningSchemas.Object(("exactStepsFrom", count), ("outputs", Ports())) :
+                PlanningSchemas.Object(("outputs", Ports()), ("exactSteps", count));
         }
-        var withInputs = PlanningSchemas.Object(("inputs", Scalars()), ("outputs", Scalars()));
+        var withInputs = PlanningSchemas.Object(("inputs", Ports()), ("outputs", Ports()));
         withInputs["properties"]!["inputs"]!["minItems"] = 1;
         var choices = new JsonArray(PlanningSchemas.Object(("singleBlock", block)),
             PlanningSchemas.Object(("parameterizedBlock", withInputs)),
@@ -106,6 +107,12 @@ internal static partial class PlanningCompactConstruction
         {
             context["listedItems"] = list.Items.Length;
             inputs = "The original contains listedItems individual expressions. If each item must be recorded separately, select numberRole distinct_recorded_tasks. Use iterations only for a runtime loop with no individual task requirement. The list alone imposes no recording requirement. " + inputs;
+        }
+        if (hasTools)
+        {
+            inputs += "Copy each caller return name in its original language. A list of scalar values has an array type such as string[]. Use a parameterizedBlock for required caller arguments, including pairs. ";
+            if (sources.Length > 0)
+                inputs += "Check the noun modified by a number. The lookup subject's number identifies the subject. It does not count the actions that use it. ";
         }
         if (offerReads)
         {

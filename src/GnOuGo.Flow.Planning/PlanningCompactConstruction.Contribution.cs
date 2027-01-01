@@ -651,6 +651,8 @@ internal static partial class PlanningCompactConstruction
             ? "Choose the missing read that takes selectedInputs as arguments, possibly after a transformation. plannedReads lists task IDs per service. The producer has already supplied the selected data. Identify the service providing the next result. For a repeated service explain the different arguments, fresh observation or explicit repetition required by the original in need."
             : maximum > 1 ? "Identify the service providing the requested final result. Trace its input back to a literal in the original. For matching ports, compare the descriptions and choose the observation that satisfies every qualifier in the original. In operationIds list the whole chain in execution order, including the final service. Passing a result unchanged or with added text still requires both reads. For independent chains choose the first chain."
             : "Choose the earliest missing read. Check the required argument of each candidate against the original. A read that needs an unobserved result is premature, even if its output matches the caller's answer.";
+        if (!network && maximum > 2)
+            focus += " Use operation for any length up to the displayed maximum. List the producers before their consumers. Each next service will take the preceding result.";
         if (page["requestedObservations"] is not null)
             focus += " Match the original roles in requestedObservations in order, including all qualifiers. Include each required service once per observation if the chain fits.";
         if (paths.Count != 0) focus += " possibleSources lists compatible alternatives. Prefer available caller inputs or accepted results when they match the requested meaning and freshness. A cycle supplies no data.";
@@ -719,6 +721,13 @@ internal static partial class PlanningCompactConstruction
             {
                 ["source"] = port.Source, ["port"] = port.Port, ["sameInvocationAs"] = repeats.GetValueOrDefault(port.Source!)
             }).ToArray());
+        }
+        if (linked && plan.Root.Tasks.Count > 2)
+        {
+            var consumed = plan.Root.Tasks.SelectMany(TaskPlanCompiler.Values).Where(v => v.Kind == "output")
+                .Select(v => (v.Source, v.Port)).ToHashSet();
+            foreach (var result in page["availableResults"]!.AsArray().OfType<JsonObject>())
+                result["usedByLaterRead"] = consumed.Contains((result["source"]!.ToString(), result["port"]!.ToString()));
         }
         if (ports.Count > 0)
         {
