@@ -314,6 +314,30 @@ remain separate from the fit. Inspect undercounts and maximum errors before
 interpreting medians. Refused requests have no provider counter and cannot
 establish that a larger request would have fit.
 
+In the matched analysis, each deployment's projection includes a
+`refused` section. Only unsent input refusals with a known phase ceiling
+and an in-range projection qualify for `withinPhase`. Missing inputs,
+unknown deployments and out-of-range estimates stay separate. The
+`paddedUndercounts` sensitivity check adds one eighth to the historical
+projection, bounded by the original estimate. Both projections are
+offline observations. Neither changes admission.
+
+A bound deployment may implement `ILocalPlanningTokenCounter` only with
+the exact tokenizer and native renderer. The host passes an isolated copy
+of the complete request before admission. A higher exact count can reject
+the request. The byte estimate and the lower phase limit still apply.
+The optional `localInput` field is separate from native post-dispatch
+`input`. Missing local counts remain blank. Timings in `generationNs`
+and `prefillNs` are native durations. `outputReserve` is the issued
+allowance. Inspect the relay's separate dispatch and refusal journals
+before attributing an unsent call.
+
+The [PR 123 evidence](evidence/planner-convergence/mac-incremental-123/before.md)
+records the ordinary conditions and separate arithmetic profile. The
+reserved bilingual cases live in `LocalReservedWorkflows.json`. Run and
+export them separately with the generic flag. Keep both versions sealed
+until the production candidate is committed.
+
 By default the harness stops at a waiting or terminal state. Business cases always stop there.
 Only metadata discovery and the local host agent-name lookup are available.
 Amazon and SlimFaas use the benchmark's filtered local MCP catalogs. The

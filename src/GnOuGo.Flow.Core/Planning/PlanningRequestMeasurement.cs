@@ -248,6 +248,8 @@ public static class PlanningRequestMeasurements
 
     private static string Component(string key, string phase) => key switch
     {
+        "sourcePage" => "numbered_source",
+        "meanings" when phase == "construction_intent" => "observation_meanings",
         "request" or "continuation" or "originalContext" or "originalDirectory" => "intent",
         "objective" => "objective",
         "instructions" => "instructions",

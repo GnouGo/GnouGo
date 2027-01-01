@@ -161,6 +161,8 @@ internal static partial class PlanningCompactConstruction
                 index = Math.Max(-1, index - 2);
             }
             compact.Sources.AddRange(pages);
+            if (compact.Reading?.SourceHash is not null)
+                compact.Reading = new(null, null, [], []);
 
             long Measure(PlanningConstructionSource probe, IEnumerable<PlanningConstructionSource> prospective)
             {

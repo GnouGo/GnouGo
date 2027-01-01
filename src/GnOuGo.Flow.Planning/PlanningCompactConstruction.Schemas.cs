@@ -77,7 +77,7 @@ internal static partial class PlanningCompactConstruction
             // Exclude computation branches before constructing port bindings.
             if (focused)
                 kinds.RemoveWhere(item => item != kind && item is not ("operation" or "value" or "call"));
-            if (operationsOnly) kinds.IntersectWith(state.Construction.Checkpoints.Count == 0 ? ["operation", "value"] : ["operation"]);
+            if (operationsOnly) kinds.IntersectWith(direct && state.Construction.Checkpoints.Count == 0 ? ["operation", "value"] : ["operation"]);
             else if (kind != "transform" && !(kind == "sequence" && state.Construction.Checkpoints.Count == 0 && step.OperationIds.Count == 0)) kinds.Remove("transform");
             foreach (var domain in new[] { "value", "guard" })
                 if (definitions[domain]?["anyOf"] is JsonArray values)

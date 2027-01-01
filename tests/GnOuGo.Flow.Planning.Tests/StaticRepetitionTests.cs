@@ -76,6 +76,8 @@ public sealed class StaticRepetitionTests
             Assert.Equal(PlanningConstruction.GlobalPurpose, purpose);
             if (explicitList) Assert.DoesNotContain("verifiedRule", request.Prompt);
             else Assert.Contains("verifiedRule", request.Prompt);
+            if (op == "subtract")
+                Assert.Empty(PlanningModelCalls.PromptContext(request.Prompt).Context!["independent"]!["conflicts"]!.AsArray());
             if (request.Prompt.Contains(PlanningBusinessReviewPresentation.RuleRows, StringComparison.Ordinal))
             {
                 var presented = PlanningModelCalls.PromptContext(request.Prompt).Context!;
@@ -106,6 +108,13 @@ public sealed class StaticRepetitionTests
             if (!restored && state.Plan?.Root.Tasks.Count >= 8)
             {
                 state = PlannerFixture.Clone(state);
+                if (op == "subtract")
+                {
+                    var source = state.Construction!.Compact!.Sources.Single(s => s.Kind == "page");
+                    var request = PlanningCompactConstruction.ReadingRequest(state, source, [])!;
+                    var claim = new JsonObject { ["role"] = "count", ["source"] = count.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+                    PlanningCompactConstruction.AcceptReading(state, request, new() { ["claims"] = new JsonArray(claim) });
+                }
                 if (!explicitList)
                 {
                     Assert.NotNull(PlanningCompactConstruction.ContinuingRule(state));

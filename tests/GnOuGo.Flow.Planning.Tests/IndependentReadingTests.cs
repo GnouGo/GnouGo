@@ -25,7 +25,7 @@ public sealed class IndependentReadingTests
 
     private static PlanningSession Fixture(string original)
     {
-        var state = CapturedDecisionExecutionTests.Capture(original);
+        var state = CapturedDecisionExecutionTests.Capture(original, 64, 300);
         state.Catalog = new() { AllowedStepTypes = ["mcp.call"] };
         state.Discovery.Pages.Add(new("directory", null, [.. Directory], null));
         state.Construction!.Compact!.Sources.Add(new() { Id = "request:0", Text = original, Version = PlanningGraphCompiler.Fingerprint(original), Indexed = true });
@@ -72,6 +72,35 @@ public sealed class IndependentReadingTests
         Assert.Equal(change == "sound", HybridWorkflowPlanner.TextExpectationsMatch(context, ok));
         Assert.Equal(change == "sound", PlanningContractValidation.ValidateInstance(ok, HybridWorkflowPlanner.ConstructionReviewSchema(context)).Count == 0);
         Assert.Null(clone.ApprovedHash);
+    }
+
+    [Fact]
+    public void WhitespaceAloneCanBeTheCitedSeparator()
+    {
+        var state = Fixture("Separate with «  ».");
+        var request = PlanningCompactConstruction.IndependentRequest(state)!;
+        var response = JsonNode.Parse("""{"readingV2":{"claims":[{"role":"literal","source":"  "}]}}""")!;
+        Assert.Empty(PlanningContractValidation.ValidateInstance(response, request.StructuredOutputSchema!));
+        PlanningCompactConstruction.AcceptReading(state, request, response["readingV2"]!.AsObject());
+        Assert.Equal("  ", Assert.Single(state.Construction!.Compact!.Reading!.Claims).Text);
+    }
+
+    [Fact]
+    public void SupersededMetadataAndLaterRevisionsCannotSupplyOldClaims()
+    {
+        var state = Fixture(Original);
+        var issued = PlanningCompactConstruction.IndependentRequest(state)!;
+        var response = JsonNode.Parse("""{"claims":[{"role":"identifier","source":"BX"}]}""")!.AsObject();
+        var changed = PlannerFixture.Clone(state);
+        changed.Discovery.Pages[0].Capabilities[0].Operation!.Description = "A different observation.";
+        Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.AcceptReading(changed, issued, response));
+        PlanningCompactConstruction.AcceptReading(state, issued, response);
+        Assert.NotNull(state.Construction!.Compact!.Reading!.SourceHash);
+        state.Request.Prompt += " Use another result.";
+        PlanningCompactConstruction.InitializeSources(state);
+        Assert.Null(state.Construction.Compact.Reading.SourceHash);
+        Assert.Empty(state.Construction.Compact.Reading.Claims);
+        Assert.Throws<PlanningConflictException>(() => PlanningCompactConstruction.AcceptReading(state, issued, response));
     }
 
     [Fact]

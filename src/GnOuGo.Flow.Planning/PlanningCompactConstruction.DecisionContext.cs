@@ -129,8 +129,14 @@ internal static partial class PlanningCompactConstruction
                 instructions[guidanceLength..];
             initialRequest = null;
         }
-        var focusDraft = purpose == PlanningConstruction.DraftPurpose && PlanningSessionCreation.CompactWire(state) &&
-            CanReselectInitialDraft(state) && (estimate > phase.TargetInputTokens ||
+        // An oversized replacement of a tentative fragment can use the same
+        // focused grammar. Never narrow a typed edit or a previously issued call.
+        var replacement = PlanningSessionCreation.CompactWire(state) && purpose == "replan" && concise is not null && estimate > phase.MaxInputTokens &&
+            state.EditablePaths is null && state.Construction!.Candidate?.AuthorizedPaths is null &&
+            schema?["properties"]?["reselectStep"]?["anyOf"] is not null;
+        var focusDraft = PlanningSessionCreation.CompactWire(state) &&
+            (replacement || purpose == PlanningConstruction.DraftPurpose && CanReselectInitialDraft(state)) &&
+            (estimate > phase.TargetInputTokens ||
                 PlanningContractValidation.ValidateSchema(prepared.StructuredOutputSchema!, true).Count > 0);
         var draftSuffix = focusDraft ? instructions[guidanceLength..] : null;
         var needsDraftPacking = concise is not null && (focusDraft || estimate > phase.MaxInputTokens ||
@@ -199,7 +205,7 @@ internal static partial class PlanningCompactConstruction
             var wire = PlanningModelCalls.PrepareRequest(state, purpose, proposed.Prompt, proposed.StructuredOutputSchema!.AsObject());
             if ((focusDraft || ModelRequestAdmission.EstimateTokens(wire) > phase.MaxInputTokens ||
                 PlanningTokenThresholds.OptimizationAdvisory(state.Request) && !wire.Prompt.Contains(PlanningPrompt.FailureObligationSemantics, StringComparison.Ordinal)) &&
-                CanReselectInitialDraft(state))
+                (CanReselectInitialDraft(state) || replacement))
             {
                 var bindings = DraftSchema(state, out _, out var argumentsOnly, bindingOnly: true);
                 if (!PlanningSessionCreation.CompactWire(state)) bindings["description"] = schema!["description"]?.DeepClone();
@@ -295,7 +301,22 @@ internal static partial class PlanningCompactConstruction
             foreach (var option in alternatives.Where(a => a?["properties"]?["disposition"]?["enum"]?[0]?.ToString() == "suspend").ToArray())
                 alternatives.Remove(option);
             PlanningSchemas.ResolveDefinitions(schema, schema["$defs"]!.AsObject());
-            return Repack(out _);
+            fitted = Repack(out fits);
+            if (fits) return fitted;
+        }
+        // Keep operation contracts intact. On a page that still cannot be
+        // sent, offer only direct bindings plus the existing reselection path.
+        if (focusDraft && State(state).CurrentStep is { Kind: "operation", OperationIds.Count: > 0 } &&
+            schema["properties"]?["reuseOriginal"] is null && CanReselectInitialDraft(state))
+        {
+            var narrower = DraftSchema(state, out _, out var invocation, bindingOnly: true, operationsOnly: true);
+            if (!invocation && narrower["properties"]?["reselectStep"]?["anyOf"] is not null)
+            {
+                schema = narrower;
+                instructions = minimum + draftSuffix + " Bind selected operations directly. Reselect for a separate calculation or missing prerequisite.";
+                var next = Repack(out fits);
+                if (fits) return next;
+            }
         }
         return fitted;
 
@@ -632,7 +653,9 @@ internal static partial class PlanningCompactConstruction
                 var proposed = render(trial);
                 var measured = Measure(proposed);
                 var estimate = ModelRequestAdmission.EstimateTokens(measured);
-                if (estimate - baseline > phase.TargetInputTokens / 3 || estimate > limit)
+                if (estimate - baseline > phase.TargetInputTokens / 3 || estimate > limit ||
+                    PlanningSessionCreation.CompactWire(state) && !PlanningTokenThresholds.OptimizationAdvisory(state.Request) &&
+                    baseline <= phase.TargetInputTokens && estimate > phase.TargetInputTokens && next.Page is null)
                 {
                     foreach (var key in additions) values.Remove(key);
                     continue;

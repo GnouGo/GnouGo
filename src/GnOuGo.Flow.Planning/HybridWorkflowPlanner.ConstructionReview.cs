@@ -148,6 +148,8 @@ public sealed partial class HybridWorkflowPlanner
             if (context["recordedSequence"]?["verifiedRule"] is JsonObject rule)
             {
                 context.Remove("verification");
+                PlanningCompactConstruction.ProjectExpectation(state, context);
+                PlanningCompactConstruction.ProjectIndependent(state, context);
                 context["uniformExpansion"] = true;
                 rule["lastIndex"] = rule["firstIndex"]!.GetValue<int>() + candidate.Plan.Root.Tasks.Count - 1;
                 var compact = ReviewRequest(state, true, context);

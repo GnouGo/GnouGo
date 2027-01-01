@@ -350,11 +350,23 @@ the typed rule and its source. Before reuse, the planner compares the
 accepted plan hash and every operand, operator and dependency. A pending
 model request takes precedence. An edited prefix invalidates mechanical
 continuation. Each generated value is an ordinary preserved task with
-a stable ID. A matching recurrence can assign up to 64 positions per
-review page, twice the ordinary 32 for a preserved sequence. The
-reservation accounts for this width. Measured splitting, coverage
-and composition checks still apply. The review still assesses the rule against the original.
-Only the approved compiled workflow can execute.
+a stable ID. For one explicit, uniform, effect-free rule the global
+review can show the recurrence and boundary examples. This requires
+one original block, its declared count, an exact source passage,
+an unbroken chain of checkpoint hashes and matching task snapshots.
+The host checks every preserved position, literal or index operand,
+operator, predecessor port, initial value and final public binding.
+It checks the proof again against the signed review before approval.
+The reviewer must establish that the rule, bounds, exceptions and
+caller result satisfy the original. Only the approved compiled workflow
+can execute.
+
+If coverage is incomplete or this presentation cannot fit, use ordinary
+paged review. A matching recurrence can assign up to 64 positions per
+page, twice the ordinary 32 for a preserved sequence. Reservations
+before completion keep room for this fallback. A changed source, edit,
+evidence request or additional action prevents using the proof as a
+substitute for row coverage. Issued requests keep their captured grammar.
 
 A verified sequence may share the previous producer and operator
 columns after the first full row of each contiguous span. Each row
@@ -376,9 +388,13 @@ Type compatibility never proves that an observation is current or reusable.
 The coordinator sizes a new recorded list or connected read offer using
 the captured task cap, output allowance, remaining tasks, contract bytes,
 remaining calls and checkpoints. It reserves review and repair capacity.
-Long sequences start at half the cap when affordable. A comparable
-checkpoint permits 50% growth. A known size rejection or terminal output
-failure narrows a subsequent offer. The recorded schema fixes the actual
+Start with the largest estimated affordable list. The most recent comparable
+checkpoint gives the actual output cost per task, including expression
+complexity. Reserve the recorded page width for lists and measure the
+complete serialized request again. A capacity failure halves the next
+offer. Recent failures restrain growth across two successful drafts
+when the remaining calls permit it. Growth then resumes in steps of
+roughly 50% up to the captured limit. The recorded schema fixes the actual
 extent on recovery. A semantic correction stays within its authorized
 fragment. Expanding one selected rule uses the full mechanical chunk
 because there is no generated per-item payload.
@@ -389,6 +405,43 @@ shortens general guidance. It can reduce the optional interface preview
 while keeping an address for the full page. Each attempt recomputes
 selectable bindings and measures the complete wire request. Requested
 evidence and the lower phase limit still apply.
+
+A selected invocation may keep its explicit same-scope predecessors in
+an argument-only draft. The host checks their ordered identities against
+the issued page. An oversized tentative replacement can reuse the focused
+draft grammar. A smaller operation page can offer direct arguments with
+reselection for missing calculations. Neither path changes the selected
+contracts, scope, edit authority or checkpoint limits.
+
+### Independent source reading
+
+New compact journals can issue an additional intent decision for competing
+read meanings, caller parameters or control flow. The current projection
+covers one original page and authorized answer pages. It skips revisions,
+imported baselines and oversized projections. Existing journals without
+the reading field keep their issued behavior. A pending decision always
+uses its exact stored prompt and schema.
+
+The decision receives the original sentence, answers and an ordered
+directory of permitted observation descriptions. The binding is local to
+the issued metadata versions. No draft, prior interpretation, execution
+or review is part of that prompt. A unique quote cites one occurrence.
+A repeated quote requires its one-based ordinal. Exact ranges for
+repetitive rules use inclusive IDs in the issued numbered page. Validate
+the page identity, continuation, original fingerprint and concatenated
+text before resolving references. Never resegment a retained page.
+An absent claim has no assigned role. An empty side adds no characters.
+A null side in an older reading denotes an unknown transformation.
+
+For a chain, compare the two interpretations and check the candidate's
+ordered producer identities and versions, lookup value, dependencies,
+literal sides, guards, and actual final port. Other quoted roles supply
+structural checks on controls, effects, names, data use and transformations.
+The global reviewer still assesses meaning, including freshness, scope
+and whether a cited number is a limit or a count. An independent conflict
+prevents an affirmative review. A finding uses ordinary scoped repair.
+A question uses the existing clarification journal. Matching extractions
+supply neither review acceptance nor execution permission.
 
 ### Reuse and progress
 
