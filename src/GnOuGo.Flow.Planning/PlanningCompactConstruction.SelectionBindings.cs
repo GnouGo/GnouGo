@@ -118,8 +118,13 @@ internal static partial class PlanningCompactConstruction
             var anchors = available.Where(item => TaskPlanCompiler.HasFieldInterface(item.Schema) &&
                 (owner is null || PlanningContractCompatibility.Fits(item.Schema, PlanningSchemas.Type("object")) &&
                     !PlanningContractCompatibility.Fits(item.Schema, emptyObject))).ToArray();
-            return new([.. roots.Select(Choice)], [.. anchors.Select(Choice)],
-                PlanningSessionCreation.CompactWire(state) ? FieldNames(anchors) : []);
+            var compact = PlanningSessionCreation.CompactWire(state);
+            var names = compact ? FieldNames(anchors) : [];
+            // A whole result can overflow the vocabulary even when its visible
+            // object ports have small, closed directories. Keep both choices.
+            var portFields = compact && names.IsEmpty && anchors.Any(a => a.Value.Port is null)
+                ? FieldNames([.. anchors.Where(a => a.Value.Port is not null)]) : [];
+            return new([.. roots.Select(Choice)], [.. anchors.Select(Choice)], names, portFields);
         }
 
         // Only constrain the vocabulary if it fits in full. The compiler still
@@ -174,20 +179,28 @@ internal static partial class PlanningCompactConstruction
             if (!bindings.Projectable.IsEmpty)
             {
                 var fieldName = name + "_fields";
-                var fields = ReferenceBranches(bindings.Projectable);
                 if (PlanningSessionCreation.CompactWire(state))
                 {
                     // A field projection has one typed root and an ordered
                     // path. Requiring the actual producer first avoids recursive
                     // field selections with no source. Producer schemas already
                     // have a maximum nesting depth of 32.
-                    branches.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("fields")),
-                        ("from", new JsonObject { ["anyOf"] = fields }),
-                        ("path", PlanningSchemas.Array(bindings.FieldNames.IsDefaultOrEmpty
-                            ? Text(state, 96) : PlanningSchemas.Enum([.. bindings.FieldNames]), 1, 32))));
+                    if (bindings.PortFields.IsDefaultOrEmpty) AddFields(bindings.Projectable, bindings.FieldNames);
+                    else
+                    {
+                        AddFields([.. bindings.Projectable.Where(p => p.Port is null)], []);
+                        AddFields([.. bindings.Projectable.Where(p => p.Port is not null)], bindings.PortFields);
+                    }
+
+                    void AddFields(ImmutableArray<BindingChoice> sources, ImmutableArray<string> names) =>
+                        branches.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("fields")),
+                            ("from", new JsonObject { ["anyOf"] = ReferenceBranches(sources) }),
+                            ("path", PlanningSchemas.Array(names.IsDefaultOrEmpty
+                                ? Text(state, 96) : PlanningSchemas.Enum([.. names]), 1, 32))));
                 }
                 else
                 {
+                    var fields = ReferenceBranches(bindings.Projectable);
                     fields.Add((JsonNode)Field(state, fieldName));
                     definitions[fieldName] = new JsonObject { ["anyOf"] = fields };
                     branches.Add((JsonNode)Field(state, fieldName));

@@ -412,6 +412,9 @@ the issued page. An oversized tentative replacement can reuse the focused
 draft grammar. A smaller operation page can offer direct arguments with
 reselection for missing calculations. Neither path changes the selected
 contracts, scope, edit authority or checkpoint limits.
+When the vocabulary for a whole object is too large, a smaller complete
+vocabulary can still constrain projections from its visible named ports.
+The compiler checks the exact path and guards for either root.
 
 ### Independent source reading
 
@@ -426,7 +429,9 @@ The decision receives the original sentence, answers and an ordered
 directory of permitted observation descriptions. The binding is local to
 the issued metadata versions. No draft, prior interpretation, execution
 or review is part of that prompt. A unique quote cites one occurrence.
-A repeated quote requires its one-based ordinal. Exact ranges for
+A short directory can offer keys from distinct original fragments.
+Repeated or multi-part values use an exact quote and its one-based
+occurrence. A whitespace separator is a literal too. Exact ranges for
 repetitive rules use inclusive IDs in the issued numbered page. Validate
 the page identity, continuation, original fingerprint and concatenated
 text before resolving references. Never resegment a retained page.

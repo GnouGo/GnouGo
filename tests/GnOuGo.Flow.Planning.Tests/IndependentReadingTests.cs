@@ -75,6 +75,21 @@ public sealed class IndependentReadingTests
     }
 
     [Fact]
+    public void MultipartKeyKeepsTheEntireSelectedOccurrence()
+    {
+        var state = Fixture("Use A-É / 9 again after A-É / 9 and return chief.");
+        var request = PlanningCompactConstruction.IndependentRequest(state)!;
+        var response = JsonNode.Parse("""
+            {"readingV2":{"chain":{"key":{"quote":"A-É / 9","occurrence":2},"reads":["m1","m3"],"format":"unchanged","output":"chief"}}}
+            """)!;
+        Assert.Empty(PlanningContractValidation.ValidateInstance(response, request.StructuredOutputSchema!));
+        PlanningCompactConstruction.AcceptReading(state, request, response["readingV2"]!.AsObject());
+        var reading = PlannerFixture.Clone(state).Construction!.Compact!.Reading!;
+        Assert.Equal("A-É / 9", reading.Chain!.Key);
+        Assert.Equal(state.Request.Prompt.LastIndexOf("A-É / 9", StringComparison.Ordinal) + 1, Assert.Single(reading.Claims).From);
+    }
+
+    [Fact]
     public void WhitespaceAloneCanBeTheCitedSeparator()
     {
         var state = Fixture("Separate with «  ».");

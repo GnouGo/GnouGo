@@ -52,7 +52,7 @@ internal static partial class PlanningCompactConstruction
         };
         // A space or a line break can itself be the required separator.
         static JsonObject Passage() => new() { ["type"] = "string", ["pattern"] = @"^(.|\n)+$" };
-        JsonObject Quote() => new() { ["anyOf"] = new JsonArray(Passage(),
+        JsonObject Quote(JsonObject? simple = null) => new() { ["anyOf"] = new JsonArray(simple ?? Passage(),
             PlanningSchemas.Object(("quote", Passage()), ("occurrence", PlanningSchemas.Integer(1, page.Text.Length)))) };
         var context = new JsonObject
         {
@@ -68,7 +68,13 @@ internal static partial class PlanningCompactConstruction
                 ("side", PlanningSchemas.Enum("prefix", "suffix")), ("literal", Quote()));
             var formatting = new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Array(addition, 1, 32),
                 PlanningSchemas.Enum("unchanged")) };
-            alternatives.Add((JsonNode)PlanningSchemas.Object(("chain", PlanningSchemas.Object(("key", Quote()),
+            // Offer short keys directly from the original, in source order.
+            // A multi-part identifier can always use an explicit occurrence.
+            var fragments = PlanningSourceFragments.Split(page.Text, separateSpaces: true).Select(s => s!.GetValue<string>())
+                .Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.Ordinal).Take(65).ToArray();
+            var keys = fragments.Length is > 0 and <= 64 && fragments.Sum(s => s.Length) <= 512
+                ? PlanningSchemas.Enum(fragments) : null;
+            alternatives.Add((JsonNode)PlanningSchemas.Object(("chain", PlanningSchemas.Object(("key", Quote(keys)),
                 ("reads", PlanningSchemas.Array(PlanningSchemas.Enum(names), 2, 17)), ("format", formatting), ("output", PlanningSchemas.Nonblank())))));
         }
         var claim = PlanningSchemas.Object(("role", PlanningSchemas.Enum("identifier", "literal", "number", "count", "limit",
@@ -82,7 +88,7 @@ internal static partial class PlanningCompactConstruction
             Check each transition. If any text is added, format must be a list of additions. Set beforeRead to the receiving read position (second read = 2). Set side to prefix for text placed before the observed value or suffix for text after it. Quote the added literal alone, preserving spaces and punctuation. Only use "unchanged" if no transition adds text.
             For other work list only explicit positive claims. Use literal for a constant, input for a named caller parameter and return for an explicitly named output. Cite just the exact name or literal as source. Count means recorded tasks.
             Only if an essential choice is missing, ask the actual question in the user's language in clarifications. Include the missing field or named options.
-            Quote exact source substrings. For repeated text provide quote and its one-based occurrence. Never copy descriptions as user data.
+            Quote exact source substrings. For a multi-part key or repeated text provide quote and its one-based occurrence. Never copy descriptions as user data.
             """, context, schema, IntentPurpose);
         var wire = PlanningModelCalls.PrepareRequest(state, IntentPurpose, request.Prompt, schema);
         return ModelRequestAdmission.EstimateTokens(wire) <= PlanningConstructionInputPolicy.EffectiveLimit(state.Request, IntentPurpose)

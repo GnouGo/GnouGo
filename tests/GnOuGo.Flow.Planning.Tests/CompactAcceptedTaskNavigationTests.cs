@@ -1610,6 +1610,33 @@ public sealed class CompactAcceptedTaskNavigationTests
         Assert.Single(runtime.Calls); Assert.Equal(1, state.ModelCalls); Assert.Null(state.PendingCall);
     }
 
+    [Fact]
+    public async Task WideWholeResultKeepsItsVisibleObjectPortVocabulary()
+    {
+        var state = await PagedSelectionState(80);
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var producer = state.Catalog!.Capabilities.Single(c => c.Id == "allocate");
+        producer.OutputSchema["properties"]!["port_00"] = producer.OutputSchema["properties"]!["port_08"]!.DeepClone();
+        var request = AuthorRequest(state, PlanningCompactConstruction.ImplementationPurpose, PlanningCompactConstruction.ImplementationContext(state));
+        var schema = request.StructuredOutputSchema!.AsObject();
+        var fields = PlanningSchemaReferences.Walk(schema, "", 0).Select(pair => pair.Schema)
+            .Where(s => s["properties"]?["kind"]?["enum"]?[0]?.ToString() == "fields").ToArray();
+        var input = JsonNode.Parse("""
+            {"kind":"fields","from":{"kind":"output","source":"make","port":"port_00"},"path":["pages"]}
+            """)!;
+        bool Offered() => fields.Any(branch =>
+        {
+            var grammar = branch.DeepClone().AsObject();
+            grammar["$defs"] = schema["$defs"]?.DeepClone();
+            return PlanningContractValidation.ValidateInstance(input, grammar).Count == 0;
+        });
+        Assert.True(Offered());
+        input["path"]![0] = "port_01";
+        Assert.False(Offered());
+        input["from"]!["port"] = null;
+        Assert.True(Offered());
+    }
+
     private static async Task<PlanningSession> PagedSelectionState(int count)
     {
         var state = await ArtifactProducerState(); var producer = state.Catalog!.Capabilities.Single(capability => capability.Id == "allocate");
