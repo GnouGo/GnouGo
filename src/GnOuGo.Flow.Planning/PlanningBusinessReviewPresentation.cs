@@ -7,6 +7,7 @@ namespace GnOuGo.Flow.Planning;
 internal static class PlanningBusinessReviewPresentation
 {
     internal const string FieldReferenceGuide = "An action or scope field containing only presentedAt has the exact value at that JSON Pointer in this request. Evaluate it at the referring action or scope. Its own evidence address still identifies the producer.";
+    internal const string Illustrations = "Illustrations [position, id, left, operator, right] show boundary examples only. String IDs reference a result. [string,text] is a literal. Public outputs use [output,id,port].";
     internal const string ValueRows = "Each actions row [position, id, left, operator, right] is a distinct value task with a recorded result in valueScope. Its id also identifies its evidence. A string operand reads that task's result port. A number is a literal. Check every ordered dependency and the public return.";
     internal const string SpanRows = "Each row [position, id, left, operator, right] records a distinct value task in valueScope. Its id also identifies its evidence. A string operand reads that task's result port. A number is a literal. Review all actions in order. supportingRows are producer references from other pages. Check their links to this span. Check overall delivery at composition.";
     internal const string RuleRows = "In actions only, after the first full row, each [position, id, right] uses the immediately preceding action's recorded result as left and the same operator as the first action. All supporting rows are full.";
@@ -41,6 +42,15 @@ internal static class PlanningBusinessReviewPresentation
         if (rows is not null && ShareValueRows(rows, context))
         {
             var assigned = context["actions"]!.AsArray();
+            if (context["recordedSequence"]?["coverage"] is not null && context["scopes"] is JsonArray { Count: 1 } scopes &&
+                scopes[0] is JsonObject owner && owner["tasks"] is JsonArray ids && !context.ContainsKey("supportingRows"))
+            {
+                context.Remove("actions");
+                owner.Remove("tasks");
+                owner["illustratedIds"] = ids;
+                context["illustrations"] = assigned;
+                return instructions + "\n" + Illustrations + "\n" + PlanningJsonTransport.Prompt(context);
+            }
             guide += "\n" + (context.ContainsKey("supportingRows") ? SpanRows : ValueRows);
             if (context["recordedSequence"]?["verifiedRule"] is not null && ShareRule(assigned))
                 guide += "\n" + RuleRows;
@@ -197,6 +207,18 @@ internal static class PlanningBusinessReviewPresentation
 
     internal static void RestoreValueRows(JsonObject context, bool split = false, bool rule = false)
     {
+        if (context["illustrations"] is JsonArray samples)
+        {
+            if (context["actions"] is not null || context["recordedSequence"]?["coverage"] is null ||
+                context["scopes"] is not JsonArray { Count: 1 } owners || owners[0] is not JsonObject owner ||
+                owner["tasks"] is not null || owner["illustratedIds"] is not JsonArray ids || ids.Count != samples.Count ||
+                !ids.Index().All(pair => samples[pair.Index] is JsonArray { Count: 5 } sample && JsonNode.DeepEquals(pair.Item, sample[1])))
+                throw new PlanningConflictException("The illustrated boundary declarations lost their identity.");
+            context.Remove("illustrations");
+            owner.Remove("illustratedIds");
+            context["actions"] = samples;
+            owner["tasks"] = ids;
+        }
         if (context["actions"] is not JsonArray rows || context["valueScope"] is not JsonValue scope)
             throw new PlanningConflictException("The ordered value actions lost their scope.");
         if (rule)

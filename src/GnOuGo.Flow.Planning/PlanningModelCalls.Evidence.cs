@@ -19,7 +19,7 @@ internal static partial class PlanningModelCalls
     };
     private static readonly HashSet<string> ContextMetadata = new(StringComparer.Ordinal)
     {
-        "sources", "requirements", "globalConstraints", "originals", "scopes", "scopeInterface", "scopeOwner", "scopeGroup", "interfaces",
+        "sources", "requirements", "globalConstraints", "originals", "reviewRanges", "scopes", "scopeInterface", "scopeOwner", "scopeGroup", "interfaces",
         "reusableInterfaces", "tasks", "acceptedTasks", "producers", "operations", "knownOperations", "describedOperations", "descriptors",
         "providerRequests", "continuation", "repair", "availableInputs", "groups", "inputs", "publicOutputs", "actions", "step", "diagnostics", "originalDirectory",
         "taskEvidence", "groupEvidence", "rebuild", "reselection", "companionOperations", "priorConcerns", "retainedEvidence"
@@ -430,7 +430,8 @@ internal static partial class PlanningModelCalls
             var rule = guides.Contains(PlanningBusinessReviewPresentation.RuleRows);
             if (guides.Contains(PlanningBusinessReviewPresentation.SpanRows))
                 PlanningBusinessReviewPresentation.RestoreValueRows(context, split: true, rule: rule);
-            else if (guides.Contains(PlanningBusinessReviewPresentation.ValueRows))
+            else if (guides.Contains(PlanningBusinessReviewPresentation.ValueRows) ||
+                     guides.Contains(PlanningBusinessReviewPresentation.Illustrations))
                 PlanningBusinessReviewPresentation.RestoreValueRows(context, rule: rule);
             if (guides.Contains(PlanningBusinessReviewPresentation.RowGuide))
                 PlanningBusinessReviewPresentation.RestoreActions(context);
@@ -561,6 +562,7 @@ internal static partial class PlanningModelCalls
             !request.Prompt.Contains(PlanningBusinessReviewPresentation.ReadRows, StringComparison.Ordinal) &&
             !request.Prompt.Contains(PlanningBusinessReviewPresentation.ValueEvidence, StringComparison.Ordinal) &&
             !request.Prompt.Contains(PlanningBusinessReviewPresentation.SpanRows, StringComparison.Ordinal) &&
+            !request.Prompt.Contains(PlanningBusinessReviewPresentation.Illustrations, StringComparison.Ordinal) &&
             !request.Prompt.Contains(PlanningBusinessReviewPresentation.ValueRows, StringComparison.Ordinal)) return request;
         var (prefix, context) = RestoredContext(request.Prompt);
         if (call.EvidenceAddresses is not { } mapping)

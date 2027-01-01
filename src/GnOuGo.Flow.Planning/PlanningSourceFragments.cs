@@ -89,6 +89,27 @@ internal static class PlanningSourceFragments
         return fragments;
     }
 
+    // A suggestion is an intact source lexeme, never an inferred binding.
+    // Quotes with an ordinal still address any exact substring, including spaces.
+    internal static IEnumerable<string> LookupLiterals(string original)
+    {
+        var parts = Split(original, separateSpaces: true);
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var word = parts[i]!.GetValue<string>();
+            if (string.IsNullOrWhiteSpace(word)) continue;
+            var start = i;
+            while (i + 2 < parts.Count && char.IsLetterOrDigit(word[^1]) &&
+                parts[i + 1]!.ToString() is "-" or "_" or "." or "/" or "‐" or "‑" &&
+                char.IsLetterOrDigit(parts[i + 2]!.ToString()[0]))
+            {
+                i += 2;
+                word = parts[i]!.GetValue<string>();
+            }
+            yield return start == i ? word : string.Concat(parts.Skip(start).Take(i - start + 1));
+        }
+    }
+
     // A reference identifies a numeric anchor in an exact, ordered passage.
     // Repeated numbers have different identities. Only the model can decide
     // whether an anchor denotes a recorded task count.

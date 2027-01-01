@@ -91,15 +91,9 @@ internal static partial class PlanningCompactConstruction
         }
         var withInputs = PlanningSchemas.Object(("inputs", Scalars()), ("outputs", Scalars()));
         withInputs["properties"]!["inputs"]!["minItems"] = 1;
-        // Preserve the original numeric classification decision and its
-        // detailed clarification route. Never ask for two different forms
-        // of a clarification in the same constrained response.
-        var directQuestion = offerReads && sources.Length == 0;
-        var index = directQuestion ? PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface")
-            : PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification");
         var choices = new JsonArray(PlanningSchemas.Object(("singleBlock", block)),
             PlanningSchemas.Object(("parameterizedBlock", withInputs)),
-            PlanningSchemas.Object(("index", index)));
+            PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
         var inputs = sources.Length == 1
             ? "Classify singleNumber in the original. If it counts actions explicitly required as separate recorded steps, choose distinct_recorded_tasks. A lookup key is an identifier. A repetition without separate records is iterations. For ambiguity choose index. "
             : numbered
@@ -109,7 +103,6 @@ internal static partial class PlanningCompactConstruction
             : "When the user specifies how many actions to perform and requires each to be recorded, set exactSteps to that number. The recording requirement can appear elsewhere in the request. Select the total, never the starting position. Otherwise set exactSteps to null. A supplied identifier or amount is fixed data. ";
         if (offerReads)
         {
-            if (directQuestion) choices.Insert(0, (JsonNode)PlanningSchemas.Object(("clarifications", PlanningSchemas.Clarifications())));
             var argument = new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Enum("unchanged"),
                 PlanningSchemas.Object(("prefix", Text(128))), PlanningSchemas.Object(("suffix", Text(128))),
                 PlanningSchemas.Object(("prefix", Text(128)), ("suffix", Text(128)))) };
@@ -128,8 +121,6 @@ internal static partial class PlanningCompactConstruction
             inputs = classifyNumber ? reads + " Use the other declarations below for other work.\n" + inputs
                 : inputs + "\n" + reads + "\n";
         }
-        if (directQuestion)
-            inputs = "If the user asks for a choice or missing fact before planning, return clarifications now. Ask the actual question in the user's language. Include the named options or missing field. Do not select a default or invent a caller parameter. " + inputs;
         return Request(inputs + """
             Choose singleBlock for one result when the original supplies all inputs. Many steps, intermediate values and restrictions can serve one result. The host retains the complete original as objective and acceptance criteria.
             Data volumes, result counts, limits, amounts, identifiers, dates, positions and loop iterations are never task counts. Retain them in the objective. For a count outside this menu or an ambiguous obligation use index.
@@ -191,6 +182,10 @@ internal static partial class PlanningCompactConstruction
                 ? state.Requirements : null;
             if (fixedInterface is not null) context["fixedInterfaceReferences"] = true;
             var instructions = fixedInterface is null ? IntentInstructions : FixedInterfaceInstructions;
+            if (RecentDecisions(state, IntentPurpose).Any(action => action["intent"]?["index"]?.ToString() == "clarification"))
+                instructions = """
+                    Identify the unresolved user decision before grouping obligations. A supplied literal, contract detail, caller parameter or legitimate read result needs no question. If a business choice is genuinely missing, ask one specific question in the user's language with any named alternatives. Never assume a default. Otherwise declare the actual interface.
+                    """ + "\n" + instructions;
             if (fragments > 0)
                 instructions = instructions.Replace(IntentCoverage,
                     $"Each fragmentsV1 row is [id, exact text]. Classify contiguous groups as requirement or global (crosscutting constraint). For a specific explicit requirement prefer its exact role in kind. Keep actors, conditions, order and restrictions with the associated action. Never classify an assumption as an explicit fact. For each group BEFORE the last, add a clause ending at the inclusive through id in increasing order. Classify the entire last group in remainder through id {fragments}. For one group use clauses:[] and remainder. The host preserves all text.", StringComparison.Ordinal);

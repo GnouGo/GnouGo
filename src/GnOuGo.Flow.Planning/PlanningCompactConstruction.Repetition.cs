@@ -97,6 +97,31 @@ internal static partial class PlanningCompactConstruction
         return MatchesExpansion(state, tasks, rule);
     }
 
+    // Width runs describe the actual partition, including the final validated
+    // contribution. Its span is unchanged when it becomes a saved checkpoint.
+    internal static JsonObject SequenceCoverage(PlanningConstructionState construction, TaskPlan plan)
+    {
+        var spans = new JsonArray();
+        var position = 1;
+        var widths = construction.Checkpoints.Select(c => c.TaskIds.Count);
+        if (construction.Candidate is { } draft && ReferenceEquals(draft.Plan, plan))
+            widths = widths.Append(draft.TaskIds.Count);
+        foreach (var width in widths)
+        {
+            if (spans.LastOrDefault() is JsonObject run && run["width"]!.GetValue<int>() == width)
+                run["through"] = position + width - 1;
+            else spans.Add((JsonNode)new JsonObject { ["from"] = position, ["through"] = position + width - 1, ["width"] = width });
+            position += width;
+        }
+        return new JsonObject
+        {
+            ["from"] = 1, ["through"] = position - 1, ["checkpointSpans"] = spans,
+            ["distinctRecordedResults"] = plan.Root.Tasks.Count, ["predecessorLinks"] = plan.Root.Tasks.Count - 1,
+            ["left"] = "initial at 1, result of position p-1 at every later p",
+            ["exceptions"] = new JsonArray(), ["otherActions"] = 0, ["externalEffects"] = 0
+        };
+    }
+
     // Before the last checkpoint and again at approval, reconcile every
     // checkpoint with the same rule, source, ordered declarations and return.
     // The existing signed business context binds the full plan and source versions.
@@ -117,7 +142,9 @@ internal static partial class PlanningCompactConstruction
         {
             var projection = PlanningBusinessProjection.RuleProjection(rule);
             projection["lastIndex"] = rule.FirstIndex + rule.Count - 1;
-            if (!JsonNode.DeepEquals(projection, issued["recordedSequence"]?["verifiedRule"])) return false;
+            if (!JsonNode.DeepEquals(projection, issued["recordedSequence"]?["verifiedRule"]) ||
+                issued["recordedSequence"]?["coverage"] is { } coverage && !JsonNode.DeepEquals(coverage, SequenceCoverage(c, plan)))
+                return false;
         }
         var prefix = new TaskPlan();
         var expectedBase = PlanningConstruction.Hash(null);

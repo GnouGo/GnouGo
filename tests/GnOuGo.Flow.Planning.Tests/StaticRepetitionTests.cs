@@ -79,10 +79,16 @@ public sealed class StaticRepetitionTests
             {
                 Assert.Contains("verifiedRule", request.Prompt);
                 var view = PlanningModelCalls.PromptContext(request.Prompt).Context!;
+                var coverage = view["recordedSequence"]!["coverage"]!.AsObject();
+                Assert.Equal(count, coverage["through"]!.GetValue<int>());
+                Assert.Equal(count - 1, coverage["predecessorLinks"]!.GetValue<int>());
+                Assert.Empty(coverage["exceptions"]!.AsArray());
+                Assert.Null(view["actions"]);
+                Assert.NotNull(view["illustrations"]);
                 var positions = view["boundaryPositions"]!.AsArray().Select(p => p!.GetValue<int>()).ToArray();
                 Assert.Equal(1, positions[0]);
                 Assert.Equal(count, positions[^1]);
-                var samples = view["actions"]!.AsArray();
+                var samples = view["illustrations"]!.AsArray();
                 Assert.Equal(positions.Length, samples.Count);
                 if (view.ContainsKey("valueScope"))
                 {

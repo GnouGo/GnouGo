@@ -52,7 +52,31 @@ public sealed partial class HybridWorkflowPlanner
                     state.PendingQuestions = parsed;
                     state.Status = PlanningStatus.Clarification;
                 }
-                else PlanningCompactConstruction.AcceptReading(state, reading, decision);
+                else
+                {
+                    var disputed = construction.Compact.Reading is { SourceHash: null, Chain: not null };
+                    if (disputed && decision["chain"] is null)
+                    {
+                        state.Diagnostics = [new("CONSTRUCTION_REVIEW_INCONCLUSIVE", "/readingV2/chain",
+                            "The source check did not establish the disputed chain.")];
+                        Stop(state);
+                        return;
+                    }
+                    PlanningCompactConstruction.AcceptReading(state, reading, decision);
+                    if (disputed && construction.Candidate is { } candidate)
+                    {
+                        var context = new JsonObject();
+                        PlanningCompactConstruction.ProjectIndependent(state, context);
+                        if (context["independent"]?["conflicts"] is JsonArray { Count: > 0 } conflicts)
+                        {
+                            state.Diagnostics = [new("CONSTRUCTION_REVIEW_INCONCLUSIVE", "/readingV2/chain",
+                                "The independent source check still conflicts with the candidate: " + conflicts.ToJsonString())];
+                            candidate.Diagnostics = [.. state.Diagnostics];
+                            Stop(state);
+                            return;
+                        }
+                    }
+                }
                 state.Diagnostics.RemoveAll(d => d.Code == "INDEPENDENT_REFERENCE_INVALID");
             }
             catch (PlanningResponseException)

@@ -113,6 +113,38 @@ public sealed class IndependentReadingTests
         Assert.Equal("", link.Suffix);
     }
 
+    [Theory]
+    [InlineData("Consult the current tariff for tram TZ-08. Pass it to the pricing desk and return fare.", "TZ-08", "TZ")]
+    [InlineData("Avec le rayon M_81, lire le code puis le tarif. Renvoyer prix.", "M_81", "81")]
+    [InlineData("For plate U2.61 use the current mount to fetch its range. Return width.", "U2.61", "61")]
+    public void IndependentMenuPreservesPunctuatedIdentifiersAcrossDirectoryOrders(string prompt, string key, string part)
+    {
+        foreach (var reverse in new[] { false, true })
+        {
+            var state = Fixture(prompt);
+            var source = state.Construction!.Compact!.Sources.Single();
+            var issued = PlanningCompactConstruction.ReadingRequest(state, source, reverse ? [.. Directory.Reverse()] : Directory)!;
+            var options = issued.StructuredOutputSchema!["properties"]!["readingV2"]!["anyOf"]!.AsArray()
+                .Single(x => x!["properties"]!["chain"] is not null)!["properties"]!["chain"]!["properties"]!["key"]!["anyOf"]![0]!["enum"]!;
+            var menu = options.AsArray().Select(v => v!.ToString()).ToArray();
+            Assert.Contains(key, menu);
+            Assert.DoesNotContain(part, menu);
+            Assert.DoesNotContain("private_key", issued.Prompt);
+        }
+    }
+
+    [Fact]
+    public void SuppliedInputsAndAcquirableReadsPrecedeAnyQuestion()
+    {
+        var state = Fixture("Use the archipelago directory to read the current harbour for island ABC. Pass that harbour to the tide register. Return tide.");
+        state.Construction!.Compact!.Blocks!.Clear();
+        var request = PlanningCompactConstruction.IntentRequest(state, state.Construction.Compact.Sources.Single());
+        var choices = request.StructuredOutputSchema!["properties"]!["intent"]!["anyOf"]!.AsArray();
+        Assert.NotNull(choices[0]!["properties"]!["singleBlock"]);
+        Assert.Contains(choices, x => x!["properties"]!["readChain"] is not null);
+        Assert.Contains(choices, x => x!["properties"]!["index"]?["enum"]?.AsArray().Any(v => v!.ToString() == "clarification") == true);
+    }
+
     [Fact]
     public void MultipartKeyKeepsTheEntireSelectedOccurrence()
     {
