@@ -277,6 +277,31 @@ checks, isolated arithmetic execution and justified clarification have
 different denominators. A recovered negative control must also show a
 changed artifact and a subsequent review.
 
+### Frozen workflow comparison
+
+The [workflow report](evidence/planner-convergence/mac-workflow-trials.md)
+uses the same benchmark assembly for both production builds. Preserve
+each immutable Release directory and record its full production commit
+beside every private batch. Verify the fixture digests and run
+`GnOuGo.Agent.Planning.Benchmark --check-local-workflow-fixtures`
+to compile the structured controls locally without a provider.
+The generic corpus contains the following additional regression cases.
+
+```text
+pick-snow pick-river field-birch field-pine field-oak field-quartz
+field-jade field-coral field-cove field-topaz field-plum field-elm
+field-indigo field-lilac field-umber
+```
+
+With local inference authorized, pass these in a single `--cases`
+list to the standard runner with `--generic --inspect --stable --cold-only`.
+Export with `--generic --measured --inspection-counts`. Compare the
+two exported tables via `--matched`. The two question controls are
+scored separately in `clarificationCheck`. An unapproved compiled
+artifact can fail the independent check. No generic case may be
+approved or executed. Keep the four review sets separate from these
+trials and pass `--follow` on both their run and export commands.
+
 ### Input calibration
 
 The offline projection fits the upper observed native input ratio per

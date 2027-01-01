@@ -3,7 +3,10 @@
 This page preserves the original baseline. The [read chain follow-up](mac-read-chains.md)
 reports the subsequent two-tool trials and scoped corrections. The
 [read key study](mac-read-keys.md) tests new catalogs, review failures
-and the cost of a second correction.
+and the cost of a second correction. The
+[frozen workflow qualification](mac-workflow-trials.md) measures
+unfamiliar structured plans, targeted questions, paired repairs and
+explicit recurrence expansion on both local deployments.
 
 **Neither model qualifies for end-to-end GnOuGo planning on this configuration.**
 All 44 baseline trials stopped before a plan was ready for final approval.
