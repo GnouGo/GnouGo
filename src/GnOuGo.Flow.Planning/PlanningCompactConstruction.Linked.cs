@@ -110,6 +110,13 @@ internal static partial class PlanningCompactConstruction
         if (state.Construction!.Candidate is not null || context["operations"] is not JsonArray contracts ||
             step.OperationIds.Count != contracts.Count || bindings.Count != contracts.Count + (context["control"] is null ? 0 : 1))
             throw new PlanningConflictException("The selected fragment changed after dispatch.");
+        if (context["control"] is not null || step.Kind is "conditional" or "foreach")
+        {
+            if (step.Kind is not ("conditional" or "foreach") || context["control"]?.ToString() != step.Kind ||
+                context["portSources"] is null || contracts.Count == 0 || context["controlledTask"]?.ToString() is not { } controlled ||
+                contracts[^1]?["task"]?.ToString() != controlled || bindings[step.Kind] is null)
+                throw new PlanningConflictException("The selected control changed after dispatch.");
+        }
         var fragment = new PlanningConstructionExtension { Scope = step.Scope, RequirementIds = [.. step.RequirementIds], CompleteBlock = false };
         foreach (var (index, operation) in step.OperationIds.Index())
         {

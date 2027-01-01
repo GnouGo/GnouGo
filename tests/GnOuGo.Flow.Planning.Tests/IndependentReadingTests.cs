@@ -75,6 +75,40 @@ public sealed class IndependentReadingTests
         Assert.Null(clone.ApprovedHash);
     }
 
+    [Theory]
+    [InlineData(true, "direct_collection", "stops")]
+    [InlineData(false, "literal", "seed")]
+    public void AmbiguousDirectBindingsNeedSourceEvidence(bool collection, string role, string quote)
+    {
+        var state = Fixture("Fetch the itinerary for seed. Return stops.");
+        state.Construction!.Compact!.Blocks = [new()];
+        var producer = Read("public", "Read itinerary");
+        if (collection) producer.Operation!.Outputs[0].Schema["type"] = "array";
+        state.Discovery.Pages.Clear();
+        state.Discovery.Pages.Add(new("directory", null, [producer], null));
+        state.Plan = new() { Root = new()
+        {
+            Tasks = [new() { Id = "private_name", Operation = "public",
+                Inputs = [new("seed", new() { Kind = "string", Text = collection ? "the" : "seed" })] }],
+            Outputs = [new("stops", new() { Kind = "output", Source = "private_name", Port = "data" })]
+        } };
+        var issued = PlanningCompactConstruction.IndependentRequest(state);
+        Assert.NotNull(issued);
+        Assert.DoesNotContain("private_name", issued.Prompt);
+        foreach (var cited in new[] { false, true })
+        {
+            var claims = new JsonArray();
+            if (cited) claims.Add((JsonNode)new JsonObject { ["role"] = role, ["source"] = quote });
+            var value = new JsonObject { ["claims"] = claims };
+            var result = new JsonObject { ["readingV2"] = value };
+            Assert.Empty(PlanningContractValidation.ValidateInstance(result, issued.StructuredOutputSchema!));
+            PlanningCompactConstruction.AcceptReading(state, issued, value);
+            var facts = PlanningCompactConstruction.CompareReading(state.Construction.Compact.Reading!, null, state.Plan,
+                _ => producer.Operation, _ => "read");
+            Assert.Equal(cited, facts["conflicts"]!.AsArray().Count == 0);
+        }
+    }
+
     [Fact]
     public void ADirectoryAloneDoesNotImplyAnExtractedBinding()
     {
