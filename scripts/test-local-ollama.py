@@ -217,6 +217,17 @@ class ContentFreeComparison(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     prepare["validate_holdout"](dict(record, **{flag: not record[flag]}), case)
 
+    def test_unsent_projection_uses_only_input_refusals_in_the_observed_deployment_range(self):
+        module = runpy.run_path(str(Path(__file__).with_name("analyze-local-ollama.py")))
+        base = dict(model="local", digest="digest", effectiveContext="8192", admission="rejected_before_dispatch",
+                    refusal="input", estimate="7000", limit="6000", schemaEstimate="1000", input="", output="")
+        model = {("local", "digest", "8192"): dict(percent=88, minimum=1500, maximum=6000)}
+        result = module["refused_projection"]([base, dict(base, digest="other"), dict(base, estimate="7001"),
+            dict(base, refusal="schema"), dict(base, limit=""), dict(base, admission="prepared")], model)
+        self.assertEqual((4, 2, 1, 1), tuple(result[key] for key in ("refused", "fallback", "missing", "withinPhase")))
+        with self.assertRaises(ValueError):
+            module["refused_projection"]([dict(base, input="1")], model)
+
     def test_verified_cost_accounts_for_failures_and_separates_questions(self):
         module = runpy.run_path(str(Path(__file__).with_name("analyze-local-ollama.py")))
         base = dict(case="field-random", planGenerated="True", compiled="True", finalReview="True", executed="False",

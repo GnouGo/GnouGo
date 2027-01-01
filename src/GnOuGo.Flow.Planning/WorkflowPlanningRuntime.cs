@@ -9,7 +9,7 @@ using GnOuGo.Flow.Planning.Capabilities;
 namespace GnOuGo.Flow.Planning;
 
 /// <summary>Provider-neutral catalog, model, runtime validation, and checkpoint effects.</summary>
-public sealed class WorkflowPlanningRuntime : IPlanningRuntime, IPlanningConstructionAdmission, IPlanningApprovalReviewProvider
+public sealed class WorkflowPlanningRuntime : IPlanningRuntime, IPlanningConstructionAdmission, IPlanningApprovalReviewProvider, ILocalPlanningTokenCounter
 {
     public IPlanningApprovalReviewProvider? ApprovalReviews { private get; init; }
 
@@ -41,6 +41,9 @@ public sealed class WorkflowPlanningRuntime : IPlanningRuntime, IPlanningConstru
         IPlanningCapabilitySnapshotJournal? capabilitySnapshots)
     { _context = context; _engine = context.Engine; Capabilities = new CapabilityDiscovery(context.Engine); _model = model; _checkpoint = checkpoint; _capturedCapabilities = capturedCapabilities; CapabilitySnapshots = capabilitySnapshots; }
     public Task<PlanningCatalog> DiscoverAsync(PlanningRequest request, CancellationToken ct) => CapabilityDiscovery.DiscoverAsync(_engine, request, ct, _context.Limits.MaxLoopIterations);
+    long? ILocalPlanningTokenCounter.CountRenderedInput(LLMRequest request) =>
+        ((_model ?? _engine.LLMClient) as ILocalPlanningTokenCounter)?.CountRenderedInput(request);
+
     internal async Task AdmitAsync(LLMRequest request, int inputLimit, string purpose, CancellationToken ct)
     {
         await ModelRequestAdmission.ValidateAsync(request, _capturedCapabilities ?? _engine.LLMCapabilities ?? _model as ILLMCapabilityResolver ??

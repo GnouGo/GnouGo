@@ -205,13 +205,31 @@ def shadow(row, models):
     return (base * model["percent"] + 99) // 100
 
 
+def refused_projection(rows, models):
+    """Counterfactual only. A refusal has neither measured usage nor an observed outcome."""
+    refused = [r for r in rows if r["admission"] == "rejected_before_dispatch" and r.get("refusal") == "input"]
+    if any(r.get("input") or r.get("output") for r in refused):
+        raise ValueError("Unsent request has native usage")
+    known = [r for r in refused if r.get("estimate") and int(r.get("limit") or 0) > 0]
+    projected = [(r, shadow(r, models)) for r in known]
+    eligible = [(r, n) for r, n in projected if n != int(r["estimate"])]
+    return dict(refused=len(refused), missing=len(refused) - len(known), fallback=len(known) - len(eligible),
+                estimated=stats(int(r["estimate"]) for r in known), projected=stats(n for _, n in eligible),
+                withinPhase=sum(n <= int(r["limit"]) for r, n in eligible),
+                withinPhaseByModel=dict(Counter(r["model"] for r, n in eligible if n <= int(r["limit"]))))
+
+
 def evaluate(rows, models):
     admitted = [r for r in rows if r["admission"] == "admitted"]
     measured = [r for r in admitted if int(r["input"] or 0) > 0 and r["estimate"]]
     estimates = [shadow(r, models) for r in measured]
     actual = [int(r["input"]) for r in measured]
     errors = [e - a for e, a in zip(estimates, actual)]
-    return dict(historical=calibration(rows), measured=len(measured),
+    # Stress the frozen upper envelope with one additional eighth of headroom.
+    # This sensitivity analysis never changes admission or the historical projection.
+    padded = [min(int(r["estimate"]), (e * 9 + 7) // 8) for r, e in zip(measured, estimates)]
+    return dict(historical=calibration(rows), measured=len(measured), refused=refused_projection(rows, models),
+                paddedUndercounts=sum(n < a for n, a in zip(padded, actual)),
                 fallback=sum(e == int(r["estimate"]) for e, r in zip(estimates, measured)),
                 projected=stats(estimates), ratio=stats(e / a for e, a in zip(estimates, actual)),
                 error=stats(errors), maxAbs=max(map(abs, errors), default=None),

@@ -306,7 +306,7 @@ def requests(batch, row):
                    call=index + 1 if admitted else None, phase=request["Phase"], admission=request["Admission"],
                    refusal=refusal(row, request), result=request.get("Result") or call.get("result"), estimate=request["EstimatedInputTokens"],
                    bytes=request.get("CompleteRequestBytes"), limit=request.get("InputLimit"),
-                   schemaEstimate=schema.get("EstimatedTokens"), schemaBytes=schema.get("SerializedBytes"),
+                   localInput=request.get("LocalInputTokens"), schemaEstimate=schema.get("EstimatedTokens"), schemaBytes=schema.get("SerializedBytes"),
                    repeat=repeat, input=call.get("prompt_eval_count"), output=call.get("eval_count"),
                    firstTokenMs=call.get("firstTokenMs"), elapsedMs=call.get("elapsedMs"),
                    truncated=call.get("truncated"), schemaValid=call.get("schemaValid"),

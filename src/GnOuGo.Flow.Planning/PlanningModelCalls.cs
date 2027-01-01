@@ -191,6 +191,16 @@ internal static partial class PlanningModelCalls
         return request;
     }
 
+    private static long? CountLocally(IPlanningRuntime runtime, LLMRequest request)
+    {
+        if (runtime is not ILocalPlanningTokenCounter counter) return null;
+        // A provider adapter cannot change the measured, identity-bound request.
+        var copy = JsonSerializer.Deserialize(JsonSerializer.Serialize(request, PlanningJsonContext.Default.LLMRequest),
+            PlanningJsonContext.Default.LLMRequest)!;
+        try { return counter.CountRenderedInput(copy) is > 0 and var tokens ? tokens : null; }
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException)) { return null; }
+    }
+
     internal static async Task<JsonNode> CallAsync(PlanningSession state, IPlanningRuntime runtime, string purpose, string prompt, JsonObject schema, CancellationToken ct, int? outputLimit = null,
         PlanningCorrectionAttempt? correction = null, Action? issued = null, Action<PlanningModelCall, JsonNode>? received = null)
     {
@@ -233,16 +243,19 @@ internal static partial class PlanningModelCalls
                     "The response schema is outside the supported structured-output profile. Planning stopped before dispatch without consuming a model call or repair. " + string.Join("; ", violations),
                     details: new JsonObject { ["location"] = "/phases/" + purpose });
             }
-            var inputTokens = measured.EstimatedInputTokens;
+            measurement.LocalInputTokens = CountLocally(runtime, request);
+            var inputTokens = Math.Max(measured.EstimatedInputTokens, measurement.LocalInputTokens ?? 0);
+            var local = inputTokens > measured.EstimatedInputTokens;
             if (inputTokens > inputLimit)
             {
                 await RejectMeasurement();
-                var message = $"The conservative input estimate for the complete {purpose} request (prompt and response schema) is {inputTokens} tokens; the captured limit is {inputLimit}. Planning stopped before dispatch without consuming another model call or repair. Required context must fit the captured phase allowance; retained requests and cumulative budgets remain unchanged.";
+                var basis = local ? "exact local rendered input count" : "conservative input estimate";
+                var message = $"The {basis} for the complete {purpose} request (prompt and response schema) is {inputTokens} tokens; the captured limit is {inputLimit}. Planning stopped before dispatch without consuming another model call or repair. Required context must fit the captured phase allowance; retained requests and cumulative budgets remain unchanged.";
                 var largest = measured.Components.MaxBy(component => component.SerializedBytes);
                 if (largest is not null) message += $" The largest serialized component is {largest.Component} ({largest.SerializedBytes} bytes).";
                 throw new WorkflowRuntimeException("MODEL_INPUT_LIMIT", message,
                     details: new JsonObject { ["location"] = "/phases/" + purpose, ["limit_kind"] = "request_input_allowance",
-                        ["limit"] = inputLimit, ["current"] = inputTokens, ["measurement"] = "estimated_tokens", ["unit"] = "tokens",
+                        ["limit"] = inputLimit, ["current"] = inputTokens, ["measurement"] = local ? "local_rendered_tokens" : "estimated_tokens", ["unit"] = "tokens",
                         ["largest_component"] = largest?.Component, ["component_bytes"] = largest?.SerializedBytes,
                         ["stage"] = purpose, ["dispatch_status"] = "not_started" });
             }

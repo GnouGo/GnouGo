@@ -46,8 +46,10 @@ internal static class PlannerFixture
         return state;
     }
 }
-internal sealed class TestRuntime : IPlanningRuntime, IPlanningConstructionAdmission
+internal sealed class TestRuntime : IPlanningRuntime, IPlanningConstructionAdmission, ILocalPlanningTokenCounter
 {
+    internal Func<LLMRequest, long?>? LocalCounter { get; init; }
+    public long? CountRenderedInput(LLMRequest request) => LocalCounter?.Invoke(request);
     internal readonly List<LLMRequest> Calls = [];
     internal readonly List<PlanningSession> Checkpoints = [];
     internal bool SnapshotCheckpoints { get; set; } = true;

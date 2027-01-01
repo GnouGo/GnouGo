@@ -7,6 +7,14 @@ using GnOuGo.Flow.Core.Runtime;
 
 namespace GnOuGo.Flow.Core.Planning;
 
+/// <summary>Optional local-only capability of the bound deployment. Return null unless
+/// both tokenizer and provider rendering (including schema handling) match exactly.
+/// Never dispatch, download resources or return a calibrated estimate.</summary>
+public interface ILocalPlanningTokenCounter
+{
+    long? CountRenderedInput(LLMRequest request);
+}
+
 public static class PlanningConstructionInputPolicy
 {
     // Separate from the saved optimization thresholds, provider context and output reservation.
@@ -76,6 +84,9 @@ public sealed class PlanningRequestMeasurement
     public string? DurationBasis { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? IssuedOutputTokens { get; set; }
+    /// <summary>Local preflight count. Provider usage is recorded separately in InputTokens.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? LocalInputTokens { get; set; }
     public long CompleteRequestBytes { get; set; }
     public long EstimatedInputTokens { get; set; }
     public List<PlanningRequestComponentMeasurement> Components { get; set; } = [];
