@@ -2,6 +2,11 @@
 
 ## Current evidence
 
+The [three-build Mac comparison for PR 123](evidence/planner-convergence/mac-incremental-123/README.md)
+records 930 cold trials. The revised build verifies 500 additions in
+three calls on Qwen 4. Qwen 3.6 rejects the compact evidence. Neither
+deployment qualifies for structured or business workflows.
+
 The [read key and correction study](evidence/planner-convergence/mac-read-keys.md)
 separates initial key selection, choice of producer, contradictory verdicts,
 follow-up admission and excessive nesting in sequence drafts.
@@ -332,7 +337,7 @@ and `prefillNs` are native durations. `outputReserve` is the issued
 allowance. Inspect the relay's separate dispatch and refusal journals
 before attributing an unsent call.
 
-The [PR 123 evidence](evidence/planner-convergence/mac-incremental-123/before.md)
+The [PR 123 evidence](evidence/planner-convergence/mac-incremental-123/README.md)
 records the ordinary conditions and separate arithmetic profile. The
 reserved bilingual cases live in `LocalReservedWorkflows.json`. Run and
 export them separately with the generic flag. Keep both versions sealed
