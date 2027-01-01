@@ -132,7 +132,7 @@ def check(name, content, calls):
 
 def probe(model, name, prompt, schema, think, stream, limit):
     body = dict(model=model, messages=[dict(role="user", content=prompt)], think=think, stream=stream,
-                options=dict(num_ctx=32768, num_predict=limit, temperature=0))
+                options=dict(num_ctx=32768, num_predict=limit, temperature=0, seed=42))
     if schema:
         body["format"] = schema
     else:

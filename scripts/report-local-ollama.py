@@ -311,6 +311,8 @@ def requests(batch, row):
                    firstTokenMs=call.get("firstTokenMs"), elapsedMs=call.get("elapsedMs"),
                    truncated=call.get("truncated"), schemaValid=call.get("schemaValid"),
                    visibleChars=call.get("visibleChars"), thinkingChars=call.get("thinkingChars"),
+                   nativeBytes=call.get("nativeBytes"), generationNs=call.get("eval_duration"),
+                   prefillNs=call.get("prompt_eval_duration"), outputReserve=request.get("IssuedOutputTokens"),
                    outputLimit=(call.get("options") or {}).get("num_predict"), effort=call.get("think"), reissued=request.get("Reissued"),
                    patchAccepted=patch, intentCorrected=intent, evidenceRead=consultation, checkpoint=checkpoint,
                    equivalentRead=any("equivalent_read" in (c.get("Signals") or []) for c in changes or []),
@@ -384,6 +386,10 @@ def export(root, batches, output, measured=False, phased=False, generic=False, t
                     trial["clarificationCheck"] = record["clarificationCheck"]
             if commit:
                 trial["productionCommit"] = commit
+                code = record.get("firstDiagnostic")
+                if code and not re.fullmatch(r"[A-Z0-9_]+", code):
+                    raise ValueError("Invalid diagnostic code")
+                trial.update(firstDiagnostic=code, firstDiagnosticCall=record.get("firstDiagnosticCall"))
             rows.append(trial)
             calls.extend(requests(batch, record))
     save(output, rows)

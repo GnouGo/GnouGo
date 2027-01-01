@@ -205,7 +205,7 @@ class ContentFreeComparison(unittest.TestCase):
         holdouts = prepare["manifest"](True)
         previous = [r for r in holdouts["runOrder"] if r["case"].startswith(("source-", "text-"))]
         self.assertEqual((44, 16), (len(baseline["runOrder"]), len(previous)))
-        for prefix, count in (("relay-", 3), ("dev-", 7), ("blind-", 5), ("chain-", 3), ("key-", 3), ("pick-", 2), ("field-", 13)):
+        for prefix, count in (("relay-", 3), ("dev-", 7), ("blind-", 5), ("chain-", 3), ("key-", 3), ("pick-", 2), ("field-", 13), ("vault-", 4)):
             self.assertEqual(4 * count, sum(r["case"].startswith(prefix) for r in holdouts["runOrder"]))
         self.assertTrue({c["case"] for c in baseline["cases"]}.isdisjoint(c["case"] for c in holdouts["cases"]))
         for case in holdouts["cases"]:

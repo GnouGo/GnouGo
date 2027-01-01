@@ -104,9 +104,10 @@ class Observer(BaseHTTPRequestHandler):
             # The host already admitted the full original request. Apply its
             # byte estimator again to the native body including the overlay.
             if (len(payload) + 2) // 3 + 256 > 7999:
+                append(relay.path / "refused.jsonl", dict(reason="native_input_limit", bytes=len(payload)))
                 return self.send_error(413)
         call = dict(stage="planning", sha256=hashlib.sha256(payload).hexdigest(),
-                    admittedSha256=admitted_hash,
+                    admittedSha256=admitted_hash, nativeBytes=len(payload),
                     firstTokenMs=None, schemaValid=None, truncated=None, options=options, think=body["think"])
         relay.calls.append(call)
         append(relay.path / "dispatch.jsonl", call)
@@ -194,7 +195,7 @@ def run(test, prompt, path, probes, phased=False, navigation_low=False, inspect=
         thread.start()
         try:
             payload = dict(root=str(ROOT), thinking=thinking, verify=verify, expanded=expanded, model=model, case=test["case"], phased=phased,
-                           navigationLow=navigation_low, prompt=prompt, port=relay.server_port, token=relay.token)
+                           navigationLow=navigation_low, inspect=inspect, prompt=prompt, port=relay.server_port, token=relay.token)
             env = {k: os.environ[k] for k in ("PATH", "TMPDIR", "DOTNET_ROOT", "LANG") if k in os.environ}
             env.update(HOME=str(path), NO_PROXY="*", DOTNET_CLI_TELEMETRY_OPTOUT="1")
             (path / "Desktop").mkdir()

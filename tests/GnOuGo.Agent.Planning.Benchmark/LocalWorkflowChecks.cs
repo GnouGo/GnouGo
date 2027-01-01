@@ -5,7 +5,7 @@ using GnOuGo.Flow.Core.Runtime;
 using GnOuGo.Flow.Planning;
 using GnOuGo.Planning.Examples;
 
-// Only the read contracts leave this class for discovery. The expected
+// Only the simulated contracts leave this class for discovery. The expected
 // TaskPlan and question checks run in the benchmark after the session stops.
 internal static class LocalWorkflowChecks
 {
@@ -17,7 +17,7 @@ internal static class LocalWorkflowChecks
             var name = item["name"]!.ToString();
             service.Tools.Add(new()
             {
-                Name = name, Description = item["description"]!.ToString(), EffectKind = "read",
+                Name = name, Description = item["description"]!.ToString(), EffectKind = item["effect"]?.ToString() ?? "read",
                 InputSchema = Schema(item["inputs"]!), OutputSchema = Schema(item["outputs"]!)
             });
             service.ToolHandlers.Add(name, _ => throw new InvalidOperationException("Metadata inspection only."));
@@ -64,7 +64,9 @@ internal static class LocalWorkflowChecks
         {
             task.Objective = task.Kind;
             if (task.Operation is null) continue;
-            var contract = catalog.FirstOrDefault(c => c.Server == "isolated" && c.Method == task.Operation && c.EffectKind == "read");
+            var definition = fixture["tools"]!.AsArray().Single(t => t!["name"]!.ToString() == task.Operation)!;
+            var effect = definition["effect"]?.ToString() ?? "read";
+            var contract = catalog.FirstOrDefault(c => c.Server == "isolated" && c.Method == task.Operation && c.EffectKind == effect);
             task.Operation = contract is null ? null : TaskOperations.Id(contract);
         }
         return plan;
@@ -108,7 +110,8 @@ internal static class LocalWorkflowChecks
 
     internal static async Task VerifyAsync()
     {
-        var path = "tests/GnOuGo.Agent.Planning.Benchmark/LocalWorkflowTrials.json";
+        foreach (var path in new[] { "tests/GnOuGo.Agent.Planning.Benchmark/LocalWorkflowTrials.json",
+                                     "tests/GnOuGo.Agent.Planning.Benchmark/LocalReservedWorkflows.json" })
         foreach (var fixture in JsonNode.Parse(await File.ReadAllBytesAsync(path))!.AsArray().OfType<JsonObject>())
         {
             var entry = LocalGeneralization.Select(".", fixture["case"]!.ToString(), fixture["prompt"]!.ToString())!;

@@ -175,12 +175,19 @@ internal static class LocalOllamaQualification
             var id = (await start.Content.ReadFromJsonAsync<JsonObject>())!["id"]!.ToString();
             var sessions = app.Services.GetRequiredService<PlanningSessionService>();
             long revision = -1;
+            string? firstDiagnostic = null;
+            int? firstDiagnosticCall = null;
             while (true)
             {
                 var state = await sessions.GetAsync(id, CancellationToken.None) ?? throw new InvalidOperationException("Session missing.");
                 if (state.Revision != revision)
                 {
                     revision = state.Revision;
+                    if (firstDiagnostic is null && state.Diagnostics.FirstOrDefault() is { } diagnostic)
+                    {
+                        firstDiagnostic = diagnostic.Code;
+                        firstDiagnosticCall = state.ModelCalls;
+                    }
                     Console.WriteLine($"{id} {revision} {state.Phase} {state.Status} {state.ModelCalls} {state.Diagnostics.LastOrDefault()?.Code}");
                 }
                 if (PlanningStatus.IsWaiting(state.Status) || PlanningStatus.IsTerminal(state.Status))
@@ -188,6 +195,8 @@ internal static class LocalOllamaQualification
                     clock.Stop();
                     var ready = state.Status == PlanningStatus.FinalReview && state.ComputeArtifactHash() is not null;
                     if (ready && reviewer is not null) await reviewer.VerifyAsync(state, client, sessions, prompt);
+                    if (holdout is not null && ready && state.Plan is { } plan && input["inspect"]?.GetValue<bool>() == true)
+                        await File.WriteAllTextAsync("private-plan.json", JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan));
                     using var process = Process.GetCurrentProcess();
                     await File.WriteAllTextAsync("result.json", JsonSerializer.Serialize(new
                     {
@@ -212,11 +221,12 @@ internal static class LocalOllamaQualification
                             t.Signals?.Contains("evidence_consultation") == true) == true),
                         closedRequirements = state.Construction?.Compact?.Progress?.CompletedRequirements.Count,
                         modelCalls = state.ModelCalls,
+                        firstDiagnostic, firstDiagnosticCall,
                         diagnostics = state.Diagnostics.Select(d => d.Code).ToArray(),
                         requests = state.RequestMeasurements?.Select(m => new
                         {
                             m.Phase, m.EstimatedInputTokens, m.Admission, m.Result, m.InputTokens, m.OutputTokens,
-                            m.CompleteRequestBytes, m.InputLimit, m.Components, Reissued = m.ReissuedFrom is not null
+                            m.CompleteRequestBytes, m.InputLimit, m.IssuedOutputTokens, m.Components, Reissued = m.ReissuedFrom is not null
                         })
                     }));
                     return;

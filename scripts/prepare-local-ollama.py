@@ -55,8 +55,11 @@ def holdouts():
     workflows = source.with_name("LocalWorkflowTrials.json").read_bytes()
     if hashlib.sha256(workflows).hexdigest() != "fe119f66dc06983b4e16d1cd3e7f274aa21e30d586ae8a889658afda5477c5e1":
         raise ValueError("Frozen workflow tests changed")
+    reserved = source.with_name("LocalReservedWorkflows.json").read_bytes()
+    if hashlib.sha256(reserved).hexdigest() != "ffac73fd74d037a6a86ce4453fbbb38a0a2d103acb40d3c0ad9f1eb8dc447228":
+        raise ValueError("Frozen reserved workflows changed")
     return [dict(case=item["case"], naturalTemplate=item["prompt"], templateSha256=natural["digest"](item["prompt"].encode()),
-                 fixtureHash=fingerprint(item), planningOnly=True) for item in [*json.loads(data), *json.loads(composition), *json.loads(transfer), *json.loads(chains), *json.loads(keys), *json.loads(alternatives), *json.loads(workflows)]]
+                 fixtureHash=fingerprint(item), planningOnly=True) for item in [*json.loads(data), *json.loads(composition), *json.loads(transfer), *json.loads(chains), *json.loads(keys), *json.loads(alternatives), *json.loads(workflows), *json.loads(reserved)]]
 
 
 def manifest(generic=False):
