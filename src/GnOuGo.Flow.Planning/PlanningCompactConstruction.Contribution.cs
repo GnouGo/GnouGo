@@ -791,8 +791,8 @@ internal static partial class PlanningCompactConstruction
             State(state).CurrentStep is { } current && (current.Scope != scope || current.BaseHash != baseline))
             throw new PlanningConflictException("The contribution lost its issued scope or checkpoint.");
         var step = State(state).CurrentStep ?? BlockStep(state, scope);
-        if (action["returnValues"] is JsonObject values)
-            return ReadReturns(state, step, context, action, values);
+        if (action["returnValues"] is not null || action["observeAgain"] is not null)
+            return ReadReturns(state, step, context, action);
         if (action["returnValue"] is JsonObject value)
         {
             var decision = ImplementationDecision(state, ImplementationContext(state));

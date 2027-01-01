@@ -8,13 +8,16 @@ namespace GnOuGo.Flow.Planning.Tests;
 public sealed partial class CompactDeferredBindingTests
 {
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task RequiredNestedObservationsFeedDistinctConsumersBeforeCallerClosure(bool reverse)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task RequiredNestedObservationsFeedDistinctConsumersBeforeCallerClosure(bool reverse, bool fresh)
     {
-        const string goal = "Read the current load record of berth Amber. Use its pier to get the tide. " +
+        var goal = "Read the current load record of berth Amber. Use its pier to get the tide. " +
             "Check the load and tide together, then use the clearance to read the berth capacity. " +
             "Return the boolean clearance as safe and the integer capacity as room.";
+        const string quote = "Read capacity again after the first observation";
+        if (fresh) goal += " " + quote + " and return it as updated.";
         static JsonObject Number() => new() { ["type"] = "integer" };
         static JsonObject Flag() => new() { ["type"] = "boolean" };
         var service = new MockMcpServerConfig { Description = "Berth registry." };
@@ -42,7 +45,8 @@ public sealed partial class CompactDeferredBindingTests
             if (schema["properties"]?["readingV2"] is not null)
                 return new() { Json = JsonNode.Parse("""{"readingV2":{"claims":[{"role":"identifier","source":"Amber"}]}}""") };
             if (phase == PlanningCompactConstruction.IntentPurpose)
-                return new() { Json = JsonNode.Parse("""
+                return new() { Json = JsonNode.Parse(fresh ?
+                    """{"intent":{"singleBlock":{"outputs":[{"name":"safe","type":"boolean"},{"name":"room","type":"integer"},{"name":"updated","type":"integer"}],"exactSteps":null}}}""" : """
                     {"intent":{"singleBlock":{"outputs":[{"name":"safe","type":"boolean"},{"name":"room","type":"integer"}],"exactSteps":null}}}
                     """) };
             if (phase == PlanningCompactConstruction.ImplementationPurpose) return InspectRegistry(request, view);
@@ -55,7 +59,7 @@ public sealed partial class CompactDeferredBindingTests
             }
             if (phase == PlanningConstruction.GlobalPurpose)
             {
-                Assert.Equal(4, view["actions"]!.AsArray().Count);
+                Assert.Equal(fresh ? 5 : 4, view["actions"]!.AsArray().Count);
                 return Wire(request, BusinessReviewProtocolTests.Report("ok"));
             }
             Assert.Equal(PlanningConstruction.DraftPurpose, phase);
@@ -79,10 +83,21 @@ public sealed partial class CompactDeferredBindingTests
                 return reply;
             }
             Assert.NotNull(view["returnToCaller"]);
-            return Wire(request, JsonNode.Parse("""
+            if (fresh && view["accepted"]!["root"]!["tasks"]!.AsArray().Count == 4)
+                return new() { Json = new JsonObject { ["step"] = new JsonObject { ["kind"] = "contribute",
+                    ["observeAgain"] = "step_4", ["quote"] = quote } } };
+            var delivery = JsonNode.Parse("""
                 {"step":{"kind":"contribute","returnValues":{"safe":{"kind":"output","source":"step_3","port":"clearance"},
                 "room":{"kind":"output","source":"step_4","port":"capacity"}}}}
-                """)!.AsObject());
+                """)!.AsObject();
+            if (fresh)
+            {
+                var tasks = view["accepted"]!["root"]!["tasks"]!.AsArray();
+                Assert.DoesNotContain("observeAgain", schema.ToJsonString());
+                delivery["step"]!["returnValues"]!["updated"] = new JsonObject { ["kind"] = "output",
+                    ["source"] = tasks[^1]!["id"]!.DeepClone(), ["port"] = "capacity" };
+            }
+            return Wire(request, delivery);
         };
         for (var turn = 0; turn < 12 && state.Status != PlanningStatus.FinalReview; turn++)
         {
@@ -92,10 +107,17 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Empty(state.Construction!.Checkpoints[^1].Step!.CloseRequirementIds);
         }
         Assert.Equal(PlanningStatus.FinalReview, state.Status);
-        Assert.Equal(4, state.Plan!.Root.Tasks.Count);
+        Assert.Equal(fresh ? 5 : 4, state.Plan!.Root.Tasks.Count);
+        if (fresh)
+        {
+            var next = state.Plan.Root.Tasks[^1];
+            Assert.Equal("step_4", Assert.Single(next.DependsOn));
+            Assert.Equal(next.Id, state.Plan.Root.Outputs[2].Value.Source);
+            Assert.Equal(state.Plan.Root.Tasks[3].Operation, next.Operation);
+        }
         Assert.Equal("pier", state.Plan.Root.Tasks[1].Inputs[0].Value.Port);
         Assert.Equal("load", state.Plan.Root.Tasks[2].Inputs.Single(input => input.Name == "load").Value.Port);
-        Assert.Equal(["step_3", "step_4"], state.Plan.Root.Outputs.Select(output => output.Value.Source));
+        Assert.Equal(["step_3", "step_4"], state.Plan.Root.Outputs.Take(2).Select(output => output.Value.Source));
         Assert.Single(calls, phase => phase == PlanningConstruction.GlobalPurpose);
         Assert.Null(state.ApprovedHash);
     }

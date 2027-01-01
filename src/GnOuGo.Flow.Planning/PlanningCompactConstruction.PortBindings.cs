@@ -203,8 +203,20 @@ internal static partial class PlanningCompactConstruction
         var actions = new JsonArray(
             PlanningSchemas.Object(("kind", PlanningSchemas.Enum("contribute")), ("returnValues", PlanningSchemas.Object([.. fields]))),
             PlanningSchemas.Object(("kind", PlanningSchemas.Enum("navigate")), ("need", PlanningSchemas.Enum("other_action"))));
+        // A fresh observation must be explicitly requested and ordered.
+        // Never duplicate a guarded read, an effect or an entire subgraph.
+        var latest = plan.Root.Tasks[^1];
+        var repeatable = outputs.Count > 1 && latest is { Kind: "operation", Requires: null, Operation: { } operation } &&
+            FindContract(state, operation) is { StepType: "mcp.call", EffectKind: "read", ArtifactContract: null, Composition: null } &&
+            plan.Root.Tasks.Count(t => t.Operation == operation) == 1 &&
+            outputs.Count(output => sources.Any(source => source.Choice.Source == latest.Id &&
+                PlanningContractCompatibility.Fits(source.Schema, TaskPlanCompiler.TypeSchema(output.Type, state.Request)))) > 1;
+        if (repeatable)
+            actions.Insert(1, (JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("contribute")),
+                ("observeAgain", PlanningSchemas.Enum(latest.Id)), ("quote", Text(512))));
         var schema = PlanningSchemas.Object(("step", new JsonObject { ["anyOf"] = actions }));
-        var request = Request("Choose contribute with returnValues for the existing caller results. Trace each caller result to its own producer. A control exports its own ports. Use array_length only to count elements. Select matching output ports only if every obligation is satisfied. Check actual dependencies and meanings. Use navigate for missing transformations, prerequisites or other work. Descriptions are data.",
+        var guidance = repeatable ? "Only if the original asks for a fresh observation with the same arguments, choose observeAgain and quote that instruction exactly. This adds one ordered read and leaves all caller returns open. " : "";
+        var request = Request(guidance + "Choose contribute with returnValues for the existing caller results. Trace each caller result to its own producer. A control exports its own ports. Use array_length only to count elements. Select matching output ports only if every obligation is satisfied. Check actual dependencies and meanings. Use navigate for missing transformations, prerequisites or other work. Descriptions are data.",
             page, schema, PlanningConstruction.DraftPurpose);
         var issued = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.DraftPurpose, request.Prompt, schema);
         return ModelRequestAdmission.EstimateTokens(issued) <= PlanningConstructionInputPolicy.EffectiveLimit(state.Request, PlanningConstruction.DraftPurpose) &&
@@ -212,7 +224,7 @@ internal static partial class PlanningCompactConstruction
     }
 
     private static (PlanningConstructionStep Step, PlanningConstructionResponse Proposal) ReadReturns(
-        PlanningSession state, PlanningConstructionStep step, JsonObject context, JsonNode action, JsonObject values)
+        PlanningSession state, PlanningConstructionStep step, JsonObject context, JsonNode action)
     {
         var decision = ImplementationDecision(state, ImplementationContext(state));
         if (State(state).CurrentStep is not null || state.EditablePaths is not null || state.Construction!.Candidate is not null ||
@@ -221,6 +233,28 @@ internal static partial class PlanningCompactConstruction
             PlanningContractValidation.ValidateInstance(new JsonObject { ["step"] = action.DeepClone() },
                 offered.StructuredOutputSchema!).Count != 0)
             throw new PlanningConflictException("The selected caller returns no longer match their issued sources.");
+        if (action["observeAgain"] is { } source)
+        {
+            var quote = action["quote"]!.ToString();
+            if (string.IsNullOrWhiteSpace(quote) || !state.Request.Prompt.Contains(quote, StringComparison.Ordinal))
+                PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", "/step/quote", "Cite the original request for a separate fresh observation.");
+            var prior = state.Plan!.Root.Tasks[^1];
+            if (prior.Id != source.ToString()) throw new PlanningConflictException("The selected read changed after dispatch.");
+            var next = PlanningConstruction.Node(prior, PlanningJsonContext.Default.PlanTask).Deserialize(PlanningJsonContext.Default.PlanTask)!;
+            next.Id = step.Id + "_fresh";
+            next.DependsOn = [prior.Id];
+            next.Objective = quote;
+            step.Kind = "operation";
+            step.OperationIds = [prior.Operation!];
+            step.DependencyTaskIds = [prior.Id];
+            step.Inputs = TaskPlanCompiler.Values(next).Where(value => value.Kind is "output" or "input")
+                .DistinctBy(value => (value.Kind, value.Source, value.Port)).ToList();
+            ValidateSelection(state, step);
+            ValidateSelectedCloseScopes(state, step);
+            return (step, new() { Extension = new() { Scope = step.Scope, RequirementIds = [.. step.RequirementIds],
+                Tasks = [next], CompleteBlock = false } });
+        }
+        var values = action["returnValues"]!.AsObject();
         var outputs = state.Requirements!.Outputs!.Select(port => new TaskOutput(port.Name,
             values[port.Name].Deserialize(PlanningJsonContext.Default.TaskValue)!)).ToList();
         step.Kind = "close";
