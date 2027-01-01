@@ -351,7 +351,9 @@ accepted plan hash and every operand, operator and dependency. A pending
 model request takes precedence. An edited prefix invalidates mechanical
 continuation. Each generated value is an ordinary preserved task with
 a stable ID. For one explicit, uniform, effect-free rule the global
-review can show the recurrence and boundary examples. This requires
+review can show the recurrence and boundary examples. Retain the
+absolute position of every example through packing and restoration.
+The ordinal within this sample carries no operand meaning. This requires
 one original block, its declared count, an exact source passage,
 an unbroken chain of checkpoint hashes and matching task snapshots.
 The host checks every preserved position, literal or index operand,
@@ -418,8 +420,13 @@ The compiler checks the exact path and guards for either root.
 
 ### Independent source reading
 
-New compact journals can issue an additional intent decision for competing
-read meanings, caller parameters or control flow. The current projection
+New compact journals can issue an additional intent decision for
+an extracted chain with visible read metadata, caller parameters or
+control flow. With competing observations, an authored initial key that
+is missing from the source, occurs more than once or spans several
+fragments also triggers a check. A directory alone supplies no proposed
+key. Neither the reason for scheduling nor a candidate value enters
+the decision. The current projection
 covers one original page and authorized answer pages. It skips revisions,
 imported baselines and oversized projections. Existing journals without
 the reading field keep their issued behavior. A pending decision always
@@ -437,6 +444,10 @@ the page identity, continuation, original fingerprint and concatenated
 text before resolving references. Never resegment a retained page.
 An absent claim has no assigned role. An empty side adds no characters.
 A null side in an older reading denotes an unknown transformation.
+New readings attach the two literal sides to each consumer in order.
+Retained position-based decisions remain readable. An invalid reference
+can trigger a source-only correction with explicit citation guidance.
+Another invalid answer reports lack of progress.
 
 For a chain, compare the two interpretations and check the candidate's
 ordered producer identities and versions, lookup value, dependencies,

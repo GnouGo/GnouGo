@@ -75,7 +75,23 @@ public sealed class StaticRepetitionTests
             }
             Assert.Equal(PlanningConstruction.GlobalPurpose, purpose);
             if (explicitList) Assert.DoesNotContain("verifiedRule", request.Prompt);
-            else Assert.Contains("verifiedRule", request.Prompt);
+            else
+            {
+                Assert.Contains("verifiedRule", request.Prompt);
+                var view = PlanningModelCalls.PromptContext(request.Prompt).Context!;
+                var positions = view["boundaryPositions"]!.AsArray().Select(p => p!.GetValue<int>()).ToArray();
+                Assert.Equal(1, positions[0]);
+                Assert.Equal(count, positions[^1]);
+                var samples = view["actions"]!.AsArray();
+                Assert.Equal(positions.Length, samples.Count);
+                if (view.ContainsKey("valueScope"))
+                {
+                    Assert.Equal(positions, samples.Select(row => row![0]!.GetValue<int>()));
+                    if (!text)
+                        Assert.Equal(positions.Select(position => start + position - 1), samples.Select(row => row![4]!.GetValue<int>()));
+                    PlanningBusinessReviewPresentation.RestoreValueRows(view);
+                }
+            }
             if (op == "subtract")
                 Assert.Empty(PlanningModelCalls.PromptContext(request.Prompt).Context!["independent"]!["conflicts"]!.AsArray());
             if (request.Prompt.Contains(PlanningBusinessReviewPresentation.RuleRows, StringComparison.Ordinal))

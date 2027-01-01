@@ -38,6 +38,7 @@ public sealed partial class HybridWorkflowPlanner
         {
             await ReserveCompactContinuationAsync(state, runtime, ct);
             state.Phase = PlanningCompactConstruction.IntentPurpose;
+            var retry = state.Diagnostics.Any(d => d.Code == "INDEPENDENT_REFERENCE_INVALID");
             using var correction = new PlanningCorrectionAttempt(state, state.Diagnostics.Any(d => d.Required));
             try
             {
@@ -56,7 +57,9 @@ public sealed partial class HybridWorkflowPlanner
             }
             catch (PlanningResponseException)
             {
-                // Retry against the same source-only evidence, never a candidate or prior interpretation.
+                // No new evidence can be obtained by repeating a failed re-read.
+                if (retry)
+                    PlanningConstruction.Fail("REPLAN_NO_PROGRESS", "/readingV2", "The corrected source reading still contains invalid references.");
                 PlanningConstruction.Fail("INDEPENDENT_REFERENCE_INVALID", "/readingV2", "Select exact, unambiguous original occurrences and issued meanings.");
             }
             return;

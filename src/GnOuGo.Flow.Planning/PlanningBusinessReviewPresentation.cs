@@ -162,7 +162,7 @@ internal static class PlanningBusinessReviewPresentation
         (position <= page["offset"]!.GetValue<int>() || position > page["end"]!.GetValue<int>());
 
     private static int Position(JsonObject context, int index) =>
-        context["verification"]?["positions"]?[index]?.GetValue<int>() ?? index + 1;
+        (context["verification"]?["positions"] ?? context["boundaryPositions"])?[index]?.GetValue<int>() ?? index + 1;
 
     private static JsonObject ExpandValueRow(JsonArray row, JsonNode scope)
     {

@@ -362,14 +362,15 @@ public sealed partial class CompactDeferredBindingTests
                 Assert.Null(view["requestedObservations"]);
                 var meanings = view["meanings"]!.AsArray();
                 string Meaning(string text) => meanings.Single(row => row![1]!.ToString().Contains(text, StringComparison.Ordinal))![0]!.ToString();
+                var added = instruction.Contains(".go", StringComparison.Ordinal);
+                var append = instruction.StartsWith("Append", StringComparison.Ordinal);
                 var chain = new JsonObject
                 {
-                    ["key"] = new JsonObject { ["quote"] = series, ["occurrence"] = 1 }, ["reads"] = new JsonArray(Meaning("current grade"), Meaning("destination")),
-                    ["output"] = "result", ["format"] = "unchanged"
+                    ["key"] = new JsonObject { ["quote"] = series, ["occurrence"] = 1 },
+                    ["first"] = Meaning("current grade"), ["output"] = "result",
+                    ["then"] = new JsonArray(new JsonObject { ["meaning"] = Meaning("destination"),
+                        ["prefix"] = added && !append ? ".go" : "", ["suffix"] = added && append ? ".go" : "" })
                 };
-                if (instruction.Contains(".go", StringComparison.Ordinal))
-                    chain["format"] = new JsonArray(new JsonObject { ["beforeRead"] = 2,
-                        ["side"] = instruction.StartsWith("Append", StringComparison.Ordinal) ? "suffix" : "prefix", ["literal"] = ".go" });
                 // A described punctuation mark without a literal spelling needs semantic review.
                 var decision = conflictingReview is not null || instruction.Contains("brackets", StringComparison.Ordinal)
                     ? new JsonObject { ["claims"] = new JsonArray(new JsonObject { ["role"] = "identifier", ["source"] = chain["key"]!.DeepClone() }) }

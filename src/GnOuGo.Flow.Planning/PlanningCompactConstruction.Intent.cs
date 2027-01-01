@@ -91,9 +91,15 @@ internal static partial class PlanningCompactConstruction
         }
         var withInputs = PlanningSchemas.Object(("inputs", Scalars()), ("outputs", Scalars()));
         withInputs["properties"]!["inputs"]!["minItems"] = 1;
+        // Preserve the original numeric classification decision and its
+        // detailed clarification route. Never ask for two different forms
+        // of a clarification in the same constrained response.
+        var directQuestion = offerReads && sources.Length == 0;
+        var index = directQuestion ? PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface")
+            : PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification");
         var choices = new JsonArray(PlanningSchemas.Object(("singleBlock", block)),
             PlanningSchemas.Object(("parameterizedBlock", withInputs)),
-            PlanningSchemas.Object(("index", PlanningSchemas.Enum("independent_results", "global_rules", "detailed_interface", "clarification"))));
+            PlanningSchemas.Object(("index", index)));
         var inputs = sources.Length == 1
             ? "Classify singleNumber in the original. If it counts actions explicitly required as separate recorded steps, choose distinct_recorded_tasks. A lookup key is an identifier. A repetition without separate records is iterations. For ambiguity choose index. "
             : numbered
@@ -103,7 +109,7 @@ internal static partial class PlanningCompactConstruction
             : "When the user specifies how many actions to perform and requires each to be recorded, set exactSteps to that number. The recording requirement can appear elsewhere in the request. Select the total, never the starting position. Otherwise set exactSteps to null. A supplied identifier or amount is fixed data. ";
         if (offerReads)
         {
-            choices.Insert(0, (JsonNode)PlanningSchemas.Object(("clarifications", PlanningSchemas.Clarifications())));
+            if (directQuestion) choices.Insert(0, (JsonNode)PlanningSchemas.Object(("clarifications", PlanningSchemas.Clarifications())));
             var argument = new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Enum("unchanged"),
                 PlanningSchemas.Object(("prefix", Text(128))), PlanningSchemas.Object(("suffix", Text(128))),
                 PlanningSchemas.Object(("prefix", Text(128)), ("suffix", Text(128)))) };
@@ -116,13 +122,13 @@ internal static partial class PlanningCompactConstruction
             var reads = (classifyNumber
                 ? "Prefer readChain when a supplied key leads through consecutive unconditional reads to one public string output. "
                 : "Use readChain only if the entire request consists of consecutive unconditional external reads from one supplied key to a single public string. For any other work, effect, caller input, condition or additional result use the other declarations. ") + """
-                Copy only the identifier as key, including any parts of the name itself. Exclude its entity type, field label, preposition and surrounding quotation marks. For first, quote the data requested from the first service. In then add one entry per subsequent read. Quote its requested result in observation. Include qualifiers. Never predict values. Formatting an argument and returning the answer are not reads.
+                Copy key exactly as text. For first, quote the data requested from the first service. In then add one entry per subsequent read. Quote its requested result in observation. Include qualifiers. Never predict values. Formatting an argument and returning the answer are not reads.
                 Use argument "unchanged" by default. Only for explicit additions to the previous result, copy the exact literal as prefix or suffix. Service names, instructions and descriptions are never added data.
                 """;
             inputs = classifyNumber ? reads + " Use the other declarations below for other work.\n" + inputs
                 : inputs + "\n" + reads + "\n";
         }
-        if (offerReads)
+        if (directQuestion)
             inputs = "If the user asks for a choice or missing fact before planning, return clarifications now. Ask the actual question in the user's language. Include the named options or missing field. Do not select a default or invent a caller parameter. " + inputs;
         return Request(inputs + """
             Choose singleBlock for one result when the original supplies all inputs. Many steps, intermediate values and restrictions can serve one result. The host retains the complete original as objective and acceptance criteria.

@@ -28,7 +28,8 @@ public sealed class IndependentReadingTests
         var state = CapturedDecisionExecutionTests.Capture(original, 64, 300);
         state.Catalog = new() { AllowedStepTypes = ["mcp.call"] };
         state.Discovery.Pages.Add(new("directory", null, [.. Directory], null));
-        state.Construction!.Compact!.Sources.Add(new() { Id = "request:0", Text = original, Version = PlanningGraphCompiler.Fingerprint(original), Indexed = true });
+        state.Construction!.Compact!.Blocks = [new() { ReadExpectation = new("private_output", "private_key", "private_meaning", []) }];
+        state.Construction.Compact.Sources.Add(new() { Id = "request:0", Text = original, Version = PlanningGraphCompiler.Fingerprint(original), Indexed = true });
         return state;
     }
 
@@ -58,7 +59,7 @@ public sealed class IndependentReadingTests
         Assert.DoesNotContain("private_primary", issued.Prompt);
         Assert.DoesNotContain("secret_candidate", issued.Prompt);
         var answer = JsonNode.Parse("""
-            {"readingV2":{"chain":{"key":"BX","reads":["m1","m3"],"format":[{"beforeRead":2,"side":"prefix","literal":"+"}],"output":"chief"}}}
+            {"readingV2":{"chain":{"key":"BX","first":"m1","then":[{"meaning":"m3","prefix":"+","suffix":""}],"output":"chief"}}}
             """)!;
         Assert.Empty(PlanningContractValidation.ValidateInstance(answer, issued.StructuredOutputSchema!));
         PlanningCompactConstruction.AcceptReading(state, issued, answer["readingV2"]!.AsObject());
@@ -75,12 +76,50 @@ public sealed class IndependentReadingTests
     }
 
     [Fact]
+    public void ADirectoryAloneDoesNotImplyAnExtractedBinding()
+    {
+        var state = Fixture(Original);
+        var original = PlanningCompactConstruction.IndependentRequest(state)!;
+        Assert.DoesNotContain("private_key", original.Prompt);
+        state.Construction!.Compact!.Blocks = [new()];
+        Assert.Null(PlanningCompactConstruction.IndependentRequest(state));
+        var literal = new TaskValue { Kind = "string", Text = "BX" };
+        state.Plan = new() { Root = new() { Tasks = [new() { Id = "producer", Operation = "d1", Inputs = [new("seed", literal)] }] } };
+        Assert.Null(PlanningCompactConstruction.IndependentRequest(state));
+        literal.Text = "ferry BX";
+        var ambiguous = PlanningCompactConstruction.IndependentRequest(state)!;
+        Assert.Equal(original.Prompt, ambiguous.Prompt);
+        Assert.True(JsonNode.DeepEquals(original.StructuredOutputSchema, ambiguous.StructuredOutputSchema));
+        literal.Text = "ferry";
+        Assert.NotNull(PlanningCompactConstruction.IndependentRequest(state));
+        state.Diagnostics.Add(new("INDEPENDENT_REFERENCE_INVALID", "/readingV2", "private_failure"));
+        var retry = PlanningCompactConstruction.IndependentRequest(state)!;
+        Assert.NotEqual(original.Prompt, retry.Prompt);
+        Assert.DoesNotContain("private_failure", retry.Prompt);
+        Assert.DoesNotContain("producer", retry.Prompt);
+    }
+
+    [Fact]
+    public void PreviouslyIssuedPositionBasedCitationsRetainTheirMeaning()
+    {
+        var state = Fixture(Original);
+        var issued = PlanningCompactConstruction.IndependentRequest(state)!;
+        var reading = JsonNode.Parse("""
+            {"chain":{"key":"BX","reads":["m1","m3"],"format":[{"beforeRead":2,"side":"prefix","literal":"+"}],"output":"chief"}}
+            """)!.AsObject();
+        PlanningCompactConstruction.AcceptReading(state, issued, reading);
+        var link = Assert.Single(PlannerFixture.Clone(state).Construction!.Compact!.Reading!.Chain!.Then);
+        Assert.Equal("+", link.Prefix);
+        Assert.Equal("", link.Suffix);
+    }
+
+    [Fact]
     public void MultipartKeyKeepsTheEntireSelectedOccurrence()
     {
         var state = Fixture("Use A-É / 9 again after A-É / 9 and return chief.");
         var request = PlanningCompactConstruction.IndependentRequest(state)!;
         var response = JsonNode.Parse("""
-            {"readingV2":{"chain":{"key":{"quote":"A-É / 9","occurrence":2},"reads":["m1","m3"],"format":"unchanged","output":"chief"}}}
+            {"readingV2":{"chain":{"key":{"quote":"A-É / 9","occurrence":2},"first":"m1","then":[{"meaning":"m3","prefix":"","suffix":""}],"output":"chief"}}}
             """)!;
         Assert.Empty(PlanningContractValidation.ValidateInstance(response, request.StructuredOutputSchema!));
         PlanningCompactConstruction.AcceptReading(state, request, response["readingV2"]!.AsObject());
