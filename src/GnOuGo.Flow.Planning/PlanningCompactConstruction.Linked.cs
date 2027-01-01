@@ -112,6 +112,17 @@ internal static partial class PlanningCompactConstruction
                 throw new PlanningConflictException("A linked operation no longer matches its issued contract.");
             var id = row["task"]!.ToString();
             var value = bindings[id]!;
+            if (context["portSources"] is JsonObject directory)
+            {
+                var op = TaskOperations.Describe(ExactContract(state, operation));
+                if (value is not JsonObject values || values.Count != op.Inputs.Count || op.Inputs.Any(port => values[port.Name] is null))
+                    throw new PlanningConflictException("The required argument directory changed after dispatch.");
+                var invocation = new PlanTask { Id = id, Kind = "operation", Operation = operation, Objective = op.Description };
+                foreach (var port in op.Inputs)
+                    invocation.Inputs.Add(new(port.Name, PortBinding(state, directory, values[port.Name]!)));
+                fragment.Tasks.Add(invocation);
+                continue;
+            }
             TaskValue argument;
             if (index == 0)
             {

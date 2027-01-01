@@ -128,7 +128,7 @@ internal static partial class PlanningCompactConstruction
             // interface before drafting when no obligation selects a tool.
             if (PlanningSessionCreation.CompactWire(state) && focus.Count == 0 && inspected.Count == 0 &&
                 recent.Any(task => task.Operation is { } id && known.TryGetValue(id, out var op) && op.StepType == "mcp.call"))
-                return ReturnContribution(state, decision) ?? InspectOrStage("select_consumer");
+                return ReturnContribution(state, decision) ?? ReturnMany(state, decision) ?? InspectOrStage("select_consumer");
             foreach (var task in recent)
                 if (task.Operation is { } op) focus.Add(op);
             if (recent.Length > 0 && compact.InterfaceOffset == 0 && construction.InspectedEvidenceWindow is not { Count: > 0 })
@@ -607,11 +607,10 @@ internal static partial class PlanningCompactConstruction
             DiscoveryNameMenu(state, out var names) is not { } menu) return null;
         var reads = ReadInterfaces(state, names);
         if (reads.Length == 0) return null;
-        var initial = step.Inputs.Count == 0 && state.Plan?.Root.Tasks.Count is null or 0 &&
-            state.Requirements?.Inputs is not { Count: > 0 };
+        var initial = step.Inputs.All(value => value.Kind == "input") && state.Plan?.Root.Tasks.Count is null or 0;
         var paths = ProducerChoices(state, reads, out var connected);
         var eligible = reads.Where(r => connected.Contains(r.Name) &&
-            r.Operation is { Inputs: [{ Required: true }], Outputs: [{ Required: true }] }).ToArray();
+            r.Operation!.Inputs.All(port => port.Required) && r.Operation.Outputs.Any(port => port.Required)).ToArray();
         var maximum = initial && eligible.Length > 1
             ? DraftWidth(state, eligible.Length, eligible.Max(r =>
                 JsonSerializer.SerializeToUtf8Bytes(r.Operation!, PlanningJsonContext.Default.PlanningOperation).Length)) : 1;
@@ -623,6 +622,13 @@ internal static partial class PlanningCompactConstruction
         };
         if (maximum > 1 && state.Requirements?.Outputs is [{ Required: true } output])
             page["requestedReturn"] = output.Name;
+        var network = maximum > 1 && (eligible.Any(r => r.Operation!.Inputs.Count > 1 || r.Operation.Outputs.Count > 1) ||
+            state.Requirements?.Inputs is { Count: > 0 } || state.Requirements?.Outputs is { Count: > 1 });
+        if (network)
+        {
+            page["callerInputs"] = List((state.Requirements?.Inputs ?? []).Select(port => port.Name));
+            page["requestedReturns"] = List((state.Requirements?.Outputs ?? []).Select(port => port.Name));
+        }
         if (initial && CurrentBlock(state)?.ReadExpectation is { } expected)
             page["requestedObservations"] = ObservationRoles(expected);
         if (paths.Count != 0) page["possibleSources"] = paths;
@@ -639,7 +645,9 @@ internal static partial class PlanningCompactConstruction
                 : PlanningSchemas.Object(("kind", kind), ("operationIds", ids))));
         }
         options.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("navigate")), ("need", PlanningSchemas.Enum("other_action"))));
-        var focus = step.Inputs.Count > 0
+        var focus = network
+            ? "Work backwards from each requested result. Trace every required argument to a supplied caller input, exact literal, or a preceding producer. List all needed reads once in dependency order, producers before consumers. Stop before missing guards, loops or transformations."
+            : step.Inputs.Count > 0
             ? "Choose the missing read that takes selectedInputs as arguments, possibly after a transformation. plannedReads lists task IDs per service. The producer has already supplied the selected data. Identify the service providing the next result. For a repeated service explain the different arguments, fresh observation or explicit repetition required by the original in need."
             : maximum > 1 ? "Identify the service providing the requested final result. Trace its input back to a literal in the original. For matching ports, compare the descriptions and choose the observation that satisfies every qualifier in the original. In operationIds list the whole chain in execution order, including the final service. Passing a result unchanged or with added text still requires both reads. For independent chains choose the first chain."
             : "Choose the earliest missing read. Check the required argument of each candidate against the original. A read that needs an unobserved result is premature, even if its output matches the caller's answer.";
@@ -756,6 +764,8 @@ internal static partial class PlanningCompactConstruction
             State(state).CurrentStep is { } current && (current.Scope != scope || current.BaseHash != baseline))
             throw new PlanningConflictException("The contribution lost its issued scope or checkpoint.");
         var step = State(state).CurrentStep ?? BlockStep(state, scope);
+        if (action["returnValues"] is JsonObject values)
+            return ReadReturns(state, step, context, action, values);
         if (action["returnValue"] is JsonObject value)
         {
             var decision = ImplementationDecision(state, ImplementationContext(state));

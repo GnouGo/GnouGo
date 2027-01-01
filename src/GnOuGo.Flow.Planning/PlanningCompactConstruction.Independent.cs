@@ -82,7 +82,8 @@ internal static partial class PlanningCompactConstruction
             ["meanings"] = MeaningDirectory(meanings), ["version"] = MeaningVersion(meanings)
         };
         var alternatives = new JsonArray();
-        if (meanings.Length > 0)
+        if (meanings.Any(s => s.Operation is { Inputs: [{ Required: true }], Outputs: [{ Required: true } port] } &&
+            port.Schema["type"]?.ToString() == "string"))
         {
             var names = Enumerable.Range(1, meanings.Length).Select(i => FormattableString.Invariant($"m{i}")).ToArray();
             // A challenged reader selects by full meaning, without the

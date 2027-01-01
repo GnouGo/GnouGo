@@ -12,6 +12,7 @@ internal static partial class PlanningConstruction
             PlanningCompactConstruction.RecordedContribution(state, block, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, "replan")) is { } focused)
             return focused;
         if (!repair && PlanningCompactConstruction.LinkedDraft(state) is { } linked) return linked;
+        if (!repair && PlanningCompactConstruction.PortDraft(state) is { } ports) return ports;
         var context = PlanningCompactConstruction.Context(state);
         PlanningCompactConstruction.ShareBlockIntent(context, context["block"]);
         var schema = PlanningCompactConstruction.DraftSchema(state, out var controlGuidance);

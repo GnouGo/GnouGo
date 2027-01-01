@@ -122,7 +122,7 @@ internal static partial class PlanningCompactConstruction
             var names = compact ? FieldNames(anchors) : [];
             // A whole result can overflow the vocabulary even when its visible
             // object ports have small, closed directories. Keep both choices.
-            var portFields = compact && names.IsEmpty && anchors.Any(a => a.Value.Port is null)
+            var portFields = compact && anchors.Any(a => a.Value.Port is null)
                 ? FieldNames([.. anchors.Where(a => a.Value.Port is not null)]) : [];
             return new([.. roots.Select(Choice)], [.. anchors.Select(Choice)], names, portFields);
         }
@@ -188,7 +188,7 @@ internal static partial class PlanningCompactConstruction
                     if (bindings.PortFields.IsDefaultOrEmpty) AddFields(bindings.Projectable, bindings.FieldNames);
                     else
                     {
-                        AddFields([.. bindings.Projectable.Where(p => p.Port is null)], []);
+                        AddFields([.. bindings.Projectable.Where(p => p.Port is null)], bindings.FieldNames);
                         AddFields([.. bindings.Projectable.Where(p => p.Port is not null)], bindings.PortFields);
                     }
 
