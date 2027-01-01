@@ -64,6 +64,12 @@ class LocalProbes(unittest.TestCase):
 class ContentFreeComparison(unittest.TestCase):
     report = runpy.run_path(str(Path(__file__).with_name("report-local-ollama.py")))
 
+    def test_source_costs_remain_separate_from_private_component_names(self):
+        names = ["numbered_source", "observation_meanings", "private_key"]
+        row = dict(Components=[dict(Component=name, SerializedBytes=15, EstimatedTokens=5) for name in names])
+        self.assertEqual({"numbered_source": [15, 5], "observation_meanings": [15, 5], "other": [15, 5]},
+                         json.loads(self.report["components"](row)))
+
     def test_paired_export_separates_raw_ok_from_compilation_and_requires_independent_sessions(self):
         export = runpy.run_path(str(Path(__file__).with_name("review-local-ollama.py")))["export_reviews"]
         phases = ("intent", "implementation", "discovery", "draft", "draft", "global_judge")

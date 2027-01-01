@@ -20,7 +20,8 @@ obligationsSatisfied closedRequirements tasks contributions traceSteps publicRes
 repeatedStrategies planningMs executionMs executionCalls cpuMs peakMemoryBytes swapBaselineBytes swapPeakBytes
 maxCalls maxSteps hostPeakBytes allocatedBytes modelCalls""".split()
 COMPONENTS = frozenset("""construction_context diagnostics envelope evidence fragment instructions intent
-interfaces mcp_contracts mcp_descriptors requirements response_schema review_context repair_context""".split())
+interfaces mcp_contracts mcp_descriptors requirements response_schema review_context repair_context
+numbered_source observation_meanings""".split())
 
 
 def components(request):

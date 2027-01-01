@@ -1,6 +1,6 @@
 # Development controls for PR 123
 
-These tests preceded the candidate freeze. None uses the sealed trials. The 300 source-reading calls are separate from the two end-to-end campaigns. The width test and historical projections involve no inference.
+The first five comparisons preceded the initial freeze. A sixth checks a correction motivated by public regressions. None uses reserved results. The 360 source-reading calls are separate from the two end-to-end campaigns. The width test and historical projections involve no inference.
 
 ## What the extra reading can detect
 
@@ -16,15 +16,17 @@ A discrimination requires accepting the valid candidate **and** detecting the mu
 | [Explicit transition instructions](transitions.csv) · 4b541022 | All | 60 | 11 | 17 | 0 | 32 | 28,970 / 6,257 |
 | [Source key choices](keys.csv) · a2045dab | All | 60 | 15 | 16 | 7 | 22 | 29,270 / 5,286 |
 | [Same source key receipts](keys.csv) | Targeted | 40 | 15 | 16 | 0 | 9 | 20,130 / 3,095 |
+| [Affixes bound to consumers](linked.csv) · 0fe56176 | All | 60 | 20 | 15 | 0 | 25 | 26,270 / 3,259 |
+| [Same consumer receipts](linked.csv) | Targeted | 40 | 20 | 14 | 0 | 6 | 18,130 / 1,895 |
 
-Policy A requests the reading systematically. Policy B reuses exactly the requests marked `targeted` by the host, excluding the two constant-only requests. On this set B saves 20 calls and 11,331 native tokens. The skipped 20 opportunities provide no protection. A and B consumed 71.81 and 38.30 seconds of summed native request time on the last version, including any load cost on the retained calls. The subset is a replay estimate of cost. It does not simulate different cache histories or measure full planning latency.
+Policy A requests the reading systematically. Policy B reuses exactly the requests marked `targeted` by the host, excluding the two constant-only requests. The revised fixtures mark the four observation cases as having an extracted chain. A private sentinel stands in for that extraction and never appears in the blind request. On this set B saves 20 calls and 9,504 native tokens. The skipped 20 opportunities provide no protection. A and B consumed 52.51 and 26.73 seconds of summed native request time on the last version, including any load cost on the retained calls. The subset is a replay estimate of cost. It does not simulate different cache histories or measure full planning latency.
 
 | Final targeted subset | Calls | Discriminations | False blocks | Unusable | Native input / output |
 |---|---:|---:|---:|---:|---:|
-| Qwen 4 | 20 | 15 | 5 | 0 | 10,175 / 872 |
-| Qwen 3.6 | 20 | 0 | 11 | 9 | 9,955 / 2,223 |
+| Qwen 4 | 20 | 15 | 0 | 5 | 9,175 / 735 |
+| Qwen 3.6 | 20 | 5 | 14 | 1 | 8,955 / 1,160 |
 
-Qwen 4 distinguished the key, freshness and wrong-service cases five times each. Both models blocked all valid suffix examples. Qwen 3.6 lost the five freshness distinctions seen at d4ca2c4f. The last choice improved pooled discrimination and reduced false blocks relative to that version, with a substantial remaining risk of rejecting correct plans. The same grammar applies to all deployments. No control output supplies a planner expectation.
+Qwen 4 distinguished the key, freshness and wrong-service cases five times each. Its five suffix readings were unusable. Qwen 3.6 distinguished all key mutations, blocked all valid suffix and wrong-service examples and lost the five freshness distinctions seen at d4ca2c4f. The revised reading attaches each transformation to its consumer. This removes out-of-range transition indices and improves pooled discrimination, with a substantial remaining risk of rejecting correct plans. The same grammar applies to all deployments. No control output supplies a planner expectation.
 
 Numbering each word, whitespace group and punctuation mark cost **91–331 estimated input tokens** extra. Keeping one intact sentence page with ordinal citations cost **4–5**. This compares the prepared request with an otherwise identical plain-text source field, holding the schema fixed within each version. The key choices also cost schema tokens. The comparison does not imply a native tokenizer measurement of individual fields. Repeated rules still support exact ranges on the issued page. Source membership does not establish a role, service identity or freshness.
 
