@@ -72,7 +72,10 @@ public sealed class ContributionWidthTests
     [InlineData(20)]
     [InlineData(100)]
     [InlineData(500)]
-    public void CompareIrregularListsWithinCapturedCapacity(int count)
+    [InlineData(20, true)]
+    [InlineData(100, true)]
+    [InlineData(500, true)]
+    public void CompareIrregularListsWithinCapturedCapacity(int count, bool frozen = false)
     {
         // Only this sizing experiment can propose 64. No host configuration changes.
         var values = Enumerable.Range(1, count).Select(i => new
@@ -80,6 +83,21 @@ public sealed class ContributionWidthTests
             op = i % 3 == 0 ? "subtract" : "add",
             operand = (i * 193 + i * i) % 709 - 19
         }).ToArray();
+        if (frozen)
+        {
+            // Derive the independent operand tape without the production parser.
+            using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(
+                Path.Combine(AppContext.BaseDirectory, "Fixtures", "LocalIrregular.json")));
+            var row = document.RootElement.EnumerateArray().Single(item => item.GetProperty("case").GetString() == $"irregular-{count}");
+            var line = row.GetProperty("prompt").GetString()!.Split('\n').Single(text => text.Length > 0 && text[0] is '+' or '-');
+            values = line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(token => new
+            {
+                op = token[0] switch { '+' => "add", '-' => "subtract", _ => throw new FormatException() },
+                operand = int.Parse(token.AsSpan(1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture)
+            }).ToArray();
+            Assert.Equal(count, values.Length);
+            Assert.Equal(row.GetProperty("total").GetInt32(), values.Sum(v => v.op == "add" ? v.operand : -v.operand));
+        }
         foreach (var cap in new[] { 8, 16, 32, 64 })
         foreach (var adaptive in new[] { false, true })
         {
@@ -92,11 +110,13 @@ public sealed class ContributionWidthTests
             var restores = 0;
             var errors = 0;
             var observed = new List<int>();
+            var peak = 0;
             while (position < count)
             {
                 var width = adaptive ? PlanningCompactConstruction.DraftWidth(state, count - position) : Math.Min(cap, count - position);
                 var group = values.Skip(position).Take(width).ToArray();
                 var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(group).Length;
+                peak = Math.Max(peak, bytes);
                 drafts++;
                 state.ModelCalls++;
                 if (bytes > 3 * (state.Construction.Limits.DraftOutputTokens - PlanningConstructionPhasePolicies.ListOverhead))
@@ -124,7 +144,9 @@ public sealed class ContributionWidthTests
             Assert.Equal(values.Sum(v => v.op == "add" ? v.operand : -v.operand), observed[^1]);
             var pages = 1 + (count - 1) / PlanningBusinessProjection.RecordedPageSize;
             Assert.Equal((count + cap - 1) / cap, drafts);
-            TestContext.Current.TestOutputHelper!.WriteLine($"IRREGULAR {count} {cap} {adaptive} {drafts} {pages} {errors} {restores} {timer.Elapsed.Ticks}");
+            if (frozen)
+                TestContext.Current.TestOutputHelper!.WriteLine($"FROZEN {count} {cap} {adaptive} {drafts} {pages} {errors} {restores} {peak} {observed[^1]}");
+            else TestContext.Current.TestOutputHelper!.WriteLine($"IRREGULAR {count} {cap} {adaptive} {drafts} {pages} {errors} {restores} {timer.Elapsed.Ticks}");
         }
     }
 
