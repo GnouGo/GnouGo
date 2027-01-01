@@ -43,14 +43,15 @@ public sealed partial class HybridWorkflowPlanner
             {
                 var response = await PlanningModelCalls.CallAsync(state, runtime, state.Phase, reading.Prompt,
                     reading.StructuredOutputSchema!.AsObject(), ct, construction.Limits.DraftOutputTokens, correction);
-                if (response["readingV2"]?["clarifications"] is JsonArray questions)
+                var decision = (response["readingV2"] ?? response["readingV1"])!.AsObject();
+                if (decision["clarifications"] is JsonArray questions)
                 {
                     var parsed = questions.Deserialize(PlanningJsonContext.Default.ListPlanningQuestion)!;
                     PlanningClarifications.Suspend(state, parsed);
                     state.PendingQuestions = parsed;
                     state.Status = PlanningStatus.Clarification;
                 }
-                else PlanningCompactConstruction.AcceptReading(state, reading, response["readingV2"]!.AsObject());
+                else PlanningCompactConstruction.AcceptReading(state, reading, decision);
                 state.Diagnostics.RemoveAll(d => d.Code == "INDEPENDENT_REFERENCE_INVALID");
             }
             catch (PlanningResponseException)

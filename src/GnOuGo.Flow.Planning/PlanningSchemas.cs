@@ -102,14 +102,16 @@ internal static class PlanningSchemas
         return root;
     }
 
-    internal static JsonObject Clarifications(bool diagnostic = false)
+    internal static JsonObject Clarifications(bool diagnostic = false, bool authority = false)
     {
+        // Keep the permission fingerprint stable for previously issued repairs.
+        JsonObject RequiredText() => authority ? new JsonObject { ["type"] = "string", ["pattern"] = @"\S" } : Nonblank();
         JsonObject Question(int minimum, int? maximum, JsonObject recommended) => Object(
-            ("id", Nonblank()), ("question", Nonblank()),
-            ("alternatives", Array(Object(("id", Nonblank()), ("description", Nonblank())), minimum, maximum)),
+            ("id", RequiredText()), ("question", RequiredText()),
+            ("alternatives", Array(Object(("id", RequiredText()), ("description", RequiredText())), minimum, maximum)),
             ("recommended", recommended));
         return Array(new JsonObject { ["anyOf"] = new JsonArray(
-            Question(0, 0, Type("null")), Question(2, diagnostic ? null : 3, Nonblank())) }, 1, diagnostic ? null : 3);
+            Question(0, 0, Type("null")), Question(2, diagnostic ? null : 3, RequiredText())) }, 1, diagnostic ? null : 3);
     }
 
     internal static void CompactDefinitionNames(JsonObject root, JsonObject definitions, string prefix = "")

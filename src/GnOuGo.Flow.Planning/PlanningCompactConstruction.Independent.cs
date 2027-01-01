@@ -24,7 +24,8 @@ internal static partial class PlanningCompactConstruction
     internal static LLMRequest? IndependentRequest(PlanningSession state)
     {
         if (state.PendingCall is { } call)
-            return call.Request.StructuredOutputSchema?["properties"]?["readingV2"] is not null ? call.Request : null;
+            return call.Request.StructuredOutputSchema?["properties"] is JsonObject fields &&
+                (fields["readingV2"] is not null || fields["readingV1"] is not null) ? call.Request : null;
         var compact = State(state);
         if (compact.Reading is null || state.Catalog is null || state.Request.Baseline is not null ||
             state.Diagnostics.Any(d => d.Required && d.Code != "INDEPENDENT_REFERENCE_INVALID") || compact.Sources.Any(s => s.Kind == "revision_page") ||
@@ -85,8 +86,9 @@ internal static partial class PlanningCompactConstruction
             ? request : null;
     }
 
-    private static JsonArray MeaningDirectory(CapabilitySummary[] meanings) =>
-        new(meanings.Select((s, i) => (JsonNode)new JsonArray(FormattableString.Invariant($"m{i + 1}"), s.Operation!.Description)).ToArray());
+    private static JsonArray MeaningDirectory(CapabilitySummary[] meanings, bool legacy = false) =>
+        new(meanings.Select((s, i) => (JsonNode)new JsonArray(legacy ? JsonValue.Create(i + 1) :
+            JsonValue.Create(FormattableString.Invariant($"m{i + 1}")), s.Operation!.Description)).ToArray());
 
     private static string MeaningVersion(CapabilitySummary[] meanings) => PlanningGraphCompiler.Fingerprint(
         new JsonArray(meanings.Select(s => (JsonNode)new JsonArray(s.Operation!.Id, s.Version)).ToArray()).ToJsonString());
@@ -96,10 +98,11 @@ internal static partial class PlanningCompactConstruction
         var compact = State(state);
         var page = compact.Sources.Single(s => s.Kind == "page");
         var context = PlanningRepairPatch.RequestContext(request);
+        var legacy = request.StructuredOutputSchema?["properties"]?["readingV1"] is not null;
         var meanings = Meanings(state);
         if (meanings.Length > ContractDirectoryPageSize) meanings = [];
         if (context["sourcePage"] is not JsonObject issued || page.Text != state.Request.Prompt ||
-            context["version"]?.ToString() != MeaningVersion(meanings) || !JsonNode.DeepEquals(context["meanings"], MeaningDirectory(meanings)) ||
+            context["version"]?.ToString() != MeaningVersion(meanings) || !JsonNode.DeepEquals(context["meanings"], MeaningDirectory(meanings, legacy)) ||
             !JsonNode.DeepEquals(context["answers"], List(compact.Sources.Where(s => s.Kind == "answer_page").Select(s => s.Text))))
             throw new PlanningConflictException("The independent source or meaning directory changed.");
         PlanningSourceFragments.Verify(page, issued);
@@ -112,6 +115,22 @@ internal static partial class PlanningCompactConstruction
             var output = chain["output"]!.GetValue<string>();
             if (!page.Text.Contains(output, StringComparison.Ordinal))
                 PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", "/readingV2/chain", "Use an explicit original public name.");
+            expected = legacy ? LegacyChain(chain, key, output) : Chain(chain, key, output);
+        }
+        else foreach (var claim in result["claims"]!.AsArray())
+            Citation(claim!["role"]!.ToString(), claim["source"]!);
+        compact.Reading = new(SourceHash(state), expected, origins, claims);
+
+        PlanningReadExpectation LegacyChain(JsonObject chain, string key, string output)
+        {
+            string? Side(JsonNode row, string role) => row[role] is JsonObject range
+                ? Citation(role, range) : row[role]?.GetValue<string>();
+            return new(output, key, Meaning(chain["first"]!), chain["then"]!.AsArray().Select(link =>
+                new PlanningReadDependency(Meaning(link!["meaning"]!), Side(link, "prefix"), Side(link, "suffix"))).ToList());
+        }
+
+        PlanningReadExpectation Chain(JsonObject chain, string key, string output)
+        {
             var reads = chain["reads"]!.AsArray().Select(m => Meaning(m!)).ToArray();
             var sides = new Dictionary<(int, string), string>();
             if (chain["format"] is JsonArray additions)
@@ -122,22 +141,25 @@ internal static partial class PlanningCompactConstruction
                     if (position > reads.Length || !sides.TryAdd((position, side), Citation(side, addition["literal"]!)))
                         PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", "/readingV2/chain/format", "Bind each literal side once to an existing next read.");
                 }
-            expected = new(output, key, reads[0], reads.Skip(1).Select((meaning, i) => new PlanningReadDependency(meaning,
+            return new(output, key, reads[0], reads.Skip(1).Select((meaning, i) => new PlanningReadDependency(meaning,
                 sides.GetValueOrDefault((i + 2, "prefix"), ""), sides.GetValueOrDefault((i + 2, "suffix"), ""))).ToList());
         }
-        else foreach (var claim in result["claims"]!.AsArray())
-            Citation(claim!["role"]!.ToString(), claim["source"]!);
-        compact.Reading = new(SourceHash(state), expected, origins, claims);
-
         string Citation(string role, JsonNode reference)
         {
+            if (legacy && reference is JsonObject range)
+            {
+                var value = PlanningSourceFragments.Select(page, issued, range);
+                claims.Add(new(role, value, range["from"]!.GetValue<int>(), range["through"]!.GetValue<int>()));
+                return value;
+            }
             var (text, from, through) = PlanningSourceFragments.Occurrence(page, issued, reference);
             claims.Add(new(role, text, from, through));
             return text;
         }
         string Meaning(JsonNode node)
         {
-            var item = meanings[int.Parse(node.ToString().AsSpan(1), System.Globalization.CultureInfo.InvariantCulture) - 1].Operation!;
+            var index = legacy ? node.GetValue<int>() : int.Parse(node.ToString().AsSpan(1), System.Globalization.CultureInfo.InvariantCulture);
+            var item = meanings[index - 1].Operation!;
             origins.Add(new(item.Id, item.Version));
             return item.Description;
         }

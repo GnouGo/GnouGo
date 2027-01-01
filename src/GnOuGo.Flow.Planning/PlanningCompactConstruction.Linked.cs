@@ -58,7 +58,8 @@ internal static partial class PlanningCompactConstruction
                 {
                     literal["minLength"] = 1;
                     literal["maxLength"] = state.Request.Prompt.Length;
-                    if (CurrentBlock(state)?.ReadExpectation is { } expected)
+                    if (CurrentBlock(state)?.ReadExpectation is { } expected &&
+                        (compact.Reading?.SourceHash is null || compact.Reading.Chain?.Key == expected.Key))
                         literal["enum"] = new JsonArray(expected.Key);
                     // Present the port as a property so its name is distinct
                     // from the literal to copy, including multiword keys.
