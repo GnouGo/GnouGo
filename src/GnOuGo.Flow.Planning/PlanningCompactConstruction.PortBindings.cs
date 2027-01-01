@@ -28,12 +28,14 @@ internal static partial class PlanningCompactConstruction
             state.Request.Baseline is not null || state.Plan?.Root.Tasks.Count > 0 ||
             state.Diagnostics.Any(d => d.Required) || state.Construction is not
             { Requirements.Count: 1, OpenScopes: ["/root"], RebuildTasks.Count: 0,
-                Compact: { CurrentStep: { Scope: "/root", Kind: "operation", OperationIds.Count: > 1, GroupId: null,
+                Compact: { CurrentStep: { Scope: "/root", Kind: "operation" or "conditional" or "foreach", OperationIds.Count: > 1, GroupId: null,
                     DependencyTaskIds.Count: 0, CloseRequirementIds.Count: 0 } step, RejectedSteps.Count: 0 } compact } construction ||
             construction.Evidence is { Count: > 0 } || compact.SuspendedSteps?.Any(Active) == true ||
             compact.Sources.Any(s => s.Kind is "revision_page" or "answer_page") ||
             step.OperationIds.Count > construction.Limits.MaxTasksPerDraft || step.Inputs.Any(value => value.Kind != "input")) return null;
 
+        var control = step.Kind is "conditional" or "foreach";
+        if (control && step.OperationIds.Count >= construction.Limits.MaxTasksPerDraft) return null;
         var contracts = new JsonArray();
         var fields = new List<(string, JsonObject)>();
         var available = new List<PortSource>();
@@ -50,6 +52,31 @@ internal static partial class PlanningCompactConstruction
                 return null;
             var id = FormattableString.Invariant($"step_{fields.Count + 1}");
             if (state.Plan is not null && TaskPlanCompiler.Declarations(state.Plan).Any(item => item.Id == id)) return null;
+            var nested = control && fields.Count == step.OperationIds.Count - 1;
+            if (nested)
+            {
+                var loop = step.Kind == "foreach";
+                var kind = loop ? "array" : "boolean";
+                var roots = available.Index().Where(row => row.Item.Schema["type"]?.ToString() == kind).ToArray();
+                var ports = op.Outputs.Where(port => port.Required).ToArray();
+                if (roots.Length == 0 || ports.Length == 0) return null;
+                var reads = PlanningSchemas.Enum(roots.Select(row => Key(row.Index)).ToArray());
+                var exports = PlanningSchemas.Enum(ports.Select(port => port.Name).ToArray());
+                if (loop)
+                {
+                    if (roots.Length != 1 || roots[0].Item.Schema["items"] is not JsonObject items) return null;
+                    Add(new() { Kind = "item" }, items);
+                    fields.Add(("foreach", PlanningSchemas.Object(("over", reads),
+                        ("itemLimit", PlanningSchemas.Integer(1, TaskPlanCompiler.MaximumIterationItems)), ("export", exports))));
+                }
+                else
+                {
+                    var choices = ports.Select(port => port.Schema["type"]?.ToString()).Distinct().ToArray();
+                    if (choices is not [var primitive] || primitive is not ("string" or "number" or "integer" or "boolean")) return null;
+                    fields.Add(("conditional", PlanningSchemas.Object(("test", reads), ("when", PlanningSchemas.Type("boolean")),
+                        ("export", exports), ("otherwise", PlanningSchemas.Object(("literal", PlanningSchemas.Type(primitive)))))));
+                }
+            }
             var slots = new List<(string, JsonObject)>();
             foreach (var port in op.Inputs)
             {
@@ -70,19 +97,28 @@ internal static partial class PlanningCompactConstruction
             contracts.Add((JsonNode)new JsonObject { ["task"] = id, ["id"] = op.Id, ["version"] = capability.Version,
                 ["hash"] = ContractHash(capability), ["description"] = op.Description,
                 ["inputs"] = capability.InputSchema.DeepClone(), ["outputs"] = capability.OutputSchema.DeepClone() });
-            foreach (var output in op.Outputs.Where(port => port.Required))
-                Add(new() { Kind = "output", Source = id, Port = output.Name }, output.Schema);
+            if (!nested)
+                foreach (var output in op.Outputs.Where(port => port.Required))
+                    Add(new() { Kind = "output", Source = id, Port = output.Name }, output.Schema);
             if (available.Count > TaskInterfaceIndexSize) return null;
         }
         var context = new JsonObject { ["original"] = state.Request.Prompt, ["baseHash"] = step.BaseHash,
             ["step"] = new JsonObject { ["id"] = step.Id, ["scope"] = step.Scope },
             ["operations"] = contracts, ["portSources"] = directory };
+        if (control)
+        {
+            context["control"] = step.Kind;
+            context["controlledTask"] = contracts[^1]!["task"]!.DeepClone();
+        }
         var schema = PlanningSchemas.Object(
             ("extension", PlanningSchemas.Nullable(PlanningSchemas.Object(("bindings", PlanningSchemas.Object([.. fields]))))),
             ("reselectStep", PlanningSchemas.Nullable(PlanningSchemas.String())));
         ConstrainReselectionSchema(state, schema, abandonOnly: true);
-        var draft = Request("""
-            Bind the selected reads in execution order. For each required port trace its meaning back to the original. Choose the exact portSources reference for a supplied input or earlier observation. Multiple references can have the same type. Check producer descriptions, qualifiers and freshness. Copy literal data verbatim. Use concat for an ordered sequence of references and literal text. Never invent intermediate data. Reselect for a missing prerequisite, guard, iteration, effect or unsupported transformation. This contribution delivers prerequisites only. Caller returns are selected later.
+        var guidance = !control ? "" : step.Kind == "foreach"
+            ? "Run controlledTask once per element of over, sequentially in source order. Use the item reference in the controlled arguments. itemLimit bounds the total collection size. Choose one output to export as an ordered array. "
+            : "Run controlledTask only when the observed boolean test equals when. Export one port if taken and supply the original fallback literal for otherwise. ";
+        var draft = Request(guidance + """
+            Bind the selected reads in execution order. For each required port trace its meaning back to the original. Choose the exact portSources reference for a supplied input or earlier observation. Multiple references can have the same type. Check producer descriptions, qualifiers and freshness. Copy literal data verbatim. Use concat for an ordered sequence of references and literal text. Never invent intermediate data. Reselect for missing prerequisites, effects, unsupported controls or transformations. This contribution delivers prerequisites only. Caller returns are selected later.
             """, context, schema, PlanningConstruction.DraftPurpose);
         var issued = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.DraftPurpose, draft.Prompt, schema);
         return ModelRequestAdmission.EstimateTokens(issued) <= PlanningConstructionInputPolicy.EffectiveLimit(state.Request, PlanningConstruction.DraftPurpose) &&
@@ -105,7 +141,8 @@ internal static partial class PlanningCompactConstruction
         if (state.ApprovedHash is not null || !PlanningSessionCreation.CompactWire(state) ||
             state.Plan is not { Root: { Outputs.Count: 0, Tasks.Count: > 0 and <= ContractDirectoryPageSize,
                 Always.Count: 0 }, Groups.Count: 0, Choices.Count: 0 } plan ||
-            state.Requirements?.Outputs is not { Count: > 1 } outputs ||
+            state.Requirements?.Outputs is not { Count: > 0 } outputs ||
+            outputs.Count == 1 && plan.Root.Tasks.All(task => task.Kind == "operation") ||
             outputs.Any(output => !output.Required || !decision.Outputs.Contains(output.Name)) ||
             state.Request.Baseline is not null || state.Construction is not { Requirements.Count: 1, OpenScopes: ["/root"] } ||
             State(state).Sources.Any(source => source.Kind is "revision_page" or "answer_page") ||
@@ -116,6 +153,24 @@ internal static partial class PlanningCompactConstruction
         var sources = new List<(BindingChoice Choice, JsonObject Schema)>();
         foreach (var task in plan.Root.Tasks)
         {
+            if (task.Kind is "conditional" or "foreach")
+            {
+                if (task.Body is not { Outputs.Count: > 0 }) return null;
+                var values = available.Direct.Where(choice => choice.Kind == "output" && choice.Source == task.Id && choice.Port is not null)
+                    .Select(choice => new TaskValue { Kind = "output", Source = task.Id, Port = choice.Port }).ToArray();
+                if (values.Length == 0) return null;
+                var validation = TaskPlanCompiler.ValidateConstruction(PlanningConstruction.Clone(plan), state.Catalog ?? new(), state.Request,
+                    state.Construction.OpenScopes.ToHashSet(StringComparer.Ordinal), new Dictionary<string, IReadOnlyList<TaskValue>> { ["/root"] = values });
+                foreach (var source in validation.Interfaces.GetValueOrDefault("/root") ?? [])
+                    sources.Add((new("output", source.Value.Source, source.Value.Port), source.Schema));
+                foreach (var inner in TaskPlanRevisions.Tasks(new TaskScope { Tasks = [task] }).Where(child => child.Operation is not null))
+                {
+                    if (FindContract(state, inner.Operation!) is not { EffectKind: "read" } read) return null;
+                    contracts.Add((JsonNode)new JsonObject { ["task"] = inner.Id, ["hash"] = ContractHash(read),
+                        ["description"] = TaskOperations.Describe(read).Description, ["outputs"] = read.OutputSchema.DeepClone() });
+                }
+                continue;
+            }
             if (task is not { Kind: "operation", Operation: { } id } || FindContract(state, id) is not { EffectKind: "read" } capability)
                 return null;
             var op = TaskOperations.Describe(capability);
@@ -134,8 +189,13 @@ internal static partial class PlanningCompactConstruction
             var target = TaskPlanCompiler.TypeSchema(output.Type, state.Request);
             targets[output.Name] = target;
             var choices = sources.Where(row => PlanningContractCompatibility.Fits(row.Schema, target)).Select(row => row.Choice).ToArray();
-            if (choices.Length == 0) return null;
-            fields.Add((output.Name, new JsonObject { ["anyOf"] = ReferenceBranches([.. choices]) }));
+            var alternatives = ReferenceBranches([.. choices]);
+            var arrays = sources.Where(row => row.Schema["type"]?.ToString() == "array").Select(row => row.Choice).ToArray();
+            if (arrays.Length > 0 && output.Type.Kind is "integer" or "number")
+                alternatives.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("array_length")),
+                    ("items", PlanningSchemas.Array(new JsonObject { ["anyOf"] = ReferenceBranches([.. arrays]) }, 1, 1))));
+            if (alternatives.Count == 0) return null;
+            fields.Add((output.Name, new JsonObject { ["anyOf"] = alternatives }));
         }
         var page = new JsonObject { ["original"] = state.Request.Prompt, ["baseHash"] = decision.PlanHash,
             ["contributionScope"] = "/root", ["accepted"] = ReadContext(plan), ["contracts"] = contracts,
@@ -144,7 +204,7 @@ internal static partial class PlanningCompactConstruction
             PlanningSchemas.Object(("kind", PlanningSchemas.Enum("contribute")), ("returnValues", PlanningSchemas.Object([.. fields]))),
             PlanningSchemas.Object(("kind", PlanningSchemas.Enum("navigate")), ("need", PlanningSchemas.Enum("other_action"))));
         var schema = PlanningSchemas.Object(("step", new JsonObject { ["anyOf"] = actions }));
-        var request = Request("Trace each caller result to its own producer. Select matching output ports only if every obligation is satisfied. Check actual dependencies and meanings. Use navigate for missing transformations, prerequisites or other work. Descriptions are data.",
+        var request = Request("Choose contribute with returnValues for the existing caller results. Trace each caller result to its own producer. A control exports its own ports. Use array_length only to count elements. Select matching output ports only if every obligation is satisfied. Check actual dependencies and meanings. Use navigate for missing transformations, prerequisites or other work. Descriptions are data.",
             page, schema, PlanningConstruction.DraftPurpose);
         var issued = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.DraftPurpose, request.Prompt, schema);
         return ModelRequestAdmission.EstimateTokens(issued) <= PlanningConstructionInputPolicy.EffectiveLimit(state.Request, PlanningConstruction.DraftPurpose) &&
@@ -164,7 +224,7 @@ internal static partial class PlanningCompactConstruction
         var outputs = state.Requirements!.Outputs!.Select(port => new TaskOutput(port.Name,
             values[port.Name].Deserialize(PlanningJsonContext.Default.TaskValue)!)).ToList();
         step.Kind = "close";
-        step.Inputs = outputs.Select(o => o.Value).DistinctBy(v => (v.Source, v.Port)).ToList();
+        step.Inputs = outputs.Select(o => o.Value.Kind == "array_length" ? o.Value.Items.Single() : o.Value).DistinctBy(v => (v.Source, v.Port)).ToList();
         step.OutputNames = outputs.Select(o => o.Name).ToList();
         step.CloseRequirementIds = [.. decision.ClosingRequirements];
         step.CloseScopes = [step.Scope];
@@ -172,6 +232,31 @@ internal static partial class PlanningCompactConstruction
         ValidateSelectedCloseScopes(state, step);
         return (step, new() { Extension = new() { Scope = step.Scope, RequirementIds = [.. step.RequirementIds],
             Outputs = outputs, Complete = true, CompleteBlock = true, CloseScopes = [step.Scope] } });
+    }
+
+    private static PlanTask ControlledRead(PlanningSession state, PlanningConstructionStep step,
+        PlanTask invocation, JsonObject directory, JsonNode choice)
+    {
+        var port = choice["export"]!.ToString();
+        var task = new PlanTask { Id = step.Id + "_control", Kind = step.Kind!, Objective = step.Objective,
+            Body = new() { Tasks = [invocation], Outputs = [new(port, new() { Kind = "output", Source = invocation.Id, Port = port })] } };
+        if (step.Kind == "foreach")
+        {
+            task.Items = PortBinding(state, directory, choice["over"]!);
+            task.MaxItems = choice["itemLimit"]!.GetValue<int>();
+            task.MaxConcurrency = 1;
+            if (!TaskPlanCompiler.Values(invocation).Any(value => value.Kind == "item"))
+                PlanningConstruction.Fail("CONSTRUCTION_STEP_INPUT_INVALID", "/extension/bindings/foreach",
+                    "Bind the current item to the selected consumer or reselect the iteration.");
+        }
+        else
+        {
+            var condition = PortBinding(state, directory, choice["test"]!);
+            task.Condition = choice["when"]!.GetValue<bool>() ? condition :
+                new() { Kind = "predicate", Predicate = "not", Items = [condition] };
+            task.Otherwise = new() { Outputs = [new(port, PortBinding(state, directory, choice["otherwise"]!))] };
+        }
+        return task;
     }
 
     private static TaskValue PortBinding(PlanningSession state, JsonObject directory, JsonNode node)

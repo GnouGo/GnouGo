@@ -64,7 +64,7 @@ internal static partial class PlanningCompactConstruction
     private static LLMRequest SimpleIntent(JsonObject context, (string Id, int Count, string Literal, int Row)[] sources, bool hasTools, bool offerReads)
     {
         JsonObject Ports() => PlanningSchemas.Array(PlanningSchemas.Object(("name", Text(96)),
-            ("type", hasTools ? PlanningSchemas.Enum("integer", "number", "boolean", "string", "integer[]", "number[]", "boolean[]", "string[]") :
+            ("type", hasTools || offerReads ? PlanningSchemas.Enum("integer", "number", "boolean", "string", "integer[]", "number[]", "boolean[]", "string[]") :
                 PlanningSchemas.Enum("integer", "number", "boolean", "string"))), 0, 16);
         // A unique literal already identifies its occurrence in the issued
         // original. Only repeated numbers need explicit fragment addresses.
@@ -108,7 +108,7 @@ internal static partial class PlanningCompactConstruction
             context["listedItems"] = list.Items.Length;
             inputs = "The original contains listedItems individual expressions. If each item must be recorded separately, select numberRole distinct_recorded_tasks. Use iterations only for a runtime loop with no individual task requirement. The list alone imposes no recording requirement. " + inputs;
         }
-        if (hasTools)
+        if (hasTools || offerReads)
         {
             inputs += "Copy each caller return name in its original language. A list of scalar values has an array type such as string[]. Use a parameterizedBlock for required caller arguments, including pairs. ";
             if (sources.Length > 0)

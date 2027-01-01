@@ -644,6 +644,22 @@ internal static partial class PlanningCompactConstruction
                     { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 256 }))
                 : PlanningSchemas.Object(("kind", kind), ("operationIds", ids))));
         }
+        // A control requires an explicitly selected source and a consumer.
+        // Discovery supplies only the order and kind. Argument, guard and
+        // iteration choices are made later against resolved contracts.
+        var controls = new List<string>();
+        var controlWidth = Math.Min(state.Construction.Limits.MaxTasksPerDraft - 1, reads.Length);
+        if (initial && controlWidth >= 2)
+        {
+            var types = reads.SelectMany(r => r.Operation!.Outputs).Where(port => port.Required)
+                .SelectMany(port => RequiredFields(new() { Kind = "output" }, port.Schema).Take(TaskInterfaceIndexSize))
+                .Select(value => value.Schema["type"]?.ToString()).ToHashSet(StringComparer.Ordinal);
+            if (types.Contains("boolean")) controls.Add("conditional");
+            if (types.Contains("array")) controls.Add("foreach");
+            if (controls.Count > 0)
+                options.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum([.. controls])),
+                    ("operationIds", PlanningSchemas.Array(PlanningSchemas.Enum(reads.Select(r => r.Name).ToArray()), 2, controlWidth))));
+        }
         options.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("navigate")), ("need", PlanningSchemas.Enum("other_action"))));
         var focus = network
             ? "Work backwards from each requested result. Trace every required argument to a supplied caller input, exact literal, or a preceding producer. List all needed reads once in dependency order, producers before consumers. Stop before missing guards, loops or transformations."
@@ -651,6 +667,8 @@ internal static partial class PlanningCompactConstruction
             ? "Choose the missing read that takes selectedInputs as arguments, possibly after a transformation. plannedReads lists task IDs per service. The producer has already supplied the selected data. Identify the service providing the next result. For a repeated service explain the different arguments, fresh observation or explicit repetition required by the original in need."
             : maximum > 1 ? "Identify the service providing the requested final result. Trace its input back to a literal in the original. For matching ports, compare the descriptions and choose the observation that satisfies every qualifier in the original. In operationIds list the whole chain in execution order, including the final service. Passing a result unchanged or with added text still requires both reads. For independent chains choose the first chain."
             : "Choose the earliest missing read. Check the required argument of each candidate against the original. A read that needs an unobserved result is premature, even if its output matches the caller's answer.";
+        if (controls.Count > 0)
+            focus = "For a guarded read use conditional. For one read per element use foreach. If offered, include both the source reads and the final dependent read, in that order. Bind arguments and controls later. " + focus;
         if (!network && maximum > 2)
             focus += " Use operation for any length up to the displayed maximum. List the producers before their consumers. Each next service will take the preceding result.";
         if (page["requestedObservations"] is not null)

@@ -108,7 +108,7 @@ internal static partial class PlanningCompactConstruction
     internal static JsonNode ExpandBindings(PlanningSession state, PlanningConstructionStep step, JsonObject context, JsonObject bindings)
     {
         if (state.Construction!.Candidate is not null || context["operations"] is not JsonArray contracts ||
-            step.OperationIds.Count != contracts.Count || bindings.Count != contracts.Count)
+            step.OperationIds.Count != contracts.Count || bindings.Count != contracts.Count + (context["control"] is null ? 0 : 1))
             throw new PlanningConflictException("The selected fragment changed after dispatch.");
         var fragment = new PlanningConstructionExtension { Scope = step.Scope, RequirementIds = [.. step.RequirementIds], CompleteBlock = false };
         foreach (var (index, operation) in step.OperationIds.Index())
@@ -125,6 +125,8 @@ internal static partial class PlanningCompactConstruction
                 var invocation = new PlanTask { Id = id, Kind = "operation", Operation = operation, Objective = op.Description };
                 foreach (var port in op.Inputs)
                     invocation.Inputs.Add(new(port.Name, PortBinding(state, directory, values[port.Name]!)));
+                if (context["controlledTask"]?.ToString() == id && context["control"]?.ToString() == step.Kind)
+                    invocation = ControlledRead(state, step, invocation, directory, bindings[step.Kind!]!);
                 fragment.Tasks.Add(invocation);
                 continue;
             }
