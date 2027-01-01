@@ -14,11 +14,37 @@ internal static class PlanningSourceFragments
     internal static JsonArray Numbered(string original) => new(Split(original).Select((part, i) =>
         (JsonNode)new JsonArray(i + 1, part!.DeepClone())).ToArray());
 
-    internal static JsonArray Split(string original)
+    // Keep whitespace in its own row for exact literal selections. A reference
+    // is scoped to the immutable issued page, including its continuation.
+    internal static JsonObject ReferencePage(PlanningConstructionSource page) => new()
+    {
+        ["id"] = page.Id, ["version"] = page.Version, ["continuationOf"] = page.ContinuationOf,
+        [Field] = new JsonArray(Split(page.Text, separateSpaces: true).Select((v, i) =>
+            (JsonNode)new JsonArray(i + 1, v!.DeepClone())).ToArray())
+    };
+
+    internal static JsonObject Range(int count) => PlanningSchemas.Object(
+        ("from", PlanningSchemas.Integer(1, count)), ("through", PlanningSchemas.Integer(1, count)));
+
+    internal static string Select(PlanningConstructionSource page, JsonObject issued, JsonNode reference)
+    {
+        if (reference is not JsonObject { Count: 2 } range ||
+            range["from"] is not JsonValue lower || !lower.TryGetValue<int>(out var first) ||
+            range["through"] is not JsonValue upper || !upper.TryGetValue<int>(out var last) ||
+            first < 1 || first > last || issued[Field] is not JsonArray rows || last > rows.Count ||
+            rows.Any(row => row is not JsonArray))
+            throw new PlanningResponseException([new("CONSTRUCTION_SOURCE_COVERAGE", "/source",
+                "Select a nonempty inclusive interval of issued fragment IDs on this page.")]);
+        var parts = VerifiedParts(page, issued);
+        return string.Concat(parts[(first - 1)..last]);
+    }
+
+    internal static JsonArray Split(string original, bool separateSpaces = false)
     {
         var fragments = new JsonArray();
         var start = 0;
         var words = false;
+        var spaces = false;
         var elements = StringInfo.GetTextElementEnumerator(original);
         while (elements.MoveNext())
         {
@@ -27,12 +53,14 @@ internal static class PlanningSourceFragments
             var word = Rune.IsLetterOrDigit(rune) && rune.Value < 0x3000;
             // Keep runs of spaces, CRLF and combining marks intact. Separate
             // punctuation, table cells and unspaced scripts without guessing intent.
-            if (index > start && !Rune.IsWhiteSpace(rune) && !(words && word))
+            var space = Rune.IsWhiteSpace(rune);
+            if (index > start && (space ? separateSpaces && !spaces : !(words && word)))
             {
                 fragments.Add((JsonNode)JsonValue.Create(original[start..index])!);
                 start = index;
             }
             words = word;
+            spaces = space;
         }
         if (start < original.Length) fragments.Add((JsonNode)JsonValue.Create(original[start..])!);
         return fragments;
@@ -89,7 +117,14 @@ internal static class PlanningSourceFragments
         }
     }
 
-    internal static void Resolve(PlanningConstructionSource page, JsonObject issued, JsonArray clauses, JsonObject? remainder = null)
+    internal static void Verify(PlanningConstructionSource page, JsonObject issued)
+    {
+        if (issued[Field] is not JsonArray rows || rows.Any(row => row is not JsonArray))
+            throw new PlanningConflictException("Expected a numbered original.");
+        _ = VerifiedParts(page, issued);
+    }
+
+    private static string[] VerifiedParts(PlanningConstructionSource page, JsonObject issued)
     {
         if (issued[Field] is not JsonArray fragments || issued["id"]?.ToString() != page.Id ||
             issued["version"]?.ToString() != page.Version || issued["continuationOf"]?.ToString() != page.ContinuationOf ||
@@ -106,10 +141,16 @@ internal static class PlanningSourceFragments
             parts[index] = part;
         }
         if (string.Concat(parts) != page.Text) throw new PlanningConflictException("The issued text changed.");
+        return parts;
+    }
+
+    internal static void Resolve(PlanningConstructionSource page, JsonObject issued, JsonArray clauses, JsonObject? remainder = null)
+    {
+        var parts = VerifiedParts(page, issued);
         if (remainder is not null)
         {
             var last = remainder.DeepClone().AsObject();
-            last.Add("through", fragments.Count);
+            last.Add("through", parts.Length);
             clauses.Add((JsonNode)last);
         }
         var next = 1;
@@ -127,8 +168,8 @@ internal static class PlanningSourceFragments
             clause.Remove("through");
             clause["text"] = text.ToString();
         }
-        if (next <= fragments.Count)
+        if (next <= parts.Length)
             PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", "/clauses",
-                $"Missing fragments {next}..{fragments.Count}. End the last clause at {fragments.Count}.");
+                $"Missing fragments {next}..{parts.Length}. End the last clause at {parts.Length}.");
     }
 }

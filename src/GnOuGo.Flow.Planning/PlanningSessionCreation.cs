@@ -36,7 +36,10 @@ internal static class PlanningSessionCreation
         // A generator name alone is not a negotiated provider contract.
         // Capture at deployment binding, before the first durable checkpoint.
         if (options["model_capacity"] is JsonObject && options["generator"]?["model"] is not null)
+        {
             options[WireVersion] = 1;
+            state.Construction.Compact.Reading = new(null, null, [], []);
+        }
         state.Construction.Limits.MaxNonProductiveModelCalls ??= 6;
         var policy = state.Construction.Limits.PhasePolicy ?? PlanningConstructionPhasePolicies.Read(state.Request) ??
             new PlanningConstructionPhasePolicy

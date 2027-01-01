@@ -40,11 +40,11 @@ public sealed partial class HybridWorkflowPlanner
                 : Verdict("ok", ("expected", expected));
         }
         var decisions = new JsonArray();
-        if (context["sourceExpectation"]?["conflicts"] is JsonArray { Count: > 0 })
+        if (context["independent"]?["conflicts"] is not JsonArray { Count: > 0 })
         {
-            if (SingleOriginal(context) is not null) decisions.Add((JsonNode)Verdict("challenge", ("quote", Reason())));
+            if (context["sourceExpectation"]?["conflicts"] is not JsonArray { Count: > 0 }) decisions.Add((JsonNode)accept);
+            else if (SingleOriginal(context) is not null) decisions.Add((JsonNode)Verdict("challenge", ("quote", Reason())));
         }
-        else decisions.Add((JsonNode)accept);
         var (obligations, targets) = BusinessFindingDomains(context);
         if (obligations.Length > 0 && targets.Length > 0)
             decisions.Add((JsonNode)Verdict("needs_change",
@@ -65,7 +65,8 @@ public sealed partial class HybridWorkflowPlanner
 
     internal static bool TextExpectationsMatch(JsonObject context, JsonNode report)
     {
-        if (context["sourceExpectation"]?["conflicts"] is JsonArray { Count: > 0 }) return false;
+        if (context["sourceExpectation"]?["conflicts"] is JsonArray { Count: > 0 } ||
+            context["independent"]?["conflicts"] is JsonArray { Count: > 0 }) return false;
         var checks = TextChecks(context).ToArray();
         if (checks.Length == 0) return report["decision"]?["expected"] is null;
         // The frozen context, including on replay, determines whether the
@@ -158,7 +159,11 @@ public sealed partial class HybridWorkflowPlanner
         for (var take = batch; ;)
         {
             var context = PlanningBusinessProjection.Build(state, global, offset, take, prior, outstanding, symbols);
-            if (global) PlanningCompactConstruction.ProjectExpectation(state, context);
+            if (global)
+            {
+                PlanningCompactConstruction.ProjectExpectation(state, context);
+                PlanningCompactConstruction.ProjectIndependent(state, context);
+            }
             // Index only the consumers actually shown. The full expressions,
             // scopes, conditions and linked coverage still govern review.
             if (PlanningSessionCreation.CompactWire(state) && AddLinks(context))
@@ -273,6 +278,8 @@ public sealed partial class HybridWorkflowPlanner
             instructions = "State the required initial arguments and transformations from the original first. Compare them to the actual arguments and readFlow.argumentLinks for each visible consumer. operand is the one-based concatenation position. Compare every literal and its order, including unchanged inputs. Check guards, contract meaning, multiplicity and actual caller returnLinks. An intermediate result cannot replace a missing action. Use needs_change for a mismatch. Judge only the assigned scope or span until final composition.\n" + instructions;
         if (context["readFlow"]?["quoteRequired"]?.GetValue<bool>() == true)
             instructions += "\nFor ok, first quote the exact words in requirements[0].original that specify how to use the observation. Copy a contiguous excerpt in the original language. Derive expected from that quote. No extra text is permitted unless the user requested it. Check the actual argument against this requirement.";
+        if (context["independent"] is not null)
+            instructions += "\nCheck independent claims against original meaning, exact identifiers, freshness, ordering, effects and returns. Citations prove presence only. Resolve any candidate conflict with needs_change or request missing evidence.";
         if (context["sourceExpectation"] is not null)
             instructions += "\nsourceExpectation quotes an earlier interpretation, independent of the candidate. Null means unverified. Derive missing facts from the original. Verify each role against the original and the actual service descriptions. Check freshness, qualifiers and provenance even for identical types. Resolve conflicts with needs_change for a proved defect. If the interpretation itself is wrong, use challenge when offered and cite a contiguous original quote contradicting it. Challenge only requests a fresh review.";
         if (context["claims"]?["completeBlock"]?.GetValue<bool>() == true)
@@ -759,7 +766,8 @@ public sealed partial class HybridWorkflowPlanner
         ["sources"] = new JsonObject(state.Construction!.Compact!.RequirementSources.OrderBy(pair => pair.Key, StringComparer.Ordinal)
             .Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Strings(pair.Value)))),
         ["globals"] = Strings(state.Construction.Compact.GlobalSourceIds)
-    }.ToJsonString());
+    }.ToJsonString() + (state.Construction.Compact.Reading is { SourceHash: not null } reading
+        ? JsonSerializer.Serialize(reading, PlanningJsonContext.Default.PlanningSourceReading) : ""));
     private static string BusinessPolicyHash(PlanningSession state) => PlanningGraphCompiler.Fingerprint(new JsonObject
     {
         ["request"] = JsonSerializer.SerializeToNode(state.Request.Policy, PlanningJsonContext.Default.PlanningPolicy),

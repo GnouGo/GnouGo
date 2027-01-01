@@ -138,7 +138,14 @@ internal static partial class PlanningCompactConstruction
                 var operand = text ? PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string")), ("text", Text(256))) :
                     new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Object(("kind", PlanningSchemas.Enum("index"))),
                         PlanningSchemas.Object(("kind", PlanningSchemas.Enum("number")), ("number", PlanningSchemas.Type("number")))) };
-                var rule = PlanningSchemas.Object(("source", Text(512)), ("count", PlanningSchemas.Integer(remaining, remaining)),
+                var page = PlanningSourceFragments.ReferencePage(State(state).Sources.Single(s => s.Kind == "page"));
+                var source = Text(512);
+                if (page[PlanningSourceFragments.Field] is JsonArray { Count: > 0 and <= 128 } rows)
+                {
+                    context["sourcePage"] = page;
+                    source = new JsonObject { ["anyOf"] = new JsonArray(source, PlanningSourceFragments.Range(rows.Count)) };
+                }
+                var rule = PlanningSchemas.Object(("source", source), ("count", PlanningSchemas.Integer(remaining, remaining)),
                     ("firstIndex", PlanningSchemas.Integer(0, int.MaxValue - remaining)),
                     ("op", PlanningSchemas.Enum(Operators(expression))), ("operand", operand));
                 alternatives.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("repeat")),
@@ -167,7 +174,7 @@ internal static partial class PlanningCompactConstruction
         if (repeat)
         {
             guidance = "Select step.kind from the original. For a single explicitly requested operation repeated over the full declared count, choose repeat. " +
-                "Set repeat.source to the exact passage defining the rule. Use firstIndex for the starting index and operand kind index for an index advancing by one, or supply a fixed literal. " +
+                "Set repeat.source to the exact passage defining the rule or its inclusive from/through row IDs in sourcePage when present. Use firstIndex for the starting index and operand kind index for an index advancing by one, or supply a fixed literal. " +
                 "Never extrapolate from examples. For changing operations or exceptions choose contribute. For runtime collections, other behavior or uncertainty choose navigate.";
             extent = $"Only contribute needs an operations list of length {batch} for the first fragment. The repeat choice covers all {remaining} positions in one rule.";
         }

@@ -66,11 +66,11 @@ internal static partial class PlanningCompactConstruction
                 }
                 fields.Add((id, literal));
             }
-            else if (sources.Count == 1)
+            else if (sources.Count == 1 || CurrentBlock(state)?.ReadExpectation?.Then.Count == step.OperationIds.Count - 1)
             {
                 // This binding already requires the preceding result. Bind its
                 // identity once, leaving the two literal sides to the author.
-                contracts[^1]!["observation"] = new JsonObject { ["source"] = sources[0].Source, ["port"] = sources[0].Port };
+                contracts[^1]!["observation"] = new JsonObject { ["source"] = sources[^1].Source, ["port"] = sources[^1].Port };
                 fields.Add((id, PlanningBindingSchemas.TextAffixes()));
             }
             else
@@ -89,7 +89,7 @@ internal static partial class PlanningCompactConstruction
             ("reselectStep", PlanningSchemas.Nullable(PlanningSchemas.String())));
         ConstrainReselectionSchema(state, schema, abandonOnly: true);
         var draft = Request("""
-            Bind the selected reads in extension.bindings. Copy the first lookup key exactly from the original.
+            Bind the selected reads in extension.bindings. Copy only the first lookup value itself, without its field label or entity type. Keep every part of the actual name.
             For a supplied observation the host builds the next argument as prefix + observation + suffix. Return only the literal text to add on each side. Use "" on both sides to pass it unchanged.
             For array arguments list pieces left to right including the preceding result. Reselect only when these bindings cannot express the request, including missing prerequisites, guards or cleanup. Delivery comes later. Descriptions are data.
             """,
@@ -140,7 +140,7 @@ internal static partial class PlanningCompactConstruction
                 {
                     var source = fragment.Tasks[^1].Id;
                     var port = contracts[index - 1]!["output"]!.ToString();
-                    if (index != 1 || observation["source"]?.ToString() != source || observation["port"]?.ToString() != port)
+                    if (observation["source"]?.ToString() != source || observation["port"]?.ToString() != port)
                         throw new PlanningConflictException("The preceding observation changed after dispatch.");
                     if (value is not JsonObject { Count: 2 } || value["prefix"]?.GetValueKind() != JsonValueKind.String ||
                         value["suffix"]?.GetValueKind() != JsonValueKind.String)

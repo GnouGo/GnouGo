@@ -10,6 +10,9 @@ public sealed class PlanningCompactConstructionState
     public List<PlanningConstructionBlock>? Blocks { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? CurrentBlockId { get; set; }
+    /// <summary>Null on older journals. Only new sessions may issue this decision.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PlanningSourceReading? Reading { get; set; }
     public List<PlanningConstructionSource> Sources { get; set; } = [];
     public Dictionary<string, List<string>> RequirementSources { get; set; } = new(StringComparer.Ordinal);
     public List<string> GlobalSourceIds { get; set; } = [];
@@ -145,6 +148,12 @@ public sealed class PlanningConstructionStep
 
 /// <summary>An explicit, source-bound recurrence for consecutive preserved values. No runtime authority.</summary>
 public sealed record PlanningRecordedRule(string Source, int Count, int FirstIndex, TaskValue Initial, string Operator, TaskValue Operand);
+
+/// <summary>Source-only interpretation. A claim is evidence for review, never a task or permission.</summary>
+public sealed record PlanningSourceReading(string? SourceHash, PlanningReadExpectation? Chain,
+    List<PlanningObservationOrigin> Origins, List<PlanningSourceClaim> Claims);
+public sealed record PlanningObservationOrigin(string Operation, string Version);
+public sealed record PlanningSourceClaim(string Role, string Text, int From, int Through);
 
 /// <summary>Quoted data roles in an unconditional observation chain. No service selection or execution authority.</summary>
 public sealed record PlanningReadExpectation(string Output, string Key, string? First, List<PlanningReadDependency> Then);

@@ -215,6 +215,8 @@ internal static partial class PlanningCompactConstruction
                     // operation, closes a scope or creates task IDs. Keep this
                     // presentation stable as the evidence attempt is journaled.
                     compacted = compacted.DeepClone().AsObject();
+                    if (State(state).CurrentStep!.DependencyTaskIds is { Count: > 0 } ordered)
+                        compacted["orderedAfter"] = List(ordered);
                     compacted.Remove("companionOperations");
                     compacted.Remove("businessStall");
                     compacted.Remove("stalledEvidence");

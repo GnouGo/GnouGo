@@ -66,8 +66,8 @@ internal static partial class PlanningCompactConstruction
             (state.Plan is null || TaskPlanCompiler.Declarations(state.Plan).All(item => item.Id != step.Id)) &&
             step.Inputs.All(input => input.Kind is "input" or "output") &&
             state.Construction.Compact!.RejectedSteps.Count == 0 && state.Construction.RebuildTasks.Count == 0 &&
-            step is { Scope: "/root", Kind: "operation", OperationIds.Count: 1, GroupId: null,
-                DependencyTaskIds.Count: 0 } &&
+            step is { Scope: "/root", Kind: "operation", OperationIds.Count: 1, GroupId: null } &&
+            step.DependencyTaskIds.All(id => state.Plan?.Root.Tasks.Any(t => t.Id == id) == true) &&
             SelectedContracts(state).Single().ArtifactContract is null or { Consumes.Count: 0, Locations: null } &&
             EligibleContinuationAssociations(state).Length == 0 && CanReselectInitialDraft(state);
         if (bindingOnly && !invocation)
@@ -323,7 +323,7 @@ internal static partial class PlanningCompactConstruction
         if (argumentsOnly)
         {
             // Preserve the typed operation arguments. The issued step owns the
-            // operation, declaration identity, scope and empty dependency list.
+            // operation, declaration identity, scope and selected dependencies.
             var objective = Text(256);
             objective["minLength"] = 1;
             var payload = PlanningSchemas.Object(("objective", objective),

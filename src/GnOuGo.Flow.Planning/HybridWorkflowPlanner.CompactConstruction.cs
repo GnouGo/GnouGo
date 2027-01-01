@@ -34,6 +34,32 @@ public sealed partial class HybridWorkflowPlanner
             { await IndexConstructionIntentAsync(state, runtime, sourcePage, ct); return; }
         if (!PlanningCompactConstruction.IntentDeclarationsComplete(construction.Compact))
             throw new PlanningConflictException("Complete the captured original interface declarations before generation or review.");
+        if (PlanningCompactConstruction.IndependentRequest(state) is { } reading)
+        {
+            await ReserveCompactContinuationAsync(state, runtime, ct);
+            state.Phase = PlanningCompactConstruction.IntentPurpose;
+            using var correction = new PlanningCorrectionAttempt(state, state.Diagnostics.Any(d => d.Required));
+            try
+            {
+                var response = await PlanningModelCalls.CallAsync(state, runtime, state.Phase, reading.Prompt,
+                    reading.StructuredOutputSchema!.AsObject(), ct, construction.Limits.DraftOutputTokens, correction);
+                if (response["readingV1"]?["clarifications"] is JsonArray questions)
+                {
+                    var parsed = questions.Deserialize(PlanningJsonContext.Default.ListPlanningQuestion)!;
+                    PlanningClarifications.Suspend(state, parsed);
+                    state.PendingQuestions = parsed;
+                    state.Status = PlanningStatus.Clarification;
+                }
+                else PlanningCompactConstruction.AcceptReading(state, reading, response["readingV1"]!.AsObject());
+                state.Diagnostics.RemoveAll(d => d.Code == "INDEPENDENT_REFERENCE_INVALID");
+            }
+            catch (PlanningResponseException)
+            {
+                // Retry against the same source-only evidence, never a candidate or prior interpretation.
+                PlanningConstruction.Fail("INDEPENDENT_REFERENCE_INVALID", "/readingV1", "Select exact, unambiguous original occurrences and issued meanings.");
+            }
+            return;
+        }
         // Drain only continuations proved by this session. A pending request
         // belongs to its original phase and always goes through receipt recovery.
         var seen = new HashSet<string>(StringComparer.Ordinal);

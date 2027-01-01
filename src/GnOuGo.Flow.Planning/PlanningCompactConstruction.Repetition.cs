@@ -25,7 +25,9 @@ internal static partial class PlanningCompactConstruction
         JsonObject context, JsonNode action, JsonObject value)
     {
         var count = value["count"]!.GetValue<int>();
-        var source = value["source"]!.ToString();
+        var source = value["source"] is JsonObject range && context["sourcePage"] is JsonObject page
+            ? PlanningSourceFragments.Select(State(state).Sources.Single(s => s.Kind == "page"), page, range)
+            : value["source"]!.GetValue<string>();
         var index = value["firstIndex"]!.GetValue<int>();
         var op = value["op"]!.ToString();
         var text = context["type"]?.ToString() == "string";

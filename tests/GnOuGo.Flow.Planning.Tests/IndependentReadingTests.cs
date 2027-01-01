@@ -1,0 +1,189 @@
+using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Planning;
+using GnOuGo.Flow.Core.Runtime;
+
+namespace GnOuGo.Flow.Planning.Tests;
+
+public sealed class IndependentReadingTests
+{
+    private static CapabilitySummary Read(string id, string description) =>
+        new(id, "directory", id, description, "mcp.call", "read", "v1", Operation: new()
+        {
+            Id = id, Version = "v1", Description = description,
+            Inputs = [new() { Name = "seed", Required = true, Schema = new() { ["type"] = "string" } }],
+            Outputs = [new() { Name = "data", Required = true, Schema = new() { ["type"] = "string" } }]
+        });
+
+    private static readonly CapabilitySummary[] Directory =
+    [
+        Read("d1", "Current pier of a ferry"),
+        Read("d2", "Previous pier of a ferry"),
+        Read("d3", "Supervisor for a pier reference"),
+        Read("d4", "Inspector for a pier reference")
+    ];
+    private const string Original = "Use ferry BX, not ferry AZ. Read its current pier. Prefix the observed pier with + to look up its supervisor. Return only the string chief.";
+
+    private static PlanningSession Fixture(string original)
+    {
+        var state = CapturedDecisionExecutionTests.Capture(original);
+        state.Catalog = new() { AllowedStepTypes = ["mcp.call"] };
+        state.Discovery.Pages.Add(new("directory", null, [.. Directory], null));
+        state.Construction!.Compact!.Sources.Add(new() { Id = "request:0", Text = original, Version = PlanningGraphCompiler.Fingerprint(original), Indexed = true });
+        return state;
+    }
+
+    [Theory]
+    [InlineData("sound")]
+    [InlineData("shared wrong key")]
+    [InlineData("two plausible identifiers")]
+    [InlineData("previous")]
+    [InlineData("same signature")]
+    [InlineData("suffix")]
+    [InlineData("wrong producer")]
+    public void BlindReadingSurvivesRestoreAndCannotApproveMutations(string change)
+    {
+        var state = Fixture(Original);
+        var key = change switch { "shared wrong key" => "ferry BX", "two plausible identifiers" => "AZ", _ => "BX" };
+        var first = new PlanTask { Id = "secret_candidate", Operation = change == "previous" ? "d2" : "d1",
+            Inputs = [new("seed", new() { Kind = "string", Text = key })] };
+        var observation = new TaskValue { Kind = "output", Source = change == "wrong producer" ? "other" : first.Id, Port = "data" };
+        var argument = new TaskValue { Kind = "string_operation", Text = "concat",
+            Items = [new() { Kind = "string", Text = "+" }, observation] };
+        if (change == "suffix") argument.Items.Reverse();
+        var last = new PlanTask { Id = "second", Operation = change == "same signature" ? "d4" : "d3", Inputs = [new("seed", argument)] };
+        state.Plan = new() { Root = new() { Tasks = [first, last], Outputs = [new("chief", new() { Kind = "output", Source = last.Id, Port = "data" })] } };
+        var initial = new PlanningReadExpectation("chief", key, "private_primary", [new("supervisor", "+", "")]);
+        state.Construction!.Compact!.Blocks = [new() { ReadExpectation = initial }];
+        var issued = PlanningCompactConstruction.IndependentRequest(state)!;
+        Assert.DoesNotContain("private_primary", issued.Prompt);
+        Assert.DoesNotContain("secret_candidate", issued.Prompt);
+        var page = PlanningRepairPatch.RequestContext(issued)["sourcePage"]!;
+        int Row(string text) => page["fragmentsV1"]!.AsArray().Single(r => r![1]!.ToString() == text)![0]!.GetValue<int>();
+        var answer = System.Text.Json.JsonSerializer.SerializeToNode(new { readingV1 = new
+        {
+            chain = new { key = new { from = Row("BX"), through = Row("BX") }, first = 1,
+                then = new[] { new { meaning = 3, prefix = new { from = Row("+"), through = Row("+") }, suffix = "" } }, output = "chief" }
+        } })!;
+        Assert.Empty(PlanningContractValidation.ValidateInstance(answer, issued.StructuredOutputSchema!));
+        PlanningCompactConstruction.AcceptReading(state, issued, answer["readingV1"]!.AsObject());
+        var clone = PlannerFixture.Clone(state);
+        Assert.Null(PlanningCompactConstruction.IndependentRequest(clone));
+        var reading = clone.Construction!.Compact!.Reading!;
+        var facts = PlanningCompactConstruction.CompareReading(reading, initial, clone.Plan!,
+            id => Directory.Single(d => d.Id == id).Operation, _ => "read");
+        var context = new JsonObject { ["independent"] = facts };
+        var ok = BusinessReviewProtocolTests.Report("ok");
+        Assert.Equal(change == "sound", HybridWorkflowPlanner.TextExpectationsMatch(context, ok));
+        Assert.Equal(change == "sound", PlanningContractValidation.ValidateInstance(ok, HybridWorkflowPlanner.ConstructionReviewSchema(context)).Count == 0);
+        Assert.Null(clone.ApprovedHash);
+    }
+
+    [Fact]
+    public void ExactRangesKeepRepeatedGraphemesWhitespaceAndCase()
+    {
+        const string text = "é  BX!\r\nBX 🦊e\u0301";
+        var page = new PlanningConstructionSource { Id = "q", Version = PlanningGraphCompiler.Fingerprint(text), Text = text };
+        var issued = JsonNode.Parse(PlanningSourceFragments.ReferencePage(page).ToJsonString())!.AsObject();
+        var rows = issued["fragmentsV1"]!.AsArray();
+        JsonObject Range(int a, int b) => new() { ["from"] = a, ["through"] = b };
+        Assert.Equal(text, PlanningSourceFragments.Select(page, issued, Range(1, rows.Count)));
+        Assert.Equal("BX!\r\nBX", PlanningSourceFragments.Select(page, issued, Range(3, 6)));
+        foreach (var range in new[] { Range(1, 0), Range(0, 1), Range(2, 1), Range(1, rows.Count + 1) })
+            Assert.Throws<PlanningResponseException>(() => PlanningSourceFragments.Select(page, issued, range));
+        foreach (var field in new[] { "version", "id", "continuationOf" })
+        {
+            var changed = issued.DeepClone().AsObject();
+            changed[field] = "other";
+            Assert.Throws<PlanningConflictException>(() => PlanningSourceFragments.Select(page, changed, Range(1, 1)));
+        }
+        rows[5]![0] = 3;
+        Assert.Throws<PlanningConflictException>(() => PlanningSourceFragments.Select(page, issued, Range(3, 3)));
+    }
+
+    // Optional private export/replay. This test never contacts a model. Both
+    // policies reuse identical receipts and differ only in which inputs trigger a read.
+    [Theory]
+    [InlineData("harbor", Original, "AZ", "d1", "d3", "+", "")]
+    [InlineData("pier", "Find the current pier for ferry M7. Use that pier unchanged to read its supervisor. Return only the string chief.", "M7", "d2", "d3", "", "")]
+    [InlineData("staff", "Lis le quai actuel du ferry WT puis son responsable avec ce quai inchangé. Renvoie uniquement la chaîne chief.", "WT", "d1", "d4", "", "")]
+    [InlineData("mark", "Read the current pier of ferry RB. Append ! to the observed pier to look up its supervisor. Return just the string chief.", "RB", "d1", "d3", "!", "")]
+    [InlineData("plain", "Return the exact string «sky» as chief.", "sea", null, null, "", "")]
+    [InlineData("constant", "Renvoie la chaîne «lune» telle quelle sous le nom chief.", "soleil", null, null, "", "")]
+    public void DevelopmentReadingCosts(string id, string original, string wrongKey, string? first, string? second, string prefix, string suffix)
+    {
+        var state = Fixture(original);
+        if (first is null) state.Discovery.Pages.Clear();
+        var page = state.Construction!.Compact!.Sources.Single();
+        var targeted = PlanningCompactConstruction.IndependentRequest(state) is not null;
+        Assert.Equal(first is not null, targeted);
+        var request = PlanningCompactConstruction.ReadingRequest(state, page, targeted ? Directory : [])!;
+        var wire = PlanningModelCalls.PrepareRequest(state, PlanningCompactConstruction.IntentPurpose, request.Prompt,
+            request.StructuredOutputSchema!.AsObject());
+        Assert.Empty(PlanningContractValidation.ValidateSchema(wire.StructuredOutputSchema!, true));
+        var estimate = ModelRequestAdmission.EstimateTokens(wire);
+        var plain = PlanningRepairPatch.RequestContext(wire);
+        plain["sourcePage"]!.AsObject().Remove(PlanningSourceFragments.Field);
+        plain["sourcePage"]!["text"] = original;
+        var plainPrompt = wire.Prompt[..(wire.Prompt.LastIndexOf("\n{", StringComparison.Ordinal) + 1)] + PlanningJsonTransport.Prompt(plain);
+        var overhead = estimate - ModelRequestAdmission.EstimateTokens(
+            PlanningModelCalls.PrepareRequest(state, PlanningCompactConstruction.IntentPurpose, plainPrompt,
+                request.StructuredOutputSchema!.AsObject()));
+        Assert.InRange(estimate, 1, 6000);
+        Assert.True(overhead > 0);
+        if (Environment.GetEnvironmentVariable("GNOUGO_READING_EXPERIMENT") is not { Length: > 0 } directory) return;
+        var file = Path.Combine(directory, id + ".request");
+        var data = System.Text.Json.JsonSerializer.Serialize(new { wire.Prompt, wire.StructuredOutputSchema, wire.MaxTokens,
+            estimate, overhead, targeted });
+        if (!File.Exists(file)) File.WriteAllText(file, data);
+        Assert.Equal(data, File.ReadAllText(file));
+        foreach (var path in System.IO.Directory.EnumerateFiles(directory, id + ".*.answer"))
+        {
+            var answer = JsonNode.Parse(File.ReadAllText(path))!;
+            var result = "unusable";
+            var restored = PlannerFixture.Clone(state);
+            if (PlanningContractValidation.ValidateInstance(answer, wire.StructuredOutputSchema!).Count == 0 &&
+                answer["readingV1"] is JsonObject reading && reading["clarifications"] is null)
+            {
+                try
+                {
+                    PlanningCompactConstruction.AcceptReading(restored, wire, reading);
+                    var parsed = restored.Construction!.Compact!.Reading!;
+                    var wrong = Plan(wrongKey, first, second, prefix, suffix);
+                    var correct = id switch
+                    {
+                        "harbor" => Plan("BX", "d1", "d3", "+", ""),
+                        "pier" => Plan("M7", "d1", "d3", "", ""),
+                        "staff" => Plan("WT", "d1", "d3", "", ""),
+                        "mark" => Plan("RB", "d1", "d3", "", "!"),
+                        "plain" => Plan("sky", null, null, "", ""),
+                        _ => Plan("lune", null, null, "", "")
+                    };
+                    bool Blocked(TaskPlan plan) => PlanningCompactConstruction.CompareReading(parsed, null, plan,
+                        op => Directory.Single(d => d.Id == op).Operation, _ => "read")["conflicts"]!.AsArray().Count > 0;
+                    result = Blocked(correct) ? "rejects_valid" : Blocked(wrong) ? "discriminates" : "misses";
+                }
+                catch (PlanningResponseException) { }
+            }
+            TestContext.Current.TestOutputHelper!.WriteLine($"READING {Path.GetFileName(path)} {result}");
+        }
+
+        static TaskPlan Plan(string key, string? first, string? second, string prefix, string suffix)
+        {
+            var value = new TaskValue { Kind = "string", Text = key };
+            var plan = new TaskPlan();
+            if (first is not null)
+            {
+                var items = new List<TaskValue>();
+                if (prefix != "") items.Add(new() { Kind = "string", Text = prefix });
+                items.Add(new() { Kind = "output", Source = "r", Port = "data" });
+                if (suffix != "") items.Add(new() { Kind = "string", Text = suffix });
+                var arg = items.Count == 1 ? items[0] : new TaskValue { Kind = "string_operation", Text = "concat", Items = items };
+                plan.Root.Tasks.Add(new() { Id = "r", Operation = first, Inputs = [new("seed", value)] });
+                plan.Root.Tasks.Add(new() { Id = "s", Operation = second, Inputs = [new("seed", arg)] });
+                value = new() { Kind = "output", Source = "s", Port = "data" };
+            }
+            plan.Root.Outputs.Add(new("chief", value));
+            return plan;
+        }
+    }
+}

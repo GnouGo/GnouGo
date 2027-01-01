@@ -116,7 +116,9 @@ internal static partial class PlanningConstruction
             if (shape["properties"]!["arguments"] is not null)
             {
                 if (construction.Candidate is not null ||
-                    step is not { Kind: "operation", OperationIds: [var operation], DependencyTaskIds.Count: 0 } ||
+                    step is not { Kind: "operation", OperationIds: [var operation] } ||
+                    !JsonNode.DeepEquals(issuedContext?["orderedAfter"], step.DependencyTaskIds.Count == 0 ? null :
+                        new JsonArray(step.DependencyTaskIds.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray())) ||
                     issuedContext?["operations"] is not JsonArray { Count: 1 } contracts || contracts[0] is not JsonObject contract ||
                     !PlanningCompactConstruction.MatchesIssuedOperation(state, operation, contract))
                     throw new PlanningConflictException("The selected operation changed after issuing the argument contract.");
@@ -163,7 +165,8 @@ internal static partial class PlanningConstruction
                     ["tasks"] = new JsonArray(new JsonObject
                     {
                         ["id"] = step.Id, ["kind"] = "operation", ["operation"] = operation,
-                        ["objective"] = extension["objective"]!.DeepClone(), ["inputs"] = extension["arguments"]!.DeepClone()
+                        ["objective"] = extension["objective"]!.DeepClone(), ["inputs"] = extension["arguments"]!.DeepClone(),
+                        ["dependsOn"] = issuedContext["orderedAfter"]?.DeepClone() ?? new JsonArray()
                     }),
                     ["requirementIds"] = new JsonArray(step.RequirementIds.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()),
                     ["completeBlock"] = false
