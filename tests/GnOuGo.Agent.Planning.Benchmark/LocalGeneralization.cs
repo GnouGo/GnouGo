@@ -15,6 +15,7 @@ internal static class LocalGeneralization
         var (name, digest) = scenario.Split('-', 2)[0] switch
         {
             "dev" or "blind" => ("LocalTransfer.json", "b43f822743fc43433c750040e34d638d17dcd7f412f0d34eeba5981f9a77f28f"),
+            "seal" => ("LocalSealedWorkflows.json", "1eb7f6ac9bf664fd4d78837f13aa7b967f94899b874148a607e887e65e4fef9c"),
             "vault" => ("LocalReservedWorkflows.json", "ffac73fd74d037a6a86ce4453fbbb38a0a2d103acb40d3c0ad9f1eb8dc447228"),
             "field" => ("LocalWorkflowTrials.json", "fe119f66dc06983b4e16d1cd3e7f274aa21e30d586ae8a889658afda5477c5e1"),
             "pick" => ("LocalReadAlternatives.json", "c46c365f8ac10e292fe1686d31a72feb42dfe37fef402259dc1b02ca14e4f9c6"),
@@ -134,17 +135,31 @@ internal static class LocalGeneralization
 
     internal static bool Matches(PlanningSession state, JsonObject fixture)
     {
+        if (state.Plan is not { } plan || state.Yaml is null || state.ComputeArtifactHash() is null ||
+            state.Diagnostics.Count != 0 || !MatchesStructure(state, fixture, plan)) return false;
+        PlanningArtifactApproval.Verify(state);
+        if (fixture["expected"] is JsonObject) return true;
+        var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml));
+        var workflow = document.Workflows[document.Entrypoint!];
+        if (fixture["order"] is not null)
+            return document.Workflows.Count == 1 && workflow.Finally.Count == 0 &&
+                workflow.Steps.Count(s => s.Type == "mcp.call") == new[] { "first", "second", "third", "fourth", "fifth" }.Count(fixture.ContainsKey) &&
+                workflow.Steps.All(s => s.Type is "mcp.call" or "set") && workflow.Steps.Count <= plan.Root.Tasks.Count;
+        return document.Workflows.Count == 1 && workflow.Finally.Count == 0 && workflow.Steps.Count == plan.Root.Tasks.Count &&
+            workflow.Steps.All(s => s.Type == (fixture["suffixes"] is null ? "mcp.call" : "set"));
+    }
+
+    // Diagnostic only. A matching retained draft earns no approval or pass.
+    internal static bool MatchesStructure(PlanningSession state, JsonObject fixture, TaskPlan plan)
+    {
         if (fixture["question"] is not null) return false;
-        if (fixture["expected"] is JsonObject) return LocalWorkflowChecks.Matches(state, fixture);
-        var plan = state.Plan;
-        if (plan is null || state.Yaml is null || state.ComputeArtifactHash() is null || state.Diagnostics.Count != 0 ||
-            state.Request.Prompt != fixture["prompt"]!.ToString() || state.AnswerHistory?.Count > 0 ||
+        if (fixture["expected"] is JsonObject) return LocalWorkflowChecks.MatchesStructure(state, fixture, plan);
+        if (state.Request.Prompt != fixture["prompt"]!.ToString() || state.AnswerHistory?.Count > 0 ||
             plan.Inputs.Count + plan.Groups.Count + plan.Choices.Count + plan.Root.Always.Count != 0 ||
             plan.Root.Outputs is not [var output] || output.Name != fixture["public"]!.ToString() ||
             state.Requirements is not { Inputs.Count: 0, Outputs: [{ Required: true, Type: { Kind: "string", Nullable: false } }] } ||
             state.Requirements.Outputs[0].Name != output.Name)
             return false;
-        PlanningArtifactApproval.Verify(state);
         var tasks = plan.Root.Tasks;
         var suffixes = fixture["suffixes"] as JsonArray;
         var composition = fixture["order"] is not null;
@@ -229,15 +244,7 @@ internal static class LocalGeneralization
             if (value != fixture["expected"]!.ToString()) return false;
         }
         expected.Root.Outputs.Add(new(output.Name, previous));
-        if (!JsonNode.DeepEquals(JsonSerializer.SerializeToNode(expected.Root, PlanningJsonContext.Default.TaskScope),
-                JsonSerializer.SerializeToNode(plan.Root, PlanningJsonContext.Default.TaskScope))) return false;
-        var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml));
-        var workflow = document.Workflows[document.Entrypoint!];
-        if (composition)
-            return document.Workflows.Count == 1 && workflow.Finally.Count == 0 &&
-                workflow.Steps.Count(s => s.Type == "mcp.call") == chain.Length &&
-                workflow.Steps.All(s => s.Type is "mcp.call" or "set") && workflow.Steps.Count <= tasks.Count;
-        return document.Workflows.Count == 1 && workflow.Finally.Count == 0 && workflow.Steps.Count == tasks.Count &&
-            workflow.Steps.All(s => s.Type == (suffixes is null ? "mcp.call" : "set"));
+        return JsonNode.DeepEquals(JsonSerializer.SerializeToNode(expected.Root, PlanningJsonContext.Default.TaskScope),
+            JsonSerializer.SerializeToNode(plan.Root, PlanningJsonContext.Default.TaskScope));
     }
 }

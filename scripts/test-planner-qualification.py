@@ -240,9 +240,28 @@ class LocalComparison(unittest.TestCase):
         self.assertEqual(dict(processes=2, rssBytes=2048000, swapUsedBytes=1572864, pressureLevel=2), row)
         self.assertIsNone(sampler["snapshot"]("", "used = 0M", "1")["rssBytes"])
 
+    def test_irregular_receipts_bind_each_operator_operand_predecessor_and_intermediate(self):
+        for case in local["irregular"]():
+            operations, trace = [], []
+            for i, step in enumerate(case["oracle"]["changes"]):
+                operations.append({"id": str(i), "operator": "add" if step > 0 else "subtract", "operand": abs(step),
+                                   "from": str(i-1) if i else None, "seed": None if i else 0, "port": "result" if i else None})
+                trace.append((trace[-1] if trace else 0) + step)
+            record = dict(self.record, case=case["case"], compiled=True, operations=operations, tasks=len(trace),
+                          trace=trace, total=trace[-1], caseHash=local["fingerprint"](case), promptHash=case["templateSha256"])
+            case["caseHash"] = record["caseHash"]
+            local["score"](record, case)
+            for change in ({"operator": "multiply"}, {"operand": -1}, {"from": "3"}, {"port": "other"}, {"seed": 1}, {"id": "0"}):
+                bad = [operations[0], {**operations[1], **change}, *operations[2:]]
+                with self.assertRaises(ValueError):
+                    local["score"](dict(record, operations=bad), case)
+            for change in (dict(total=0), dict(trace=[0] + trace[1:]), dict(promptHash="x")):
+                with self.assertRaises(ValueError):
+                    local["score"](dict(record, **change), case)
+
     def test_paired_prompts_and_unknown_capabilities(self):
         self.assertFalse(self.plan["dispatch"])
-        self.assertEqual(len(self.plan["runOrder"]), 44)
+        self.assertEqual(len(self.plan["runOrder"]), 56)
         for scenario in self.plan["cases"]:
             runs = [r for r in self.plan["runOrder"] if r["case"] == scenario["case"]]
             self.assertEqual({scenario["caseHash"]}, {r["caseHash"] for r in runs})
@@ -253,7 +272,7 @@ class LocalComparison(unittest.TestCase):
 
     def test_real_counters_and_unobserved_runs(self):
         report = local["compare"](self.plan, [self.record])
-        self.assertEqual(43, len(report["missing"]))
+        self.assertEqual(55, len(report["missing"]))
         row = report["measured"][0]
         self.assertEqual((64, 8, 48, 555, 1, 0), (row["prefillTokensPerSecond"], row["generationTokensPerSecond"],
                          row["tokens"], row["medianFirstTokenMs"], row["schemaCompliance"], row["truncated"]))
@@ -268,7 +287,7 @@ class LocalComparison(unittest.TestCase):
         rows = [dict(self.record, repetition=i, temperature=0, seed=42) for i in range(1, 6)]
         report = local["compare"](self.plan, reversed(rows))
         self.assertEqual([1, 2, 3, 4, 5], [row["repetition"] for row in report["measured"]])
-        self.assertEqual(43 * 5, len(report["missing"]))
+        self.assertEqual(55 * 5, len(report["missing"]))
         with self.assertRaises(ValueError):
             local["compare"](self.plan, rows + rows[:1])
 

@@ -18,6 +18,39 @@ public sealed class LocalArithmeticReviewTests
         Assert.Throws<InvalidOperationException>(() => LocalArithmeticReview.Create("sum-10", Prompt));
     }
 
+    [Fact]
+    public void SignedListPinsThePromptAndEveryDependency()
+    {
+        var prompt = """
+            Start with integer zero. Perform exactly 20 successive operations in the order below. Each +N means add N and each -N means subtract N from the immediately preceding result. Keep each operation as a distinct auditable task. Return the final integer as total. Use only deterministic local computations. No files, tools, services or model calls during execution.
+            -45 +29 +90 -74 -95 +69 +92 -35 -48 +23 -49 +38 -64 -17 +57 +67 -71 -53 +79 +89
+            """.ReplaceLineEndings("\n");
+        Assert.Null(LocalArithmeticReview.Create("irregular-21", prompt));
+        Assert.Throws<InvalidOperationException>(() => LocalArithmeticReview.Create("irregular-100", prompt));
+        Assert.Throws<InvalidOperationException>(() => LocalArithmeticReview.Create("irregular-20", prompt.Replace("-45", "+45")));
+        var reviewer = LocalArithmeticReview.Create("irregular-20", prompt)!;
+        var state = new PlanningSession { Request = new() { TenantId = "test", Prompt = prompt },
+            Requirements = new() { Inputs = [], Outputs = [new() { Name = "total", Type = new() { Kind = "integer" } }] },
+            Plan = new() };
+        TaskValue Reference(int index) => new() { Kind = "output", Source = $"v{index}", Port = "result" };
+        var root = state.Plan.Root;
+        int[] steps = [-45, 29, 90, -74, -95, 69, 92, -35, -48, 23, -49, 38, -64, -17, 57, 67, -71, -53, 79, 89];
+        for (var i = 0; i < steps.Length; i++)
+            root.Tasks.Add(new() { Id = $"v{i}", Kind = "value", PreserveStep = true, Objective = $"step {i}",
+                Outputs = [new("result", new() { Kind = "arithmetic", Text = steps[i] < 0 ? "subtract" : "add",
+                    Items = [i == 0 ? new() { Kind = "number", Number = 0 } : Reference(i - 1),
+                        new() { Kind = "number", Number = Math.Abs(steps[i]) }] })] });
+        root.Outputs.Add(new("total", Reference(19)));
+        reviewer.CheckPlan(state);
+        var middle = root.Tasks[10].Outputs.Single().Value;
+        middle.Text = "add";
+        Assert.Throws<InvalidOperationException>(() => reviewer.CheckPlan(state));
+        middle.Text = "subtract";
+        middle.Items[0] = Reference(8);
+        Assert.Throws<InvalidOperationException>(() => reviewer.CheckPlan(state));
+        Assert.False(reviewer.Approved);
+    }
+
     [Theory]
     [InlineData("literal")]
     [InlineData("seed")]

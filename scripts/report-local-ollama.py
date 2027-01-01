@@ -354,6 +354,9 @@ def export(root, batches, output, measured=False, phased=False, generic=False, t
     calls = [q for r in data for q in requests("baseline", r)]
     if measured:
         rows, calls = [], []
+        irregular = {item["case"]: item for item in prepare["manifest"]()["cases"] if "changes" in item.get("oracle", {})}
+        keys.update({(case, model, start): item["templateSha256"] for case, item in irregular.items()
+                     for model in digests for start in ("warm", "cold")})
     sessions = set()
     for batch in batches:
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", batch) or batch == "baseline":
@@ -374,6 +377,8 @@ def export(root, batches, output, measured=False, phased=False, generic=False, t
                 raise ValueError("Changed prompt or reused session")
             sessions.add(record["session"])
             if measured:
+                if record["case"] in irregular:
+                    prepare["score"](record, irregular[record["case"]])
                 record = wire_receipts(record)
             trial = metrics(batch, record, digests[record["model"]], phased, thinking)
             if inspect:
@@ -387,6 +392,10 @@ def export(root, batches, output, measured=False, phased=False, generic=False, t
                     trial["clarificationCheck"] = record["clarificationCheck"]
             if commit:
                 trial["productionCommit"] = commit
+                if record.get("structuralMatch") is not None:
+                    if type(record["structuralMatch"]) is not bool:
+                        raise ValueError("Invalid draft check")
+                    trial["structuralMatch"] = record["structuralMatch"]
                 code = record.get("firstDiagnostic")
                 if code and not re.fullmatch(r"[A-Z0-9_]+", code):
                     raise ValueError("Invalid diagnostic code")

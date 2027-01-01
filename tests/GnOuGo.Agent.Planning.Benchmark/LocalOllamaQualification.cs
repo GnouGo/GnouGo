@@ -37,7 +37,7 @@ internal static class LocalOllamaQualification
             throw new InvalidOperationException("Generalization is planning only.");
         var reviewer = input["verify"]?.GetValue<bool>() == true ? LocalArithmeticReview.Create(scenario, prompt) : null;
         var expanded = input["expanded"]?.GetValue<bool>() == true;
-        if (expanded && (reviewer is null || scenario is not ("sum-20" or "sum-50" or "sum-100" or "sum-250" or "sum-500")))
+        if (expanded && (reviewer is null || scenario is not ("sum-500" or "irregular-20" or "irregular-100" or "irregular-500")))
             throw new InvalidOperationException("Expanded capacity is confined to the large arithmetic fixtures.");
         var phased = input["phased"]!.GetValue<bool>();
         var thinking = input["thinking"]?.GetValue<bool>() == true;
@@ -197,6 +197,10 @@ internal static class LocalOllamaQualification
                     if (ready && reviewer is not null) await reviewer.VerifyAsync(state, client, sessions, prompt);
                     if (holdout is not null && ready && state.Plan is { } plan && input["inspect"]?.GetValue<bool>() == true)
                         await File.WriteAllTextAsync("private-plan.json", JsonSerializer.Serialize(plan, PlanningJsonContext.Default.TaskPlan));
+                    bool? structuralMatch = null;
+                    if (reviewer is not null || holdout is not null && holdout["question"] is null)
+                        structuralMatch = new[] { state.Plan, state.Construction?.Candidate?.Plan }.OfType<TaskPlan>()
+                            .Any(p => reviewer?.MatchesPlan(state, p) ?? LocalGeneralization.MatchesStructure(state, holdout!, p));
                     using var process = Process.GetCurrentProcess();
                     await File.WriteAllTextAsync("result.json", JsonSerializer.Serialize(new
                     {
@@ -206,7 +210,7 @@ internal static class LocalOllamaQualification
                         independentPlanCheck = holdout is null ? (bool?)null : ready && LocalGeneralization.Matches(state, holdout),
                         approved = reviewer?.Approved == true, executed = reviewer?.Executed == true,
                         independentlyVerified = reviewer?.Verified == true, traceSteps = reviewer?.Trace.Count,
-                        trace = reviewer?.Trace, total = reviewer?.Total,
+                        trace = reviewer?.Trace, total = reviewer?.Total, operations = reviewer?.Operations, structuralMatch,
                         verificationFailure = reviewer?.Failure, executionMs = reviewer?.ExecutionMs, executionCalls = 0,
                         obligationsSatisfied = reviewer?.Verified == true ? state.Requirements!.Outcomes.Count : (int?)null,
                         publicResults = reviewer?.Verified == true ? 1 : 0,

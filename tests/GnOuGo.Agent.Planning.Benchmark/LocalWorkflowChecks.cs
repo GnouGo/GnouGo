@@ -74,14 +74,13 @@ internal static class LocalWorkflowChecks
 
     // Ignore labels and local identifiers. Retain all references, guards,
     // declared contracts, ordering, iteration bounds and result expressions.
-    internal static bool Matches(PlanningSession state, JsonObject fixture)
+    internal static bool MatchesStructure(PlanningSession state, JsonObject fixture, TaskPlan actual)
     {
-        if (state.Plan is not { } actual || state.Requirements?.Outputs is not { } outputs ||
-            state.Request.Prompt != fixture["prompt"]!.ToString() || state.Diagnostics.Count != 0 ||
+        if (state.Requirements?.Outputs is not { } outputs ||
+            state.Request.Prompt != fixture["prompt"]!.ToString() ||
             state.AnswerHistory?.Count > 0 || outputs.Count != fixture["returns"]!.AsObject().Count ||
             outputs.Any(o => !o.Required || o.Type.Nullable || o.Type.Kind != fixture["returns"]![o.Name]?.ToString() ||
                 o.Type.Kind == "array" && o.Type.Items?.Kind != "string")) return false;
-        PlanningArtifactApproval.Verify(state);
         var expected = Expected(fixture, (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved));
         var tasks = Tasks(actual.Root).ToArray();
         var declarations = Tasks(expected.Root).ToArray();
@@ -110,8 +109,13 @@ internal static class LocalWorkflowChecks
 
     internal static async Task VerifyAsync()
     {
+        foreach (var fixture in JsonNode.Parse(await File.ReadAllBytesAsync(
+            "tests/GnOuGo.Agent.Planning.Benchmark/LocalIrregular.json"))!.AsArray().OfType<JsonObject>())
+            _ = LocalArithmeticReview.Create(fixture["case"]!.ToString(), fixture["prompt"]!.ToString())
+                ?? throw new InvalidOperationException("Unrecognized integer fixture.");
         foreach (var path in new[] { "tests/GnOuGo.Agent.Planning.Benchmark/LocalWorkflowTrials.json",
-                                     "tests/GnOuGo.Agent.Planning.Benchmark/LocalReservedWorkflows.json" })
+                                     "tests/GnOuGo.Agent.Planning.Benchmark/LocalReservedWorkflows.json",
+                                     "tests/GnOuGo.Agent.Planning.Benchmark/LocalSealedWorkflows.json" })
         foreach (var fixture in JsonNode.Parse(await File.ReadAllBytesAsync(path))!.AsArray().OfType<JsonObject>())
         {
             var entry = LocalGeneralization.Select(".", fixture["case"]!.ToString(), fixture["prompt"]!.ToString())!;

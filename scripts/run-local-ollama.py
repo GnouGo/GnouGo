@@ -234,7 +234,7 @@ def main():
     args = parser.parse_args()
     if args.generic and (args.verify or args.expanded or args.phased or args.thinking):
         parser.error("Use --generic alone with ordinary capacity, thinking off and no execution")
-    if args.expanded and (not args.verify or not set(args.cases) <= {f"sum-{n}" for n in (20, 50, 100, 250, 500)}):
+    if args.expanded and (not args.verify or not set(args.cases) <= {"sum-500", "irregular-20", "irregular-100", "irregular-500"}):
         parser.error("Use --expanded with --verify and large synthetic cases only")
     if args.navigation_low and not args.phased:
         parser.error("--navigation-low requires --phased")

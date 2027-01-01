@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 import runpy
 import statistics
@@ -32,6 +33,44 @@ def synthetic(n):
                 oracle=dict(tasks=n, total=n * (n + 1) // 2))
 
 
+def irregular():
+    path = Path(__file__).resolve().parents[1] / "tests/GnOuGo.Agent.Planning.Benchmark/LocalIrregular.json"
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != "7a1418f63fec18372bbbb35826a75050944c6a2cc85baa4a71c46b8db179e7a0":
+        raise ValueError("Frozen irregular operations changed")
+    for item in json.loads(data):
+        prompt = item["prompt"]
+        terms = prompt.splitlines()[1].split()
+        if not all(re.fullmatch(r"[+-][1-9][0-9]*", t) for t in terms):
+            raise ValueError("Expected explicit operations")
+        steps = list(map(int, terms))
+        if item["case"] != f"irregular-{len(steps)}" or sum(steps) != item["total"]:
+            raise ValueError("Invalid fixture")
+        yield dict(case=item["case"], naturalTemplate=prompt, templateSha256=natural["digest"](prompt.encode()),
+                   oracle=dict(tasks=len(steps), changes=steps, total=item["total"]))
+
+
+def verify_operations(record, case):
+    if record.get("promptHash") != case["templateSha256"] or not record.get("compiled"):
+        raise ValueError("Unbound operation evidence")
+    operations = record.get("operations")
+    if type(operations) is not list or len(operations) != case["oracle"]["tasks"]:
+        raise ValueError("Incomplete operations")
+    expected, ids, previous, total = [], set(), None, 0
+    for op, delta in zip(operations, case["oracle"]["changes"]):
+        if (not isinstance(op.get("id"), str) or not op["id"] or op["id"] in ids or
+                op["operator"] != ("add" if delta > 0 else "subtract") or
+                type(op["operand"]) is not int or op["operand"] != abs(delta) or op["from"] != previous or
+                (previous is None and (type(op["seed"]) is not int or op["seed"] != 0 or op["port"] is not None)) or
+                (previous is not None and (op["seed"] is not None or op["port"] != "result"))):
+            raise ValueError("Unexpected operation or binding")
+        previous = op["id"]
+        ids.add(previous)
+        total += delta
+        expected.append(total)
+    return expected
+
+
 def holdouts():
     source = Path(__file__).resolve().parents[1] / "tests/GnOuGo.Agent.Planning.Benchmark/LocalGeneralization.json"
     data = source.read_bytes()
@@ -58,8 +97,11 @@ def holdouts():
     reserved = source.with_name("LocalReservedWorkflows.json").read_bytes()
     if hashlib.sha256(reserved).hexdigest() != "ffac73fd74d037a6a86ce4453fbbb38a0a2d103acb40d3c0ad9f1eb8dc447228":
         raise ValueError("Frozen reserved workflows changed")
+    sealed = source.with_name("LocalSealedWorkflows.json").read_bytes()
+    if hashlib.sha256(sealed).hexdigest() != "1eb7f6ac9bf664fd4d78837f13aa7b967f94899b874148a607e887e65e4fef9c":
+        raise ValueError("Frozen sealed workflows changed")
     return [dict(case=item["case"], naturalTemplate=item["prompt"], templateSha256=natural["digest"](item["prompt"].encode()),
-                 fixtureHash=fingerprint(item), planningOnly=True) for item in [*json.loads(data), *json.loads(composition), *json.loads(transfer), *json.loads(chains), *json.loads(keys), *json.loads(alternatives), *json.loads(workflows), *json.loads(reserved)]]
+                 fixtureHash=fingerprint(item), planningOnly=True) for item in [*json.loads(data), *json.loads(composition), *json.loads(transfer), *json.loads(chains), *json.loads(keys), *json.loads(alternatives), *json.loads(workflows), *json.loads(reserved), *json.loads(sealed)]]
 
 
 def manifest(generic=False):
@@ -68,6 +110,7 @@ def manifest(generic=False):
     else:
         cases = natural["prepare"](json.loads(natural["CASES"].read_text(encoding="utf-8")))["cases"]
         cases.extend(synthetic(n) for n in SIZES)
+        cases.extend(irregular())
     for case in cases:
         case["caseHash"] = fingerprint(case)
     phases = {name: dict(Reasoning=effort, TargetInputTokens=target, MaxInputTokens=ceiling, OutputTokens=output)
@@ -122,7 +165,8 @@ def score(record, case):
     for stage in ("planning", "execution"):
         result[stage + "Calls"] = sum(row["stage"] == stage for row in calls)
     if "oracle" in case and result["independentlyVerified"]:
-        expected = [i * (i + 1) // 2 for i in range(1, case["oracle"]["tasks"] + 1)]
+        expected = (verify_operations(record, case) if "changes" in case["oracle"] else
+                    [i * (i + 1) // 2 for i in range(1, case["oracle"]["tasks"] + 1)])
         if (record.get("trace") != expected or any(type(v) is not int for v in record["trace"]) or
                 result["tasks"] != case["oracle"]["tasks"] or result["executionCalls"] or
                 type(record.get("total")) is not int or record["total"] != case["oracle"]["total"]):

@@ -41,7 +41,7 @@ def groups(rows, *columns):
 
 
 def family(case):
-    if case.startswith("sum-"):
+    if case.startswith(("sum-", "irregular-")):
         return "arithmetic"
     if case in ("amazon", "deckcraft", "code-local"):
         return "business"
@@ -98,7 +98,7 @@ def success(r):
         return None
     if r["case"] in ("amazon", "deckcraft", "code-local"):
         return None
-    return r["independentlyVerified" if r["case"].startswith("sum-") else "independentPlanCheck"] == "True"
+    return r["independentlyVerified" if r["case"].startswith(("sum-", "irregular-")) else "independentPlanCheck"] == "True"
 
 
 def results(rows):
@@ -107,14 +107,14 @@ def results(rows):
     return dict(generated=rates([r["planGenerated"] == "True" for r in rows]),
         compiled=rates([r["compiled"] == "True" for r in rows]),
         finalReview=rates([r["finalReview"] == "True" for r in rows]),
-        executed=rates([r["executed"] == "True" for r in rows if r["case"].startswith("sum-")]),
+        executed=rates([r["executed"] == "True" for r in rows if r["case"].startswith(("sum-", "irregular-"))]),
         independent=rates([ok for _, ok in checked]),
         clarification=rates([r["clarificationCheck"] == "True" for r in rows if r.get("clarificationCheck")]),
         approved=rates([r["approved"] == "True" for r in rows]),
         perSuccess={k: round(sum(int(r[k]) for r, _ in checked) / successes, 2) if successes else None
                     for k in ("planningCalls", "inputTokens", "outputTokens", "planningMs")},
-        falseAccepted=sum(r["compiled"] == "True" and not ok for r, ok in checked if not r["case"].startswith("sum-")),
-        compiledUnverified=sum(r["compiled"] == "True" and not ok for r, ok in checked if r["case"].startswith("sum-")),
+        falseAccepted=sum(r["compiled"] == "True" and not ok for r, ok in checked if not r["case"].startswith(("sum-", "irregular-"))),
+        compiledUnverified=sum(r["compiled"] == "True" and not ok for r, ok in checked if r["case"].startswith(("sum-", "irregular-"))),
         verifiedAfterChange=sum(ok and int(r["effectiveCorrections"] or 0) > 0 for r, ok in checked),
         totals={k: sum(int(r[k]) for r in rows) if all(r.get(k) for r in rows) else None for k in METRICS},
         distributions={k: stats(int(r[k]) for r in rows if r.get(k)) for k in
