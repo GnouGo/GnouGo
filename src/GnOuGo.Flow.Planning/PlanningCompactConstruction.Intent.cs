@@ -134,6 +134,14 @@ internal static partial class PlanningCompactConstruction
             inputs = classifyNumber ? reads + " Use the other declarations below for other work.\n" + inputs
                 : inputs + "\n" + reads + "\n";
         }
+        if (hasTools || offerReads)
+        {
+            // Keep the short answer available for explicit user decisions.
+            // A service lookup by itself is never such a decision.
+            context["verifyNames"] = true;
+            choices.Add((JsonNode)PlanningSchemas.Object(("clarifications", PlanningSchemas.Clarifications())));
+            inputs += "If the original explicitly asks to resolve an outstanding choice before planning, ask it directly in clarifications in the user's language. Include all named alternatives. No question is needed for a supplied value, a declared parameter or a service result. ";
+        }
         return Request(inputs + """
             Choose singleBlock for one result when the original supplies all inputs. Many steps, intermediate values and restrictions can serve one result. The host retains the complete original as objective and acceptance criteria.
             Data volumes, result counts, limits, amounts, identifiers, dates, positions and loop iterations are never task counts. Retain them in the objective. For a count outside this menu or an ambiguous obligation use index.

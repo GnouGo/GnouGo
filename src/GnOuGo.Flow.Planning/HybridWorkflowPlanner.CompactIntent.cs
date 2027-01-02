@@ -82,6 +82,11 @@ public sealed partial class HybridWorkflowPlanner
         }
         if (singleBlock is JsonObject simple && simple["block"] is null)
         {
+            if (PlanningRepairPatch.RequestContext(issued)["verifyNames"]?.GetValue<bool>() == true)
+                foreach (var output in simple["outputs"]!.AsArray())
+                    if (PlanningSourceFragments.NearbyName(source.Text, output!["name"]!.ToString()) is { } alternative)
+                        PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", "/intent/outputs",
+                            $"Check caller output spelling against the original token {JsonSerializer.Serialize(alternative, PlanningJsonContext.Default.String)}. Use detailed indexing to declare a distinct name.");
             NormalizeCount(simple, source.Text);
             simple.TryAdd("inputs", new JsonArray());
             foreach (var field in new[] { "inputs", "outputs" })

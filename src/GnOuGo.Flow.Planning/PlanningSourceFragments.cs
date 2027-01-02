@@ -110,6 +110,24 @@ internal static class PlanningSourceFragments
         }
     }
 
+    // A close spelling is a reason to check a short declaration, never
+    // authority to substitute a name. The full declaration can disambiguate.
+    internal static string? NearbyName(string original, string name)
+    {
+        if (name.Length < 4 || name.Length > 96) return null;
+        string? nearby = null;
+        foreach (var literal in LookupLiterals(original))
+        {
+            if (literal == name) return null;
+            if (literal.Length < 4 || Math.Abs(literal.Length - name.Length) > 1 || nearby is not null) continue;
+            var i = 0;
+            while (i < Math.Min(literal.Length, name.Length) && literal[i] == name[i]) i++;
+            if (literal.AsSpan(i + (literal.Length >= name.Length ? 1 : 0))
+                .SequenceEqual(name.AsSpan(i + (name.Length >= literal.Length ? 1 : 0)))) nearby = literal;
+        }
+        return nearby;
+    }
+
     // A reference identifies a numeric anchor in an exact, ordered passage.
     // Repeated numbers have different identities. Only the model can decide
     // whether an anchor denotes a recorded task count.

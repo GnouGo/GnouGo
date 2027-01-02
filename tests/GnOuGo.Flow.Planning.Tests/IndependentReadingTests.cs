@@ -109,6 +109,70 @@ public sealed class IndependentReadingTests
         }
     }
 
+    [Theory]
+    [InlineData("ledger", false)]
+    [InlineData("ledgerr", true)]
+    [InlineData("leger", true)]
+    [InlineData("Ledger", true)]
+    [InlineData("runningBalance", false)]
+    [InlineData("col", false)]
+    public void NearMissesNeedASecondDeclarationInsteadOfSilentRenaming(string chosen, bool check)
+    {
+        const string text = "Return the account as ledger. Leave the other names alone.";
+        Assert.Equal(check, PlanningSourceFragments.NearbyName(text, chosen) is not null);
+        Assert.Null(PlanningSourceFragments.NearbyName(text + " Use " + chosen + " as well.", chosen));
+    }
+
+    [Fact]
+    public void LargeDirectoryKeepsRelevantReadMeaningsWithoutShowingSelections()
+    {
+        foreach (var reverse in new[] { true, false })
+        {
+            var state = Fixture(Original);
+            var all = Directory.Concat(Enumerable.Range(0, 40).Select(i => Read("map" + i, "Weather forecast for a district"))).ToList();
+            if (reverse) all.Reverse();
+            state.Discovery.Pages.Clear();
+            state.Discovery.Pages.Add(new("directory", null, all, null));
+            var request = PlanningCompactConstruction.IndependentRequest(state)!;
+            var context = PlanningRepairPatch.RequestContext(request);
+            var meanings = context["meanings"]!.AsArray();
+            Assert.InRange(meanings.Count, 2, 8);
+            Assert.Contains("Current pier of a ferry", meanings.ToJsonString());
+            Assert.Contains("Supervisor for a pier reference", meanings.ToJsonString());
+            Assert.DoesNotContain("private", request.Prompt);
+            PlanningCompactConstruction.AcceptReading(PlannerFixture.Clone(state), request, new() { ["claims"] = new JsonArray() });
+        }
+    }
+
+    [Fact]
+    public void AConsumedKeyAndItsObservationNeedSeparateDeliveryEvidence()
+    {
+        var state = Fixture("Read the batch for instrument X, then measure its pitch twice. Return strings low and high.");
+        state.Construction!.Compact!.Blocks = [new()];
+        var key = new TaskValue { Kind = "output", Source = "internal", Port = "data" };
+        var first = new TaskValue { Kind = "output", Source = "one", Port = "data" };
+        var plan = new TaskPlan { Root = new()
+        {
+            Tasks = [new() { Id = "internal", Operation = "d1", Inputs = [new("seed", new() { Kind = "string", Text = "X" })] },
+                new() { Id = "one", Operation = "d3", Inputs = [new("seed", key)] }],
+            Outputs = [new("low", key), new("high", first)]
+        } };
+        state.Plan = plan;
+        var issued = PlanningCompactConstruction.IndependentRequest(state);
+        Assert.NotNull(issued);
+        Assert.DoesNotContain("\"internal\"", issued.Prompt);
+        bool Clear(params PlanningSourceClaim[] claims) =>
+            PlanningCompactConstruction.CompareReading(new("test", null, [], [.. claims]), null, plan,
+                id => Directory.Single(d => d.Id == id).Operation, _ => "read")["conflicts"]!.AsArray().Count == 0;
+        Assert.False(Clear());
+        Assert.False(Clear(new PlanningSourceClaim("return", "low", 1, 1)));
+        Assert.True(Clear(new PlanningSourceClaim("intermediate_return", "low", 1, 1)));
+        plan.Root.Tasks.Add(new() { Id = "two", Operation = "d3", Inputs = [new("seed", key)], DependsOn = ["one"] });
+        plan.Root.Outputs = [new("low", first), new("high", new() { Kind = "output", Source = "two", Port = "data" })];
+        Assert.True(Clear());
+        Assert.False(Clear(new PlanningSourceClaim("intermediate_return", "low", 1, 1)));
+    }
+
     [Fact]
     public void ADirectoryAloneDoesNotImplyAnExtractedBinding()
     {

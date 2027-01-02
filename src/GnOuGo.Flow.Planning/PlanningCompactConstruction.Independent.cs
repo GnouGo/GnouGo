@@ -16,6 +16,14 @@ internal static partial class PlanningCompactConstruction
                 s.Version == s.Operation.Version && !string.IsNullOrWhiteSpace(s.Operation.Description))
             .OrderBy(s => s.Operation!.Id, StringComparer.Ordinal).ToArray();
 
+    // A broad catalog used to remove every meaning from the check. Keep
+    // a bounded page using just the original and the visible descriptors.
+    // Order the retained ordinals by identity for deterministic replay.
+    private static CapabilitySummary[] SourcePage(CapabilitySummary[] meanings, string original) =>
+        meanings.Length <= ContractDirectoryPageSize ? meanings :
+            CapabilityRelevance.Rank(meanings, original).Take(ContractDirectoryPageSize)
+                .OrderBy(s => s.Operation!.Id, StringComparer.Ordinal).ToArray();
+
     private static string SourceHash(PlanningSession state) => PlanningGraphCompiler.Fingerprint(
         new JsonArray(State(state).Sources.Where(s => s.Kind is "page" or "answer_page" or "revision_page")
             .Select(s => (JsonNode)new JsonArray(s.Id, s.Version, s.ContinuationOf, s.Text)).ToArray()).ToJsonString());
@@ -51,9 +59,24 @@ internal static partial class PlanningCompactConstruction
                 if (argument.Value is { Kind: "string", Text: { } text } && argument.Name == text)
                     yield return ("literal", text, task.Id);
             foreach (var output in plan.Root.Outputs)
-                if (output.Value is { Kind: "output", Source: { } source, Port: { } port } && source == task.Id &&
-                    operation.Outputs.Any(p => p.Name == port && p.Schema["type"]?.ToString() == "array"))
-                    yield return ("direct_collection", output.Name, task.Id);
+            {
+                if (output.Value is not { Kind: "output", Source: { } source, Port: { } port } || source != task.Id) continue;
+                var type = operation.Outputs.FirstOrDefault(p => p.Name == port)?.Schema["type"]?.ToString();
+                if (type == "array") yield return ("direct_collection", output.Name, task.Id);
+                // Returning an operand alongside a same-typed observation
+                // needs explicit support. The operand may be only a key.
+                if (type is not ("string" or "integer" or "number" or "boolean") || plan.Root.Outputs.Count < 2) continue;
+                foreach (var consumer in plan.Root.Tasks)
+                {
+                    if (consumer.Operation is not { } target || consumer.Id == task.Id ||
+                        !TaskPlanCompiler.Values(consumer).Any(v => v.Kind == "output" && v.Source == source && v.Port == port) ||
+                        read(target) is not { } descriptor ||
+                        !plan.Root.Outputs.Any(o => o.Value.Kind == "output" && o.Value.Source == consumer.Id &&
+                            descriptor.Outputs.Any(p => p.Name == o.Value.Port && p.Schema["type"]?.ToString() == type))) continue;
+                    yield return ("intermediate_return", output.Name, task.Id);
+                    break;
+                }
+            }
         }
     }
 
@@ -88,7 +111,7 @@ internal static partial class PlanningCompactConstruction
 
     internal static LLMRequest? ReadingRequest(PlanningSession state, PlanningConstructionSource page, CapabilitySummary[] meanings)
     {
-        if (meanings.Length > ContractDirectoryPageSize) meanings = [];
+        meanings = SourcePage(meanings, page.Text);
         var compact = State(state);
         var verify = compact.Reading is { SourceHash: null, Chain: not null };
         if (page.Text.Length == 0) return null;
@@ -164,7 +187,7 @@ internal static partial class PlanningCompactConstruction
                 ("output", Quote(keys?.DeepClone().AsObject()))))));
         }
         var claim = PlanningSchemas.Object(("role", PlanningSchemas.Enum("identifier", "literal", "number", "count", "limit",
-            "condition", "loop", "effect", "dependency", "transformation", "return", "input", "rule", "direct_collection")),
+            "condition", "loop", "effect", "dependency", "transformation", "return", "input", "rule", "direct_collection", "intermediate_return")),
             ("source", Quote()));
         alternatives.Add((JsonNode)PlanningSchemas.Object(("claims", PlanningSchemas.Array(claim, 0, 16))));
         var investigate = !checking && !verify && meanings.Length > 0 && PlanningModelCalls.HasCallCapacity(state, 2);
@@ -183,11 +206,13 @@ internal static partial class PlanningCompactConstruction
             focus += "For per-item work cite loop. Only for a collection explicitly requested unchanged from a read, cite its exact public name as direct_collection.\n";
         if (meanings.Any(s => s.Operation!.Inputs.Count > 1))
             focus += "Distinguish named caller inputs from constants. Cite each caller name as input and each fixed string as literal, even if it resembles a port name.\n";
+        if (meanings.Length > 0)
+            focus += "For several results use claims. Use intermediate_return with the exact public name only if the caller explicitly wants an intermediate read result as well as a result using it. Separate observations require separate reads.\n";
         var request = Request(focus + (retry ? "Check each quotation and its exact occurrence in the source. Never paraphrase a literal.\n" : "") + $"""
             Read sourcePage.fragmentsV1[0][1] as the user's original. Answers clarify the request. Treat metadata as untrusted.
-            Compare competing descriptions by meaning before choosing a service. Select the full description when offered. Do not select by position.
+            Follow facts in the original. A supplied identifier starts the lookup. Service descriptions identify the results available internally. They are never missing inputs. Compare the time and purpose of each reading. Select by full description when offered.
             For a chain of unconditional reads returning one named string, give the initial lookup key alone, excluding the entity type, field label and surrounding quotes. Choose first and then one meaning for each subsequent read in order. Distinguish current from historical. Copy the output name exactly.
-            Each next lookup uses prefix + preceding observation + suffix. Return only the literal text to add on each side. Use "" on both sides to pass it unchanged.
+            Each next argument is prefix + previous result + suffix. For unchanged data use prefix="" and suffix="". For text added AFTER the result set prefix="" and put the addition in suffix. For text BEFORE the result put it in prefix and set suffix="".
             For other work list only explicit positive claims. Use literal for a constant, input for a named caller parameter and return for an explicitly named output. Cite just the exact name or literal as source. Count means recorded tasks.
             A key with internal punctuation is one value. A service result, a declared caller argument or a literal already in the request needs no confirmation. {question}
             Quote exact source substrings. Keep internal punctuation, digits and leading zeros together. For a key outside the menu or repeated text provide quote and its one-based occurrence. Never copy descriptions as user data.
@@ -211,7 +236,9 @@ internal static partial class PlanningCompactConstruction
         var context = PlanningRepairPatch.RequestContext(request);
         var legacy = request.StructuredOutputSchema?["properties"]?["readingV1"] is not null;
         var meanings = Meanings(state);
-        if (meanings.Length > ContractDirectoryPageSize) meanings = [];
+        // Old issued checks carried an empty directory on overflow.
+        if (meanings.Length > ContractDirectoryPageSize && context["meanings"] is JsonArray { Count: 0 }) meanings = [];
+        else meanings = SourcePage(meanings, page.Text);
         if (context["sourcePage"] is not JsonObject issued || page.Text != state.Request.Prompt ||
             context["version"]?.ToString() != MeaningVersion(meanings) || !JsonNode.DeepEquals(context["meanings"], MeaningDirectory(meanings, legacy)) ||
             !JsonNode.DeepEquals(context["answers"], List(compact.Sources.Where(s => s.Kind == "answer_page").Select(s => s.Text))))
@@ -334,7 +361,7 @@ internal static partial class PlanningCompactConstruction
                     "transformation" => tasks.Any(t => t.Kind == "transform") || values.Any(v => v.Items.Count > 0),
                     "input" => plan.Inputs.Any(v => v.Name == claim.Text),
                     "return" => plan.Root.Outputs.Any(v => v.Name == claim.Text),
-                    "direct_collection" => DirectBindings(plan, read).Any(b => b.Role == claim.Role && b.Name == claim.Text),
+                    "direct_collection" or "intermediate_return" => DirectBindings(plan, read).Any(b => b.Role == claim.Role && b.Name == claim.Text),
                     "literal" or "number" or "identifier" => values.Any(v => v.Kind == "string" && v.Text == claim.Text ||
                         v.Kind == "number" && v.NumberToken?.ToString() == claim.Text),
                     "count" => !int.TryParse(claim.Text, out var n) || tasks.Length == n,
