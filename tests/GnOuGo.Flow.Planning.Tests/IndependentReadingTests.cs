@@ -123,6 +123,20 @@ public sealed class IndependentReadingTests
         Assert.Null(PlanningSourceFragments.NearbyName(text + " Use " + chosen + " as well.", chosen));
     }
 
+    [Theory]
+    [InlineData("depth", "string", true)]
+    [InlineData("string", "string", false)]
+    [InlineData("integer", "integer", false)]
+    [InlineData("flag", "boolean", true)]
+    public void AmbiguousTypeNamesNeedTheDetailedDeclaration(string name, string kind, bool valid)
+    {
+        var outputs = new JsonArray(new JsonObject { ["name"] = name, ["type"] = kind });
+        var error = Record.Exception(() => HybridWorkflowPlanner.CheckShortOutputNames(outputs, "Return the observed depth."));
+        if (valid) Assert.Null(error);
+        else Assert.IsType<PlanningResponseException>(error);
+        Assert.Equal(name, outputs[0]!["name"]!.ToString());
+    }
+
     [Fact]
     public void ShortReadNameCannotAbsorbItsTypeLabel()
     {

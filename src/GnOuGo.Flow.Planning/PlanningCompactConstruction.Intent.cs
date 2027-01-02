@@ -140,13 +140,7 @@ internal static partial class PlanningCompactConstruction
             inputs = classifyNumber ? reads + " Use the other declarations below for other work.\n" + inputs
                 : inputs + "\n" + reads + "\n";
         }
-        if (hasTools || offerReads)
-        {
-            context["verifyNames"] = true;
-            // Start with the actual declaration decision. Leading with a
-            // question can send supplied values into detailed indexing.
-            inputs += "Copy a public name without its type. Use detailed_interface for names containing spaces. ";
-        }
+        if (hasTools || offerReads) context["verifyNames"] = true;
         return Request(inputs + """
             Choose singleBlock for one result when the original supplies all inputs. Many steps, intermediate values and restrictions can serve one result. The host retains the complete original as objective and acceptance criteria.
             Data volumes, result counts, limits, amounts, identifiers, dates, positions and loop iterations are never task counts. Retain them in the objective. For a count outside this menu or an ambiguous obligation use index.

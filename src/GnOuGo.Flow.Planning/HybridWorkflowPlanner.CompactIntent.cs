@@ -44,6 +44,20 @@ public sealed partial class HybridWorkflowPlanner
                 "Cite the exact original count of recorded tasks. Use null for both fields for data quantities.");
     }
 
+    internal static void CheckShortOutputNames(JsonArray outputs, string original)
+    {
+        foreach (var output in outputs)
+        {
+            var name = output!["name"]!.ToString();
+            if (string.Equals(name, output["type"]!.ToString(), StringComparison.OrdinalIgnoreCase))
+                PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", "/intent/outputs",
+                    "The caller output name repeats its type. Verify the public name. Use detailed indexing if the name really is the type.");
+            if (PlanningSourceFragments.NearbyName(original, name) is { } alternative)
+                PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", "/intent/outputs",
+                    $"Check caller output spelling against the original token {JsonSerializer.Serialize(alternative, PlanningJsonContext.Default.String)}. Use detailed indexing to declare a distinct name.");
+        }
+    }
+
     private static async Task IndexConstructionIntentAsync(PlanningSession state, IPlanningRuntime runtime,
         PlanningConstructionSource source, CancellationToken ct)
     {
@@ -83,10 +97,7 @@ public sealed partial class HybridWorkflowPlanner
         if (singleBlock is JsonObject simple && simple["block"] is null)
         {
             if (PlanningRepairPatch.RequestContext(issued)["verifyNames"]?.GetValue<bool>() == true)
-                foreach (var output in simple["outputs"]!.AsArray())
-                    if (PlanningSourceFragments.NearbyName(source.Text, output!["name"]!.ToString()) is { } alternative)
-                        PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", "/intent/outputs",
-                            $"Check caller output spelling against the original token {JsonSerializer.Serialize(alternative, PlanningJsonContext.Default.String)}. Use detailed indexing to declare a distinct name.");
+                CheckShortOutputNames(simple["outputs"]!.AsArray(), source.Text);
             NormalizeCount(simple, source.Text);
             simple.TryAdd("inputs", new JsonArray());
             foreach (var field in new[] { "inputs", "outputs" })
