@@ -63,7 +63,13 @@ internal static partial class PlanningCompactConstruction
 
     private static LLMRequest SimpleIntent(JsonObject context, (string Id, int Count, string Literal, int Row)[] sources, bool hasTools, bool offerReads)
     {
-        JsonObject Ports() => PlanningSchemas.Array(PlanningSchemas.Object(("name", Text(96)),
+        JsonObject Name()
+        {
+            var name = Text(96);
+            if (offerReads || hasTools) name["pattern"] = @"^\S+$";
+            return name;
+        }
+        JsonObject Ports() => PlanningSchemas.Array(PlanningSchemas.Object(("name", Name()),
             ("type", hasTools || offerReads ? PlanningSchemas.Enum("integer", "number", "boolean", "string", "integer[]", "number[]", "boolean[]", "string[]") :
                 PlanningSchemas.Enum("integer", "number", "boolean", "string"))), 0, 16);
         // A unique literal already identifies its occurrence in the issued
@@ -120,7 +126,7 @@ internal static partial class PlanningCompactConstruction
                 PlanningSchemas.Object(("prefix", Text(128))), PlanningSchemas.Object(("suffix", Text(128))),
                 PlanningSchemas.Object(("prefix", Text(128)), ("suffix", Text(128)))) };
             var link = PlanningSchemas.Object(("argument", argument), ("observation", Text(192)));
-            choices.Add((JsonNode)PlanningSchemas.Object(("readChain", PlanningSchemas.Object(("output", Text(96)),
+            choices.Add((JsonNode)PlanningSchemas.Object(("readChain", PlanningSchemas.Object(("output", Name()),
                 ("key", Text(192)), ("first", Text(192)), ("then", PlanningSchemas.Array(link, 1, 7))))));
             // A sole numeric anchor has an explicit role choice. Present
             // the lookup alternative before classifying it as a count.
@@ -136,11 +142,8 @@ internal static partial class PlanningCompactConstruction
         }
         if (hasTools || offerReads)
         {
-            // Keep the short answer available for explicit user decisions.
-            // A service lookup by itself is never such a decision.
             context["verifyNames"] = true;
-            choices.Add((JsonNode)PlanningSchemas.Object(("clarifications", PlanningSchemas.Clarifications())));
-            inputs += "If the original explicitly asks to resolve an outstanding choice before planning, ask it directly in clarifications in the user's language. Include all named alternatives. No question is needed for a supplied value, a declared parameter or a service result. ";
+            inputs = "For an explicit unresolved choice the user wants to make before planning, choose index clarification. Copy only the exact name in each name or output field, without a type label. Use index detailed_interface for names containing spaces. " + inputs;
         }
         return Request(inputs + """
             Choose singleBlock for one result when the original supplies all inputs. Many steps, intermediate values and restrictions can serve one result. The host retains the complete original as objective and acceptance criteria.

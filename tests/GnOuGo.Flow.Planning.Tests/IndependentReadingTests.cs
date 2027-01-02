@@ -124,6 +124,20 @@ public sealed class IndependentReadingTests
     }
 
     [Fact]
+    public void ShortReadNameCannotAbsorbItsTypeLabel()
+    {
+        var state = Fixture("Read the river for bridge T, then its gauge. Return a string depth.");
+        state.Construction!.Compact!.Blocks!.Clear();
+        var request = PlanningCompactConstruction.IntentRequest(state, state.Construction.Compact.Sources.Single());
+        var reply = JsonNode.Parse("""
+            {"intent":{"readChain":{"key":"T","first":"river","then":[{"argument":"unchanged","observation":"gauge"}],"output":"string depth"}}}
+            """)!;
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(reply, request.StructuredOutputSchema!));
+        reply["intent"]!["readChain"]!["output"] = "depth";
+        Assert.Empty(PlanningContractValidation.ValidateInstance(reply, request.StructuredOutputSchema!));
+    }
+
+    [Fact]
     public void LargeDirectoryKeepsRelevantReadMeaningsWithoutShowingSelections()
     {
         foreach (var reverse in new[] { true, false })
