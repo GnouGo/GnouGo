@@ -148,6 +148,8 @@ internal static partial class PlanningCompactConstruction
             var projection = PlanningBusinessProjection.RuleProjection(rule);
             projection["lastIndex"] = rule.FirstIndex + rule.Count - 1;
             if (!JsonNode.DeepEquals(projection, issued["recordedSequence"]?["verifiedRule"]) ||
+                issued["checkedSourceItems"] is { } items && (rule.Operator != ListedOperator ||
+                    !JsonNode.DeepEquals(items, CheckedSourceItems(rule))) ||
                 issued["recordedSequence"]?["coverage"] is { } coverage && !JsonNode.DeepEquals(coverage, SequenceCoverage(c, plan)))
                 return false;
         }

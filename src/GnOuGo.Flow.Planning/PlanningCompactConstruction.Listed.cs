@@ -40,6 +40,17 @@ internal static partial class PlanningCompactConstruction
         };
     }
 
+    // Align boundary illustrations with the original token at the same
+    // absolute position. The complete comparison remains mandatory.
+    internal static JsonArray CheckedSourceItems(PlanningRecordedRule rule)
+    {
+        var items = rule.Source.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (rule.Operator != ListedOperator || items.Length != rule.Count)
+            throw new PlanningConflictException("The selected source row changed.");
+        return new JsonArray(new[] { 1, rule.Count - 1, rule.Count }.Distinct().Select(position =>
+            (JsonNode)new JsonObject { ["position"] = position, ["token"] = items[position - 1] }).ToArray());
+    }
+
     private static JsonObject SelectListedOperations(PlanningSession state, PlanningConstructionStep step,
         JsonObject context, JsonNode action)
     {

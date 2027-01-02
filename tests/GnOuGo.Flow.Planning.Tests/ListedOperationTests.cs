@@ -53,6 +53,10 @@ public sealed class ListedOperationTests
                 if (reviews++ == 0)
                 {
                     Assert.True(view["listedExpansion"]!.GetValue<bool>());
+                    var aligned = view["checkedSourceItems"]!.AsArray();
+                    Assert.Equal(new[] { 1, count - 1, count }, aligned.Select(x => x!["position"]!.GetValue<int>()));
+                    foreach (var entry in aligned)
+                        Assert.Equal(entries[entry!["position"]!.GetValue<int>() - 1], entry["token"]!.ToString());
                     Assert.Null(view["uniformExpansion"]);
                     Assert.Equal(count, view["recordedSequence"]!["coverage"]!["through"]!.GetValue<int>());
                 }

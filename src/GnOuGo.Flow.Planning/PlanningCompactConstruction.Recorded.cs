@@ -219,6 +219,11 @@ internal static partial class PlanningCompactConstruction
         var declared = context["declaredSteps"]?.GetValue<int>();
         if (declared != CurrentBlock(state)!.ExactSteps || context["acceptedTasks"]!.GetValue<int>() != (state.Plan?.Root.Tasks.Count ?? 0))
             throw new PlanningConflictException("The selected fragment no longer matches the original sequence.");
+        if (context["rejectedCandidate"] is not null && step.RecordedRule is { Operator: ListedOperator } list &&
+            !JsonNode.DeepEquals(action["operations"], Materialize(list, state.Plan?.Root.Tasks.Count ?? 0,
+                action["operations"]!.AsArray().Count)["operations"]))
+            PlanningConstruction.Fail("CONSTRUCTION_SOURCE_COVERAGE", "/extension/operations",
+                "The proposed edit changes operations bound to the original row. Reselect for a different mapping.");
         var finish = declared is null ? action["finish"]!.GetValue<bool>() :
             (state.Plan?.Root.Tasks.Count ?? 0) + action["operations"]!.AsArray().Count == declared;
         var extension = new PlanningConstructionExtension { Scope = step.Scope, RequirementIds = [.. step.RequirementIds],
