@@ -9,7 +9,13 @@ call uses its actual issued schema, source version, evidence map and receipt.
 
 * When the entire original fits and a detailed follow-up is admissible,
   `singleBlock` can declare the required scalar returns and an explicit
-  count of individually recorded operations. The short form offers up to
+  count of individually recorded operations. When tools or reads are offered,
+  the short form also accepts scalar arrays and disallows whitespace in
+  port names. An output name absent from the source needs a spelling check
+  when it differs by one character from a source word and both names have
+  at least four characters. An output named after its type requires the
+  detailed declaration. The host never substitutes a name.
+  The short form offers up to
   32 occurrences of standalone positive integer literals. For one
   candidate, `singleNumber` retains the exact spelling from the source.
   The model classifies its `numberRole`. Only `distinct_recorded_tasks`
@@ -35,8 +41,10 @@ call uses its actual issued schema, source version, evidence map and receipt.
   `parameterizedBlock` declares values the caller must supply at runtime.
   On pages without a numeric anchor, the model distinguishes fixed values
   in the original and observations supplied by reads from caller parameters.
-  `index` opens detailed grouping, parameter
-  declarations and clarification. The host keeps the exact source.
+  `index` opens detailed grouping, parameter declarations and clarification.
+  Selecting `clarification` directs the detailed decision to identify the
+  unresolved choice before grouping requirements. The host keeps the exact
+  source. An older issued decision can still contain a direct question.
 * Before seeing any candidate, the same intent call can select
   `readChain` for two to eight unconditional observations ending in a
   single text result. Omit that choice when the configured catalog has
@@ -341,8 +349,18 @@ match the previously selected count. The initial literal and the right
 operand have the result type. A numeric operand can also be the
 consecutive index from a given start. The existing binary operations
 and string concatenation apply to the previous result. A changing
-operator or exception needs the ordinary operations list. Runtime
-collections retain the existing iteration controls.
+operator or exception requires explicit positions. Runtime collections
+retain the existing iteration controls.
+
+A single source row of whitespace-separated operator and unsigned integer
+pairs can supply those positions. The supported operators are `+`, `-`,
+`*`, `/` and `%`. Preserve that row as data during indexing. The author
+must independently select the exact count, `applyList`, the initial value
+and left-to-right evaluation. Two candidate rows, an incomplete row or a
+different count cannot supply this decision. The retained rule identifies
+the original list. Each task takes the operator and operand at its own
+position. No periodicity or arithmetic simplification is assumed. The
+ordinary explicit fragment and navigation actions remain available.
 
 The coordinator checks the captured step and checkpoint limits, then
 expands one bounded contribution per advance. Each checkpoint retains
@@ -350,8 +368,14 @@ the typed rule and its source. Before reuse, the planner compares the
 accepted plan hash and every operand, operator and dependency. A pending
 model request takes precedence. An edited prefix invalidates mechanical
 continuation. Each generated value is an ordinary preserved task with
-a stable ID. For one explicit, uniform, effect-free rule the global
-review can show the recurrence and boundary examples. Retain the
+a stable ID. For one fully checked, effect-free sequence the global
+review can show the rule or complete list, inclusive bounds, result count,
+predecessor count, contiguous checkpoint spans grouped by width and the
+public binding. A separate set of illustrations gives boundary examples.
+For a listed fold the same absolute positions carry the corresponding
+original tokens. The illustrations supply no coverage credit. A scoped
+edit cannot change individual items while claiming the same source mapping. A `needs_context` verdict can select an
+issued `reviewRanges` address for paged inspection. Retain the
 absolute position of every example through packing and restoration.
 The ordinal within this sample carries no operand meaning. This requires
 one original block, its declared count, an exact source passage,
@@ -392,14 +416,14 @@ the captured task cap, output allowance, remaining tasks, contract bytes,
 remaining calls and checkpoints. It reserves review and repair capacity.
 Start with the largest estimated affordable list. The most recent comparable
 checkpoint gives the actual output cost per task, including expression
-complexity. Reserve the recorded page width for lists and measure the
-complete serialized request again. A capacity failure halves the next
-offer. Recent failures restrain growth across two successful drafts
+complexity, plus a quarter of the observed cost as headroom. Reserve the recorded page width for lists and measure the
+complete serialized request again. A capacity failure or consumption of at
+least seven eighths of the output reservation halves the next offer. Recent failures restrain growth across two successful drafts
 when the remaining calls permit it. Growth then resumes in steps of
 roughly 50% up to the captured limit. The recorded schema fixes the actual
 extent on recovery. A semantic correction stays within its authorized
-fragment. Expanding one selected rule uses the full mechanical chunk
-because there is no generated per-item payload.
+fragment. Mechanical expansion applies the width calculation at every
+checkpoint. That expansion issues no per-item model request.
 
 If the complete implementation request still fails strict admission,
 the host removes only fixed defaults from the selection schema and
@@ -418,6 +442,27 @@ When the vocabulary for a whole object is too large, a smaller complete
 vocabulary can still constrain projections from its visible named ports.
 The compiler checks the exact path and guards for either root.
 
+### Binding prerequisites and caller returns
+
+For an initial connected read fragment the author can bind up to four
+required inputs per operation to compatible caller values, earlier required
+ports, required nested fields or cited constants. Each directory reference
+resolves to an ordinary TaskValue. Only visible read contracts with the
+supported simple paths qualify. The compiler checks the complete contract,
+lexical scope and expression. For linked string reads the author can put
+distinct literal text before and after each observation.
+
+A final read in that fragment may run under a selected Boolean guard with
+a typed fallback, or sequentially over a selected collection with an item
+binding, a finite limit and an ordered export. The control and nested
+invocation consume separate task capacity. A subsequent contribution
+can bind several declared caller outputs separately, including a collection
+length. A requested new observation can repeat an authorized unconditional
+read with the same arguments, a source citation and an explicit dependency.
+All these actions produce ordinary candidates. A checkpoint that supplies
+a prerequisite leaves the parent obligation open. Other shapes use the
+existing suspension, discovery and scoped construction decisions.
+
 ### Independent source reading
 
 New compact journals can issue an additional intent decision for
@@ -426,15 +471,20 @@ control flow. With competing observations, an authored initial key that
 is missing from the source, occurs more than once or spans several
 fragments also triggers a check. A directory alone supplies no proposed
 key. Neither the reason for scheduling nor a candidate value enters
-the decision. The current projection
+the decision. A read argument equal to its own port name or an unchanged
+collection returned directly from a read also schedules a source check.
+The current projection
 covers one original page and authorized answer pages. It skips revisions,
-imported baselines and oversized projections. Existing journals without
+imported baselines and optional oversized projections. A mandatory direct
+binding or pending verification that cannot fit stops inconclusively. Existing journals without
 the reading field keep their issued behavior. A pending decision always
 uses its exact stored prompt and schema.
 
 The decision receives the original sentence, answers and an ordered
-directory of permitted observation descriptions. The binding is local to
-the issued metadata versions. No draft, prior interpretation, execution
+directory of permitted observation descriptions. If the directory exceeds one page,
+rank by the original text alone and retain up to eight visible descriptions
+in identity order. Older requests that omitted an overflowing directory
+keep their empty projection. The binding is local to the issued metadata versions. No draft, prior interpretation, execution
 or review is part of that prompt. A unique quote cites one occurrence.
 A short directory can offer keys from distinct original fragments.
 Repeated or multi-part values use an exact quote and its one-based
@@ -444,7 +494,10 @@ the page identity, continuation, original fingerprint and concatenated
 text before resolving references. Never resegment a retained page.
 An absent claim has no assigned role. An empty side adds no characters.
 A null side in an older reading denotes an unknown transformation.
-New readings attach the two literal sides to each consumer in order.
+New readings attach either an explicit unchanged transfer or the two
+literal sides to each consumer in order. An unchanged transfer resolves to
+two empty sides. Longer read chains offer unconsumed results first while
+keeping all eligible earlier outputs available.
 Retained position-based decisions remain readable. An invalid reference
 can trigger a source-only correction with explicit citation guidance.
 Another invalid answer reports lack of progress.
@@ -456,8 +509,21 @@ structural checks on controls, effects, names, data use and transformations.
 The global reviewer still assesses meaning, including freshness, scope
 and whether a cited number is a limit or a count. An independent conflict
 prevents an affirmative review. A finding uses ordinary scoped repair.
-A question uses the existing clarification journal. Matching extractions
-supply neither review acceptance nor execution permission.
+An unchanged collection needs a `direct_collection` citation of the return.
+A literal repeating its port name needs a literal or identifier citation.
+Delivering a read argument alongside the same-typed result obtained from
+it needs an `intermediate_return` citation of the earlier public name.
+When available, `checkAvailability` requests one view of the visible read
+ports before asking for missing facts. A question uses the existing
+clarification journal. Matching extractions supply neither review
+acceptance nor execution permission.
+
+On an eligible disagreement the reviewer can cite an exact contradicting
+passage with `challenge`. The candidate stays in place. A disputed independent
+chain gets one fresh reading with the original, answer pages and meanings.
+An unresolved conflict stops the review. A resolved conflict still requires
+another affirmative review. Pending requests, earlier ordinal references
+and old review projections retain their originally issued contracts.
 
 ### Reuse and progress
 

@@ -65,7 +65,7 @@ checks from the convergence benchmark. It pairs `qwen4:35b-a3b-nvfp4` and
 - Review the pinned SlimFaas PR using only the supplied local evidence. Verify changed lines and coverage independently.
 - For the Amazon.fr workbook, preserve the observed listing order and verify the actual opened workbook against independent acquisition evidence.
 - For the presentation use DeckCraft exclusively. Verify both reopened presentations, slide contents, editability and revision.
-- The eight synthetic cases need only local integer operations. Check every ordered partial sum, count and final public output. A model that collapses the sequence to a single expression fails the trace check.
+- The eight increasing sums and three pinned irregular lists need only local integer operations. Check every ordered partial sum, count and final public output. A model that collapses the sequence to a single expression fails the trace check.
 
 The file is an offline preparation artifact. It is not a runnable application
 configuration. Keep the case manifest and template hashes with the results.
@@ -324,8 +324,8 @@ In the matched analysis, each deployment's projection includes a
 and an in-range projection qualify for `withinPhase`. Missing inputs,
 unknown deployments and out-of-range estimates stay separate. The
 `paddedUndercounts` sensitivity check adds one eighth to the historical
-projection, bounded by the original estimate. Both projections are
-offline observations. Neither changes admission.
+projection, bounded by the original estimate. The `paddedWithinPhase` count also applies that margin to comparable
+refusals. Both projections are offline observations. Neither changes admission.
 
 A bound deployment may implement `ILocalPlanningTokenCounter` only with
 the exact tokenizer and native renderer. The host passes an isolated copy
@@ -341,7 +341,14 @@ The [PR 123 evidence](evidence/planner-convergence/mac-incremental-123/README.md
 records the ordinary conditions and separate arithmetic profile. The
 reserved bilingual cases live in `LocalReservedWorkflows.json`. Run and
 export them separately with the generic flag. Keep both versions sealed
-until the production candidate is committed.
+until the production candidate is committed. In the
+[second comparison](evidence/planner-convergence/mac-incremental-123/follow-up/README.md)
+the four prior cases are public regression controls. The six cases in
+`LocalSealedWorkflows.json` form a separate eighth batch. Run the benchmark
+DLL with `--check-local-workflow-fixtures` before either series to verify
+the feasible witnesses. Keep the report, console and diagnostics for the
+eighth batch private until the candidate freeze. Treat these cases as public
+after publication.
 
 By default the harness stops at a waiting or terminal state. Business cases always stop there.
 Only metadata discovery and the local host agent-name lookup are available.
@@ -370,11 +377,16 @@ Use `--off-only` on both native probe commands to restrict reasoning controls
 to the disabled profile. Use fresh directories for each experiment.
 
 ```sh
-"$q/venv/bin/python" scripts/run-local-ollama.py "$q/small" --verify --cases sum-1 sum-5 sum-10
-"$q/venv/bin/python" scripts/run-local-ollama.py "$q/large" --verify --expanded --cold-only --cases sum-20 sum-50 sum-100 sum-250 sum-500
-"$q/venv/bin/python" scripts/run-local-ollama.py "$q/ordinary" --verify --cases amazon deckcraft code-local sum-1 sum-5 sum-10 sum-20 sum-50 sum-100 sum-250 sum-500
-python3 scripts/prepare-local-ollama.py --records "$q/ordinary/records.jsonl"
-python3 scripts/report-local-ollama.py "$q" small large ordinary --output "$q/comparison.csv"
+for batch in small expanded irregular; do
+  git rev-parse HEAD > "$q/$batch.sha"
+done
+"$q/venv/bin/python" scripts/run-local-ollama.py "$q/small" --stable --cold-only --inspect --verify --cases sum-5
+"$q/venv/bin/python" scripts/run-local-ollama.py "$q/expanded" --stable --cold-only --inspect --verify --expanded --cases sum-500
+"$q/venv/bin/python" scripts/run-local-ollama.py "$q/irregular" --stable --cold-only --inspect --verify --expanded --cases irregular-20 irregular-100 irregular-500
+for batch in small expanded irregular; do
+  python3 scripts/prepare-local-ollama.py --records "$q/$batch/records.jsonl"
+  python3 scripts/report-local-ollama.py "$q" "$batch" --measured --inspection-counts --output "$q/$batch.csv"
+done
 ```
 
 The optional `--inspect` switch stores private fixture messages, issued schemas
@@ -414,7 +426,11 @@ A `prepared` row records a prospective measurement without a dispatch
 or a refusal. Only `rejected_before_dispatch` contributes to refusal totals.
 An extra completed attempt can be attributed only when the adjacent request
 body is identical and the final reported usage matches. An uncertain
-delivery remains blocked. Never redispatch it to fill a report.
+delivery remains blocked. Never redispatch it to fill a report. Count a
+confirmed send even when the response has no final usage counters. Leave
+those counters blank and label the native totals as lower bounds. Before
+resuming, reconcile dispatch order, server counts and retained trial
+identities against the frozen manifest. Resume only wholly absent trials.
 `callsPerVerifiedTask` is blank for unverified trials. Intent corrections
 require a previously rejected source to become indexed with the same
 identity and no required diagnostic remaining. A switch to detailed
@@ -429,7 +445,15 @@ The verifier compares every ordered intermediate result and the caller return.
 The local scorer separately checks the observed integer trace and public total.
 No production approver or automatic execution setting is installed.
 
-Only `--expanded --verify` with the large arithmetic cases selects the
+The isolated list verifier pins each original by hash. For each task it
+checks the literal seed or exact predecessor, the operation, literal
+operand, preserved result and ordered trace against the pinned list.
+Changing a sign and negating an operand fails even if the total agrees.
+The report separates `structuralMatch` on a retained candidate or plan
+from compilation, approval, execution and independent verification.
+
+Only `--expanded --verify` with `sum-500`, `irregular-20`, `irregular-100`
+or `irregular-500` selects the
 qualification host and relay limits of 512 calls and 5,000 graph nodes.
 Ordinary trials retain 64 calls and 300 nodes. Both use the same per-request
 admission, financial checks and model confinement. A refused request counts
