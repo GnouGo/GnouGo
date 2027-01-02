@@ -138,6 +138,23 @@ public sealed class IndependentReadingTests
     }
 
     [Fact]
+    public void IdentityTransferIsExplicitAndSurvivesRestoreWithoutInventingAffixes()
+    {
+        var state = Fixture("Check pier for ferry LX, then fetch its supervisor unchanged. Return chief.");
+        var request = PlanningCompactConstruction.IndependentRequest(state)!;
+        var reply = JsonNode.Parse("""
+            {"readingV2":{"chain":{"key":"LX","first":"m1","then":[{"meaning":"m3","argument":"unchanged"}],"output":"chief"}}}
+            """)!;
+        Assert.Empty(PlanningContractValidation.ValidateInstance(reply, request.StructuredOutputSchema!));
+        PlanningCompactConstruction.AcceptReading(state, request, reply["readingV2"]!.AsObject());
+        var link = Assert.Single(PlannerFixture.Clone(state).Construction!.Compact!.Reading!.Chain!.Then);
+        Assert.Equal("", link.Prefix);
+        Assert.Equal("", link.Suffix);
+        reply["readingV2"]!["chain"]!["then"]![0]!["prefix"] = "LX";
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(reply, request.StructuredOutputSchema!));
+    }
+
+    [Fact]
     public void ShortReadNameCannotAbsorbItsTypeLabel()
     {
         var state = Fixture("Read the river for bridge T, then its gauge. Return a string depth.");

@@ -740,17 +740,21 @@ internal static partial class PlanningCompactConstruction
                 ["source"] = port.Source, ["port"] = port.Port, ["sameInvocationAs"] = repeats.GetValueOrDefault(port.Source!)
             }).ToArray());
         }
+        var choices = ports.ToArray();
         if (linked && plan.Root.Tasks.Count > 2)
         {
             var consumed = plan.Root.Tasks.SelectMany(TaskPlanCompiler.Values).Where(v => v.Kind == "output")
                 .Select(v => (v.Source, v.Port)).ToHashSet();
+            // Surface terminal observations first in long chains. Keep every
+            // earlier result available and retain the issued context order.
+            choices = [.. choices.OrderBy(port => consumed.Contains((port.Source, port.Port)))];
             foreach (var result in page["availableResults"]!.AsArray().OfType<JsonObject>())
                 result["usedByLaterRead"] = consumed.Contains((result["source"]!.ToString(), result["port"]!.ToString()));
         }
         if (ports.Count > 0)
         {
             actions.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("contribute")),
-                ("returnValue", new JsonObject { ["anyOf"] = ReferenceBranches([.. ports]) })));
+                ("returnValue", new JsonObject { ["anyOf"] = ReferenceBranches([.. choices]) })));
             instructions = "Only accepted tasks run. Compare the requested result with the exact service descriptions and actual arguments. The listed interfaces are alternatives, not completed reads. Choose contribute only when every required read and transformation is present and the selected port already supplies the requested answer. Renaming a port cannot change its meaning. ";
         }
         if (reads.Length > 0)
