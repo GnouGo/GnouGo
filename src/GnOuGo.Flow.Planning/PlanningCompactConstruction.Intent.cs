@@ -143,7 +143,9 @@ internal static partial class PlanningCompactConstruction
         if (hasTools || offerReads)
         {
             context["verifyNames"] = true;
-            inputs = "For an explicit unresolved choice the user wants to make before planning, choose index clarification. Copy only the exact name in each name or output field, without a type label. Use index detailed_interface for names containing spaces. " + inputs;
+            // Start with the actual declaration decision. Leading with a
+            // question can send supplied values into detailed indexing.
+            inputs += "Copy a public name without its type. Use detailed_interface for names containing spaces. ";
         }
         return Request(inputs + """
             Choose singleBlock for one result when the original supplies all inputs. Many steps, intermediate values and restrictions can serve one result. The host retains the complete original as objective and acceptance criteria.
