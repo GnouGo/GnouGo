@@ -22,6 +22,9 @@ public sealed class TaskScope
 public sealed class PlanTask
 {
     public string Id { get; set; } = "";
+    /// <summary>Keep this value as a distinct runtime result, including at a terminal return.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PreserveStep { get; set; }
     public string Objective { get; set; } = "";
     public string Kind { get; set; } = "operation";
     /// <summary>Extract observed data or interpret it. Omission preserves historical interpretation.</summary>

@@ -16,7 +16,7 @@ internal sealed class TaskArtifactBindings(TaskPlan plan, PlanningCatalog catalo
         var resolved = new List<PlanningCapability>();
         foreach (var operation in operations)
         {
-            var matches = catalog.Capabilities.Where(c => TaskOperations.Describe(c).Id == operation).ToArray();
+            var matches = catalog.Capabilities.Where(c => TaskOperations.Id(c) == operation).ToArray();
             if (matches.Length != 1 || TaskOperations.Validate(matches[0]).Count > 0 ||
                 !catalog.AllowedStepTypes.Contains(matches[0].StepType) || catalog.Policy.DeniedCapabilityIds.Contains(matches[0].Id)) return false;
             resolved.Add(matches[0]);
@@ -73,7 +73,7 @@ internal sealed class TaskArtifactBindings(TaskPlan plan, PlanningCatalog catalo
                     var selection = value.Port is null ? path : new[] { value.Port }.Concat(path).ToArray();
                     if (task.Kind == "operation")
                     {
-                        var matches = catalog.Capabilities.Where(c => TaskOperations.Describe(c).Id == task.Operation).ToArray();
+                        var matches = catalog.Capabilities.Where(c => TaskOperations.Id(c) == task.Operation).ToArray();
                         if (matches.Length != 1 || matches[0].ArtifactContract is not { } contract) return false;
                         var selected = path;
                         if (value.Port is not null)

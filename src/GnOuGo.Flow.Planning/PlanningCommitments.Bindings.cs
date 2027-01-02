@@ -18,8 +18,9 @@ internal sealed class CommitmentBindings
         _plan = plan; _symbols = new(plan); Visit(plan.Root, false);
     }
 
-    internal List<Occurrence> Operations(string operation) => _reached.Values
-        .Where(o => o.Task.Kind == "operation" && o.Task.Operation == operation).ToList();
+    private ILookup<string?, Occurrence>? _operations;
+    internal List<Occurrence> Operations(string operation) =>
+        (_operations ??= ReachableOperations.ToLookup(o => o.Task.Operation, StringComparer.Ordinal))[operation].ToList();
 
     internal IEnumerable<Occurrence> ReachableOperations => _reached.Values.Where(o => o.Task.Kind == "operation");
     internal IReadOnlySet<string> ReachableTaskIds => _reached.Keys.ToHashSet(StringComparer.Ordinal);

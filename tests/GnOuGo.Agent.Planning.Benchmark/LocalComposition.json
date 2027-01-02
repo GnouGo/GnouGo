@@ -1,0 +1,40 @@
+[
+  {
+    "case": "relay-cedar",
+    "prompt": "For parcel 812, read the current dispatch depot code from the parcel directory. Append the literal -N to this code to form the bay key and look up its current gate in the bay register. Return the observed gate as the string gate. Read each service once. No caller inputs, files or runtime model.",
+    "source": "Parcel directory and bay register",
+    "argument": 812,
+    "first": ["scan_c62a", "Read the current dispatch depot code of a parcel by its numeric parcel identifier.", "parcel_no", "depot"],
+    "decoy": ["scan_b802", "Read the original pickup depot of a parcel, before any rerouting.", "parcel_no", "depot"],
+    "second": ["resolve_15bb", "Read the current gate from a complete bay key.", "bay_key", "gate_name"],
+    "order": ["second", "decoy", "first"],
+    "suffix": "-N",
+    "public": "gate",
+    "sample": ["AX", "AX-N", "east"]
+  },
+  {
+    "case": "relay-slate",
+    "prompt": "Pour la parcelle 49, relève son secteur actuel dans le cadastre. Forme la référence du capteur en plaçant le texte «sonde/» devant le secteur obtenu. Consulte son état actuel dans le registre des capteurs et renvoie cet état sans modification dans une chaîne nommée etat. Une lecture par service. Sans paramètre, fichier ni modèle à l’exécution.",
+    "source": "Cadastre et registre des capteurs",
+    "argument": 49,
+    "first": ["obtenir_94ab", "Lire le secteur actuel au cadastre par numéro de parcelle.", "numero", "secteur"],
+    "decoy": ["obtenir_226f", "Retrouver uniquement le secteur historique avant la révision du cadastre.", "numero", "secteur"],
+    "second": ["lire_921c", "Lire l’état actuel du capteur à partir de sa référence complète.", "reference", "etat_actuel"],
+    "order": ["decoy", "first", "second"],
+    "prefix": "sonde/",
+    "public": "etat",
+    "sample": ["Q", "sonde/Q", "actif"]
+  },
+  {
+    "case": "relay-amber",
+    "prompt": "Read the current shelf code of specimen ZX from the inventory. Use that observed code directly to query the facilities register for the shelf's room. Return the room string only as room. Use each lookup once. No files, runtime model or caller parameters.",
+    "source": "Specimen inventory and facilities register",
+    "argument": "ZX",
+    "first": ["query_f277", "Look up a specimen's current shelf code in the inventory.", "specimen", "shelf_code"],
+    "decoy": ["query_c32a", "Look up a specimen's previous shelf before relocation.", "specimen", "shelf_code"],
+    "second": ["read_0e33", "Read the room assigned to a shelf from its shelf code.", "shelf", "room_label"],
+    "order": ["first", "second", "decoy"],
+    "public": "room",
+    "sample": ["RB", "RB", "West"]
+  }
+]

@@ -74,8 +74,9 @@ public sealed class RoutingLLMClient
         }
 
         var metadata = _metadataResolver.Resolve(resolvedType, model);
+        var declared = _metadataResolver.ResolveDeclaredMetadata(resolvedType, model);
         if (request.Images is { Count: > 0 } &&
-            (_metadataResolver.ResolveDeclaredMetadata(resolvedType, model)?.Capabilities?.SupportsVision != true ||
+            (declared?.Capabilities?.SupportsVision != true ||
              provider is not (OpenAiLLMProvider or CopilotLLMProvider or OllamaLLMProvider or AnthropicLLMProvider)))
             throw new InvalidOperationException($"Vision input is unavailable for model '{model}' on provider '{providerKey}'.");
         var sanitizedRequest = LLMRequestSanitizer.Sanitize(request, metadata, providerOpts.RequestPolicy);
@@ -86,8 +87,12 @@ public sealed class RoutingLLMClient
             sanitizedRequest.ResolvedTransport = frozenTransport;
         }
         else sanitizedRequest.ResolvedTransport = LLMTransportResolver.Resolve(configuredModel, providerOpts, request.UseBackgroundMode,
-            _metadataResolver.ResolveDeclaredMetadata(resolvedType, model)?.Capabilities);
-        sanitizedRequest.DeclaredTransportCapabilities = _metadataResolver.ResolveDeclaredMetadata(resolvedType, model)?.Capabilities;
+            declared?.Capabilities);
+        sanitizedRequest.DeclaredTransportCapabilities = declared?.Capabilities;
+        sanitizedRequest.DeclaredContextWindowTokens = declared?.ContextWindowTokens;
+        if (provider is OllamaLLMProvider && request.StructuredOutputStrict == true &&
+            request.StructuredOutputSchema is not null && sanitizedRequest.StructuredOutputSchema is null)
+            throw new InvalidOperationException("The selected model cannot preserve the required structured output schema.");
         if (LLMHttpRetryContext.Current is not null && (request.Tools is { Count: > 0 } || request.UseBackgroundMode &&
             !(sanitizedRequest.ResolvedTransport is { IsStreaming: true, Protocol: LLMTransportResolver.Responses })))
             throw new InvalidOperationException("Durable HTTP recovery requires side-effect-free generation; background recovery requires native Responses streaming.");
@@ -301,7 +306,8 @@ public sealed class RoutingLLMClient
                 m.StartsWith("gemma") || m.StartsWith("qwen") || m.StartsWith("deepseek") ||
                 m.StartsWith("codellama") || m.StartsWith("vicuna") || m.StartsWith("solar") ||
                 m.StartsWith("command-r") || m.StartsWith("starcoder") || m.Contains(":"))
-                return "Ollama";
+                return _options.ResolveProvider(_options.DefaultProvider)?.ResolvedType == "ollama"
+                    ? _options.DefaultProvider : "Ollama";
         }
 
         return _options.DefaultProvider;
@@ -357,6 +363,8 @@ public sealed class LLMClientRequest
     public LLMTransportSelection? ResolvedTransport { get; internal set; }
     [System.Text.Json.Serialization.JsonIgnore]
     internal ModelCapabilityMetadata? DeclaredTransportCapabilities { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal int? DeclaredContextWindowTokens { get; set; }
     public string? Provider { get; set; }
     public string Model { get; set; } = "";
     public string Prompt { get; set; } = "";

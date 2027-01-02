@@ -111,11 +111,21 @@ public static class PlanningCorpus
             var selected = new JsonObject();
             foreach (var branch in intents.OfType<JsonObject>())
             {
-                var field = branch["properties"]!.AsObject().Single();
-                if (intent[field.Key] is { } member)
-                    selected[field.Key] = Transport(member, field.Value!.AsObject(), root);
+                foreach (var field in branch["properties"]!.AsObject())
+                    if (intent[field.Key] is { } member)
+                        selected[field.Key] = Transport(member, field.Value!.AsObject(), root);
             }
             return new JsonObject { ["intent"] = selected };
+        }
+        if (ReferenceEquals(schema, root) && schema["properties"]?["choiceV1"]?["anyOf"] is JsonArray choices &&
+            value is JsonObject decision && !decision.ContainsKey("choiceV1"))
+        {
+            var branch = choices.OfType<JsonObject>().Single(option =>
+                option["properties"]!.AsObject().Any(field => decision[field.Key] is not null));
+            var selected = new JsonObject { ["choiceV1"] = Transport(decision, branch, root) };
+            foreach (var field in schema["properties"]!.AsObject().Where(p => p.Key != "choiceV1"))
+                selected[field.Key] = Transport(decision[field.Key], field.Value!.AsObject(), root);
+            return selected;
         }
         var evidenceObjects = ReferenceEquals(schema, root) && GnOuGo.Flow.Planning.PlanningEvidenceSelectionWire.Issued(root);
         if (evidenceObjects && value is JsonObject)

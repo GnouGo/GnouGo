@@ -7,10 +7,29 @@ using GnOuGo.Flow.Core.Runtime;
 
 namespace GnOuGo.Flow.Core.Planning;
 
+/// <summary>Optional local-only capability of the bound deployment. Return null unless
+/// both tokenizer and provider rendering (including schema handling) match exactly.
+/// Never dispatch, download resources or return a calibrated estimate.</summary>
+public interface ILocalPlanningTokenCounter
+{
+    long? CountRenderedInput(LLMRequest request);
+}
+
 public static class PlanningConstructionInputPolicy
 {
+    // Separate from the saved optimization thresholds, provider context and output reservation.
+    public const int MaximumInputTokens = 7_999;
+
+    internal static PlanningPhaseSettings ForPresentation(PlanningRequest request, string purpose)
+    {
+        var phase = PlanningConstructionPhasePolicies.Resolve(request, purpose);
+        phase.MaxInputTokens = PlanningTokenThresholds.Advisory(request) ? MaximumInputTokens : Math.Min(phase.MaxInputTokens, MaximumInputTokens);
+        phase.TargetInputTokens = Math.Min(phase.TargetInputTokens, phase.MaxInputTokens);
+        return phase;
+    }
+
     public static int EffectiveLimit(PlanningRequest request, string purpose)
-        => PlanningConstructionPhasePolicies.Resolve(request, purpose).MaxInputTokens;
+        => ForPresentation(request, purpose).MaxInputTokens;
 
     /// <summary>The phase title is part of the immutable issued schema and request hash.</summary>
     public static int EffectiveLimit(PlanningRequest planning, LLMRequest request)
@@ -65,6 +84,9 @@ public sealed class PlanningRequestMeasurement
     public string? DurationBasis { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? IssuedOutputTokens { get; set; }
+    /// <summary>Local preflight count. Provider usage is recorded separately in InputTokens.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? LocalInputTokens { get; set; }
     public long CompleteRequestBytes { get; set; }
     public long EstimatedInputTokens { get; set; }
     public List<PlanningRequestComponentMeasurement> Components { get; set; } = [];
@@ -226,16 +248,24 @@ public static class PlanningRequestMeasurements
 
     private static string Component(string key, string phase) => key switch
     {
+        "sourcePage" => "numbered_source",
+        "meanings" when phase == "construction_intent" => "observation_meanings",
         "request" or "continuation" or "originalContext" or "originalDirectory" => "intent",
         "objective" => "objective",
         "instructions" => "instructions",
         "sources" => phase is "construction_intent" or "construction_select" or "construction_implementation" ? "intent" : "mcp_descriptors",
         "requirements" or "answers" or "globalConstraints" or "requirementsPage" => "requirements",
         "operations" or "contracts" => "mcp_contracts",
+        "readInterfaces" or "bindByName" or "companionOperations" => "mcp_descriptors",
+        "historicalTechnicalRejections" or "checkpoints" or "priorDecisions" or "priorReviews" or
+            "retainedEvidence" or "accepted" or "reselection" or "plannedReads" => "history",
+        "repair" or "rebuild" or "rollback" or "defectProgress" or "tentative" or "rejectedCandidate" => "repair_context",
+        "verification" or "recordedSequence" or "readFlow" or "independent" or "sourceExpectation" or
+            "claims" or "validatedBoundaryTransitions" => "validation_evidence",
         "operationDirectory" or "optionalOperationContracts" or "capabilities" or "descriptors" or "describedOperations" or "providerRequests" => "mcp_descriptors",
         "interfaces" or "imports" or "inputDeclarations" or "scopeInterface" or "group" or "groups" or "inputs" or "publicOutputs" or "scopeGroup" or "existingInputs" or "existingOutputs" => "interfaces",
         "draft" or "tasks" or "actions" or "fragment" or "closures" => "fragment",
-        "evidence" or "retainedEvidence" => "evidence",
+        "evidence" or "supportingEvidence" or "taskEvidence" => "evidence",
         "diagnostics" => "diagnostics",
         _ => "construction_context"
     };

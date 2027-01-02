@@ -19,6 +19,17 @@ Provides a **provider-agnostic routing layer** so that the rest of the system ne
 
 `StructuredToolSelection` provides the shared Chat Completions tool-selection contract for ProxyCopilot and GithubCopilot.Mcp. It builds a strict JSON schema from the functions offered for one request, includes their complete declarations in the conversation, and converts a completed decision into a Chat Completions reply or stream. Tool names, required selections and parallel-call limits are checked before any call reaches the client. The client owns argument validation, permissions and execution.
 
+## Native Ollama requests
+
+Ollama receives the full structured-output schema object in `format`. Local
+validation remains necessary. Temperature, output reservation (`num_predict`)
+and an explicitly declared deployment context (`num_ctx`) belong to `options`.
+Incomplete native responses fail. A terminal length stop retains its usage
+and truncation status. The Boolean thinking defaults below apply unless
+an exact model declaration explicitly supports a named low, medium or high
+effort. See [local qualification](../../docs/local-ollama-qualification.md)
+for offline tests, configuration and outstanding backend checks.
+
 ## Model Catalog Behavior
 
 `ILLMModelCatalog` returns the provider-discovered catalog enriched with GnOuGo model metadata.

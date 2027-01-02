@@ -1765,7 +1765,7 @@ public sealed class BenchmarkCampaignTests
         await model.CapturePlanningPolicyAsync(request, Ct);
         var captured = (await campaign.LoadAsync("planning-evaluation-session-policy", "compact", Ct))!;
         Assert.Equal(11, captured["planning_format"]!.GetValue<int>());
-        foreach (var (phase, limit) in new[] { ("construction_select", 6000), ("construction_draft", 16000), ("construction_local_judge", 8000) })
+        foreach (var (phase, limit) in new[] { ("construction_select", 6000), ("construction_draft", 7999), ("construction_local_judge", 7999) })
             Assert.Equal(limit, KeyVaultBenchmarkModel.PlanningInputLimit(captured, new() { StructuredOutputSchema = new JsonObject { ["title"] = phase } }));
         Assert.Throws<PlanningConflictException>(() => KeyVaultBenchmarkModel.PlanningInputLimit(captured, new()));
         request.Options["construction_limits"]!["phasePolicy"]!["draft"]!["maxInputTokens"] = 7000;

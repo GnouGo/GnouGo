@@ -22,9 +22,11 @@ internal static partial class PlanningConstruction
         var history = retained["technicalRejections"]!.AsObject();
         var entries = history["entries"]!.AsArray();
         var sourceHash = DefectSources(state);
+        var symbols = new TaskPlanSymbols(candidate.Plan);
+        var identity = FailureIdentity(state, candidate);
         foreach (var diagnostic in candidate.Diagnostics.Distinct())
         {
-            var target = TechnicalTarget(candidate.Plan, diagnostic.Location, out var value, out var available);
+            var target = TechnicalTarget(symbols, diagnostic.Location, out var value, out var available);
             var observation = new JsonObject
             {
                 ["baseline"] = candidate.BaseHash, ["sourceAndContractsHash"] = sourceHash,
@@ -36,7 +38,7 @@ internal static partial class PlanningConstruction
             if (entries.Any(entry => entry?["id"]?.ToString() == id)) continue;
             observation["id"] = id;
             observation["candidate"] = candidate.Hash;
-            observation["candidateIdentity"] = FailureIdentity(state, candidate);
+            observation["candidateIdentity"] = identity;
             entries.Add((JsonNode)observation);
             BoundTechnicalHistory(history);
         }
@@ -50,13 +52,16 @@ internal static partial class PlanningConstruction
         if (reviews.SingleOrDefault(review => review["technicalRejections"] is JsonObject)?["technicalRejections"] is not JsonObject retained) return null;
         var context = retained.DeepClone().AsObject();
         context["meaning"] = "Historical deterministic rejections, not current failures, business findings, or edit authority. Current diagnostics and the issued repair contract govern this attempt; changed values still require validation.";
+        var baseline = Hash(state.Plan);
+        var sources = DefectSources(state);
+        var symbols = candidate is null ? null : new TaskPlanSymbols(candidate.Plan);
         foreach (var observation in context["entries"]!.AsArray().OfType<JsonObject>())
         {
-            var sameBaseline = observation["baseline"]?.ToString() == Hash(state.Plan) &&
-                (candidate is null || candidate.BaseHash == Hash(state.Plan));
-            var sameSource = observation["sourceAndContractsHash"]?.ToString() == DefectSources(state);
+            var sameBaseline = observation["baseline"]?.ToString() == baseline &&
+                (candidate is null || candidate.BaseHash == baseline);
+            var sameSource = observation["sourceAndContractsHash"]?.ToString() == sources;
             var location = observation["diagnostic"]?["value"]?["location"]?.ToString();
-            var target = candidate is not null && location is not null ? TechnicalTarget(candidate.Plan, location, out _, out _) : null;
+            var target = symbols is not null && location is not null ? TechnicalTarget(symbols, location, out _, out _) : null;
             observation["sameBaseline"] = sameBaseline;
             observation["sameSourceAndContracts"] = sameSource;
             observation["sameTarget"] = target is not null && DefectHash(target) == observation["target"]?["hash"]?.ToString();
@@ -78,9 +83,8 @@ internal static partial class PlanningConstruction
         }
     }
 
-    private static JsonObject? TechnicalTarget(TaskPlan plan, string location, out JsonNode? value, out bool available)
+    private static JsonObject? TechnicalTarget(TaskPlanSymbols symbols, string location, out JsonNode? value, out bool available)
     {
-        var symbols = new TaskPlanSymbols(plan);
         // Exact compiler locations name tasks and arguments, never array offsets.
         // Unsupported or ambiguous locations retain the diagnostic without a value.
         available = symbols.Values.TryGetValue(location, out var binding);

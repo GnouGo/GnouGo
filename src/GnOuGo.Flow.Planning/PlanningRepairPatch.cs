@@ -35,9 +35,17 @@ internal static class PlanningRepairPatch
     internal const int CurrentVersion = 15;
     internal static int Version(PlanningSession state) => CurrentVersion;
     internal static JsonObject Template(PlanningSession state) => PlanningSchemas.TaskPlanGrammar(state);
-    internal sealed record Slot(string Id, string Location, string Kind, JsonObject ValueSchema, string[] Actions);
+    internal sealed record Slot(string Id, string Location, string Kind, JsonObject ValueSchema, string[] Actions)
+    {
+        // Derived only for the initial presentation. Permissions are always hashed in full.
+        internal TaskValue[]? Observations { get; init; }
+        internal bool OrderedText { get; init; }
+        internal TaskOutput? CheckedInput { get; init; }
+    }
     internal static bool Active(PlanningSession state) => state.Plan is not null && state.RevisionScope.Count > 0 && (state.EditablePaths is not null || PlanningModelCalls.IsRepair(state));
-    internal static bool Issued(JsonObject? schema) => schema?["properties"] is JsonObject properties && properties.ContainsKey("patch");
+    internal static bool Issued(JsonObject? schema) => schema?["properties"] is JsonObject properties &&
+        (properties.ContainsKey("patch") || properties[PlanningActionWire.Field]?["anyOf"] is JsonArray choices &&
+            choices.Any(choice => choice?["properties"]?["patch"] is not null));
     internal static bool IsPredicateAssertion(PlanTask task) =>
         task is { Kind: "value", Outputs.Count: 0, Requires.Kind: "predicate" };
 
@@ -84,6 +92,8 @@ internal static class PlanningRepairPatch
         foreach (var path in state.RevisionScope.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             if (path.EndsWith("/kind", StringComparison.Ordinal) && structuralSlots.Any(s => s.Kind == "task" && path == s.Location + "/kind")) continue;
+            TaskValue[]? observations = null;
+            var orderedText = false;
             var kind = "value"; var schema = PlanningSchemas.Ref("value"); var actions = new List<string>();
             var site = FindSite(index, path);
             if (explicitRevision)
@@ -101,7 +111,7 @@ internal static class PlanningRepairPatch
                         _ => schema
                     };
                 if (site is not null && symbols.Values.ContainsKey(path))
-                    schema = TypedValue(path) ?? schema;
+                    schema = TypedValue(path, out observations, out orderedText) ?? schema;
                 // Restrict the pending finding in both the issued schema and the
                 // recomputed authority. A separate explicit revision keeps its own scope.
                 var strengthenOnly = path.Split('/') is ["", "tasks", var assertion, "requires"] &&
@@ -149,10 +159,10 @@ internal static class PlanningRepairPatch
                 {
                     actions.Add("replace");
                     if (plan.Root.Outputs.Any(o => path == "/root/outputs/" + o.Name))
-                        schema = TypedValue(path) ?? schema;
+                        schema = TypedValue(path, out _, out _) ?? schema;
                     if (path.Split('/') is ["", "tasks", var id, "inputs", var name] && symbols.Tasks.TryGetValue(id, out var task))
                     {
-                        var contracts = state.Catalog!.Capabilities.Where(c => TaskOperations.Describe(c).Id == task.Task.Operation).ToArray();
+                        var contracts = state.Catalog!.Capabilities.Where(c => TaskOperations.Id(c) == task.Task.Operation).ToArray();
                         if (contracts.Length == 1 && TaskOperations.Describe(contracts[0]).Inputs.SingleOrDefault(p => p.Name == name) is { } port)
                             schema = PlanningBindingSchemas.ForOperation(contracts[0], port, definitions, constrainResult: true);
                         if (TaskPlanRevisions.RemovableInput(task.Task, name, state.Catalog)) actions.Add("remove");
@@ -193,7 +203,7 @@ internal static class PlanningRepairPatch
                     "objective" => PlanningSchemas.Ref("goal"),
                     "operation" => PlanningSchemas.Enum(state.Catalog!.Capabilities.Concat(state.Discovery.Resolved)
                         .Where(c => state.Catalog.AllowedStepTypes.Contains(c.StepType) && !state.Catalog.Policy.DeniedCapabilityIds.Contains(c.Id) && TaskOperations.Validate(c).Count == 0)
-                        .Select(c => TaskOperations.Describe(c).Id).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()),
+                        .Select(c => TaskOperations.Id(c)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()),
                     "group" => PlanningSchemas.Enum(plan.Groups.Select(g => g.Id).ToArray()),
                     "dependsOn" => symbols.DependencyTargets(ownerId) is { Count: > 0 } targets
                         ? PlanningSchemas.Array(PlanningSchemas.Enum(targets.ToArray()), 0, targets.Count)
@@ -212,7 +222,8 @@ internal static class PlanningRepairPatch
                 PlanningConditionGroups.AddDefinition(definitions);
                 schema = PlanningSchemas.Ref(PlanningConditionGroups.Definition);
             }
-            slots.Add(new("s" + slots.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), path, kind, schema, actions.ToArray()));
+            slots.Add(new("s" + slots.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), path, kind, schema, actions.ToArray())
+                { Observations = observations, OrderedText = orderedText, CheckedInput = CheckedInput(path) });
         }
         foreach (var slot in structuralSlots)
         {
@@ -223,8 +234,30 @@ internal static class PlanningRepairPatch
         }
         return slots.Select((s, i) => s with { Id = "s" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToArray();
 
-        JsonObject? TypedValue(string location)
+        // A whole-list edit must not erase the only checked data dependency
+        // and thereby make its renewed comparison disappear.
+        TaskOutput? CheckedInput(string path)
         {
+            if (!explicitRevision || path.Split('/') is not ["", "tasks", var owner, "inputs"] ||
+                !PlanningSessionCreation.CompactWire(state) || state.Construction?.Candidate is not { } held ||
+                held.Reviews.LastOrDefault() is not JsonObject report || report["candidateHash"]?.ToString() != held.Hash ||
+                report["context"]?["readFlow"]?["argumentLinks"] is not JsonArray links ||
+                !symbols.Tasks.TryGetValue(owner, out var task) ||
+                task.Task is not { Operation: { } operation, Inputs: [var current] } ||
+                PlanningCompactConstruction.FindContract(state, operation) is not
+                    { StepType: "mcp.call", EffectKind: "read", FixedInput.Count: 0, RequestBindings.Count: 0 } contract ||
+                TaskOperations.Describe(contract).Inputs is not [{ Required: true, Path.Count: 1 } port] ||
+                current.Name != port.Name ||
+                TaskPlanCompiler.Values(current.Value).Where(v => v.Kind == "output").ToArray() is not [var producer]) return null;
+            return links.Any(link => link?["check"] is not null && link["consumer"]?.ToString() == owner &&
+                link["argument"]?.ToString() == current.Name && link["source"]?.ToString() == producer.Source &&
+                link["port"]?.ToString() == producer.Port) ? new(current.Name, producer) : null;
+        }
+
+        JsonObject? TypedValue(string location, out TaskValue[]? observations, out bool orderedText)
+        {
+            observations = null;
+            orderedText = false;
             // Only accepted interfaces and exact inspected operation contracts establish
             // result types. References and nested composition retain semantic validation;
             // the model's current producer declarations do not authorize guessed types.
@@ -239,10 +272,33 @@ internal static class PlanningRepairPatch
                 t.Task.Inputs.Count(i => location == "/tasks/" + t.Task.Id + "/inputs/" + i.Name) == 1).ToArray();
             if (consumers.Length != 1) return null;
             var consumer = consumers[0].Task;
-            var contracts = state.Catalog!.Capabilities.Where(c => TaskOperations.Describe(c).Id == consumer.Operation).ToArray();
+            var contracts = state.Catalog!.Capabilities.Where(c => TaskOperations.Id(c) == consumer.Operation).ToArray();
             if (contracts.Length != 1) return null;
             var ports = TaskOperations.Describe(contracts[0]).Inputs.Where(p => location == "/tasks/" + consumer.Id + "/inputs/" + p.Name).ToArray();
             if (ports.Length != 1 || ports[0].Path.Count == 0) return null;
+            // Only shorten the first presentation. Keep original authority
+            // and expose all compatible, visible observations or fall back.
+            var current = symbols.Values[location].Value;
+            var text = ports[0].Schema["type"]?.ToString() == "string";
+            if (state.RevisionScope.Count == 1 && state.EditablePaths is [_] &&
+                state.Construction is { Candidate: not null, Evidence: not { Count: > 0 } } &&
+                PlanningSessionCreation.CompactWire(state) &&
+                (current.Kind == "output" || text && current is { Kind: "string_operation", Text: "concat" } &&
+                    current.Items.Any(v => v.Kind == "output") && current.Items.All(v => v.Kind is "output" or "string")) &&
+                contracts[0] is { StepType: "mcp.call", EffectKind: "read", ArtifactContract: null } &&
+                PlanningCompactConstruction.FindContract(state, consumer.Operation!) is not null &&
+                sources.TryGetValue(location, out var visible))
+            {
+                var alternatives = visible.Where(s => s.Value is { Kind: "output", Source: { } id, Port: not null } &&
+                    symbols.Tasks.TryGetValue(id, out var site) && site.Task.Operation is { } op &&
+                    PlanningCompactConstruction.FindContract(state, op) is { EffectKind: "read", ArtifactContract: null } &&
+                    PlanningContractCompatibility.Fits(s.Schema, ports[0].Schema)).Select(s => s.Value).Take(9).ToArray();
+                if (alternatives.Length is > 0 and <= 8 && (text || alternatives.Length > 1))
+                {
+                    observations = alternatives;
+                    orderedText = text;
+                }
+            }
             return PlanningBindingSchemas.ForOperation(contracts[0], ports[0], definitions, constrainResult: true);
         }
     }
@@ -259,40 +315,79 @@ internal static class PlanningRepairPatch
         return schema;
     }
 
-    internal static JsonObject Schema(PlanningSession state, JsonObject template, int version = CurrentVersion)
+    internal static JsonObject Schema(PlanningSession state, JsonObject template, int version = CurrentVersion) =>
+        Schema(state, template, out _, out _, version);
+
+    internal static JsonObject Schema(PlanningSession state, JsonObject template, out IReadOnlyList<Slot> slots,
+        out string authority, int version = CurrentVersion, TaskValue? guardObservation = null)
     {
         var definitions = template["$defs"]!.DeepClone().AsObject();
-        var slots = Slots(state, definitions, version); var edits = new JsonArray();
+        slots = Slots(state, definitions, version);
+        // Bind the unabridged permissions before projecting the wire grammar.
+        authority = Authority(state, version, definitions, slots);
+        if (guardObservation is not null)
+        {
+            // An optional new guard can compare the checked string with a
+            // literal. Keep the existing ordered all/any syntax above it.
+            var literal = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string")), ("text", PlanningSchemas.String()));
+            var operand = new JsonObject { ["anyOf"] = new JsonArray(Exact(guardObservation), literal) };
+            definitions["guard"] = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("predicate")),
+                ("predicate", PlanningSchemas.Enum("equal", "not_equal")), ("items", PlanningSchemas.Array(operand, 2, 2)));
+        }
+        // An initial correction of a recorded calculation can change the
+        // actual operator or either operand. Read evidence to reopen the entire
+        // value grammar. Both pages use the same unabridged slot authority.
+        var recorded = PlanningSessionCreation.CompactWire(state) && state.Construction is { Candidate: not null } construction &&
+            construction.Evidence is not { Count: > 0 } && PlanningBusinessProjection.RecordedSequence(state.Plan!) is not null;
+        JsonObject Payload(Slot slot)
+        {
+            if (slot.CheckedInput is { } input)
+                return PlanningSchemas.Array(PlanningSchemas.Object(("name", PlanningSchemas.Enum(input.Name)),
+                    ("value", PlanningBindingSchemas.TextAffixes())), 1, 1);
+            if (slot.Observations is { } values)
+            {
+                var references = new JsonArray(values.Select(v => (JsonNode)Exact(v)).ToArray());
+                if (!slot.OrderedText) return new JsonObject { ["anyOf"] = references };
+                definitions["visibleObservation"] = new JsonObject { ["anyOf"] = references };
+                definitions["orderedObservation"] = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("string_operation")),
+                    ("text", PlanningSchemas.Enum("concat")),
+                    ("items", PlanningBindingSchemas.OrderedText(new JsonArray(PlanningSchemas.Ref("visibleObservation")), 2)));
+                return new JsonObject { ["anyOf"] = new JsonArray(PlanningSchemas.Ref("visibleObservation"), PlanningSchemas.Ref("orderedObservation")) };
+            }
+            if (!recorded || slot.ValueSchema["$ref"]?.ToString() != "#/$defs/value" ||
+                slot.Location.Split('/') is not ["", "tasks", _, "outputs", "result"]) return slot.ValueSchema.DeepClone().AsObject();
+            var expression = state.Plan!.Root.Tasks[0].Outputs[0].Value.Kind;
+            var text = expression == "string_operation";
+            var primitive = text ? "string" : "number";
+            var literal = PlanningSchemas.Object(("kind", PlanningSchemas.Enum(primitive)),
+                (text ? "text" : "number", PlanningSchemas.Type(primitive)));
+            var result = PlanningSchemas.Object(("kind", PlanningSchemas.Enum("output")), ("source", PlanningSchemas.String()),
+                ("port", PlanningSchemas.Enum("result")));
+            return PlanningSchemas.Object(("kind", PlanningSchemas.Enum(expression)),
+                ("text", PlanningSchemas.Enum(PlanningCompactConstruction.Operators(expression))),
+                ("items", PlanningSchemas.Array(new JsonObject { ["anyOf"] = new JsonArray(literal, result) }, 2, 2)));
+        }
+        var edits = new JsonArray();
         foreach (var slot in slots)
             foreach (var action in slot.Actions)
                 edits.Add((JsonNode)(action is "remove" or "remove_owned" or "remove_forwarder"
                     ? PlanningSchemas.Object(("slot", PlanningSchemas.Enum(slot.Id)), ("action", PlanningSchemas.Enum(action)))
-                    : PlanningSchemas.Object(("slot", PlanningSchemas.Enum(slot.Id)), ("action", PlanningSchemas.Enum(action)), ("value", slot.ValueSchema.DeepClone().AsObject()))));
+                    : PlanningSchemas.Object(("slot", PlanningSchemas.Enum(slot.Id)), ("action", PlanningSchemas.Enum(action)), ("value", Payload(slot)))));
         var schema = PlanningSchemas.Object(("discoveryRequests", PlanningSchemas.Type("null")),
             ("patch", PlanningSchemas.Nullable(PlanningSchemas.Object(("edits", PlanningSchemas.Array(new JsonObject { ["anyOf"] = edits }, 0, slots.Count))))),
             ("clarifications", PlanningClarifications.RepairChoices(state)));
         schema["$defs"] = definitions;
-        // Unreachable task/plan definitions must not leak back into repair responses.
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        void Visit(JsonNode? node)
-        {
-            if (node is JsonObject obj)
-            {
-                if (obj["$ref"] is JsonValue reference && reference.ToString().StartsWith("#/$defs/", StringComparison.Ordinal))
-                {
-                    var name = reference.ToString()[8..];
-                    if (used.Add(name)) Visit(definitions[name]);
-                }
-                foreach (var (key, value) in obj) if (key != "$defs") Visit(value);
-            }
-            else if (node is JsonArray array) foreach (var value in array) Visit(value);
-        }
-        Visit(schema);
-        foreach (var key in definitions.Select(p => p.Key).Where(k => !used.Contains(k)).ToArray()) definitions.Remove(key);
+        PlanningSchemas.ResolveDefinitions(schema, definitions);
         return PlanningSchemas.Compact(schema);
     }
 
     internal static string Authority(PlanningSession state, int version = CurrentVersion)
+    {
+        var definitions = Template(state)["$defs"]!.AsObject();
+        return Authority(state, version, definitions, Slots(state, definitions, version));
+    }
+
+    private static string Authority(PlanningSession state, int version, JsonObject definitions, IReadOnlyList<Slot> slots)
     {
         var authority = new JsonObject
         {
@@ -301,7 +396,9 @@ internal static class PlanningRepairPatch
         ["baseline"] = JsonSerializer.SerializeToNode(state.Plan, PlanningJsonContext.Default.TaskPlan),
         ["requirements"] = JsonSerializer.SerializeToNode(state.Requirements, PlanningJsonContext.Default.PlanningRequirements),
         ["scope"] = new JsonArray(state.RevisionScope.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray()),
-        ["permissions"] = PermissionDescriptors(state, version),
+        ["permissions"] = new JsonObject { ["definitions"] = definitions.DeepClone(), ["slots"] = new JsonArray(slots.Select(s => (JsonNode)new JsonObject
+        { ["id"] = s.Id, ["location"] = s.Location, ["kind"] = s.Kind, ["schema"] = s.ValueSchema.DeepClone(),
+            ["actions"] = new JsonArray(s.Actions.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()) }).ToArray()) },
         ["diagnostics"] = new JsonArray(state.Diagnostics.Where(d => d.Required && d.Code is not ("MODEL_DISPATCH_UNVERIFIABLE" or "LLM_BUDGET_UNVERIFIABLE" or "PLANNING_HOST_FAILURE"))
             .OrderBy(d => d.Location, StringComparer.Ordinal).ThenBy(d => d.Code, StringComparer.Ordinal)
             .Select(d => (JsonNode)new JsonObject { ["code"] = d.Code, ["location"] = d.Location }).ToArray()),
@@ -310,19 +407,10 @@ internal static class PlanningRepairPatch
         ["policy"] = JsonSerializer.SerializeToNode(state.Request.Policy, PlanningJsonContext.Default.PlanningPolicy),
         ["maxModelCalls"] = state.Request.MaxModelCalls, ["maxReplanAttempts"] = state.Request.MaxReplanAttempts,
         ["generation"] = JsonSerializer.SerializeToNode(state.Request.Generation, PlanningJsonContext.Default.PlanningGenerationOptions),
-        ["options"] = state.Request.Options.DeepClone(), ["clarifications"] = PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request))
+        ["options"] = state.Request.Options.DeepClone(), ["clarifications"] = PlanningSchemas.Clarifications(PlanningTokenThresholds.OptimizationAdvisory(state.Request), authority: true)
         };
         authority["editablePaths"] = state.EditablePaths is null ? null : new JsonArray(state.EditablePaths.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray());
         return PlanningGraphCompiler.Fingerprint(authority.ToJsonString());
-    }
-
-    private static JsonObject PermissionDescriptors(PlanningSession state, int version)
-    {
-        var definitions = Template(state)["$defs"]!.AsObject();
-        var slots = Slots(state, definitions, version);
-        return new() { ["definitions"] = definitions.DeepClone(), ["slots"] = new JsonArray(slots.Select(s => (JsonNode)new JsonObject
-        { ["id"] = s.Id, ["location"] = s.Location, ["kind"] = s.Kind, ["schema"] = s.ValueSchema.DeepClone(),
-            ["actions"] = new JsonArray(s.Actions.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()) }).ToArray()) };
     }
 
     internal static JsonObject RequestContext(LLMRequest request)
@@ -334,11 +422,11 @@ internal static class PlanningRepairPatch
 
     internal static bool Verify(PlanningSession state, LLMRequest request)
     {
-        VerifyVersion(state, request);
+        VerifiedSlots(state, request);
         return true;
     }
 
-    private static int VerifyVersion(PlanningSession state, LLMRequest request)
+    private static IReadOnlyList<Slot> VerifiedSlots(PlanningSession state, LLMRequest request)
     {
         var repair = RequestContext(request)["repair"];
         var version = repair?["version"]?.GetValue<int>();
@@ -350,18 +438,19 @@ internal static class PlanningRepairPatch
                 if (!state.EditablePaths.SequenceEqual(state.RevisionScope, StringComparer.Ordinal))
                     throw new PlanningConflictException("The explicit revision authority changed.");
             }
-            if (repair!["authority"]?.ToString() == Authority(state, version.Value)) return version.Value;
+            var definitions = Template(state)["$defs"]!.AsObject();
+            var slots = Slots(state, definitions, version.Value);
+            if (repair!["authority"]?.ToString() == Authority(state, version.Value, definitions, slots)) return slots;
         }
         throw new PlanningConflictException("The repair baseline, scope or contracts changed. The retained request cannot be rebased or redispatched.");
     }
 
     internal static TaskPlan Apply(PlanningSession state, RepairPatch patch, LLMRequest request, IReadOnlySet<string>? constructionScopes = null)
     {
-        var version = VerifyVersion(state, request);
-        var definitions = Template(state)["$defs"]!.AsObject();
-        var slots = Slots(state, definitions, version).ToDictionary(s => s.Id, StringComparer.Ordinal);
+        var slots = VerifiedSlots(state, request).ToDictionary(s => s.Id, StringComparer.Ordinal);
         // Recovery and direct callers both enforce the exact issued response schema.
-        var response = new JsonObject { ["discoveryRequests"] = null, ["patch"] = JsonSerializer.SerializeToNode(patch, RepairJsonContext.Default.RepairPatch) };
+        var response = new JsonObject { ["patch"] = JsonSerializer.SerializeToNode(patch, RepairJsonContext.Default.RepairPatch) };
+        if (request.StructuredOutputSchema?["properties"]?["discoveryRequests"] is not null) response["discoveryRequests"] = null;
         if (request.StructuredOutputSchema?["properties"]?["clarifications"] is not null) response["clarifications"] = null;
         if (request.StructuredOutputSchema?["properties"]?["evidenceRequests"] is not null) response["evidenceRequests"] = null;
         if (request.StructuredOutputSchema?["properties"]?["reselectStep"] is not null) response["reselectStep"] = null;
@@ -375,6 +464,10 @@ internal static class PlanningRepairPatch
         {
             if (!slots.TryGetValue(edit.Slot, out var slot) || !slot.Actions.Contains(edit.Action, StringComparer.Ordinal))
                 throw new PlanningResponseException([new("REVISION_SCOPE_CHANGED", "/patch/edits", "Only issued typed repair slots and actions are permitted.")]);
+            if (slot.OrderedText && RequestContext(request)["repair"]?["observations"] is JsonArray &&
+                edit.Value?["kind"]?.ToString() == "string_operation" &&
+                !edit.Value["items"]!.AsArray().Any(item => item?["kind"]?.ToString() == "output"))
+                throw new PlanningResponseException([new("REVISION_SCOPE_CHANGED", slot.Location, "Keep a visible observation in the expression.")]);
             var previous = selected.FindIndex(s => s.Id == slot.Id || s.Location.StartsWith(slot.Location + "/", StringComparison.Ordinal) || slot.Location.StartsWith(s.Location + "/", StringComparison.Ordinal));
             if (previous >= 0)
                 throw new PlanningResponseException([new("REVISION_SCOPE_CHANGED", slot.Location,
@@ -393,6 +486,14 @@ internal static class PlanningRepairPatch
             // The raw patch remains the issued evidence. Only the local edit uses canonical operands.
             var value = slot.ValueSchema["$ref"]?.ToString() == "#/$defs/" + PlanningConditionGroups.Definition && edit.Value is not null
                 ? PlanningConditionGroups.Canonical(edit.Value) : edit.Value;
+            if (slot.CheckedInput is { } input && value is JsonArray { Count: 1 } && value[0]?["value"] is JsonObject sides &&
+                sides["prefix"] is not null && sides["suffix"] is not null)
+            {
+                var pieces = PlanningCompactConstruction.SurroundObservation(input.Value, sides);
+                TaskValue argument = pieces.Count == 1 ? pieces[0] : new() { Kind = "string_operation", Text = "concat", Items = pieces };
+                value = value.DeepClone();
+                value[0]!["value"] = PlanningConstruction.Node(argument, PlanningJsonContext.Default.TaskValue);
+            }
             if (edit.Action == "remove") site!.Remove();
             else if (edit.Action == "conjoin")
             {

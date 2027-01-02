@@ -8,6 +8,14 @@ namespace GnOuGo.Flow.Planning;
 
 internal static class PlanningJsonTransport
 {
+    internal static JsonNode? Canonical(JsonNode? value) => value switch
+    {
+        JsonObject obj => new JsonObject(obj.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Canonical(pair.Value)))),
+        JsonArray array => new JsonArray(array.Select(Canonical).ToArray()),
+        _ => value?.DeepClone()
+    };
+
     // This is a view of the existing DTO, not a second plan. Drop only irrelevant
     // representation defaults; round-tripping must preserve every semantic slot.
     internal static JsonNode? TaskPlanPrompt(TaskPlan? plan)
@@ -15,6 +23,11 @@ internal static class PlanningJsonTransport
         if (plan is null) return null;
         return TaskPlanPart(JsonSerializer.SerializeToNode(plan, PlanningJsonContext.Default.TaskPlan));
     }
+
+    // Read-only representation defaults are independent of plans and tenants.
+    private static readonly JsonObject TaskDefaults = JsonSerializer.SerializeToNode(new PlanTask(), PlanningJsonContext.Default.PlanTask)!.AsObject();
+    private static readonly JsonObject ValueDefaults = JsonSerializer.SerializeToNode(new TaskValue(), PlanningJsonContext.Default.TaskValue)!.AsObject();
+    private static readonly JsonObject TypeDefaults = JsonSerializer.SerializeToNode(new TaskType(), PlanningJsonContext.Default.TaskType)!.AsObject();
 
     // Checkpoint witnesses retain the existing representation. Reviews can omit the default slots of indexed reads.
     internal static JsonNode? TaskPlanPart(JsonNode? value) => TaskPlanPart(value, compactReviewedArrays: false);
@@ -40,7 +53,7 @@ internal static class PlanningJsonTransport
                     "call" => ["group", "inputs"], _ => null
                 };
                 if (fields is not null) fields = ["id", "kind", "objective", "dependsOn", ..fields];
-                defaults = JsonSerializer.SerializeToNode(new PlanTask(), PlanningJsonContext.Default.PlanTask)!.AsObject();
+                defaults = TaskDefaults;
             }
             else if (obj.ContainsKey("members") && kind is not null)
             {
@@ -52,13 +65,13 @@ internal static class PlanningJsonTransport
                     "output" => ["source", "port"], "field" => ["items", "port"], "predicate" => ["predicate", "items"], "arithmetic" or "string_operation" => ["text", "items"], _ => null
                 };
                 if (fields is not null) fields = ["kind", ..fields];
-                defaults = JsonSerializer.SerializeToNode(new TaskValue(), PlanningJsonContext.Default.TaskValue)!.AsObject();
+                defaults = ValueDefaults;
             }
             else if (obj.ContainsKey("fields") && kind is not null)
             {
                 fields = kind switch { "array" => ["kind", "nullable", "items"], "object" => ["kind", "nullable", "fields"],
                     "string" => ["kind", "nullable", "enum"], "number" or "integer" or "boolean" or "any" => ["kind", "nullable"], _ => null };
-                defaults = JsonSerializer.SerializeToNode(new TaskType(), PlanningJsonContext.Default.TaskType)!.AsObject();
+                defaults = TypeDefaults;
                 if (JsonNode.DeepEquals(obj["nullable"], defaults["nullable"])) obj.Remove("nullable");
                 // The short array shape omits both bounds. When either bound is
                 // present the strict bounded shape carries both, using null for its absent partner.

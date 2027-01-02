@@ -1,5 +1,12 @@
 # Planner convergence qualification
 
+## Current offline qualification
+
+The [Apple Silicon report](mac-offline.md) records the 7,999-token ceiling,
+paired measurements against PR #123, diagnostic coverage and the 500-task
+correction probes. The dated measurements below describe the earlier builds.
+Their observed maxima and historical records have been preserved.
+
 ## Second phase · coordinator qualification
 
 **Scope.** The three columns below use production planning assemblies with

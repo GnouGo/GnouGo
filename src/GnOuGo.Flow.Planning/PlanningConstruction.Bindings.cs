@@ -44,7 +44,7 @@ internal static partial class PlanningConstruction
         foreach (var task in extension.Tasks.Where(task => task.Kind == "operation" && task.Inputs.All(input => input.Name != "output_schema")))
         {
             var contracts = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
-                .Where(capability => TaskOperations.Describe(capability).Id == task.Operation)
+                .Where(capability => TaskOperations.Id(capability) == task.Operation)
                 .DistinctBy(capability => (capability.Id, capability.Version)).ToArray();
             if (contracts is not [{ StepType: "agent.run" }]) continue;
             var bindings = extension.Outputs.Where(output => WholeAgentOutput(output.Value, task.Id, roots)).ToArray();

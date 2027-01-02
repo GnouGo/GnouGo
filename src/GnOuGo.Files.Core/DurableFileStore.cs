@@ -68,7 +68,7 @@ public sealed class DurableFileStore(string root, IKeyVaultRecordStore records, 
         {
             ct.ThrowIfCancellationRequested();
             try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33 or 11) { await Task.Delay(20, ct); }
+            catch (IOException ex) when (FileLockContention.IsBusy(ex)) { await Task.Delay(20, ct); }
         }
     }
 

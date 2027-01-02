@@ -9,6 +9,66 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class ConstructionPhasePolicyTests
 {
+    [Fact]
+    public void FreshReviewsRetainTheirConfiguredAllowanceAndOldReservationsReplay()
+    {
+        var state = CapturedDecisionExecutionTests.Capture("Read a public value.");
+        var review = state.Request.Options["construction_limits"]!["phasePolicy"]!["review"]!;
+        review["reasoning"] = "none";
+        review["outputTokens"] = 2048;
+        var purpose = PlanningConstruction.GlobalPurpose;
+        var schema = PlanningSchemas.Object(("decision", PlanningSchemas.Enum("ok")));
+        schema["title"] = purpose;
+        LLMRequest Issue() => PlanningConstructionPhasePolicies.Apply(new() { RequiredReviewCalls = 1,
+            StructuredOutputSchema = schema }, state.Request, purpose);
+        Assert.Equal(2048, Issue().MaxTokens);
+        review["boundCompactOutput"] = true;
+        var old = Issue();
+        Assert.Equal(1536, old.MaxTokens);
+        PlanningConstructionPhasePolicies.ValidateIssued(old, state.Request);
+    }
+
+    [Fact]
+    public void DiscoveryOutputLimitSurvivesFactoringRepeatedOperationArrays()
+    {
+        var state = CapturedDecisionExecutionTests.Capture("Read an observation and look it up.");
+        var navigation = state.Request.Options["construction_limits"]!["phasePolicy"]!["navigation"]!;
+        navigation["boundCompactOutput"] = true;
+        navigation["reasoning"] = "none";
+        var ids = PlanningSchemas.Array(PlanningSchemas.Enum("first_read", "second_read", "another_read"), 1, 3);
+        JsonObject Choice(string kind) => PlanningSchemas.Object(("kind", PlanningSchemas.Enum(kind)),
+            ("operationIds", ids.DeepClone().AsObject()));
+        var schema = PlanningSchemas.Object(("binding", new JsonObject
+            { ["anyOf"] = new JsonArray(Choice("operation"), Choice("compose")) }));
+        schema["$defs"] = new JsonObject();
+        var request = PlanningModelCalls.PrepareRequest(state, PlanningCompactConstruction.DiscoveryPurpose, "Choose.\n{}", schema);
+        Assert.Contains("$ref", request.StructuredOutputSchema!.ToJsonString());
+        PlanningConstructionPhasePolicies.ValidateIssued(request, state.Request);
+        Assert.Equal(1024, request.MaxTokens);
+    }
+
+    [Theory]
+    [InlineData(true, "none", 8000, 896)]
+    [InlineData(true, "none", 256, 256)]
+    [InlineData(false, "none", 8000, 8000)]
+    [InlineData(true, "low", 8000, 8000)]
+    public void ShortAllocationIsBoundToTheCapturedPolicyAndExactDecision(bool compact, string effort, int limit, int expected)
+    {
+        var state = PlannerFixture.Session();
+        var draft = state.Request.Options["construction_limits"]!["phasePolicy"]!["draft"]!;
+        draft["boundCompactOutput"] = compact;
+        draft["reasoning"] = effort;
+        draft["outputTokens"] = limit;
+        state = PlannerFixture.Clone(state);
+        var schema = JsonNode.Parse("""{"title":"construction_draft","properties":{"step":{"anyOf":[{"properties":{"operations":{"maxItems":4}}}]}}}""");
+        var request = PlanningConstructionPhasePolicies.Apply(new() { RequiredReviewCalls = 1,
+            StructuredOutputSchema = schema }, state.Request, "construction_draft");
+        Assert.Equal(expected, request.MaxTokens);
+        PlanningConstructionPhasePolicies.ValidateIssued(request, state.Request);
+        request.MaxTokens--;
+        Assert.Throws<PlanningConflictException>(() => PlanningConstructionPhasePolicies.ValidateIssued(request, state.Request));
+    }
+
     [Theory]
     [InlineData(1, 7)]
     [InlineData(256000, 512000)]
@@ -166,7 +226,7 @@ public sealed class ConstructionPhasePolicyTests
         Assert.Equal(target, settings.TargetInputTokens);
         Assert.Equal(maximum, settings.MaxInputTokens);
         Assert.Equal(output, settings.OutputTokens);
-        Assert.Equal(maximum, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose));
+        Assert.Equal(Math.Min(maximum, 7_999), PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose));
         Assert.Equal("medium", settings.Reasoning);
     }
 
@@ -196,6 +256,33 @@ public sealed class ConstructionPhasePolicyTests
             JsonSerializer.Serialize(restored.Request.Options, PlanningJsonContext.Default.JsonObject));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReasoningOverridesAreCapturedByPurposeAndDoNotChangeOutputReservations(bool diagnostic)
+    {
+        var policy = new PlanningConstructionPhasePolicy();
+        policy.Draft.Reasoning = policy.Review.Reasoning = "low";
+        policy.ReplanReasoning = policy.GlobalReviewReasoning = "high";
+        var state = new PlanningSession { Construction = new() { Limits = new() { PhasePolicy = policy } } };
+        if (diagnostic) state.Request.Options[PlanningTokenThresholds.OptimizationOptionName] = "diagnostic-v1";
+        PlanningSessionCreation.Capture(state);
+        policy.ReplanReasoning = "none";
+        var restored = PlannerFixture.Clone(state).Request;
+        foreach (var (purpose, effort, limit) in new[] { ("construction_draft", "low", 8192), ("replan", "high", 8192),
+                     ("construction_local_judge", "low", 2048), ("construction_global_judge", "high", 2048) })
+        {
+            var request = PlanningConstructionPhasePolicies.Apply(new() { RequiredReviewCalls = 1,
+                StructuredOutputSchema = new JsonObject { ["title"] = purpose } }, restored, purpose);
+            Assert.Equal(effort, request.Reasoning);
+            Assert.Equal(limit, request.MaxTokens);
+            PlanningConstructionPhasePolicies.ValidateIssued(request, restored);
+            request.Reasoning = "none";
+            Assert.Throws<PlanningConflictException>(() => PlanningConstructionPhasePolicies.ValidateIssued(request, restored));
+        }
+        Assert.Throws<ArgumentException>(() => PlanningConstructionPhasePolicies.Validate(new() { ReplanReasoning = "unknown" }));
+    }
+
     [Fact]
     public void ExplicitTighterCapturedPhaseInputsRemainHardCeilings()
     {
@@ -214,7 +301,7 @@ public sealed class ConstructionPhasePolicyTests
             var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
             Assert.Equal(maximum, phase.MaxInputTokens);
             Assert.Equal(maximum, phase.TargetInputTokens);
-            Assert.Equal(maximum, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose));
+            Assert.Equal(Math.Min(maximum, 7_999), PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose));
         }
     }
 

@@ -118,7 +118,43 @@ internal static partial class PlanningCompactConstruction
             var anchors = available.Where(item => TaskPlanCompiler.HasFieldInterface(item.Schema) &&
                 (owner is null || PlanningContractCompatibility.Fits(item.Schema, PlanningSchemas.Type("object")) &&
                     !PlanningContractCompatibility.Fits(item.Schema, emptyObject))).ToArray();
-            return new([.. roots.Select(Choice)], [.. anchors.Select(Choice)]);
+            var compact = PlanningSessionCreation.CompactWire(state);
+            var names = compact ? FieldNames(anchors) : [];
+            // A whole result can overflow the vocabulary even when its visible
+            // object ports have small, closed directories. Keep both choices.
+            var portFields = compact && anchors.Any(a => a.Value.Port is null)
+                ? FieldNames([.. anchors.Where(a => a.Value.Port is not null)]) : [];
+            return new([.. roots.Select(Choice)], [.. anchors.Select(Choice)], names, portFields);
+        }
+
+        // Only constrain the vocabulary if it fits in full. The compiler still
+        // checks the exact root, order, guards and nullable path on application.
+        static ImmutableArray<string> FieldNames(TaskPlanCompiler.RepairSource[] anchors)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            if (!anchors.All(anchor => Visit(anchor.Schema, 0))) return [];
+            // Keep the original small domains. A wider directory of short
+            // names can still be cheaper than 24 long ones. Never offer a
+            // partial vocabulary that excludes a legitimate projection.
+            var ordered = names.Order(StringComparer.Ordinal).ToArray();
+            if (ordered.Length > 24 && System.Text.Encoding.UTF8.GetByteCount(PlanningSchemas.Enum(ordered).ToJsonString()) > 768)
+                return [];
+            return [.. ordered];
+
+            bool Visit(JsonObject schema, int depth)
+            {
+                if (depth > 32 || schema["$ref"] is not null || schema["allOf"] is not null) return false;
+                if ((schema["anyOf"] ?? schema["oneOf"]) is JsonArray variants)
+                    return variants.All(item => item is JsonObject branch && Visit(branch, depth + 1));
+                if (schema["properties"] is not JsonObject fields) return true;
+                foreach (var (name, value) in fields)
+                {
+                    names.Add(name);
+                    if (name.Length is 0 or > 96 || names.Count > 64 || value is not JsonObject nested ||
+                        !Visit(nested, depth + 1)) return false;
+                }
+                return true;
+            }
         }
 
         static BindingChoice Choice(TaskPlanCompiler.RepairSource source) =>
@@ -143,16 +179,49 @@ internal static partial class PlanningCompactConstruction
             if (!bindings.Projectable.IsEmpty)
             {
                 var fieldName = name + "_fields";
-                var fields = ReferenceBranches(bindings.Projectable);
-                fields.Add((JsonNode)Field(state, fieldName));
-                definitions[fieldName] = new JsonObject { ["anyOf"] = fields };
-                branches.Add((JsonNode)Field(state, fieldName));
+                if (PlanningSessionCreation.CompactWire(state))
+                {
+                    // A field projection has one typed root and an ordered
+                    // path. Requiring the actual producer first avoids recursive
+                    // field selections with no source. Producer schemas already
+                    // have a maximum nesting depth of 32.
+                    if (bindings.PortFields.IsDefaultOrEmpty) AddFields(bindings.Projectable, bindings.FieldNames);
+                    else
+                    {
+                        AddFields([.. bindings.Projectable.Where(p => p.Port is null)], bindings.FieldNames);
+                        AddFields([.. bindings.Projectable.Where(p => p.Port is not null)], bindings.PortFields);
+                    }
+
+                    void AddFields(ImmutableArray<BindingChoice> sources, ImmutableArray<string> names) =>
+                        branches.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("fields")),
+                            ("from", new JsonObject { ["anyOf"] = ReferenceBranches(sources) }),
+                            ("path", PlanningSchemas.Array(names.IsDefaultOrEmpty
+                                ? Text(state, 96) : PlanningSchemas.Enum([.. names]), 1, 32))));
+                }
+                else
+                {
+                    var fields = ReferenceBranches(bindings.Projectable);
+                    fields.Add((JsonNode)Field(state, fieldName));
+                    definitions[fieldName] = new JsonObject { ["anyOf"] = fields };
+                    branches.Add((JsonNode)Field(state, fieldName));
+                }
             }
             if (branches.Count == 0) return PlanningSchemas.Array(PlanningSchemas.String(), 0, 0);
             definitions[name] = new JsonObject { ["anyOf"] = branches };
             return PlanningSchemas.Array(PlanningSchemas.Ref(name), 0, PlanningOptimizationThresholds.Maximum(state, 8));
         }
         return Imports;
+    }
+
+    // Called only for a validated selection input or continuation binding.
+    // Previously issued recursive projections remain valid without rewriting.
+    internal static JsonNode ExpandSelectionInput(JsonNode input)
+    {
+        if (input["kind"]?.ToString() != "fields") return input;
+        var source = input["from"]!.DeepClone();
+        foreach (var segment in input["path"]!.AsArray())
+            source = new JsonObject { ["kind"] = "field", ["port"] = segment!.DeepClone(), ["items"] = new JsonArray(source) };
+        return source;
     }
 
     private static void AddResumeChoices(JsonObject schema, JsonObject continuation, Func<string, int, JsonObject> imports)

@@ -40,7 +40,8 @@ public sealed partial class DiagnosticPlanningBrowserTests
         var physicalCalls = 0;
         var requestedModels = new System.Collections.Concurrent.ConcurrentBag<string>();
         var invalidSelection = 0;
-        var script = new GnOuGo.Planning.Examples.CurrentPlanningFixture.LiteralModel();
+        var script = new GnOuGo.Planning.Examples.CurrentPlanningFixture.LiteralModel(selectFirstBlock: true);
+        var correction = new GnOuGo.Planning.Examples.CurrentPlanningFixture.LiteralModel();
         provider.MapPost("/v1/chat/completions", async (HttpContext context) =>
         {
             var body = (await JsonNode.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted))!;
@@ -58,7 +59,8 @@ public sealed partial class DiagnosticPlanningBrowserTests
             if (number == 1) return Results.Json(new JsonObject { ["error"] = new JsonObject { ["code"] = "upstream_error", ["api_key"] = "CONTROLLED_PROVIDER_KEY" } }, statusCode: 500);
             var request = new LLMRequest { Model = body["model"]!.ToString(), Prompt = body["messages"]![0]!["content"]!.ToString(),
                 StructuredOutputSchema = body["response_format"]!["json_schema"]!["schema"]!.DeepClone() };
-            var response = await script.CallAsync(request, context.RequestAborted);
+            var fixture = prompt.Contains("correction fixture", StringComparison.Ordinal) ? correction : script;
+            var response = await fixture.CallAsync(request, context.RequestAborted);
             var content = prompt.Contains("empty fixture", StringComparison.Ordinal) ? "" :
                 prompt.Contains("correction fixture", StringComparison.Ordinal) && request.StructuredOutputSchema["title"]!.ToString() == "construction_select" &&
                 Interlocked.Increment(ref invalidSelection) == 1 ? "{}" : response.Json!.ToJsonString();
@@ -125,7 +127,11 @@ public sealed partial class DiagnosticPlanningBrowserTests
         Assert.Equal(0, ordinary.ModelCalls);
         var complete = (await service.GetAsync(report["sessionId"]!.ToString(), ct))!;
         Assert.Equal(PlanningStatus.FinalReview, complete.Status); Assert.Null(complete.ApprovedHash);
-        Assert.Equal(5, complete.ModelCalls); Assert.Equal(6, complete.Usage!.Calls);
+        // A constant return has no declared sequence. It goes straight to
+        // implementation without an arithmetic proposal and navigation round trip.
+        Assert.Equal(new[] { "construction_intent", "construction_implementation", "construction_draft", "construction_global_judge" },
+            complete.RequestMeasurements!.Select(request => request.Phase));
+        Assert.Equal(4, complete.ModelCalls); Assert.Equal(5, complete.Usage!.Calls);
         Assert.Contains(complete.Usage.JournaledAttempts!.Values, attempt => attempt.VerifiedUsage is null);
         Assert.Equal(options.DefaultModel, complete.Request.Options["generator"]!["model"]!.ToString());
         Assert.All(requestedModels, model => Assert.Equal(options.DefaultModel, model));
@@ -165,7 +171,7 @@ public sealed partial class DiagnosticPlanningBrowserTests
         var signIn = await authenticated.PostAsync(reopenedUrl + "/local-operator/session", new StringContent(restartToken, System.Text.Encoding.UTF8, "text/plain"), ct);
         Assert.Equal(HttpStatusCode.NoContent, signIn.StatusCode);
         var history = await authenticated.GetStringAsync(reopenedUrl + "/api/planning/" + complete.Request.SessionId + "/inspection", ct);
-        Assert.Equal(5, JsonNode.Parse(history)!["calls"]!.AsArray().Count);
+        Assert.Equal(4, JsonNode.Parse(history)!["calls"]!.AsArray().Count);
         var restartStart = new ProcessStartInfo("node") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = root };
         var browserToken = reopened.Services.GetRequiredService<LocalOperatorBootstrap>().Issue();
         foreach (var arg in new[] { Path.Combine(root, "scripts/smoke-inspector-restart.mjs"), reopenedUrl, browserToken, complete.Request.SessionId, output }) restartStart.ArgumentList.Add(arg);

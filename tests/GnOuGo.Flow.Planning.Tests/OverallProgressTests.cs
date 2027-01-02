@@ -262,6 +262,7 @@ public sealed class OverallProgressTests
             state.Requirements.Outcomes.Add(new(id, text));
             construction.Requirements.Add(new() { Id = id });
         }
+        Assert.True(HybridWorkflowPlanner.NeedsBusinessReview(state, construction.Candidate!));
         var request = PlanningCompactConstruction.SelectionRequest(state);
         var rows = PlanningRepairPatch.RequestContext(request)["requirements"]!.AsArray();
         Assert.Equal("Exact obligation 9", rows.Single(row => row!["id"]!.ToString() == "obligation_9")!["original"]!.ToString());

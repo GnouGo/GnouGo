@@ -134,6 +134,12 @@ internal static partial class PlanningCompactConstruction
             if (step.GroupId is { } groupId) suspended.GroupHash = GroupInterface(state, groupId)?["hash"]?.ToString();
         }
         // The existing action owns validation, rejection history and correction accounting.
+        // Only a fully inspected directory can make another unbound search
+        // redundant. Unresolved descriptors still need the discovery action.
+        var exhausted = decision.Disposition == "abandon" && step is { Kind: null, Prerequisites: not { Count: > 0 } } &&
+            (state.Discovery.Sources.Count == 0 && state.Discovery.Pages.Count == 0 ||
+             CanReportCapabilityGap(state) && PlanningDiscoveryFocus.VisiblePages(state).SelectMany(page => page.Capabilities).All(item =>
+                 item.Operation is not null && FindContract(state, item.Operation.Id) is { } contract && CanBindDescriptor(state, contract, item)));
         Reselect(state, decision.Reason);
         compact.RejectedSteps[^1]["disposition"] = decision.Disposition;
         if (decision.DependencyScope is { } target)
@@ -145,6 +151,7 @@ internal static partial class PlanningCompactConstruction
         if (resuming is not null) resuming.Status = suspended is null ? "abandoned" : "resuspended";
         compact.ResumingStepId = null;
         if (suspended is not null) (compact.SuspendedSteps ??= []).Add(suspended);
+        if (exhausted) compact.RejectedSteps[^1]["discoveryBasis"] = DiscoveryBasis(state);
     }
 
     internal static void ResumeStep(PlanningSession state, string continuationId, int producerCheckpoint, TaskValue binding)

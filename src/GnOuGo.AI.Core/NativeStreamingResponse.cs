@@ -338,8 +338,11 @@ public static class NativeStreamingResponse
             var chunk = Object(line);
             if (chunk["error"] is { } error) throw ReportedError(error, attempt);
             if (chunk["message"] is not JsonObject delta) throw Invalid("Ollama returned an invalid native message.");
+            var done = chunk["done"]?.GetValue<bool>() == true;
             fragments.Append(message, "content", delta["content"]);
-            whitespace?.Observe(Text(delta["content"]));
+            // A terminal chunk already carries the outcome and any usage receipt.
+            // Let the planner reject length stops after accounting for that receipt.
+            if (!done) whitespace?.Observe(Text(delta["content"]));
             fragments.Append(message, "thinking", delta["thinking"]);
             await ObserveOutputAsync(attempt, checkpoint, delta["content"]);
             if (delta["tool_calls"] is JsonArray calls)
@@ -348,7 +351,7 @@ public static class NativeStreamingResponse
                     tools.Add(call?.DeepClone());
                     await ObserveOutputAsync(attempt, checkpoint, call?["function"]?["name"]);
                 }
-            if (chunk["done"]?.GetValue<bool>() != true) continue;
+            if (!done) continue;
             fragments.Flush();
             if (tools.Count > 0) message["tool_calls"] = tools;
             chunk["message"] = message;

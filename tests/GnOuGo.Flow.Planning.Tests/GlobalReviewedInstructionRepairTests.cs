@@ -79,6 +79,10 @@ public sealed class GlobalReviewedInstructionRepairTests
                     ["obligations"] = new JsonArray("work"), ["targets"] = new JsonArray("compute", "consume")
                 } } : BusinessReviewProtocolTests.Report("ok") };
             }
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(request, PlanningJsonContext.Default.LLMRequest).Length;
+            var tokens = ModelRequestAdmission.EstimateTokens(request);
+            Assert.InRange(tokens, 1, PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose));
+            TestContext.Current.TestOutputHelper!.WriteLine($"SCOPED {reviewLaterCheckpoint} {bytes} {tokens}");
             var slots = PlanningRepairPatch.RequestContext(request)["repair"]!["slots"]!.AsArray();
             Assert.All(slots, slot => Assert.Contains(slot!["location"]!.ToString(),
                 new[] { "/tasks/compute/inputs", "/tasks/compute/objective", "/tasks/consume/inputs" }));
@@ -94,6 +98,7 @@ public sealed class GlobalReviewedInstructionRepairTests
         {
             Assert.Contains(state.Diagnostics, diagnostic => diagnostic.Code == "BUSINESS_REVIEW_REQUIRED");
             Assert.Null(state.Construction!.Candidate!.AuthorizedPaths);
+            TestRuntime.Observe(state);
             return;
         }
         Assert.Contains(state.Diagnostics, diagnostic => diagnostic.Code == "CONSTRUCTION_BUSINESS_REVIEW");
@@ -159,6 +164,7 @@ public sealed class GlobalReviewedInstructionRepairTests
             LlmDefaults = new() { Model = "deterministic" } }.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject { ["x"] = 7 }, PlannerFixture.Ct);
         Assert.True(result.Success, result.Error?.Message);
         Assert.Equal(1, calls); Assert.Equal(1, model.Calls);
+        TestRuntime.Observe(state, verified: true, rejectedRepairs: 0);
     }
 
     [Theory]

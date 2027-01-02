@@ -58,6 +58,62 @@ public sealed class NativeStreamingTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InterruptedOllamaPaddingNeverDispatchesAgain(bool consecutive)
+    {
+        var journal = new Journal();
+        var padding = consecutive ? new string(' ', 4096) :
+            string.Concat(Enumerable.Repeat(new string(' ', 130) + "0,", 128));
+        var body = string.Concat(("[" + padding).Chunk(177).Select(chunk =>
+            JsonSerializer.Serialize(new { message = new { content = new string(chunk) }, done = false }) + "\n"));
+        using var http = NewHttp(new Handler(_ => Task.FromResult(Response("ollama", body))));
+        IDisposable Scope() => new LLMHttpRetryContext("request", journal, new() { MaxAttempts = 3, MaxUncertainRetries = 0 },
+            maxStructuralWhitespaceRegenerations: 1).Activate();
+        using (Scope())
+            await Assert.ThrowsAsync<StructuredOutputStalledException>(() => Client(http, "ollama").CallAsync(Request(true), Ct));
+        var attempt = Assert.Single(journal.State!.Attempts);
+        Assert.Equal(StructuredOutputStalledException.Failure, attempt.Failure);
+        Assert.NotNull(attempt.PartialBodyBase64);
+        Assert.Null(attempt.AssembledBody);
+        Assert.NotEqual(true, attempt.UsageKnown);
+        Assert.False(StructuredOutputStalledException.IsRecordedRegeneration(attempt));
+        using (Scope())
+            await Assert.ThrowsAnyAsync<Exception>(() => Client(http, "ollama").CallAsync(Request(true), Ct));
+        Assert.Equal(1, httpCalls(http));
+    }
+
+    [Fact]
+    public async Task CompletedLengthReceiptWinsOverPaddingInTheLastDelta()
+    {
+        var journal = new Journal();
+        var body = JsonSerializer.Serialize(new { message = new { content = "{}" + new string(' ', 4096) },
+            done = true, done_reason = "length", prompt_eval_count = 35, eval_count = 1024 }) + "\n";
+        using var http = NewHttp(new Handler(_ => Task.FromResult(Response("ollama", body))));
+        using var scope = new LLMHttpRetryContext("request", journal, new() { MaxAttempts = 3, MaxUncertainRetries = 0 },
+            maxStructuralWhitespaceRegenerations: 1).Activate();
+        var response = await Client(http, "ollama").CallAsync(Request(true), Ct);
+        Assert.Equal(1024, response.Usage!["completion_tokens"]!.GetValue<long>());
+        var attempt = Assert.Single(journal.State!.Attempts);
+        Assert.True(attempt.ProtocolComplete);
+        Assert.True(attempt.UsageKnown);
+        Assert.Equal("length", attempt.TerminationStatus);
+        Assert.Equal(1, httpCalls(http));
+    }
+
+    [Fact]
+    public void IndentationQuotedContentAndInterveningDataDoNotAccumulateAsPadding()
+    {
+        var monitor = new StructuralWhitespaceMonitor();
+        for (var index = 0; index < 512; index++)
+        {
+            monitor.Observe(new string(' ', 64) + "1,\"escaped\\");
+            monitor.Observe("\"" + new string(' ', 96) + "\",");
+            monitor.Observe(new string('\t', 128) + "\"" + new string('v', 64) + "\",");
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task FirstOutputTimingExcludesInitialEnvelopesAndReasoningAndSurvivesColdReload(bool incomplete)
@@ -108,7 +164,11 @@ public sealed class NativeStreamingTests
         using var context = Context(journal);
         var response = await client.CallAsync(Request(structured: true), Ct);
         Assert.True(sent!["stream"]!.GetValue<bool>());
-        if (type == "ollama") Assert.Equal(1024, sent["options"]!["num_predict"]!.GetValue<int>());
+        if (type == "ollama")
+        {
+            Assert.Equal(1024, sent["options"]!["num_predict"]!.GetValue<int>());
+            Assert.True(JsonNode.DeepEquals(Request(structured: true).StructuredOutputSchema, sent["format"]));
+        }
         if (type is "openai" or "copilot") Assert.Equal(1024, sent["max_completion_tokens"]!.GetValue<int>());
         Assert.Equal("café", response.Json!["value"]!.GetValue<string>());
         Assert.NotNull(response.Usage);

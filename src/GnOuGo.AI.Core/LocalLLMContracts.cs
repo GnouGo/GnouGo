@@ -140,6 +140,7 @@ public sealed class LocalLLMProvider : ILLMProvider
         {
             ResolvedTransport = request.ResolvedTransport,
             DeclaredTransportCapabilities = request.DeclaredTransportCapabilities,
+            DeclaredContextWindowTokens = request.DeclaredContextWindowTokens,
             RequireOutputTokenLimit = request.RequireOutputTokenLimit,
             DisableTransportRetries = request.DisableTransportRetries,
             Provider = request.Provider,

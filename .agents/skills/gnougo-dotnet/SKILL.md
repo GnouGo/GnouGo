@@ -5,6 +5,8 @@ description: Implement or review C#/.NET libraries, APIs, CLIs, MCP servers, per
 
 # .NET
 
+Follow [Git checkout safety](../../../AGENTS.md#git-checkout-safety). Use the same main checkout for all agents, never another worktree, clone or parallel copy. Preserve local changes.
+
 ## Architecture and conventions
 
 - Use the SDK in `global.json`. Components live in `src/GnOuGo.<Name>`; dedicated tests in `tests/GnOuGo.<Name>.Tests`. Hosts use `.Server`, not `.Api`; follow existing component conventions.

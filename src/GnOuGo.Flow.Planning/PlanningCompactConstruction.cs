@@ -13,9 +13,21 @@ internal static partial class PlanningCompactConstruction
     // Keep room for the final business review throughout construction.
     internal static int RequiredReviewCalls(PlanningSession state)
     {
-        if (state.Construction?.Candidate is not { } candidate) return 1;
-        if (candidate.Extension.Complete) return candidate.BusinessReviewed ? 0 : 1;
-        return HybridWorkflowPlanner.NeedsBusinessReview(state, candidate) && !candidate.BusinessReviewed ? 2 : 1;
+        var candidate = state.Construction?.Candidate;
+        if (candidate is { Extension.Complete: true, BusinessReviewed: true }) return 0;
+        // Reserve the known minimum. Further splits depend on the complete
+        // serialized request and remain subject to ordinary per-call admission.
+        var remaining = (candidate?.Plan ?? state.Plan)?.Root.Tasks.Count ?? 0;
+        if (candidate is { Extension.Complete: true } &&
+            candidate.Reviews.LastOrDefault(row => row["outcome"]?.ToString() == "ok" &&
+                row["purpose"]?.ToString() == PlanningConstruction.GlobalPurpose &&
+                row["candidateHash"]?.ToString() == candidate.Hash)?["context"]?["verification"] is JsonObject window)
+            remaining = window["total"]!.GetValue<int>() - window["end"]!.GetValue<int>();
+        if (candidate is { Extension.Complete: true } && state.Construction?.Compact?.CurrentStep?.RecordedRule is not null &&
+            state.Construction.Evidence is not { Count: > 0 } && PlanningCompactConstruction.CoversRecordedRule(state, candidate.Plan)) return 1;
+        var global = 1 + Math.Max(0, remaining - 1) / PlanningBusinessProjection.ReviewPageSize(state);
+        return candidate is { Extension.Complete: false, BusinessReviewed: false } &&
+            HybridWorkflowPlanner.NeedsBusinessReview(state, candidate) ? global + 1 : global;
     }
 
     internal static readonly string IterationCapacityGuidance = FormattableString.Invariant(
@@ -33,6 +45,10 @@ internal static partial class PlanningCompactConstruction
         var closure = state.Plan is null && state.Requirements?.Outcomes.Count == 1
             ? "Select closeRequirementIds for obligations this draft can fulfill in full, with outputNames for its public returns. Selecting all remaining obligations lets a finished root draft request global review. For a close step, closeScopes:[] closes requirements, [scope] the boundary. Choose one offered action."
             : "For fulfilled obligations closeScopes:[] closes requirements, [scope] the boundary, else null. Choose one offered action.";
+        if (PlanningSessionCreation.CompactWire(state))
+            return """
+                Choose the next executable contribution. For external data, effects or verification, inspect a source with an issued request or choose discover. Bind a known operation directly when available. For prerequisites and intermediate work keep closeRequirementIds and outputNames empty. Select them only for completed obligations and actual caller returns. A group only declares reusable work. Local values cannot observe external facts. Bind caller inputs and accepted ports. Preserve guards, order, permissions and cleanup. Clarify missing business facts or authority.
+                """;
         return $"""
         Finish the current block's expected results. overallProgress lists workflow-wide returns. Check declaredBy against the block's requirementIds. Keep intermediate results as task ports for later blocks. Draft consumers with producers. Reuse accepted groups and exports. Invalidate before reopening.
         Bind caller inputs. Select knownOperations IDs in operationIds for the operation or enclosing control. Retrieve exact fields in drafting. Use kind:null for discovery. Containers own control, cleanup, exports and captures. {ReusableGroupSemantics}
@@ -104,7 +120,7 @@ internal static partial class PlanningCompactConstruction
             for (var index = 0; index < pages.Count; index++)
             {
                 var source = pages[index];
-                if (PlanningTokenThresholds.OptimizationAdvisory(state.Request) || Measure(source, pages) <= limit) continue;
+                if (Measure(source, pages) <= limit) continue;
                 var low = 1; var high = source.Text.Length - 1; var best = 0;
                 while (low <= high)
                 {
@@ -145,6 +161,8 @@ internal static partial class PlanningCompactConstruction
                 index = Math.Max(-1, index - 2);
             }
             compact.Sources.AddRange(pages);
+            if (compact.Reading?.SourceHash is not null)
+                compact.Reading = new(null, null, [], []);
 
             long Measure(PlanningConstructionSource probe, IEnumerable<PlanningConstructionSource> prospective)
             {
@@ -226,7 +244,8 @@ internal static partial class PlanningCompactConstruction
         return new JsonObject { ["type"] = type, ["literal"] = literal, ["output"] = input, ["input"] = withDefault };
     }
 
-    internal static JsonObject ImplementationSchema(PlanningSession state, JsonObject? page = null, ImplementationDirectory? directory = null)
+    internal static JsonObject ImplementationSchema(PlanningSession state, JsonObject? page = null, ImplementationDirectory? directory = null,
+        bool omitFixed = false)
     {
         directory ??= new(state);
         var displayed = page ?? ImplementationContext(state, directory);
@@ -248,13 +267,16 @@ internal static partial class PlanningCompactConstruction
         // or later pass rewriting fragments of an already constructed schema.
         if (!decision.Requirements.IsEmpty)
         {
-            var deferred = !ExhaustedDiscovery(state, decision);
+            var deferred = !ExhaustedDiscovery(state, known.Length > 0);
             if (!decision.CompletionOnly)
             {
-                if (known.Length > 0 && deferred)
-                    foreach (var scope in scopes) Add(scope, PlanningSchemas.Type("null"), null);
+                var explicitDiscovery = deferred && PlanningSessionCreation.CompactWire(state);
+                if (known.Length > 0 && deferred && !omitFixed)
+                    foreach (var scope in scopes) Add(scope, explicitDiscovery ? PlanningSchemas.Enum("discover") : PlanningSchemas.Type("null"), null);
                 foreach (var scope in scopes)
-                    Add(scope, known.Length == 0 && deferred ? PlanningSchemas.Nullable(PlanningSchemas.Enum(local)) : PlanningSchemas.Enum(local), EmptyArray());
+                    Add(scope, (known.Length == 0 || omitFixed) && deferred
+                        ? explicitDiscovery ? PlanningSchemas.Enum(["discover", .. local]) : PlanningSchemas.Nullable(PlanningSchemas.Enum(local))
+                        : PlanningSchemas.Enum(local), EmptyArray());
                 if (!groups.IsEmpty)
                     foreach (var scope in scopes) Add(scope, PlanningSchemas.Enum("call"), Operations(0), group: true);
             }
@@ -291,6 +313,12 @@ internal static partial class PlanningCompactConstruction
                     0, PlanningOptimizationThresholds.Maximum(state, 4)))));
             if (operations is not null) fields.Add(("operationIds", operations));
             fields.Add(("closeScopes", closes ?? PlanningSchemas.Type("null")));
+            // On a strict overflow the step DTO already supplies these exact
+            // empty defaults. Never omit an offered operation, group or closure.
+            if (omitFixed)
+                fields.RemoveAll(pair => pair.Item2["type"]?.ToString() == "null" ||
+                    pair.Item2["maxItems"]?.GetValue<int>() == 0 ||
+                    pair.Item1 == "scope" && scope == "/root" && scopes.Length == 1);
             choices.Add((JsonNode)PlanningSchemas.Object([.. fields]));
         }
         var schema = PlanningSchemas.Object(("baseHash", PlanningSchemas.Enum(decision.PlanHash)),
@@ -317,14 +345,17 @@ internal static partial class PlanningCompactConstruction
         return result;
     }
 
-    // A plain discovery hop exposes nothing after abandoning an empty
-    // directory. Never remove the route to a provider, a retained descriptor,
-    // a hidden binding, or a suspended consumer. A new basis restores it.
-    private static bool ExhaustedDiscovery(PlanningSession state, ImplementationDecisionContract decision) =>
-        decision.ReplacementScope is not null && state.Discovery.Sources.Count == 0 &&
-        state.Discovery.Pages.Count == 0 && !RetainedContracts(state).Any() &&
-        State(state).SuspendedSteps?.Any(Active) != true &&
+    // Reopen discovery whenever the catalog or decision basis changes.
+    // Never close the only path to a provider or a suspended consumer.
+    private static string DiscoveryBasis(PlanningSession state) => PlanningGraphCompiler.Fingerprint(
+        DecisionBasis(state) + JsonSerializer.Serialize(state.Discovery, PlanningJsonContext.Default.CapabilityDiscoveryState));
+
+    private static bool ExhaustedDiscovery(PlanningSession state, bool hasOperations) =>
+        State(state).ReplacementScope is not null && State(state).SuspendedSteps?.Any(Active) != true &&
         MatchingRejectedStep(state) is { } rejection && rejection["disposition"]?.ToString() == "abandon" &&
+        (state.Discovery is { Sources.Count: 0, Pages.Count: 0 } && !RetainedContracts(state).Any() ||
+            hasOperations && state.Construction!.Evidence?.Any(entry => !entry.Key.StartsWith("page:operations:", StringComparison.Ordinal)) != true &&
+            rejection["discoveryBasis"]?.ToString() == DiscoveryBasis(state)) &&
         rejection["step"]?["kind"] is null && rejection["step"]?["discoveryComplete"]?.GetValue<bool>() != true &&
         rejection["step"]?["inputs"] is JsonArray { Count: 0 } &&
         rejection["step"]?["dependencyTaskIds"] is JsonArray { Count: 0 };
@@ -332,9 +363,9 @@ internal static partial class PlanningCompactConstruction
     // Selection reuses exact cached contracts, not descriptor-only discoveries.
     // Pages are derived from current identities; no new cursor or cache is retained.
     private static IEnumerable<PlanningCapability> KnownOperationContracts(PlanningSession state) => RetainedContracts(state)
-            .GroupBy(capability => TaskOperations.Describe(capability).Id, StringComparer.Ordinal)
+            .GroupBy(capability => TaskOperations.Id(capability), StringComparer.Ordinal)
             .Select(group => UniqueAllowedContract(state, group)).OfType<PlanningCapability>()
-            .OrderBy(capability => TaskOperations.Describe(capability).Id, StringComparer.Ordinal);
+            .OrderBy(capability => TaskOperations.Id(capability), StringComparer.Ordinal);
 
     private static List<(string Address, JsonObject Page)> KnownOperationPages(PlanningSession state, PlanningCapability[]? contracts = null)
     {
@@ -516,7 +547,7 @@ internal static partial class PlanningCompactConstruction
             ConstructionDecisionActions.FromSchema(schema) is { Length: > 0 } actions)
             instructions += "\nChoose one of " + string.Join(", ", actions.Select(action => action.Field)) + ".";
         if (context["bindByName"] is not null)
-            instructions += "\nSelect exact names from bindByName.entries together in binding.operationIds when their behavior matches.";
+            instructions += "\nUse exact names from bindByName.entries in binding.operationIds.";
         return new() { Prompt = instructions + "\n" + PlanningJsonTransport.Prompt(context),
             StructuredOutputSchema = PlanningContractValidation.ProjectStructuredOutputSchema(schema) };
     }
@@ -556,7 +587,7 @@ internal static partial class PlanningCompactConstruction
     internal static JsonObject ImplementationContext(PlanningSession state, ImplementationDirectory? directory = null)
     {
         var compact = State(state);
-        var progress = new SelectionFacts(state, reconsiderUnstartedBlock: true);
+        var progress = new SelectionFacts(state, implementation: true);
         if (CurrentBlock(state) is { } activeBlock)
             foreach (var result in progress.Results.OfType<JsonObject>().Where(result => result["id"]?.ToString() == "result:" + activeBlock.Id))
             {
@@ -1237,7 +1268,7 @@ internal static partial class PlanningCompactConstruction
         entry["nextPorts"] = ports.Length > 8 ? TaskPortsAddress(task.Id, ports, 8) : null;
     }
 
-    internal static JsonArray InterfaceDirectory(PlanningSession state, IEnumerable<string>? selected, int offset)
+    internal static JsonArray InterfaceDirectory(PlanningSession state, IEnumerable<string>? selected, int offset, TaskPlanSymbols? symbols = null)
     {
         var plan = state.Construction?.Candidate?.Plan ?? state.Plan;
         var result = new JsonArray();
@@ -1247,7 +1278,7 @@ internal static partial class PlanningCompactConstruction
                 result.Add((JsonNode)InputDirectoryEntry(state, input));
             return result;
         }
-        var symbols = new TaskPlanSymbols(plan);
+        symbols ??= new TaskPlanSymbols(plan);
         var ids = selected?.ToHashSet(StringComparer.Ordinal);
         var tasks = ids is null ? symbols.Tasks.Values.Skip(offset).Take(TaskInterfacePageSize) : symbols.Tasks.Values.Where(t => ids.Contains(t.Task.Id));
         var observations = new Dictionary<(string Scope, string Task), JsonObject>();
@@ -1294,10 +1325,7 @@ internal static partial class PlanningCompactConstruction
             if (!scheduled.Contains(group) && !GroupBodyOpen(state.Construction!.OpenScopes, group.Id))
                 entry["groupEvidence"] = "group:" + group.Id;
         if (state.Plan is not null)
-        {
-            var rows = result.OfType<JsonObject>().ToArray();
-            AddAcceptedProducerPorts(state, rows, rows.Select(row => row["task"]?.ToString()).OfType<string>().ToHashSet(StringComparer.Ordinal));
-        }
+            AddAcceptedProducerPorts(state, result.OfType<JsonObject>().ToArray(), accepted: plan == state.Plan ? symbols : null);
         return result;
     }
 

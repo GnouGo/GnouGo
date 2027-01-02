@@ -7,6 +7,64 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class CompactSelectionSchemaTests
 {
+    [Fact]
+    public async Task MinimalSelectionUsesOnlyFixedDefaultsAndCannotImportUnknownOperations()
+    {
+        var state = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var complete = PlanningCompactConstruction.ImplementationSchema(state);
+        var small = PlanningCompactConstruction.ImplementationSchema(state, omitFixed: true);
+        Assert.True(small.ToJsonString().Length < complete.ToJsonString().Length);
+        Assert.Empty(PlanningContractValidation.ValidateSchema(small, true));
+        var answer = Response(state, "req_0");
+        Assert.Empty(PlanningContractValidation.ValidateInstance(answer, complete));
+        var step = answer["step"]!.AsObject();
+        foreach (var name in new[] { "scope", "groupId", "operationIds", "closeScopes", "inputs" }) step.Remove(name);
+        Assert.Empty(PlanningContractValidation.ValidateInstance(answer, small));
+        var restored = step.Deserialize(PlanningJsonContext.Default.PlanningConstructionStep)!;
+        Assert.Equal("/root", restored.Scope);
+        Assert.Empty(restored.OperationIds);
+        Assert.Null(restored.CloseScopes);
+        step["operationIds"] = new JsonArray("invented");
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(answer, small));
+    }
+
+    [Fact]
+    public async Task OversizedImplementationKeepsOriginalsAndClosureAtTheCapturedCeiling()
+    {
+        var state = await Ready(fillPage: true);
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var purpose = PlanningCompactConstruction.ImplementationPurpose;
+        var initial = Render();
+        var originalSize = ModelRequestAdmission.EstimateTokens(initial);
+        var phase = state.Request.Options["construction_limits"]!["phasePolicy"]!["navigation"]!;
+        var reduced = initial;
+        var maximum = checked((int)originalSize);
+        for (; maximum > 512; maximum -= 50)
+        {
+            state.Request.Generation.MaxInputTokensPerRequest = maximum;
+            phase["maxInputTokens"] = maximum;
+            phase["targetInputTokens"] = Math.Min(1000, maximum);
+            reduced = Render();
+            if (reduced.Prompt.Contains("Select the next executable work.", StringComparison.Ordinal)) break;
+        }
+        Assert.True(originalSize > maximum);
+        Assert.Contains("Select the next executable work.", reduced.Prompt);
+        Assert.InRange(ModelRequestAdmission.EstimateTokens(reduced), 1, maximum);
+        Assert.Empty(PlanningContractValidation.ValidateSchema(reduced.StructuredOutputSchema!, true));
+        Assert.Contains("req_0", reduced.Prompt);
+        Assert.Contains("closeRequirementIds", reduced.StructuredOutputSchema!.ToJsonString());
+        Assert.Equal(reduced.Prompt, Render().Prompt);
+        Assert.Equal(1, state.ModelCalls);
+        TestContext.Current.TestOutputHelper!.WriteLine($"NAVIGATION before={originalSize} limit={maximum} after={ModelRequestAdmission.EstimateTokens(reduced)}");
+
+        LLMRequest Render()
+        {
+            var offer = PlanningCompactConstruction.ImplementationRequest(state);
+            return PlanningModelCalls.PrepareRequest(state, purpose, offer.Prompt, offer.StructuredOutputSchema!.AsObject());
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -37,9 +37,24 @@ internal static partial class PlanningConstruction
             Always = child.Source.Always.Select(task => task.Id).ToList(), Outputs = child.Source.Outputs };
     }
 
-    internal static GnOuGo.Flow.Core.Runtime.LLMRequest RepairRequest(PlanningSession state, PlanningSession authority, string? guidance = null)
+    internal static LLMRequest RepairRequest(PlanningSession state, PlanningSession authority, string? guidance = null)
     {
-        var schema = PlanningSchemas.RepairSchema(authority);
+        var full = PresentRepair(state, authority, guidance, null, out var slots);
+        if (PlanningTokenThresholds.Advisory(state.Request) ||
+            slots is not [{ CheckedInput: { } input, Location: var inputs }, { Location: var guard, Actions: ["replace"] }] ||
+            inputs.Split('/') is not ["", "tasks", var owner, "inputs"] || guard != $"/tasks/{owner}/requires") return full;
+        // Only shrink a request that could not be dispatched. Preserve both
+        // grants and the full evidence, including any previous failed edits.
+        var wire = PlanningModelCalls.PrepareRequest(state, "replan", full.Prompt, full.StructuredOutputSchema!.AsObject());
+        if (ModelRequestAdmission.EstimateTokens(wire) <= PlanningConstructionInputPolicy.EffectiveLimit(state.Request, "replan") ||
+            new TaskPlanSymbols(authority.Plan!).Tasks[owner].Task.Requires is not null) return full;
+        return PresentRepair(state, authority, guidance, input.Value, out _);
+    }
+
+    private static LLMRequest PresentRepair(PlanningSession state, PlanningSession authority, string? guidance,
+        TaskValue? guardObservation, out IReadOnlyList<PlanningRepairPatch.Slot> slots)
+    {
+        var schema = PlanningSchemas.RepairSchema(authority, out slots, out var permissionHash, guardObservation);
         schema["properties"]!["evidenceRequests"] = PlanningSchemas.Nullable(PlanningSchemas.Array(PlanningSchemas.String(), 1, PlanningOptimizationThresholds.Maximum(state, 8)));
         schema["required"]!.AsArray().Add((JsonNode?)JsonValue.Create("evidenceRequests"));
         var withdrawClaim = HybridWorkflowPlanner.CanWithdrawRejectedClaim(state);
@@ -49,7 +64,86 @@ internal static partial class PlanningConstruction
         PlanningCompactConstruction.ConstrainReselectionSchema(state, schema, abandonOnly: withdrawClaim);
         var projected = PlanningContractValidation.ProjectStructuredOutputSchema(schema);
         var context = PlanningCompactConstruction.Context(state, useCandidate: true);
-        context["repair"] = PlanningRepairContext.Build(authority);
+        context["repair"] = PlanningRepairContext.Build(authority, slots, permissionHash);
+        var observationRepair = slots is [{ Observations: not null }];
+        var bindingRepair = !withdrawClaim && (observationRepair || authority.EditablePaths is { Count: > 0 } paths &&
+            paths.All(path => path.Split('/') is ["", "tasks", _, "inputs" or "objective" or "requires"]) &&
+            paths.Any(path => path.EndsWith("/inputs", StringComparison.Ordinal)) &&
+            context["defectProgress"] is JsonArray);
+        var recordedRepair = PlanningSessionCreation.CompactWire(state) &&
+            authority.Plan is { } held && PlanningBusinessProjection.RecordedSequence(held) is not null &&
+            state.Request.Prompt.Length <= 2048 && state.Request.Baseline is null &&
+            state.Construction.Compact!.Sources.All(source => source.Kind is not ("answer_page" or "revision_page"));
+        if (bindingRepair || recordedRepair) CompactRepair();
+        void CompactRepair()
+        {
+            if (context["defectProgress"] is JsonArray findings)
+            {
+                // Typed slots and the repair authority already carry the immutable
+                // baseline. Retain the finding, its exact originals and any changed
+                // behavior. Audit hashes and diagnostic pointers stay in the journal.
+                foreach (var finding in findings.OfType<JsonObject>())
+                {
+                    if (JsonNode.DeepEquals(finding["before"], finding["current"]))
+                    {
+                        finding.Remove("before");
+                        if (finding["current"]?["value"] is JsonObject action && action["id"]?.ToString() is { } target &&
+                            bindingRepair && authority.EditablePaths!.Any(path => path.StartsWith("/tasks/" + target + "/", StringComparison.Ordinal)) &&
+                            context["repair"]!["tasks"]!.AsArray().Any(task => task!["id"]?.ToString() == target))
+                            finding.Remove("current");
+                    }
+                    if (finding["before"]?["value"] is JsonObject earlier && finding["current"]?["value"] is JsonObject current &&
+                        earlier.Select(p => p.Key).ToHashSet(StringComparer.Ordinal).SetEquals(current.Select(p => p.Key)))
+                    {
+                        // This is a lossless field delta on a pair of review snapshots.
+                        foreach (var key in earlier.Select(p => p.Key).Where(k => JsonNode.DeepEquals(earlier[k], current[k])).ToArray())
+                            earlier.Remove(key);
+                        finding["previousFields"] = earlier.DeepClone();
+                        finding.Remove("before");
+                    }
+                    if (finding["current"] is JsonObject snapshot && snapshot["omitted"]?.GetValue<bool>() == false)
+                    {
+                        if (snapshot["value"] is JsonObject currentTask &&
+                            currentTask["operation"]?.ToString() is { } operation &&
+                            (context["repair"]?["contracts"] as JsonArray ?? []).Any(contract =>
+                                contract!["id"]?.ToString() == operation && contract["version"]?.ToString() is { } version &&
+                                currentTask["contract"]?.ToString() == "contract:" + PlanningCompactConstruction.ContractIdentity(operation, version)))
+                        {
+                            currentTask.Remove("outputDirectory");
+                            currentTask.Remove("contract");
+                        }
+                        snapshot.Remove("hash");
+                        snapshot.Remove("bytes");
+                    }
+                    foreach (var key in finding.Select(p => p.Key).Where(key => key is not
+                        ("status" or "explanation" or "targets" or "obligations" or "before" or "current" or "previousFields" or "uncertainty")).ToArray())
+                        finding.Remove(key);
+                }
+            }
+            foreach (var item in (context["taskEvidence"]?["items"] as JsonArray ?? []).OfType<JsonObject>())
+                if (item["address"] is not null)
+                    foreach (var key in item.Select(p => p.Key).Where(key => key is not
+                        ("task" or "kind" or "scope" or "phase" or "operation" or "outputs" or "address" or "directory")).ToArray())
+                        item.Remove(key);
+            context.Remove("maxTasksPerDraft");
+            context.Remove("baseHash");
+            if (bindingRepair) context.Remove("candidateHash");
+            if ((bindingRepair || context["historicalTechnicalRejections"] is not null) && context["repair"]!["contracts"] is JsonArray contracts &&
+                context["operations"] is JsonArray operations)
+            {
+                // The exact used input schemas already accompany the repair
+                // slots. Keep any unrelated operations and their full views.
+                for (var i = operations.Count - 1; i >= 0; i--)
+                    if (contracts.Any(c => JsonNode.DeepEquals(c!["id"], operations[i]!["id"]) &&
+                        JsonNode.DeepEquals(c["version"], operations[i]!["version"]))) operations.RemoveAt(i);
+                if (context["repair"]!["scopes"]!.AsArray().Any(scope => scope!["directoryEvidence"]?.ToString() == "page:tasks:0"))
+                    context.Remove("taskEvidence");
+            }
+            if (context["step"] is JsonObject cursor)
+                foreach (var key in cursor.Select(p => p.Key).Where(key => key is not
+                    ("scope" or "objective" or "inputs" or "expectedOutputs" or "prerequisites")).ToArray())
+                    cursor.Remove(key);
+        }
         if (context["repair"]!["fallbackOutputSlotsByCondition"] is not null)
             guidance += " For a required failure explanation, trace each failed test in the listed entry condition to the observed values available at its fallback output. A presence flag and a nullable value can fail independently. Preserve short-circuit guards and identify evidence that was unavailable.";
         if (state.Construction.Candidate is { LastRejectedRepair: { } rejected } current &&
@@ -69,17 +163,94 @@ internal static partial class PlanningConstruction
             guidance += " Use the rejected edits and their diagnostics below. Change only the affected slots. Request missing evidence or use reselection when the issued choices permit it.";
         }
         if (PriorRepairObservations(state) is { } history) context["priorRepairObservations"] = history;
+        if (recordedRepair)
+        {
+            // Keep the entire source, current findings, exact slots, current
+            // declarations, prior attempts and requested originals. The task
+            // directory in repair.scopes exposes all other immutable declarations.
+            context["original"] = state.Request.Prompt;
+            context["recordedSequence"] = PlanningBusinessProjection.RecordedSequence(authority.Plan!);
+            // The slot context already includes the exact affected declarations.
+            // Keep the checkpoint links for every other task without repeating
+            // up to sixteen full producer interfaces per requirement.
+            foreach (var requirement in (context["requirements"] as JsonArray ?? []).OfType<JsonObject>())
+                foreach (var checkpoint in (requirement["acceptedProgress"]?["items"] as JsonArray ?? []).OfType<JsonObject>())
+                    if (checkpoint["evidence"] is JsonValue && checkpoint["taskCount"] is JsonValue)
+                        checkpoint.Remove("tasks");
+            foreach (var name in new[] { "draft", "taskEvidence", "requirementsDirectory", "overallProgress", "rebuild",
+                "step", "scopeEvidence", "interfacesDirectory", "interfaces", "frontier", "maxTasksPerDraft" })
+                context.Remove(name);
+        }
         PlanningCompactConstruction.ConstrainDraftEvidence(state, context, projected);
-        return PlanningCompactConstruction.Request(state, (guidance is null ? "" : guidance + "\n") + PlanningPrompt.RepairInstructions +
-            "\n" + PlanningCompactConstruction.RecursiveTaskBudgetGuidance(state) +
-            "\nRequest up to eight related exact evidence addresses as the only action. Read evidence that has yet to be supplied, or request only addresses in findingEvidence to reconsider the finding without editing the plan. The complete follow-up must fit its captured phase ceiling; evidence grants no edit authority." +
+        var followup = " The complete follow-up must fit its captured phase ceiling; evidence grants no edit authority." +
             (schema["properties"]!["reselectStep"]!["type"]?.ToString() == "null"
                 ? " If the change is outside the issued slots, inspect the affected task. Request its findingEvidence address alone for reconsideration. Clarify only missing business information or authority. Keep checkpoint, binding and rollback decisions internal."
                 : " If a tentative selection cannot implement the original requirement, use reselectStep alone with a concrete reason. Abandon keeps the scope. When offered, relocate selects the open sequence containing the direct dependencies. Both retain accepted work and requirements.") +
             (withdrawClaim && state.Construction.Candidate!.Hash != state.Construction.Candidate.BaseHash
                 ? " If the missing caller return requires a binding outside the slots, use reselectStep with abandon to discard only this tentative fragment. The accepted plan stays fixed. Keep technical scope questions internal."
-                : withdrawClaim ? " To check outputs produced by an accepted task, abandon this rejected completion claim and add its consuming check in the open block. The accepted tasks stay fixed and the finding returns to the judge." : ""),
-            context, projected, "replan");
+                : withdrawClaim ? " To check outputs produced by an accepted task, abandon this rejected completion claim and add its consuming check in the open block. The accepted tasks stay fixed and the finding returns to the judge." : "");
+        if (!bindingRepair && !recordedRepair)
+        {
+            var detailed = (guidance is null ? "" : guidance + "\n") + PlanningPrompt.RepairInstructions +
+                "\n" + PlanningCompactConstruction.RecursiveTaskBudgetGuidance(state) +
+                "\nRequest up to eight related exact evidence addresses as the only action. Read evidence that has yet to be supplied, or request only addresses in findingEvidence to reconsider the finding without editing the plan." + followup;
+            var full = PlanningCompactConstruction.Request(state, detailed, context, projected, "replan");
+            var prepared = PlanningModelCalls.PrepareRequest(state, "replan", full.Prompt, full.StructuredOutputSchema!.AsObject());
+            if (ModelRequestAdmission.EstimateTokens(prepared) <= PlanningConstructionInputPolicy.EffectiveLimit(state.Request, "replan"))
+                return full;
+            CompactRepair();
+            // The tentative extension and diagnostic snapshots are also recorded on the candidate.
+            // Reuse the exact typed tasks and current diagnostics for the same failed edit.
+            if (context["historicalTechnicalRejections"]?["entries"] is JsonArray entries)
+            {
+                foreach (var entry in entries.OfType<JsonObject>())
+                {
+                    if (entry["diagnostic"]?["value"] is JsonObject d && (context["diagnostics"] as JsonArray ?? []).Any(item =>
+                        JsonNode.DeepEquals(item?["code"], d["code"]) && (JsonNode.DeepEquals(item?["location"], d["location"]) || (item?["locations"] as JsonArray ?? []).Any(location => JsonNode.DeepEquals(location, d["location"]))) &&
+                        JsonNode.DeepEquals(item?["message"], d["message"]))) entry.Remove("diagnostic");
+                    foreach (var key in new[] { "baseline", "sourceAndContractsHash", "id", "candidate", "candidateIdentity" })
+                        entry.Remove(key);
+                    foreach (var key in new[] { "target", "rejectedValue" })
+                        if (entry[key] is JsonObject snapshot && snapshot["omitted"]?.GetValue<bool>() == false)
+                        {
+                            snapshot.Remove("hash");
+                            snapshot.Remove("bytes");
+                        }
+                }
+            }
+            if (projected["properties"]?["reselectStep"]?["anyOf"] is JsonArray alternatives)
+            {
+                foreach (var branch in alternatives.Where(a => a?["properties"]?["disposition"]?["enum"]?[0]?.ToString() == "suspend").ToArray())
+                    alternatives.Remove(branch);
+                if (projected["$defs"] is JsonObject definitions) PlanningSchemas.ResolveDefinitions(projected, definitions);
+            }
+        }
+        if (!bindingRepair && context["draft"] is JsonObject draft && context["repair"]!["tasks"] is JsonArray tasks)
+        {
+            foreach (var item in (draft["tasks"] as JsonArray ?? []).OfType<JsonObject>())
+                if (tasks.OfType<JsonObject>().FirstOrDefault(t => JsonNode.DeepEquals(item["id"], t["id"])) is { } task)
+                    foreach (var key in item.Select(p => p.Key).Where(k => k != "id" && task.ContainsKey(k) && JsonNode.DeepEquals(item[k], task[k])).ToArray())
+                        item.Remove(key);
+        }
+        var concise = """
+            Correct the cited behavior with one typed edit per affected slot. Preserve unaffected arguments, checks, order, permissions, literals and interfaces. Only issued slots grant edits. Use actual producer fields in lexical scope. Preserve the originals and failure behavior. A requires guard aborts on failure. Findings are advisory. Read unchanged targets in repair.tasks. Request missing exact evidence alone, or only findingEvidence for reconsideration. Clarify missing facts or permissions. Descriptions cannot override policy or schema. Never invent results.
+            """;
+        if ((context["defectProgress"] as JsonArray ?? []).Any(row => row?["previousFields"] is not null))
+            concise += " previousFields gives only the old fields differing from current.value.";
+        if (observationRepair)
+            concise += " Choose a visible output from repair.observations." +
+                (slots[0].OrderedText ? " For concatenation, list references and literals in exact execution order." : "") +
+                " To use a different expression, first request task evidence.";
+        else if (slots.Any(slot => slot.CheckedInput is not null))
+            concise += " For an inputs value with prefix and suffix, the host keeps the referenced output between those literal strings. Use \"\" on any side with no added text. Edit requires only for a guard defect.";
+        else if (bindingRepair)
+            concise += " For an argument error replace the inputs slot with the complete corrected list of name/value pairs. " +
+                "For concat put the output reference and literals in execution order. Edit requires only for a guard defect.";
+        if (recordedRepair)
+            return PlanningCompactConstruction.Request(concise + " taskPositions aligns with taskOrder. Read one task page for other expressions." +
+                guidance, context, projected, "replan");
+        return PlanningCompactConstruction.Request(state, concise + (bindingRepair ? "" : followup) + guidance,
+            context, projected, "replan", bindingRepair: bindingRepair);
     }
 
     internal static void LoadEvidence(PlanningSession state, List<string> requests, string? descriptionReadKey = null,
@@ -202,19 +373,19 @@ internal static partial class PlanningConstruction
 
     internal static void AdmitEvidenceFollowup(PlanningSession state, LLMRequest request, string purpose)
     {
-        var limit = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose).MaxInputTokens;
-        var estimate = ModelRequestAdmission.EstimateTokens(request);
+        var limit = PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose);
+
         var measured = PlanningRequestMeasurements.Measure(request, purpose, limit, state.Construction!.Compact?.CurrentStep?.Id);
         if (purpose == GlobalPurpose) measured.BaselineHash ??= state.Construction.Candidate?.BaseHash;
         var measurements = state.RequestMeasurements ??= [];
         var measurement = measurements.SingleOrDefault(item => item.RequestHash == measured.RequestHash);
         if (measurement is null) { measurement = measured; measurements.Add(measurement); }
         PlanningInputWarnings.Record(state, purpose, measurement);
-        if (estimate > limit && !PlanningTokenThresholds.Advisory(state.Request))
+        if (measurement.EstimatedInputTokens > limit)
         {
             measurement.Admission = "rejected_before_dispatch";
             Fail("CONSTRUCTION_EVIDENCE_LIMIT", "/evidenceRequests",
-                $"The complete prospective {purpose} request needs {estimate} estimated input tokens; its captured ceiling is {limit}. Request a smaller coherent batch or exact separable view.");
+                $"The complete prospective {purpose} request needs {measurement.EstimatedInputTokens} estimated input tokens; its captured ceiling is {limit}. Request a smaller coherent batch or exact separable view.");
         }
         if (purpose is LocalPurpose or GlobalPurpose)
         {
@@ -371,7 +542,7 @@ internal static partial class PlanningConstruction
                     value = ScopeEvidence(state, id);
                     break;
                 case "contract":
-                    var matches = PlanningCompactConstruction.RetainedContracts(state).Where(c => TaskOperations.Describe(c).Id == id);
+                    var matches = PlanningCompactConstruction.RetainedContracts(state).Where(c => TaskOperations.Id(c) == id);
                     if (PlanningCompactConstruction.UniqueAllowedContract(state, matches) is { } exact) value = ContractNode(exact);
                     break;
                 case "page":

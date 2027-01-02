@@ -1,0 +1,37 @@
+[
+  {
+    "case": "chain-maple",
+    "prompt": "For ticket 347, find the current desk code from the assignment service. Put a slash before the desk code to make a directory key. Use the directory to get the corresponding extension and return only that string as phone. Query each service once. No parameters, files or model at runtime.",
+    "source": "Ticket assignments and phone directory",
+    "argument": 347,
+    "first": ["report_4ae8", "Look up the currently assigned desk code for a ticket.", "ticket", "desk"],
+    "decoy": ["report_9d35", "Look up the initial desk code before reassignment.", "ticket", "desk"],
+    "second": ["contact_198d", "Find the telephone extension given the complete directory key.", "directory_key", "extension"],
+    "order": ["second", "first", "decoy"],
+    "prefix": "/",
+    "public": "phone"
+  },
+  {
+    "case": "chain-opal",
+    "prompt": "Pour la rame 638, lis le code de sa ligne actuelle dans le registre des rames. Ajoute le suffixe «.est» à ce code pour obtenir la clé du panneau. Consulte ensuite le service des panneaux et renvoie uniquement le message affiché dans une chaîne nommée annonce. Une lecture par service. Sans entrée, fichier ni modèle à l’exécution.",
+    "source": "Registre ferroviaire et panneaux de gare",
+    "argument": 638,
+    "first": ["trouver_a907", "Lire la ligne actuelle de la rame identifiée par son numéro.", "rame", "ligne"],
+    "decoy": ["trouver_ac51", "Lire la première ligne affectée à la rame lors de sa livraison.", "rame", "ligne"],
+    "second": ["affiche_f61b", "Obtenir le message actuel par clé complète du panneau.", "cle", "message"],
+    "order": ["decoy", "second", "first"],
+    "suffix": ".est",
+    "public": "annonce"
+  },
+  {
+    "case": "chain-dune",
+    "prompt": "Look up the current team for badge LM in the staff registry. Use the returned team code unchanged to get its lead from the teams directory. Return only the lead's name as the string leader. Use each lookup once. No caller input, files or runtime inference.",
+    "source": "Staff registry and team directory",
+    "argument": "LM",
+    "first": ["fetch_3caf", "Read the current team code for a badge.", "badge", "team_code"],
+    "decoy": ["fetch_12aa", "Read a former team code for a badge.", "badge", "team_code"],
+    "second": ["lead_7ba9", "Get the lead's name by team code.", "team", "full_name"],
+    "order": ["first", "decoy", "second"],
+    "public": "leader"
+  }
+]

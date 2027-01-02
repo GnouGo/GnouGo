@@ -9,7 +9,7 @@ using GnOuGo.Flow.Planning.Capabilities;
 namespace GnOuGo.Flow.Planning;
 
 /// <summary>Provider-neutral catalog, model, runtime validation, and checkpoint effects.</summary>
-public sealed class WorkflowPlanningRuntime : IPlanningRuntime, IPlanningConstructionAdmission, IPlanningApprovalReviewProvider
+public sealed class WorkflowPlanningRuntime : IPlanningRuntime, IPlanningConstructionAdmission, IPlanningApprovalReviewProvider, ILocalPlanningTokenCounter
 {
     public IPlanningApprovalReviewProvider? ApprovalReviews { private get; init; }
 
@@ -25,7 +25,6 @@ public sealed class WorkflowPlanningRuntime : IPlanningRuntime, IPlanningConstru
     private readonly ILLMClient? _model;
     private readonly Func<PlanningSession, CancellationToken, Task> _checkpoint;
     private readonly ILLMCapabilityResolver? _capturedCapabilities;
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _advisoryRequests = new(StringComparer.Ordinal);
     public WorkflowPlanningRuntime(WorkflowEngine engine, Func<PlanningSession, CancellationToken, Task> checkpoint, ICapabilityCatalog? capabilities = null)
         : this(engine, checkpoint, capabilities, null) { }
     public WorkflowPlanningRuntime(WorkflowEngine engine, Func<PlanningSession, CancellationToken, Task> checkpoint, ICapabilityCatalog? capabilities,
@@ -42,11 +41,13 @@ public sealed class WorkflowPlanningRuntime : IPlanningRuntime, IPlanningConstru
         IPlanningCapabilitySnapshotJournal? capabilitySnapshots)
     { _context = context; _engine = context.Engine; Capabilities = new CapabilityDiscovery(context.Engine); _model = model; _checkpoint = checkpoint; _capturedCapabilities = capturedCapabilities; CapabilitySnapshots = capabilitySnapshots; }
     public Task<PlanningCatalog> DiscoverAsync(PlanningRequest request, CancellationToken ct) => CapabilityDiscovery.DiscoverAsync(_engine, request, ct, _context.Limits.MaxLoopIterations);
-    internal async Task AdmitAsync(LLMRequest request, int inputLimit, string purpose, CancellationToken ct, bool advisoryTokens = false)
+    long? ILocalPlanningTokenCounter.CountRenderedInput(LLMRequest request) =>
+        ((_model ?? _engine.LLMClient) as ILocalPlanningTokenCounter)?.CountRenderedInput(request);
+
+    internal async Task AdmitAsync(LLMRequest request, int inputLimit, string purpose, CancellationToken ct)
     {
         await ModelRequestAdmission.ValidateAsync(request, _capturedCapabilities ?? _engine.LLMCapabilities ?? _model as ILLMCapabilityResolver ??
-            _engine.LLMClient as ILLMCapabilityResolver, inputLimit, purpose, ct, advisoryTokens);
-        if (advisoryTokens && request.ClientRequestId is { } id) _advisoryRequests.TryAdd(id, 0);
+            _engine.LLMClient as ILLMCapabilityResolver, inputLimit, purpose, ct);
     }
     public Task AdmitConstructionAsync(LLMRequest request, int inputTokenCeiling, IReadOnlyList<int> outputTokenCeilings, CancellationToken ct)
     {
@@ -58,10 +59,8 @@ public sealed class WorkflowPlanningRuntime : IPlanningRuntime, IPlanningConstru
     public async Task<LLMResponse> CallAsync(LLMRequest request, string purpose, CancellationToken ct)
     {
         var client = _model ?? _engine.LLMClient ?? throw new InvalidOperationException("No planning model configured.");
-        var advisory = request.ClientRequestId is { } id && _advisoryRequests.TryRemove(id, out _);
         if (client is not IModelAdmissionOwner)
-            await ModelRequestAdmission.ValidateAsync(request, _capturedCapabilities ?? _engine.LLMCapabilities ?? client as ILLMCapabilityResolver, int.MaxValue, purpose, ct,
-                advisory);
+            await ModelRequestAdmission.ValidateAsync(request, _capturedCapabilities ?? _engine.LLMCapabilities ?? client as ILLMCapabilityResolver, PlanningConstructionInputPolicy.MaximumInputTokens, purpose, ct);
         return await _context.CallLLMAsync(client, request, "workflow.plan." + purpose, ct);
     }
     public Task CheckpointAsync(PlanningSession session, CancellationToken ct) => _checkpoint(session, ct);

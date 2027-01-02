@@ -1,5 +1,4 @@
 using GnOuGo.Agent.Server.Telemetry;
-using System.Text.Json.Nodes;
 using GnOuGo.AI.Core;
 using GnOuGo.Agent.Server.SmartFlow;
 using GnOuGo.Flow.Core.Runtime;
@@ -45,26 +44,13 @@ internal sealed class DynamicRoutingLLMClientAdapter : ILLMClient
             : _capture.CallAsync(request, options, (value, token) => DispatchAsync(value, options, token), ct));
     }
 
-    private async Task<LLMResponse> DispatchAsync(LLMRequest request, LLMOptions options, CancellationToken ct)
+    private Task<LLMResponse> DispatchAsync(LLMRequest request, LLMOptions options, CancellationToken ct)
     {
         // Always read the LATEST options — picks up any /llm wizard changes.
         var providers = RoutingLLMClient.CreateDefaultProviders(_http, _loggerFactory).AsEnumerable();
         if (_localRuntime is not null)
             providers = providers.Append(new LocalLLMProvider(_localRuntime));
         var routingClient = new RoutingLLMClient(options, providers);
-
-        var aiRequest = RoutingLLMClientAdapter.MapRequest(request);
-
-        LLMClientResponse aiResponse;
-        try
-        {
-            aiResponse = await routingClient.CallAsync(aiRequest, ct);
-        }
-        catch (LLMProviderException ex)
-        {
-            throw LLMProviderFailureMapper.Map(ex);
-        }
-
-        return RoutingLLMClientAdapter.MapResponse(aiResponse);
+        return new RoutingLLMClientAdapter(routingClient).CallAsync(request, ct);
     }
 }

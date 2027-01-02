@@ -6,7 +6,112 @@ namespace GnOuGo.Flow.Planning;
 
 internal static partial class PlanningCompactConstruction
 {
-    internal static void CompactAuthoringNavigation(JsonObject context, bool compactCheckpoints = false)
+    // Keep the full diagnostic, requirement and repair declarations in one place.
+    // References here describe the prompt only. They never enter patch authority.
+    private static void ShareBindingEvidence(JsonObject context)
+    {
+        CompactAuthoringNavigation(context, compactCheckpoints: true);
+        var repair = context["repair"]!;
+        ShareBlockIntent(context, context["block"]);
+        // Empty structural lists are not edits or task values. Retain all
+        // arrays inside actual arguments, diagnostics and schemas.
+        foreach (var section in new[] { "block", "draft", "repair" })
+            if (context[section] is JsonObject container)
+                foreach (var key in new[] { "informationNeeds", "dependencies", "always", "groups", "choices", "inputs" })
+                    if (container[key] is JsonArray { Count: 0 }) container.Remove(key);
+        // A directory page can index several contributions. Keep its exact
+        // sequence and retrieval link when every previewed task is already here.
+        foreach (var requirement in (context["requirements"] as JsonArray ?? []).OfType<JsonObject>())
+            foreach (var checkpoint in (requirement["acceptedProgress"]?["items"] as JsonArray ?? []).OfType<JsonObject>())
+                if (checkpoint["evidence"] is JsonValue && checkpoint["taskCount"] is JsonValue &&
+                    checkpoint["tasks"] is JsonArray previews && previews.All(p =>
+                        p?["task"] is JsonValue id && repair["tasks"]!.AsArray().Any(t => JsonNode.DeepEquals(t!["id"], id))))
+                    checkpoint.Remove("tasks");
+        var contracts = (repair["contracts"] as JsonArray ?? []).OfType<JsonObject>().ToArray();
+        if (contracts.Length > 1 && contracts[0]["selectedSchemaView"] is JsonValue view &&
+            contracts.All(c => JsonNode.DeepEquals(c["selectedSchemaView"], view)))
+        {
+            repair["selectedSchemaView"] = view.DeepClone();
+            foreach (var contract in contracts) contract.Remove("selectedSchemaView");
+        }
+        foreach (var producer in (context["interfaces"] as JsonArray ?? [])
+            .SelectMany(row => row?["producers"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            // The producer preview describes the accepted plan. A rejected
+            // revision can differ, so only share an exact accepted snapshot.
+            if (producer["task"] is JsonObject preview && producer["evidence"]?.ToString() is { } address &&
+                context["evidence"]?[address] is JsonObject accepted &&
+                preview["id"] is not null && address == "task:" + preview["id"] &&
+                new[] { "scope", "phase" }.All(key => JsonNode.DeepEquals(producer[key], accepted[key])) &&
+                preview.All(pair => accepted.ContainsKey(pair.Key) && JsonNode.DeepEquals(pair.Value, accepted[pair.Key])))
+            {
+                producer.Remove("task");
+                producer["taskAtEvidence"] = true;
+            }
+            else ShareTask(producer, producer["task"] as JsonObject);
+            if (producer["contract"] is not JsonObject used || used["hash"] is null) continue;
+            var index = Array.FindIndex(contracts, c => new[] { "id", "version", "hash", "selectedInputs" }
+                .All(key => JsonNode.DeepEquals(c[key], used[key])));
+            if (index >= 0 && used["selectedInputs"] is JsonArray { Count: > 0 } &&
+                used["selectedInputsSharedSchemaMetadata"] is null && contracts[index]["selectedInputsSharedSchemaMetadata"] is null)
+            {
+                used["contractAt"] = $"/repair/contracts/{index}";
+                foreach (var field in new[] { "version", "hash", "descriptionEvidence", "outputDirectory", "selectedInputs" })
+                    if (JsonNode.DeepEquals(used[field], contracts[index][field])) used.Remove(field);
+            }
+            if (repair["selectedSchemaView"] is { } shared && JsonNode.DeepEquals(used["selectedSchemaView"], shared))
+            {
+                used.Remove("selectedSchemaView");
+                used["selectedSchemaViewPresentedAt"] = "/repair/selectedSchemaView";
+            }
+        }
+        foreach (var (address, entry) in context["evidence"] as JsonObject ?? [])
+            if (entry is JsonObject task && address == "task:" + task["id"]) ShareTask(task, task);
+
+        void ShareTask(JsonObject owner, JsonObject? task)
+        {
+            if (task is null || repair["tasks"] is not JsonArray tasks || task["id"] is null ||
+                tasks.FirstOrDefault(t => JsonNode.DeepEquals(t?["id"], task["id"]) &&
+                    JsonNode.DeepEquals(t?["scope"], owner["scope"]) && JsonNode.DeepEquals(t?["phase"], owner["phase"])) is not JsonObject same)
+                return;
+            var fields = task.Where(p => p.Key is not ("id" or "phase" or "scope" or "kind") &&
+                p.Value is not null && JsonNode.DeepEquals(same[p.Key], p.Value)).Select(p => p.Key).ToArray();
+            if (fields.Sum(key => task[key]!.ToJsonString().Length) <= 128) return;
+            foreach (var field in fields) task.Remove(field);
+            task["sharedTaskFields"] = new JsonObject
+            {
+                ["at"] = $"/repair/tasks/{tasks.IndexOf(same)}",
+                ["fields"] = new JsonArray(fields.Select(key => (JsonNode)JsonValue.Create(key)!).ToArray())
+            };
+        }
+        foreach (var finding in (context["defectProgress"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            if (finding["current"]?["value"] is JsonObject action && action["arguments"] is JsonArray { Count: > 0 } arguments &&
+                repair["tasks"] is JsonArray actual && actual.OfType<JsonObject>().FirstOrDefault(t =>
+                    t["id"] is not null && new[] { "id", "kind", "scope", "operation" }.All(key => JsonNode.DeepEquals(t[key], action[key])) &&
+                    JsonNode.DeepEquals(t["inputs"], arguments)) is { } match)
+            {
+                action.Remove("arguments");
+                action["argumentsPresentedAt"] = $"/repair/tasks/{actual.IndexOf(match)}/inputs";
+            }
+            if (finding["explanation"] is JsonValue explanation && context["diagnostics"] is JsonArray diagnostics &&
+                diagnostics.FirstOrDefault(d => JsonNode.DeepEquals(d?["message"], explanation)) is { } diagnostic)
+            {
+                finding.Remove("explanation");
+                finding["explanationPresentedAt"] = $"/diagnostics/{diagnostics.IndexOf(diagnostic)}/message";
+            }
+            foreach (var item in (finding["obligations"] as JsonArray ?? []).OfType<JsonObject>())
+                if (item["original"] is JsonValue original && context["requirements"] is JsonArray requirements &&
+                    requirements.FirstOrDefault(r => JsonNode.DeepEquals(r?["id"], item["id"]) &&
+                        JsonNode.DeepEquals(r?["original"], original)) is { } requirement)
+                {
+                    item.Remove("original");
+                    item["originalPresentedAt"] = $"/requirements/{requirements.IndexOf(requirement)}/original";
+                }
+        }
+    }
+
+    internal static void CompactAuthoringNavigation(JsonObject context, bool compactCheckpoints = false, bool preserveBindings = false)
     {
         // Actual operands, producer tasks/contracts, ancestor controls, originals
         // and explicitly retrieved evidence remain complete. Only optional
@@ -45,7 +150,19 @@ internal static partial class PlanningCompactConstruction
                 {
                     // Actual consumed interfaces and original obligations are
                     // already present. Prior checkpoints are navigation here.
-                    foreach (var key in checkpoint.Select(pair => pair.Key).Except(["sequence", "evidence"], StringComparer.Ordinal).ToArray())
+                    if (preserveBindings && checkpoint["tasks"] is JsonArray tasksWithPorts)
+                    {
+                        // Omitted checkpoints must not take away the only binding
+                        // for a producer outside the current interface page.
+                        checkpoint["tasks"] = new JsonArray(tasksWithPorts.OfType<JsonObject>()
+                            .Where(task => task["ports"] is JsonArray { Count: > 0 } &&
+                                !(context["interfaces"] as JsonArray ?? []).Any(row => JsonNode.DeepEquals(row?["task"], task["task"])))
+                            .Select(task => (JsonNode)new JsonObject { ["task"] = task["task"]?.DeepClone(),
+                                ["scope"] = task["scope"]?.DeepClone(), ["ports"] = task["ports"]!.DeepClone(),
+                                ["evidence"] = task["evidence"]?.DeepClone() }).ToArray());
+                    }
+                    foreach (var key in checkpoint.Select(pair => pair.Key).Where(key => key is not ("sequence" or "evidence") &&
+                        !(key == "tasks" && preserveBindings && checkpoint[key] is JsonArray { Count: > 0 })).ToArray())
                         checkpoint.Remove(key);
                 }
                 else if (checkpoint["tasks"] is JsonArray contributions) CompactTasks(contributions);
@@ -66,10 +183,15 @@ internal static partial class PlanningCompactConstruction
                 if (task["task"]?.ToString() is not { } id ||
                     task["evidence"]?.ToString() != "task:" + id && task["address"]?.ToString() != "task:" + id) continue;
                 var removed = task.Select(pair => pair.Key).Except(
-                    ["task", "address", "evidence", "directory", "scope", "phase", "kind", "operation", "group", "scopes", "scopeCount", "nextPorts", "objectiveEvidence", "detailsOmitted",
+                    ["task", "address", "evidence", "directory", "scope", "phase", "kind", "operation", "group", "scopes", "scopeCount", "nextPorts", "descriptionEvidence", "objectiveEvidence", "detailsOmitted",
                      "openResultScopeCount", "portCount", "ports"], StringComparer.Ordinal).ToArray();
                 foreach (var key in removed) task.Remove(key);
                 if (removed.Length > 0) task["detailsOmitted"] = true;
+                if (task["scopes"] is JsonArray { Count: 0 } && task["scopeCount"]?.GetValue<int>() == 0)
+                {
+                    task.Remove("scopes");
+                    task.Remove("scopeCount");
+                }
             }
         }
     }

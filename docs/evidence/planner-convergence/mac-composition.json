@@ -1,0 +1,7148 @@
+{
+  "initial": {
+    "commit": "dec30606f6d4ac83e57004fee35f6c033c0c3bc0",
+    "trials": 2,
+    "profiles": [
+      "off"
+    ],
+    "expanded": [
+      false
+    ],
+    "planGenerated": 1,
+    "finalReview": 1,
+    "compiled": 1,
+    "approved": 0,
+    "executed": 0,
+    "independentlyVerified": 0,
+    "verifiedTasks": 0,
+    "acceptedTasks": 1,
+    "independentPlanChecks": 0,
+    "tokensPerVerifiedTask": null,
+    "schemaBytes": {
+      "samples": 17,
+      "p50": 4522,
+      "p95": 6397,
+      "max": 6397
+    },
+    "planningCalls": 17,
+    "inputTokens": 22709,
+    "outputTokens": 2001,
+    "modelTokens": 24710,
+    "prepared": 4,
+    "inputRefusals": 0,
+    "schemaRefusals": 0,
+    "otherRefusals": 0,
+    "truncated": 0,
+    "invalidSchemas": 0,
+    "repeatedBodies": 0,
+    "corrections": 1,
+    "consultations": 3,
+    "rollbacks": 0,
+    "planningMs": 41159,
+    "executionMs": 0,
+    "reportedCalls": 17,
+    "effectivePatches": 0,
+    "acceptedIntentCorrections": 0,
+    "effectiveCorrections": 0,
+    "allRepeatedBodies": 0,
+    "reissuedCalls": 0,
+    "localReviews": 0,
+    "globalReviews": 3,
+    "callsPerVerifiedTask": null,
+    "peakMemoryBytes": {
+      "samples": 2,
+      "p50": 24152735744.0,
+      "p95": 25080332288,
+      "max": 25080332288
+    },
+    "swapPeakBytes": {
+      "samples": 2,
+      "p50": 2156396544.0,
+      "p95": 2156396544,
+      "max": 2156396544
+    },
+    "cpuMs": {
+      "samples": 2,
+      "p50": 5637.0,
+      "p95": 5853,
+      "max": 5853
+    },
+    "input": {
+      "samples": 17,
+      "p50": 3919,
+      "p95": 5270,
+      "max": 5270
+    },
+    "schema": {
+      "samples": 17,
+      "p50": 1508,
+      "p95": 2133,
+      "max": 2133
+    },
+    "firstTokenMs": {
+      "samples": 17,
+      "p50": 604,
+      "p95": 3866,
+      "max": 3866
+    },
+    "phases": {
+      "construction_discovery": {
+        "inputEstimate": {
+          "samples": 4,
+          "p50": 4785.0,
+          "p95": 5270,
+          "max": 5270
+        },
+        "schemaEstimate": {
+          "samples": 4,
+          "p50": 1624.0,
+          "p95": 1721,
+          "max": 1721
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_draft": {
+        "inputEstimate": {
+          "samples": 2,
+          "p50": 3332.5,
+          "p95": 4843,
+          "max": 4843
+        },
+        "schemaEstimate": {
+          "samples": 2,
+          "p50": 1200.0,
+          "p95": 2133,
+          "max": 2133
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_global_judge": {
+        "inputEstimate": {
+          "samples": 3,
+          "p50": 3747,
+          "p95": 3919,
+          "max": 3919
+        },
+        "schemaEstimate": {
+          "samples": 3,
+          "p50": 426,
+          "p95": 431,
+          "max": 431
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_implementation": {
+        "inputEstimate": {
+          "samples": 6,
+          "p50": 3952.5,
+          "p95": 4500,
+          "max": 4500
+        },
+        "schemaEstimate": {
+          "samples": 6,
+          "p50": 1508.0,
+          "p95": 1512,
+          "max": 1512
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_intent": {
+        "inputEstimate": {
+          "samples": 2,
+          "p50": 1631.0,
+          "p95": 1632,
+          "max": 1632
+        },
+        "schemaEstimate": {
+          "samples": 2,
+          "p50": 562.0,
+          "p95": 562,
+          "max": 562
+        },
+        "refused": {
+          "samples": 0
+        }
+      }
+    },
+    "terminals": {
+      "REPLAN_NO_PROGRESS": 1,
+      "final_review": 1
+    },
+    "models": {
+      "qwen4:35b-a3b-nvfp4": {
+        "trials": 1,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 0,
+        "independentPlanChecks": 0,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 8,
+          "p50": 4529.0,
+          "p95": 4886,
+          "max": 4886
+        },
+        "planningCalls": 8,
+        "inputTokens": 11187,
+        "outputTokens": 863,
+        "modelTokens": 12050,
+        "prepared": 3,
+        "inputRefusals": 0,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 0,
+        "invalidSchemas": 0,
+        "repeatedBodies": 0,
+        "corrections": 1,
+        "consultations": 2,
+        "rollbacks": 0,
+        "planningMs": 20543,
+        "executionMs": 0,
+        "reportedCalls": 8,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 1,
+          "p50": 25080332288,
+          "p95": 25080332288,
+          "max": 25080332288
+        },
+        "swapPeakBytes": {
+          "samples": 1,
+          "p50": 2156396544,
+          "p95": 2156396544,
+          "max": 2156396544
+        },
+        "cpuMs": {
+          "samples": 1,
+          "p50": 5421,
+          "p95": 5421,
+          "max": 5421
+        },
+        "input": {
+          "samples": 8,
+          "p50": 4268.5,
+          "p95": 5270,
+          "max": 5270
+        },
+        "schema": {
+          "samples": 8,
+          "p50": 1510.0,
+          "p95": 1629,
+          "max": 1629
+        },
+        "firstTokenMs": {
+          "samples": 8,
+          "p50": 677.0,
+          "p95": 3866,
+          "max": 3866
+        },
+        "phases": {
+          "construction_discovery": {
+            "inputEstimate": {
+              "samples": 3,
+              "p50": 4866,
+              "p95": 5270,
+              "max": 5270
+            },
+            "schemaEstimate": {
+              "samples": 3,
+              "p50": 1619,
+              "p95": 1629,
+              "max": 1629
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 4,
+              "p50": 3953.5,
+              "p95": 4500,
+              "max": 4500
+            },
+            "schemaEstimate": {
+              "samples": 4,
+              "p50": 1505.5,
+              "p95": 1512,
+              "max": 1512
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 1632,
+              "p95": 1632,
+              "max": 1632
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 562,
+              "p95": 562,
+              "max": 562
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "REPLAN_NO_PROGRESS": 1
+        },
+        "digest": "3586b16b4539c00b95fe3314a68008c45077540e0b490edea14495a1c22dcfb0",
+        "outcomes": {
+          "relay-cedar": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 0,
+            "calls": 8
+          }
+        }
+      },
+      "qwen3.6:35b": {
+        "trials": 1,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 1,
+        "finalReview": 1,
+        "compiled": 1,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 1,
+        "independentPlanChecks": 0,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 9,
+          "p50": 1686,
+          "p95": 6397,
+          "max": 6397
+        },
+        "planningCalls": 9,
+        "inputTokens": 11522,
+        "outputTokens": 1138,
+        "modelTokens": 12660,
+        "prepared": 1,
+        "inputRefusals": 0,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 0,
+        "invalidSchemas": 0,
+        "repeatedBodies": 0,
+        "corrections": 0,
+        "consultations": 1,
+        "rollbacks": 0,
+        "planningMs": 20616,
+        "executionMs": 0,
+        "reportedCalls": 9,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 3,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 1,
+          "p50": 23225139200,
+          "p95": 23225139200,
+          "max": 23225139200
+        },
+        "swapPeakBytes": {
+          "samples": 1,
+          "p50": 2156396544,
+          "p95": 2156396544,
+          "max": 2156396544
+        },
+        "cpuMs": {
+          "samples": 1,
+          "p50": 5853,
+          "p95": 5853,
+          "max": 5853
+        },
+        "input": {
+          "samples": 9,
+          "p50": 3867,
+          "p95": 4843,
+          "max": 4843
+        },
+        "schema": {
+          "samples": 9,
+          "p50": 562,
+          "p95": 2133,
+          "max": 2133
+        },
+        "firstTokenMs": {
+          "samples": 9,
+          "p50": 499,
+          "p95": 3218,
+          "max": 3218
+        },
+        "phases": {
+          "construction_discovery": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 4704,
+              "p95": 4704,
+              "max": 4704
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 1721,
+              "p95": 1721,
+              "max": 1721
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 3332.5,
+              "p95": 4843,
+              "max": 4843
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 1200.0,
+              "p95": 2133,
+              "max": 2133
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_global_judge": {
+            "inputEstimate": {
+              "samples": 3,
+              "p50": 3747,
+              "p95": 3919,
+              "max": 3919
+            },
+            "schemaEstimate": {
+              "samples": 3,
+              "p50": 426,
+              "p95": 431,
+              "max": 431
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 3951.0,
+              "p95": 4035,
+              "max": 4035
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 1510.0,
+              "p95": 1512,
+              "max": 1512
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 1630,
+              "p95": 1630,
+              "max": 1630
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 562,
+              "p95": 562,
+              "max": 562
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "final_review": 1
+        },
+        "digest": "0ce5ff81f9ffdf89dd8192ca7b5d34cefd8996a875b3aaaaafaf5c4813569eba",
+        "outcomes": {
+          "relay-cedar": {
+            "planChecks": 0,
+            "ready": 1,
+            "verified": 0,
+            "n": 1,
+            "accepted": 1,
+            "calls": 9
+          }
+        }
+      }
+    }
+  },
+  "typed": {
+    "commit": "764b054bb7b1f20ab8405caea51d212725ce473f",
+    "trials": 2,
+    "profiles": [
+      "off"
+    ],
+    "expanded": [
+      false
+    ],
+    "planGenerated": 0,
+    "finalReview": 0,
+    "compiled": 0,
+    "approved": 0,
+    "executed": 0,
+    "independentlyVerified": 0,
+    "verifiedTasks": 0,
+    "acceptedTasks": 2,
+    "independentPlanChecks": 0,
+    "tokensPerVerifiedTask": null,
+    "schemaBytes": {
+      "samples": 20,
+      "p50": 4550.0,
+      "p95": 9010,
+      "max": 9010
+    },
+    "planningCalls": 20,
+    "inputTokens": 31222,
+    "outputTokens": 1750,
+    "modelTokens": 32972,
+    "prepared": 4,
+    "inputRefusals": 1,
+    "schemaRefusals": 0,
+    "otherRefusals": 0,
+    "truncated": 0,
+    "invalidSchemas": 0,
+    "repeatedBodies": 0,
+    "corrections": 4,
+    "consultations": 0,
+    "rollbacks": 0,
+    "planningMs": 46214,
+    "executionMs": 0,
+    "reportedCalls": 20,
+    "effectivePatches": 1,
+    "acceptedIntentCorrections": 0,
+    "effectiveCorrections": 1,
+    "allRepeatedBodies": 0,
+    "reissuedCalls": 0,
+    "localReviews": 0,
+    "globalReviews": 0,
+    "callsPerVerifiedTask": null,
+    "peakMemoryBytes": {
+      "samples": 2,
+      "p50": 24181948416.0,
+      "p95": 25130221568,
+      "max": 25130221568
+    },
+    "swapPeakBytes": {
+      "samples": 2,
+      "p50": 2148007936.0,
+      "p95": 2148007936,
+      "max": 2148007936
+    },
+    "cpuMs": {
+      "samples": 2,
+      "p50": 6314.5,
+      "p95": 6826,
+      "max": 6826
+    },
+    "input": {
+      "samples": 20,
+      "p50": 3637.5,
+      "p95": 7603,
+      "max": 7709
+    },
+    "schema": {
+      "samples": 20,
+      "p50": 1517.0,
+      "p95": 3004,
+      "max": 3004
+    },
+    "firstTokenMs": {
+      "samples": 20,
+      "p50": 728.0,
+      "p95": 3820,
+      "max": 4527
+    },
+    "phases": {
+      "construction_discovery": {
+        "inputEstimate": {
+          "samples": 4,
+          "p50": 2566.5,
+          "p95": 2711,
+          "max": 2711
+        },
+        "schemaEstimate": {
+          "samples": 4,
+          "p50": 228.0,
+          "p95": 228,
+          "max": 228
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_draft": {
+        "inputEstimate": {
+          "samples": 6,
+          "p50": 4767.0,
+          "p95": 7709,
+          "max": 7709
+        },
+        "schemaEstimate": {
+          "samples": 6,
+          "p50": 2129.5,
+          "p95": 3004,
+          "max": 3004
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_implementation": {
+        "inputEstimate": {
+          "samples": 2,
+          "p50": 4068.5,
+          "p95": 4270,
+          "max": 4270
+        },
+        "schemaEstimate": {
+          "samples": 2,
+          "p50": 1517.0,
+          "p95": 1522,
+          "max": 1522
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_intent": {
+        "inputEstimate": {
+          "samples": 3,
+          "p50": 1765,
+          "p95": 3408,
+          "max": 3408
+        },
+        "schemaEstimate": {
+          "samples": 3,
+          "p50": 619,
+          "p95": 1613,
+          "max": 1613
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_select": {
+        "inputEstimate": {
+          "samples": 1,
+          "p50": 2645,
+          "p95": 2645,
+          "max": 2645
+        },
+        "schemaEstimate": {
+          "samples": 1,
+          "p50": 966,
+          "p95": 966,
+          "max": 966
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "replan": {
+        "inputEstimate": {
+          "samples": 4,
+          "p50": 5955.0,
+          "p95": 7603,
+          "max": 7603
+        },
+        "schemaEstimate": {
+          "samples": 4,
+          "p50": 2233.0,
+          "p95": 2438,
+          "max": 2438
+        },
+        "refused": {
+          "samples": 1,
+          "p50": 10989,
+          "p95": 10989,
+          "max": 10989
+        }
+      }
+    },
+    "terminals": {
+      "TASK_LITERAL_INVALID": 1,
+      "MODEL_INPUT_LIMIT": 1
+    },
+    "models": {
+      "qwen4:35b-a3b-nvfp4": {
+        "trials": 1,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 1,
+        "independentPlanChecks": 0,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 13,
+          "p50": 4837,
+          "p95": 9010,
+          "max": 9010
+        },
+        "planningCalls": 13,
+        "inputTokens": 21554,
+        "outputTokens": 812,
+        "modelTokens": 22366,
+        "prepared": 2,
+        "inputRefusals": 0,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 0,
+        "invalidSchemas": 0,
+        "repeatedBodies": 0,
+        "corrections": 4,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 27367,
+        "executionMs": 0,
+        "reportedCalls": 13,
+        "effectivePatches": 1,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 1,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 1,
+          "p50": 25130221568,
+          "p95": 25130221568,
+          "max": 25130221568
+        },
+        "swapPeakBytes": {
+          "samples": 1,
+          "p50": 2148007936,
+          "p95": 2148007936,
+          "max": 2148007936
+        },
+        "cpuMs": {
+          "samples": 1,
+          "p50": 6826,
+          "p95": 6826,
+          "max": 6826
+        },
+        "input": {
+          "samples": 13,
+          "p50": 4270,
+          "p95": 7709,
+          "max": 7709
+        },
+        "schema": {
+          "samples": 13,
+          "p50": 1613,
+          "p95": 3004,
+          "max": 3004
+        },
+        "firstTokenMs": {
+          "samples": 13,
+          "p50": 819,
+          "p95": 4527,
+          "max": 4527
+        },
+        "phases": {
+          "construction_discovery": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 2566.5,
+              "p95": 2695,
+              "max": 2695
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 228.0,
+              "p95": 228,
+              "max": 228
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 3,
+              "p50": 4899,
+              "p95": 7709,
+              "max": 7709
+            },
+            "schemaEstimate": {
+              "samples": 3,
+              "p50": 2132,
+              "p95": 3004,
+              "max": 3004
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 4270,
+              "p95": 4270,
+              "max": 4270
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 1522,
+              "p95": 1522,
+              "max": 1522
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 2586.5,
+              "p95": 3408,
+              "max": 3408
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 1116.0,
+              "p95": 1613,
+              "max": 1613
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_select": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 2645,
+              "p95": 2645,
+              "max": 2645
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 966,
+              "p95": 966,
+              "max": 966
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "replan": {
+            "inputEstimate": {
+              "samples": 4,
+              "p50": 5955.0,
+              "p95": 7603,
+              "max": 7603
+            },
+            "schemaEstimate": {
+              "samples": 4,
+              "p50": 2233.0,
+              "p95": 2438,
+              "max": 2438
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "TASK_LITERAL_INVALID": 1
+        },
+        "digest": "3586b16b4539c00b95fe3314a68008c45077540e0b490edea14495a1c22dcfb0",
+        "outcomes": {
+          "relay-cedar": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 1,
+            "calls": 13
+          }
+        }
+      },
+      "qwen3.6:35b": {
+        "trials": 1,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 1,
+        "independentPlanChecks": 0,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 7,
+          "p50": 1855,
+          "p95": 9010,
+          "max": 9010
+        },
+        "planningCalls": 7,
+        "inputTokens": 9668,
+        "outputTokens": 938,
+        "modelTokens": 10606,
+        "prepared": 2,
+        "inputRefusals": 1,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 0,
+        "invalidSchemas": 0,
+        "repeatedBodies": 0,
+        "corrections": 0,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 18847,
+        "executionMs": 0,
+        "reportedCalls": 7,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 1,
+          "p50": 23233675264,
+          "p95": 23233675264,
+          "max": 23233675264
+        },
+        "swapPeakBytes": {
+          "samples": 1,
+          "p50": 2148007936,
+          "p95": 2148007936,
+          "max": 2148007936
+        },
+        "cpuMs": {
+          "samples": 1,
+          "p50": 5803,
+          "p95": 5803,
+          "max": 5803
+        },
+        "input": {
+          "samples": 7,
+          "p50": 2852,
+          "p95": 7525,
+          "max": 7525
+        },
+        "schema": {
+          "samples": 7,
+          "p50": 619,
+          "p95": 3004,
+          "max": 3004
+        },
+        "firstTokenMs": {
+          "samples": 7,
+          "p50": 498,
+          "p95": 3820,
+          "max": 3820
+        },
+        "phases": {
+          "construction_discovery": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 2573.5,
+              "p95": 2711,
+              "max": 2711
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 228.0,
+              "p95": 228,
+              "max": 228
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 3,
+              "p50": 4635,
+              "p95": 7525,
+              "max": 7525
+            },
+            "schemaEstimate": {
+              "samples": 3,
+              "p50": 2127,
+              "p95": 3004,
+              "max": 3004
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 3867,
+              "p95": 3867,
+              "max": 3867
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 1512,
+              "p95": 1512,
+              "max": 1512
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 1762,
+              "p95": 1762,
+              "max": 1762
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 619,
+              "p95": 619,
+              "max": 619
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "replan": {
+            "inputEstimate": {
+              "samples": 0
+            },
+            "schemaEstimate": {
+              "samples": 0
+            },
+            "refused": {
+              "samples": 1,
+              "p50": 10989,
+              "p95": 10989,
+              "max": 10989
+            }
+          }
+        },
+        "terminals": {
+          "MODEL_INPUT_LIMIT": 1
+        },
+        "digest": "0ce5ff81f9ffdf89dd8192ca7b5d34cefd8996a875b3aaaaafaf5c4813569eba",
+        "outcomes": {
+          "relay-cedar": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 1,
+            "calls": 7
+          }
+        }
+      }
+    }
+  },
+  "args": {
+    "commit": "65b31da6045e8d71acd309942f2b39204e5bdcd0",
+    "trials": 2,
+    "profiles": [
+      "off"
+    ],
+    "expanded": [
+      false
+    ],
+    "planGenerated": 0,
+    "finalReview": 0,
+    "compiled": 0,
+    "approved": 0,
+    "executed": 0,
+    "independentlyVerified": 0,
+    "verifiedTasks": 0,
+    "acceptedTasks": 5,
+    "independentPlanChecks": 0,
+    "tokensPerVerifiedTask": null,
+    "schemaBytes": {
+      "samples": 21,
+      "p50": 1855,
+      "p95": 8209,
+      "max": 9187
+    },
+    "planningCalls": 21,
+    "inputTokens": 33780,
+    "outputTokens": 9764,
+    "modelTokens": 43544,
+    "prepared": 5,
+    "inputRefusals": 1,
+    "schemaRefusals": 0,
+    "otherRefusals": 0,
+    "truncated": 1,
+    "invalidSchemas": 1,
+    "repeatedBodies": 0,
+    "corrections": 0,
+    "consultations": 0,
+    "rollbacks": 0,
+    "planningMs": 118777,
+    "executionMs": 0,
+    "reportedCalls": 21,
+    "effectivePatches": 0,
+    "acceptedIntentCorrections": 0,
+    "effectiveCorrections": 0,
+    "allRepeatedBodies": 0,
+    "reissuedCalls": 0,
+    "localReviews": 0,
+    "globalReviews": 0,
+    "callsPerVerifiedTask": null,
+    "peakMemoryBytes": {
+      "samples": 2,
+      "p50": 24285265920.0,
+      "p95": 25222463488,
+      "max": 25222463488
+    },
+    "swapPeakBytes": {
+      "samples": 2,
+      "p50": 2135425024.0,
+      "p95": 2139619328,
+      "max": 2139619328
+    },
+    "cpuMs": {
+      "samples": 2,
+      "p50": 7484.5,
+      "p95": 8059,
+      "max": 8059
+    },
+    "input": {
+      "samples": 21,
+      "p50": 3867,
+      "p95": 7124,
+      "max": 7640
+    },
+    "schema": {
+      "samples": 21,
+      "p50": 619,
+      "p95": 2737,
+      "max": 3063
+    },
+    "firstTokenMs": {
+      "samples": 21,
+      "p50": 757,
+      "p95": 3901,
+      "max": 4275
+    },
+    "phases": {
+      "construction_discovery": {
+        "inputEstimate": {
+          "samples": 7,
+          "p50": 2918,
+          "p95": 4993,
+          "max": 4993
+        },
+        "schemaEstimate": {
+          "samples": 7,
+          "p50": 228,
+          "p95": 1624,
+          "max": 1624
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_draft": {
+        "inputEstimate": {
+          "samples": 10,
+          "p50": 4961.0,
+          "p95": 7640,
+          "max": 7640
+        },
+        "schemaEstimate": {
+          "samples": 10,
+          "p50": 2367.5,
+          "p95": 3063,
+          "max": 3063
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_implementation": {
+        "inputEstimate": {
+          "samples": 2,
+          "p50": 3965.0,
+          "p95": 4063,
+          "max": 4063
+        },
+        "schemaEstimate": {
+          "samples": 2,
+          "p50": 1560.0,
+          "p95": 1608,
+          "max": 1608
+        },
+        "refused": {
+          "samples": 1,
+          "p50": 7006,
+          "p95": 7006,
+          "max": 7006
+        }
+      },
+      "construction_intent": {
+        "inputEstimate": {
+          "samples": 2,
+          "p50": 1763.5,
+          "p95": 1765,
+          "max": 1765
+        },
+        "schemaEstimate": {
+          "samples": 2,
+          "p50": 619.0,
+          "p95": 619,
+          "max": 619
+        },
+        "refused": {
+          "samples": 0
+        }
+      }
+    },
+    "terminals": {
+      "MODEL_OUTPUT_LIMIT": 1,
+      "MODEL_INPUT_LIMIT": 1
+    },
+    "models": {
+      "qwen4:35b-a3b-nvfp4": {
+        "trials": 1,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 0,
+        "independentPlanChecks": 0,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 5,
+          "p50": 4843,
+          "p95": 8209,
+          "max": 8209
+        },
+        "planningCalls": 5,
+        "inputTokens": 6566,
+        "outputTokens": 8654,
+        "modelTokens": 15220,
+        "prepared": 0,
+        "inputRefusals": 0,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 1,
+        "invalidSchemas": 1,
+        "repeatedBodies": 0,
+        "corrections": 0,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 92751,
+        "executionMs": 0,
+        "reportedCalls": 5,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 1,
+          "p50": 25222463488,
+          "p95": 25222463488,
+          "max": 25222463488
+        },
+        "swapPeakBytes": {
+          "samples": 1,
+          "p50": 2139619328,
+          "p95": 2139619328,
+          "max": 2139619328
+        },
+        "cpuMs": {
+          "samples": 1,
+          "p50": 6910,
+          "p95": 6910,
+          "max": 6910
+        },
+        "input": {
+          "samples": 5,
+          "p50": 4589,
+          "p95": 5285,
+          "max": 5285
+        },
+        "schema": {
+          "samples": 5,
+          "p50": 1615,
+          "p95": 2737,
+          "max": 2737
+        },
+        "firstTokenMs": {
+          "samples": 5,
+          "p50": 802,
+          "p95": 4275,
+          "max": 4275
+        },
+        "phases": {
+          "construction_discovery": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 4791.0,
+              "p95": 4993,
+              "max": 4993
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 1619.5,
+              "p95": 1624,
+              "max": 1624
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 5285,
+              "p95": 5285,
+              "max": 5285
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 2737,
+              "p95": 2737,
+              "max": 2737
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 4063,
+              "p95": 4063,
+              "max": 4063
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 1608,
+              "p95": 1608,
+              "max": 1608
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 1765,
+              "p95": 1765,
+              "max": 1765
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 619,
+              "p95": 619,
+              "max": 619
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "MODEL_OUTPUT_LIMIT": 1
+        },
+        "digest": "3586b16b4539c00b95fe3314a68008c45077540e0b490edea14495a1c22dcfb0",
+        "outcomes": {
+          "relay-cedar": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 0,
+            "calls": 5
+          }
+        }
+      },
+      "qwen3.6:35b": {
+        "trials": 1,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 5,
+        "independentPlanChecks": 0,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 16,
+          "p50": 1555.0,
+          "p95": 9187,
+          "max": 9187
+        },
+        "planningCalls": 16,
+        "inputTokens": 27214,
+        "outputTokens": 1110,
+        "modelTokens": 28324,
+        "prepared": 5,
+        "inputRefusals": 1,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 0,
+        "invalidSchemas": 0,
+        "repeatedBodies": 0,
+        "corrections": 0,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 26026,
+        "executionMs": 0,
+        "reportedCalls": 16,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 1,
+          "p50": 23348068352,
+          "p95": 23348068352,
+          "max": 23348068352
+        },
+        "swapPeakBytes": {
+          "samples": 1,
+          "p50": 2131230720,
+          "p95": 2131230720,
+          "max": 2131230720
+        },
+        "cpuMs": {
+          "samples": 1,
+          "p50": 8059,
+          "p95": 8059,
+          "max": 8059
+        },
+        "input": {
+          "samples": 16,
+          "p50": 3334.0,
+          "p95": 7640,
+          "max": 7640
+        },
+        "schema": {
+          "samples": 16,
+          "p50": 519.0,
+          "p95": 3063,
+          "max": 3063
+        },
+        "firstTokenMs": {
+          "samples": 16,
+          "p50": 535.0,
+          "p95": 3901,
+          "max": 3901
+        },
+        "phases": {
+          "construction_discovery": {
+            "inputEstimate": {
+              "samples": 5,
+              "p50": 2806,
+              "p95": 2931,
+              "max": 2931
+            },
+            "schemaEstimate": {
+              "samples": 5,
+              "p50": 228,
+              "p95": 228,
+              "max": 228
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 9,
+              "p50": 4637,
+              "p95": 7640,
+              "max": 7640
+            },
+            "schemaEstimate": {
+              "samples": 9,
+              "p50": 2141,
+              "p95": 3063,
+              "max": 3063
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 3867,
+              "p95": 3867,
+              "max": 3867
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 1512,
+              "p95": 1512,
+              "max": 1512
+            },
+            "refused": {
+              "samples": 1,
+              "p50": 7006,
+              "p95": 7006,
+              "max": 7006
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 1762,
+              "p95": 1762,
+              "max": 1762
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 619,
+              "p95": 619,
+              "max": 619
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "MODEL_INPUT_LIMIT": 1
+        },
+        "digest": "0ce5ff81f9ffdf89dd8192ca7b5d34cefd8996a875b3aaaaafaf5c4813569eba",
+        "outcomes": {
+          "relay-cedar": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 5,
+            "calls": 16
+          }
+        }
+      }
+    }
+  },
+  "holdouts": {
+    "commit": "e24eb9a3e502c726502946fa32b444df240308ce",
+    "trials": 16,
+    "profiles": [
+      "off"
+    ],
+    "expanded": [
+      false
+    ],
+    "planGenerated": 4,
+    "finalReview": 4,
+    "compiled": 4,
+    "approved": 0,
+    "executed": 0,
+    "independentlyVerified": 0,
+    "verifiedTasks": 0,
+    "acceptedTasks": 24,
+    "independentPlanChecks": 3,
+    "tokensPerVerifiedTask": null,
+    "schemaBytes": {
+      "samples": 129,
+      "p50": 4536,
+      "p95": 13042,
+      "max": 16735
+    },
+    "planningCalls": 129,
+    "inputTokens": 180150,
+    "outputTokens": 29223,
+    "modelTokens": 209373,
+    "prepared": 25,
+    "inputRefusals": 5,
+    "schemaRefusals": 0,
+    "otherRefusals": 0,
+    "truncated": 2,
+    "invalidSchemas": 2,
+    "repeatedBodies": 0,
+    "corrections": 10,
+    "consultations": 20,
+    "rollbacks": 0,
+    "planningMs": 430299,
+    "executionMs": 0,
+    "reportedCalls": 129,
+    "effectivePatches": 0,
+    "acceptedIntentCorrections": 0,
+    "effectiveCorrections": 0,
+    "allRepeatedBodies": 0,
+    "reissuedCalls": 0,
+    "localReviews": 0,
+    "globalReviews": 6,
+    "callsPerVerifiedTask": null,
+    "peakMemoryBytes": {
+      "samples": 16,
+      "p50": 24214044672.0,
+      "p95": 25439174656,
+      "max": 25439174656
+    },
+    "swapPeakBytes": {
+      "samples": 16,
+      "p50": 2114453504.0,
+      "p95": 2114453504,
+      "max": 2114453504
+    },
+    "cpuMs": {
+      "samples": 16,
+      "p50": 6223.0,
+      "p95": 8928,
+      "max": 8928
+    },
+    "input": {
+      "samples": 129,
+      "p50": 4181,
+      "p95": 7453,
+      "max": 7995
+    },
+    "schema": {
+      "samples": 129,
+      "p50": 1512,
+      "p95": 4348,
+      "max": 5579
+    },
+    "firstTokenMs": {
+      "samples": 129,
+      "p50": 572,
+      "p95": 3429,
+      "max": 4510
+    },
+    "phases": {
+      "construction_discovery": {
+        "inputEstimate": {
+          "samples": 29,
+          "p50": 4569,
+          "p95": 5527,
+          "max": 5831
+        },
+        "schemaEstimate": {
+          "samples": 29,
+          "p50": 1439,
+          "p95": 1721,
+          "max": 1729
+        },
+        "refused": {
+          "samples": 1,
+          "p50": 6707,
+          "p95": 6707,
+          "max": 6707
+        }
+      },
+      "construction_draft": {
+        "inputEstimate": {
+          "samples": 46,
+          "p50": 5283.5,
+          "p95": 7906,
+          "max": 7995
+        },
+        "schemaEstimate": {
+          "samples": 46,
+          "p50": 2142.0,
+          "p95": 4432,
+          "max": 5579
+        },
+        "refused": {
+          "samples": 2,
+          "p50": 8195.5,
+          "p95": 8203,
+          "max": 8203
+        }
+      },
+      "construction_global_judge": {
+        "inputEstimate": {
+          "samples": 6,
+          "p50": 3524.0,
+          "p95": 4007,
+          "max": 4007
+        },
+        "schemaEstimate": {
+          "samples": 6,
+          "p50": 449.0,
+          "p95": 459,
+          "max": 459
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_implementation": {
+        "inputEstimate": {
+          "samples": 32,
+          "p50": 4067.0,
+          "p95": 5103,
+          "max": 5449
+        },
+        "schemaEstimate": {
+          "samples": 32,
+          "p50": 1512.0,
+          "p95": 1649,
+          "max": 1993
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_intent": {
+        "inputEstimate": {
+          "samples": 16,
+          "p50": 1803.5,
+          "p95": 1853,
+          "max": 1853
+        },
+        "schemaEstimate": {
+          "samples": 16,
+          "p50": 618.5,
+          "p95": 619,
+          "max": 619
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "replan": {
+        "inputEstimate": {
+          "samples": 0
+        },
+        "schemaEstimate": {
+          "samples": 0
+        },
+        "refused": {
+          "samples": 2,
+          "p50": 9231.0,
+          "p95": 9531,
+          "max": 9531
+        }
+      }
+    },
+    "terminals": {
+      "REPLAN_NO_PROGRESS": 5,
+      "MODEL_OUTPUT_LIMIT": 2,
+      "final_review": 4,
+      "CONSTRUCTION_EVIDENCE_LIMIT": 1,
+      "CONSTRUCTION_CONTRACT_LIMIT": 1,
+      "MODEL_INPUT_LIMIT": 3
+    },
+    "models": {
+      "qwen4:35b-a3b-nvfp4": {
+        "trials": 8,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 7,
+        "independentPlanChecks": 0,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 83,
+          "p50": 4871,
+          "p95": 13096,
+          "max": 16735
+        },
+        "planningCalls": 83,
+        "inputTokens": 123643,
+        "outputTokens": 16672,
+        "modelTokens": 140315,
+        "prepared": 18,
+        "inputRefusals": 2,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 1,
+        "invalidSchemas": 1,
+        "repeatedBodies": 0,
+        "corrections": 10,
+        "consultations": 20,
+        "rollbacks": 0,
+        "planningMs": 287414,
+        "executionMs": 0,
+        "reportedCalls": 83,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 1,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 8,
+          "p50": 25303580672.0,
+          "p95": 25439174656,
+          "max": 25439174656
+        },
+        "swapPeakBytes": {
+          "samples": 8,
+          "p50": 2114453504.0,
+          "p95": 2114453504,
+          "max": 2114453504
+        },
+        "cpuMs": {
+          "samples": 8,
+          "p50": 7015.0,
+          "p95": 8928,
+          "max": 8928
+        },
+        "input": {
+          "samples": 83,
+          "p50": 4635,
+          "p95": 7685,
+          "max": 7995
+        },
+        "schema": {
+          "samples": 83,
+          "p50": 1624,
+          "p95": 4366,
+          "max": 5579
+        },
+        "firstTokenMs": {
+          "samples": 83,
+          "p50": 637,
+          "p95": 1404,
+          "max": 4510
+        },
+        "phases": {
+          "construction_discovery": {
+            "inputEstimate": {
+              "samples": 21,
+              "p50": 4993,
+              "p95": 5527,
+              "max": 5831
+            },
+            "schemaEstimate": {
+              "samples": 21,
+              "p50": 1608,
+              "p95": 1721,
+              "max": 1729
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 28,
+              "p50": 6900.5,
+              "p95": 7935,
+              "max": 7995
+            },
+            "schemaEstimate": {
+              "samples": 28,
+              "p50": 4032.5,
+              "p95": 4457,
+              "max": 5579
+            },
+            "refused": {
+              "samples": 1,
+              "p50": 8203,
+              "p95": 8203,
+              "max": 8203
+            }
+          },
+          "construction_global_judge": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 3564,
+              "p95": 3564,
+              "max": 3564
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 431,
+              "p95": 431,
+              "max": 431
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 25,
+              "p50": 4181,
+              "p95": 5103,
+              "max": 5449
+            },
+            "schemaEstimate": {
+              "samples": 25,
+              "p50": 1512,
+              "p95": 1649,
+              "max": 1649
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 8,
+              "p50": 1804.5,
+              "p95": 1853,
+              "max": 1853
+            },
+            "schemaEstimate": {
+              "samples": 8,
+              "p50": 618.5,
+              "p95": 619,
+              "max": 619
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "replan": {
+            "inputEstimate": {
+              "samples": 0
+            },
+            "schemaEstimate": {
+              "samples": 0
+            },
+            "refused": {
+              "samples": 1,
+              "p50": 8931,
+              "p95": 8931,
+              "max": 8931
+            }
+          }
+        },
+        "terminals": {
+          "REPLAN_NO_PROGRESS": 5,
+          "MODEL_OUTPUT_LIMIT": 1,
+          "CONSTRUCTION_EVIDENCE_LIMIT": 1,
+          "MODEL_INPUT_LIMIT": 1
+        },
+        "digest": "3586b16b4539c00b95fe3314a68008c45077540e0b490edea14495a1c22dcfb0",
+        "outcomes": {
+          "text-copper": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 2,
+            "accepted": 6,
+            "calls": 14
+          },
+          "relay-cedar": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 2,
+            "accepted": 0,
+            "calls": 26
+          },
+          "relay-slate": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 2,
+            "accepted": 1,
+            "calls": 21
+          },
+          "relay-amber": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 2,
+            "accepted": 0,
+            "calls": 22
+          }
+        }
+      },
+      "qwen3.6:35b": {
+        "trials": 8,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 4,
+        "finalReview": 4,
+        "compiled": 4,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 17,
+        "independentPlanChecks": 3,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 46,
+          "p50": 1806.5,
+          "p95": 7825,
+          "max": 11395
+        },
+        "planningCalls": 46,
+        "inputTokens": 56507,
+        "outputTokens": 12551,
+        "modelTokens": 69058,
+        "prepared": 7,
+        "inputRefusals": 3,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 1,
+        "invalidSchemas": 1,
+        "repeatedBodies": 0,
+        "corrections": 0,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 142885,
+        "executionMs": 0,
+        "reportedCalls": 46,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 5,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 8,
+          "p50": 23196327936.0,
+          "p95": 23325949952,
+          "max": 23325949952
+        },
+        "swapPeakBytes": {
+          "samples": 8,
+          "p50": 2114453504.0,
+          "p95": 2114453504,
+          "max": 2114453504
+        },
+        "cpuMs": {
+          "samples": 8,
+          "p50": 5219.0,
+          "p95": 6095,
+          "max": 6095
+        },
+        "input": {
+          "samples": 46,
+          "p50": 2928.5,
+          "p95": 7172,
+          "max": 7859
+        },
+        "schema": {
+          "samples": 46,
+          "p50": 602.5,
+          "p95": 2609,
+          "max": 3799
+        },
+        "firstTokenMs": {
+          "samples": 46,
+          "p50": 477.0,
+          "p95": 3429,
+          "max": 3934
+        },
+        "phases": {
+          "construction_discovery": {
+            "inputEstimate": {
+              "samples": 8,
+              "p50": 2514.0,
+              "p95": 4569,
+              "max": 4569
+            },
+            "schemaEstimate": {
+              "samples": 8,
+              "p50": 228.5,
+              "p95": 1614,
+              "max": 1614
+            },
+            "refused": {
+              "samples": 1,
+              "p50": 6707,
+              "p95": 6707,
+              "max": 6707
+            }
+          },
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 18,
+              "p50": 4052.5,
+              "p95": 7859,
+              "max": 7859
+            },
+            "schemaEstimate": {
+              "samples": 18,
+              "p50": 1360.5,
+              "p95": 3799,
+              "max": 3799
+            },
+            "refused": {
+              "samples": 1,
+              "p50": 8188,
+              "p95": 8188,
+              "max": 8188
+            }
+          },
+          "construction_global_judge": {
+            "inputEstimate": {
+              "samples": 5,
+              "p50": 3484,
+              "p95": 4007,
+              "max": 4007
+            },
+            "schemaEstimate": {
+              "samples": 5,
+              "p50": 449,
+              "p95": 459,
+              "max": 459
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 7,
+              "p50": 3909,
+              "p95": 5095,
+              "max": 5095
+            },
+            "schemaEstimate": {
+              "samples": 7,
+              "p50": 1512,
+              "p95": 1993,
+              "max": 1993
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 8,
+              "p50": 1802.5,
+              "p95": 1850,
+              "max": 1850
+            },
+            "schemaEstimate": {
+              "samples": 8,
+              "p50": 618.5,
+              "p95": 619,
+              "max": 619
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "replan": {
+            "inputEstimate": {
+              "samples": 0
+            },
+            "schemaEstimate": {
+              "samples": 0
+            },
+            "refused": {
+              "samples": 1,
+              "p50": 9531,
+              "p95": 9531,
+              "max": 9531
+            }
+          }
+        },
+        "terminals": {
+          "final_review": 4,
+          "MODEL_OUTPUT_LIMIT": 1,
+          "CONSTRUCTION_CONTRACT_LIMIT": 1,
+          "MODEL_INPUT_LIMIT": 2
+        },
+        "digest": "0ce5ff81f9ffdf89dd8192ca7b5d34cefd8996a875b3aaaaafaf5c4813569eba",
+        "outcomes": {
+          "text-copper": {
+            "planChecks": 2,
+            "ready": 2,
+            "verified": 0,
+            "n": 2,
+            "accepted": 10,
+            "calls": 6
+          },
+          "relay-cedar": {
+            "planChecks": 0,
+            "ready": 1,
+            "verified": 0,
+            "n": 2,
+            "accepted": 1,
+            "calls": 10
+          },
+          "relay-slate": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 2,
+            "accepted": 3,
+            "calls": 15
+          },
+          "relay-amber": {
+            "planChecks": 1,
+            "ready": 1,
+            "verified": 0,
+            "n": 2,
+            "accepted": 3,
+            "calls": 15
+          }
+        }
+      }
+    }
+  },
+  "transfer": {
+    "commit": "92dff0759180e0fe9b4559fe7788ec6496c0e2de",
+    "trials": 12,
+    "profiles": [
+      "off"
+    ],
+    "expanded": [
+      false
+    ],
+    "planGenerated": 1,
+    "finalReview": 1,
+    "compiled": 1,
+    "approved": 0,
+    "executed": 0,
+    "independentlyVerified": 0,
+    "verifiedTasks": 0,
+    "acceptedTasks": 13,
+    "independentPlanChecks": 0,
+    "tokensPerVerifiedTask": null,
+    "schemaBytes": {
+      "samples": 91,
+      "p50": 3681,
+      "p95": 13157,
+      "max": 14195
+    },
+    "planningCalls": 91,
+    "inputTokens": 130113,
+    "outputTokens": 45551,
+    "modelTokens": 175664,
+    "prepared": 23,
+    "inputRefusals": 7,
+    "schemaRefusals": 0,
+    "otherRefusals": 0,
+    "truncated": 4,
+    "invalidSchemas": 4,
+    "repeatedBodies": 0,
+    "corrections": 5,
+    "consultations": 12,
+    "rollbacks": 0,
+    "planningMs": 494742,
+    "executionMs": 0,
+    "reportedCalls": 91,
+    "effectivePatches": 0,
+    "acceptedIntentCorrections": 0,
+    "effectiveCorrections": 0,
+    "allRepeatedBodies": 0,
+    "reissuedCalls": 0,
+    "localReviews": 0,
+    "globalReviews": 3,
+    "callsPerVerifiedTask": null,
+    "peakMemoryBytes": {
+      "samples": 12,
+      "p50": 24328740864.0,
+      "p95": 25427279872,
+      "max": 25427279872
+    },
+    "swapPeakBytes": {
+      "samples": 12,
+      "p50": 2097676288.0,
+      "p95": 2097676288,
+      "max": 2097676288
+    },
+    "cpuMs": {
+      "samples": 12,
+      "p50": 5967.0,
+      "p95": 11498,
+      "max": 11498
+    },
+    "input": {
+      "samples": 91,
+      "p50": 3858,
+      "p95": 7959,
+      "max": 7996
+    },
+    "schema": {
+      "samples": 91,
+      "p50": 1227,
+      "p95": 4386,
+      "max": 4732
+    },
+    "firstTokenMs": {
+      "samples": 91,
+      "p50": 542,
+      "p95": 3535,
+      "max": 4249
+    },
+    "phases": {
+      "construction_discovery": {
+        "inputEstimate": {
+          "samples": 15,
+          "p50": 2516,
+          "p95": 2942,
+          "max": 2942
+        },
+        "schemaEstimate": {
+          "samples": 15,
+          "p50": 228,
+          "p95": 229,
+          "max": 229
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_draft": {
+        "inputEstimate": {
+          "samples": 42,
+          "p50": 5765.5,
+          "p95": 7964,
+          "max": 7996
+        },
+        "schemaEstimate": {
+          "samples": 42,
+          "p50": 2142.0,
+          "p95": 4390,
+          "max": 4732
+        },
+        "refused": {
+          "samples": 2,
+          "p50": 8324.5,
+          "p95": 8349,
+          "max": 8349
+        }
+      },
+      "construction_global_judge": {
+        "inputEstimate": {
+          "samples": 3,
+          "p50": 3463,
+          "p95": 3564,
+          "max": 3564
+        },
+        "schemaEstimate": {
+          "samples": 3,
+          "p50": 431,
+          "p95": 431,
+          "max": 431
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_implementation": {
+        "inputEstimate": {
+          "samples": 16,
+          "p50": 3885.0,
+          "p95": 5990,
+          "max": 5990
+        },
+        "schemaEstimate": {
+          "samples": 16,
+          "p50": 1512.0,
+          "p95": 2008,
+          "max": 2008
+        },
+        "refused": {
+          "samples": 1,
+          "p50": 8675,
+          "p95": 8675,
+          "max": 8675
+        }
+      },
+      "construction_intent": {
+        "inputEstimate": {
+          "samples": 12,
+          "p50": 1785.5,
+          "p95": 1841,
+          "max": 1841
+        },
+        "schemaEstimate": {
+          "samples": 12,
+          "p50": 618.0,
+          "p95": 619,
+          "max": 619
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "replan": {
+        "inputEstimate": {
+          "samples": 3,
+          "p50": 6597,
+          "p95": 6600,
+          "max": 6600
+        },
+        "schemaEstimate": {
+          "samples": 3,
+          "p50": 4386,
+          "p95": 4386,
+          "max": 4386
+        },
+        "refused": {
+          "samples": 4,
+          "p50": 8489.5,
+          "p95": 9723,
+          "max": 9723
+        }
+      }
+    },
+    "terminals": {
+      "final_review": 1,
+      "MODEL_OUTPUT_LIMIT": 4,
+      "MODEL_INPUT_LIMIT": 7
+    },
+    "models": {
+      "qwen4:35b-a3b-nvfp4": {
+        "trials": 6,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 1,
+        "finalReview": 1,
+        "compiled": 1,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 6,
+        "independentPlanChecks": 0,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 44,
+          "p50": 4536.0,
+          "p95": 13141,
+          "max": 13169
+        },
+        "planningCalls": 44,
+        "inputTokens": 63590,
+        "outputTokens": 11354,
+        "modelTokens": 74944,
+        "prepared": 12,
+        "inputRefusals": 4,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 1,
+        "invalidSchemas": 1,
+        "repeatedBodies": 0,
+        "corrections": 0,
+        "consultations": 12,
+        "rollbacks": 0,
+        "planningMs": 187722,
+        "executionMs": 0,
+        "reportedCalls": 44,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 3,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 6,
+          "p50": 25217187840.0,
+          "p95": 25427279872,
+          "max": 25427279872
+        },
+        "swapPeakBytes": {
+          "samples": 6,
+          "p50": 2097676288.0,
+          "p95": 2097676288,
+          "max": 2097676288
+        },
+        "cpuMs": {
+          "samples": 6,
+          "p50": 5384.5,
+          "p95": 8245,
+          "max": 8245
+        },
+        "input": {
+          "samples": 44,
+          "p50": 3886.0,
+          "p95": 7961,
+          "max": 7981
+        },
+        "schema": {
+          "samples": 44,
+          "p50": 1512.0,
+          "p95": 4381,
+          "max": 4390
+        },
+        "firstTokenMs": {
+          "samples": 44,
+          "p50": 624.0,
+          "p95": 3710,
+          "max": 4249
+        },
+        "phases": {
+          "construction_discovery": {
+            "inputEstimate": {
+              "samples": 5,
+              "p50": 2516,
+              "p95": 2617,
+              "max": 2617
+            },
+            "schemaEstimate": {
+              "samples": 5,
+              "p50": 228,
+              "p95": 229,
+              "max": 229
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 22,
+              "p50": 6253.0,
+              "p95": 7964,
+              "max": 7981
+            },
+            "schemaEstimate": {
+              "samples": 22,
+              "p50": 2794.5,
+              "p95": 4383,
+              "max": 4390
+            },
+            "refused": {
+              "samples": 2,
+              "p50": 8324.5,
+              "p95": 8349,
+              "max": 8349
+            }
+          },
+          "construction_global_judge": {
+            "inputEstimate": {
+              "samples": 3,
+              "p50": 3463,
+              "p95": 3564,
+              "max": 3564
+            },
+            "schemaEstimate": {
+              "samples": 3,
+              "p50": 431,
+              "p95": 431,
+              "max": 431
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 8,
+              "p50": 3911.0,
+              "p95": 5855,
+              "max": 5855
+            },
+            "schemaEstimate": {
+              "samples": 8,
+              "p50": 1512.0,
+              "p95": 2008,
+              "max": 2008
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 6,
+              "p50": 1787.0,
+              "p95": 1841,
+              "max": 1841
+            },
+            "schemaEstimate": {
+              "samples": 6,
+              "p50": 618.0,
+              "p95": 619,
+              "max": 619
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "replan": {
+            "inputEstimate": {
+              "samples": 0
+            },
+            "schemaEstimate": {
+              "samples": 0
+            },
+            "refused": {
+              "samples": 2,
+              "p50": 8186.0,
+              "p95": 8221,
+              "max": 8221
+            }
+          }
+        },
+        "terminals": {
+          "final_review": 1,
+          "MODEL_OUTPUT_LIMIT": 1,
+          "MODEL_INPUT_LIMIT": 4
+        },
+        "digest": "3586b16b4539c00b95fe3314a68008c45077540e0b490edea14495a1c22dcfb0",
+        "outcomes": {
+          "text-copper": {
+            "planChecks": 0,
+            "ready": 1,
+            "verified": 0,
+            "n": 2,
+            "accepted": 1,
+            "calls": 8
+          },
+          "relay-slate": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 2,
+            "accepted": 2,
+            "calls": 15
+          },
+          "relay-amber": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 2,
+            "accepted": 3,
+            "calls": 21
+          }
+        }
+      },
+      "qwen3.6:35b": {
+        "trials": 6,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 7,
+        "independentPlanChecks": 0,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 47,
+          "p50": 3479,
+          "p95": 13157,
+          "max": 14195
+        },
+        "planningCalls": 47,
+        "inputTokens": 66523,
+        "outputTokens": 34197,
+        "modelTokens": 100720,
+        "prepared": 11,
+        "inputRefusals": 3,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 3,
+        "invalidSchemas": 3,
+        "repeatedBodies": 0,
+        "corrections": 5,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 307020,
+        "executionMs": 0,
+        "reportedCalls": 47,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 6,
+          "p50": 23348248576.0,
+          "p95": 23566483456,
+          "max": 23566483456
+        },
+        "swapPeakBytes": {
+          "samples": 6,
+          "p50": 2097676288.0,
+          "p95": 2097676288,
+          "max": 2097676288
+        },
+        "cpuMs": {
+          "samples": 6,
+          "p50": 7118.0,
+          "p95": 11498,
+          "max": 11498
+        },
+        "input": {
+          "samples": 47,
+          "p50": 3441,
+          "p95": 7716,
+          "max": 7996
+        },
+        "schema": {
+          "samples": 47,
+          "p50": 1160,
+          "p95": 4386,
+          "max": 4732
+        },
+        "firstTokenMs": {
+          "samples": 47,
+          "p50": 490,
+          "p95": 3236,
+          "max": 3640
+        },
+        "phases": {
+          "construction_discovery": {
+            "inputEstimate": {
+              "samples": 10,
+              "p50": 2706.5,
+              "p95": 2942,
+              "max": 2942
+            },
+            "schemaEstimate": {
+              "samples": 10,
+              "p50": 228.0,
+              "p95": 229,
+              "max": 229
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 20,
+              "p50": 4810.0,
+              "p95": 7931,
+              "max": 7996
+            },
+            "schemaEstimate": {
+              "samples": 20,
+              "p50": 2134.0,
+              "p95": 4390,
+              "max": 4732
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 8,
+              "p50": 3858.0,
+              "p95": 5990,
+              "max": 5990
+            },
+            "schemaEstimate": {
+              "samples": 8,
+              "p50": 1512.0,
+              "p95": 1995,
+              "max": 1995
+            },
+            "refused": {
+              "samples": 1,
+              "p50": 8675,
+              "p95": 8675,
+              "max": 8675
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 6,
+              "p50": 1784.0,
+              "p95": 1839,
+              "max": 1839
+            },
+            "schemaEstimate": {
+              "samples": 6,
+              "p50": 618.0,
+              "p95": 619,
+              "max": 619
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "replan": {
+            "inputEstimate": {
+              "samples": 3,
+              "p50": 6597,
+              "p95": 6600,
+              "max": 6600
+            },
+            "schemaEstimate": {
+              "samples": 3,
+              "p50": 4386,
+              "p95": 4386,
+              "max": 4386
+            },
+            "refused": {
+              "samples": 2,
+              "p50": 9240.5,
+              "p95": 9723,
+              "max": 9723
+            }
+          }
+        },
+        "terminals": {
+          "MODEL_INPUT_LIMIT": 3,
+          "MODEL_OUTPUT_LIMIT": 3
+        },
+        "digest": "0ce5ff81f9ffdf89dd8192ca7b5d34cefd8996a875b3aaaaafaf5c4813569eba",
+        "outcomes": {
+          "text-copper": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 2,
+            "accepted": 0,
+            "calls": 10
+          },
+          "relay-slate": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 2,
+            "accepted": 2,
+            "calls": 14
+          },
+          "relay-amber": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 2,
+            "accepted": 5,
+            "calls": 23
+          }
+        }
+      }
+    }
+  },
+  "focused": {
+    "commit": "cdbcc17fd245a0298d5f91e1d2d881c0f36c33af",
+    "trials": 6,
+    "profiles": [
+      "off"
+    ],
+    "expanded": [
+      false
+    ],
+    "planGenerated": 2,
+    "finalReview": 2,
+    "compiled": 2,
+    "approved": 0,
+    "executed": 0,
+    "independentlyVerified": 0,
+    "verifiedTasks": 0,
+    "acceptedTasks": 11,
+    "independentPlanChecks": 2,
+    "tokensPerVerifiedTask": null,
+    "schemaBytes": {
+      "samples": 44,
+      "p50": 1776.0,
+      "p95": 7852,
+      "max": 16850
+    },
+    "planningCalls": 44,
+    "inputTokens": 58619,
+    "outputTokens": 20987,
+    "modelTokens": 79606,
+    "prepared": 8,
+    "inputRefusals": 2,
+    "schemaRefusals": 0,
+    "otherRefusals": 0,
+    "truncated": 2,
+    "invalidSchemas": 2,
+    "repeatedBodies": 0,
+    "corrections": 2,
+    "consultations": 0,
+    "rollbacks": 0,
+    "planningMs": 273605,
+    "executionMs": 0,
+    "reportedCalls": 44,
+    "effectivePatches": 0,
+    "acceptedIntentCorrections": 0,
+    "effectiveCorrections": 0,
+    "allRepeatedBodies": 0,
+    "reissuedCalls": 0,
+    "localReviews": 0,
+    "globalReviews": 3,
+    "callsPerVerifiedTask": null,
+    "peakMemoryBytes": {
+      "samples": 6,
+      "p50": 24310497280.0,
+      "p95": 25230983168,
+      "max": 25230983168
+    },
+    "swapPeakBytes": {
+      "samples": 6,
+      "p50": 2097676288.0,
+      "p95": 2097676288,
+      "max": 2097676288
+    },
+    "cpuMs": {
+      "samples": 6,
+      "p50": 6190.5,
+      "p95": 14625,
+      "max": 14625
+    },
+    "input": {
+      "samples": 44,
+      "p50": 3407.5,
+      "p95": 7656,
+      "max": 7858
+    },
+    "schema": {
+      "samples": 44,
+      "p50": 592.0,
+      "p95": 2618,
+      "max": 5617
+    },
+    "firstTokenMs": {
+      "samples": 44,
+      "p50": 638.5,
+      "p95": 3826,
+      "max": 4356
+    },
+    "phases": {
+      "construction_discovery": {
+        "inputEstimate": {
+          "samples": 10,
+          "p50": 2691.0,
+          "p95": 5898,
+          "max": 5898
+        },
+        "schemaEstimate": {
+          "samples": 10,
+          "p50": 229.0,
+          "p95": 1637,
+          "max": 1637
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_draft": {
+        "inputEstimate": {
+          "samples": 15,
+          "p50": 4598,
+          "p95": 7679,
+          "max": 7679
+        },
+        "schemaEstimate": {
+          "samples": 15,
+          "p50": 2134,
+          "p95": 5617,
+          "max": 5617
+        },
+        "refused": {
+          "samples": 1,
+          "p50": 8459,
+          "p95": 8459,
+          "max": 8459
+        }
+      },
+      "construction_global_judge": {
+        "inputEstimate": {
+          "samples": 3,
+          "p50": 3463,
+          "p95": 4010,
+          "max": 4010
+        },
+        "schemaEstimate": {
+          "samples": 3,
+          "p50": 449,
+          "p95": 459,
+          "max": 459
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_implementation": {
+        "inputEstimate": {
+          "samples": 7,
+          "p50": 3909,
+          "p95": 5179,
+          "max": 5179
+        },
+        "schemaEstimate": {
+          "samples": 7,
+          "p50": 1512,
+          "p95": 1998,
+          "max": 1998
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_intent": {
+        "inputEstimate": {
+          "samples": 7,
+          "p50": 1757,
+          "p95": 3353,
+          "max": 3353
+        },
+        "schemaEstimate": {
+          "samples": 7,
+          "p50": 592,
+          "p95": 1613,
+          "max": 1613
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_select": {
+        "inputEstimate": {
+          "samples": 1,
+          "p50": 2862,
+          "p95": 2862,
+          "max": 2862
+        },
+        "schemaEstimate": {
+          "samples": 1,
+          "p50": 990,
+          "p95": 990,
+          "max": 990
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "replan": {
+        "inputEstimate": {
+          "samples": 1,
+          "p50": 7858,
+          "p95": 7858,
+          "max": 7858
+        },
+        "schemaEstimate": {
+          "samples": 1,
+          "p50": 5613,
+          "p95": 5613,
+          "max": 5613
+        },
+        "refused": {
+          "samples": 1,
+          "p50": 8197,
+          "p95": 8197,
+          "max": 8197
+        }
+      }
+    },
+    "terminals": {
+      "MODEL_OUTPUT_LIMIT": 2,
+      "final_review": 2,
+      "CONSTRUCTION_CONTRACT_LIMIT": 1,
+      "MODEL_INPUT_LIMIT": 1
+    },
+    "models": {
+      "qwen4:35b-a3b-nvfp4": {
+        "trials": 3,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 1,
+        "finalReview": 1,
+        "compiled": 1,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 3,
+        "independentPlanChecks": 1,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 25,
+          "p50": 3831,
+          "p95": 16838,
+          "max": 16850
+        },
+        "planningCalls": 25,
+        "inputTokens": 33881,
+        "outputTokens": 11292,
+        "modelTokens": 45173,
+        "prepared": 4,
+        "inputRefusals": 1,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 1,
+        "invalidSchemas": 1,
+        "repeatedBodies": 0,
+        "corrections": 2,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 171544,
+        "executionMs": 0,
+        "reportedCalls": 25,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 2,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 3,
+          "p50": 25162989568,
+          "p95": 25230983168,
+          "max": 25230983168
+        },
+        "swapPeakBytes": {
+          "samples": 3,
+          "p50": 2097676288,
+          "p95": 2097676288,
+          "max": 2097676288
+        },
+        "cpuMs": {
+          "samples": 3,
+          "p50": 7257,
+          "p95": 14625,
+          "max": 14625
+        },
+        "input": {
+          "samples": 25,
+          "p50": 3861,
+          "p95": 7656,
+          "max": 7858
+        },
+        "schema": {
+          "samples": 25,
+          "p50": 1277,
+          "p95": 5613,
+          "max": 5617
+        },
+        "firstTokenMs": {
+          "samples": 25,
+          "p50": 681,
+          "p95": 4355,
+          "max": 4356
+        },
+        "phases": {
+          "construction_discovery": {
+            "inputEstimate": {
+              "samples": 6,
+              "p50": 3674.0,
+              "p95": 5898,
+              "max": 5898
+            },
+            "schemaEstimate": {
+              "samples": 6,
+              "p50": 923.5,
+              "p95": 1637,
+              "max": 1637
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 7,
+              "p50": 4598,
+              "p95": 7656,
+              "max": 7656
+            },
+            "schemaEstimate": {
+              "samples": 7,
+              "p50": 2134,
+              "p95": 5617,
+              "max": 5617
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_global_judge": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 3736.5,
+              "p95": 4010,
+              "max": 4010
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 440.0,
+              "p95": 449,
+              "max": 449
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 4,
+              "p50": 3890.5,
+              "p95": 3980,
+              "max": 3980
+            },
+            "schemaEstimate": {
+              "samples": 4,
+              "p50": 1394.5,
+              "p95": 1512,
+              "max": 1512
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 4,
+              "p50": 1784.0,
+              "p95": 3353,
+              "max": 3353
+            },
+            "schemaEstimate": {
+              "samples": 4,
+              "p50": 592.0,
+              "p95": 1613,
+              "max": 1613
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_select": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 2862,
+              "p95": 2862,
+              "max": 2862
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 990,
+              "p95": 990,
+              "max": 990
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "replan": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 7858,
+              "p95": 7858,
+              "max": 7858
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 5613,
+              "p95": 5613,
+              "max": 5613
+            },
+            "refused": {
+              "samples": 1,
+              "p50": 8197,
+              "p95": 8197,
+              "max": 8197
+            }
+          }
+        },
+        "terminals": {
+          "MODEL_OUTPUT_LIMIT": 1,
+          "final_review": 1,
+          "MODEL_INPUT_LIMIT": 1
+        },
+        "digest": "3586b16b4539c00b95fe3314a68008c45077540e0b490edea14495a1c22dcfb0",
+        "outcomes": {
+          "text-copper": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 0,
+            "calls": 7
+          },
+          "relay-slate": {
+            "planChecks": 1,
+            "ready": 1,
+            "verified": 0,
+            "n": 1,
+            "accepted": 2,
+            "calls": 12
+          },
+          "relay-amber": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 1,
+            "calls": 6
+          }
+        }
+      },
+      "qwen3.6:35b": {
+        "trials": 3,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 1,
+        "finalReview": 1,
+        "compiled": 1,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 8,
+        "independentPlanChecks": 1,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 19,
+          "p50": 1759,
+          "p95": 7852,
+          "max": 7852
+        },
+        "planningCalls": 19,
+        "inputTokens": 24738,
+        "outputTokens": 9695,
+        "modelTokens": 34433,
+        "prepared": 4,
+        "inputRefusals": 1,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 1,
+        "invalidSchemas": 1,
+        "repeatedBodies": 0,
+        "corrections": 0,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 102061,
+        "executionMs": 0,
+        "reportedCalls": 19,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 1,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 3,
+          "p50": 23362977792,
+          "p95": 23556276224,
+          "max": 23556276224
+        },
+        "swapPeakBytes": {
+          "samples": 3,
+          "p50": 2097676288,
+          "p95": 2097676288,
+          "max": 2097676288
+        },
+        "cpuMs": {
+          "samples": 3,
+          "p50": 5009,
+          "p95": 8019,
+          "max": 8019
+        },
+        "input": {
+          "samples": 19,
+          "p50": 2905,
+          "p95": 7679,
+          "max": 7679
+        },
+        "schema": {
+          "samples": 19,
+          "p50": 587,
+          "p95": 2618,
+          "max": 2618
+        },
+        "firstTokenMs": {
+          "samples": 19,
+          "p50": 502,
+          "p95": 3804,
+          "max": 3804
+        },
+        "phases": {
+          "construction_discovery": {
+            "inputEstimate": {
+              "samples": 4,
+              "p50": 2597.0,
+              "p95": 2835,
+              "max": 2835
+            },
+            "schemaEstimate": {
+              "samples": 4,
+              "p50": 228.0,
+              "p95": 229,
+              "max": 229
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 8,
+              "p50": 3990.0,
+              "p95": 7679,
+              "max": 7679
+            },
+            "schemaEstimate": {
+              "samples": 8,
+              "p50": 1360.5,
+              "p95": 2618,
+              "max": 2618
+            },
+            "refused": {
+              "samples": 1,
+              "p50": 8459,
+              "p95": 8459,
+              "max": 8459
+            }
+          },
+          "construction_global_judge": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 2905,
+              "p95": 2905,
+              "max": 2905
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 459,
+              "p95": 459,
+              "max": 459
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 3,
+              "p50": 3909,
+              "p95": 5179,
+              "max": 5179
+            },
+            "schemaEstimate": {
+              "samples": 3,
+              "p50": 1512,
+              "p95": 1998,
+              "max": 1998
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 3,
+              "p50": 1754,
+              "p95": 1808,
+              "max": 1808
+            },
+            "schemaEstimate": {
+              "samples": 3,
+              "p50": 592,
+              "p95": 592,
+              "max": 592
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "final_review": 1,
+          "CONSTRUCTION_CONTRACT_LIMIT": 1,
+          "MODEL_OUTPUT_LIMIT": 1
+        },
+        "digest": "0ce5ff81f9ffdf89dd8192ca7b5d34cefd8996a875b3aaaaafaf5c4813569eba",
+        "outcomes": {
+          "text-copper": {
+            "planChecks": 1,
+            "ready": 1,
+            "verified": 0,
+            "n": 1,
+            "accepted": 5,
+            "calls": 3
+          },
+          "relay-slate": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 1,
+            "calls": 6
+          },
+          "relay-amber": {
+            "planChecks": 0,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 2,
+            "calls": 10
+          }
+        }
+      }
+    }
+  },
+  "business": {
+    "commit": "e24eb9a3e502c726502946fa32b444df240308ce",
+    "trials": 6,
+    "profiles": [
+      "off"
+    ],
+    "expanded": [
+      false
+    ],
+    "planGenerated": 0,
+    "finalReview": 0,
+    "compiled": 0,
+    "approved": 0,
+    "executed": 0,
+    "independentlyVerified": 0,
+    "verifiedTasks": 0,
+    "acceptedTasks": 0,
+    "independentPlanChecks": null,
+    "tokensPerVerifiedTask": null,
+    "schemaBytes": {
+      "samples": 30,
+      "p50": 4565.0,
+      "p95": 11847,
+      "max": 13067
+    },
+    "planningCalls": 30,
+    "inputTokens": 46381,
+    "outputTokens": 13997,
+    "modelTokens": 60378,
+    "prepared": 6,
+    "inputRefusals": 3,
+    "schemaRefusals": 0,
+    "otherRefusals": 0,
+    "truncated": 1,
+    "invalidSchemas": 1,
+    "repeatedBodies": 0,
+    "corrections": 1,
+    "consultations": 7,
+    "rollbacks": 0,
+    "planningMs": 172225,
+    "executionMs": 0,
+    "reportedCalls": 30,
+    "effectivePatches": 0,
+    "acceptedIntentCorrections": 0,
+    "effectiveCorrections": 0,
+    "allRepeatedBodies": 0,
+    "reissuedCalls": 0,
+    "localReviews": 0,
+    "globalReviews": 0,
+    "callsPerVerifiedTask": null,
+    "peakMemoryBytes": {
+      "samples": 6,
+      "p50": 24036704256.0,
+      "p95": 25131859968,
+      "max": 25131859968
+    },
+    "swapPeakBytes": {
+      "samples": 6,
+      "p50": 2114453504.0,
+      "p95": 2114453504,
+      "max": 2114453504
+    },
+    "cpuMs": {
+      "samples": 6,
+      "p50": 6441.0,
+      "p95": 9608,
+      "max": 9608
+    },
+    "input": {
+      "samples": 30,
+      "p50": 4643.0,
+      "p95": 7434,
+      "max": 7497
+    },
+    "schema": {
+      "samples": 30,
+      "p50": 1522.0,
+      "p95": 3949,
+      "max": 4356
+    },
+    "firstTokenMs": {
+      "samples": 30,
+      "p50": 751.0,
+      "p95": 3694,
+      "max": 4322
+    },
+    "phases": {
+      "construction_discovery": {
+        "inputEstimate": {
+          "samples": 7,
+          "p50": 4685,
+          "p95": 5817,
+          "max": 5817
+        },
+        "schemaEstimate": {
+          "samples": 7,
+          "p50": 1578,
+          "p95": 1856,
+          "max": 1856
+        },
+        "refused": {
+          "samples": 1,
+          "p50": 6333,
+          "p95": 6333,
+          "max": 6333
+        }
+      },
+      "construction_draft": {
+        "inputEstimate": {
+          "samples": 3,
+          "p50": 7421,
+          "p95": 7434,
+          "max": 7434
+        },
+        "schemaEstimate": {
+          "samples": 3,
+          "p50": 3949,
+          "p95": 4356,
+          "max": 4356
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_implementation": {
+        "inputEstimate": {
+          "samples": 11,
+          "p50": 4736,
+          "p95": 5936,
+          "max": 5936
+        },
+        "schemaEstimate": {
+          "samples": 11,
+          "p50": 1515,
+          "p95": 1536,
+          "max": 1536
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_intent": {
+        "inputEstimate": {
+          "samples": 7,
+          "p50": 1927,
+          "p95": 4410,
+          "max": 4410
+        },
+        "schemaEstimate": {
+          "samples": 7,
+          "p50": 569,
+          "p95": 1613,
+          "max": 1613
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_select": {
+        "inputEstimate": {
+          "samples": 1,
+          "p50": 2932,
+          "p95": 2932,
+          "max": 2932
+        },
+        "schemaEstimate": {
+          "samples": 1,
+          "p50": 986,
+          "p95": 986,
+          "max": 986
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "replan": {
+        "inputEstimate": {
+          "samples": 1,
+          "p50": 7497,
+          "p95": 7497,
+          "max": 7497
+        },
+        "schemaEstimate": {
+          "samples": 1,
+          "p50": 3945,
+          "p95": 3945,
+          "max": 3945
+        },
+        "refused": {
+          "samples": 2,
+          "p50": 14551.5,
+          "p95": 15519,
+          "max": 15519
+        }
+      }
+    },
+    "terminals": {
+      "CONSTRUCTION_DISCOVERY_LIMIT": 1,
+      "MODEL_INPUT_LIMIT": 2,
+      "MODEL_OUTPUT_LIMIT": 1,
+      "clarification": 2
+    },
+    "models": {
+      "qwen4:35b-a3b-nvfp4": {
+        "trials": 3,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 0,
+        "independentPlanChecks": null,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 16,
+          "p50": 4537.0,
+          "p95": 5567,
+          "max": 5567
+        },
+        "planningCalls": 16,
+        "inputTokens": 26599,
+        "outputTokens": 1628,
+        "modelTokens": 28227,
+        "prepared": 6,
+        "inputRefusals": 1,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 0,
+        "invalidSchemas": 0,
+        "repeatedBodies": 0,
+        "corrections": 0,
+        "consultations": 7,
+        "rollbacks": 0,
+        "planningMs": 49333,
+        "executionMs": 0,
+        "reportedCalls": 16,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 3,
+          "p50": 24941723648,
+          "p95": 25131859968,
+          "max": 25131859968
+        },
+        "swapPeakBytes": {
+          "samples": 3,
+          "p50": 2114453504,
+          "p95": 2114453504,
+          "max": 2114453504
+        },
+        "cpuMs": {
+          "samples": 3,
+          "p50": 3716,
+          "p95": 6425,
+          "max": 6425
+        },
+        "input": {
+          "samples": 16,
+          "p50": 4710.5,
+          "p95": 5936,
+          "max": 5936
+        },
+        "schema": {
+          "samples": 16,
+          "p50": 1512.5,
+          "p95": 1856,
+          "max": 1856
+        },
+        "firstTokenMs": {
+          "samples": 16,
+          "p50": 819.0,
+          "p95": 4322,
+          "max": 4322
+        },
+        "phases": {
+          "construction_discovery": {
+            "inputEstimate": {
+              "samples": 3,
+              "p50": 5429,
+              "p95": 5817,
+              "max": 5817
+            },
+            "schemaEstimate": {
+              "samples": 3,
+              "p50": 1629,
+              "p95": 1856,
+              "max": 1856
+            },
+            "refused": {
+              "samples": 1,
+              "p50": 6333,
+              "p95": 6333,
+              "max": 6333
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 8,
+              "p50": 5284.0,
+              "p95": 5936,
+              "max": 5936
+            },
+            "schemaEstimate": {
+              "samples": 8,
+              "p50": 1512.5,
+              "p95": 1529,
+              "max": 1529
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 4,
+              "p50": 2127.5,
+              "p95": 4410,
+              "max": 4410
+            },
+            "schemaEstimate": {
+              "samples": 4,
+              "p50": 595.0,
+              "p95": 1613,
+              "max": 1613
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_select": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 2932,
+              "p95": 2932,
+              "max": 2932
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 986,
+              "p95": 986,
+              "max": 986
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "CONSTRUCTION_DISCOVERY_LIMIT": 1,
+          "clarification": 2
+        },
+        "digest": "3586b16b4539c00b95fe3314a68008c45077540e0b490edea14495a1c22dcfb0",
+        "outcomes": {
+          "amazon": {
+            "planChecks": null,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 0,
+            "calls": 10
+          },
+          "deckcraft": {
+            "planChecks": null,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 0,
+            "calls": 3
+          },
+          "code-local": {
+            "planChecks": null,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 0,
+            "calls": 3
+          }
+        }
+      },
+      "qwen3.6:35b": {
+        "trials": 3,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 0,
+        "independentPlanChecks": null,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 14,
+          "p50": 4601.0,
+          "p95": 13067,
+          "max": 13067
+        },
+        "planningCalls": 14,
+        "inputTokens": 19782,
+        "outputTokens": 12369,
+        "modelTokens": 32151,
+        "prepared": 0,
+        "inputRefusals": 2,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 1,
+        "invalidSchemas": 1,
+        "repeatedBodies": 0,
+        "corrections": 1,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 122892,
+        "executionMs": 0,
+        "reportedCalls": 14,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 3,
+          "p50": 23192666112,
+          "p95": 23227383808,
+          "max": 23227383808
+        },
+        "swapPeakBytes": {
+          "samples": 3,
+          "p50": 2114453504,
+          "p95": 2114453504,
+          "max": 2114453504
+        },
+        "cpuMs": {
+          "samples": 3,
+          "p50": 6963,
+          "p95": 9608,
+          "max": 9608
+        },
+        "input": {
+          "samples": 14,
+          "p50": 4584.5,
+          "p95": 7497,
+          "max": 7497
+        },
+        "schema": {
+          "samples": 14,
+          "p50": 1534.0,
+          "p95": 4356,
+          "max": 4356
+        },
+        "firstTokenMs": {
+          "samples": 14,
+          "p50": 616.0,
+          "p95": 3694,
+          "max": 3694
+        },
+        "phases": {
+          "construction_discovery": {
+            "inputEstimate": {
+              "samples": 4,
+              "p50": 4584.5,
+              "p95": 4777,
+              "max": 4777
+            },
+            "schemaEstimate": {
+              "samples": 4,
+              "p50": 1555.0,
+              "p95": 1731,
+              "max": 1731
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 3,
+              "p50": 7421,
+              "p95": 7434,
+              "max": 7434
+            },
+            "schemaEstimate": {
+              "samples": 3,
+              "p50": 3949,
+              "p95": 4356,
+              "max": 4356
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 3,
+              "p50": 4428,
+              "p95": 4733,
+              "max": 4733
+            },
+            "schemaEstimate": {
+              "samples": 3,
+              "p50": 1529,
+              "p95": 1536,
+              "max": 1536
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 3,
+              "p50": 1925,
+              "p95": 2326,
+              "max": 2326
+            },
+            "schemaEstimate": {
+              "samples": 3,
+              "p50": 569,
+              "p95": 621,
+              "max": 621
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "replan": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 7497,
+              "p95": 7497,
+              "max": 7497
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 3945,
+              "p95": 3945,
+              "max": 3945
+            },
+            "refused": {
+              "samples": 2,
+              "p50": 14551.5,
+              "p95": 15519,
+              "max": 15519
+            }
+          }
+        },
+        "terminals": {
+          "MODEL_INPUT_LIMIT": 2,
+          "MODEL_OUTPUT_LIMIT": 1
+        },
+        "digest": "0ce5ff81f9ffdf89dd8192ca7b5d34cefd8996a875b3aaaaafaf5c4813569eba",
+        "outcomes": {
+          "amazon": {
+            "planChecks": null,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 0,
+            "calls": 5
+          },
+          "deckcraft": {
+            "planChecks": null,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 0,
+            "calls": 4
+          },
+          "code-local": {
+            "planChecks": null,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 0,
+            "calls": 5
+          }
+        }
+      }
+    }
+  },
+  "small": {
+    "commit": "e24eb9a3e502c726502946fa32b444df240308ce",
+    "trials": 4,
+    "profiles": [
+      "off"
+    ],
+    "expanded": [
+      false
+    ],
+    "planGenerated": 0,
+    "finalReview": 0,
+    "compiled": 0,
+    "approved": 0,
+    "executed": 0,
+    "independentlyVerified": 0,
+    "verifiedTasks": 0,
+    "acceptedTasks": 0,
+    "independentPlanChecks": null,
+    "tokensPerVerifiedTask": null,
+    "schemaBytes": {
+      "samples": 20,
+      "p50": 13028.0,
+      "p95": 16984,
+      "max": 16998
+    },
+    "planningCalls": 20,
+    "inputTokens": 18774,
+    "outputTokens": 14735,
+    "modelTokens": 33509,
+    "prepared": 3,
+    "inputRefusals": 2,
+    "schemaRefusals": 0,
+    "otherRefusals": 0,
+    "truncated": 1,
+    "invalidSchemas": 1,
+    "repeatedBodies": 0,
+    "corrections": 3,
+    "consultations": 4,
+    "rollbacks": 0,
+    "planningMs": 150965,
+    "executionMs": 0,
+    "reportedCalls": 20,
+    "effectivePatches": 0,
+    "acceptedIntentCorrections": 0,
+    "effectiveCorrections": 0,
+    "allRepeatedBodies": 0,
+    "reissuedCalls": 0,
+    "localReviews": 0,
+    "globalReviews": 0,
+    "callsPerVerifiedTask": null,
+    "peakMemoryBytes": {
+      "samples": 4,
+      "p50": 24163328000.0,
+      "p95": 25295831040,
+      "max": 25295831040
+    },
+    "swapPeakBytes": {
+      "samples": 4,
+      "p50": 2114453504.0,
+      "p95": 2114453504,
+      "max": 2114453504
+    },
+    "cpuMs": {
+      "samples": 4,
+      "p50": 5879.0,
+      "p95": 7642,
+      "max": 7642
+    },
+    "input": {
+      "samples": 20,
+      "p50": 6261.0,
+      "p95": 7502,
+      "max": 7669
+    },
+    "schema": {
+      "samples": 20,
+      "p50": 4343.0,
+      "p95": 5662,
+      "max": 5666
+    },
+    "firstTokenMs": {
+      "samples": 20,
+      "p50": 476.0,
+      "p95": 3815,
+      "max": 3992
+    },
+    "phases": {
+      "construction_discovery": {
+        "inputEstimate": {
+          "samples": 1,
+          "p50": 3111,
+          "p95": 3111,
+          "max": 3111
+        },
+        "schemaEstimate": {
+          "samples": 1,
+          "p50": 825,
+          "p95": 825,
+          "max": 825
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_draft": {
+        "inputEstimate": {
+          "samples": 8,
+          "p50": 7317.0,
+          "p95": 7669,
+          "max": 7669
+        },
+        "schemaEstimate": {
+          "samples": 8,
+          "p50": 5105.0,
+          "p95": 5666,
+          "max": 5666
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_implementation": {
+        "inputEstimate": {
+          "samples": 4,
+          "p50": 3307.5,
+          "p95": 3309,
+          "max": 3309
+        },
+        "schemaEstimate": {
+          "samples": 4,
+          "p50": 1227.0,
+          "p95": 1227,
+          "max": 1227
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_intent": {
+        "inputEstimate": {
+          "samples": 4,
+          "p50": 1818.0,
+          "p95": 1819,
+          "max": 1819
+        },
+        "schemaEstimate": {
+          "samples": 4,
+          "p50": 619.0,
+          "p95": 619,
+          "max": 619
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "replan": {
+        "inputEstimate": {
+          "samples": 3,
+          "p50": 7018,
+          "p95": 7081,
+          "max": 7081
+        },
+        "schemaEstimate": {
+          "samples": 3,
+          "p50": 4554,
+          "p95": 4554,
+          "max": 4554
+        },
+        "refused": {
+          "samples": 2,
+          "p50": 12317.5,
+          "p95": 12327,
+          "max": 12327
+        }
+      }
+    },
+    "terminals": {
+      "MODEL_INPUT_LIMIT": 2,
+      "REPLAN_NO_PROGRESS": 1,
+      "MODEL_OUTPUT_LIMIT": 1
+    },
+    "models": {
+      "qwen4:35b-a3b-nvfp4": {
+        "trials": 2,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 0,
+        "independentPlanChecks": null,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 13,
+          "p50": 13660,
+          "p95": 16998,
+          "max": 16998
+        },
+        "planningCalls": 13,
+        "inputTokens": 13437,
+        "outputTokens": 3542,
+        "modelTokens": 16979,
+        "prepared": 3,
+        "inputRefusals": 1,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 0,
+        "invalidSchemas": 0,
+        "repeatedBodies": 0,
+        "corrections": 2,
+        "consultations": 4,
+        "rollbacks": 0,
+        "planningMs": 60933,
+        "executionMs": 0,
+        "reportedCalls": 13,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 2,
+          "p50": 25163595776.0,
+          "p95": 25295831040,
+          "max": 25295831040
+        },
+        "swapPeakBytes": {
+          "samples": 2,
+          "p50": 2114453504.0,
+          "p95": 2114453504,
+          "max": 2114453504
+        },
+        "cpuMs": {
+          "samples": 2,
+          "p50": 6238.5,
+          "p95": 7642,
+          "max": 7642
+        },
+        "input": {
+          "samples": 13,
+          "p50": 7081,
+          "p95": 7669,
+          "max": 7669
+        },
+        "schema": {
+          "samples": 13,
+          "p50": 4554,
+          "p95": 5666,
+          "max": 5666
+        },
+        "firstTokenMs": {
+          "samples": 13,
+          "p50": 520,
+          "p95": 3992,
+          "max": 3992
+        },
+        "phases": {
+          "construction_discovery": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 3111,
+              "p95": 3111,
+              "max": 3111
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 825,
+              "p95": 825,
+              "max": 825
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 6,
+              "p50": 7317.0,
+              "p95": 7669,
+              "max": 7669
+            },
+            "schemaEstimate": {
+              "samples": 6,
+              "p50": 5105.0,
+              "p95": 5666,
+              "max": 5666
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 3309.0,
+              "p95": 3309,
+              "max": 3309
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 1227.0,
+              "p95": 1227,
+              "max": 1227
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 1819.0,
+              "p95": 1819,
+              "max": 1819
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 619.0,
+              "p95": 619,
+              "max": 619
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "replan": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 7049.5,
+              "p95": 7081,
+              "max": 7081
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 4554.0,
+              "p95": 4554,
+              "max": 4554
+            },
+            "refused": {
+              "samples": 1,
+              "p50": 12308,
+              "p95": 12308,
+              "max": 12308
+            }
+          }
+        },
+        "terminals": {
+          "MODEL_INPUT_LIMIT": 1,
+          "REPLAN_NO_PROGRESS": 1
+        },
+        "digest": "3586b16b4539c00b95fe3314a68008c45077540e0b490edea14495a1c22dcfb0",
+        "outcomes": {
+          "sum-5": {
+            "planChecks": null,
+            "ready": 0,
+            "verified": 0,
+            "n": 2,
+            "accepted": 0,
+            "calls": 13
+          }
+        }
+      },
+      "qwen3.6:35b": {
+        "trials": 2,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 0,
+        "independentPlanChecks": null,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 7,
+          "p50": 3681,
+          "p95": 16869,
+          "max": 16869
+        },
+        "planningCalls": 7,
+        "inputTokens": 5337,
+        "outputTokens": 11193,
+        "modelTokens": 16530,
+        "prepared": 0,
+        "inputRefusals": 1,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 1,
+        "invalidSchemas": 1,
+        "repeatedBodies": 0,
+        "corrections": 1,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 90032,
+        "executionMs": 0,
+        "reportedCalls": 7,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 2,
+          "p50": 23216398336.0,
+          "p95": 23295295488,
+          "max": 23295295488
+        },
+        "swapPeakBytes": {
+          "samples": 2,
+          "p50": 2114453504.0,
+          "p95": 2114453504,
+          "max": 2114453504
+        },
+        "cpuMs": {
+          "samples": 2,
+          "p50": 5687.0,
+          "p95": 6923,
+          "max": 6923
+        },
+        "input": {
+          "samples": 7,
+          "p50": 3306,
+          "p95": 7439,
+          "max": 7439
+        },
+        "schema": {
+          "samples": 7,
+          "p50": 1227,
+          "p95": 5623,
+          "max": 5623
+        },
+        "firstTokenMs": {
+          "samples": 7,
+          "p50": 376,
+          "p95": 3815,
+          "max": 3815
+        },
+        "phases": {
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 6794.5,
+              "p95": 7439,
+              "max": 7439
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 4984.0,
+              "p95": 5623,
+              "max": 5623
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 3306.0,
+              "p95": 3306,
+              "max": 3306
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 1227.0,
+              "p95": 1227,
+              "max": 1227
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 1817.0,
+              "p95": 1817,
+              "max": 1817
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 619.0,
+              "p95": 619,
+              "max": 619
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "replan": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 6372,
+              "p95": 6372,
+              "max": 6372
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 4341,
+              "p95": 4341,
+              "max": 4341
+            },
+            "refused": {
+              "samples": 1,
+              "p50": 12327,
+              "p95": 12327,
+              "max": 12327
+            }
+          }
+        },
+        "terminals": {
+          "MODEL_INPUT_LIMIT": 1,
+          "MODEL_OUTPUT_LIMIT": 1
+        },
+        "digest": "0ce5ff81f9ffdf89dd8192ca7b5d34cefd8996a875b3aaaaafaf5c4813569eba",
+        "outcomes": {
+          "sum-5": {
+            "planChecks": null,
+            "ready": 0,
+            "verified": 0,
+            "n": 2,
+            "accepted": 0,
+            "calls": 7
+          }
+        }
+      }
+    }
+  },
+  "capacity": {
+    "commit": "e24eb9a3e502c726502946fa32b444df240308ce",
+    "trials": 2,
+    "profiles": [
+      "off"
+    ],
+    "expanded": [
+      true
+    ],
+    "planGenerated": 0,
+    "finalReview": 0,
+    "compiled": 0,
+    "approved": 0,
+    "executed": 0,
+    "independentlyVerified": 0,
+    "verifiedTasks": 0,
+    "acceptedTasks": 0,
+    "independentPlanChecks": null,
+    "tokensPerVerifiedTask": null,
+    "schemaBytes": {
+      "samples": 7,
+      "p50": 3479,
+      "p95": 13169,
+      "max": 13169
+    },
+    "planningCalls": 7,
+    "inputTokens": 5461,
+    "outputTokens": 8592,
+    "modelTokens": 14053,
+    "prepared": 0,
+    "inputRefusals": 0,
+    "schemaRefusals": 0,
+    "otherRefusals": 0,
+    "truncated": 1,
+    "invalidSchemas": 1,
+    "repeatedBodies": 0,
+    "corrections": 0,
+    "consultations": 2,
+    "rollbacks": 0,
+    "planningMs": 71259,
+    "executionMs": 0,
+    "reportedCalls": 7,
+    "effectivePatches": 0,
+    "acceptedIntentCorrections": 0,
+    "effectiveCorrections": 0,
+    "allRepeatedBodies": 0,
+    "reissuedCalls": 0,
+    "localReviews": 0,
+    "globalReviews": 0,
+    "callsPerVerifiedTask": null,
+    "peakMemoryBytes": {
+      "samples": 2,
+      "p50": 24057323520.0,
+      "p95": 24848465920,
+      "max": 24848465920
+    },
+    "swapPeakBytes": {
+      "samples": 2,
+      "p50": 2114453504.0,
+      "p95": 2114453504,
+      "max": 2114453504
+    },
+    "cpuMs": {
+      "samples": 2,
+      "p50": 6473.5,
+      "p95": 9427,
+      "max": 9427
+    },
+    "input": {
+      "samples": 7,
+      "p50": 3156,
+      "p95": 6348,
+      "max": 6348
+    },
+    "schema": {
+      "samples": 7,
+      "p50": 1160,
+      "p95": 4390,
+      "max": 4390
+    },
+    "firstTokenMs": {
+      "samples": 7,
+      "p50": 442,
+      "p95": 4362,
+      "max": 4362
+    },
+    "phases": {
+      "construction_draft": {
+        "inputEstimate": {
+          "samples": 2,
+          "p50": 6277.0,
+          "p95": 6348,
+          "max": 6348
+        },
+        "schemaEstimate": {
+          "samples": 2,
+          "p50": 4387.5,
+          "p95": 4390,
+          "max": 4390
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_implementation": {
+        "inputEstimate": {
+          "samples": 3,
+          "p50": 3156,
+          "p95": 3307,
+          "max": 3307
+        },
+        "schemaEstimate": {
+          "samples": 3,
+          "p50": 1160,
+          "p95": 1227,
+          "max": 1227
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_intent": {
+        "inputEstimate": {
+          "samples": 2,
+          "p50": 1819.5,
+          "p95": 1821,
+          "max": 1821
+        },
+        "schemaEstimate": {
+          "samples": 2,
+          "p50": 619.0,
+          "p95": 619,
+          "max": 619
+        },
+        "refused": {
+          "samples": 0
+        }
+      }
+    },
+    "terminals": {
+      "clarification": 1,
+      "MODEL_OUTPUT_LIMIT": 1
+    },
+    "models": {
+      "qwen4:35b-a3b-nvfp4": {
+        "trials": 1,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          true
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 0,
+        "independentPlanChecks": null,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 3,
+          "p50": 3465,
+          "p95": 3479,
+          "max": 3479
+        },
+        "planningCalls": 3,
+        "inputTokens": 2286,
+        "outputTokens": 223,
+        "modelTokens": 2509,
+        "prepared": 0,
+        "inputRefusals": 0,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 0,
+        "invalidSchemas": 0,
+        "repeatedBodies": 0,
+        "corrections": 0,
+        "consultations": 1,
+        "rollbacks": 0,
+        "planningMs": 9172,
+        "executionMs": 0,
+        "reportedCalls": 3,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 1,
+          "p50": 24848465920,
+          "p95": 24848465920,
+          "max": 24848465920
+        },
+        "swapPeakBytes": {
+          "samples": 1,
+          "p50": 2114453504,
+          "p95": 2114453504,
+          "max": 2114453504
+        },
+        "cpuMs": {
+          "samples": 1,
+          "p50": 3520,
+          "p95": 3520,
+          "max": 3520
+        },
+        "input": {
+          "samples": 3,
+          "p50": 2980,
+          "p95": 3156,
+          "max": 3156
+        },
+        "schema": {
+          "samples": 3,
+          "p50": 1155,
+          "p95": 1160,
+          "max": 1160
+        },
+        "firstTokenMs": {
+          "samples": 3,
+          "p50": 442,
+          "p95": 4362,
+          "max": 4362
+        },
+        "phases": {
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 3068.0,
+              "p95": 3156,
+              "max": 3156
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 1157.5,
+              "p95": 1160,
+              "max": 1160
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 1821,
+              "p95": 1821,
+              "max": 1821
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 619,
+              "p95": 619,
+              "max": 619
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "clarification": 1
+        },
+        "digest": "3586b16b4539c00b95fe3314a68008c45077540e0b490edea14495a1c22dcfb0",
+        "outcomes": {
+          "sum-500": {
+            "planChecks": null,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 0,
+            "calls": 3
+          }
+        }
+      },
+      "qwen3.6:35b": {
+        "trials": 1,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          true
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 0,
+        "independentPlanChecks": null,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 4,
+          "p50": 8418.0,
+          "p95": 13169,
+          "max": 13169
+        },
+        "planningCalls": 4,
+        "inputTokens": 3175,
+        "outputTokens": 8369,
+        "modelTokens": 11544,
+        "prepared": 0,
+        "inputRefusals": 0,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 1,
+        "invalidSchemas": 1,
+        "repeatedBodies": 0,
+        "corrections": 0,
+        "consultations": 1,
+        "rollbacks": 0,
+        "planningMs": 62087,
+        "executionMs": 0,
+        "reportedCalls": 4,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 1,
+          "p50": 23266181120,
+          "p95": 23266181120,
+          "max": 23266181120
+        },
+        "swapPeakBytes": {
+          "samples": 1,
+          "p50": 2114453504,
+          "p95": 2114453504,
+          "max": 2114453504
+        },
+        "cpuMs": {
+          "samples": 1,
+          "p50": 9427,
+          "p95": 9427,
+          "max": 9427
+        },
+        "input": {
+          "samples": 4,
+          "p50": 4756.5,
+          "p95": 6348,
+          "max": 6348
+        },
+        "schema": {
+          "samples": 4,
+          "p50": 2806.0,
+          "p95": 4390,
+          "max": 4390
+        },
+        "firstTokenMs": {
+          "samples": 4,
+          "p50": 552.5,
+          "p95": 3805,
+          "max": 3805
+        },
+        "phases": {
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 6277.0,
+              "p95": 6348,
+              "max": 6348
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 4387.5,
+              "p95": 4390,
+              "max": 4390
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 3307,
+              "p95": 3307,
+              "max": 3307
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 1227,
+              "p95": 1227,
+              "max": 1227
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 1818,
+              "p95": 1818,
+              "max": 1818
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 619,
+              "p95": 619,
+              "max": 619
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "MODEL_OUTPUT_LIMIT": 1
+        },
+        "digest": "0ce5ff81f9ffdf89dd8192ca7b5d34cefd8996a875b3aaaaafaf5c4813569eba",
+        "outcomes": {
+          "sum-500": {
+            "planChecks": null,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 0,
+            "calls": 4
+          }
+        }
+      }
+    }
+  },
+  "counts": {
+    "commit": "92dff0759180e0fe9b4559fe7788ec6496c0e2de",
+    "trials": 4,
+    "profiles": [
+      "off"
+    ],
+    "expanded": [
+      false
+    ],
+    "planGenerated": 1,
+    "finalReview": 1,
+    "compiled": 1,
+    "approved": 1,
+    "executed": 1,
+    "independentlyVerified": 1,
+    "verifiedTasks": 5,
+    "acceptedTasks": 5,
+    "independentPlanChecks": null,
+    "tokensPerVerifiedTask": 8960.4,
+    "schemaBytes": {
+      "samples": 19,
+      "p50": 3681,
+      "p95": 16869,
+      "max": 16869
+    },
+    "planningCalls": 19,
+    "inputTokens": 17078,
+    "outputTokens": 27724,
+    "modelTokens": 44802,
+    "prepared": 3,
+    "inputRefusals": 0,
+    "schemaRefusals": 0,
+    "otherRefusals": 0,
+    "truncated": 3,
+    "invalidSchemas": 2,
+    "repeatedBodies": 0,
+    "corrections": 3,
+    "consultations": 4,
+    "rollbacks": 0,
+    "planningMs": 294502,
+    "executionMs": 245,
+    "reportedCalls": 19,
+    "effectivePatches": 0,
+    "acceptedIntentCorrections": 0,
+    "effectiveCorrections": 0,
+    "allRepeatedBodies": 0,
+    "reissuedCalls": 0,
+    "localReviews": 0,
+    "globalReviews": 1,
+    "callsPerVerifiedTask": 3.8,
+    "peakMemoryBytes": {
+      "samples": 4,
+      "p50": 24125341696.0,
+      "p95": 25345228800,
+      "max": 25345228800
+    },
+    "swapPeakBytes": {
+      "samples": 4,
+      "p50": 2106064896.0,
+      "p95": 2106064896,
+      "max": 2106064896
+    },
+    "cpuMs": {
+      "samples": 4,
+      "p50": 7983.0,
+      "p95": 15769,
+      "max": 15769
+    },
+    "input": {
+      "samples": 19,
+      "p50": 3396,
+      "p95": 7584,
+      "max": 7584
+    },
+    "schema": {
+      "samples": 19,
+      "p50": 1227,
+      "p95": 5623,
+      "max": 5623
+    },
+    "firstTokenMs": {
+      "samples": 19,
+      "p50": 429,
+      "p95": 4312,
+      "max": 4312
+    },
+    "phases": {
+      "construction_draft": {
+        "inputEstimate": {
+          "samples": 8,
+          "p50": 7171.5,
+          "p95": 7584,
+          "max": 7584
+        },
+        "schemaEstimate": {
+          "samples": 8,
+          "p50": 4549.0,
+          "p95": 5623,
+          "max": 5623
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_global_judge": {
+        "inputEstimate": {
+          "samples": 1,
+          "p50": 2870,
+          "p95": 2870,
+          "max": 2870
+        },
+        "schemaEstimate": {
+          "samples": 1,
+          "p50": 459,
+          "p95": 459,
+          "max": 459
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_implementation": {
+        "inputEstimate": {
+          "samples": 5,
+          "p50": 3309,
+          "p95": 3458,
+          "max": 3458
+        },
+        "schemaEstimate": {
+          "samples": 5,
+          "p50": 1227,
+          "p95": 1232,
+          "max": 1232
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_intent": {
+        "inputEstimate": {
+          "samples": 4,
+          "p50": 1806.5,
+          "p95": 1808,
+          "max": 1808
+        },
+        "schemaEstimate": {
+          "samples": 4,
+          "p50": 619.0,
+          "p95": 619,
+          "max": 619
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "replan": {
+        "inputEstimate": {
+          "samples": 1,
+          "p50": 6635,
+          "p95": 6635,
+          "max": 6635
+        },
+        "schemaEstimate": {
+          "samples": 1,
+          "p50": 4343,
+          "p95": 4343,
+          "max": 4343
+        },
+        "refused": {
+          "samples": 0
+        }
+      }
+    },
+    "terminals": {
+      "final_review": 1,
+      "MODEL_OUTPUT_LIMIT": 3
+    },
+    "models": {
+      "qwen4:35b-a3b-nvfp4": {
+        "trials": 2,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 1,
+        "finalReview": 1,
+        "compiled": 1,
+        "approved": 1,
+        "executed": 1,
+        "independentlyVerified": 1,
+        "verifiedTasks": 5,
+        "acceptedTasks": 5,
+        "independentPlanChecks": null,
+        "tokensPerVerifiedTask": 3650.0,
+        "schemaBytes": {
+          "samples": 10,
+          "p50": 8612.0,
+          "p95": 16869,
+          "max": 16869
+        },
+        "planningCalls": 10,
+        "inputTokens": 9585,
+        "outputTokens": 8665,
+        "modelTokens": 18250,
+        "prepared": 3,
+        "inputRefusals": 0,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 1,
+        "invalidSchemas": 0,
+        "repeatedBodies": 0,
+        "corrections": 0,
+        "consultations": 4,
+        "rollbacks": 0,
+        "planningMs": 120893,
+        "executionMs": 245,
+        "reportedCalls": 10,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 1,
+        "callsPerVerifiedTask": 2.0,
+        "peakMemoryBytes": {
+          "samples": 2,
+          "p50": 25099886592.0,
+          "p95": 25345228800,
+          "max": 25345228800
+        },
+        "swapPeakBytes": {
+          "samples": 2,
+          "p50": 2106064896.0,
+          "p95": 2106064896,
+          "max": 2106064896
+        },
+        "cpuMs": {
+          "samples": 2,
+          "p50": 9795.5,
+          "p95": 15769,
+          "max": 15769
+        },
+        "input": {
+          "samples": 10,
+          "p50": 5204.5,
+          "p95": 7584,
+          "max": 7584
+        },
+        "schema": {
+          "samples": 10,
+          "p50": 2871.0,
+          "p95": 5623,
+          "max": 5623
+        },
+        "firstTokenMs": {
+          "samples": 10,
+          "p50": 497.5,
+          "p95": 4312,
+          "max": 4312
+        },
+        "phases": {
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 6,
+              "p50": 7255.0,
+              "p95": 7584,
+              "max": 7584
+            },
+            "schemaEstimate": {
+              "samples": 6,
+              "p50": 4585.5,
+              "p95": 5623,
+              "max": 5623
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_global_judge": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 2870,
+              "p95": 2870,
+              "max": 2870
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 459,
+              "p95": 459,
+              "max": 459
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 3309,
+              "p95": 3309,
+              "max": 3309
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 1227,
+              "p95": 1227,
+              "max": 1227
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 1808.0,
+              "p95": 1808,
+              "max": 1808
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 619.0,
+              "p95": 619,
+              "max": 619
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "final_review": 1,
+          "MODEL_OUTPUT_LIMIT": 1
+        },
+        "digest": "3586b16b4539c00b95fe3314a68008c45077540e0b490edea14495a1c22dcfb0",
+        "outcomes": {
+          "sum-5": {
+            "planChecks": null,
+            "ready": 1,
+            "verified": 1,
+            "n": 2,
+            "accepted": 5,
+            "calls": 10
+          }
+        }
+      },
+      "qwen3.6:35b": {
+        "trials": 2,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 0,
+        "independentPlanChecks": null,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 9,
+          "p50": 3681,
+          "p95": 13169,
+          "max": 13169
+        },
+        "planningCalls": 9,
+        "inputTokens": 7493,
+        "outputTokens": 19059,
+        "modelTokens": 26552,
+        "prepared": 0,
+        "inputRefusals": 0,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 2,
+        "invalidSchemas": 2,
+        "repeatedBodies": 0,
+        "corrections": 3,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 173609,
+        "executionMs": 0,
+        "reportedCalls": 9,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 2,
+          "p50": 23342350336.0,
+          "p95": 23396139008,
+          "max": 23396139008
+        },
+        "swapPeakBytes": {
+          "samples": 2,
+          "p50": 2106064896.0,
+          "p95": 2106064896,
+          "max": 2106064896
+        },
+        "cpuMs": {
+          "samples": 2,
+          "p50": 7983.0,
+          "p95": 10398,
+          "max": 10398
+        },
+        "input": {
+          "samples": 9,
+          "p50": 3396,
+          "p95": 6635,
+          "max": 6635
+        },
+        "schema": {
+          "samples": 9,
+          "p50": 1227,
+          "p95": 4390,
+          "max": 4390
+        },
+        "firstTokenMs": {
+          "samples": 9,
+          "p50": 362,
+          "p95": 3857,
+          "max": 3857
+        },
+        "phases": {
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 6207.5,
+              "p95": 6209,
+              "max": 6209
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 4368.5,
+              "p95": 4390,
+              "max": 4390
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 4,
+              "p50": 3351.0,
+              "p95": 3458,
+              "max": 3458
+            },
+            "schemaEstimate": {
+              "samples": 4,
+              "p50": 1227.0,
+              "p95": 1232,
+              "max": 1232
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 1805.0,
+              "p95": 1805,
+              "max": 1805
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 619.0,
+              "p95": 619,
+              "max": 619
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "replan": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 6635,
+              "p95": 6635,
+              "max": 6635
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 4343,
+              "p95": 4343,
+              "max": 4343
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "MODEL_OUTPUT_LIMIT": 2
+        },
+        "digest": "0ce5ff81f9ffdf89dd8192ca7b5d34cefd8996a875b3aaaaafaf5c4813569eba",
+        "outcomes": {
+          "sum-5": {
+            "planChecks": null,
+            "ready": 0,
+            "verified": 0,
+            "n": 2,
+            "accepted": 0,
+            "calls": 9
+          }
+        }
+      }
+    }
+  },
+  "expanded": {
+    "commit": "92dff0759180e0fe9b4559fe7788ec6496c0e2de",
+    "trials": 2,
+    "profiles": [
+      "off"
+    ],
+    "expanded": [
+      true
+    ],
+    "planGenerated": 0,
+    "finalReview": 0,
+    "compiled": 0,
+    "approved": 0,
+    "executed": 0,
+    "independentlyVerified": 0,
+    "verifiedTasks": 0,
+    "acceptedTasks": 0,
+    "independentPlanChecks": null,
+    "tokensPerVerifiedTask": null,
+    "schemaBytes": {
+      "samples": 8,
+      "p50": 8090.0,
+      "p95": 12511,
+      "max": 12511
+    },
+    "planningCalls": 8,
+    "inputTokens": 6714,
+    "outputTokens": 2627,
+    "modelTokens": 9341,
+    "prepared": 0,
+    "inputRefusals": 0,
+    "schemaRefusals": 0,
+    "otherRefusals": 0,
+    "truncated": 0,
+    "invalidSchemas": 0,
+    "repeatedBodies": 0,
+    "corrections": 3,
+    "consultations": 0,
+    "rollbacks": 0,
+    "planningMs": 38343,
+    "executionMs": 0,
+    "reportedCalls": 8,
+    "effectivePatches": 0,
+    "acceptedIntentCorrections": 0,
+    "effectiveCorrections": 0,
+    "allRepeatedBodies": 0,
+    "reissuedCalls": 0,
+    "localReviews": 0,
+    "globalReviews": 0,
+    "callsPerVerifiedTask": null,
+    "peakMemoryBytes": {
+      "samples": 2,
+      "p50": 24033501184.0,
+      "p95": 24838045696,
+      "max": 24838045696
+    },
+    "swapPeakBytes": {
+      "samples": 2,
+      "p50": 2097676288.0,
+      "p95": 2097676288,
+      "max": 2097676288
+    },
+    "cpuMs": {
+      "samples": 2,
+      "p50": 4725.5,
+      "p95": 5928,
+      "max": 5928
+    },
+    "input": {
+      "samples": 8,
+      "p50": 4657.5,
+      "p95": 6382,
+      "max": 6382
+    },
+    "schema": {
+      "samples": 8,
+      "p50": 2697.0,
+      "p95": 4171,
+      "max": 4171
+    },
+    "firstTokenMs": {
+      "samples": 8,
+      "p50": 449.0,
+      "p95": 4191,
+      "max": 4191
+    },
+    "phases": {
+      "construction_draft": {
+        "inputEstimate": {
+          "samples": 1,
+          "p50": 6005,
+          "p95": 6005,
+          "max": 6005
+        },
+        "schemaEstimate": {
+          "samples": 1,
+          "p50": 4171,
+          "p95": 4171,
+          "max": 4171
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_implementation": {
+        "inputEstimate": {
+          "samples": 2,
+          "p50": 3308.5,
+          "p95": 3310,
+          "max": 3310
+        },
+        "schemaEstimate": {
+          "samples": 2,
+          "p50": 1227.0,
+          "p95": 1227,
+          "max": 1227
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_intent": {
+        "inputEstimate": {
+          "samples": 2,
+          "p50": 1808.0,
+          "p95": 1809,
+          "max": 1809
+        },
+        "schemaEstimate": {
+          "samples": 2,
+          "p50": 619.0,
+          "p95": 619,
+          "max": 619
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "replan": {
+        "inputEstimate": {
+          "samples": 3,
+          "p50": 6372,
+          "p95": 6382,
+          "max": 6382
+        },
+        "schemaEstimate": {
+          "samples": 3,
+          "p50": 4167,
+          "p95": 4167,
+          "max": 4167
+        },
+        "refused": {
+          "samples": 0
+        }
+      }
+    },
+    "terminals": {
+      "clarification": 1,
+      "CHOICE_UNKNOWN": 1
+    },
+    "models": {
+      "qwen4:35b-a3b-nvfp4": {
+        "trials": 1,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          true
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 0,
+        "independentPlanChecks": null,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 2,
+          "p50": 2769.0,
+          "p95": 3681,
+          "max": 3681
+        },
+        "planningCalls": 2,
+        "inputTokens": 1436,
+        "outputTokens": 208,
+        "modelTokens": 1644,
+        "prepared": 0,
+        "inputRefusals": 0,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 0,
+        "invalidSchemas": 0,
+        "repeatedBodies": 0,
+        "corrections": 0,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 8456,
+        "executionMs": 0,
+        "reportedCalls": 2,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 1,
+          "p50": 24838045696,
+          "p95": 24838045696,
+          "max": 24838045696
+        },
+        "swapPeakBytes": {
+          "samples": 1,
+          "p50": 2097676288,
+          "p95": 2097676288,
+          "max": 2097676288
+        },
+        "cpuMs": {
+          "samples": 1,
+          "p50": 3523,
+          "p95": 3523,
+          "max": 3523
+        },
+        "input": {
+          "samples": 2,
+          "p50": 2559.5,
+          "p95": 3310,
+          "max": 3310
+        },
+        "schema": {
+          "samples": 2,
+          "p50": 923.0,
+          "p95": 1227,
+          "max": 1227
+        },
+        "firstTokenMs": {
+          "samples": 2,
+          "p50": 2351.5,
+          "p95": 4191,
+          "max": 4191
+        },
+        "phases": {
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 3310,
+              "p95": 3310,
+              "max": 3310
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 1227,
+              "p95": 1227,
+              "max": 1227
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 1809,
+              "p95": 1809,
+              "max": 1809
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 619,
+              "p95": 619,
+              "max": 619
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "clarification": 1
+        },
+        "digest": "3586b16b4539c00b95fe3314a68008c45077540e0b490edea14495a1c22dcfb0",
+        "outcomes": {
+          "sum-500": {
+            "planChecks": null,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 0,
+            "calls": 2
+          }
+        }
+      },
+      "qwen3.6:35b": {
+        "trials": 1,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          true
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 0,
+        "independentPlanChecks": null,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 6,
+          "p50": 12499.0,
+          "p95": 12511,
+          "max": 12511
+        },
+        "planningCalls": 6,
+        "inputTokens": 5278,
+        "outputTokens": 2419,
+        "modelTokens": 7697,
+        "prepared": 0,
+        "inputRefusals": 0,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 0,
+        "invalidSchemas": 0,
+        "repeatedBodies": 0,
+        "corrections": 3,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 29887,
+        "executionMs": 0,
+        "reportedCalls": 6,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 1,
+          "p50": 23228956672,
+          "p95": 23228956672,
+          "max": 23228956672
+        },
+        "swapPeakBytes": {
+          "samples": 1,
+          "p50": 2097676288,
+          "p95": 2097676288,
+          "max": 2097676288
+        },
+        "cpuMs": {
+          "samples": 1,
+          "p50": 5928,
+          "p95": 5928,
+          "max": 5928
+        },
+        "input": {
+          "samples": 6,
+          "p50": 6186.0,
+          "p95": 6382,
+          "max": 6382
+        },
+        "schema": {
+          "samples": 6,
+          "p50": 4167.0,
+          "p95": 4171,
+          "max": 4171
+        },
+        "firstTokenMs": {
+          "samples": 6,
+          "p50": 385.0,
+          "p95": 3645,
+          "max": 3645
+        },
+        "phases": {
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 6005,
+              "p95": 6005,
+              "max": 6005
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 4171,
+              "p95": 4171,
+              "max": 4171
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 3307,
+              "p95": 3307,
+              "max": 3307
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 1227,
+              "p95": 1227,
+              "max": 1227
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 1807,
+              "p95": 1807,
+              "max": 1807
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 619,
+              "p95": 619,
+              "max": 619
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "replan": {
+            "inputEstimate": {
+              "samples": 3,
+              "p50": 6372,
+              "p95": 6382,
+              "max": 6382
+            },
+            "schemaEstimate": {
+              "samples": 3,
+              "p50": 4167,
+              "p95": 4167,
+              "max": 4167
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "CHOICE_UNKNOWN": 1
+        },
+        "digest": "0ce5ff81f9ffdf89dd8192ca7b5d34cefd8996a875b3aaaaafaf5c4813569eba",
+        "outcomes": {
+          "sum-500": {
+            "planChecks": null,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 0,
+            "calls": 6
+          }
+        }
+      }
+    }
+  },
+  "scalar": {
+    "commit": "cdbcc17fd245a0298d5f91e1d2d881c0f36c33af",
+    "trials": 4,
+    "profiles": [
+      "off"
+    ],
+    "expanded": [
+      false
+    ],
+    "planGenerated": 3,
+    "finalReview": 3,
+    "compiled": 3,
+    "approved": 3,
+    "executed": 3,
+    "independentlyVerified": 3,
+    "verifiedTasks": 15,
+    "acceptedTasks": 15,
+    "independentPlanChecks": null,
+    "tokensPerVerifiedTask": 1158.8667,
+    "schemaBytes": {
+      "samples": 12,
+      "p50": 1576.0,
+      "p95": 4837,
+      "max": 4837
+    },
+    "planningCalls": 12,
+    "inputTokens": 8242,
+    "outputTokens": 9141,
+    "modelTokens": 17383,
+    "prepared": 0,
+    "inputRefusals": 0,
+    "schemaRefusals": 0,
+    "otherRefusals": 0,
+    "truncated": 1,
+    "invalidSchemas": 1,
+    "repeatedBodies": 0,
+    "corrections": 1,
+    "consultations": 0,
+    "rollbacks": 0,
+    "planningMs": 82086,
+    "executionMs": 711,
+    "reportedCalls": 12,
+    "effectivePatches": 0,
+    "acceptedIntentCorrections": 1,
+    "effectiveCorrections": 1,
+    "allRepeatedBodies": 0,
+    "reissuedCalls": 0,
+    "localReviews": 0,
+    "globalReviews": 3,
+    "callsPerVerifiedTask": 0.8,
+    "peakMemoryBytes": {
+      "samples": 4,
+      "p50": 24086913024.0,
+      "p95": 24923095040,
+      "max": 24923095040
+    },
+    "swapPeakBytes": {
+      "samples": 4,
+      "p50": 2097676288.0,
+      "p95": 2097676288,
+      "max": 2097676288
+    },
+    "cpuMs": {
+      "samples": 4,
+      "p50": 3768.0,
+      "p95": 4284,
+      "max": 4284
+    },
+    "input": {
+      "samples": 12,
+      "p50": 1778.0,
+      "p95": 3535,
+      "max": 3535
+    },
+    "schema": {
+      "samples": 12,
+      "p50": 525.5,
+      "p95": 1613,
+      "max": 1613
+    },
+    "firstTokenMs": {
+      "samples": 12,
+      "p50": 437.0,
+      "p95": 4389,
+      "max": 4389
+    },
+    "phases": {
+      "construction_draft": {
+        "inputEstimate": {
+          "samples": 3,
+          "p50": 1140,
+          "p95": 1140,
+          "max": 1140
+        },
+        "schemaEstimate": {
+          "samples": 3,
+          "p50": 281,
+          "p95": 281,
+          "max": 281
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_global_judge": {
+        "inputEstimate": {
+          "samples": 3,
+          "p50": 2870,
+          "p95": 2870,
+          "max": 2870
+        },
+        "schemaEstimate": {
+          "samples": 3,
+          "p50": 459,
+          "p95": 459,
+          "max": 459
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_intent": {
+        "inputEstimate": {
+          "samples": 5,
+          "p50": 1778,
+          "p95": 3535,
+          "max": 3535
+        },
+        "schemaEstimate": {
+          "samples": 5,
+          "p50": 592,
+          "p95": 1613,
+          "max": 1613
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_select": {
+        "inputEstimate": {
+          "samples": 1,
+          "p50": 2936,
+          "p95": 2936,
+          "max": 2936
+        },
+        "schemaEstimate": {
+          "samples": 1,
+          "p50": 985,
+          "p95": 985,
+          "max": 985
+        },
+        "refused": {
+          "samples": 0
+        }
+      }
+    },
+    "terminals": {
+      "final_review": 3,
+      "MODEL_OUTPUT_LIMIT": 1
+    },
+    "models": {
+      "qwen4:35b-a3b-nvfp4": {
+        "trials": 2,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 2,
+        "finalReview": 2,
+        "compiled": 2,
+        "approved": 2,
+        "executed": 2,
+        "independentlyVerified": 2,
+        "verifiedTasks": 10,
+        "acceptedTasks": 10,
+        "independentPlanChecks": null,
+        "tokensPerVerifiedTask": 431.6,
+        "schemaBytes": {
+          "samples": 6,
+          "p50": 1376.0,
+          "p95": 1776,
+          "max": 1776
+        },
+        "planningCalls": 6,
+        "inputTokens": 4004,
+        "outputTokens": 312,
+        "modelTokens": 4316,
+        "prepared": 0,
+        "inputRefusals": 0,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 0,
+        "invalidSchemas": 0,
+        "repeatedBodies": 0,
+        "corrections": 0,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 11963,
+        "executionMs": 475,
+        "reportedCalls": 6,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 2,
+        "callsPerVerifiedTask": 0.6,
+        "peakMemoryBytes": {
+          "samples": 2,
+          "p50": 24918827008.0,
+          "p95": 24923095040,
+          "max": 24923095040
+        },
+        "swapPeakBytes": {
+          "samples": 2,
+          "p50": 2097676288.0,
+          "p95": 2097676288,
+          "max": 2097676288
+        },
+        "cpuMs": {
+          "samples": 2,
+          "p50": 3182.5,
+          "p95": 3795,
+          "max": 3795
+        },
+        "input": {
+          "samples": 6,
+          "p50": 1778.0,
+          "p95": 2870,
+          "max": 2870
+        },
+        "schema": {
+          "samples": 6,
+          "p50": 459.0,
+          "p95": 592,
+          "max": 592
+        },
+        "firstTokenMs": {
+          "samples": 6,
+          "p50": 323.0,
+          "p95": 4389,
+          "max": 4389
+        },
+        "phases": {
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 1140.0,
+              "p95": 1140,
+              "max": 1140
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 281.0,
+              "p95": 281,
+              "max": 281
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_global_judge": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 2870.0,
+              "p95": 2870,
+              "max": 2870
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 459.0,
+              "p95": 459,
+              "max": 459
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 1778.0,
+              "p95": 1778,
+              "max": 1778
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 592.0,
+              "p95": 592,
+              "max": 592
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "final_review": 2
+        },
+        "digest": "3586b16b4539c00b95fe3314a68008c45077540e0b490edea14495a1c22dcfb0",
+        "outcomes": {
+          "sum-5": {
+            "planChecks": null,
+            "ready": 2,
+            "verified": 2,
+            "n": 2,
+            "accepted": 10,
+            "calls": 6
+          }
+        }
+      },
+      "qwen3.6:35b": {
+        "trials": 2,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          false
+        ],
+        "planGenerated": 1,
+        "finalReview": 1,
+        "compiled": 1,
+        "approved": 1,
+        "executed": 1,
+        "independentlyVerified": 1,
+        "verifiedTasks": 5,
+        "acceptedTasks": 5,
+        "independentPlanChecks": null,
+        "tokensPerVerifiedTask": 2613.4,
+        "schemaBytes": {
+          "samples": 6,
+          "p50": 1776.0,
+          "p95": 4837,
+          "max": 4837
+        },
+        "planningCalls": 6,
+        "inputTokens": 4238,
+        "outputTokens": 8829,
+        "modelTokens": 13067,
+        "prepared": 0,
+        "inputRefusals": 0,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 1,
+        "invalidSchemas": 1,
+        "repeatedBodies": 0,
+        "corrections": 1,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 70123,
+        "executionMs": 236,
+        "reportedCalls": 6,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 1,
+        "effectiveCorrections": 1,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 1,
+        "callsPerVerifiedTask": 1.2,
+        "peakMemoryBytes": {
+          "samples": 2,
+          "p50": 23150903296.0,
+          "p95": 23259267072,
+          "max": 23259267072
+        },
+        "swapPeakBytes": {
+          "samples": 2,
+          "p50": 2097676288.0,
+          "p95": 2097676288,
+          "max": 2097676288
+        },
+        "cpuMs": {
+          "samples": 2,
+          "p50": 4012.5,
+          "p95": 4284,
+          "max": 4284
+        },
+        "input": {
+          "samples": 6,
+          "p50": 2321.5,
+          "p95": 3535,
+          "max": 3535
+        },
+        "schema": {
+          "samples": 6,
+          "p50": 592.0,
+          "p95": 1613,
+          "max": 1613
+        },
+        "firstTokenMs": {
+          "samples": 6,
+          "p50": 437.0,
+          "p95": 3908,
+          "max": 3908
+        },
+        "phases": {
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 1138,
+              "p95": 1138,
+              "max": 1138
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 281,
+              "p95": 281,
+              "max": 281
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_global_judge": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 2868,
+              "p95": 2868,
+              "max": 2868
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 459,
+              "p95": 459,
+              "max": 459
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 3,
+              "p50": 1775,
+              "p95": 3535,
+              "max": 3535
+            },
+            "schemaEstimate": {
+              "samples": 3,
+              "p50": 592,
+              "p95": 1613,
+              "max": 1613
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_select": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 2936,
+              "p95": 2936,
+              "max": 2936
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 985,
+              "p95": 985,
+              "max": 985
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "final_review": 1,
+          "MODEL_OUTPUT_LIMIT": 1
+        },
+        "digest": "0ce5ff81f9ffdf89dd8192ca7b5d34cefd8996a875b3aaaaafaf5c4813569eba",
+        "outcomes": {
+          "sum-5": {
+            "planChecks": null,
+            "ready": 1,
+            "verified": 1,
+            "n": 2,
+            "accepted": 5,
+            "calls": 6
+          }
+        }
+      }
+    }
+  },
+  "long": {
+    "commit": "cdbcc17fd245a0298d5f91e1d2d881c0f36c33af",
+    "trials": 2,
+    "profiles": [
+      "off"
+    ],
+    "expanded": [
+      true
+    ],
+    "planGenerated": 1,
+    "finalReview": 1,
+    "compiled": 1,
+    "approved": 1,
+    "executed": 1,
+    "independentlyVerified": 1,
+    "verifiedTasks": 500,
+    "acceptedTasks": 500,
+    "independentPlanChecks": null,
+    "tokensPerVerifiedTask": 177.354,
+    "schemaBytes": {
+      "samples": 84,
+      "p50": 804.0,
+      "p95": 1941,
+      "max": 4837
+    },
+    "planningCalls": 84,
+    "inputTokens": 71004,
+    "outputTokens": 17673,
+    "modelTokens": 88677,
+    "prepared": 0,
+    "inputRefusals": 0,
+    "schemaRefusals": 0,
+    "otherRefusals": 0,
+    "truncated": 1,
+    "invalidSchemas": 1,
+    "repeatedBodies": 0,
+    "corrections": 1,
+    "consultations": 0,
+    "rollbacks": 0,
+    "planningMs": 244112,
+    "executionMs": 790,
+    "reportedCalls": 84,
+    "effectivePatches": 0,
+    "acceptedIntentCorrections": 1,
+    "effectiveCorrections": 1,
+    "allRepeatedBodies": 0,
+    "reissuedCalls": 0,
+    "localReviews": 0,
+    "globalReviews": 16,
+    "callsPerVerifiedTask": 0.168,
+    "peakMemoryBytes": {
+      "samples": 2,
+      "p50": 24199405568.0,
+      "p95": 25204097024,
+      "max": 25204097024
+    },
+    "swapPeakBytes": {
+      "samples": 2,
+      "p50": 4108320768.0,
+      "p95": 4120903680,
+      "max": 4120903680
+    },
+    "cpuMs": {
+      "samples": 2,
+      "p50": 21529.5,
+      "p95": 37845,
+      "max": 37845
+    },
+    "input": {
+      "samples": 84,
+      "p50": 1141.0,
+      "p95": 4319,
+      "max": 4319
+    },
+    "schema": {
+      "samples": 84,
+      "p50": 268.0,
+      "p95": 647,
+      "max": 1613
+    },
+    "firstTokenMs": {
+      "samples": 84,
+      "p50": 217.5,
+      "p95": 1258,
+      "max": 4261
+    },
+    "phases": {
+      "construction_draft": {
+        "inputEstimate": {
+          "samples": 63,
+          "p50": 1140,
+          "p95": 1141,
+          "max": 1144
+        },
+        "schemaEstimate": {
+          "samples": 63,
+          "p50": 268,
+          "p95": 268,
+          "max": 281
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_global_judge": {
+        "inputEstimate": {
+          "samples": 16,
+          "p50": 4318.5,
+          "p95": 4319,
+          "max": 4319
+        },
+        "schemaEstimate": {
+          "samples": 16,
+          "p50": 647.0,
+          "p95": 648,
+          "max": 648
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_implementation": {
+        "inputEstimate": {
+          "samples": 1,
+          "p50": 3584,
+          "p95": 3584,
+          "max": 3584
+        },
+        "schemaEstimate": {
+          "samples": 1,
+          "p50": 1235,
+          "p95": 1235,
+          "max": 1235
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_intent": {
+        "inputEstimate": {
+          "samples": 3,
+          "p50": 1779,
+          "p95": 3536,
+          "max": 3536
+        },
+        "schemaEstimate": {
+          "samples": 3,
+          "p50": 593,
+          "p95": 1613,
+          "max": 1613
+        },
+        "refused": {
+          "samples": 0
+        }
+      },
+      "construction_select": {
+        "inputEstimate": {
+          "samples": 1,
+          "p50": 2899,
+          "p95": 2899,
+          "max": 2899
+        },
+        "schemaEstimate": {
+          "samples": 1,
+          "p50": 1005,
+          "p95": 1005,
+          "max": 1005
+        },
+        "refused": {
+          "samples": 0
+        }
+      }
+    },
+    "terminals": {
+      "final_review": 1,
+      "MODEL_OUTPUT_LIMIT": 1
+    },
+    "models": {
+      "qwen4:35b-a3b-nvfp4": {
+        "trials": 1,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          true
+        ],
+        "planGenerated": 1,
+        "finalReview": 1,
+        "compiled": 1,
+        "approved": 1,
+        "executed": 1,
+        "independentlyVerified": 1,
+        "verifiedTasks": 500,
+        "acceptedTasks": 500,
+        "independentPlanChecks": null,
+        "tokensPerVerifiedTask": 153.138,
+        "schemaBytes": {
+          "samples": 80,
+          "p50": 804.0,
+          "p95": 1941,
+          "max": 1942
+        },
+        "planningCalls": 80,
+        "inputTokens": 67565,
+        "outputTokens": 9004,
+        "modelTokens": 76569,
+        "prepared": 0,
+        "inputRefusals": 0,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 0,
+        "invalidSchemas": 0,
+        "repeatedBodies": 0,
+        "corrections": 0,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 166536,
+        "executionMs": 790,
+        "reportedCalls": 80,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 0,
+        "effectiveCorrections": 0,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 16,
+        "callsPerVerifiedTask": 0.16,
+        "peakMemoryBytes": {
+          "samples": 1,
+          "p50": 25204097024,
+          "p95": 25204097024,
+          "max": 25204097024
+        },
+        "swapPeakBytes": {
+          "samples": 1,
+          "p50": 4120903680,
+          "p95": 4120903680,
+          "max": 4120903680
+        },
+        "cpuMs": {
+          "samples": 1,
+          "p50": 37845,
+          "p95": 37845,
+          "max": 37845
+        },
+        "input": {
+          "samples": 80,
+          "p50": 1141.0,
+          "p95": 4319,
+          "max": 4319
+        },
+        "schema": {
+          "samples": 80,
+          "p50": 268.0,
+          "p95": 647,
+          "max": 648
+        },
+        "firstTokenMs": {
+          "samples": 80,
+          "p50": 216.5,
+          "p95": 1251,
+          "max": 4261
+        },
+        "phases": {
+          "construction_draft": {
+            "inputEstimate": {
+              "samples": 63,
+              "p50": 1140,
+              "p95": 1141,
+              "max": 1144
+            },
+            "schemaEstimate": {
+              "samples": 63,
+              "p50": 268,
+              "p95": 268,
+              "max": 281
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_global_judge": {
+            "inputEstimate": {
+              "samples": 16,
+              "p50": 4318.5,
+              "p95": 4319,
+              "max": 4319
+            },
+            "schemaEstimate": {
+              "samples": 16,
+              "p50": 647.0,
+              "p95": 648,
+              "max": 648
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 1779,
+              "p95": 1779,
+              "max": 1779
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 593,
+              "p95": 593,
+              "max": 593
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "final_review": 1
+        },
+        "digest": "3586b16b4539c00b95fe3314a68008c45077540e0b490edea14495a1c22dcfb0",
+        "outcomes": {
+          "sum-500": {
+            "planChecks": null,
+            "ready": 1,
+            "verified": 1,
+            "n": 1,
+            "accepted": 500,
+            "calls": 80
+          }
+        }
+      },
+      "qwen3.6:35b": {
+        "trials": 1,
+        "profiles": [
+          "off"
+        ],
+        "expanded": [
+          true
+        ],
+        "planGenerated": 0,
+        "finalReview": 0,
+        "compiled": 0,
+        "approved": 0,
+        "executed": 0,
+        "independentlyVerified": 0,
+        "verifiedTasks": 0,
+        "acceptedTasks": 0,
+        "independentPlanChecks": null,
+        "tokensPerVerifiedTask": null,
+        "schemaBytes": {
+          "samples": 4,
+          "p50": 3358.5,
+          "p95": 4837,
+          "max": 4837
+        },
+        "planningCalls": 4,
+        "inputTokens": 3439,
+        "outputTokens": 8669,
+        "modelTokens": 12108,
+        "prepared": 0,
+        "inputRefusals": 0,
+        "schemaRefusals": 0,
+        "otherRefusals": 0,
+        "truncated": 1,
+        "invalidSchemas": 1,
+        "repeatedBodies": 0,
+        "corrections": 1,
+        "consultations": 0,
+        "rollbacks": 0,
+        "planningMs": 77576,
+        "executionMs": 0,
+        "reportedCalls": 4,
+        "effectivePatches": 0,
+        "acceptedIntentCorrections": 1,
+        "effectiveCorrections": 1,
+        "allRepeatedBodies": 0,
+        "reissuedCalls": 0,
+        "localReviews": 0,
+        "globalReviews": 0,
+        "callsPerVerifiedTask": null,
+        "peakMemoryBytes": {
+          "samples": 1,
+          "p50": 23194714112,
+          "p95": 23194714112,
+          "max": 23194714112
+        },
+        "swapPeakBytes": {
+          "samples": 1,
+          "p50": 4095737856,
+          "p95": 4095737856,
+          "max": 4095737856
+        },
+        "cpuMs": {
+          "samples": 1,
+          "p50": 5214,
+          "p95": 5214,
+          "max": 5214
+        },
+        "input": {
+          "samples": 4,
+          "p50": 3217.5,
+          "p95": 3584,
+          "max": 3584
+        },
+        "schema": {
+          "samples": 4,
+          "p50": 1120.0,
+          "p95": 1613,
+          "max": 1613
+        },
+        "firstTokenMs": {
+          "samples": 4,
+          "p50": 603.0,
+          "p95": 3654,
+          "max": 3654
+        },
+        "phases": {
+          "construction_implementation": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 3584,
+              "p95": 3584,
+              "max": 3584
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 1235,
+              "p95": 1235,
+              "max": 1235
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_intent": {
+            "inputEstimate": {
+              "samples": 2,
+              "p50": 2656.0,
+              "p95": 3536,
+              "max": 3536
+            },
+            "schemaEstimate": {
+              "samples": 2,
+              "p50": 1103.0,
+              "p95": 1613,
+              "max": 1613
+            },
+            "refused": {
+              "samples": 0
+            }
+          },
+          "construction_select": {
+            "inputEstimate": {
+              "samples": 1,
+              "p50": 2899,
+              "p95": 2899,
+              "max": 2899
+            },
+            "schemaEstimate": {
+              "samples": 1,
+              "p50": 1005,
+              "p95": 1005,
+              "max": 1005
+            },
+            "refused": {
+              "samples": 0
+            }
+          }
+        },
+        "terminals": {
+          "MODEL_OUTPUT_LIMIT": 1
+        },
+        "digest": "0ce5ff81f9ffdf89dd8192ca7b5d34cefd8996a875b3aaaaafaf5c4813569eba",
+        "outcomes": {
+          "sum-500": {
+            "planChecks": null,
+            "ready": 0,
+            "verified": 0,
+            "n": 1,
+            "accepted": 0,
+            "calls": 4
+          }
+        }
+      }
+    }
+  }
+}

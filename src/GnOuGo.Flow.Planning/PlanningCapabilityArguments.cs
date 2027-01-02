@@ -52,7 +52,7 @@ internal static class PlanningCapabilityArguments
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
-            return [new("CATALOG_BINDING_INVALID", "/operations/" + TaskOperations.Describe(capability).Id,
+            return [new("CATALOG_BINDING_INVALID", "/operations/" + TaskOperations.Id(capability),
                 "Catalog-owned bindings must have unambiguous declared paths and valid literal values. Refresh the capability contract; model repair cannot change it.")];
         }
         static bool Interpolation(JsonNode? node) => node switch

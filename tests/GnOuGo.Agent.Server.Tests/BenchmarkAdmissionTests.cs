@@ -469,7 +469,7 @@ public sealed partial class BenchmarkAdmissionTests
         Assert.Equal(5, journal["session_attempt_limit"]!.GetValue<int>());
         Assert.Equal(disabled ? 1 : 3, journal["effective_transport_policy"]!["effective_retry_policy"]!["MaxAttempts"]!.GetValue<int>());
         Assert.Equal(reviews, journal["construction_review_attempt_headroom"]?.GetValue<int>() ?? 0);
-        Assert.Equal(reviews * (24_000L + 2_048), journal["effective_transport_policy"]!["review_token_headroom"]!.GetValue<long>());
+        Assert.Equal(reviews * (3L * 7_999 + 2_048), journal["effective_transport_policy"]!["review_token_headroom"]!.GetValue<long>());
         Assert.Equal(fixture.Time.GetUtcNow().AddHours(5).AddMinutes(-2), journal["effective_transport_policy"]!["deadline_utc"]!.GetValue<DateTimeOffset>());
         var before = journal.ToJsonString();
         using var restarted = fixture.Model(new Rates(fixture.Time), provider);

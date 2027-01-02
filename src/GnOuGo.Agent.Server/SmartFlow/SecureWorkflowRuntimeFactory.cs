@@ -152,23 +152,12 @@ internal sealed class SnapshotRoutingLlmClientAdapter : ILLMClient
         => _capture is null ? DispatchAsync(request, ct)
             : _capture.CallAsync(request, _options, DispatchAsync, ct);
 
-    private async Task<LLMResponse> DispatchAsync(LLMRequest request, CancellationToken ct)
+    private Task<LLMResponse> DispatchAsync(LLMRequest request, CancellationToken ct)
     {
         var providers = RoutingLLMClient.CreateDefaultProviders(_http, _loggerFactory).AsEnumerable();
         if (_localRuntime is not null)
             providers = providers.Append(new LocalLLMProvider(_localRuntime));
         var routingClient = new RoutingLLMClient(_options, providers);
-        var aiRequest = RoutingLLMClientAdapter.MapRequest(request);
-
-        LLMClientResponse aiResponse;
-        try
-        {
-            aiResponse = await routingClient.CallAsync(aiRequest, ct);
-        }
-        catch (LLMProviderException ex)
-        {
-            throw LLMProviderFailureMapper.Map(ex);
-        }
-        return RoutingLLMClientAdapter.MapResponse(aiResponse);
+        return new RoutingLLMClientAdapter(routingClient).CallAsync(request, ct);
     }
 }

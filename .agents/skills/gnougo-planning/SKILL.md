@@ -5,6 +5,8 @@ description: Develop or review GnOuGo workflow planning, TaskPlan compilation, s
 
 # Planning
 
+Follow [Git checkout safety](../../../AGENTS.md#git-checkout-safety). Use the same main checkout for all agents, never another worktree, clone or parallel copy. Preserve local changes.
+
 Build one incremental semantic TaskPlan through the existing coordinator, compiler and execution engine. Keep production behavior generic; business scenario expectations belong in independent benchmark oracles.
 
 ## Authority and progression
@@ -18,6 +20,21 @@ After an owned business block has accepted contributions, expose its completion 
 Recover issued work before selecting another action. Automate exact contract retrieval, pagination, reference resolution and authorized mechanical transitions. Offer plain resumption bindings that fit the retained prerequisite type; preserve field navigation and the final exact validation. Offered accepted-scope evidence must be retrievable before selecting that scope; reading its declarations grants no binding visibility. An explicit consumer binding may use technically accepted work whose business review is pending; validate and review its composition normally. Automatic resumption requires an exact reviewed association or an explicit, technically accepted association in the same active business block. Same-block acceptance binds the original claims and complete consumer snapshots to their checkpoint; technical resumption does not complete the business responsibility. Cross-block resumption retains reviewed authority. Evidence-linked prerequisite notes remain available to review; they do not by themselves require a model call to echo an already selected unchanged-plan closure. For the first such claim, use ordinary candidate application to initialize the declared interface; no accepted executable work is created or inferred. Preparing that claim does not resolve its business meaning or waive review. Validate on clones and journal each accepted transition once. Do not introduce another plan, scheduler or execution engine.
 
 Present only transitions compatible with the selected action. A boundary that this draft must close cannot also receive a deferred boundary claim. Diagnose that exact conflict; preserve legal ancestor actions and their ordinary validation and review.
+
+## Captured decisions and local evidence
+
+Use the [captured decision format](../../../docs/incremental-taskplan-construction.md#captured-decision-format)
+for bound sessions. Resolve numbered source ranges and the classified suffix
+against the exact issued source. Preserve grouping, evidence and correction
+authority on recovery. Keep compact contributions in the existing coordinator.
+Retain each explicitly recorded step through compilation, check absolute
+positions across review pages and verify their linked composition.
+
+Follow [local qualification](../../../docs/local-ollama-qualification.md) only
+with explicit authorization. Separate routine limits from expanded synthetic
+capacity. Only the exact isolated arithmetic fixtures can receive a test
+approval after artifact inspection. Report every failed trial and distinguish
+admission, final review, approval, execution and verified delivery.
 
 ## Context and contracts
 
@@ -249,6 +266,8 @@ funding authority; it is never an automatic response to a refusal.
 ## Maintained references
 
 - [Incremental construction](../../../docs/incremental-taskplan-construction.md)
+- Keep partial business verdicts bound to their issued spans. Recheck the receipt chain and complete task coverage at composition and approval. Measure strict runs with `python scripts/measure-incremental-planner.py scale`. Report rejected requests separately.
+- [Offline incremental comparison](../../../docs/adaptive-qualification.md). Pair complete request measurements with calls and verified outcomes. Keep projection probes, navigation, scoped recovery and frozen execution fixtures distinct from delivered workflows.
 - [Architecture](../../../docs/workflow-planning-v9.md)
 - [Compiler and repair](../../../src/GnOuGo.Flow.Planning/README.md)
 - [Compact compilation](../../../docs/compact-workflow-bindings.md)

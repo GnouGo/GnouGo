@@ -318,6 +318,8 @@ public sealed partial class HybridWorkflowPlanner
             PlanningConstruction.RevisedRebuildFields(state, draft)));
         if (draft.Extension.Complete)
         {
+            if (PlanningCompactConstruction.RecordedCountFinding(state, candidate) is { } countFinding)
+                draft.Diagnostics.Add(countFinding);
             if (draft.Diagnostics.Count == 0)
             {
                 draft.Diagnostics.AddRange(PlanningCompletionValidation.Assess(state, candidate,
@@ -370,7 +372,17 @@ public sealed partial class HybridWorkflowPlanner
         var repairState = PlanningCompactConstruction.CloneTransitionState(state);
         repairState.Plan = draft.Plan;
         repairState.EditablePaths = draft.AuthorizedPaths;
-        repairState.RevisionScope = draft.AuthorizedPaths ?? TaskPlanRevisions.Scope(draft.Plan, draft.Diagnostics).Where(p => PlanningConstruction.Owns(draft, p)).ToList();
+        // Earlier grants remain on the candidate for validating the complete diff.
+        // Offer only the paths cited by the latest matching review for this edit.
+        if (state.EditablePaths is null && draft.AuthorizedPaths is { Count: > 0 } grants &&
+            draft.Diagnostics.All(d => d.Code == "CONSTRUCTION_BUSINESS_REVIEW") &&
+            draft.Reviews.LastOrDefault() is { } review && review["candidateHash"]?.ToString() == draft.Hash &&
+            review["pendingRepairPaths"] is JsonArray { Count: > 0 } latest)
+        {
+            var active = grants.Intersect(latest.Select(p => p!.ToString()), StringComparer.Ordinal).ToList();
+            if (active.Count > 0) repairState.EditablePaths = active;
+        }
+        repairState.RevisionScope = repairState.EditablePaths ?? TaskPlanRevisions.Scope(draft.Plan, draft.Diagnostics).Where(p => PlanningConstruction.Owns(draft, p)).ToList();
         repairState.Diagnostics = draft.Diagnostics;
         var guardPaths = draft.AuthorizedPaths is null ? draft.Diagnostics.Where(d => d.Code == "TASK_CONDITION_TYPE" && d.Location.EndsWith("/requires", StringComparison.Ordinal) &&
             PlanningConstruction.Owns(draft, d.Location)).Select(d => d.Location).Distinct(StringComparer.Ordinal).ToArray() : [];
@@ -728,6 +740,11 @@ public sealed partial class HybridWorkflowPlanner
                     await PlanningDiscoveryContext.ResolveAsync(state, runtime, summary, ct);
                     action.RemainingReads--;
                     (state.Construction!.Evidence ??= new())[address] = PlanningCompactConstruction.LoadContractEvidence(state, address, recordSchemaSelection: false);
+                    if (PlanningSessionCreation.CompactWire(state))
+                    {
+                        state.Construction.InspectedEvidenceWindow = [address];
+                        state.Construction.RetainedEvidencePage = null;
+                    }
                     var read = PlanningConstruction.EvidenceBatchFingerprint(state, [address]);
                     if (!state.Construction.EvidenceRequests.Contains(read, StringComparer.Ordinal)) state.Construction.EvidenceRequests.Add(read);
                     await runtime.CheckpointAsync(state, ct);

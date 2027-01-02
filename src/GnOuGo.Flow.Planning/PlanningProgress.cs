@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GnOuGo.Flow.Core.Expressions;
+using GnOuGo.Flow.Core.Runtime;
 using GnOuGo.Flow.Core.Planning;
 
 namespace GnOuGo.Flow.Planning;
@@ -83,8 +84,8 @@ internal static class PlanningProgress
         var changes = new HashSet<string>(StringComparer.Ordinal);
         if (checkpoint.PlanHash != checkpoint.BaseHash || !before.OpenScopes.SequenceEqual(construction.OpenScopes))
         {
-            changes = new Behavior(state.Plan, construction.OpenScopes).Facts();
-            if (before.Plan is not null) changes.ExceptWith(new Behavior(before.Plan, before.OpenScopes).Facts());
+            changes = new Behavior(state.Plan, construction.OpenScopes).Facts(EquivalentReads(state, state.Plan));
+            if (before.Plan is not null) changes.ExceptWith(new Behavior(before.Plan, before.OpenScopes).Facts(EquivalentReads(state, before.Plan)));
         }
         var closed = construction.Requirements.Where(requirement => requirement.Status == "closed").Select(requirement => requirement.Id)
             .Except(before.Closed).Count();
@@ -231,7 +232,19 @@ internal static class PlanningProgress
             if (completed.Length != 0) signals.Add("obligation_closed");
             if (before?.Construction is { } prior)
             {
-                if (state.Construction.Checkpoints.Count > prior.Checkpoints.Count) signals.Add("checkpoint_accepted");
+                if (state.Construction.Checkpoints.Count > prior.Checkpoints.Count)
+                {
+                    signals.Add("checkpoint_accepted");
+                    if (state.Construction.Checkpoints[^1].TaskIds is { Count: > 0 } ids && ids.All(facts.Repeats.ContainsKey))
+                        signals.Add("equivalent_read");
+                }
+                // Record successful intent recovery separately from repair
+                // progress. A normal switch to detailed indexing is not a fix.
+                if (measurement.Phase == PlanningCompactConstruction.IntentPurpose &&
+                    before.Diagnostics.Any(d => d.Required) && !state.Diagnostics.Any(d => d.Required) &&
+                    prior.Compact?.Sources.Any(page => !page.Indexed &&
+                        compact.Sources.Any(indexed => indexed.Indexed && indexed.Id == page.Id && indexed.Version == page.Version)) == true)
+                    signals.Add("intent_correction_accepted");
                 if (prior.Candidate is { Diagnostics.Count: > 0 } rejected &&
                     state.Construction.Candidate is { Diagnostics.Count: 0 } corrected && rejected.Hash != corrected.Hash)
                     signals.Add("effective_correction");
@@ -242,6 +255,54 @@ internal static class PlanningProgress
             (measurement.Transitions ??= []).Add(new(state.Revision + 1, kind, evidence.Length, behaviors.Length, completed.Length,
                 progress.NonProductiveModelCalls) { Signals = signals.Count == 0 ? null : signals });
         }
+    }
+
+    // Only the last rejected decision on this page is correction evidence.
+    // A changed source, an evidence read or a recovered receipt has its own basis.
+    internal static JsonObject? IntentFeedback(PlanningSession state, int finalEndpoint)
+    {
+        if (state.PendingCall is not null || !state.Diagnostics.Any(d => d.Required) ||
+            state.StrategyAttempts?.LastOrDefault() is not { } last ||
+            last["phase"]?.ToString() != PlanningCompactConstruction.IntentPurpose ||
+            last["strategy"]?["action"] is not JsonObject action || action["intent"] is not JsonObject intent ||
+            intent["evidenceRequests"] is not null || last["cycleBasis"]?.ToString() != PlanningCompactConstruction.DecisionBasis(state))
+            return null;
+        var feedback = new JsonObject { ["rejected"] = intent.FirstOrDefault().Key, ["lastRequiredEndpoint"] = finalEndpoint };
+        if (intent["clauses"] is JsonArray clauses)
+        {
+            var ends = clauses.OfType<JsonObject>().Select(c => c["through"]).OfType<JsonValue>()
+                .Where(v => v.TryGetValue<int>(out _)).Select(v => v.GetValue<int>()).ToList();
+            feedback["lastEndpoints"] = new JsonArray(ends.TakeLast(6).Select(n => (JsonNode?)JsonValue.Create(n)).ToArray());
+            if (intent["remainder"] is not null)
+            {
+                feedback.Remove("lastRequiredEndpoint");
+                feedback["lastPrefixEndpointAllowed"] = finalEndpoint - 1;
+                feedback["suffixClassifiedBy"] = "remainder";
+            }
+            else if (ends.Count > 0 && ends[^1] < finalEndpoint) feedback["firstMissing"] = ends[^1] + 1;
+        }
+        return feedback;
+    }
+
+    // Identical error text alone is insufficient. Compare the failed range
+    // decision and the canonical repair input under the same evidence basis.
+    internal static void CheckIntentCorrection(PlanningSession state, LLMRequest request)
+    {
+        if (!PlanningSessionCreation.CompactWire(state) || state.PendingCall is not null ||
+            !state.Diagnostics.Any(d => d.Code == "CONSTRUCTION_SOURCE_COVERAGE") ||
+            state.StrategyAttempts is not { Count: > 0 } attempts ||
+            attempts[^1]["phase"]?.ToString() != PlanningCompactConstruction.IntentPurpose ||
+            attempts[^1]["strategy"]?["action"] is not JsonObject action ||
+            action["intent"] is not JsonObject intent || intent["clauses"] is not JsonArray ||
+            PlanningOptimizationThresholds.RepeatsAdvisory(state)) return;
+        var last = attempts[^1];
+        var identity = PlanningGraphCompiler.Fingerprint(request.Prompt + "\n" + request.StructuredOutputSchema!.ToJsonString());
+        if (attempts.Count > 1 && attempts[^2] is { } previous && previous["intentCorrection"]?.ToString() == identity &&
+            previous["usefulState"]?.ToString() == last["usefulState"]?.ToString() &&
+            previous["cycleBasis"]?.ToString() == last["cycleBasis"]?.ToString())
+            throw new WorkflowRuntimeException("REPLAN_NO_PROGRESS",
+                "The same correction failed to advance source coverage. " + state.Diagnostics.First(d => d.Code == "CONSTRUCTION_SOURCE_COVERAGE").Message);
+        last["intentCorrection"] = identity;
     }
 
     internal static string Fingerprint(PlanningSession state)
@@ -265,7 +326,8 @@ internal static class PlanningProgress
             if (index == 0 || call.Result != "complete" || call.Transitions is not { Count: > 0 } changes ||
                 changes.Any(change => change.ProductiveChanges > 0 || change.CompletedRequirements > 0 ||
                     change.Kind == "prerequisite_binding" || change.Signals?.Any(signal => signal is
-                        "checkpoint_accepted" or "prerequisite_bound" or "dependency_satisfied" or "effective_correction") == true)) yield break;
+                        "prerequisite_bound" or "dependency_satisfied" or "effective_correction") == true ||
+                    change.Signals is { } signals && signals.Contains("checkpoint_accepted") && !signals.Contains("equivalent_read"))) yield break;
             var attempt = attempts[--index];
             if (attempt["requestId"]?.ToString() != call.RequestId ||
                 attempt["blockId"]?.ToString() != state.Construction?.Compact?.CurrentBlockId) yield break;
@@ -317,7 +379,7 @@ internal static class PlanningProgress
 
     internal static string Strategy(PlanningSession state, string purpose, JsonNode response, out JsonObject evidence)
     {
-        evidence = Canonical(StrategyEvidence(state, response))!.AsObject();
+        evidence = PlanningJsonTransport.Canonical(StrategyEvidence(state, response))!.AsObject();
         return purpose + ":" + Hash(evidence);
     }
 
@@ -385,7 +447,8 @@ internal static class PlanningProgress
             ? action.DeepClone() : response.DeepClone();
         var behavior = new Behavior(state.Plan ?? new(), state.Construction?.OpenScopes ?? []);
         var declarations = new List<(JsonObject Task, string Id, string Path)>();
-        if (projected is JsonObject proposal && proposal["extension"] is JsonObject extension)
+        if (projected is JsonObject proposal &&
+            (proposal["extension"] ?? (proposal["step"] as JsonObject)?["extension"] ?? (proposal["binding"] as JsonObject)?["extension"]) is JsonObject extension)
         {
             Tasks(extension["tasks"], "/tasks"); Tasks(extension["always"], "/always");
             if (extension["groups"] is JsonArray groups)
@@ -507,10 +570,16 @@ internal static class PlanningProgress
         }
     }
 
-    private static (HashSet<string> Evidence, HashSet<string> Behaviors, HashSet<string> Completed) Facts(PlanningSession state)
+    private static (HashSet<string> Evidence, HashSet<string> Behaviors, HashSet<string> Completed, Dictionary<string, string> Repeats) Facts(PlanningSession state)
     {
         var evidence = (state.Construction?.Compact?.Progress?.Evidence ?? []).ToHashSet(StringComparer.Ordinal);
         evidence.UnionWith(SuppliedOriginals(state));
+        // Count a verified interval once per candidate. Rewording a verdict,
+        // retrying a request or merely inspecting evidence cannot advance it.
+        if (state.Construction?.Candidate is { } reviewed && reviewed.Reviews.LastOrDefault() is { } receipt &&
+            receipt["outcome"]?.ToString() == "ok" && receipt["candidateHash"]?.ToString() == reviewed.Hash &&
+            receipt["context"]?["verification"] is JsonObject span)
+            evidence.Add($"review:{reviewed.Hash}:{span["offset"]}:{span["end"]}");
         foreach (var source in state.Construction?.Compact?.Sources ?? [])
             // Source coordinates are host-owned coverage of the unchanged original.
             // Identical text at two original positions still requires both pages.
@@ -521,7 +590,7 @@ internal static class PlanningProgress
             .ToHashSet(StringComparer.Ordinal);
         if (selectedOperations.Count > 0)
         {
-            foreach (var group in PlanningCompactConstruction.RetainedContracts(state).ToLookup(capability => TaskOperations.Describe(capability).Id))
+            foreach (var group in PlanningCompactConstruction.RetainedContracts(state).ToLookup(capability => TaskOperations.Id(capability)))
                 if (selectedOperations.Contains(group.Key) && PlanningCompactConstruction.UniqueAllowedContract(state, group) is { } capability)
                     evidence.Add("contract:" + Hash(JsonSerializer.SerializeToNode(capability, PlanningJsonContext.Default.PlanningCapability)!));
         }
@@ -537,7 +606,8 @@ internal static class PlanningProgress
         var openScopes = plan is not null && ReferenceEquals(plan, state.Construction?.Candidate?.Plan)
             ? state.Construction!.Candidate!.OpenScopes : state.Construction?.OpenScopes ?? [];
         var behavior = plan is null ? null : new Behavior(plan, openScopes);
-        var behaviors = behavior?.Facts() ?? [];
+        var repeats = plan is null ? [] : EquivalentReads(state, plan);
+        var behaviors = behavior?.Facts(repeats) ?? [];
         // ResumeStep has checked the owner, checkpoint, lexical visibility and
         // expected type. Count the resulting input once across cursor renames.
         if (state.Construction?.Compact is { ResumingStepId: { } id, CurrentStep: { } step } compact &&
@@ -555,7 +625,7 @@ internal static class PlanningProgress
         }
         var completed = (state.Construction?.Requirements ?? []).Where(requirement => requirement.Status == "closed")
             .Select(requirement => requirement.Id).ToHashSet(StringComparer.Ordinal);
-        return (evidence, behaviors, completed);
+        return (evidence, behaviors, completed, repeats);
     }
 
     private static IEnumerable<string> SuppliedOriginals(PlanningSession state)
@@ -576,14 +646,102 @@ internal static class PlanningProgress
     private static string OriginalIdentity(string text) => "supplied_original:" + Hash(JsonValue.Create(text));
 
     private static JsonArray Strings(IEnumerable<string> values) => new(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
-    private static string Hash(JsonNode? value) => PlanningGraphCompiler.Fingerprint(Canonical(value)?.ToJsonString() ?? "null");
-    private static JsonNode? Canonical(JsonNode? value) => value switch
+    // Stream canonical JSON once. Materializing a sorted clone and a UTF-16
+    // string for every producer previously copied each nested binding twice.
+    internal static string Hash(JsonNode? value)
     {
-        JsonObject obj => new JsonObject(obj.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-            .Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Canonical(pair.Value)))),
-        JsonArray array => new JsonArray(array.Select(Canonical).ToArray()),
-        _ => value?.DeepClone()
-    };
+        var bytes = new System.Buffers.ArrayBufferWriter<byte>(512);
+        using var writer = new Utf8JsonWriter(bytes);
+        Write(value);
+        writer.Flush();
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes.WrittenSpan));
+
+        void Write(JsonNode? node)
+        {
+            switch (node)
+            {
+                case JsonObject obj:
+                    writer.WriteStartObject();
+                    foreach (var pair in obj.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+                    {
+                        writer.WritePropertyName(pair.Key);
+                        Write(pair.Value);
+                    }
+                    writer.WriteEndObject();
+                    break;
+                case JsonArray array:
+                    writer.WriteStartArray();
+                    foreach (var item in array) Write(item);
+                    writer.WriteEndArray();
+                    break;
+                case null: writer.WriteNullValue(); break;
+                default: node.WriteTo(writer); break;
+            }
+        }
+    }
+    // A read is still a real invocation. An unchanged observation alone
+    // earns no additional progress. Keep exact source IDs here: two equal
+    // producers can denote different samples even under the same contract.
+    internal static Dictionary<string, string> EquivalentReads(PlanningSession state, TaskPlan plan)
+    {
+        var repeats = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (state.Construction?.Compact is not { } compact || state.Catalog is null ||
+            !plan.Root.Tasks.Where(t => t.Operation is not null).GroupBy(t => t.Operation).Any(g => g.Skip(1).Any()))
+            return repeats;
+
+        var owners = new Dictionary<string, PlanningConstructionCheckpoint>(StringComparer.Ordinal);
+        foreach (var checkpoint in state.Construction.Checkpoints)
+            foreach (var taskId in checkpoint.TaskIds)
+                if (checkpoint.InvalidatedTaskIds.Contains(taskId)) owners.Remove(taskId);
+                else owners[taskId] = checkpoint;
+        // The count of samples declared together belongs to the fragment.
+        // They may supply an earlier observation to an individual decision,
+        // but cannot be retries of each other. Do not serialize later batches.
+        bool Individual(string id) => owners.TryGetValue(id, out var owner) ? owner.TaskIds.Count == 1 :
+            state.Construction.Candidate?.TaskIds is not { Count: > 1 } batch || !batch.Contains(id);
+        var last = plan.Root.Tasks.FindLastIndex(t => t.Operation is not null && Individual(t.Id));
+        if (last < 1) return repeats;
+
+        var contracts = PlanningCompactConstruction.RetainedContracts(state).ToLookup(TaskOperations.Id, StringComparer.Ordinal);
+        var reads = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        // Only compare within the same straight-line region. Unknown effects,
+        // nested control, group calls and cleanup never share its observations.
+        for (var index = 0; index <= last; index++)
+        {
+            var task = plan.Root.Tasks[index];
+            if (task.Kind == "value") continue;
+            if (task is not { Kind: "operation", Operation: { } id } || !ReadOnly(id))
+            {
+                seen.Clear();
+                continue;
+            }
+            var owner = owners.GetValueOrDefault(task.Id);
+            var step = owner?.Step ?? compact.CurrentStep;
+            var block = step?.BlockId ?? compact.CurrentBlockId;
+            if (task.PreserveStep || compact.Blocks?.Any(b => b.Id == block && b.ExactSteps.HasValue) == true) continue;
+            var declaration = PlanningConstruction.Node(task, PlanningJsonContext.Default.PlanTask)!.AsObject();
+            declaration.Remove("id");
+            declaration.Remove("objective");
+            if (task.Inputs.Count > 1)
+                declaration["inputs"] = new JsonArray(declaration["inputs"]!.AsArray()
+                    .OrderBy(item => item!["name"]!.ToString(), StringComparer.Ordinal).Select(item => item!.DeepClone()).ToArray());
+            declaration["dependsOn"] = Strings(task.DependsOn.Order(StringComparer.Ordinal));
+            declaration["block"] = block;
+            declaration["requirements"] = Strings((owner?.RequirementIds ?? step?.RequirementIds ?? []).Order(StringComparer.Ordinal));
+            var key = Hash(declaration);
+            if (!seen.TryAdd(key, task.Id) && Individual(task.Id)) repeats[task.Id] = seen[key];
+        }
+        return repeats;
+
+        bool ReadOnly(string id)
+        {
+            if (!reads.TryGetValue(id, out var read))
+                reads[id] = read = PlanningCompactConstruction.UniqueAllowedContract(state, contracts[id]) is
+                    { EffectKind: "read", Version.Length: > 0, ArtifactContract: null, Composition: null };
+            return read;
+        }
+    }
 
     private sealed class Behavior(TaskPlan plan, IEnumerable<string> openScopes)
     {
@@ -592,10 +750,11 @@ internal static class PlanningProgress
         private readonly Dictionary<string, string> _identities = new(StringComparer.Ordinal);
         private readonly HashSet<string> _visiting = new(StringComparer.Ordinal);
 
-        internal HashSet<string> Facts()
+        internal HashSet<string> Facts(Dictionary<string, string> repeats)
         {
             var facts = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var group in _symbols.Tasks.Values.Where(task => !TransparentSequence(task.Task) && Productive(task.Task))
+            foreach (var group in _symbols.Tasks.Values.Where(task => !repeats.ContainsKey(task.Task.Id) &&
+                !TransparentSequence(task.Task) && Productive(task.Task))
                 .GroupBy(task => TaskIdentity(task.Task.Id), StringComparer.Ordinal))
                 for (var occurrence = 0; occurrence < group.Count(); occurrence++)
                     facts.Add("task:" + group.Key + ":" + occurrence.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -621,14 +780,21 @@ internal static class PlanningProgress
             return group is null ? "scope" : "group:" + Hash(JsonSerializer.SerializeToNode(group.Inputs, PlanningJsonContext.Default.ListTaskInput));
         }
 
+        private static readonly string[] IdentityFields =
+            ["inputs", "outputs", "requires", "condition", "items", "dependsOn", "body", "otherwise", "branches"];
+
         internal string TaskIdentity(string id)
         {
             if (_identities.TryGetValue(id, out var identity)) return identity;
             if (!_symbols.Tasks.TryGetValue(id, out var entry)) return "unavailable_producer";
             if (!_visiting.Add(id)) return "cyclic_producer";
             var task = entry.Task;
-            var node = PlanningConstruction.TaskNode(task).AsObject();
-            node.Remove("id"); node.Remove("scopes");
+            // The progress projection replaces bindings and scopes with their
+            // producer identities. Avoid rendering and trimming them twice.
+            var declaration = PlanningConstruction.Node(task, PlanningJsonContext.Default.PlanTask)!.AsObject();
+            foreach (var field in IdentityFields) declaration.Remove(field);
+            var node = PlanningJsonTransport.TaskPlanPart(declaration)!.AsObject();
+            node.Remove("id");
             // A transform objective is executable interpreter input. Other task
             // objectives are planning labels and cannot reset this progress guard.
             if (task.Kind != "transform") node.Remove("objective");
@@ -664,9 +830,14 @@ internal static class PlanningProgress
         internal JsonNode? Value(TaskValue? value)
         {
             if (value is null) return null;
-            var node = JsonSerializer.SerializeToNode(value, PlanningJsonContext.Default.TaskValue)!.AsObject();
-            if (value.Kind is "output" or "present" && value.Source is { } source) node["source"] = TaskIdentity(source);
-            node["items"] = new JsonArray(value.Items.Select(Value).ToArray()); node["members"] = Outputs(value.Members);
+            var node = new JsonObject
+            {
+                ["kind"] = value.Kind, ["text"] = value.Text, ["number"] = value.NumberToken?.DeepClone(),
+                ["boolean"] = value.Boolean, ["port"] = value.Port, ["predicate"] = value.Predicate,
+                ["source"] = value.Kind is "output" or "present" && value.Source is { } source ? TaskIdentity(source) : value.Source,
+                ["items"] = new JsonArray(value.Items.Select(Value).ToArray()), ["members"] = Outputs(value.Members)
+            };
+            if (value.SelectedFields is not null) node["selectedFields"] = value.SelectedFields.DeepClone();
             return node;
         }
 

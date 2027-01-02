@@ -89,21 +89,47 @@ internal static partial class PlanningModelCalls
         if (ReissueSource(state) is not null) request.DisableTransportRetries = true;
         request.Prompt = PlanningPromptPresentation.ShareDuplicateContractSchemas(request.Prompt);
         evidenceAddresses = PrepareEvidenceAddresses(state, request);
+        var phase = PlanningConstructionInputPolicy.ForPresentation(state.Request, purpose);
+        // The last review page may be shorter than the presentation target.
+        // Keep its assigned rows separate from earlier producers as on full pages.
         if (purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose or "replan" &&
-            ModelRequestAdmission.EstimateTokens(request) > PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose))
+            (ModelRequestAdmission.EstimateTokens(request) > phase.TargetInputTokens ||
+             purpose == PlanningConstruction.GlobalPurpose && PlanningSessionCreation.CompactWire(state) &&
+             request.Prompt.Contains("\"recordedSequence\":", StringComparison.Ordinal)))
             request.Prompt = PlanningBusinessReviewPresentation.CompactValues(request.Prompt);
         if (request.StructuredOutputSchema?["$defs"] is JsonObject)
             request.StructuredOutputSchema = PlanningSchemas.Compact(request.StructuredOutputSchema.AsObject(), preserveDescriptions: true);
+        else if (purpose is PlanningConstruction.DraftPurpose or "replan" &&
+            PlanningSessionCreation.CompactWire(state) && ModelRequestAdmission.EstimateTokens(request) > phase.TargetInputTokens)
+        {
+            // Fixed port and repair menus can repeat whole value grammars
+            // without defining any shared types. Keep semantic field names
+            // and the root action envelope stable for reply normalization.
+            var shared = request.StructuredOutputSchema!.DeepClone().AsObject();
+            var definitions = new JsonObject();
+            shared["$defs"] = definitions;
+            var nested = new List<JsonObject>();
+            PlanningSchemas.Visit(shared, node =>
+            {
+                if ((node["type"] is JsonValue || node["anyOf"] is JsonArray) &&
+                    node.Parent?.Parent?.Parent is not null && node["properties"]?["dependsOn"] is null &&
+                    !(node.Parent is JsonObject && node.GetPropertyName() is "kind" or "action" or "slot"))
+                    nested.Add(node);
+            });
+            PlanningSchemas.ShareRepeatedSchemas(shared, definitions, schemaNodes: nested);
+            if (definitions.Count > 0 && shared.ToJsonString().Length < request.StructuredOutputSchema.ToJsonString().Length &&
+                PlanningContractValidation.ValidateSchema(shared, true).Count == 0)
+                request.StructuredOutputSchema = shared;
+        }
         if (purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose)
             PlanningReviewReferenceDomains.Share(request.StructuredOutputSchema);
-        if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
+        if (purpose == PlanningCompactConstruction.DiscoveryPurpose && !PlanningSessionCreation.CompactWire(state))
             request.StructuredOutputSchema = PlanningEvidenceSelectionWire.Project(
                 PlanningPromptPresentation.OrderBoundedArrayAlternativesFirst(request.StructuredOutputSchema!));
         if (purpose == PlanningCompactConstruction.SelectPurpose)
             request.Prompt = PlanningPromptPresentation.PresentBusinessDependencyFields(request.Prompt);
         var compactPrompt = request.Prompt;
         var strict = !PlanningTokenThresholds.OptimizationAdvisory(state.Request);
-        var phase = PlanningConstructionPhasePolicies.Resolve(state.Request, purpose);
         bool OverTarget() => strict && ModelRequestAdmission.EstimateTokens(request) > phase.TargetInputTokens;
         var groupComposition = purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose &&
             ConstructionDecisionActions.OffersGroup(request.StructuredOutputSchema!);
@@ -117,6 +143,17 @@ internal static partial class PlanningModelCalls
             request.Prompt = PlanningPromptPresentation.PresentContractMaterializationGuidance(request.Prompt);
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
             request.Prompt = PlanningPromptPresentation.PresentDiscoveryResponseFields(request.Prompt, request.StructuredOutputSchema!);
+        var recordedDraft = schema["properties"]?["step"]?["anyOf"]?[0]?["properties"]?["sourceOrder"] is not null ||
+            (schema["properties"]?["step"] ?? schema["properties"]?["extension"])?["anyOf"]?[0]?["properties"]?["operations"] is not null;
+        var arguments = purpose == PlanningConstruction.DraftPurpose &&
+            schema["properties"]?["extension"]?["anyOf"]?[0]?["properties"] is JsonObject fields &&
+            (fields["arguments"] is not null || fields["bindings"] is not null);
+        var operationRepair = purpose == "replan" && PlanningSessionCreation.CompactWire(state) &&
+            state.Construction?.Candidate is { AuthorizedPaths.Count: > 0 } revision &&
+            TaskPlanRevisions.Tasks(revision.Plan).All(task => task.Kind == "operation");
+        var recorded = purpose is PlanningConstruction.GlobalPurpose or "replan" &&
+            PlanningSessionCreation.CompactWire(state) && state.Construction?.Candidate is { } held &&
+            PlanningBusinessProjection.RecordedSequence(held.Plan) is not null;
         var compactJson = purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose;
         if (compactJson) request.Prompt = PlanningPromptPresentation.PresentCompactJsonGuidance(request.Prompt);
         if (purpose is PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan")
@@ -124,14 +161,14 @@ internal static partial class PlanningModelCalls
             var beforeInputGuidance = request.Prompt;
             if (ConstructionDecisionActions.OffersRuntimePrerequisite(request.StructuredOutputSchema!))
                 request.Prompt = PlanningPromptPresentation.PresentRuntimePrerequisiteGuidance(request.Prompt);
-            if (purpose != PlanningCompactConstruction.DiscoveryPurpose &&
+            if (!recordedDraft && !recorded && !arguments && !operationRepair && purpose != PlanningCompactConstruction.DiscoveryPurpose &&
                 (schema["properties"]?["step"] is null && schema["properties"]?["binding"] is null ||
                  PlanningSchemaReferences.Walk(schema, "", 0).Any(item =>
                      item.Schema["properties"]?["kind"]?["enum"]?[0]?.ToString() == "transform")))
                 request.Prompt = PlanningPromptPresentation.PresentInferenceInputGuidance(request.Prompt, state.Catalog?.MaxLoopIterations);
             if (OverTarget()) request.Prompt = beforeInputGuidance;
         }
-        if (purpose is PlanningCompactConstruction.SelectPurpose or PlanningCompactConstruction.ImplementationPurpose or
+        if (!recordedDraft && !recorded && purpose is PlanningCompactConstruction.SelectPurpose or PlanningCompactConstruction.ImplementationPurpose or
             PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or
             PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose)
         {
@@ -140,12 +177,19 @@ internal static partial class PlanningModelCalls
             if (OverTarget()) request.Prompt = beforeFailureGuidance;
         }
         string? beforeLifecycleGuidance = null;
-        if (compactJson)
+        if (compactJson && !recordedDraft && !arguments)
         {
             beforeLifecycleGuidance = request.Prompt;
             request.Prompt = PlanningPromptPresentation.PresentLifecycleScopeGuidance(request.Prompt,
                 purpose == PlanningConstruction.DraftPurpose ? null : request.StructuredOutputSchema);
         }
+        if (PlanningSessionCreation.CompactWire(state) && purpose is PlanningCompactConstruction.ImplementationPurpose
+            or PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan")
+            PlanningActionWire.Project(request.StructuredOutputSchema!.AsObject());
+        // Schema sharing can move whole alternatives into definitions. Bind
+        // the allocation to exactly the schema that the journal will verify.
+        if (phase.BoundCompactOutput)
+            request.MaxTokens = PlanningConstructionPhasePolicies.Allocation(phase, request.StructuredOutputSchema);
         // Bind the evidence basis after fresh field presentation; issued recovery
         // keeps its exact captured prompt/schema instead of preparing another one.
         var prefix = state.Request.SessionId + ":" + (state.ModelCalls + 1) + ":" +
@@ -157,14 +201,27 @@ internal static partial class PlanningModelCalls
         }
         BindIdentity(request.Prompt);
         if (beforeLifecycleGuidance is not null && OverTarget()) BindIdentity(beforeLifecycleGuidance);
-        if (compactJson && strict && ModelRequestAdmission.EstimateTokens(request) > phase.MaxInputTokens)
-            BindIdentity(compactPrompt);
+        if (compactJson && ModelRequestAdmission.EstimateTokens(request) > phase.MaxInputTokens)
+        {
+            BindIdentity(PlanningPromptPresentation.PresentFailureObligationGuidance(compactPrompt));
+            if (ModelRequestAdmission.EstimateTokens(request) > phase.MaxInputTokens) BindIdentity(compactPrompt);
+        }
         if (evidenceAddresses is not null)
         {
             _ = IssuedIdentityHash(request, evidenceAddresses);
             evidenceAddresses.RequestHash = RequestHash(request);
         }
         return request;
+    }
+
+    private static long? CountLocally(IPlanningRuntime runtime, LLMRequest request)
+    {
+        if (runtime is not ILocalPlanningTokenCounter counter) return null;
+        // A provider adapter cannot change the measured, identity-bound request.
+        var copy = JsonSerializer.Deserialize(JsonSerializer.Serialize(request, PlanningJsonContext.Default.LLMRequest),
+            PlanningJsonContext.Default.LLMRequest)!;
+        try { return counter.CountRenderedInput(copy) is > 0 and var tokens ? tokens : null; }
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException)) { return null; }
     }
 
     internal static async Task<JsonNode> CallAsync(PlanningSession state, IPlanningRuntime runtime, string purpose, string prompt, JsonObject schema, CancellationToken ct, int? outputLimit = null,
@@ -184,21 +241,19 @@ internal static partial class PlanningModelCalls
             EnsureCallAvailable(state);
             var request = PrepareRequest(state, purpose, prompt, schema, outputLimit, null, out var evidenceAddresses);
             schema = request.StructuredOutputSchema!.AsObject();
+            if (purpose == PlanningCompactConstruction.IntentPurpose) PlanningProgress.CheckIntentCorrection(state, request);
+            var pageSchema = schema["properties"]?[PlanningActionWire.Field] is null ? schema : PlanningActionWire.CanonicalSchema(schema.DeepClone());
             if (purpose is PlanningCompactConstruction.ImplementationPurpose or PlanningCompactConstruction.DiscoveryPurpose or PlanningConstruction.DraftPurpose or "replan" &&
-                schema["properties"] is JsonObject properties && (properties.ContainsKey("step") || properties.ContainsKey("binding") || properties.ContainsKey("extension") || properties.ContainsKey("patch")))
-                ConstructionDecisionActions.VerifyPage(state, purpose, schema, PlanningRepairPatch.RequestContext(request));
-            var inputTokens = ModelRequestAdmission.EstimateTokens(request);
+                pageSchema["properties"] is JsonObject properties && (properties.ContainsKey("step") || properties.ContainsKey("binding") || properties.ContainsKey("extension") || properties.ContainsKey("patch")))
+                ConstructionDecisionActions.VerifyPage(state, purpose, pageSchema, PlanningRepairPatch.RequestContext(request));
             var inputLimit = PlanningConstructionInputPolicy.EffectiveLimit(state.Request, purpose);
-            PlanningRequestMeasurement? measurement = null;
-            {
-                var measured = PlanningRequestMeasurements.Measure(request, purpose, inputLimit, state.Construction?.Compact?.CurrentStep?.Id);
-                measured.BlockId = state.Construction?.Compact?.CurrentBlockId;
-                if (purpose == PlanningConstruction.GlobalPurpose)
-                    measured.BaselineHash ??= state.Construction!.Candidate?.BaseHash;
-                var retainedMeasurements = state.RequestMeasurements ??= [];
-                measurement = retainedMeasurements.SingleOrDefault(m => m.RequestHash == measured.RequestHash);
-                if (measurement is null) { measurement = measured; retainedMeasurements.Add(measurement); }
-            }
+            var measured = PlanningRequestMeasurements.Measure(request, purpose, inputLimit, state.Construction?.Compact?.CurrentStep?.Id);
+            measured.BlockId = state.Construction?.Compact?.CurrentBlockId;
+            if (purpose == PlanningConstruction.GlobalPurpose)
+                measured.BaselineHash ??= state.Construction!.Candidate?.BaseHash;
+            var retainedMeasurements = state.RequestMeasurements ??= [];
+            var measurement = retainedMeasurements.SingleOrDefault(m => m.RequestHash == measured.RequestHash);
+            if (measurement is null) { measurement = measured; retainedMeasurements.Add(measurement); }
             measurement.ReissuedFrom = ReissueSource(state)?.RequestId;
             activeMeasurement = measurement;
             measurement.IssuedOutputTokens = request.MaxTokens;
@@ -211,19 +266,26 @@ internal static partial class PlanningModelCalls
                     "The response schema is outside the supported structured-output profile. Planning stopped before dispatch without consuming a model call or repair. " + string.Join("; ", violations),
                     details: new JsonObject { ["location"] = "/phases/" + purpose });
             }
-            if (inputTokens > inputLimit && !PlanningTokenThresholds.Advisory(state.Request))
+            measurement.LocalInputTokens = CountLocally(runtime, request);
+            var inputTokens = Math.Max(measured.EstimatedInputTokens, measurement.LocalInputTokens ?? 0);
+            var local = inputTokens > measured.EstimatedInputTokens;
+            if (inputTokens > inputLimit)
             {
                 await RejectMeasurement();
-                var message = $"The conservative input estimate for the complete {purpose} request (prompt and response schema) is {inputTokens} tokens; the captured limit is {inputLimit}. Planning stopped before dispatch without consuming another model call or repair. Required context must fit the captured phase allowance; retained requests and cumulative budgets remain unchanged.";
+                var basis = local ? "exact local rendered input count" : "conservative input estimate";
+                var message = $"The {basis} for the complete {purpose} request (prompt and response schema) is {inputTokens} tokens; the captured limit is {inputLimit}. Planning stopped before dispatch without consuming another model call or repair. Required context must fit the captured phase allowance; retained requests and cumulative budgets remain unchanged.";
+                var largest = measured.Components.MaxBy(component => component.SerializedBytes);
+                if (largest is not null) message += $" The largest serialized component is {largest.Component} ({largest.SerializedBytes} bytes).";
                 throw new WorkflowRuntimeException("MODEL_INPUT_LIMIT", message,
                     details: new JsonObject { ["location"] = "/phases/" + purpose, ["limit_kind"] = "request_input_allowance",
-                        ["limit"] = inputLimit, ["current"] = inputTokens, ["measurement"] = "estimated_tokens", ["unit"] = "tokens",
+                        ["limit"] = inputLimit, ["current"] = inputTokens, ["measurement"] = local ? "local_rendered_tokens" : "estimated_tokens", ["unit"] = "tokens",
+                        ["largest_component"] = largest?.Component, ["component_bytes"] = largest?.SerializedBytes,
                         ["stage"] = purpose, ["dispatch_status"] = "not_started" });
             }
-            try { if (runtime is WorkflowPlanningRuntime actual) await actual.AdmitAsync(request, inputLimit, purpose, ct, PlanningTokenThresholds.Advisory(state.Request)); }
+            try { if (runtime is WorkflowPlanningRuntime actual) await actual.AdmitAsync(request, inputLimit, purpose, ct); }
             catch { await RejectMeasurement(); throw; }
             correction?.Reserve();
-            if (measurement is not null) measurement.Admission = "admitted";
+            measurement.Admission = "admitted";
             PlanningProgress.Initialize(state);
             state.ModelCalls++;
             if (purpose == "replan" && correction?.Enabled != true) state.ReplanAttempts++;
@@ -236,7 +298,6 @@ internal static partial class PlanningModelCalls
 
             async Task RejectMeasurement()
             {
-                if (measurement is null) return;
                 measurement.Admission = "rejected_before_dispatch";
                 await runtime.CheckpointAsync(state, ct);
             }
@@ -367,8 +428,19 @@ internal static partial class PlanningModelCalls
             PlanningProgress.AssessAttempt(state, purpose == "replan" ? PlanningConstruction.DraftPurpose : purpose,
                 json, call.Id, prefix: "invalid:", issuedSchema: CanonicalEvidenceRequest(call).StructuredOutputSchema,
                 strategyResponse: InvalidResponseStrategy(json, call.EvidenceAddresses, call.Request.StructuredOutputSchema!), exactIssuedSchema: call.Request.StructuredOutputSchema);
+            string Feedback(PlanningInstanceFinding finding)
+            {
+                if (!PlanningSessionCreation.CompactWire(state) || finding.InstancePointer is not { Length: > 1 } pointer ||
+                    !pointer.StartsWith('/'))
+                    return finding.Message;
+                JsonNode? value;
+                try { value = PlanningSchemaReferences.Read(json, pointer); }
+                catch (InvalidOperationException) { return finding.Message; }
+                return value is JsonValue scalar && scalar.ToJsonString() is { Length: <= 64 } text
+                    ? $"{finding.Message} Rejected value at {pointer}: {text}." : finding.Message;
+            }
             throw new PlanningResponseException(findings.Select(f => new PlanningDiagnostic("PLANNING_RESPONSE_INVALID",
-                f.InstancePointer, f.Message, ValidationStage: purpose)).ToList())
+                f.InstancePointer, Feedback(f), ValidationStage: purpose)).ToList())
             {
                 ReceivedReport = purpose is PlanningConstruction.LocalPurpose or PlanningConstruction.GlobalPurpose &&
                     HybridWorkflowPlanner.ConstructionReviewIssued(call.Request.StructuredOutputSchema) ? json.DeepClone() : null
@@ -376,7 +448,8 @@ internal static partial class PlanningModelCalls
         }
         state.RejectedProposalHash = null;
         PlanningInspection.Record(state, purpose, "succeeded", "Response satisfies the issued schema; semantic validation and business review remain separate.", call.Id);
-        var normalized = NormalizeEvidenceResponse(PlanningEvidenceSelectionWire.CanonicalResponse(json, call.Request.StructuredOutputSchema!), call.EvidenceAddresses);
+        var decoded = PlanningEvidenceSelectionWire.CanonicalResponse(json, call.Request.StructuredOutputSchema!);
+        var normalized = NormalizeEvidenceResponse(PlanningActionWire.CanonicalResponse(decoded, call.Request.StructuredOutputSchema!), call.EvidenceAddresses);
         return normalized;
 
         void VerifyDecisionBasis()

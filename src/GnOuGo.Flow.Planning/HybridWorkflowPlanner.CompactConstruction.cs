@@ -34,6 +34,68 @@ public sealed partial class HybridWorkflowPlanner
             { await IndexConstructionIntentAsync(state, runtime, sourcePage, ct); return; }
         if (!PlanningCompactConstruction.IntentDeclarationsComplete(construction.Compact))
             throw new PlanningConflictException("Complete the captured original interface declarations before generation or review.");
+        if (PlanningCompactConstruction.IndependentRequest(state) is { } reading)
+        {
+            await ReserveCompactContinuationAsync(state, runtime, ct);
+            state.Phase = PlanningCompactConstruction.IntentPurpose;
+            var retry = state.Diagnostics.Any(d => d.Code == "INDEPENDENT_REFERENCE_INVALID");
+            using var correction = new PlanningCorrectionAttempt(state, state.Diagnostics.Any(d => d.Required));
+            try
+            {
+                var response = await PlanningModelCalls.CallAsync(state, runtime, state.Phase, reading.Prompt,
+                    reading.StructuredOutputSchema!.AsObject(), ct, construction.Limits.DraftOutputTokens, correction);
+                var decision = (response["readingV2"] ?? response["readingV1"])!.AsObject();
+                if (decision["checkAvailability"] is not null)
+                {
+                    if (state.Diagnostics.Any(d => d.Code == PlanningCompactConstruction.CheckAvailability))
+                        PlanningConstruction.Fail("REPLAN_NO_PROGRESS", "/readingV2", "This source availability check was already requested.");
+                    state.Diagnostics.Add(new(PlanningCompactConstruction.CheckAvailability, "/readingV2",
+                        "Check the visible read contracts before asking for a business decision.", Required: false));
+                    return;
+                }
+                if (decision["clarifications"] is JsonArray questions)
+                {
+                    var parsed = questions.Deserialize(PlanningJsonContext.Default.ListPlanningQuestion)!;
+                    PlanningClarifications.Suspend(state, parsed);
+                    state.PendingQuestions = parsed;
+                    state.Status = PlanningStatus.Clarification;
+                }
+                else
+                {
+                    var disputed = construction.Compact.Reading is { SourceHash: null, Chain: not null };
+                    if (disputed && decision["chain"] is null)
+                    {
+                        state.Diagnostics = [new("CONSTRUCTION_REVIEW_INCONCLUSIVE", "/readingV2/chain",
+                            "The source check did not establish the disputed chain.")];
+                        Stop(state);
+                        return;
+                    }
+                    PlanningCompactConstruction.AcceptReading(state, reading, decision);
+                    if (disputed && construction.Candidate is { } candidate)
+                    {
+                        var context = new JsonObject();
+                        PlanningCompactConstruction.ProjectIndependent(state, context);
+                        if (context["independent"]?["conflicts"] is JsonArray { Count: > 0 } conflicts)
+                        {
+                            state.Diagnostics = [new("CONSTRUCTION_REVIEW_INCONCLUSIVE", "/readingV2/chain",
+                                "The independent source check still conflicts with the candidate: " + conflicts.ToJsonString())];
+                            candidate.Diagnostics = [.. state.Diagnostics];
+                            Stop(state);
+                            return;
+                        }
+                    }
+                }
+                state.Diagnostics.RemoveAll(d => d.Code is "INDEPENDENT_REFERENCE_INVALID" or PlanningCompactConstruction.CheckAvailability);
+            }
+            catch (PlanningResponseException)
+            {
+                // No new evidence can be obtained by repeating a failed re-read.
+                if (retry)
+                    PlanningConstruction.Fail("REPLAN_NO_PROGRESS", "/readingV2", "The corrected source reading still contains invalid references.");
+                PlanningConstruction.Fail("INDEPENDENT_REFERENCE_INVALID", "/readingV2", "Select exact, unambiguous original occurrences and issued meanings.");
+            }
+            return;
+        }
         // Drain only continuations proved by this session. A pending request
         // belongs to its original phase and always goes through receipt recovery.
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -195,7 +257,7 @@ public sealed partial class HybridWorkflowPlanner
     }
 
     private static async Task<(JsonNode Response, LLMRequest Issued)> CompactCallAsync(PlanningSession state, IPlanningRuntime runtime,
-        string purpose, Func<LLMRequest> create, CancellationToken ct, PlanningCorrectionAttempt? correction = null)
+        string purpose, Func<LLMRequest>? create, CancellationToken ct, PlanningCorrectionAttempt? correction = null)
     {
         using var ownedCorrection = correction is null ? new PlanningCorrectionAttempt(state, state.Diagnostics.Any(d => d.Required)) : null;
         correction ??= ownedCorrection!;
@@ -234,7 +296,7 @@ public sealed partial class HybridWorkflowPlanner
         if (purpose == PlanningCompactConstruction.DiscoveryPurpose)
             PlanningCompactConstruction.RecordPresentedOperations(state, request.Prompt);
         var compact = PlanningCompactConstruction.State(state);
-        var direct = (response["step"] ?? response["binding"])?["kind"]?.ToString() == "contribute";
+        var direct = (response["step"] ?? response["binding"])?["kind"]?.ToString() is "contribute" or "repeat" or "applyList";
         var hash = PlanningProgress.AssessAttempt(state, direct ? dispatch : purpose, response, completedCall!.Id,
             prefix: direct ? "strategy:" : "", suffix: descriptionReadKey);
         if (direct) state.Construction!.LastProposalHash = hash;
@@ -298,10 +360,18 @@ public sealed partial class HybridWorkflowPlanner
 
     private static async Task SelectConstructionStepAsync(PlanningSession state, IPlanningRuntime runtime, CancellationToken ct)
     {
+        if (PlanningCompactConstruction.ContinuingRule(state) is { } rule)
+        {
+            var probe = PlanningCompactConstruction.CloneTransitionState(state);
+            var (repeated, proposal) = PlanningCompactConstruction.ContinueRule(probe, rule);
+            await CommitContributionAsync(state, probe, runtime, repeated, proposal, ct);
+            return;
+        }
         using var correction = new PlanningCorrectionAttempt(state, state.Diagnostics.Any(d => d.Required));
         var (response, exactRequest) = await CompactCallAsync(state, runtime, PlanningCompactConstruction.ImplementationPurpose,
-            () => PlanningCompactConstruction.ImplementationRequest(state), ct, correction);
-        if (response["baseHash"]!.ToString() != PlanningConstruction.Hash(state.Plan))
+            null, ct, correction);
+        var baseline = response["baseHash"] ?? PlanningRepairPatch.RequestContext(exactRequest)["baseHash"];
+        if (baseline?.ToString() != PlanningConstruction.Hash(state.Plan))
             throw new PlanningConflictException("The step selection identifies a stale accepted checkpoint.");
         var action = ConstructionDecisionActions.Selected(exactRequest.StructuredOutputSchema!, response);
         if (await ApplyContributionChoiceAsync(state, runtime, exactRequest, response["step"], ct)) return;
@@ -321,7 +391,7 @@ public sealed partial class HybridWorkflowPlanner
         {
             var resume = response["resumeStep"]!;
             PlanningCompactConstruction.ResumeStep(state, resume["continuationId"]!.ToString(), resume["producerCheckpoint"]!.GetValue<int>(),
-                resume["binding"]!.Deserialize(PlanningJsonContext.Default.TaskValue)!);
+                PlanningCompactConstruction.ExpandSelectionInput(resume["binding"]!).Deserialize(PlanningJsonContext.Default.TaskValue)!);
             if (PlanningCompactConstruction.State(state).CurrentStep!.Kind is null)
                 await ReserveCompactContinuationAsync(state, runtime, ct);
             state.Diagnostics.Clear();
@@ -332,11 +402,18 @@ public sealed partial class HybridWorkflowPlanner
         var selection = response["step"]!.DeepClone().AsObject();
         var inspect = selection["kind"]?.ToString() == "inspect";
         var reads = inspect ? selection["discoveryRequests"]!.Deserialize(PlanningJsonContext.Default.ListPlanningDiscoveryRequest) : null;
-        if (inspect)
+        if (inspect || selection["kind"]?.ToString() == "discover")
         {
             selection.Remove("discoveryRequests");
+            selection.Remove("need"); // A repeat justification stays in the issued decision. It grants no authority.
             selection["kind"] = null;
         }
+        if (selection["inputs"] is JsonArray inputs)
+            for (var index = 0; index < inputs.Count; index++)
+            {
+                var expanded = PlanningCompactConstruction.ExpandSelectionInput(inputs[index]!);
+                if (!ReferenceEquals(expanded, inputs[index])) inputs[index] = expanded;
+            }
         var step = selection.Deserialize(PlanningJsonContext.Default.PlanningConstructionStep)!;
         PlanningCompactConstruction.BlockStep(state, step.Scope, step);
         PlanningCompactConstruction.ValidateSelection(state, step);
@@ -422,6 +499,7 @@ public sealed partial class HybridWorkflowPlanner
         var operations = (binding?["operationIds"] ?? response["operationIds"])!.AsArray().Select(o => o!.ToString()).ToArray();
         operations = PlanningCompactConstruction.ResolveDiscoveryNames(state, exactRequest.Prompt, operations);
         var kind = binding?["kind"]?.ToString() ?? "operation";
+        if (kind == "compose") kind = "operation";
         var groupId = binding?["groupId"]?.ToString();
         var closeScopes = binding?["closeScopes"]?.AsArray().Select(value => value!.ToString()).ToList();
         await BindConstructionStepAsync(state, runtime, step, kind, operations, groupId, closeScopes, admit: binding is not null, ct);
@@ -433,10 +511,17 @@ public sealed partial class HybridWorkflowPlanner
         LLMRequest request, JsonNode? action, CancellationToken ct)
     {
         if (action?["kind"]?.ToString() == "navigate") return true;
-        if (action?["kind"]?.ToString() != "contribute") return false;
+        if (action?["kind"]?.ToString() is not ("contribute" or "repeat" or "applyList")) return false;
         var probe = PlanningCompactConstruction.CloneTransitionState(state);
-        var compact = PlanningCompactConstruction.State(probe);
         var (step, proposal) = PlanningCompactConstruction.ReadContribution(probe, request, action);
+        await CommitContributionAsync(state, probe, runtime, step, proposal, ct);
+        return true;
+    }
+
+    private static async Task CommitContributionAsync(PlanningSession state, PlanningSession probe, IPlanningRuntime runtime,
+        PlanningConstructionStep step, PlanningConstructionResponse proposal, CancellationToken ct)
+    {
+        var compact = PlanningCompactConstruction.State(probe);
         if (compact.CurrentStep is null) compact.NextStep++;
         compact.CurrentStep = step;
         await BindConstructionStepAsync(probe, runtime, step, step.Kind!, [.. step.OperationIds], null, null, admit: false, ct);
@@ -450,7 +535,6 @@ public sealed partial class HybridWorkflowPlanner
         state.Status = probe.Status;
         state.InspectionEvents = probe.InspectionEvents;
         state.ThresholdWarnings = probe.ThresholdWarnings;
-        return true;
     }
 
     private static async Task BindConstructionStepAsync(PlanningSession state, IPlanningRuntime runtime, PlanningConstructionStep step,
@@ -464,7 +548,7 @@ public sealed partial class HybridWorkflowPlanner
             PlanningConstruction.Fail("DISCOVERY_SELECTION_INVALID", "/binding", "Bind only exact operations within this business fragment's captured allowance and selected group authority.");
         foreach (var operation in operations)
         {
-            var retained = PlanningCompactConstruction.RetainedContracts(state).Where(c => TaskOperations.Describe(c).Id == operation).ToArray();
+            var retained = PlanningCompactConstruction.RetainedContracts(state).Where(c => TaskOperations.Id(c) == operation).ToArray();
             if (retained.Length != 0)
             {
                 if (PlanningCompactConstruction.UniqueAllowedContract(state, retained) is null)

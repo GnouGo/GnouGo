@@ -70,6 +70,8 @@ public sealed partial class CompactDeferredBindingTests
             Assert.Equal(index + 1, state.ModelCalls);
         }
         Assert.Equal(productive ? 0 : 2, state.Construction!.Compact!.Progress!.NonProductiveModelCalls);
+        if (productive)
+            Assert.All(runtime.Calls.Skip(2), request => Assert.True(ModelRequestAdmission.EstimateTokens(request) < 6000));
         if (!productive)
         {
             // Same accepted plan after restart. A newly available provider
@@ -107,6 +109,7 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Empty(state.Plan!.Root.Outputs);
         Assert.DoesNotContain(state.Construction.Requirements, row => row.Status == "closed");
         MeasureCampaign(runtime);
+        TestRuntime.Observe(state);
     }
 
     [Theory]
@@ -167,6 +170,7 @@ public sealed partial class CompactDeferredBindingTests
             Assert.True(state.Construction.Compact.CurrentStep.DiscoveryComplete);
             Assert.Equal(available ? 1 : 2, runtime.Calls.Count);
             Assert.Equal(runtime.Calls.Count, state.ModelCalls);
+            TestRuntime.Observe(state);
             calls += runtime.Calls.Count;
         }
         TestContext.Current.TestOutputHelper!.WriteLine($"immediate={immediate} calls={calls} bytes={bytes}");
@@ -207,6 +211,7 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Equal(2, state.ModelCalls);
         Assert.Empty(state.Construction.Checkpoints);
         MeasureCampaign(runtime);
+        TestRuntime.Observe(state);
     }
 
     [Theory]
@@ -253,6 +258,7 @@ public sealed partial class CompactDeferredBindingTests
         Assert.Single(state.Construction!.Checkpoints);
         Assert.Equal("EXACT", Assert.Single(Assert.Single(state.Plan!.Root.Tasks).Outputs).Value.Text);
         MeasureCampaign(runtime);
+        TestRuntime.Observe(state);
         Assert.Equal(invalidated ? 2 : 1, runtime.Calls.Count);
         Assert.Equal(runtime.Calls.Count, state.ModelCalls);
     }

@@ -113,7 +113,8 @@ public sealed class BenchmarkPhasePolicyTests
         var policy = Policy(planning);
         var request = PlanningConstructionPhasePolicies.Apply(new LLMRequest
             { StructuredOutputSchema = new JsonObject { ["title"] = purpose } }, planning, purpose);
-        Assert.Equal(input, KeyVaultBenchmarkModel.PlanningInputLimit(policy, request));
+        Assert.Equal(input, PlanningConstructionPhasePolicies.Resolve(planning, purpose).MaxInputTokens);
+        Assert.Equal(Math.Min(input, 7999), KeyVaultBenchmarkModel.PlanningInputLimit(policy, request));
         Assert.Equal(PlanningConstructionInputPolicy.EffectiveLimit(planning, request), KeyVaultBenchmarkModel.PlanningInputLimit(policy, request));
         Assert.Equal(output, request.MaxTokens);
         KeyVaultBenchmarkModel.RequirePlanningPhasePolicy(policy, request);

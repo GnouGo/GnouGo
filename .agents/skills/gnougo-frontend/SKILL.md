@@ -5,6 +5,8 @@ description: Implement or review GnOuGo ClientApp, TypeScript, CSS/SCSS and Razo
 
 # Frontend
 
+Follow [Git checkout safety](../../../AGENTS.md#git-checkout-safety). Use the same main checkout for all agents, never another worktree, clone or parallel copy. Preserve local changes.
+
 - Follow the component's existing framework, styling and layout. Agent.Server uses Blazor with Vite assets; other ClientApps may use React. Do not introduce a second UI stack.
 - Edit source in `ClientApp` or the owning Razor components. Let its Vite configuration determine output paths; never hand-edit generated `wwwroot` assets. Follow the component's policy for committing build output.
 - Use the Node/pnpm versions in root `package.json` and CI, the shared `pnpm-workspace.yaml` and root lockfile. Install with `pnpm install --frozen-lockfile --strict-peer-dependencies`; avoid separate npm/yarn lockfiles.

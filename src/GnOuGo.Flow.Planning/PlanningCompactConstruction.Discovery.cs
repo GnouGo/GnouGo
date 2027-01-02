@@ -208,10 +208,10 @@ internal static partial class PlanningCompactConstruction
         var resolved = candidates.All(candidate => candidate.SourceId == "runtime");
         if (resolved)
             candidates = BindableDescriptors(state, KnownOperationContracts(state)
-                .ToDictionary(contract => TaskOperations.Describe(contract).Id, StringComparer.Ordinal)).ToArray();
+                .ToDictionary(contract => TaskOperations.Id(contract), StringComparer.Ordinal)).ToArray();
         if (candidates.Length == 0) return null;
         var retained = (state.Catalog?.Capabilities ?? []).Concat(state.Discovery.Resolved)
-            .ToLookup(contract => TaskOperations.Describe(contract).Id, StringComparer.Ordinal);
+            .ToLookup(contract => TaskOperations.Id(contract), StringComparer.Ordinal);
         var unique = candidates.GroupBy(candidate => candidate.Name, StringComparer.Ordinal)
             .Where(group => group.Count() == 1).Select(group => group.First())
             .Where(candidate => candidate.SourceId != "runtime" &&
@@ -236,10 +236,19 @@ internal static partial class PlanningCompactConstruction
     {
         var offset = issuedPrompt.LastIndexOf('\n');
         if (offset < 0 || !issuedPrompt.Contains("\"bindByName\"", StringComparison.Ordinal) ||
-            JsonNode.Parse(issuedPrompt[(offset + 1)..])?["bindByName"] is not JsonObject issued ||
+            JsonNode.Parse(issuedPrompt[(offset + 1)..]) is not JsonObject page || page["bindByName"] is not JsonObject issued ||
             !choices.Any(name => issued["entries"] is JsonObject entries && entries.ContainsKey(name))) return choices;
         if (!JsonNode.DeepEquals(issued, DiscoveryNameMenu(state, out var operations)))
             throw new PlanningConflictException("The issued operation name directory changed before binding.");
+        if (page["readInterfaces"] is JsonArray interfaces)
+        {
+            var reads = ReadInterfaces(state, operations);
+            // Older issued directories and single selections include the full operation identity.
+            var byName = interfaces.FirstOrDefault() is JsonObject row && row["operation"] is JsonObject op && !op.ContainsKey("id");
+            if (!JsonNode.DeepEquals(interfaces, DescribeReads(reads, byName)) ||
+                page["plannedReads"] is JsonArray usage && (state.Plan is null || !JsonNode.DeepEquals(usage, PlannedReads(state.Plan, reads))))
+                throw new PlanningConflictException("The read interfaces or accepted invocations changed after selection.");
+        }
         return choices.Select(name => operations.GetValueOrDefault(name, name)).ToArray();
     }
 
@@ -409,6 +418,38 @@ internal static partial class PlanningCompactConstruction
         foreach (var (address, original) in state.Construction!.Evidence!)
         {
             if (original is not JsonObject page || presentation[address] is not JsonObject view) continue;
+            const int preview = 2;
+            var exact = PlanningSessionCreation.CompactWire(state) && address.StartsWith("contract:", StringComparison.Ordinal) &&
+                ContractEvidenceCurrent(state, address, page);
+            if (exact && FlatInputDirectory(page))
+            {
+                view.Remove("editableInputs");
+                if (page["omittedOptionalInputs"] is JsonArray { Count: 0 })
+                {
+                    view.Remove("omittedOptionalInputs");
+                    view["view"] = "Select the operation to bind its inputSchema fields.";
+                }
+            }
+            // Before binding, optional input branches are navigated through
+            // the same versioned schema directory. Keep their pointers visible
+            // without repeating a long contract ID in each row and enum.
+            if (exact && page["omittedOptionalInputs"] is JsonArray { Count: > 0 } optional &&
+                page["inputDirectory"]?.ToString() == "schema-page:" + address["contract:".Length..] + ":/input:0" &&
+                optional.All(row => row?["pointer"] is JsonValue pointer &&
+                    row["evidence"]?.ToString() == "schema:" + address["contract:".Length..] + ":" + pointer.ToString()))
+            {
+                view.Remove("omittedOptionalInputs");
+                view["optionalPointers"] = new JsonArray(optional.Select(row => row!["pointer"]!.DeepClone()).ToArray());
+                view["view"] = "Use inputDirectory for optional fields. Bind the operation to select its arguments.";
+            }
+            if (exact && page["outputs"] is JsonArray ports &&
+                ports.Count > preview && page["outputDirectory"] is JsonValue)
+            {
+                view["outputs"] = new JsonArray(ports.Take(preview).Select(port => port!.DeepClone()).ToArray());
+                view["outputsOmitted"] = ports.Count - preview;
+                view["nextPorts"] = "port-page:" + address["contract:".Length..] + ":/output:" +
+                    preview.ToString(CultureInfo.InvariantCulture);
+            }
             if (address.StartsWith("contract:", StringComparison.Ordinal) && page["outputCount"]?.ToString() == "0" &&
                 page["outputs"] is JsonArray { Count: 0 } && page["id"] is JsonValue contractId && page["version"] is JsonValue contractVersion &&
                 page["outputDirectory"]?.ToString() == "port-page:" + ContractIdentity(contractId.ToString(), contractVersion.ToString()) + ":/output:0")
@@ -576,7 +617,7 @@ internal static partial class PlanningCompactConstruction
         var matches = new JsonArray();
         foreach (var contract in KnownOperationContracts(state))
         {
-            var id = TaskOperations.Describe(contract).Id;
+            var id = TaskOperations.Id(contract);
             if (!candidates.TryGetValue((id, contract.Version), out var candidate) || !CanBindDescriptor(state, contract, candidate)) continue;
             var address = "contract:" + ContractIdentity(id, contract.Version);
             if (state.Construction!.Evidence?.ContainsKey(address) == true) continue;
@@ -640,7 +681,7 @@ internal static partial class PlanningCompactConstruction
             var branch = PlanningSchemas.Object(("sourceId", PlanningSchemas.Enum(sources)),
                 ("cursor", cursor is null ? PlanningSchemas.Type("null") : PlanningSchemas.Enum(cursor)),
                 ("query", PlanningSchemas.Type("null")), ("operationIds", ids is null ? PlanningSchemas.Type("null") :
-                    PlanningSchemas.Array(PlanningSchemas.Enum(ids), 1, null)));
+                    PlanningSchemas.Array(PlanningSchemas.Enum(ids), 1, PlanningSessionCreation.CompactWire(state) ? 1 : null)));
             if (PlanningDiscoveryFocus.Enabled(state))
             {
                 branch["properties"]!["focusId"] = PlanningSchemas.Enum(focus!);
@@ -652,20 +693,47 @@ internal static partial class PlanningCompactConstruction
         }
         return alternatives.Count == 0 ? null : PlanningSchemas.Array(alternatives.Count == 1
             ? alternatives[0]!.DeepClone().AsObject() : new JsonObject { ["anyOf"] = alternatives },
-            1, PlanningOptimizationThresholds.Maximum(state, 2));
+            1, PlanningSessionCreation.CompactWire(state) ? 1 : PlanningOptimizationThresholds.Maximum(state, 2));
     }
 
-    private static JsonObject CompactDiscoverySchema(PlanningSession state, JsonObject context)
+    private static JsonObject CompactDiscoverySchema(PlanningSession state, JsonObject context, bool includeNames = true)
     {
         var groups = PresentedGroups(state, context);
         var maximum = PlanningOptimizationThresholds.Maximum(state, state.Construction!.Limits.MaxTasksPerDraft);
         var localKinds = TaskKinds.Where(kind => kind is not ("operation" or "call" or "close")).ToArray();
         var composedKinds = localKinds.Where(SupportsBusinessFragment).ToArray();
         var branches = new JsonArray();
-        AddBinding(["operation"], Strings(state, 1, maximum), OptionalGroup());
-        if (!groups.IsEmpty) AddBinding(["call"], Strings(state, 0, maximum), PlanningSchemas.Enum([.. groups]));
+        // Fall back to the full ID grammar for large catalogs to keep every page reachable.
+        string[]? ids = null;
+        if (PlanningSessionCreation.CompactWire(state))
+        {
+            Dictionary<string, string> names = new(StringComparer.Ordinal);
+            if (includeNames) DiscoveryNameMenu(state, out names);
+            var allowed = KnownOperationContracts(state).Select(contract => TaskOperations.Id(contract))
+                .Concat(DescriptorCandidates(state, PlanningDiscoveryFocus.VisiblePages(state)).Select(c => c.Operation!.Id))
+                .Concat(names.Keys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            if (allowed.Sum(id => id.Length + 3) <= 1024) ids = allowed;
+        }
+        JsonObject Operations(int minimum) => ids switch
+        {
+            null => Strings(state, minimum, maximum),
+            [] => EmptyArray(),
+            _ => PlanningSchemas.Array(PlanningSchemas.Enum(ids), minimum, maximum)
+        };
+        if (ids is not [] && PlanningSessionCreation.CompactWire(state))
+        {
+            // Prefer a single producer. A connected multi-operation fragment
+            // remains available, including setup and failure cleanup.
+            var single = Operations(1);
+            single["maxItems"] = 1;
+            AddBinding(["operation"], single, OptionalGroup());
+            if (maximum is not 1 && ids is not { Length: 1 })
+                AddBinding(["compose"], Operations(2), OptionalGroup());
+            AddBinding(composedKinds, Operations(1), OptionalGroup());
+        }
+        else if (ids is not []) AddBinding(["operation", .. composedKinds], Operations(1), OptionalGroup());
+        if (!groups.IsEmpty) AddBinding(["call"], Operations(0), PlanningSchemas.Enum([.. groups]));
         AddBinding(localKinds, EmptyArray(), PlanningSchemas.Type("null"));
-        AddBinding(composedKinds, Strings(state, 1, maximum), OptionalGroup());
         if (!groups.IsEmpty) AddBinding(composedKinds, EmptyArray(), PlanningSchemas.Enum([.. groups]));
         if (DiscoveryCloseCanProgress(state))
             AddBinding(["close"], EmptyArray(), PlanningSchemas.Type("null"), ClosurePresentation(state).CloseScope
@@ -679,9 +747,16 @@ internal static partial class PlanningCompactConstruction
             ("binding", PlanningSchemas.Nullable(new JsonObject { ["anyOf"] = branches })));
 
         JsonObject OptionalGroup() => groups.IsEmpty ? PlanningSchemas.Type("null") : PlanningSchemas.Nullable(PlanningSchemas.Enum([.. groups]));
-        void AddBinding(string[] kinds, JsonObject operations, JsonObject group, JsonObject? closes = null) =>
-            branches.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum(kinds)), ("operationIds", operations),
-                ("groupId", group), ("closeScopes", closes ?? PlanningSchemas.Type("null"))));
+        void AddBinding(string[] kinds, JsonObject operations, JsonObject group, JsonObject? closes = null)
+        {
+            // Absent and fixed-null values decode identically. Keep every
+            // selectable group and scope in the branch that can actually use it.
+            var compact = PlanningSessionCreation.CompactWire(state);
+            List<(string, JsonObject)> fields = [("kind", PlanningSchemas.Enum(kinds)), ("operationIds", operations)];
+            if (!compact || group["type"]?.ToString() != "null") fields.Add(("groupId", group));
+            if (!compact || closes is not null) fields.Add(("closeScopes", closes ?? PlanningSchemas.Type("null")));
+            branches.Add((JsonNode)PlanningSchemas.Object([.. fields]));
+        }
         if (CanReportCapabilityGap(state))
         {
             schema["properties"]!["capabilityGap"] = PlanningSchemas.Nullable(PlanningSchemas.Object(
@@ -691,7 +766,11 @@ internal static partial class PlanningCompactConstruction
         }
         schema["description"] = DescriptionKnowledgePrefix + DescriptionKnowledgeHash(DescriptionKnowledge(state, state.Discovery.Pages.Count));
         ConstrainDiscoveryEvidence(state, context, schema);
-        ConstrainReselectionSchema(state, schema);
+        // An unbound initial cursor has no retained consumer contract yet.
+        // Binding exposes the full typed suspension choice in the next draft.
+        ConstrainReselectionSchema(state, schema, abandonOnly: PlanningSessionCreation.CompactWire(state) &&
+            state.Plan is null && State(state).CurrentStep is { Kind: null, OperationIds.Count: 0 } &&
+            State(state).SuspendedSteps is not { Count: > 0 });
         return schema;
     }
 

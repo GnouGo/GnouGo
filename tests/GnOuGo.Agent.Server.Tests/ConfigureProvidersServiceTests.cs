@@ -550,14 +550,17 @@ public sealed partial class ConfigureProvidersServiceTests : IDisposable
         Assert.Equal(0, llm.CallCount);
     }
 
-    [Fact]
-    public async Task ExecuteAsync_LlmDefault_UpdatesRuntimeDefaultAndPersistsSelectedModel()
+    [Theory]
+    [InlineData("llama3:8b")]
+    [InlineData("qwen4:35b-a3b-nvfp4")]
+    [InlineData("qwen3.6:35b")]
+    public async Task ExecuteAsync_LlmDefault_UpdatesRuntimeDefaultAndPersistsSelectedModel(string selectedModel)
     {
         var llm = new RecordingLlmClient();
         var modelCatalog = new FakeModelCatalog()
             .Add("ollama",
                 new LLMModelDescriptor("llama3", "llama3", "ollama", "ollama"),
-                new LLMModelDescriptor("llama3:8b", "llama3:8b", "ollama", "ollama"));
+                new LLMModelDescriptor(selectedModel, selectedModel, "ollama", "ollama"));
         var keyVaultStore = new FakeKeyVaultRuntimeConfigStore()
             .AddSecret("LLM--Models--ollama", "{\"provider\":\"ollama\",\"url\":\"http://localhost:11434\",\"model\":\"llama3\",\"authType\":\"none\"}");
         var humanInput = new AgentHumanInputProvider();
@@ -581,7 +584,7 @@ public sealed partial class ConfigureProvidersServiceTests : IDisposable
                 JsonNode response = request.StepId switch
                 {
                     "llm_default.provider" => new JsonObject { ["provider"] = "ollama" },
-                    "llm_model.select.ollama" => new JsonObject { ["model"] = "llama3:8b" },
+                    "llm_model.select.ollama" => new JsonObject { ["model"] = selectedModel },
                     "llm_default.confirm_save" => new JsonObject { ["response"] = "save" },
                     _ => throw new InvalidOperationException($"Unexpected step id: {request.StepId}")
                 };
@@ -605,15 +608,15 @@ public sealed partial class ConfigureProvidersServiceTests : IDisposable
         var events = await SmartFlowTestFactory.CollectAsync(service.ExecuteAsync("/llm default", token), token);
         await responder;
 
-        Assert.Contains(events, evt => evt.Type == "answer" && evt.Text == "✅ Default LLM provider set to 'ollama' with model 'llama3:8b'.");
+        Assert.Contains(events, evt => evt.Type == "answer" && evt.Text == $"✅ Default LLM provider set to 'ollama' with model '{selectedModel}'.");
         Assert.Equal("ollama", runtimeStore.Current.DefaultProvider);
-        Assert.Equal("llama3:8b", runtimeStore.Current.DefaultModel);
+        Assert.Equal(selectedModel, runtimeStore.Current.DefaultModel);
 
         var configJson = await keyVaultStore.GetSecretValueAsync("LLM--Models--ollama", CancellationToken.None);
         Assert.NotNull(configJson);
         var config = JsonNode.Parse(configJson)?.AsObject();
         Assert.NotNull(config);
-        Assert.Equal("llama3:8b", config["model"]?.GetValue<string>());
+        Assert.Equal(selectedModel, config["model"]?.GetValue<string>());
         Assert.Equal(0, llm.CallCount);
     }
 

@@ -1,0 +1,42 @@
+[
+  {
+    "case": "text-copper",
+    "prompt": "Begin with the string L. Perform exactly 5 distinct auditable concatenations. In order append a, k, e, 7, ! to the preceding result, one character per task. Return the final string as label. Only deterministic local work, no files, tools or runtime inputs.",
+    "initial": "L",
+    "suffixes": ["a", "k", "e", "7", "!"],
+    "public": "label",
+    "expected": "Lake7!"
+  },
+  {
+    "case": "text-indigo",
+    "prompt": "Pars de la chaîne «R». Réalise exactement 1 concaténation enregistrée comme tâche distincte et vérifiable. Ajoute le suffixe «-azur» et renvoie la chaîne sous le nom code. Calcul local déterministe sans fichiers, outils ni paramètres.",
+    "initial": "R",
+    "suffixes": ["-azur"],
+    "public": "code",
+    "expected": "R-azur"
+  },
+  {
+    "case": "source-mica",
+    "prompt": "Read the current platform label for station M7 once using the provided timetable service. Return the observed string unchanged as platform. Use no other services, files, caller inputs or runtime model.",
+    "seed": 88453,
+    "method": "lookup_b9a7",
+    "description": "Read the current platform label by station key from the timetable.",
+    "key": "station_ref",
+    "argument": "M7",
+    "port": "platform_name",
+    "public": "platform",
+    "expected": "north-4"
+  },
+  {
+    "case": "source-ochre",
+    "prompt": "Pour le casier numéro 73, consulte une fois le service de consigne fourni et renvoie uniquement sa zone actuelle, sous forme de chaîne nommée zone. Aucun fichier, autre service, modèle ou paramètre à l’exécution.",
+    "seed": 17209,
+    "method": "inspect_d831",
+    "description": "Obtenir la zone actuelle d'un casier à partir de son numéro.",
+    "key": "locker_id",
+    "argument": 73,
+    "port": "area",
+    "public": "zone",
+    "expected": "orion"
+  }
+]

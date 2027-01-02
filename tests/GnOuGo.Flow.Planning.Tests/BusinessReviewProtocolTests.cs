@@ -264,6 +264,60 @@ public sealed class BusinessReviewProtocolTests
     }
 
     [Fact]
+    public async Task AdaptiveIndivisibleReviewFailsClosedBeforeDispatch()
+    {
+        var (state, _) = await Ready();
+        var guard = new CompactDeferredBindingTests.RejectInference();
+        var runtime = new TestRuntime(new() { LLMClient = guard, McpClientFactory = new InMemoryMcpClientFactory() });
+        var accepted = PlanningConstruction.Hash(state.Plan);
+        state.Construction!.Candidate = PlanningConstruction.Apply(state, new()
+        {
+            Scope = "/root", RequirementIds = ["work"], CompleteBlock = true,
+            Tasks = [new() { Id = "observation", Kind = "value",
+                Outputs = [new("result", new() { Kind = "string", Text = new string('z', 60_000) })] }]
+        });
+        var calls = state.ModelCalls;
+        state = await Advance(PlannerFixture.Clone(state), runtime);
+        Assert.Contains(state.Diagnostics, diagnostic => diagnostic.Code == "CONSTRUCTION_REVIEW_INCONCLUSIVE");
+        Assert.Empty(runtime.Calls);
+        Assert.Null(state.PendingCall);
+        Assert.Null(state.ApprovedHash);
+        Assert.Equal(calls, state.ModelCalls);
+        Assert.Equal(0, guard.Calls);
+        Assert.Equal(accepted, PlanningConstruction.Hash(state.Plan));
+    }
+
+    [Fact]
+    public void RepeatedReviewInvocationsRoundTripWithTheirOwnOrderPortsScopesAndFailureBehavior()
+    {
+        var actions = new JsonArray();
+        for (var index = 0; index < 32; index++)
+        {
+            var id = $"ref{index}";
+            actions.Add(new JsonObject
+            {
+                ["kind"] = "operation", ["id"] = id, ["evidence"] = id, ["effect"] = "write",
+                ["scope"] = index == 12 ? "/other" : "/root", ["onFailure"] = index == 8 ? "stop" : "propagate",
+                ["arguments"] = new JsonArray(
+                    new JsonObject { ["name"] = "token", ["value"] = new JsonArray("output", $"ref{index - 1}", index == 5 ? "new" : "token") },
+                    new JsonObject { ["name"] = "account", ["value"] = new JsonArray("output", "fixed", "account") })
+            });
+        }
+        var original = new JsonObject { ["review"] = "completed_workflow", ["actions"] = actions };
+        var prompt = PlanningBusinessReviewPresentation.CompactValues("Review.\n" + original.ToJsonString());
+        Assert.Contains(PlanningBusinessReviewPresentation.RowGuide, prompt);
+        var shown = JsonNode.Parse(prompt[(prompt.LastIndexOf('\n') + 1)..])!.AsObject();
+        Assert.Equal(0, shown["actions"]![2]![1]!.GetValue<int>());
+        Assert.Equal("fixed", shown["actions"]![2]![2]!.ToString());
+        foreach (var index in new[] { 5, 8, 12 }) Assert.IsType<JsonObject>(shown["actions"]![index]);
+        var malformed = shown.DeepClone().AsObject();
+        malformed["actions"]![2]![1] = 2;
+        Assert.Throws<PlanningConflictException>(() => PlanningBusinessReviewPresentation.RestoreActions(malformed));
+        PlanningBusinessReviewPresentation.RestoreActions(shown);
+        Assert.True(JsonNode.DeepEquals(original, shown));
+    }
+
+    [Fact]
     public void OriginalFieldsThatResemblePresentationPointersKeepTheirLiteralValue()
     {
         var meaning = new string('x', 1600);

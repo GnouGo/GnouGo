@@ -13,9 +13,9 @@ try {
   await page.getByRole('button', { name: 'Inspect LLM exchange', exact: true }).first().click();
   const panel = page.locator('.gnougo-trace-panel--open');
   const rows = panel.locator('.llm-call');
-  await rows.nth(4).waitFor();
-  assert.equal(await rows.count(), 5);
-  assert.equal(await panel.getByText(/Encrypted journal — telemetry absent/).count(), 5);
+  await rows.nth(3).waitFor();
+  assert.equal(await rows.count(), 4);
+  assert.equal(await panel.getByText(/Encrypted journal — telemetry absent/).count(), 4);
   assert.ok(!(await panel.innerText()).includes('Observed span:'));
   await panel.getByRole('heading', { name: /Actual serialized HTTP request/ }).waitFor();
   assert.ok(!(await panel.innerText()).includes('CONTROLLED_PROVIDER_KEY'));
@@ -33,5 +33,5 @@ try {
   assert.equal((await anonymous.get(`${url}/api/planning/${session}/calls/content?key=${encodeURIComponent(key)}`)).status(), 403);
   assert.equal((await anonymous.get(`${url}/api/planning/${session}/calls/export?key=${encodeURIComponent(key)}`)).status(), 403);
   await anonymous.dispose();
-  await writeFile(`${output}/restart-result.json`, JSON.stringify({ provider: 'controlled HTTP evidence; no new inference', session, calls: 5, spans: 0, accountingUnchanged: true, deltaCalls: delta.calls.length }, null, 2));
+  await writeFile(`${output}/restart-result.json`, JSON.stringify({ provider: 'controlled HTTP evidence; no new inference', session, calls: inspection.calls.length, spans: 0, accountingUnchanged: true, deltaCalls: delta.calls.length }, null, 2));
 } finally { await browser.close(); }

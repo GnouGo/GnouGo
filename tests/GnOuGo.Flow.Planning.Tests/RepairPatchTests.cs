@@ -34,6 +34,36 @@ public sealed class RepairPatchTests
     }
 
     [Theory]
+    [InlineData(10)]
+    [InlineData(500)]
+    public void NamedReturnRepairKeepsItsProducerAndOriginalScopeEvidence(int count)
+    {
+        var state = ValidState();
+        state.Construction = new();
+        var root = state.Plan!.Root;
+        for (var i = 0; i < count; i++)
+        {
+            root.Tasks.Add(new() { Id = $"record_{i}", Kind = "value", Objective = "Retain the observation.",
+                Outputs = [new("data", new() { Kind = "number", Number = i })] });
+            root.Outputs.Add(new($"reading_{i}", new() { Kind = "output", Source = $"record_{i}", Port = "data" }));
+        }
+        const string path = "/root/outputs/reading_3";
+        state.Diagnostics = [new("CONSTRUCTION_BUSINESS_REVIEW", path, "Correct the selected observation.")];
+        state.EditablePaths = [path];
+        state.RevisionScope = [path];
+        var context = PlanningRepairContext.Build(state);
+        Assert.Equal(PlanningRepairPatch.Authority(state), context["authority"]!.ToString());
+        Assert.Equal(path, Assert.Single(context["slots"]!.AsArray())!["location"]!.ToString());
+        Assert.Equal("record_3", Assert.Single(context["tasks"]!.AsArray())!["id"]!.ToString());
+        var scope = Assert.Single(context["scopes"]!.AsArray())!;
+        Assert.Equal("reading_3", Assert.Single(scope["outputs"]!.AsArray())!["name"]!.ToString());
+        Assert.Equal(count, scope["outputCount"]!.GetValue<int>());
+        Assert.Equal("scope:/root", scope["originalEvidence"]!.ToString());
+        Assert.Equal(count, PlanningConstruction.ScopeEvidence(state, "/root")!["outputs"]!.AsArray().Count);
+        Assert.True(context.ToJsonString().Length < 3000);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void ReviewedFallbackOutputPointsToItsCompoundEntryGuardWithoutAddingEditAuthority(bool businessFinding)

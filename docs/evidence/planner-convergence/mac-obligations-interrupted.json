@@ -1,0 +1,22 @@
+{
+  "case": "relay-amber",
+  "caseHash": "7f8d8667237a718d4c2c38a10cc9e7627980ac528f8ae7e4ba989c49de7e5823",
+  "commit": "48b911bb5d95e7bd37143b60972ddc2b57d6ab78",
+  "completedTrial": false,
+  "digest": "3586b16b4539c00b95fe3314a68008c45077540e0b490edea14495a1c22dcfb0",
+  "dispatches": 9,
+  "execution": false,
+  "hostReceipts": {
+    "completed": 9,
+    "reserved": 1
+  },
+  "inputKnown": 10142,
+  "lastDiagnostic": "CONSTRUCTION_SCOPE_INVALID",
+  "model": "qwen4:35b-a3b-nvfp4",
+  "observerReceipts": 8,
+  "outputKnown": 691,
+  "start": "cold",
+  "status": "observer_interrupted",
+  "truncatedKnown": 0,
+  "version": "0.40.26"
+}

@@ -9,7 +9,8 @@ internal static partial class PlanningCompactConstruction
 {
     private sealed record OfferedProducer(string TaskId, ImmutableArray<string?> Ports);
     internal sealed record BindingChoice(string Kind, string? Source, string? Port);
-    internal sealed record ScopeBindings(ImmutableArray<BindingChoice> Direct, ImmutableArray<BindingChoice> Projectable);
+    internal sealed record ScopeBindings(ImmutableArray<BindingChoice> Direct, ImmutableArray<BindingChoice> Projectable,
+        ImmutableArray<string> FieldNames = default, ImmutableArray<string> PortFields = default);
     internal sealed record OfferedOperation(string Id, string Version, string Hash);
 
     // All packing trials for one implementation request share this accepted

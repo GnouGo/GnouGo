@@ -115,6 +115,8 @@ internal static partial class PlanningCompactConstruction
         if (context["taskEvidence"]?["descendantTaskAddresses"] is JsonArray nested)
             addresses.UnionWith(NavigationEvidence(state, nested));
         addresses.UnionWith(NavigationEvidence(state, [context["repair"]?["contracts"], context["repair"]?["producers"]]));
+        if (context["repair"]?["scopes"] is JsonArray scopes)
+            addresses.UnionWith(NavigationEvidence(state, scopes.Select(s => s?["directoryEvidence"])));
         addresses.UnionWith(NavigationEvidence(state, (context["requirements"] as JsonArray ?? []).Select(row => row?["acceptedProgress"])));
         var findingEvidence = HybridWorkflowPlanner.BusinessReviewReconsiderationEvidence(state, includeInspectedTargets: context["repair"] is JsonObject);
         if (findingEvidence.Length > 0)
@@ -314,7 +316,8 @@ internal static partial class PlanningCompactConstruction
             addresses.RemoveWhere(address => consumed.Contains(PlanningConstruction.EvidenceBatchFingerprint(basis, [address])));
         }
         var maximum = HasEvidenceAdmissionLimit(state) ? 1 : 8;
-        SetReadChoices(schema, addresses, PlanningOptimizationThresholds.Maximum(state, maximum), rereads);
+        SetReadChoices(schema, addresses, PlanningSessionCreation.CompactWire(state) ? 1 :
+            PlanningOptimizationThresholds.Maximum(state, maximum), rereads);
 
     }
 
@@ -358,7 +361,8 @@ internal static partial class PlanningCompactConstruction
         var rereads = supportedRereads?.ToArray() ?? [];
         var separate = distinguishReconsideration && addresses.Count > 0 && rereads.Any(address => !addresses.Contains(address));
         if (!separate) addresses.UnionWith(rereads);
-        SetReadChoices(schema, addresses, PlanningOptimizationThresholds.Maximum(state, maximum),
+        SetReadChoices(schema, addresses, PlanningSessionCreation.CompactWire(state) && !distinguishReconsideration ? 1 :
+            PlanningOptimizationThresholds.Maximum(state, maximum),
             OfferedHistoryChoices(state, context).ToArray(), separate ? rereads : []);
     }
 

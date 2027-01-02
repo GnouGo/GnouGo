@@ -170,10 +170,14 @@ public sealed class PlanningHttpJournalTests
     [InlineData(false, false, 1)]
     [InlineData(true, true, 1)]
     [InlineData(false, true, 0)]
-    public async Task WhitespaceStallKeepsPartialEvidenceAndReservationsAcrossColdReload(bool workflow, bool repeated, int regenerations)
+    [InlineData(true, true, 1, true)]
+    [InlineData(false, true, 1, true)]
+    public async Task WhitespaceStallKeepsPartialEvidenceAndReservationsAcrossColdReload(bool workflow, bool repeated,
+        int regenerations, bool accumulated = false)
     {
         await using var host = await Host.CreateAsync(workflow, [200, 200], streaming: true, whitespaceRegenerations: regenerations);
-        var stalled = StalledNativeBody();
+        var padding = accumulated ? string.Concat(Enumerable.Repeat(new string(' ', 130) + "0,", 128)) : new string(' ', 4096);
+        var stalled = StalledNativeBody(padding);
         host.Handler.BeforeSend = count =>
         {
             host.Handler.NativeBody = count == 1 || repeated ? stalled : NativeBody(false);
@@ -185,13 +189,13 @@ public sealed class PlanningHttpJournalTests
             (await Assert.ThrowsAsync<WorkflowRuntimeException>(() => host.CallAsync(request))).Code);
         else Assert.Equal("secret result", (await host.CallAsync(request)).Json!["value"]!.ToString());
         var attempts = (await host.TransportAsync(request))["transport"]!["Attempts"]!.AsArray();
-        Assert.Equal(1 + regenerations, attempts.Count);
+        Assert.Equal(accumulated ? 1 : 1 + regenerations, attempts.Count);
         Assert.Equal(attempts.Count, attempts.Select(a => a!["Id"]!.ToString()).Distinct().Count());
         Assert.All(attempts.Take(repeated ? attempts.Count : 1), a =>
         {
             Assert.Equal(StructuredOutputStalledException.Failure, a!["Failure"]!.ToString());
             Assert.Equal(StructuredOutputStalledException.Failure, a["TerminationStatus"]!.ToString());
-            Assert.Contains(new string(' ', 4096), Encoding.UTF8.GetString(Convert.FromBase64String(a["PartialBodyBase64"]!.ToString())));
+            Assert.Contains(padding, Encoding.UTF8.GetString(Convert.FromBase64String(a["PartialBodyBase64"]!.ToString())));
             Assert.Null(a["AssembledBody"]);
         });
         var usage = await host.UsageAsync();
@@ -293,8 +297,8 @@ public sealed class PlanningHttpJournalTests
         Assert.Equal(hold, (await host.UsageAsync()).JournaledAttempts![request.ClientRequestId + ":attempt:1"]);
     }
 
-    private static string StalledNativeBody() =>
-        "data: {\"id\":\"first\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{" + new string(' ', 4096) + "\"}}]}\n\n";
+    private static string StalledNativeBody(string? padding = null) =>
+        "data: {\"id\":\"first\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"[" + (padding ?? new string(' ', 4096)) + "\"}}]}\n\n";
 
     private static string NativeBody(bool truncated) =>
         "data: {\"id\":\"r\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{\\\"value\\\":\\\"secret result\\\"}\"}}]}\n\n" +

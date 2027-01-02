@@ -470,7 +470,7 @@ internal static partial class PlanningCompactConstruction
         candidate.Extension is { CompleteBlock: true, Complete: false } && candidate.TaskIds.Count == 0 &&
         candidate.BaseHash == candidate.Hash && DependencyCompletionBasis(state).Length > 0;
 
-    private static JsonArray ReviewedDependencyClaims(PlanningSession state)
+    private static JsonArray ReviewedDependencyClaims(PlanningSession state, SelectionFacts facts)
     {
         var claims = new JsonArray();
         var checkpoints = state.Construction!.Checkpoints;
@@ -480,7 +480,7 @@ internal static partial class PlanningCompactConstruction
                 completion.Reviews.FirstOrDefault(row => row["purpose"]?.ToString() == "construction_transition")?["dependencyCheckpoints"]
                     is not JsonArray { Count: > 0 } sources) continue;
             var block = State(state).Blocks?.SingleOrDefault(item => item.Id == step.BlockId && item.CompletionCheckpoint == completion.Sequence);
-            if (block is not { Dependencies.Count: > 0 } || BusinessBlockReview(state, block) is null) continue;
+            if (block is not { Dependencies.Count: > 0 } || !facts.Relevant(block) || BusinessBlockReview(state, block) is null) continue;
             var contributions = sources.Select(item => checkpoints.SingleOrDefault(checkpoint =>
                 checkpoint.Sequence == item!.GetValue<int>() && checkpoint.Sequence < completion.Sequence && checkpoint.InvalidatedTaskIds.Count == 0))
                 .OfType<PlanningConstructionCheckpoint>().ToArray();

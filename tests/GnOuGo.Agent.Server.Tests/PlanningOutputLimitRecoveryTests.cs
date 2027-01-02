@@ -65,7 +65,9 @@ public sealed class PlanningOutputLimitRecoveryTests
     {
         public async Task<LLMResponse> CallAsync(LLMRequest request, CancellationToken ct)
         {
+            var schema = request.StructuredOutputSchema!;
             var response = await new GnOuGo.Planning.Examples.CurrentPlanningFixture.LiteralModel().CallAsync(request, ct);
+            Assert.Empty(PlanningContractValidation.ValidateInstanceFindings(response.Json!, schema));
             if (request.StructuredOutputSchema!["title"]!.ToString() != "construction_draft") return response;
             return new() { CompletionStatus = "output_limit", Text = schemaValidText ? response.Json!.ToJsonString() : "{\"items\":[" + new string(' ', 24202),
                 Usage = new JsonObject { ["prompt_tokens"] = 120, ["completion_tokens"] = request.MaxTokens,

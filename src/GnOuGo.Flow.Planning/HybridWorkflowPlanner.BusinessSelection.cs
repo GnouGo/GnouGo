@@ -40,6 +40,6 @@ public sealed partial class HybridWorkflowPlanner
             PlanningCompactConstruction.SelectCompletion(state, requirements.Select(value => value!.ToString()).ToArray());
             return;
         }
-        PlanningCompactConstruction.SelectBlock(state, action!["block"]!);
+        PlanningCompactConstruction.SelectBlock(state, action!["block"]!, action["kind"]?.ToString() == "originals");
     }
 }

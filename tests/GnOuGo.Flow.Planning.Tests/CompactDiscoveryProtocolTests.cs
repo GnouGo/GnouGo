@@ -861,6 +861,21 @@ public sealed partial class CompactDiscoveryProtocolTests
 
 
     [Fact]
+    public async Task DiscoveryNameAliasesRequireTheRenderedMenu()
+    {
+        var (state, _) = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        AddOperations(state, 8);
+        state.Request.Generation.MaxInputTokensPerRequest = 2500;
+        var issued = PlanningCompactConstruction.DiscoveryRequest(state);
+        var page = Context(issued);
+        Assert.Null(page["bindByName"]);
+        var bindings = issued.StructuredOutputSchema!.ToJsonString();
+        Assert.DoesNotContain("read_1", bindings, StringComparison.Ordinal);
+        Assert.Contains("operation_1", bindings, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task SelectedProviderNamesBindTogetherAgainstTheIssuedVersions()
     {
         var (state, _) = await Ready();

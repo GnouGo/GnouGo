@@ -15,7 +15,7 @@ internal static class PlanningStructuralRepair
     {
         MaxLoopIterations = state.Catalog!.MaxLoopIterations, AllowedStepTypes = state.Catalog.AllowedStepTypes, StepContracts = state.Catalog.StepContracts, Policy = state.Catalog.Policy,
         Capabilities = state.Catalog.Capabilities.Concat(state.Discovery.Resolved).DistinctBy(c => (c.Id, c.Version))
-            .GroupBy(c => TaskOperations.Describe(c).Id, StringComparer.Ordinal).Where(g => g.Count() == 1)
+            .GroupBy(c => TaskOperations.Id(c), StringComparer.Ordinal).Where(g => g.Count() == 1)
             .Select(g => g.Single()).Where(c => TaskOperations.Validate(c).Count == 0 && state.Catalog.AllowedStepTypes.Contains(c.StepType) && !state.Catalog.Policy.DeniedCapabilityIds.Contains(c.Id)).ToList()
     };
     internal static IEnumerable<PlanningOperation> Operations(PlanningSession state)
@@ -45,7 +45,7 @@ internal static class PlanningStructuralRepair
         foreach (var finding in state.Diagnostics.Where(d => d.Required && d.Code == "TASK_ARTIFACT_PREREQUISITE_MISSING" && state.RevisionScope.Contains(d.Location)))
         {
             if (finding.Location.Split('/') is not ["", "tasks", var id, "inputs", var name] || !symbols.Values.ContainsKey(finding.Location) || !symbols.Tasks.TryGetValue(id, out var site)) continue;
-            var capability = catalog.Capabilities.SingleOrDefault(c => TaskOperations.Describe(c).Id == site.Task.Operation);
+            var capability = catalog.Capabilities.SingleOrDefault(c => TaskOperations.Id(c) == site.Task.Operation);
             var port = capability is null ? null : TaskOperations.Describe(capability).Inputs.SingleOrDefault(p => p.Name == name);
             if (port is null || capability!.ArtifactContract is null) continue;
             var kinds = capability.ArtifactContract.Consumes.Where(c => c.Required && TaskArtifactBindings.Decode(c.Pointer).Take(port.Path.Count).SequenceEqual(port.Path, StringComparer.Ordinal)).Select(c => c.Kind).Distinct(StringComparer.Ordinal).ToArray();
@@ -57,7 +57,7 @@ internal static class PlanningStructuralRepair
         if (state.Plan is null || TaskPlanCompiler.InvalidDeclarations(state.Plan).Count > 0) return [];
         var result = new List<PlanningRepairPatch.Slot>(); var symbols = new TaskPlanSymbols(state.Plan); var catalog = Catalog(state);
         var allowed = Operations(state).Select(o => o.Id).ToHashSet(StringComparer.Ordinal);
-        JsonObject OperationSchema() => new() { ["anyOf"] = new JsonArray(catalog.Capabilities.Where(c => allowed.Contains(TaskOperations.Describe(c).Id)).Select(c =>
+        JsonObject OperationSchema() => new() { ["anyOf"] = new JsonArray(catalog.Capabilities.Where(c => allowed.Contains(TaskOperations.Id(c))).Select(c =>
         {
             var operation = PlanningCapabilityArguments.Editable(c);
             var inputs = operation.Inputs.Select(p => (JsonNode)PlanningSchemas.Object(("name", PlanningSchemas.Enum(p.Name)), ("value", PlanningBindingSchemas.ForOperation(c, p, definitions)))).ToArray();
@@ -161,7 +161,7 @@ internal static class PlanningStructuralRepair
             { Trace(value.Members.Single(m => m.Name == path[0]).Value, path.Skip(1).ToArray(), kind); return; }
             if (value.Kind != "output" || value.Source is null || !added.Contains(value.Source)) return;
             var producer = after.Tasks[value.Source].Task;
-            var capability = catalog.Capabilities.SingleOrDefault(c => TaskOperations.Describe(c).Id == producer.Operation);
+            var capability = catalog.Capabilities.SingleOrDefault(c => TaskOperations.Id(c) == producer.Operation);
             var port = value.Port is null ? null : capability is null ? null : TaskOperations.Describe(capability).Outputs.SingleOrDefault(p => p.Name == value.Port);
             var selectedPath = value.Port is null ? path : (port?.Path ?? []).Concat(path).ToArray();
             if (value.Port is not null && port is null || capability?.ArtifactContract?.Produces.Any(p => p.Kind == kind && TaskArtifactBindings.Decode(p.Pointer).SequenceEqual(selectedPath, StringComparer.Ordinal)) != true) Reject("/tasks/" + producer.Id);
@@ -180,7 +180,7 @@ internal static class PlanningStructuralRepair
         {
             var parts = slot.Location.Split('/'); var requirement = Missing(state, catalog).Single(m => m.Task == parts[2] && m.Input == parts[4]);
             var task = after.Tasks[requirement.Task].Task;
-            var capability = catalog.Capabilities.Single(c => TaskOperations.Describe(c).Id == task.Operation);
+            var capability = catalog.Capabilities.Single(c => TaskOperations.Id(c) == task.Operation);
             var port = TaskOperations.Describe(capability).Inputs.Single(p => p.Name == requirement.Input);
             foreach (var consumed in capability.ArtifactContract!.Consumes.Where(c => c.Required && TaskArtifactBindings.Decode(c.Pointer).Take(port.Path.Count).SequenceEqual(port.Path, StringComparer.Ordinal)))
                 Trace(task.Inputs.Single(i => i.Name == port.Name).Value, TaskArtifactBindings.Decode(consumed.Pointer).Skip(port.Path.Count).ToArray(), consumed.Kind);

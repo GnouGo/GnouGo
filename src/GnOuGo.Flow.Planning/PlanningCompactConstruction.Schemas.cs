@@ -40,29 +40,84 @@ internal static partial class PlanningCompactConstruction
 
     internal static JsonObject DraftSchema(PlanningSession state) => DraftSchema(state, out _);
 
-    internal static JsonObject DraftSchema(PlanningSession state, out string controlGuidance, bool direct = false, bool bindingOnly = false)
+    internal static JsonObject DraftSchema(PlanningSession state, out string controlGuidance, bool direct = false, bool bindingOnly = false, bool operationsOnly = false) =>
+        DraftSchema(state, out controlGuidance, out _, direct, bindingOnly, operationsOnly);
+
+    private static JsonObject DraftSchema(PlanningSession state, out string controlGuidance, out bool argumentsOnly,
+        bool direct = false, bool bindingOnly = false, bool operationsOnly = false)
     {
         var step = state.Construction!.Compact!.CurrentStep!;
         var kind = step.Kind ?? throw new PlanningConflictException("Bind the immediate step implementation before issuing TaskPlan grammar.");
         var definitions = PlanningSchemas.ConstructionDefinitions(state);
         var tasks = definitions["task"]!["anyOf"]!.AsArray();
         var kinds = BusinessFragmentKinds(state, out var controlExports, out var sequenceGuardSources);
-        var semantics = DraftSemantics(state, step, kinds, controlExports, sequenceGuardSources);
+        var semantics = direct ? null : DraftSemantics(state, step, kinds, controlExports, sequenceGuardSources);
         // The contribution chooses its anchor by declaring it. The resulting
         // concrete step still goes through ordinary anchor validation.
-        if (direct) kinds.UnionWith(NestedControlKinds);
-        if (bindingOnly)
+        if (direct && (!bindingOnly || !operationsOnly && step.OperationIds.Count == 1)) kinds.UnionWith(NestedControlKinds);
+
+        // The narrow page belongs to an already bound cursor. Operations,
+        // exports, ordinary bindings, calls and cleanup retain their contracts.
+        // A different control or calculation can still be selected explicitly.
+        var focused = bindingOnly && !direct && PlanningSessionCreation.CompactWire(state);
+        // A single invocation consumes literals, caller inputs and selected
+        // producer ports. Keep composition and cleanup available via reselection.
+        var invocation = focused && state.Construction.Candidate is null &&
+            (state.Plan is null || TaskPlanCompiler.Declarations(state.Plan).All(item => item.Id != step.Id)) &&
+            step.Inputs.All(input => input.Kind is "input" or "output") &&
+            state.Construction.Compact!.RejectedSteps.Count == 0 && state.Construction.RebuildTasks.Count == 0 &&
+            step is { Scope: "/root", Kind: "operation", OperationIds.Count: 1, GroupId: null } &&
+            step.DependencyTaskIds.All(id => state.Plan?.Root.Tasks.Any(t => t.Id == id) == true) &&
+            SelectedContracts(state).Single().ArtifactContract is null or { Consumes.Count: 0, Locations: null } &&
+            EligibleContinuationAssociations(state).Length == 0 && CanReselectInitialDraft(state);
+        if (bindingOnly && !invocation)
         {
             // A smaller self-contained fragment still uses the shared typed
             // values, exact operation arguments and nested Boolean grammar.
             // Exclude computation branches before constructing port bindings.
-            kinds.Remove("transform");
+            if (focused)
+                kinds.RemoveWhere(item => item != kind && item is not ("operation" or "value" or "call"));
+            if (operationsOnly) kinds.IntersectWith(direct && state.Construction.Checkpoints.Count == 0 ? ["operation", "value"] : ["operation"]);
+            else if (kind != "transform" && !(kind == "sequence" && state.Construction.Checkpoints.Count == 0 && step.OperationIds.Count == 0)) kinds.Remove("transform");
             foreach (var domain in new[] { "value", "guard" })
                 if (definitions[domain]?["anyOf"] is JsonArray values)
                     for (var index = values.Count - 1; index >= 0; index--)
-                        if (values[index]?["properties"]?["kind"]?["enum"]?[0]?.ToString() is
-                            "lookup" or "arithmetic" or "string_operation" or "json" or "array_length" or "at_index")
+                    {
+                        var tag = values[index]?["properties"]?["kind"]?["enum"]?[0]?.ToString();
+                        // Neither a new caller input nor an iteration variable can
+                        // be introduced by a root binding. Nested controls retain
+                        // the full lexical grammar for their child scopes.
+                        if (focused && step.Scope == "/root" && !kinds.Overlaps(NestedControlKinds) &&
+                            (tag == "item" || tag == "input" && state.Requirements?.Inputs is not { Count: > 0 }))
+                        {
                             values.RemoveAt(index);
+                            continue;
+                        }
+                        if (operationsOnly ? tag is not ("input" or "output") :
+                            tag is "lookup" or "string_operation" or "array_length" or "at_index" || tag == "arithmetic" && kind is "operation" or "transform")
+                            values.RemoveAt(index);
+                    }
+        }
+        if (invocation)
+        {
+            kinds.Clear();
+            var inputs = (state.Requirements!.Inputs ?? []).Select(input => input.Name).ToArray();
+            var values = new JsonArray((JsonNode)PlanningSchemas.Ref("literal"));
+            if (inputs.Length > 0) values.Add((JsonNode)PlanningSchemas.Object(
+                ("kind", PlanningSchemas.Enum("input")), ("source", PlanningSchemas.Enum(inputs))));
+            foreach (var group in step.Inputs.Where(input => input.Kind == "output" && input.Source is not null)
+                .GroupBy(input => input.Port, StringComparer.Ordinal))
+                values.Add((JsonNode)PlanningSchemas.Object(("kind", PlanningSchemas.Enum("output")),
+                    ("source", PlanningSchemas.Enum(group.Select(input => input.Source!).Distinct(StringComparer.Ordinal).ToArray())),
+                    ("port", group.Key is null ? PlanningSchemas.Type("null") : PlanningSchemas.Enum(group.Key))));
+            // Reuse the same compiler-owned expression shapes when a port can
+            // supply runtime values. Do not introduce arbitrary producer IDs.
+            if (inputs.Length > 0 || step.Inputs.Count > 0)
+                foreach (var shape in definitions["value"]!["anyOf"]!.AsArray())
+                    if (shape?["properties"]?["kind"]?["enum"]?[0]?.ToString() is "string_operation" or "array_length")
+                        values.Add(shape.DeepClone());
+            definitions["value"] = new JsonObject { ["anyOf"] = values };
+            definitions.Remove("binding");
         }
         foreach (var allowed in kinds.Where(allowed => allowed != "operation"))
             foreach (var shape in PlanningSchemas.TaskShapes(state, allowed, compactDraft: true)) tasks.Add(shape);
@@ -74,7 +129,7 @@ internal static partial class PlanningCompactConstruction
 
         var maximum = PlanningOptimizationThresholds.Maximum(state, state.Construction.Limits.MaxTasksPerDraft);
         var nestedTask = "task";
-        if (SupportsBusinessFragment(kind) && NestedControlKinds.Except(kinds, StringComparer.Ordinal).ToArray() is { Length: > 0 } controls)
+        if (!focused && !operationsOnly && SupportsBusinessFragment(kind) && NestedControlKinds.Except(kinds, StringComparer.Ordinal).ToArray() is { Length: > 0 } controls)
         {
             // Only descendants may compose different control kinds. Exact selected
             // operations/calls stay shared with the top-level anchor grammar.
@@ -84,16 +139,28 @@ internal static partial class PlanningCompactConstruction
             definitions["nestedTask"] = new JsonObject { ["anyOf"] = nested };
             nestedTask = "nestedTask";
         }
-        definitions[PlanningConditionGroups.Definition] = PlanningConditionGroups.WithGroups(definitions["guard"]!);
+        definitions[PlanningConditionGroups.Definition] = focused || operationsOnly ? PlanningSchemas.Ref("guard") : PlanningConditionGroups.WithGroups(definitions["guard"]!);
         // The ordinary output grammar also describes object members and call
         // arguments. Keep group syntax specific to exported scope values.
-        definitions["exportValue"] = PlanningConditionGroups.WithGroups(definitions["value"]!);
+        definitions["exportValue"] = focused || operationsOnly ? PlanningSchemas.Ref("value") : PlanningConditionGroups.WithGroups(definitions["value"]!);
         definitions["scopeOutput"] = PlanningSchemas.Object(("name", PlanningSchemas.String()), ("value", PlanningSchemas.Ref("exportValue")));
         foreach (var task in tasks.Concat(definitions["nestedTask"]?["anyOf"] as JsonArray ?? []).OfType<JsonObject>())
         {
             if (task["properties"] is not JsonObject fields) continue;
             fields["requires"] = PlanningSchemas.Nullable(PlanningSchemas.Ref(PlanningConditionGroups.Definition));
             if (fields.ContainsKey("condition")) fields["condition"] = PlanningSchemas.Ref(PlanningConditionGroups.Definition);
+        }
+        // A focused sequence already supplies the ordered scope. Offer its
+        // executable children directly. A further control can be selected in
+        // the open body on continuation. Full drafts retain recursive scopes.
+        const string sequenceGuidance = "Put executable work directly in the sequence body. Continue in that body for a further control.";
+        var sequenceBody = focused && kind == "sequence" && kinds.Contains("sequence") && kinds.Contains("value");
+        if (sequenceBody)
+        {
+            var children = tasks.Where(task => task?["properties"]?["kind"]?["enum"]?[0]?.ToString() != "sequence")
+                .Select(task => task!.DeepClone()).ToArray();
+            definitions["sequenceChild"] = children.Length == 1 ? children[0] : new JsonObject { ["anyOf"] = new JsonArray(children) };
+            nestedTask = "sequenceChild";
         }
         // Related technical work shares one bounded recursive TaskPlan fragment.
         // Apply counts descendants, so nesting cannot evade the task allowance.
@@ -128,8 +195,9 @@ internal static partial class PlanningCompactConstruction
         }).ToList();
         if (step.Kind == "group" && !BlockAnchorConstructed(state)) childTaskLists.Add("groups[].body.tasks");
         var createsScopes = childTaskLists.Count > 0;
-        controlGuidance = createsScopes
-            ? "\nChild task lists available here (" + string.Join(", ", childTaskLists) + ") accept recursive " +
+        controlGuidance = sequenceBody
+            ? "\n" + sequenceGuidance
+            : createsScopes ? "\nChild task lists available here (" + string.Join(", ", childTaskLists) + ") accept recursive " +
                 string.Join(", ", NestedControlKinds) + (step.OperationIds.Count > 0 ? " and selected operation tasks." : " tasks.") +
                 FormattableString.Invariant($" Set foreach.itemLimit (1..{TaskPlanCompiler.MaximumIterationItems}) beside items and body on each loop, including inner loops. When a producer enumerates the remaining arguments, iterate that ordered collection once. Guard a nullable collection on the loop and put each item's checks beside its consumer. A fixed chain of conditionals cannot cover an unknown runtime count.")
             : "";
@@ -162,7 +230,7 @@ internal static partial class PlanningCompactConstruction
             ("requirementIds", step.RequirementIds.Count == 0 ? EmptyArray() :
                 PlanningSchemas.Array(PlanningSchemas.Enum(step.RequirementIds.ToArray()), 0, step.RequirementIds.Count)),
             ("complete", completion), ("completeBlock", PlanningSchemas.Type("boolean")));
-        if (SupportsBusinessFragment(step.Kind))
+        if (!operationsOnly && SupportsBusinessFragment(step.Kind))
         {
             var cursor = Text(state, 192);
             // A direct fragment selects only the operations it uses. Repeating the
@@ -235,6 +303,15 @@ internal static partial class PlanningCompactConstruction
             commitments = PlanningSchemas.Nullable(PlanningSchemas.Array(alternatives.Length == 1 ? alternatives[0] :
                 new JsonObject { ["anyOf"] = new JsonArray(alternatives.Cast<JsonNode>().ToArray()) }, 0, PlanningOptimizationThresholds.Maximum(state, 32)));
         }
+        if (direct)
+        {
+            var fragment = PlanningSchemas.Object(("extension", PlanningSchemas.Nullable(extension)), ("commitments", commitments));
+            fragment["$defs"] = definitions;
+            OmitHostFixedDraftFields(fragment, extension);
+            ProjectIssuedBlockContinuation(fragment);
+            argumentsOnly = false;
+            return fragment;
+        }
         var rollbackTargets = state.Construction.Candidate is null && state.Phase != PlanningPhase.Replanning &&
             state.ApprovedHash is null && state.EditablePaths is null && state.Plan is { } accepted
             ? TaskPlanRevisions.Tasks(accepted).Select(task => task.Id).ToArray() : [];
@@ -251,14 +328,22 @@ internal static partial class PlanningCompactConstruction
             ("reselectStep", CanReselectInitialDraft(state) || !EvidenceAdmissionOnly(state) && state.Construction.Candidate?.AuthorizedPaths is null &&
                 (state.Diagnostics.Any(d => d.Required) || state.Construction.Candidate?.Diagnostics.Any(d => d.Required) == true)
                 ? PlanningSchemas.Nullable(new JsonObject { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 512 }) : PlanningSchemas.Type("null")));
+        argumentsOnly = invocation && eligible.Length == 0;
+        if (argumentsOnly)
+        {
+            // Preserve the typed operation arguments. The issued step owns the
+            // operation, declaration identity, scope and selected dependencies.
+            var objective = Text(256);
+            objective["minLength"] = 1;
+            var payload = PlanningSchemas.Object(("objective", objective),
+                ("arguments", tasks.Single()!["properties"]!["inputs"]!.DeepClone().AsObject()));
+            schema["properties"]!["extension"] = PlanningSchemas.Nullable(payload);
+            schema["properties"]!["commitments"] = PlanningSchemas.Type("null");
+            hasBoundaryTransitions = false;
+        }
         schema["$defs"] = definitions;
         ConstrainReselectionSchema(state, schema);
         OmitHostFixedDraftFields(schema, extension);
-        if (direct)
-        {
-            ProjectIssuedBlockContinuation(schema);
-            return schema;
-        }
         var reselection = schema["properties"]!["reselectStep"] is JsonObject reselectionSchema &&
             reselectionSchema["type"]?.ToString() != "null" ? reselectionSchema.DeepClone().AsObject() : null;
         var projected = PlanningContractValidation.ProjectStructuredOutputSchema(PlanningSchemas.Compact(schema));
@@ -270,7 +355,12 @@ internal static partial class PlanningCompactConstruction
         }
         // Compact removes presentation annotations from the shared grammar. Put
         // back only the semantics needed by this selected kind and scope.
-        projected["description"] = semantics + " " + PlanningConditionGroups.Guidance;
+        projected["description"] = focused ? "Use the selected anchor. Bind operands, exports and cleanup in scope. Use reselectStep for a missing prerequisite or a different calculation." :
+            semantics + " " + PlanningConditionGroups.Guidance;
+        if (sequenceBody)
+            projected["description"] += " " + sequenceGuidance;
+        if (argumentsOnly)
+            projected["description"] = "One selected operation only. Its result remains available to later work. Use caller inputs or selected producer ports. Request omitted arguments before using them. Use reselectStep for a missing producer, guard, cleanup or composition. Never substitute a constant for missing data.";
         if (eligible.Length > 0 && State(state).SuspendedSteps?.LastOrDefault(Active) is { Status: "waiting" })
             projected["description"] += " Associate the retained prerequisite with its exact producer output or field in continuationBinding. Review confirms its meaning. wholeResultMismatch names a required field outside that consumer's type. For partial work, keep the producer, use a null binding and continue in scope.";
         if (eligible.Length > 0 && ResumedConsumerParent(state) is not null)
@@ -286,33 +376,44 @@ internal static partial class PlanningCompactConstruction
         JsonObject OperationTask(PlanningCapability capability)
         {
             var operation = PlanningCapabilityArguments.Editable(capability);
-            // An argument name remains tied to its exact binding domain. Group
-            // identical domains within this operation only, after permissions,
-            // artifact provenance and literal restrictions have been applied.
-            var ports = SelectedInputPorts(state, capability)
-                .Select(port => (port.Name, Binding: PlanningBindingSchemas.ForOperation(capability, port, definitions)))
-                .GroupBy(port => port.Binding.ToJsonString(), StringComparer.Ordinal)
-                .Select(group => PlanningSchemas.Object(("name", PlanningSchemas.Enum(group.Select(port => port.Name).ToArray())),
-                    ("value", group.First().Binding))).ToArray();
-            var inputs = ports.Length switch
+            var ports = SelectedInputPorts(state, capability).ToArray();
+            var inputs = PlanningSchemas.OperationInputs(capability, ports, definitions);
+            if (invocation)
             {
-                0 => EmptyArray(),
-                1 => PlanningSchemas.Array(ports[0]),
-                _ => PlanningSchemas.Array(new JsonObject { ["anyOf"] = new JsonArray(ports.Cast<JsonNode>().ToArray()) })
-            };
+                inputs["minItems"] = ports.Count(p => p.Required);
+                inputs["maxItems"] = ports.Length;
+                if (SelectedReadArgument(state, step, capability) is { } source)
+                    inputs["items"]!["properties"]!["value"] = PlanningBindingSchemas.OrderedText(
+                        new JsonArray(PlanningRepairPatch.Exact(source)), 1);
+            }
             // Deep argument unions start a separate schema definition. The
             // operation still owns exactly this typed argument domain.
-            if (direct && ports.Length > 0)
+            if (direct && inputs["maxItems"] is null)
             {
                 var name = "arguments_" + definitions.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 definitions.Add(name, inputs);
                 inputs = PlanningSchemas.Ref(name);
             }
-            return PlanningSchemas.Object(("id", PlanningSchemas.Ref("id")), ("kind", PlanningSchemas.Enum("operation")),
-                ("objective", PlanningSchemas.Ref("goal")), ("dependsOn", PlanningSchemas.Ref("identities")),
-                ("requires", PlanningSchemas.Nullable(PlanningSchemas.Ref("guard"))),
-                ("operation", PlanningSchemas.Enum(operation.Id)), ("inputs", inputs));
+            return PlanningSchemas.OperationTask(PlanningSchemas.Enum(operation.Id), inputs);
         }
+    }
+
+    // A single, explicitly imported observation and a single required
+    // argument leave the transformation to the model. Evidence or reselection
+    // reopens other expressions. Never infer an import from a matching type.
+    internal static TaskValue? SelectedReadArgument(PlanningSession state, PlanningConstructionStep step, PlanningCapability consumer)
+    {
+        if (state.Construction!.Evidence is { Count: > 0 } || state.Plan is null ||
+            step.Inputs is not [{ Kind: "output", Source: { } id, Port: { } name } value] ||
+            consumer is not { StepType: "mcp.call", EffectKind: "read", ArtifactContract: null } ||
+            PlanningCapabilityArguments.Editable(consumer).Inputs is not [{ Required: true, Path.Count: 1 } target] ||
+            target.Schema["type"]?.ToString() != "string" ||
+            !SelectedInputPorts(state, consumer).Any(port => port.Name == target.Name) ||
+            state.Plan.Root.Tasks.Find(t => t.Id == id) is not { Kind: "operation", Operation: { } op } ||
+            FindContract(state, op) is not { EffectKind: "read" } producer ||
+            TaskOperations.Describe(producer).Outputs.Find(p => p.Name == name) is not { Required: true } port ||
+            port.Schema["type"]?.ToString() != "string") return null;
+        return value;
     }
 
     internal static void ProjectIssuedBlockContinuation(JsonObject schema)

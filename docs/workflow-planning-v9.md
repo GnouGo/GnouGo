@@ -20,6 +20,39 @@ Recovery uses the encrypted session, original issued requests, receipts and rese
 
 See [construction and recovery](incremental-taskplan-construction.md), [workflow lowering](compact-workflow-bindings.md), [runtime mapping](runtime-mappings.md) and [qualification](../tests/GnOuGo.Agent.Planning.Benchmark/README.md).
 
+## Adaptive incremental construction
+
+An open block supplies the objective for a contribution. The coordinator can
+offer a typed fragment together with the existing selection choices, focus on
+a smaller set of authorized contracts, or retain the staged choices when
+the complete envelope would exceed its ceiling. All three presentations
+produce the same scoped extension and pass through the same candidate,
+compiler, checkpoint and review logic. A single completed fragment still
+requires global review, artifact-bound approval and execution checks.
+
+A checkpoint makes current producer interfaces available to the next
+decision. The host retains the complete declarations and verifies capability
+versions, permissions and dependency scope. The model chooses which
+operations serve the outstanding result. A new task, a selected port and a
+reviewed outcome are distinct facts. Scoped correction can invalidate that
+review without discarding independent declarations.
+
+A chain of invocations linked by output bindings can reuse the compact
+operation grammar when its visible producers match one current contract.
+The host checks scope, version and contract hash. Navigation keeps other
+actions available. A directory cursor alone cannot reopen an exhausted
+search on an unchanged decision and catalog. The next page is optional
+and competes for space in the measured request.
+
+The [offline comparison](adaptive-qualification.md)
+records the measured envelopes, failure cases and limits of scripted verification.
+
+Large business reviews continue in the same coordinator. The host checks a
+contiguous sequence of receipts and a final composition verdict against the
+compiled candidate. Each review shows actual bindings across its boundaries.
+An intermediate verdict cannot close a block or authorize an artifact. See
+[review coverage and recovery](incremental-taskplan-construction.md#review-coverage-and-recovery).
+
 ## Convergence audit at f3a02901
 
 The unit of work is an original obligation and its observable results. A business block owns one or more contributions. A technical step owns its selected contracts, scope and imports. The accepted TaskPlan, original sources, exact catalog versions and review journals remain authoritative. There is no independent executable plan in the prompt.

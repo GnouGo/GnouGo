@@ -13,6 +13,7 @@ public sealed partial class PlanningGraphCompiler
             scope.Nodes.Values.Any(n => n.OnError.Count != 0)) return;
         if (LowerSchema(workflow.Outputs[0].Schema, scope.Catalog)["type"]?.ToString() == "any") return;
         var last = workflow.Steps[^1];
+        if (last.InternalRole == "value_checkpoint") return;
         var group = scope.FusedOutputs.GetValueOrDefault(last.Key) ?? [last.Key];
         if (!workflow.Steps.TakeLast(group.Length).Select(n => n.Key).SequenceEqual(group)) return;
         if (group.Any(key => scope.Nodes[key] is not { CapabilityId: null, If: null, Output: null, Retry: null } node ||

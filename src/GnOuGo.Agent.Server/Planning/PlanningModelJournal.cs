@@ -92,8 +92,7 @@ internal sealed class PlanningModelJournal(
             throw new WorkflowRuntimeException("MODEL_METADATA_CAPTURE_UNAVAILABLE", "Historical model metadata was not captured. Start a fresh session for new dispatch; exact completed receipts and accounting remain available.");
         if (!journaled || !await HttpJournal(request).HasSuccessfulResponseAsync(ct))
             await ModelRequestAdmission.ValidateAsync(request, capabilities ?? inner as ILLMCapabilityResolver,
-                    planning is null ? generation?.MaxInputTokensPerRequest ?? 32_000 : PlanningConstructionInputPolicy.EffectiveLimit(planning, request), "planning", ct,
-                    planning is not null && PlanningTokenThresholds.Advisory(planning));
+                    planning is null ? generation?.MaxInputTokensPerRequest ?? 32_000 : PlanningConstructionInputPolicy.EffectiveLimit(planning, request), "planning", ct);
         var row = existing ?? new PlanningCallIndex { TenantId = tenantId, SessionId = sessionId, RequestHash = key, PayloadKey = sessionId + ":" + key };
         if (existing is null)
         {

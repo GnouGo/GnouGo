@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using GnOuGo.Flow.Core.Compilation;
+using GnOuGo.Flow.Core.Parsing;
 using GnOuGo.Flow.Core.Planning;
 using GnOuGo.Flow.Core.Runtime;
 using GnOuGo.Planning.Examples;
@@ -128,9 +130,29 @@ public sealed class CompactConstructionTests
     });
 
     [Fact]
+    public async Task FreshStrictAdmission()
+    {
+        var guard = new CompactDeferredBindingTests.RejectInference();
+        var engine = new WorkflowEngine { LLMClient = guard, HumanInputProvider = new PlanningCorpus.Human(true) };
+        var runtime = new TestRuntime(engine) { Respond = Simple };
+        var state = NewSession();
+        state.Construction = new() { Limits = new() { PhasePolicy = PlanningConstructionPhasePolicy.SmallContext() } };
+        state = await PlannerFixture.RunAsync(runtime, PlannerFixture.Capture(state));
+        Assert.False(PlanningTokenThresholds.OptimizationAdvisory(state.Request));
+        foreach (var m in state.RequestMeasurements!)
+            TestContext.Current.TestOutputHelper!.WriteLine($"STRICT {m.Phase} {m.EstimatedInputTokens} {m.InputLimit} {m.Admission} " +
+                string.Join(" ", m.Components.Select(c => $"{c.Component}={c.SerializedBytes}")));
+        Assert.Equal(0, guard.Calls);
+        Assert.Equal(PlanningStatus.FinalReview, state.Status);
+        PlanningArtifactApproval.Verify(state);
+    }
+
+    [Fact]
     public async Task FreshSessionSelectsAndReviewsOneDraftWithSmallPhaseRequests()
     {
-        var runtime = new TestRuntime { Respond = Simple };
+        var guard = new CompactDeferredBindingTests.RejectInference();
+        var engine = new WorkflowEngine { LLMClient = guard, HumanInputProvider = new PlanningCorpus.Human(true) };
+        var runtime = new TestRuntime(engine) { Respond = Simple };
         var state = await PlannerFixture.RunAsync(runtime, Fresh());
         Assert.True(state.Status == PlanningStatus.FinalReview, string.Join(';', state.Diagnostics.Select(d => d.Code + ":" + d.Message)));
         Assert.Equal(new[] { PlanningCompactConstruction.IntentPurpose, PlanningCompactConstruction.SelectPurpose,
@@ -150,6 +172,14 @@ public sealed class CompactConstructionTests
         Assert.DoesNotContain("operationDirectory", runtime.Calls[^1].Prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("\"request\":", runtime.Calls[^1].Prompt, StringComparison.Ordinal);
         Assert.Null(runtime.Calls[1].StructuredOutputSchema!["$defs"]?["task"]);
+        Assert.Equal("Hello", Assert.Single(Assert.Single(state.Plan!.Root.Tasks).Outputs).Value.Text);
+        state = await TestRuntime.ApproveAsync(state, engine, "req_0", "Return exactly Hello.");
+        var document = new WorkflowCompiler().Compile(WorkflowParser.Parse(state.Yaml!));
+        var result = await engine.ExecuteAsync(document.Workflows[document.Entrypoint!], new JsonObject(), PlannerFixture.Ct);
+        Assert.True(result.Success, result.Error?.Message);
+        Assert.Equal("Hello", result.Outputs!["message"]!.ToString());
+        Assert.Equal(0, guard.Calls);
+        TestRuntime.Observe(state, verified: true);
     }
 
     [Fact]
@@ -233,6 +263,7 @@ public sealed class CompactConstructionTests
         var resumed = await planner.AdvanceAsync(saved, new() { ExpectedRevision = saved.Revision }, recovery, PlannerFixture.Ct);
         Assert.Equal(issued, JsonSerializer.Serialize(Assert.Single(recovery.Calls), PlanningJsonContext.Default.LLMRequest));
         Assert.Equal(count, resumed.ModelCalls);
+        TestRuntime.Observe(resumed);
         Assert.NotNull(resumed.Construction!.Compact!.CurrentStep);
     }
 
@@ -261,6 +292,7 @@ public sealed class CompactConstructionTests
         var resumed = await planner.AdvanceAsync(saved, new() { ExpectedRevision = saved.Revision }, recovery, PlannerFixture.Ct);
         Assert.Equal(issued, JsonSerializer.Serialize(Assert.Single(recovery.Calls), PlanningJsonContext.Default.LLMRequest));
         Assert.Equal(count, resumed.ModelCalls);
+        TestRuntime.Observe(resumed);
         Assert.Equal(saved.Construction!.IssuedBaseHash, resumed.Construction!.Candidate!.BaseHash);
         Assert.Equal(saved.Construction.Compact!.CurrentStep!.Scope, resumed.Construction.Candidate.Extension.Scope);
         Assert.Empty(resumed.Construction.Candidate.Diagnostics);
@@ -417,6 +449,7 @@ public sealed class CompactConstructionTests
         Assert.Equal("Hello again", corrected.Plan.Root.Tasks.Single().Outputs.Single().Value.Text);
         Assert.DoesNotContain(corrected.Diagnostics, finding => finding.Code == "REPLAN_NO_PROGRESS");
         Assert.Null(corrected.LastRejectedRepair);
+        TestRuntime.Observe(state, rejectedRepairs: runtime.Calls.Count - 1);
     }
 
     [Fact]

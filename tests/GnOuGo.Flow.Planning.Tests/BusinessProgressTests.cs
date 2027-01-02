@@ -43,6 +43,8 @@ public sealed class BusinessProgressTests
         changed.Request.Policy.DeniedCapabilityIds.Add("denied-after-read");
         Assert.Equal(default, PlanningProgress.RepeatedCycle(changed));
         var previous = state.RequestMeasurements![^2];
+        previous.Transitions = [new(1, "administrative", 0, 0, 0, 2) { Signals = ["checkpoint_accepted", "equivalent_read"] }];
+        Assert.Equal((period, calls), PlanningProgress.RepeatedCycle(state));
         previous.Result = null;
         Assert.Equal(default, PlanningProgress.RepeatedCycle(state));
         previous.Result = "complete";
@@ -90,6 +92,43 @@ public sealed class BusinessProgressTests
         context.Clear();
         PlanningCompactConstruction.AddEvidenceStall(state, context);
         Assert.Null(context["businessStall"]);
+    }
+
+    [Fact]
+    public void CoincidentStallsShareOneBoundedPageOfOpenWork()
+    {
+        var (state, _) = CompactDeferredBindingTests.Ready(false);
+        state.RequestMeasurements = [];
+        state.StrategyAttempts = [];
+        var compact = state.Construction!.Compact!;
+        state.ModelCalls = state.Construction.Limits.MaxNonProductiveModelCalls!.Value;
+        state.Construction.Checkpoints.Add(new() { Sequence = 1, Progress = new(1, 0, null, null, 1, 0, 0) });
+        for (var index = 0; index < 2; index++)
+        {
+            var id = "issued-" + index;
+            state.StrategyAttempts.Add(new() { ["requestId"] = id, ["phase"] = "construction_implementation",
+                ["blockId"] = compact.CurrentBlockId, ["repeated"] = true, ["identity"] = "consult",
+                ["strategy"] = new JsonObject { ["action"] = new JsonObject { ["evidenceRequests"] = new JsonArray("page:interfaces:" + index) } } });
+            state.RequestMeasurements.Add(new() { RequestId = id, Admission = "admitted", Result = "complete",
+                Transitions = [new(index, "administrative", 0, 0, 0, 0)] });
+        }
+        int Size(int count)
+        {
+            state.Requirements!.Outputs = Enumerable.Range(0, count).Select(i => new TaskInput
+                { Name = $"public_result_{i:D3}", Required = true, Type = new() { Kind = "string" } }).ToList();
+            state.StrategyAttempts![^1]["usefulState"] = PlanningProgress.Fingerprint(state);
+            var context = new JsonObject();
+            PlanningCompactConstruction.AddEvidenceStall(state, context);
+            Assert.Equal(8, context["businessStall"]!["missingOutputs"]!.AsArray().Count);
+            Assert.Equal(count, context["businessStall"]!["missingOutputCount"]!.GetValue<int>());
+            foreach (var key in new[] { "repeatedDecision", "stalledEvidence" })
+            {
+                Assert.Null(context[key]!["missingOutputs"]);
+                Assert.Equal("/businessStall", context[key]!["workAt"]!.ToString());
+            }
+            return context.ToJsonString().Length;
+        }
+        Assert.InRange(Size(500) - Size(50), 0, 2);
     }
 
     [Fact]
@@ -403,6 +442,82 @@ public sealed class BusinessProgressTests
         first["step"]!["scope"] = kind == "conditional" ? "/tasks/control/body" : "/tasks/control/branches/0";
         next["step"]!["scope"] = kind == "conditional" ? "/tasks/control/otherwise" : "/tasks/control/branches/1";
         Assert.NotEqual(PlanningProgress.Strategy(state, "selection", first), PlanningProgress.Strategy(state, "selection", next));
+    }
+
+    [Theory]
+    [InlineData("repeat", false)]
+    [InlineData("after_batch", false)]
+    [InlineData("reordered", false)]
+    [InlineData("argument", true)]
+    [InlineData("guard", true)]
+    [InlineData("dependency", true)]
+    [InlineData("after_write", true)]
+    [InlineData("write", true)]
+    [InlineData("unknown", true)]
+    [InlineData("recorded", true)]
+    [InlineData("obligation", true)]
+    [InlineData("fresh", true)]
+    [InlineData("fan_out", true)]
+    [InlineData("new_source", true)]
+    public void EquivalentReadsDoNotBuyProgressOrRemoveInvocations(string change, bool distinct)
+    {
+        var state = PlannerFixture.Session();
+        var read = new PlanningCapability { Id = "observation", StepType = "mcp.call", Version = "v1",
+            EffectKind = change is "write" or "unknown" ? change : "read" };
+        state.Catalog = new() { AllowedStepTypes = ["mcp.call"], Capabilities = [read,
+            new() { Id = "update", Version = "v1", StepType = "mcp.call", EffectKind = "write" }] };
+        var construction = state.Construction!;
+        construction.Compact!.Blocks = [new() { Id = "work", RequirementIds = ["r"], ExactSteps = change == "recorded" ? 5 : null }];
+        construction.Compact.CurrentBlockId = "work";
+        construction.Requirements = [new() { Id = "r" }];
+        construction.Checkpoints.Add(new() { Sequence = 1, TaskIds = ["a"], RequirementIds = ["r"], Step = new() { BlockId = "work" } });
+        PlanTask Consumer(string id) => new() { Id = id, Objective = id, Operation = read.Id,
+            Inputs = [new("key", new() { Kind = "output", Source = "source", Port = "data" }),
+                new("tag", new() { Kind = "string", Text = "abc" })] };
+        PlanTask Source(string id) => new() { Id = id, Kind = "value", Outputs = [new("data", new() { Kind = "string", Text = "x" })] };
+        state.Plan = new() { Root = new() { Tasks = [Source("source"), Source("other"), Consumer("a")] } };
+        if (change == "after_batch")
+        {
+            state.Plan.Root.Tasks.Add(Consumer("sample"));
+            construction.Checkpoints[0].TaskIds.Add("sample");
+            Assert.Empty(PlanningProgress.EquivalentReads(state, state.Plan));
+        }
+        if (change == "after_write") state.Plan.Root.Tasks.Add(new() { Id = "write", Operation = "update" });
+        Assert.NotNull(PlanningCompactConstruction.FindContract(state, read.Id));
+        PlanningProgress.Initialize(state);
+        var original = PlanningProgress.Fingerprint(state);
+        var count = state.Plan.Root.Tasks.Count;
+        for (var i = 1; i <= 3; i++)
+        {
+            var prior = state;
+            state = PlannerFixture.Clone(state);
+            var next = Consumer("copy" + i);
+            switch (change)
+            {
+                case "reordered": next.Inputs.Reverse(); break;
+                case "argument": next.Inputs[1].Value.Text = "xyz"; break;
+                case "guard": next.Requires = new() { Kind = "boolean", Boolean = true }; break;
+                case "dependency": next.DependsOn = ["a"]; break;
+                case "fresh": next.DependsOn = ["source", "a"]; break;
+                case "new_source": next.Inputs[0].Value.Source = "other"; break;
+                case "fan_out": next.Inputs[0].Value.Source = "a"; break;
+            }
+            state.Plan!.Root.Tasks.Add(next);
+            state.Construction!.Checkpoints.Add(new() { Sequence = i + 1, TaskIds = [next.Id], Step = new() { BlockId = "work" },
+                RequirementIds = change == "obligation" ? ["another"] : ["r"] });
+            state.ModelCalls++;
+            state.RequestMeasurements = [new() { Admission = "admitted", Phase = "construction_draft",
+                RequestId = state.Request.SessionId + ":" + state.ModelCalls + ":issued" }];
+            PlanningProgress.Record(state, prior);
+            var transition = Assert.Single(state.RequestMeasurements[0].Transitions!);
+            Assert.Contains("checkpoint_accepted", transition.Signals!);
+            Assert.Equal(!distinct, transition.Signals!.Contains("equivalent_read"));
+            Assert.Equal(count + i, state.Plan.Root.Tasks.Count);
+            Assert.Empty(state.Construction.Compact!.Progress!.CompletedRequirements);
+            Assert.Equal(distinct, original != PlanningProgress.Fingerprint(state));
+            Assert.Equal(distinct ? 0 : i, state.Construction.Compact.Progress.NonProductiveModelCalls);
+            if (distinct) break;
+        }
     }
 
     [Fact]

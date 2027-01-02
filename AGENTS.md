@@ -17,3 +17,9 @@ Apply every relevant skill, including for related tests and documentation. Use `
 | ClientApp, UI, TypeScript, styles or Razor/Blazor views | [gnougo-frontend](.agents/skills/gnougo-frontend/SKILL.md) |
 
 Use both technical skills for changes spanning backend and UI. Keep domain rules in skills, not duplicated here.
+
+## Git checkout safety
+
+- Before editing, verify the repository root, branch, remotes, status and worktree list. If already in a secondary worktree, leave it intact and explain how to return to the main checkout before making changes.
+- Always reuse the same main checkout. Never create an additional Git worktree, another clone or a parallel repository copy. Coordinate all agents in that checkout. Change branches only when necessary.
+- Preserve all local changes. Never discard existing edits, perform destructive resets or force-push. Use `git show` and `git diff` to inspect earlier versions.

@@ -68,6 +68,21 @@ public static class CurrentPlanningFixture
             }
             var response = purpose switch
             {
+                "construction_intent" when schema["properties"]?["intent"]?["anyOf"] is JsonArray menu &&
+                    menu.Any(branch => branch?["properties"]?["index"] is not null) =>
+                    selectFirstBlock ? new JsonObject { ["singleBlock"] = new JsonObject
+                    {
+                        // Transport projects the literal response onto the issued count or role schema.
+                        ["outputs"] = new JsonArray(new JsonObject { ["name"] = "result", ["type"] = "number" }),
+                        ["numberRole"] = "value", ["exactSteps"] = null
+                    } } : new JsonObject { ["index"] = "detailed_interface" },
+                "construction_intent" when context["sources"]![0]!["fragmentsV1"] is not null =>
+                    new JsonObject { ["clauses"] = new JsonArray(), ["remainder"] = new JsonObject
+                    {
+                        ["kind"] = "requirement", ["inputs"] = new JsonArray(),
+                        ["outputs"] = JsonSerializer.SerializeToNode(new List<TaskInput> { new() { Name = "result", Type = new() { Kind = "number" } } },
+                            PlanningJsonContext.Default.ListTaskInput)
+                    } },
                 "construction_intent" when selectFirstBlock => new JsonObject { ["singleBlock"] = new JsonObject {
                     ["block"] = Block(), ["inputs"] = new JsonArray(), ["outputs"] = Index(context)["clauses"]![0]!["outputs"]!.DeepClone() } },
                 "construction_intent" => Index(context),
@@ -81,6 +96,8 @@ public static class CurrentPlanningFixture
                         ["inputs"] = new JsonArray(), ["dependencyTaskIds"] = new JsonArray(),
                         ["closeRequirementIds"] = new JsonArray("req_0"), ["outputNames"] = new JsonArray("result") }
                 },
+                "construction_draft" when schema["properties"]?["step"] is not null && context["acceptedTasks"] is not null =>
+                    new JsonObject { ["step"] = new JsonObject { ["kind"] = "navigate", ["need"] = "other_action" } },
                 "construction_draft" => new JsonObject
                 {
                     ["baseHash"] = context["baseHash"]!.DeepClone(),

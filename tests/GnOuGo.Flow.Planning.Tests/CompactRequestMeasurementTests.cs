@@ -9,6 +9,26 @@ namespace GnOuGo.Flow.Planning.Tests;
 
 public sealed class CompactRequestMeasurementTests
 {
+    [Fact]
+    public void RepeatedLargePortMenusShareOneDomainWithoutExtendingAuthority()
+    {
+        var state = CapturedDecisionExecutionTests.Capture("Bind the sensor inputs.");
+        var keys = Enumerable.Range(1, 48).Select(index => $"observation_{index}_current_signal").ToArray();
+        var schema = PlanningSchemas.Object(("bindings", PlanningSchemas.Object(Enumerable.Range(1, 18).Select(index =>
+            ($"input_{index}", PlanningSchemas.Enum(keys))).ToArray())));
+        var original = schema.ToJsonString();
+        var wire = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.DraftPurpose, "Choose one per input.", schema);
+        Assert.Equal(original, schema.ToJsonString());
+        Assert.NotEmpty(wire.StructuredOutputSchema!["$defs"]!.AsObject());
+        Assert.True(ModelRequestAdmission.EstimateTokens(wire) < 3000);
+        var decision = new JsonObject { ["bindings"] = new JsonObject() };
+        for (var index = 1; index <= 18; index++) decision["bindings"]![$"input_{index}"] = keys[index];
+        Assert.Empty(PlanningContractValidation.ValidateInstance(decision, wire.StructuredOutputSchema));
+        decision["bindings"]!["input_5"] = "unlisted";
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(decision, wire.StructuredOutputSchema));
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(decision, schema));
+    }
+
     [Theory]
     [InlineData("not_started", false, "financial_refusal_before_dispatch")]
     [InlineData("started", false, "no_retained_completion")]
@@ -133,6 +153,11 @@ public sealed class CompactRequestMeasurementTests
     [InlineData("groups", "interfaces")]
     [InlineData("publicOutputs", "interfaces")]
     [InlineData("actions", "fragment")]
+    [InlineData("readInterfaces", "mcp_descriptors")]
+    [InlineData("historicalTechnicalRejections", "history")]
+    [InlineData("supportingEvidence", "evidence")]
+    [InlineData("defectProgress", "repair_context")]
+    [InlineData("recordedSequence", "validation_evidence")]
     public void TargetedIntentEvidenceReconcilesWithinItsExistingComponent(string key, string component)
     {
         var context = new JsonObject { [key] = new JsonObject { ["id"] = "source:é", ["text"] = "Original \"declaration\" 🙂" } };
@@ -186,10 +211,10 @@ public sealed class CompactRequestMeasurementTests
     [InlineData("construction_intent", 6000)]
     [InlineData("construction_select", 6000)]
     [InlineData("construction_discovery", 6000)]
-    [InlineData("construction_draft", 16000)]
-    [InlineData("replan", 16000)]
-    [InlineData("construction_local_judge", 8000)]
-    [InlineData("construction_global_judge", 8000)]
+    [InlineData("construction_draft", 7999)]
+    [InlineData("replan", 7999)]
+    [InlineData("construction_local_judge", 7999)]
+    [InlineData("construction_global_judge", 7999)]
     public void CapturedCompactPhaseLimitsCannotBeRaisedByGeneralAllowance(string phase, int expected)
     {
         var request = CompactRequest();

@@ -1267,6 +1267,287 @@ public sealed class CompactContractEvidenceFlowTests
         }
     }
 
+    [Fact]
+    public async Task SingleToolBindingAcceptsOnlyTheSelectedProducerPort()
+    {
+        var (state, _) = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        state.Plan = new() { Root = new() { Tasks = [new() { Id = "producer", Kind = "value",
+            Outputs = [new("key", new() { Kind = "string", Text = "EXACT" })] }] } };
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.Inputs = [new() { Kind = "output", Source = "producer", Port = "key" }];
+        step.InputTaskIds = ["producer"];
+        step.BaseHash = state.Construction.IssuedBaseHash = PlanningConstruction.Hash(state.Plan);
+        var schema = PlanningCompactConstruction.DraftSchema(state, out _, bindingOnly: true);
+        var action = JsonNode.Parse("""{"extension":{"objective":"Read requested key","arguments":[{"name":"target","value":{"kind":"output","source":"producer","port":"key"}}]},"evidenceRequests":null,"reselectStep":null,"clarifications":null,"rollbackTask":null,"rollbackReason":null}""")!;
+        Assert.Empty(PlanningModelCalls.ValidateResponseFindings(action, schema));
+        var composed = action.DeepClone();
+        composed["extension"]!["arguments"]![0]!["value"] = JsonNode.Parse(
+            """{"kind":"string_operation","text":"concat","items":[{"kind":"string","text":"ID"},{"kind":"output","source":"producer","port":"key"}]}""");
+        Assert.Empty(PlanningModelCalls.ValidateResponseFindings(composed, schema));
+        action["extension"]!["arguments"]![0]!["value"]!["port"] = "other";
+        Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(action, schema));
+    }
+
+    [Fact]
+    public async Task DiscoveryPagesOptionalFieldsWithoutChangingTheContractOrLosingPortAccess()
+    {
+        var (state, _) = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.OperationIds.Clear();
+        step.Kind = null;
+        step.DiscoveryComplete = false;
+        state.Phase = PlanningCompactConstruction.DiscoveryPurpose;
+        var input = state.Discovery.Resolved[0].InputSchema["properties"]!;
+        for (var i = 0; i < 10; i++) input["option" + i] = new JsonObject { ["type"] = "integer" };
+        const string address = "contract:read@v1";
+        var original = PlanningCompactConstruction.LoadContractEvidence(state, address, recordSchemaSelection: false)!;
+        state.Construction.Evidence = new JsonObject { [address] = original.DeepClone() };
+        var trace = new PlanningCompactConstruction.ContributionTrace();
+        var discovery = PlanningCompactConstruction.OfferContribution(state,
+            () => PlanningCompactConstruction.DiscoveryRequest(state), PlanningCompactConstruction.DiscoveryPurpose, trace);
+        Assert.Equal("bind_inspected_operation", trace.Reason);
+        Assert.Contains("binding", discovery.StructuredOutputSchema!.ToJsonString());
+        Assert.DoesNotContain("groupId", discovery.StructuredOutputSchema!.ToJsonString());
+        var menu = discovery.StructuredOutputSchema!["properties"]!["binding"]!;
+        Assert.Empty(PlanningContractValidation.ValidateInstance(JsonNode.Parse(
+            """{"kind":"operation","operationIds":["read"]}"""), menu));
+        Assert.NotEmpty(PlanningContractValidation.ValidateInstance(JsonNode.Parse(
+            """{"kind":"operation","operationIds":["read"],"groupId":"invented"}"""), menu));
+        var page = Context(discovery)["evidence"]![address]!;
+        Assert.Equal(8, page["optionalPointers"]!.AsArray().Count);
+        Assert.Equal(2, page["outputs"]!.AsArray().Count);
+        Assert.Equal(original["description"]!.ToString(), page["description"]!.ToString());
+        var directory = page["inputDirectory"]!.ToString();
+        Assert.Contains(directory, discovery.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+        var first = PlanningCompactConstruction.LoadContractEvidence(state, directory, recordSchemaSelection: false)!;
+        var next = PlanningCompactConstruction.LoadContractEvidence(state, first["next"]!.ToString(), recordSchemaSelection: false)!;
+        Assert.Contains("option9", next.ToJsonString(), StringComparison.Ordinal);
+        var ports = PlanningCompactConstruction.LoadContractEvidence(state, page["nextPorts"]!.ToString(), recordSchemaSelection: false)!;
+        Assert.Contains("result2", ports.ToJsonString(), StringComparison.Ordinal);
+        Assert.True(JsonNode.DeepEquals(original, state.Construction.Evidence[address]));
+    }
+
+    [Fact]
+    public async Task BoundArgumentFollowupIsStableWhenEvidenceUsageIsJournaled()
+    {
+        var (state, _) = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        state.Requirements!.Inputs = [new() { Name = "account", Type = new() { Kind = "string" } }];
+        state.Phase = PlanningConstruction.DraftPurpose;
+        var before = PlanningConstruction.DraftRequest(state, false);
+        Assert.Contains("arguments", before.StructuredOutputSchema!.ToJsonString());
+        Assert.Equal("account", Context(before)["callerInputs"]![0]!["name"]!.ToString());
+        state.RequestMeasurements = [];
+        state.StrategyAttempts = [];
+        for (var index = 0; index < 3; index++)
+        {
+            var id = new string('a', 150) + index;
+            state.StrategyAttempts.Add(new() { ["requestId"] = id, ["blockId"] = state.Construction!.Compact!.CurrentBlockId,
+                ["phase"] = PlanningConstruction.DraftPurpose,
+                ["strategy"] = new JsonObject { ["action"] = new JsonObject { ["evidenceRequests"] = new JsonArray("page:interfaces:" + index) } } });
+            state.RequestMeasurements.Add(new() { RequestId = id, Admission = "admitted", Result = "complete", DurationMilliseconds = 20,
+                Transitions = [new(index, "new_evidence", 1, 0, 0, 0) { Signals = ["evidence_consultation"] }] });
+        }
+        state.ModelCalls = 3;
+        var progress = new JsonObject();
+        PlanningCompactConstruction.AddEvidenceStall(state, progress);
+        Assert.Equal(3, progress["stalledEvidence"]!["consecutiveReadCalls"]!.GetValue<int>());
+        var after = PlanningConstruction.DraftRequest(state, false);
+        Assert.Equal(before.Prompt, after.Prompt);
+        Assert.True(JsonNode.DeepEquals(before.StructuredOutputSchema, after.StructuredOutputSchema));
+        Assert.Equal(3, state.RequestMeasurements.Count);
+    }
+
+    [Fact]
+    public async Task InitialToolDecisionPinsTheOperationAndRejectsInventedArgumentsAndProducers()
+    {
+        var (state, _) = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        state.Construction!.IssuedBaseHash = PlanningConstruction.Hash(state.Plan);
+        PlanningConstruction.LoadEvidence(state, ["schema:read@v1:/input/properties/target"]);
+        var draft = PlanningConstruction.DraftRequest(state, false);
+        var schema = draft.StructuredOutputSchema!;
+        Assert.Empty(PlanningContractValidation.ValidateSchema(schema, true));
+        Assert.Contains("arguments", schema.ToJsonString());
+        var decision = JsonNode.Parse("""{"extension":{"objective":"Read EXACT","arguments":[{"name":"target","value":{"kind":"string","text":"EXACT"}}]},"evidenceRequests":null,"reselectStep":null,"clarifications":null}""")!;
+        Assert.Empty(PlanningModelCalls.ValidateResponseFindings(decision, schema));
+        var empty = decision.DeepClone();
+        empty["extension"]!["objective"] = "";
+        Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(empty, schema));
+        Assert.DoesNotContain("continueInScope", draft.Prompt);
+        var expanded = PlanningConstruction.NormalizeDraftResponse(state, decision, draft);
+        var action = expanded["extension"]!["tasks"]![0]!;
+        Assert.Equal("read", action["operation"]!.ToString());
+        Assert.Equal("EXACT", action["inputs"]![0]!["value"]!["text"]!.ToString());
+        var argument = decision["extension"]!["arguments"]![0]!;
+        argument["value"] = JsonNode.Parse("""{"kind":"input","source":"invented"}""");
+        Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(decision, schema));
+        argument["value"] = JsonNode.Parse("""{"kind":"output","source":"future","port":"amount"}""");
+        Assert.NotEmpty(PlanningModelCalls.ValidateResponseFindings(decision, schema));
+        state.Discovery.Resolved[0].Description += " changed";
+        Assert.Throws<PlanningConflictException>(() => PlanningConstruction.NormalizeDraftResponse(state, decision, draft));
+    }
+
+    // Reconstruct the five measured complete request footprints with
+    // synthetic fields. Neither original prompts nor model responses are used.
+    [Theory]
+    [InlineData(17763, 5131, 6177, 6000)]
+    [InlineData(24508, 11731, 8426, 7999)]
+    [InlineData(23829, 13658, 8199, 7999)]
+    [InlineData(17471, 6348, 6080, 6000)]
+    [InlineData(37391, 17839, 12720, 7999)]
+    public void CompleteRefusedFootprintRemainsOverItsCapturedCeiling(int bytes, int schemaBytes, int estimate, int limit)
+    {
+        var schema = PlanningSchemas.Object(("field", PlanningSchemas.String()));
+        schema["description"] = "";
+        schema["description"] = new string('s', schemaBytes - schema.ToJsonString().Length);
+        var request = new LLMRequest { Prompt = "", StructuredOutputSchema = schema };
+        request.Prompt = new string('p', bytes - JsonSerializer.SerializeToUtf8Bytes(request, PlanningJsonContext.Default.LLMRequest).Length);
+        Assert.Equal(bytes, JsonSerializer.SerializeToUtf8Bytes(request, PlanningJsonContext.Default.LLMRequest).Length);
+        Assert.Equal(estimate, ModelRequestAdmission.EstimateTokens(request));
+        Assert.True(estimate > limit);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NominatedPublicNameDoesNotForceReturnWhileBindingArguments(bool withEvidence)
+    {
+        var (state, _) = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        state.Requirements!.Outputs = [new() { Name = "delivery", Type = new() { Kind = "string" }, Required = true }];
+        state.Construction!.Compact!.CurrentStep!.OutputNames = ["delivery"];
+        state.Construction.IssuedBaseHash = PlanningConstruction.Hash(state.Plan);
+        if (withEvidence) PlanningConstruction.LoadEvidence(state, ["schema:read@v1:/input/properties/target"]);
+        var draft = PlanningConstruction.DraftRequest(state, false);
+        var schema = draft.StructuredOutputSchema!;
+        var wire = PlanningModelCalls.PrepareRequest(state, PlanningConstruction.DraftPurpose, draft.Prompt, schema.AsObject());
+        var size = ModelRequestAdmission.EstimateTokens(wire);
+        TestContext.Current.TestOutputHelper!.WriteLine($"BIND evidence={withEvidence} input={size}");
+        Assert.Empty(PlanningContractValidation.ValidateSchema(schema, true));
+        Assert.Contains("arguments", schema.ToJsonString());
+        Assert.DoesNotContain("closeScopes", schema.ToJsonString());
+        Assert.InRange(size, 1, 7999);
+        var action = JsonNode.Parse("""{"extension":{"objective":"Read EXACT","arguments":[]},"evidenceRequests":null,"reselectStep":null,"clarifications":null}""")!;
+        Assert.Empty(PlanningModelCalls.ValidateResponseFindings(action, schema));
+        var expanded = PlanningConstruction.NormalizeDraftResponse(state, action, draft)["extension"]!;
+        Assert.False(expanded["completeBlock"]!.GetValue<bool>());
+        Assert.Null(expanded["outputs"]);
+        Assert.Null(state.Plan);
+        Assert.Equal("delivery", Assert.Single(state.Requirements.Outputs).Name);
+        Assert.Equal("read", expanded["tasks"]![0]!["operation"]!.ToString());
+    }
+
+    [Fact]
+    public async Task MultipleRepairArgumentsInheritOnlyTheExactOriginalSchemaMetadata()
+    {
+        var (state, _) = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        state.Plan = new TaskPlan();
+        state.Plan.Root.Tasks.Add(new()
+        {
+            Id = "observation", Kind = "operation", Operation = "read",
+            Inputs = [new("target", new() { Kind = "string", Text = "A" }),
+                new("unrelated", new() { Kind = "string", Text = "B" })]
+        });
+        var selection = new PlanningRepairContext.Selection(new(state.Plan), ["observation"], ["observation"], ["/root"], []);
+        var compact = Assert.Single(PlanningCompactConstruction.RepairContractEvidence(state, selection))!.AsObject();
+        Assert.Equal(2, compact["selectedInputs"]!.AsArray().Count);
+        foreach (var view in compact["selectedInputs"]!.AsArray().OfType<JsonObject>())
+        {
+            var restored = view.DeepClone().AsObject();
+            foreach (var key in new[] { "id", "version", "hash" }) restored[key] = compact[key]!.DeepClone();
+            if (compact["selectedSchemaView"] is { } instruction) restored["view"] = instruction.DeepClone();
+            foreach (var pair in compact["selectedInputsSharedSchemaMetadata"]!.AsObject())
+                restored[pair.Key] = pair.Value!.DeepClone();
+            var original = PlanningCompactConstruction.LoadContractEvidence(state, "schema:read@v1:" + view["pointer"], false);
+            Assert.True(JsonNode.DeepEquals(original, restored));
+        }
+    }
+
+    [Fact]
+    public void FlatInputDirectoryMustCoverTheExactEditableMappingOnce()
+    {
+        var view = JsonNode.Parse("""
+            {"inputSchema":{"properties":{"a":{},"b":{}},"required":["b"]},"editableInputs":[
+             {"name":"a","pointer":"/input/properties/a","required":false},
+             {"name":"b","pointer":"/input/properties/b","required":true}]}
+            """)!.AsObject();
+        Assert.True(PlanningCompactConstruction.FlatInputDirectory(view));
+        var input = view["editableInputs"]![1]!;
+        input["required"] = false;
+        Assert.False(PlanningCompactConstruction.FlatInputDirectory(view));
+        input["required"] = true;
+        input["pointer"] = "/input/properties/b/properties/nested";
+        Assert.False(PlanningCompactConstruction.FlatInputDirectory(view));
+        view["editableInputs"]![1] = view["editableInputs"]![0]!.DeepClone();
+        Assert.False(PlanningCompactConstruction.FlatInputDirectory(view));
+    }
+
+    [Fact]
+    public async Task DiscoveryCanPageLongUnboundDescriptionsWithoutChangingTheBoundDraft()
+    {
+        var (state, _) = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.OperationIds.Clear();
+        step.Kind = null;
+        step.DiscoveryComplete = false;
+        state.Phase = PlanningCompactConstruction.DiscoveryPurpose;
+        var capability = state.Discovery.Resolved.Single();
+        capability.Description += new string('z', 10500) + " Never include archived values.";
+        const string address = "contract:read@v1";
+        const string description = "description:read@v1:0";
+        var original = PlanningCompactConstruction.LoadContractEvidence(state, address, false)!;
+        state.Construction.Evidence = new JsonObject { [address] = original.DeepClone() };
+        var request = PlanningCompactConstruction.DiscoveryRequest(state);
+        var wire = PlanningModelCalls.PrepareRequest(state, state.Phase, request.Prompt, request.StructuredOutputSchema!.AsObject());
+        var view = Context(request)["evidence"]![address]!;
+        TestContext.Current.TestOutputHelper!.WriteLine($"PAGED input={ModelRequestAdmission.EstimateTokens(wire)}");
+        Assert.InRange(ModelRequestAdmission.EstimateTokens(wire), 1, 6000);
+        Assert.False(view["descriptionComplete"]!.GetValue<bool>());
+        Assert.Equal(description, view["descriptionEvidence"]!.ToString());
+        Assert.Contains(description, request.StructuredOutputSchema!.ToJsonString(), StringComparison.Ordinal);
+        Assert.True(JsonNode.DeepEquals(original, state.Construction.Evidence[address]));
+        Assert.True(JsonNode.DeepEquals(original["inputSchema"], view["inputSchema"]));
+        Assert.NotNull(PlanningCompactConstruction.LoadContractEvidence(state, description, false)!["next"]);
+        step.Kind = "operation";
+        step.OperationIds.Add(capability.Id);
+        step.DiscoveryComplete = true;
+        state.Phase = PlanningConstruction.DraftPurpose;
+        Assert.Equal(capability.Description, PlanningCompactConstruction.Context(state)["operations"]![0]!["description"]!.ToString());
+    }
+
+    [Fact]
+    public async Task ASecondContractInspectionPreservesConstraintsWithoutDuplicateInputMetadata()
+    {
+        var (state, _) = await Ready();
+        state.Request.Options[PlanningSessionCreation.WireVersion] = 1;
+        var step = state.Construction!.Compact!.CurrentStep!;
+        step.OperationIds.Clear();
+        step.Kind = null;
+        step.DiscoveryComplete = false;
+        state.Phase = PlanningCompactConstruction.DiscoveryPurpose;
+        var first = state.Discovery.Resolved.Single();
+        for (var index = 0; index < 8; index++)
+            first.InputSchema["properties"]!["optional_field_" + index] = new JsonObject { ["type"] = "integer" };
+        const string address = "contract:read@v1";
+        var original = PlanningCompactConstruction.LoadContractEvidence(state, address, recordSchemaSelection: false)!;
+        state.Construction.Evidence = new JsonObject { [address] = original.DeepClone() };
+        var request = PlanningCompactConstruction.DiscoveryRequest(state);
+        var wire = PlanningModelCalls.PrepareRequest(state, state.Phase, request.Prompt, request.StructuredOutputSchema!.AsObject());
+        var size = ModelRequestAdmission.EstimateTokens(wire);
+        TestContext.Current.TestOutputHelper!.WriteLine($"DISCOVERY input={size}");
+        var view = Context(request)["evidence"]![address]!;
+        Assert.True(JsonNode.DeepEquals(original["inputSchema"], view["inputSchema"]));
+        Assert.Equal(first.Description, view["description"]!.ToString());
+        Assert.Null(view["editableInputs"]);
+        Assert.True(JsonNode.DeepEquals(original, state.Construction.Evidence[address]));
+        Assert.InRange(size, 1, 6000);
+    }
+
     private static async Task<(PlanningSession State, TestRuntime Runtime)> Ready()
     {
         var runtime = new TestRuntime { Respond = (request, _) =>

@@ -1,0 +1,599 @@
+{
+  "scriptedCatalogs": [
+    {
+      "tasks": 1,
+      "seed": 37813,
+      "distinct": 1,
+      "maxInput": 5956,
+      "planningMs": 159.6427,
+      "compileMs": 0.1672,
+      "executionMs": 0.0892,
+      "ModelCalls": 2,
+      "cpuMs": 162.152,
+      "allocatedBytes": 48348144,
+      "rejected": 0
+    },
+    {
+      "tasks": 5,
+      "seed": 37813,
+      "distinct": 5,
+      "maxInput": 7541,
+      "planningMs": 46.6021,
+      "compileMs": 0.0489,
+      "executionMs": 0.1021,
+      "ModelCalls": 3,
+      "cpuMs": 47.266,
+      "allocatedBytes": 65960888,
+      "rejected": 0
+    },
+    {
+      "tasks": 10,
+      "seed": 37813,
+      "distinct": 10,
+      "maxInput": 7652,
+      "planningMs": 447.6445,
+      "compileMs": 0.3831,
+      "executionMs": 14.8539,
+      "ModelCalls": 4,
+      "cpuMs": 452.452,
+      "allocatedBytes": 111007248,
+      "rejected": 0
+    },
+    {
+      "tasks": 20,
+      "seed": 37813,
+      "distinct": 10,
+      "maxInput": 7652,
+      "planningMs": 278.1772,
+      "compileMs": 0.7991,
+      "executionMs": 1.4394,
+      "ModelCalls": 5,
+      "cpuMs": 330.947,
+      "allocatedBytes": 127393008,
+      "rejected": 0
+    },
+    {
+      "tasks": 50,
+      "seed": 37813,
+      "distinct": 10,
+      "maxInput": 7874,
+      "planningMs": 995.2075,
+      "compileMs": 1.8553,
+      "executionMs": 3.3855,
+      "ModelCalls": 13,
+      "cpuMs": 1233.51,
+      "allocatedBytes": 395656592,
+      "rejected": 0
+    },
+    {
+      "tasks": 100,
+      "seed": 37813,
+      "distinct": 10,
+      "maxInput": 7878,
+      "planningMs": 1319.4965,
+      "compileMs": 3.5529,
+      "executionMs": 5.3237,
+      "ModelCalls": 22,
+      "cpuMs": 1362.763,
+      "allocatedBytes": 772106904,
+      "rejected": 0
+    },
+    {
+      "tasks": 250,
+      "seed": 37813,
+      "distinct": 10,
+      "maxInput": 7879,
+      "planningMs": 1654.7539,
+      "compileMs": 2.3448,
+      "executionMs": 4.3582,
+      "ModelCalls": 58,
+      "cpuMs": 1703.747,
+      "allocatedBytes": 2778320168,
+      "rejected": 0
+    },
+    {
+      "tasks": 500,
+      "seed": 37813,
+      "distinct": 10,
+      "maxInput": 7879,
+      "planningMs": 4863.2942,
+      "compileMs": 3.8734,
+      "executionMs": 18.6072,
+      "ModelCalls": 113,
+      "cpuMs": 6553.202,
+      "allocatedBytes": 7947241952,
+      "rejected": 0
+    },
+    {
+      "tasks": 1,
+      "seed": 79379,
+      "distinct": 1,
+      "maxInput": 5956,
+      "planningMs": 33.074,
+      "compileMs": 0.0395,
+      "executionMs": 0.0523,
+      "ModelCalls": 2,
+      "cpuMs": 35.904,
+      "allocatedBytes": 45357840,
+      "rejected": 0
+    },
+    {
+      "tasks": 5,
+      "seed": 79379,
+      "distinct": 5,
+      "maxInput": 7541,
+      "planningMs": 196.7588,
+      "compileMs": 0.2567,
+      "executionMs": 0.3143,
+      "ModelCalls": 3,
+      "cpuMs": 206.386,
+      "allocatedBytes": 69440840,
+      "rejected": 0
+    },
+    {
+      "tasks": 10,
+      "seed": 79379,
+      "distinct": 10,
+      "maxInput": 7652,
+      "planningMs": 72.261,
+      "compileMs": 0.0742,
+      "executionMs": 0.1797,
+      "ModelCalls": 4,
+      "cpuMs": 71.778,
+      "allocatedBytes": 103954160,
+      "rejected": 0
+    },
+    {
+      "tasks": 20,
+      "seed": 79379,
+      "distinct": 10,
+      "maxInput": 7652,
+      "planningMs": 309.7412,
+      "compileMs": 0.8215,
+      "executionMs": 1.4956,
+      "ModelCalls": 5,
+      "cpuMs": 339.056,
+      "allocatedBytes": 127334392,
+      "rejected": 0
+    },
+    {
+      "tasks": 50,
+      "seed": 79379,
+      "distinct": 10,
+      "maxInput": 7874,
+      "planningMs": 1017.6857,
+      "compileMs": 1.8427,
+      "executionMs": 3.8835,
+      "ModelCalls": 13,
+      "cpuMs": 1181.257,
+      "allocatedBytes": 396425008,
+      "rejected": 0
+    },
+    {
+      "tasks": 100,
+      "seed": 79379,
+      "distinct": 10,
+      "maxInput": 7878,
+      "planningMs": 1277.8675,
+      "compileMs": 5.8021,
+      "executionMs": 3.3082,
+      "ModelCalls": 22,
+      "cpuMs": 1733.1,
+      "allocatedBytes": 765876496,
+      "rejected": 0
+    },
+    {
+      "tasks": 250,
+      "seed": 79379,
+      "distinct": 10,
+      "maxInput": 7879,
+      "planningMs": 1653.5676,
+      "compileMs": 2.0397,
+      "executionMs": 4.339,
+      "ModelCalls": 58,
+      "cpuMs": 1692.607,
+      "allocatedBytes": 2778373520,
+      "rejected": 0
+    },
+    {
+      "tasks": 500,
+      "seed": 79379,
+      "distinct": 10,
+      "maxInput": 7879,
+      "planningMs": 5473.4543,
+      "compileMs": 5.6888,
+      "executionMs": 11.7855,
+      "ModelCalls": 113,
+      "cpuMs": 7678.246,
+      "allocatedBytes": 7980038456,
+      "rejected": 0
+    }
+  ],
+  "scriptedRecorded": [
+    {
+      "text": false,
+      "tasks": 1,
+      "reviews": 1,
+      "calls": 3,
+      "maxInput": 2180,
+      "correction": false
+    },
+    {
+      "text": false,
+      "tasks": 5,
+      "reviews": 1,
+      "calls": 3,
+      "maxInput": 2478,
+      "correction": false
+    },
+    {
+      "text": false,
+      "tasks": 10,
+      "reviews": 1,
+      "calls": 4,
+      "maxInput": 2694,
+      "correction": false
+    },
+    {
+      "text": false,
+      "tasks": 20,
+      "reviews": 1,
+      "calls": 5,
+      "maxInput": 3133,
+      "correction": false
+    },
+    {
+      "text": false,
+      "tasks": 50,
+      "reviews": 2,
+      "calls": 10,
+      "maxInput": 3788,
+      "correction": false
+    },
+    {
+      "text": false,
+      "tasks": 100,
+      "reviews": 4,
+      "calls": 18,
+      "maxInput": 3914,
+      "correction": false
+    },
+    {
+      "text": false,
+      "tasks": 100,
+      "reviews": 4,
+      "calls": 20,
+      "maxInput": 4548,
+      "correction": true
+    },
+    {
+      "text": false,
+      "tasks": 250,
+      "reviews": 8,
+      "calls": 41,
+      "maxInput": 3983,
+      "correction": false
+    },
+    {
+      "text": false,
+      "tasks": 500,
+      "reviews": 16,
+      "calls": 80,
+      "maxInput": 3953,
+      "correction": false
+    },
+    {
+      "text": true,
+      "tasks": 1,
+      "reviews": 1,
+      "calls": 3,
+      "maxInput": 2209,
+      "correction": false
+    },
+    {
+      "text": true,
+      "tasks": 5,
+      "reviews": 1,
+      "calls": 3,
+      "maxInput": 2565,
+      "correction": false
+    },
+    {
+      "text": true,
+      "tasks": 10,
+      "reviews": 1,
+      "calls": 4,
+      "maxInput": 2836,
+      "correction": false
+    },
+    {
+      "text": true,
+      "tasks": 20,
+      "reviews": 1,
+      "calls": 5,
+      "maxInput": 3383,
+      "correction": false
+    },
+    {
+      "text": true,
+      "tasks": 50,
+      "reviews": 2,
+      "calls": 10,
+      "maxInput": 4190,
+      "correction": false
+    },
+    {
+      "text": true,
+      "tasks": 100,
+      "reviews": 4,
+      "calls": 18,
+      "maxInput": 4321,
+      "correction": false
+    },
+    {
+      "text": true,
+      "tasks": 250,
+      "reviews": 8,
+      "calls": 41,
+      "maxInput": 4348,
+      "correction": false
+    },
+    {
+      "text": true,
+      "tasks": 500,
+      "reviews": 16,
+      "calls": 80,
+      "maxInput": 4349,
+      "correction": false
+    }
+  ],
+  "codeSize": {
+    "fd1a03282850cca1826a77440fef1c7fb43f7f1f": {
+      "lines": 34433,
+      "files": 129,
+      "controlKeywords": 6764
+    },
+    "f2053d24b1c2b83a65fc5f12f06801da5864e81e": {
+      "lines": 34686,
+      "files": 129,
+      "controlKeywords": 6813
+    }
+  },
+  "priorCatalogs": [
+    {
+      "tasks": 1,
+      "seed": 37813,
+      "distinct": 1,
+      "maxInput": 5956,
+      "planningMs": 33.0876,
+      "compileMs": 0.1387,
+      "executionMs": 0.0677,
+      "ModelCalls": 2,
+      "cpuMs": 33.098,
+      "allocatedBytes": 45577248,
+      "rejected": 0
+    },
+    {
+      "tasks": 5,
+      "seed": 37813,
+      "distinct": 5,
+      "maxInput": 7541,
+      "planningMs": 96.2762,
+      "compileMs": 0.3955,
+      "executionMs": 0.2219,
+      "ModelCalls": 3,
+      "cpuMs": 99.183,
+      "allocatedBytes": 66936944,
+      "rejected": 0
+    },
+    {
+      "tasks": 10,
+      "seed": 37813,
+      "distinct": 10,
+      "maxInput": 7652,
+      "planningMs": 245.209,
+      "compileMs": 0.4828,
+      "executionMs": 0.5625,
+      "ModelCalls": 4,
+      "cpuMs": 257.8,
+      "allocatedBytes": 109376144,
+      "rejected": 0
+    },
+    {
+      "tasks": 20,
+      "seed": 37813,
+      "distinct": 10,
+      "maxInput": 7652,
+      "planningMs": 82.5503,
+      "compileMs": 0.1349,
+      "executionMs": 0.2933,
+      "ModelCalls": 5,
+      "cpuMs": 82.502,
+      "allocatedBytes": 121797864,
+      "rejected": 0
+    },
+    {
+      "tasks": 50,
+      "seed": 37813,
+      "distinct": 10,
+      "maxInput": 7874,
+      "planningMs": 275.0144,
+      "compileMs": 4.0367,
+      "executionMs": 4.4086,
+      "ModelCalls": 13,
+      "cpuMs": 290.033,
+      "allocatedBytes": 381793496,
+      "rejected": 0
+    },
+    {
+      "tasks": 100,
+      "seed": 37813,
+      "distinct": 10,
+      "maxInput": 7878,
+      "planningMs": 1683.8034,
+      "compileMs": 3.6178,
+      "executionMs": 24.3016,
+      "ModelCalls": 22,
+      "cpuMs": 1728.386,
+      "allocatedBytes": 773792712,
+      "rejected": 0
+    },
+    {
+      "tasks": 250,
+      "seed": 37813,
+      "distinct": 10,
+      "maxInput": 7879,
+      "planningMs": 2402.3365,
+      "compileMs": 13.6095,
+      "executionMs": 6.5513,
+      "ModelCalls": 58,
+      "cpuMs": 3209.792,
+      "allocatedBytes": 2796875456,
+      "rejected": 0
+    },
+    {
+      "tasks": 500,
+      "seed": 37813,
+      "distinct": 10,
+      "maxInput": 7879,
+      "planningMs": 4836.0263,
+      "compileMs": 3.9145,
+      "executionMs": 19.2989,
+      "ModelCalls": 113,
+      "cpuMs": 4914.082,
+      "allocatedBytes": 7966428104,
+      "rejected": 0
+    },
+    {
+      "tasks": 1,
+      "seed": 79379,
+      "distinct": 1,
+      "maxInput": 5956,
+      "planningMs": 144.6559,
+      "compileMs": 0.1202,
+      "executionMs": 0.1005,
+      "ModelCalls": 2,
+      "cpuMs": 145.034,
+      "allocatedBytes": 48338096,
+      "rejected": 0
+    },
+    {
+      "tasks": 5,
+      "seed": 79379,
+      "distinct": 5,
+      "maxInput": 7541,
+      "planningMs": 98.4327,
+      "compileMs": 0.4252,
+      "executionMs": 0.2161,
+      "ModelCalls": 3,
+      "cpuMs": 100.901,
+      "allocatedBytes": 66951704,
+      "rejected": 0
+    },
+    {
+      "tasks": 10,
+      "seed": 79379,
+      "distinct": 10,
+      "maxInput": 7652,
+      "planningMs": 271.9044,
+      "compileMs": 0.4525,
+      "executionMs": 0.7734,
+      "ModelCalls": 4,
+      "cpuMs": 342.451,
+      "allocatedBytes": 109086784,
+      "rejected": 0
+    },
+    {
+      "tasks": 20,
+      "seed": 79379,
+      "distinct": 10,
+      "maxInput": 7652,
+      "planningMs": 83.3926,
+      "compileMs": 0.1325,
+      "executionMs": 0.2929,
+      "ModelCalls": 5,
+      "cpuMs": 83.363,
+      "allocatedBytes": 121794936,
+      "rejected": 0
+    },
+    {
+      "tasks": 50,
+      "seed": 79379,
+      "distinct": 10,
+      "maxInput": 7874,
+      "planningMs": 894.0933,
+      "compileMs": 3.1275,
+      "executionMs": 1.7409,
+      "ModelCalls": 13,
+      "cpuMs": 1140.677,
+      "allocatedBytes": 395631704,
+      "rejected": 0
+    },
+    {
+      "tasks": 100,
+      "seed": 79379,
+      "distinct": 10,
+      "maxInput": 7878,
+      "planningMs": 1965.5592,
+      "compileMs": 4.005,
+      "executionMs": 8.05,
+      "ModelCalls": 22,
+      "cpuMs": 2309.966,
+      "allocatedBytes": 768606600,
+      "rejected": 0
+    },
+    {
+      "tasks": 250,
+      "seed": 79379,
+      "distinct": 10,
+      "maxInput": 7879,
+      "planningMs": 1952.7488,
+      "compileMs": 12.58,
+      "executionMs": 12.8301,
+      "ModelCalls": 58,
+      "cpuMs": 2829.983,
+      "allocatedBytes": 2786779944,
+      "rejected": 0
+    },
+    {
+      "tasks": 500,
+      "seed": 79379,
+      "distinct": 10,
+      "maxInput": 7879,
+      "planningMs": 5094.2145,
+      "compileMs": 3.9709,
+      "executionMs": 8.9534,
+      "ModelCalls": 113,
+      "cpuMs": 7463.531,
+      "allocatedBytes": 7970506456,
+      "rejected": 0
+    }
+  ],
+  "repairs": [
+    {
+      "position": 1,
+      "input": 3173,
+      "schemaBytes": 2601
+    },
+    {
+      "position": 100,
+      "input": 3402,
+      "schemaBytes": 2601
+    },
+    {
+      "position": 250,
+      "input": 3404,
+      "schemaBytes": 2601
+    },
+    {
+      "position": 499,
+      "input": 3404,
+      "schemaBytes": 2601
+    }
+  ],
+  "builds": {
+    "priorCatalogs": "fd1a03282850cca1826a77440fef1c7fb43f7f1f",
+    "scriptedCatalogs": "f2053d24b1c2b83a65fc5f12f06801da5864e81e",
+    "scriptedRecordedAndRepairs": "1131fa6a78afd8c61fbc277d48aecdcac6ac0c65"
+  }
+}

@@ -10,6 +10,9 @@ public sealed class PlanningCompactConstructionState
     public List<PlanningConstructionBlock>? Blocks { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? CurrentBlockId { get; set; }
+    /// <summary>Null on older journals. Only new sessions may issue this decision.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PlanningSourceReading? Reading { get; set; }
     public List<PlanningConstructionSource> Sources { get; set; } = [];
     public Dictionary<string, List<string>> RequirementSources { get; set; } = new(StringComparer.Ordinal);
     public List<string> GlobalSourceIds { get; set; } = [];
@@ -83,6 +86,10 @@ public sealed class PlanningConstructionSuspendedStep
 /// <summary>An exact retained source page or a verbatim indexed clause.</summary>
 public sealed class PlanningConstructionSource
 {
+    /// <summary>Interpretation of an explicit indexed clause. Never an executable commitment.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Role { get; set; }
+
     public string Id { get; set; } = "";
     public string Version { get; set; } = "";
     public string Text { get; set; } = "";
@@ -99,6 +106,9 @@ public sealed class PlanningConstructionSource
 /// <summary>One immediate business step and its host-checked selection, not a future workflow outline.</summary>
 public sealed class PlanningConstructionStep
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PlanningRecordedRule? RecordedRule { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? DiscoveryProtocol { get; set; }
     /// <summary>Owning business responsibility, independent of this implementation cursor.</summary>
@@ -136,9 +146,25 @@ public sealed class PlanningConstructionStep
     public bool DiscoveryComplete { get; set; }
 }
 
+/// <summary>An explicit, source-bound recurrence for consecutive preserved values. No runtime authority.</summary>
+public sealed record PlanningRecordedRule(string Source, int Count, int FirstIndex, TaskValue Initial, string Operator, TaskValue Operand);
+
+/// <summary>Source-only interpretation. A claim is evidence for review, never a task or permission.</summary>
+public sealed record PlanningSourceReading(string? SourceHash, PlanningReadExpectation? Chain,
+    List<PlanningObservationOrigin> Origins, List<PlanningSourceClaim> Claims);
+public sealed record PlanningObservationOrigin(string Operation, string Version);
+public sealed record PlanningSourceClaim(string Role, string Text, int From, int Through);
+
+/// <summary>Quoted data roles in an unconditional observation chain. No service selection or execution authority.</summary>
+public sealed record PlanningReadExpectation(string Output, string Key, string? First, List<PlanningReadDependency> Then);
+public sealed record PlanningReadDependency(string? Observation, string? Prefix, string? Suffix);
+
 /// <summary>Retained business selection and its reviewed completion, never executable work or scheduling authority.</summary>
 public sealed class PlanningConstructionBlock
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PlanningReadExpectation? ReadExpectation { get; set; }
+
     public string Id { get; set; } = "";
     public string Objective { get; set; } = "";
     public List<string> RequirementIds { get; set; } = [];
@@ -146,6 +172,9 @@ public sealed class PlanningConstructionBlock
     public List<string> ExpectedResults { get; set; } = [];
     public List<PlanningConstructionBlockDependency> Dependencies { get; set; } = [];
     public List<string> SuccessCriteria { get; set; } = [];
+    /// <summary>Model-selected extent of an explicitly counted sequence, subject to original-source review.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? ExactSteps { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<long>? AnswerRevisions { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

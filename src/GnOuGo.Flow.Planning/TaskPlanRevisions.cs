@@ -203,7 +203,7 @@ internal static class TaskPlanRevisions
             foreach (var reference in TaskPlanCompiler.Values(condition).Where(v => v.Kind == "output" && !string.IsNullOrEmpty(v.Port)))
             {
                 if (reference.Source is not { } id || !symbols.Tasks.TryGetValue(id, out var producer) || producer.Task.Kind != "operation" ||
-                    !catalog.Capabilities.Any(c => TaskOperations.Describe(c).Id == producer.Task.Operation) ||
+                    !catalog.Capabilities.Any(c => TaskOperations.Id(c) == producer.Task.Operation) ||
                     state.RevisionScope.Any(p => p.StartsWith("/tasks/" + id + "/", StringComparison.Ordinal)) ||
                     PlanningRepairContext.Ports(producer.Task, state).Contains(reference.Port, StringComparer.Ordinal)) continue;
                 yield return finding with { Code = "REVISION_REQUIRED", Message = finding.Message +
@@ -408,7 +408,7 @@ internal static class TaskPlanRevisions
     internal static PlanningCapability? OwnedInput(TaskPlanSymbols symbols, string path, PlanningCatalog? catalog)
     {
         if (catalog is null || path.Split('/') is not ["", "tasks", var id, "inputs", var name] || !symbols.Tasks.TryGetValue(id, out var site)) return null;
-        var matches = catalog.Capabilities.Where(c => TaskOperations.Describe(c).Id == site.Task.Operation).ToArray();
+        var matches = catalog.Capabilities.Where(c => TaskOperations.Id(c) == site.Task.Operation).ToArray();
         return matches.Length == 1 && TaskOperations.Validate(matches[0]).Count == 0 && site.Task.Inputs.Count(i => i.Name == name) == 1 &&
             PlanningCapabilityArguments.Assignment(matches[0], name, site.Task.Inputs.Single(i => i.Name == name).Value) ? matches[0] : null;
     }
@@ -416,7 +416,7 @@ internal static class TaskPlanRevisions
     internal static bool RemovableInput(PlanTask task, string name, PlanningCatalog? catalog)
     {
         if (catalog is null || task.Kind != "operation" || task.Inputs.Count(i => i.Name == name) != 1) return false;
-        var matches = catalog.Capabilities.Where(c => TaskOperations.Describe(c).Id == task.Operation).ToArray();
+        var matches = catalog.Capabilities.Where(c => TaskOperations.Id(c) == task.Operation).ToArray();
         if (matches.Length != 1 || TaskOperations.Validate(matches[0]).Count != 0) return false;
         var port = TaskOperations.Describe(matches[0]).Inputs.SingleOrDefault(p => p.Name == name);
         if (port is null) return false;

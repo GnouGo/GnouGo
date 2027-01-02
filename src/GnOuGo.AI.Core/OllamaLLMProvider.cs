@@ -31,11 +31,19 @@ public sealed class OllamaLLMProvider : ILLMProvider, ILLMModelCatalogProvider
         request.ResolvedTransport ??= LLMTransportResolver.ForRequest(model, provider, request);
         var url = OllamaEndpoints.Chat(provider.Url);
         var tools = MapTools(request.Tools);
-        var jsonMode = request.StructuredOutputSchema != null;
+        if (request.StructuredOutputSchema is not null and not JsonObject)
+            throw new InvalidOperationException("Ollama requires a JSON Schema object.");
+        var schema = request.StructuredOutputSchema as JsonObject;
+        var jsonMode = schema is not null;
+        var context = request.DeclaredContextWindowTokens;
+        if (context is <= 0 || context.HasValue && request.MaxOutputTokens >= context)
+            throw new InvalidOperationException("Ollama needs a positive context window larger than the output reservation.");
+        var namedThinking = request.Reasoning is "low" or "medium" or "high" &&
+            request.DeclaredTransportCapabilities?.SupportedReasoningEfforts?.Contains(request.Reasoning, StringComparer.Ordinal) == true;
 
         byte[] payload = ChatRequestBuilder.OllamaFull(
             model, request.Prompt, request.Temperature, tools, jsonMode,
-            request.Reasoning, request.MaxOutputTokens, request.Images);
+            request.Reasoning, request.MaxOutputTokens, request.Images, schema, context, namedThinking);
 
         HttpRequestMessage CreateChatRequest()
         {
@@ -44,7 +52,8 @@ public sealed class OllamaLLMProvider : ILLMProvider, ILLMModelCatalogProvider
             if (!string.IsNullOrWhiteSpace(provider.ApiKey))
                 HttpRequestHelper.SetBearerAuth(requestMessage, provider.ApiKey);
             LLMTransportResolver.Apply(requestMessage, request.ResolvedTransport!, request.DeclaredTransportCapabilities);
-            if (request.MaxOutputTokens is > 0 && request.Images is not { Count: > 0 })
+            if (!jsonMode && context is null && !namedThinking && request.Temperature is null &&
+                request.MaxOutputTokens is > 0 && request.Images is not { Count: > 0 })
                 HttpRequestHelper.AllowLegacyReceipt(requestMessage, ChatRequestBuilder.OllamaFull(
                     model, request.Prompt, request.Temperature, tools, jsonMode, request.Reasoning));
             return requestMessage;
@@ -70,6 +79,11 @@ public sealed class OllamaLLMProvider : ILLMProvider, ILLMModelCatalogProvider
         await using var stream = await resp.Content.ReadAsStreamAsync(ct);
         using var json = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
         var root = json.RootElement;
+
+        if (root.ValueKind != JsonValueKind.Object || root.TryGetProperty("error", out _) ||
+            !root.TryGetProperty("done", out var done) || done.ValueKind != JsonValueKind.True ||
+            !root.TryGetProperty("message", out var message) || message.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("Ollama did not return a complete native chat response.");
 
         var content = ChatResponseParser.ExtractOllamaContent(root);
         var toolCalls = ChatResponseParser.ParseOllamaToolCalls(root);
